@@ -87,7 +87,8 @@ every production migration and before any Reset Demo on the live site.
 Vercel project `rf-health (Vercel account sreenivasanshanmugham@gmail.com, team d302)`, region `bom1`.
 
 ```bash
-npx vercel deploy --prod --scope d302
+git push                  # deploys automatically (Vercel is connected to GitHub)
+npx vercel deploy --prod --scope d302   # manual fallback
 ```
 
 Server times are pinned to India Standard Time in `src/instrumentation.ts`,
