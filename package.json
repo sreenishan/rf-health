@@ -13,7 +13,11 @@
     "test:e2e:layout": "playwright test tests/layout.spec.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file=.env.local --conditions=react-server scripts/db.ts migrate",
-    "db:seed": "tsx --env-file=.env.local --conditions=react-server scripts/db.ts seed"
+    "db:seed": "tsx --env-file=.env.local --conditions=react-server scripts/db.ts seed",
+    "db:migrate:prod": "tsx --conditions=react-server --env-file=.env.prod.local scripts/db.ts migrate",
+    "db:backup": "tsx --conditions=react-server --env-file=.env.local scripts/backup.ts backup dev",
+    "db:backup:prod": "tsx --conditions=react-server --env-file=.env.prod.local scripts/backup.ts backup prod",
+    "db:restore": "tsx --conditions=react-server --env-file=.env.local scripts/backup.ts restore"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",

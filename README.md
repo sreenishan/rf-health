@@ -55,8 +55,31 @@ Row Level Security is on for every table with no policies, and the public
 `anon`/`authenticated` roles have no grants, so the Supabase REST API exposes
 nothing. Only the server, through `DATABASE_URL`, reads the data.
 
-**Local and production share one database.** Reset Demo, and the tests that
-write data, change what the live site shows.
+**Two databases.** Local development, tests and Vercel preview deployments
+use `rf-health-dev`. The live site alone uses `rf-health`.
+
+| File (git-ignored) | Database | Loaded by |
+|---|---|---|
+| `.env.local` | dev | `npm run dev`, `npm start`, tests, `db:*` scripts |
+| `.env.prod.local` | **production** | only the `:prod` scripts below; Next.js never loads it |
+
+```bash
+npm run db:migrate:prod   # apply migrations to production (back it up first)
+```
+
+### Backups
+
+```bash
+npm run db:backup:prod                 # production rows -> backups/prod-<time>/
+npm run db:backup                      # dev rows -> backups/dev-<time>/
+npm run db:restore -- backups/<folder> # into the dev database
+```
+
+A backup is one JSON file per table plus a manifest, kept in `./backups`
+(git-ignored; copy it somewhere safe). The schema itself lives in `./drizzle`.
+Restore only runs into an empty, freshly migrated database and refuses
+otherwise, so it can never overwrite data. Take a production backup before
+every production migration and before any Reset Demo on the live site.
 
 ## Deploying
 

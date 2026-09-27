@@ -18,8 +18,13 @@ npm install
   `prepare: false`). `.env.local` must hold `DATABASE_URL`; it is git-ignored.
   **Never print, echo or commit it**; redact `postgres://...` in any output.
 - Internet is required at runtime. Inter is still self-hosted.
-- **Local and production share one database.** Anything that writes (journey
-  and corrections tests, Reset Demo) changes the live site. Ask the user first.
+- `.env.local` points at the **dev** project `rf-health-dev` (also used by
+  Vercel Preview). Tests and Reset Demo run locally are safe there.
+  `.env.prod.local` holds the **production** URL and is read only by the
+  `:prod` scripts. Ask the user before any write to production, and run
+  `npm run db:backup:prod` first. Restore: `npm run db:restore -- backups/<dir>`
+  (dev only, empty database only). Supabase's statement timeout is short: long
+  statements need `set local statement_timeout` inside a transaction.
 - Schema: `npm run db:migrate` (SQL in `./drizzle`). Seed an empty database:
   `npm run db:seed` (refuses a non-empty one). Locally, `npm run dev` also
   migrates once per process; on Vercel migrations never run from a request.
@@ -111,7 +116,7 @@ npx playwright test tests/corrections.spec.ts  # edits, reschedule, addendum, vo
 
 - UI: sign in as Administrator, header **Reset Demo**, then **Yes, reset**. A
   toast confirms. This is the normal way.
-- It truncates every table in the **shared Supabase database** and reseeds
+- It truncates every table in the database the server uses (dev locally, production on the live site) and reseeds
   (about 25 s). Confirm with the user before running it.
 - After seed data changes (anything in `src/lib/seed/`), a reset is required for
   the database to reflect them.

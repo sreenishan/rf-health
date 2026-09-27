@@ -20,3 +20,5 @@ supabase/.temp/
 
 .vercel
 shots/
+.supabase-dbpass-dev
+backups/

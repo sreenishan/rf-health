@@ -34,7 +34,7 @@ async function migrateOnce() {
  * rather than appended — `dispense`, for instance, references `prescription`,
  * `drug` and `drug_batch` all at once, so it has to clear before any of them.
  */
-const WIPE_ORDER = [
+export const WIPE_ORDER = [
   // Corrections, audit and sessions reference almost everything; they go first.
   s.session,
   s.auditLog,
