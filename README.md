@@ -14,7 +14,7 @@ npm install
 npm run dev          # development, http://localhost:3000
 ```
 
-Live deployment: https://rf-health.vercel.app
+Live deployment: https://rf-health-virid.vercel.app
 Source: https://github.com/sreenishan/rf-health (private)
 
 **For a live presentation, use the production build instead:**
@@ -84,10 +84,10 @@ every production migration and before any Reset Demo on the live site.
 
 ## Deploying
 
-Vercel project `rapdfly-private-limiteds-projects/rf-health`, region `bom1`.
+Vercel project `rf-health (Vercel account sreenivasanshanmugham@gmail.com, team d302)`, region `bom1`.
 
 ```bash
-npx vercel deploy --prod --scope rapdfly-private-limiteds-projects
+npx vercel deploy --prod --scope d302
 ```
 
 Server times are pinned to India Standard Time in `src/instrumentation.ts`,

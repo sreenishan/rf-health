@@ -47,12 +47,12 @@ the other.
 - **Production** serves every page in about 100 to 300 ms. It does **not** pick
   up code changes; rebuild after editing.
 - An empty database is seeded on the first request.
-- **Production:** https://rf-health.vercel.app. Redeploy with
-  `npx vercel deploy --prod --scope rapdfly-private-limiteds-projects`. Env vars
+- **Production:** https://rf-health-virid.vercel.app. Redeploy with
+  `npx vercel deploy --prod --scope d302`. Env vars
   there: `DATABASE_URL` (sensitive) and `HMS_SECURE_COOKIES=1`. Server time is
   pinned to IST in `src/instrumentation.ts`. Use the `pg` driver on port 6543 (postgres.js stalled; session mode 5432 hit the 15-connection limit);
   Logs:
-  `npx vercel logs https://rf-health.vercel.app --json` (redact before showing).
+  `npx vercel logs https://rf-health-virid.vercel.app --json` (redact before showing).
 
 ## 3. Sign in and drive it
 
@@ -80,7 +80,7 @@ the other.
 
   Run it from **PowerShell** (Git Bash rewrites `/patients` into a Windows path;
   in Git Bash, `export MSYS_NO_PATHCONV=1` first). Set `HMS_URL` to drive
-  another host, e.g. `HMS_URL=https://rf-health.vercel.app`.
+  another host, e.g. `HMS_URL=https://rf-health-virid.vercel.app`.
   It prints status, `OVERFLOW` if the page scrolls sideways, and console errors.
   Look at the screenshots; a blank frame means the page did not load.
 

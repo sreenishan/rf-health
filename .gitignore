@@ -22,3 +22,4 @@ supabase/.temp/
 shots/
 .supabase-dbpass-dev
 backups/
+.vercel-rapdfly
