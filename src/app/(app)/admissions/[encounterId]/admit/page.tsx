@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { AlertTriangle, Check } from "lucide-react";
+import { AlertTriangle, CalendarClock, Check } from "lucide-react";
 import { desc, eq } from "drizzle-orm";
 import {
   admission,
@@ -13,6 +13,7 @@ import {
   payer,
 } from "@/lib/db";
 import { admitPatient } from "@/app/actions/admission";
+import { reserveBed } from "@/app/actions/beds";
 import { inr } from "@/lib/money";
 import { cn, fmtDateTime } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,7 @@ import { StatusBadge } from "@/components/ui/badge";
 import { Field, FieldGrid, FormSection, Input, Select } from "@/components/ui/field";
 import { PageHeader, Panel, Stat } from "@/components/ui/panel";
 import { PatientHeader } from "@/components/patient-header";
-import { loadBedBoard, type BoardWard } from "../../../beds/board-data";
+import { BED_STATE_LABEL, loadBedBoard, type BoardBed, type BoardWard } from "../../../beds/board-data";
 import { countPending, OccupancyMeter } from "../../../beds/board-ui";
 
 export const dynamic = "force-dynamic";
@@ -141,6 +142,8 @@ export default async function AdmitPage({
 
   const board = loadBedBoard();
   const vacantTotal = board.reduce((n, w) => n + w.vacant, 0);
+  // A bed already held for this request is offered, and pre-selected.
+  const heldBed = board.flatMap((w) => w.beds).find((b) => b.reservedFor?.encounterId === encounterId);
   const bedTotal = board.reduce((n, w) => n + w.total, 0);
 
   // Defaults to this moment; a clerk entering a patient who reached the ward
@@ -185,7 +188,7 @@ export default async function AdmitPage({
           <p>
             {bedError === "taken"
               ? "That bed was allocated to another patient a moment ago. The board below is current. Pick another bed and confirm again."
-              : "Select a bed from the board below before confirming the admission."}
+              : "Select a bed from the board below before confirming or reserving."}
           </p>
         </div>
       )}
@@ -211,8 +214,14 @@ export default async function AdmitPage({
             </div>
           }
         >
+          {heldBed && (
+            <p className="mb-[12px] flex items-center gap-[8px] rounded-[8px] border border-done-border bg-done-soft px-[12px] py-[8px] text-[12.5px] text-done">
+              <CalendarClock size={15} strokeWidth={2} />
+              {heldBed.bedNumber} is reserved for this patient and is selected below.
+            </p>
+          )}
           {board.map((w, i) => (
-            <WardPicker key={w.id} ward={w} mark={WARD_MARK[i]} />
+            <WardPicker key={w.id} ward={w} mark={WARD_MARK[i]} encounterId={encounterId} />
           ))}
         </Panel>
 
@@ -300,6 +309,13 @@ export default async function AdmitPage({
                 >
                   Back to requests
                 </Link>
+                <input type="hidden" name="returnTo" value={`/admissions/${encounterId}/admit`} />
+                {/* Holds the selected bed without admitting: the attendant and
+                    advance are not needed yet, so the form is not validated. */}
+                <Button type="submit" variant="secondary" size="lg" formAction={reserveBed} formNoValidate>
+                  <CalendarClock size={15} strokeWidth={2} />
+                  Reserve Selected Bed
+                </Button>
                 <Button type="submit" size="lg">
                   Confirm Admission
                 </Button>
@@ -402,7 +418,28 @@ function coverLine(
   )}/day is a patient-borne room differential.`;
 }
 
-function WardPicker({ ward, mark }: { ward: BoardWard; mark?: string }) {
+/** Can this request take the bed: vacant, or already reserved for it. */
+function allocatable(b: BoardBed, encounterId: number): boolean {
+  return b.state === "vacant" || (b.state === "reserved" && b.reservedFor?.encounterId === encounterId);
+}
+
+/** What a blocked tile says instead of a tariff. */
+function blockedLine(b: BoardBed): string {
+  if (b.occupant) return b.occupant.patientName;
+  if (b.state === "reserved") return b.reservedFor ? `Reserved: ${b.reservedFor.patientName}` : "Reserved";
+  if (b.state === "maintenance") return b.note ? `Maintenance: ${b.note}` : "Maintenance";
+  return BED_STATE_LABEL[b.state];
+}
+
+function WardPicker({
+  ward,
+  mark,
+  encounterId,
+}: {
+  ward: BoardWard;
+  mark?: string;
+  encounterId: number;
+}) {
   return (
     <section className="mt-3 border-t border-line-2 pt-3 first:mt-0 first:border-t-0 first:pt-0">
       <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -427,19 +464,33 @@ function WardPicker({ ward, mark }: { ward: BoardWard; mark?: string }) {
 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-1.5">
         {ward.beds.map((b) =>
-          b.occupant ? (
+          !allocatable(b, encounterId) ? (
             <div
               key={b.id}
               aria-disabled="true"
-              title={`${b.bedNumber} · occupied by ${b.occupant.patientName}`}
-              style={BLOCKED_HATCH}
-              className="flex h-[50px] cursor-not-allowed flex-col rounded-[4px] border border-l-[3px] border-info-border border-l-info bg-info-soft py-[5px] pl-[10px] pr-[6px]"
+              title={`${b.bedNumber} · ${blockedLine(b)}`}
+              style={b.occupant ? BLOCKED_HATCH : undefined}
+              className={cn(
+                "flex h-[50px] cursor-not-allowed flex-col rounded-[4px] border border-l-[3px] py-[5px] pl-[10px] pr-[6px]",
+                b.occupant
+                  ? "border-info-border border-l-info bg-info-soft"
+                  : b.state === "reserved"
+                    ? "border-done-border border-l-done bg-done-soft"
+                    : b.state === "cleaning"
+                      ? "border-clean-border border-l-clean bg-clean-soft"
+                      : "border-line-2 border-l-ink-3 bg-surface-3"
+              )}
             >
-              <span className="tnum shrink-0 text-[12.5px] font-semibold leading-[13px] text-info">
+              <span
+                className={cn(
+                  "tnum shrink-0 text-[12.5px] font-semibold leading-[13px]",
+                  b.occupant ? "text-info" : "text-ink-3"
+                )}
+              >
                 {b.bedNumber}
               </span>
               <span className="mt-[3px] line-clamp-2 break-words text-[10px] leading-[11px] text-ink-3">
-                {b.occupant.patientName}
+                {blockedLine(b)}
               </span>
             </div>
           ) : (
@@ -449,6 +500,7 @@ function WardPicker({ ward, mark }: { ward: BoardWard; mark?: string }) {
                 name="bedId"
                 value={b.id}
                 required
+                defaultChecked={b.state === "reserved"}
                 className={cn("peer sr-only bedpick-any", mark)}
               />
               <span
@@ -490,7 +542,7 @@ function WardPicker({ ward, mark }: { ward: BoardWard; mark?: string }) {
   );
 }
 
-/** Three states, drawn the way the tiles below are drawn. */
+/** The states that matter when choosing, drawn the way the tiles are drawn. */
 function PickerLegend() {
   return (
     <span className="flex items-center gap-3 text-[10.5px] text-ink-3">
@@ -508,6 +560,10 @@ function PickerLegend() {
           className="block h-3 w-[18px] rounded-[2px] border border-l-[3px] border-info-border border-l-info bg-info-soft"
         />
         Occupied
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="block h-3 w-[18px] rounded-[2px] border border-l-[3px] border-line-2 border-l-ink-3 bg-surface-3" />
+        Unavailable
       </span>
     </span>
   );

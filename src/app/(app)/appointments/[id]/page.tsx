@@ -1,6 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight, CheckCircle2, ClipboardList, LogIn, Stethoscope } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarPlus,
+  CheckCircle2,
+  ClipboardList,
+  LogIn,
+  Stethoscope,
+  UserX,
+  XCircle,
+} from "lucide-react";
 import { asc, eq } from "drizzle-orm";
 import {
   appointment,
@@ -11,23 +20,43 @@ import {
   patient,
   payer,
 } from "@/lib/db";
-import { markArrived, markSeen } from "@/app/actions/scheduling";
-import { APPOINTMENT_STATUS, ENCOUNTER_STATUS, ENCOUNTER_STATUS_ORDER } from "@/lib/constants";
+import {
+  cancelAppointment,
+  confirmAppointment,
+  markArrived,
+  markNoShow,
+  markSeen,
+} from "@/app/actions/scheduling";
+import { CANCEL_REASONS, ENCOUNTER_STATUS, ENCOUNTER_STATUS_ORDER } from "@/lib/constants";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { StatusBadge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldGrid, Select } from "@/components/ui/field";
 import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
-import { ARRIVED, BOOKED, SEEN, isoDate, slotKey, slotLabel, withParams } from "../_lib/scheduling";
+import {
+  ARRIVED,
+  AWAITING,
+  BOOKED,
+  CANCELLED,
+  NO_SHOW,
+  SEEN,
+  isoDate,
+  slotKey,
+  slotLabel,
+  withParams,
+  type AppointmentStatus,
+} from "../_lib/scheduling";
 import { AppointmentBadge, StepTitle } from "../_lib/scheduling-ui";
 
 export const dynamic = "force-dynamic";
 
 /**
- * One booked slot, and the two moves it can still make: the patient reports to
- * the desk, and the consultation happens. Forward-only — there is no cancel and
- * no reschedule on this screen, by design.
+ * One booked slot and the moves it can still make: confirm it, the patient
+ * reports to the desk, and the consultation happens. While it is still waiting
+ * it can instead be cancelled (with a reason) or, once its time has passed,
+ * marked a no-show. Forward-only: nothing is reversed or rescheduled here; a
+ * cancelled or missed visit is rebooked as a new appointment.
  *
  * Arrival is the hinge of the whole module. It is what opens the OPD encounter
  * the queue, the consulting room and the billing counter all work from, so the
@@ -77,6 +106,15 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
     : undefined;
 
   const payers = db.select().from(payer).orderBy(asc(payer.id)).all();
+  const status = appt.status as AppointmentStatus;
+  const awaiting = AWAITING.includes(status);
+  const slotPassed = appt.slotAt.getTime() < Date.now();
+  const bookAgain = withParams("/appointments/new", {
+    date: isoDate(new Date()),
+    consultantId: row.consultant.id,
+    patientId: row.patient.id,
+    reason: appt.reason ?? undefined,
+  });
   const defaultPayer = payers.find((p) => p.type === "cash") ?? payers[0];
 
   return (
@@ -162,8 +200,9 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
       )}
 
       {/* ── Forward actions ─────────────────────────────────────────────── */}
-      {appt.status === BOOKED && (
+      {awaiting && (
         <Panel
+          className="mb-[20px]"
           bodyClassName="px-[20px] py-[16px]"
           title={<StepTitle n={1} label="Arrival" note="· patient reports to the desk" />}
           actions={
@@ -206,10 +245,101 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
               <span className="font-semibold text-ink">
                 {ENCOUNTER_STATUS[ENCOUNTER_STATUS_ORDER[0]]}
               </span>
-              , and puts them on today&rsquo;s queue. Forward only: the slot never returns to{" "}
-              {APPOINTMENT_STATUS[BOOKED]}.
+              , and puts them on today&rsquo;s queue.
             </p>
           </form>
+        </Panel>
+      )}
+
+      {awaiting && (
+        <Panel bodyClassName="px-[20px] py-[16px]" title="Before the Visit">
+          <div className="grid gap-[20px] lg:grid-cols-2">
+            <div>
+              <h3 className="text-[13.5px] font-semibold text-ink">Confirm or record a no-show</h3>
+              <p className="mt-[4px] text-[12.5px] leading-[18px] text-ink-3">
+                {status === BOOKED
+                  ? "Confirm once the patient has said they will come, usually after a reminder call."
+                  : "The patient has confirmed this appointment."}{" "}
+                {slotPassed
+                  ? "The slot time has passed, so it can be closed as a no-show."
+                  : "A no-show can only be recorded after the slot time."}
+              </p>
+              <div className="mt-[12px] flex flex-wrap gap-[8px]">
+                {status === BOOKED && (
+                  <form action={confirmAppointment}>
+                    <input type="hidden" name="appointmentId" value={appt.id} />
+                    <Button type="submit" variant="outline">
+                      <CheckCircle2 size={15} strokeWidth={2} />
+                      Confirm Appointment
+                    </Button>
+                  </form>
+                )}
+                {slotPassed && (
+                  <form action={markNoShow}>
+                    <input type="hidden" name="appointmentId" value={appt.id} />
+                    <Button type="submit" variant="secondary">
+                      <UserX size={15} strokeWidth={2} />
+                      Mark No-show
+                    </Button>
+                  </form>
+                )}
+              </div>
+            </div>
+            <form action={cancelAppointment} className="border-t border-line pt-[20px] lg:border-l lg:border-t-0 lg:pl-[20px] lg:pt-0">
+              <input type="hidden" name="appointmentId" value={appt.id} />
+              <h3 className="text-[13.5px] font-semibold text-ink">Cancel appointment</h3>
+              <p className="mt-[4px] text-[12.5px] leading-[18px] text-ink-3">
+                The slot becomes free for another booking. The appointment and its reason stay on
+                record.
+              </p>
+              <div className="mt-[12px] flex flex-wrap items-end gap-[8px]">
+                <label className="min-w-[220px] flex-1">
+                  <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Reason</span>
+                  <Select name="cancelReason" required defaultValue={CANCEL_REASONS[0]}>
+                    {CANCEL_REASONS.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+                <Button type="submit" variant="danger">
+                  <XCircle size={15} strokeWidth={2} />
+                  Cancel Appointment
+                </Button>
+              </div>
+            </form>
+          </div>
+        </Panel>
+      )}
+
+      {(status === CANCELLED || status === NO_SHOW) && (
+        <Panel
+          bodyClassName="px-[20px] py-[16px]"
+          title={status === CANCELLED ? "Appointment Cancelled" : "Patient Did Not Attend"}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p
+              className={
+                status === CANCELLED
+                  ? "inline-flex items-center gap-[8px] text-[13px] font-medium text-critical"
+                  : "inline-flex items-center gap-[8px] text-[13px] font-medium text-warn"
+              }
+            >
+              {status === CANCELLED ? (
+                <XCircle size={15} strokeWidth={2} />
+              ) : (
+                <UserX size={15} strokeWidth={2} />
+              )}
+              {status === CANCELLED
+                ? `Cancelled${appt.statusAt ? ` on ${fmtDateTime(appt.statusAt)}` : ""}: ${appt.cancelReason ?? "no reason recorded"}.`
+                : `${row.patient.name} did not report for the ${slotLabel(slotKey(appt.slotAt))} slot.`}
+            </p>
+            <Link href={bookAgain} className={buttonVariants({ variant: "secondary", size: "md" })}>
+              <CalendarPlus size={14} strokeWidth={2} />
+              Book Again
+            </Link>
+          </div>
         </Panel>
       )}
 

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { admission, bed, bedOccupancy, db, encounter } from "@/lib/db";
 import type { EncounterStatus } from "@/lib/constants";
 
@@ -61,8 +61,13 @@ export async function admitPatient(formData: FormData) {
   // The one concurrency check worth having: re-read the bed. better-sqlite3 is
   // synchronous and there is no `await` between this read and the writes below,
   // so nothing can slip in between and double-allocate the bed.
+  // A vacant bed, or the one already reserved for this very request.
   const chosen = db.select().from(bed).where(eq(bed.id, bedId)).all()[0];
-  if (!chosen || chosen.status !== "vacant") {
+  const allocatable =
+    !!chosen &&
+    (chosen.status === "vacant" ||
+      (chosen.status === "reserved" && chosen.reservedEncounterId === encounterId));
+  if (!allocatable) {
     redirect(`/admissions/${encounterId}/admit?bed=taken`);
   }
 
@@ -85,7 +90,16 @@ export async function admitPatient(formData: FormData) {
     const admissionId = inserted[0].id;
 
     tx.insert(bedOccupancy).values({ admissionId, bedId, fromTs: admittedAt, toTs: null }).run();
-    tx.update(bed).set({ status: "occupied" }).where(eq(bed.id, bedId)).run();
+    // Any bed this request was holding goes back to the ward (it may have been
+    // admitted into a different one), then the chosen bed is taken.
+    tx.update(bed)
+      .set({ status: "vacant", reservedEncounterId: null, statusSince: admittedAt })
+      .where(and(eq(bed.reservedEncounterId, encounterId), eq(bed.status, "reserved")))
+      .run();
+    tx.update(bed)
+      .set({ status: "occupied", reservedEncounterId: null, statusNote: null, statusSince: admittedAt })
+      .where(eq(bed.id, bedId))
+      .run();
     tx.update(encounter)
       .set({ type: "ipd", status: ADMITTED })
       .where(eq(encounter.id, encounterId))

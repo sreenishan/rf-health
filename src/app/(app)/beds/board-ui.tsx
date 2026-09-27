@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { BED_STATE_LABEL, type BedState, type BoardBed } from "./board-data";
+import { BED_STATES, BED_STATE_LABEL, type BedState, type BoardBed } from "./board-data";
 
 /**
  * The visual language of the bed board, kept in one file so the wall board
@@ -134,6 +134,29 @@ export const TILE: Record<
     // feedback lands in 150ms like every other control in the app.
     hover: "hover:border-warn",
   },
+  reserved: {
+    shell: "border-done-border bg-done-soft",
+    rail: "bg-done",
+    number: "text-ink-2",
+    chip: "text-done",
+    hover: "hover:border-done",
+  },
+  cleaning: {
+    shell: "border-clean-border bg-clean-soft",
+    rail: "bg-clean",
+    number: "text-ink-2",
+    chip: "text-clean",
+    hover: "hover:border-clean",
+  },
+  maintenance: {
+    // Hatched: out of service reads as unavailable at a glance, not as empty.
+    shell:
+      "border-line-2 bg-surface-3 bg-[repeating-linear-gradient(135deg,transparent_0_6px,rgb(15_29_43/0.05)_6px_7px)]",
+    rail: "bg-ink-3",
+    number: "text-ink-3",
+    chip: "text-ink-2",
+    hover: "hover:border-ink-3",
+  },
 };
 
 /**
@@ -161,9 +184,9 @@ export function TileRail({ state }: { state: BedState }) {
 
 /** The board's own legend — miniature tiles, so it shows the thing it explains. */
 export function BoardLegend({ className }: { className?: string }) {
-  const states: BedState[] = ["vacant", "occupied", "discharge_pending"];
+  const states: BedState[] = BED_STATES;
   return (
-    <div className={cn("grid gap-y-[3px]", className)}>
+    <div className={cn("grid grid-cols-2 gap-x-[14px] gap-y-[3px]", className)}>
       {states.map((s) => (
         <span
           key={s}

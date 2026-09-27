@@ -1,4 +1,4 @@
-import { asc, eq, isNull } from "drizzle-orm";
+import { asc, eq, isNull, isNotNull } from "drizzle-orm";
 import {
   admission,
   bed,
@@ -18,19 +18,53 @@ import { WARDS } from "@/lib/constants";
  * `bed_occupancy` row (`to_ts IS NULL`), not merely `bed.status`.
  */
 
-export type BedState = "vacant" | "occupied" | "discharge_pending";
+/**
+ * What a bed is doing right now. Occupied and discharge-pending come from the
+ * occupancy ledger (someone is in it); the other four from `bed.status`:
+ * vacant, reserved for a pending admission, being cleaned after a discharge,
+ * or out of service for maintenance. Only a vacant bed can be allocated.
+ */
+export type BedState =
+  | "vacant"
+  | "occupied"
+  | "discharge_pending"
+  | "reserved"
+  | "cleaning"
+  | "maintenance";
 
-/** Semantic tile colours — vacant green, occupied blue, discharge pending amber. */
+export const BED_STATES: BedState[] = [
+  "vacant",
+  "occupied",
+  "discharge_pending",
+  "reserved",
+  "cleaning",
+  "maintenance",
+];
+
 export const BED_TONE: Record<BedState, string> = {
   vacant: "border-ok-border bg-ok-soft text-ok",
   occupied: "border-info-border bg-info-soft text-info",
   discharge_pending: "border-warn-border bg-warn-soft text-warn",
+  reserved: "border-done-border bg-done-soft text-done",
+  cleaning: "border-clean-border bg-clean-soft text-clean",
+  maintenance: "border-line-2 bg-surface-3 text-ink-2",
 };
 
 export const BED_STATE_LABEL: Record<BedState, string> = {
   vacant: "Vacant",
   occupied: "Occupied",
   discharge_pending: "Discharge pending",
+  reserved: "Reserved",
+  cleaning: "Cleaning",
+  maintenance: "Maintenance",
+};
+
+/** The patient a reserved bed is being held for. */
+export type Reservation = {
+  encounterId: number;
+  patientId: number;
+  patientName: string;
+  uhid: string;
 };
 
 export type Occupant = {
@@ -57,6 +91,11 @@ export type BoardBed = {
   bedNumber: string;
   state: BedState;
   occupant: Occupant | null;
+  /** Maintenance reason or housekeeping note, when the bed is out of use. */
+  note: string | null;
+  /** When the bed entered its current (non-occupied) state. */
+  since: Date | null;
+  reservedFor: Reservation | null;
 };
 
 export type BoardWard = {
@@ -66,8 +105,13 @@ export type BoardWard = {
   dailyRate: number;
   beds: BoardBed[];
   total: number;
+  /** Someone is in the bed (including discharge pending). */
   occupied: number;
+  /** Free and allocatable right now. */
   vacant: number;
+  reserved: number;
+  cleaning: number;
+  maintenance: number;
 };
 
 /** Display order follows WARDS in constants — General, Semi-Private, Private, ICU. */
@@ -111,20 +155,51 @@ export function loadBedBoard(): BoardWard[] {
     byBed.set(bedId, rest);
   }
 
+  // Who each reserved bed is being held for.
+  const reservations = new Map<number, Reservation>();
+  for (const r of db
+    .select({
+      bedId: bed.id,
+      encounterId: encounter.id,
+      patientId: patient.id,
+      patientName: patient.name,
+      uhid: patient.uhid,
+    })
+    .from(bed)
+    .innerJoin(encounter, eq(encounter.id, bed.reservedEncounterId))
+    .innerJoin(patient, eq(patient.id, encounter.patientId))
+    .where(isNotNull(bed.reservedEncounterId))
+    .all()) {
+    const { bedId, ...rest } = r;
+    reservations.set(bedId, rest);
+  }
+
   const board = wards.map<BoardWard>((w) => {
     const rows = beds
       .filter((b) => b.wardId === w.id)
       .map<BoardBed>((b) => {
         const occupant = byBed.get(b.id) ?? null;
-        const state: BedState = !occupant
-          ? "vacant"
-          : occupant.dischargedAt
+        // The ledger wins: an open occupancy means someone is in the bed,
+        // whatever `bed.status` says.
+        const state: BedState = occupant
+          ? occupant.dischargedAt
             ? "discharge_pending"
-            : "occupied";
-        return { id: b.id, bedNumber: b.bedNumber, state, occupant };
+            : "occupied"
+          : b.status === "reserved" || b.status === "cleaning" || b.status === "maintenance"
+            ? b.status
+            : "vacant";
+        return {
+          id: b.id,
+          bedNumber: b.bedNumber,
+          state,
+          occupant,
+          note: occupant ? null : b.statusNote,
+          since: occupant ? null : b.statusSince,
+          reservedFor: state === "reserved" ? (reservations.get(b.id) ?? null) : null,
+        };
       });
 
-    const occupied = rows.filter((b) => b.state !== "vacant").length;
+    const count = (st: BedState) => rows.filter((b) => b.state === st).length;
     return {
       id: w.id,
       name: w.name,
@@ -132,8 +207,11 @@ export function loadBedBoard(): BoardWard[] {
       dailyRate: w.dailyRate,
       beds: rows,
       total: rows.length,
-      occupied,
-      vacant: rows.length - occupied,
+      occupied: count("occupied") + count("discharge_pending"),
+      vacant: count("vacant"),
+      reserved: count("reserved"),
+      cleaning: count("cleaning"),
+      maintenance: count("maintenance"),
     };
   });
 
@@ -144,12 +222,17 @@ export function loadBedBoard(): BoardWard[] {
 
 /** Hospital-wide totals for the summary strip. */
 export function boardTotals(board: BoardWard[]) {
-  const total = board.reduce((n, w) => n + w.total, 0);
-  const occupied = board.reduce((n, w) => n + w.occupied, 0);
+  const sum = (k: "total" | "occupied" | "vacant" | "reserved" | "cleaning" | "maintenance") =>
+    board.reduce((n, w) => n + w[k], 0);
+  const total = sum("total");
+  const occupied = sum("occupied");
   return {
     total,
     occupied,
-    vacant: total - occupied,
+    vacant: sum("vacant"),
+    reserved: sum("reserved"),
+    cleaning: sum("cleaning"),
+    maintenance: sum("maintenance"),
     percent: total === 0 ? 0 : Math.round((occupied / total) * 100),
   };
 }

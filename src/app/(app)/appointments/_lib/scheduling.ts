@@ -13,21 +13,35 @@ import { fmtTime } from "@/lib/utils";
 export type AppointmentStatus = keyof typeof APPOINTMENT_STATUS;
 
 /**
- * booked → arrived → seen, forward only. Derived from the constant's own
- * ordering rather than written out again, so this file can never disagree with
- * the labels a screen renders.
+ * booked → (confirmed) → arrived → seen, forward only. A slot still waiting for
+ * the patient can instead end as cancelled (freeing the slot for a new booking)
+ * or, once its time has passed, as a no-show. Nothing moves backwards and
+ * nothing is deleted; rebooking is always a new appointment.
  */
-export const APPOINTMENT_FLOW = Object.keys(APPOINTMENT_STATUS) as AppointmentStatus[];
+export const BOOKED = "booked" satisfies AppointmentStatus;
+export const CONFIRMED = "confirmed" satisfies AppointmentStatus;
+export const ARRIVED = "arrived" satisfies AppointmentStatus;
+export const SEEN = "seen" satisfies AppointmentStatus;
+export const CANCELLED = "cancelled" satisfies AppointmentStatus;
+export const NO_SHOW = "no_show" satisfies AppointmentStatus;
 
-export const BOOKED: AppointmentStatus = APPOINTMENT_FLOW[0];
-export const ARRIVED: AppointmentStatus = APPOINTMENT_FLOW[1];
-export const SEEN: AppointmentStatus = APPOINTMENT_FLOW[2];
+/** Still waiting for the patient: can be confirmed, arrived, cancelled or missed. */
+export const AWAITING: AppointmentStatus[] = [BOOKED, CONFIRMED];
 
-/** Semantic tone per appointment status: planned → in progress → done. */
-export const APPOINTMENT_TONE: Record<AppointmentStatus, "neutral" | "info" | "ok"> = {
+/** Statuses that hold the slot. A cancelled slot is free to book again. */
+export const HOLDS_SLOT: AppointmentStatus[] = [BOOKED, CONFIRMED, ARRIVED, SEEN, NO_SHOW];
+
+/** Semantic tone per appointment status. */
+export const APPOINTMENT_TONE: Record<
+  AppointmentStatus,
+  "neutral" | "info" | "ok" | "warn" | "critical" | "done"
+> = {
   booked: "neutral",
+  confirmed: "done",
   arrived: "info",
   seen: "ok",
+  cancelled: "critical",
+  no_show: "warn",
 };
 
 /* ── Triage acuity ───────────────────────────────────────────────────────── */

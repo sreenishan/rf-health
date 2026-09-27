@@ -156,9 +156,30 @@ export const ARRIVAL_MODES = ["Walk-in", "Ambulance", "Referred", "Police case"]
 
 export const APPOINTMENT_STATUS = {
   booked: "Booked",
+  confirmed: "Confirmed",
   arrived: "Arrived",
   seen: "Seen",
+  cancelled: "Cancelled",
+  no_show: "No-show",
 } as const;
+
+/** Why a booked slot was given up. The first is the default on the form. */
+export const CANCEL_REASONS = [
+  "Patient requested cancellation",
+  "Patient unwell or admitted elsewhere",
+  "Consultant unavailable",
+  "Booked in error",
+  "Duplicate booking",
+] as const;
+
+/** Why a bed is out of service. */
+export const MAINTENANCE_REASONS = [
+  "Bed or mattress repair",
+  "Electrical or call-bell fault",
+  "Oxygen or suction point service",
+  "Deep cleaning after infection case",
+  "Plumbing or bathroom repair",
+] as const;
 
 /** Consulting hours are booked as fixed slots so a day reads as a grid. */
 export const SLOT_TIMES = [

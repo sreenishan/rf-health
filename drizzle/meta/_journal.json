@@ -15,6 +15,13 @@
       "when": 1790269803271,
       "tag": "0001_damp_madripoor",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1790519239798,
+      "tag": "0002_appointment_and_bed_states",
+      "breakpoints": true
     }
   ]
 }

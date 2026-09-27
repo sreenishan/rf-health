@@ -1,16 +1,26 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
-import { appUser, clinicalNote, db, nursingNote, patient, vitals } from "@/lib/db";
+import { asc, desc, eq } from "drizzle-orm";
+import { appUser, clinicalNote, consultant, db, encounter, nursingNote, patient, vitals } from "@/lib/db";
+import {
+  markBedClean,
+  releaseBed,
+  reserveBed,
+  returnBedToService,
+  sendBedToMaintenance,
+} from "@/app/actions/beds";
+import { MAINTENANCE_REASONS } from "@/lib/constants";
+import { BedDouble, CalendarClock, LogIn, Sparkles, Unlock, Wrench } from "lucide-react";
 import { getTemplate } from "@/lib/templates";
 import { dayOfStay, inr } from "@/lib/money";
 import { fmtDateTime } from "@/lib/utils";
 import { Badge, StatusBadge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, Stat } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { PatientHeader } from "@/components/patient-header";
-import { BED_STATE_LABEL, findBoardBed } from "../board-data";
+import { BED_STATE_LABEL, BED_TONE, findBoardBed } from "../board-data";
 
 export const dynamic = "force-dynamic";
 
@@ -34,8 +44,27 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
   const { ward, bed } = found;
   const o = bed.occupant;
 
-  // ── Vacant bed ─────────────────────────────────────────────────────────
+  // ── A free bed: vacant, reserved, being cleaned or under maintenance ────
   if (!o) {
+    const requests =
+      bed.state === "vacant"
+        ? db
+            .select({
+              encounterId: encounter.id,
+              patientName: patient.name,
+              uhid: patient.uhid,
+              department: encounter.department,
+              consultantName: consultant.name,
+            })
+            .from(encounter)
+            .innerJoin(patient, eq(patient.id, encounter.patientId))
+            .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+            .where(eq(encounter.status, "admission_advised"))
+            .orderBy(asc(encounter.startedAt))
+            .all()
+        : [];
+    const since = bed.since ? fmtDateTime(bed.since) : null;
+
     return (
       <>
         <PageHeader
@@ -46,29 +75,173 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
               Bed Board
             </Link>
           }
+          actions={
+            <Link href="/beds" className={buttonVariants({ variant: "secondary", size: "md" })}>
+              Back to Bed Board
+            </Link>
+          }
         />
-        <Panel bodyClassName="p-0">
-          <EmptyState
-            title="This bed is vacant"
-            message={`${bed.bedNumber} is free and available for allocation. Once a patient is admitted into it, their ward record (attendant details, advance, notes and vitals) appears on this page.`}
-            action={
-              <div className="flex items-center gap-2">
-                <Link
-                  href="/admissions"
-                  className={buttonVariants({ variant: "primary", size: "md" })}
-                >
-                  Admission Requests
-                </Link>
-                <Link
-                  href="/beds"
-                  className={buttonVariants({ variant: "secondary", size: "md" })}
-                >
-                  Back to Bed Board
-                </Link>
+
+        <Panel
+          bodyClassName="px-[20px] py-[20px]"
+          title={
+            <span className="flex items-center gap-[10px]">
+              <span className="text-[14px] font-semibold text-ink">Bed Status</span>
+              <span
+                className={`inline-flex items-center rounded-[6px] border px-[8px] py-[2px] text-[12px] font-semibold ${BED_TONE[bed.state]}`}
+              >
+                {BED_STATE_LABEL[bed.state]}
+              </span>
+              {since && <span className="text-[12.5px] text-ink-3">since {since}</span>}
+            </span>
+          }
+        >
+          {bed.state === "vacant" && (
+            <div className="grid gap-[24px] lg:grid-cols-2">
+              <form action={reserveBed}>
+                <input type="hidden" name="bedId" value={bed.id} />
+                <h3 className="flex items-center gap-[8px] text-[13.5px] font-semibold text-ink">
+                  <CalendarClock size={16} strokeWidth={1.75} className="text-ink-3" />
+                  Reserve for an admission
+                </h3>
+                <p className="mt-[4px] text-[12.5px] leading-[18px] text-ink-3">
+                  Hold this bed for a patient a consultant has advised admission for, while they are
+                  on their way to the ward. Nobody else can be admitted into it.
+                </p>
+                {requests.length === 0 ? (
+                  <p className="mt-[12px] rounded-[8px] border border-dashed border-line px-[12px] py-[10px] text-[12.5px] text-ink-3">
+                    No admission requests are waiting. Requests appear when a consultant advises
+                    admission.
+                  </p>
+                ) : (
+                  <div className="mt-[12px] flex flex-wrap items-end gap-[8px]">
+                    <label className="min-w-[240px] flex-1">
+                      <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Patient</span>
+                      <Select name="encounterId" required defaultValue={String(requests[0].encounterId)}>
+                        {requests.map((r) => (
+                          <option key={r.encounterId} value={r.encounterId}>
+                            {r.patientName} ({r.uhid}) · {r.department}, {r.consultantName}
+                          </option>
+                        ))}
+                      </Select>
+                    </label>
+                    <Button type="submit" variant="outline">
+                      <CalendarClock size={15} strokeWidth={2} />
+                      Reserve Bed
+                    </Button>
+                  </div>
+                )}
+              </form>
+
+              <form
+                action={sendBedToMaintenance}
+                className="border-t border-line pt-[20px] lg:border-l lg:border-t-0 lg:pl-[24px] lg:pt-0"
+              >
+                <input type="hidden" name="bedId" value={bed.id} />
+                <h3 className="flex items-center gap-[8px] text-[13.5px] font-semibold text-ink">
+                  <Wrench size={16} strokeWidth={1.75} className="text-ink-3" />
+                  Take out of service
+                </h3>
+                <p className="mt-[4px] text-[12.5px] leading-[18px] text-ink-3">
+                  The bed stays on the board, hatched, and cannot be allocated until it is returned
+                  to service.
+                </p>
+                <div className="mt-[12px] flex flex-wrap items-end gap-[8px]">
+                  <label className="min-w-[220px] flex-1">
+                    <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Reason</span>
+                    <Select name="reason" required defaultValue={MAINTENANCE_REASONS[0]}>
+                      {MAINTENANCE_REASONS.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </Select>
+                  </label>
+                  <Button type="submit" variant="secondary">
+                    <Wrench size={15} strokeWidth={2} />
+                    Send to Maintenance
+                  </Button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {bed.state === "reserved" && (
+            <div className="flex flex-wrap items-center justify-between gap-[16px]">
+              <p className="text-[13.5px] leading-[20px] text-ink-2">
+                Held for{" "}
+                {bed.reservedFor ? (
+                  <Link href={`/patients/${bed.reservedFor.patientId}`} className="font-semibold text-ink hover:text-accent">
+                    {bed.reservedFor.patientName}
+                  </Link>
+                ) : (
+                  "an admission request"
+                )}
+                {bed.reservedFor && <span className="text-ink-3"> ({bed.reservedFor.uhid})</span>}. Only
+                that admission can use this bed.
+              </p>
+              <div className="flex flex-wrap gap-[8px]">
+                {bed.reservedFor && (
+                  <Link
+                    href={`/admissions/${bed.reservedFor.encounterId}/admit`}
+                    className={buttonVariants({ variant: "primary", size: "md" })}
+                  >
+                    <LogIn size={15} strokeWidth={2} />
+                    Admit Now
+                  </Link>
+                )}
+                <form action={releaseBed}>
+                  <input type="hidden" name="bedId" value={bed.id} />
+                  <Button type="submit" variant="secondary">
+                    <Unlock size={15} strokeWidth={2} />
+                    Release Reservation
+                  </Button>
+                </form>
               </div>
-            }
-          />
+            </div>
+          )}
+
+          {bed.state === "cleaning" && (
+            <div className="flex flex-wrap items-center justify-between gap-[16px]">
+              <p className="text-[13.5px] leading-[20px] text-ink-2">
+                The last patient has been discharged. Housekeeping marks the bed ready once it has
+                been cleaned and made up; until then it cannot be allocated.
+              </p>
+              <form action={markBedClean}>
+                <input type="hidden" name="bedId" value={bed.id} />
+                <Button type="submit">
+                  <Sparkles size={15} strokeWidth={2} />
+                  Mark Clean &amp; Ready
+                </Button>
+              </form>
+            </div>
+          )}
+
+          {bed.state === "maintenance" && (
+            <div className="flex flex-wrap items-center justify-between gap-[16px]">
+              <p className="text-[13.5px] leading-[20px] text-ink-2">
+                Out of service: <span className="font-semibold text-ink">{bed.note ?? "reason not recorded"}</span>.
+              </p>
+              <form action={returnBedToService}>
+                <input type="hidden" name="bedId" value={bed.id} />
+                <Button type="submit">
+                  <BedDouble size={15} strokeWidth={2} />
+                  Return to Service
+                </Button>
+              </form>
+            </div>
+          )}
         </Panel>
+
+        {bed.state === "vacant" && (
+          <p className="mt-[12px] text-[12.5px] text-ink-3">
+            To admit someone now, open{" "}
+            <Link href="/admissions" className="font-medium text-accent hover:underline">
+              Admission Requests
+            </Link>{" "}
+            and choose this bed on the board.
+          </p>
+        )}
       </>
     );
   }

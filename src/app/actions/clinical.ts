@@ -246,7 +246,7 @@ export async function dischargePatient(fd: FormData) {
       .where(eq(admission.id, admissionId))
       .run();
 
-    // Release the bed: close the occupancy row, then free the bed itself.
+    // Release the bed: close the occupancy row, then hand the bed to housekeeping.
     const open = db
       .select()
       .from(bedOccupancy)
@@ -255,7 +255,11 @@ export async function dischargePatient(fd: FormData) {
 
     for (const occ of open) {
       db.update(bedOccupancy).set({ toTs: now }).where(eq(bedOccupancy.id, occ.id)).run();
-      db.update(bed).set({ status: "vacant" }).where(eq(bed.id, occ.bedId)).run();
+      // Housekeeping turns the bed round before the next patient.
+      db.update(bed)
+        .set({ status: "cleaning", statusNote: null, statusSince: now })
+        .where(eq(bed.id, occ.bedId))
+        .run();
     }
 
     const enc = db.select().from(encounter).where(eq(encounter.id, encounterId)).get();

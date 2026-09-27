@@ -6,7 +6,7 @@ import type { EncounterStatus } from "@/lib/constants";
 import { inr } from "@/lib/money";
 import { ageSex, cn, fmtDateTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
-import { StatusBadge } from "@/components/ui/badge";
+import { Badge, StatusBadge } from "@/components/ui/badge";
 import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { boardTotals, loadBedBoard } from "../beds/board-data";
@@ -73,6 +73,9 @@ export default async function AdmissionsPage() {
 
   const board = loadBedBoard();
   const totals = boardTotals(board);
+  // Beds already held for a request, so the desk sees which are ready to admit.
+  const heldBed = new Map<number, string>();
+  for (const w of board) for (const b of w.beds) if (b.reservedFor) heldBed.set(b.reservedFor.encounterId, b.bedNumber);
   const pendingTotal = board.reduce((n, w) => n + countPending(w.beds), 0);
   const now = new Date();
 
@@ -174,7 +177,12 @@ export default async function AdmissionsPage() {
                       {elapsed(r.advisedAt, now)}
                     </TD>
                     <TD>
-                      <StatusBadge status={r.status} />
+                      <span className="flex flex-wrap items-center gap-[6px]">
+                        <StatusBadge status={r.status} />
+                        {heldBed.has(r.encounterId) && (
+                          <Badge tone="done">Bed {heldBed.get(r.encounterId)} reserved</Badge>
+                        )}
+                      </span>
                     </TD>
                     <TD className="text-right">
                       <Link

@@ -145,7 +145,7 @@ export function getCensus(range: DateRange): Census {
   // ── Beds, from the occupancy ledger rather than bed.status, so this agrees
   //    with the bed board: a bed is held until its occupancy row is closed.
   const wards = db.select().from(ward).all();
-  const allBeds = db.select({ id: bed.id, wardId: bed.wardId }).from(bed).all();
+  const allBeds = db.select({ id: bed.id, wardId: bed.wardId, status: bed.status }).from(bed).all();
   const openOccupancies = db
     .select({ bedId: bedOccupancy.bedId, dischargedAt: admission.dischargedAt })
     .from(bedOccupancy)
@@ -158,8 +158,12 @@ export function getCensus(range: DateRange): Census {
 
   const wardRows: WardOccupancy[] = wards
     .map((w) => {
-      const ids = allBeds.filter((b) => b.wardId === w.id).map((b) => b.id);
+      const inWard = allBeds.filter((b) => b.wardId === w.id);
+      const ids = inWard.map((b) => b.id);
       const occupied = ids.filter((id) => heldBy.has(id)).length;
+      // Free means allocatable now: not held, and not reserved, being cleaned
+      // or under maintenance.
+      const vacant = inWard.filter((b) => !heldBy.has(b.id) && b.status === "vacant").length;
       const pending = ids.filter((id) => heldBy.get(id) === true).length;
       return {
         id: w.id,
@@ -169,7 +173,7 @@ export function getCensus(range: DateRange): Census {
         total: ids.length,
         occupied,
         pending,
-        vacant: ids.length - occupied,
+        vacant,
         percent: Math.round(pct(occupied, ids.length)),
       };
     })
@@ -178,6 +182,7 @@ export function getCensus(range: DateRange): Census {
   const total = wardRows.reduce((n, w) => n + w.total, 0);
   const occupied = wardRows.reduce((n, w) => n + w.occupied, 0);
   const pending = wardRows.reduce((n, w) => n + w.pending, 0);
+  const vacant = wardRows.reduce((n, w) => n + w.vacant, 0);
 
   return {
     admissionsToday,
@@ -188,7 +193,7 @@ export function getCensus(range: DateRange): Census {
     beds: {
       total,
       occupied,
-      vacant: total - occupied,
+      vacant,
       pending,
       percent: Math.round(pct(occupied, total)),
     },

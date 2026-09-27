@@ -4,9 +4,25 @@ import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Badge, type Tone } from "@/components/ui/badge";
 import { saveBed } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
+
+/** The stored bed status as the master list shows it. */
+const BED_STATUS_LABEL: Record<string, string> = {
+  vacant: "Vacant",
+  occupied: "Occupied",
+  reserved: "Reserved",
+  cleaning: "Cleaning",
+  maintenance: "Maintenance",
+};
+const BED_STATUS_TONE: Record<string, Tone> = {
+  vacant: "ok",
+  occupied: "info",
+  reserved: "done",
+  cleaning: "neutral",
+  maintenance: "warn",
+};
 
 export const dynamic = "force-dynamic";
 
@@ -51,8 +67,8 @@ export default async function MastersBedsPage({
                       <TD className="font-medium">{r.bed.bedNumber}</TD>
                       <TD>{r.wardName}</TD>
                       <TD>
-                        <Badge tone={r.bed.status === "vacant" ? "ok" : "info"} dot>
-                          {r.bed.status === "vacant" ? "Vacant" : "Occupied"}
+                        <Badge tone={BED_STATUS_TONE[r.bed.status] ?? "neutral"} dot>
+                          {BED_STATUS_LABEL[r.bed.status] ?? r.bed.status}
                         </Badge>
                       </TD>
                       <TD>

@@ -120,9 +120,19 @@ export const bed = sqliteTable("bed", {
     .notNull()
     .references(() => ward.id),
   bedNumber: text("bed_number").notNull(),
-  status: text("status", { enum: ["vacant", "occupied"] })
+  /**
+   * vacant → occupied → cleaning (on discharge) → vacant. A vacant bed can also
+   * be reserved for a pending admission request, or taken out to maintenance.
+   */
+  status: text("status", { enum: ["vacant", "occupied", "reserved", "cleaning", "maintenance"] })
     .notNull()
     .default("vacant"),
+  /** Maintenance reason, or a housekeeping note. Cleared when the bed returns to vacant. */
+  statusNote: text("status_note"),
+  /** When the bed entered its current status. */
+  statusSince: ts("status_since"),
+  /** The admission request a reserved bed is held for. */
+  reservedEncounterId: integer("reserved_encounter_id").references(() => encounter.id),
 });
 
 export const service = sqliteTable("service", {
@@ -289,9 +299,16 @@ export const appointment = sqliteTable("appointment", {
   consultantId: integer("consultant_id").notNull().references(() => consultant.id),
   department: text("department").notNull(),
   slotAt: ts("slot_at").notNull(),
-  /** booked → arrived → seen. Never moves backwards. */
+  /**
+   * booked → (confirmed) → arrived → seen, or a terminal cancelled / no_show.
+   * Never moves backwards; a cancelled or missed slot is rebooked as a new row.
+   */
   status: text("status").notNull().default("booked"),
   reason: text("reason"),
+  /** Why the slot was cancelled. Set once, with the cancellation. */
+  cancelReason: text("cancel_reason"),
+  /** When the status last moved (confirmed, cancelled, no-show, arrived, seen). */
+  statusAt: ts("status_at"),
   encounterId: integer("encounter_id").references(() => encounter.id),
   createdAt: ts("created_at").notNull(),
 });

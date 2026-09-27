@@ -77,7 +77,8 @@ export default async function DashboardPage() {
     .groupBy(appointment.status)
     .all();
   const apptBy = (s: string) => appts.find((a) => a.status === s)?.n ?? 0;
-  const apptTotal = appts.reduce((n, a) => n + a.n, 0);
+  // A cancelled booking no longer counts as one of today's appointments.
+  const apptTotal = appts.reduce((n, a) => n + a.n, 0) - apptBy("cancelled");
 
   // Still to arrive today; late in the day, the first bookings of tomorrow.
   const bookedBetween = (from: Date, to: Date) =>
@@ -94,7 +95,13 @@ export default async function DashboardPage() {
     .from(appointment)
     .innerJoin(patient, eq(patient.id, appointment.patientId))
     .innerJoin(consultant, eq(consultant.id, appointment.consultantId))
-      .where(and(eq(appointment.status, "booked"), gte(appointment.slotAt, from), lt(appointment.slotAt, to)))
+      .where(
+        and(
+          inArray(appointment.status, ["booked", "confirmed"]),
+          gte(appointment.slotAt, from),
+          lt(appointment.slotAt, to)
+        )
+      )
       .orderBy(asc(appointment.slotAt))
       .limit(6)
       .all();
@@ -201,7 +208,7 @@ export default async function DashboardPage() {
           icon={CalendarDays}
           label="Appointments"
           value={apptTotal}
-          context={`${apptBy("arrived") + apptBy("seen")} arrived · ${apptBy("booked")} to come`}
+          context={`${apptBy("arrived") + apptBy("seen")} arrived · ${apptBy("booked") + apptBy("confirmed")} to come${apptBy("no_show") ? ` · ${apptBy("no_show")} no-show` : ""}`}
           href="/appointments"
         />
         <StatCard

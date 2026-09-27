@@ -46,6 +46,12 @@
   --color-critical-soft: #fdf3f3;
   --color-critical-border: #f3caca;
 
+  /* Housekeeping: a bed being cleaned between patients. Its own hue, because
+     green, blue and amber already mean vacant, occupied and pending. */
+  --color-clean: #0e7490;
+  --color-clean-soft: #ecfbfe;
+  --color-clean-border: #a5e8f5;
+
   /* Closed-out records (billed, archived): settled, not alarming. */
   --color-done: #334a63;
   --color-done-soft: #f0f3f7;

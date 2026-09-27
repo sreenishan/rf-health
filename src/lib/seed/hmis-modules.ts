@@ -84,7 +84,7 @@ export async function seedHmisModules(db: Db, rawNow: Date): Promise<void> {
 
 /* ══════════════════════════════════════════════════════════════════════════
  * 1. APPOINTMENTS
- * A three-day grid across all eight consultants. Roughly a third of today's
+ * A week-long book across all eight consultants. Roughly a third of today's
  * slots are booked and a handful carry an arrival — linked to an OPD encounter
  * that already exists rather than minting a new one, so the "12 patients
  * already in today's queue" the front desk sees are the same patients an
@@ -148,19 +148,44 @@ function seedAppointmentsAndArrivals(
     "Chronic disease review",
   ] as const;
 
+  const CANCEL_REASONS = [
+    "Patient requested cancellation",
+    "Consultant unavailable",
+    "Patient unwell or admitted elsewhere",
+  ] as const;
+
   let n = 0;
-  for (let dayOffset = 0; dayOffset <= 2; dayOffset += 1) {
+  for (let dayOffset = 0; dayOffset <= 6; dayOffset += 1) {
     consultants.forEach((c, ci) => {
       // A handful of slots per consultant per day — a full grid would leave
       // nothing free to book live on stage.
-      const slotsForDay = dayOffset === 0 ? [14, 15, 16, 17, 20, 21] : [3, 6, 9, 12, 15, 18, 21];
+      // The book thins out further ahead, as a real one does.
+      const slotsForDay =
+        dayOffset === 0
+          ? [14, 15, 16, 17, 20, 21]
+          : dayOffset <= 2
+            ? [3, 6, 9, 12, 15, 18, 21]
+            : [4, 10, 17].slice(0, 1 + ((ci + dayOffset) % 3));
       for (const si of slotsForDay) {
         const hhmm = SLOT_TIMES[si];
         const at = dayAt(now, -dayOffset, ...timeParts(hhmm));
-        // Today's slots earlier than "now" are in the past for a walk-in
-        // clinic — skip rather than booking a phantom past appointment that
-        // was never marked arrived.
-        if (dayOffset === 0 && at.getTime() < now.getTime() - 30 * 60_000) continue;
+        // Today's slots already behind us: every other one is a no-show (the
+        // desk's record of who never came); the rest are left free rather than
+        // inventing arrivals with no encounter behind them.
+        const past = dayOffset === 0 && at.getTime() < now.getTime() - 30 * 60_000;
+        if (past && (n + ci) % 4 !== 0) {
+          n += 1;
+          continue;
+        }
+
+        // Ahead of today: some confirmed after a reminder call, a few cancelled.
+        const status = past
+          ? "no_show"
+          : dayOffset > 0 && (n + ci) % 9 === 4
+            ? "cancelled"
+            : dayOffset > 0 && (n + ci) % 3 === 0
+              ? "confirmed"
+              : "booked";
 
         const patient = pick(patients, n * 7 + ci * 3);
         const payer = pick(payers, n + ci) ?? cashPayer;
@@ -170,8 +195,10 @@ function seedAppointmentsAndArrivals(
             consultantId: c.id,
             department: c.department,
             slotAt: at,
-            status: "booked",
+            status,
             reason: pick(REASONS, n + ci),
+            cancelReason: status === "cancelled" ? pick(CANCEL_REASONS, n) : null,
+            statusAt: status === "booked" ? null : status === "no_show" ? addMinutes(at, 30) : addHours(now, -(n % 20)),
             encounterId: null,
             // Anchored to `now`, never to the slot itself — a slot two days
             // out is legitimately in the future (that is the whole point of

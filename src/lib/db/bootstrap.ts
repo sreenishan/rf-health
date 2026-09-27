@@ -53,10 +53,11 @@ const WIPE_ORDER = [
   s.clinicalNote,
   s.encounterPayer,
   s.drugBatch,
+  // A reserved bed points at the encounter it is held for, so beds clear first.
+  s.bed,
   s.encounter,
   s.appUser,
   s.patient,
-  s.bed,
   s.ward,
   s.service,
   s.payer,

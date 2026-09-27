@@ -430,11 +430,18 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     await page.waitForURL(/\/print\/discharge-summary\/\d+$/);
     dischargeSummaryUrl = page.url();
 
-    // Discharge releases the bed back to the ward.
+    // Discharge hands the bed to housekeeping; once it is turned round it is
+    // vacant again.
     await page.goto("/beds");
     const tile = bedTile(page, bedNumber);
-    await expect(tile, `${bedNumber} is vacant again`).toContainText("Vacant");
+    await expect(tile, `${bedNumber} goes for cleaning`).toContainText("Cleaning");
     await expect(tile).not.toContainText(PATIENT.name);
+    await tile.click();
+    await page.waitForURL(/\/beds\/\d+$/);
+    await page.getByRole("button", { name: /Mark Clean/ }).click();
+    await expect(page.getByText("Bed cleaned and ready for the next admission.")).toBeVisible();
+    await page.goto("/beds");
+    await expect(bedTile(page, bedNumber), `${bedNumber} is vacant again`).toContainText("Vacant");
   });
 
   /* ── 11 · Printed discharge summary ────────────────────────────────────── */
@@ -565,8 +572,8 @@ async function backToApp(page: Page) {
 
 /**
  * A bed tile on the board, keyed on the bed number's own element so "P-03" can
- * never be satisfied by "SP-03". Occupied beds render as a link carrying the
- * patient name; vacant beds render as an inert tile reading "Vacant".
+ * never be satisfied by "SP-03". Every tile is a link: occupied beds carry the
+ * patient name, free beds their state ("Vacant", "Cleaning", "Reserved"...).
  */
 function bedTile(page: Page, bed: string): Locator {
   return page

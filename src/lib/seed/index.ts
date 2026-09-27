@@ -1,3 +1,4 @@
+import { and, asc, eq, isNull } from "drizzle-orm";
 import type { db as DB } from "@/lib/db";
 import * as s from "@/lib/db/schema";
 import { HOSPITAL, DEPARTMENTS, WARDS, PAYERS } from "@/lib/constants";
@@ -119,6 +120,66 @@ export async function runSeed(db: Db): Promise<void> {
   // ── Volume + realism pass ───────────────────────────────────────────────
   const { seedDemoData } = await import("./demo-data");
   await seedDemoData(db);
+
+  seedBedStates(db);
+}
+
+/**
+ * A ward is never only "vacant" and "occupied": one bed is being turned round
+ * after a discharge, one is out of service, and one is held for a patient
+ * whose admission has been advised. Private beds are left alone so the
+ * walkthrough always has a vacant Private bed to admit into.
+ */
+function seedBedStates(db: Db): void {
+  const now = new Date();
+  const minutesAgo = (m: number) => new Date(now.getTime() - m * 60_000);
+
+  const wards = db.select().from(s.ward).all();
+  const held = new Set(
+    db
+      .select({ bedId: s.bedOccupancy.bedId })
+      .from(s.bedOccupancy)
+      .where(isNull(s.bedOccupancy.toTs))
+      .all()
+      .map((o) => o.bedId)
+  );
+  const freeIn = (wardName: string) => {
+    const w = wards.find((x) => x.name === wardName);
+    if (!w) return [];
+    return db
+      .select()
+      .from(s.bed)
+      .where(and(eq(s.bed.wardId, w.id), eq(s.bed.status, "vacant")))
+      .orderBy(asc(s.bed.id))
+      .all()
+      .filter((b) => !held.has(b.id));
+  };
+
+  const general = freeIn("General Ward");
+  const semi = freeIn("Semi-Private");
+
+  if (general[0]) {
+    db.update(s.bed).set({ status: "cleaning", statusSince: minutesAgo(35) }).where(eq(s.bed.id, general[0].id)).run();
+  }
+  if (semi[0]) {
+    db.update(s.bed)
+      .set({ status: "maintenance", statusNote: "Electrical or call-bell fault", statusSince: minutesAgo(26 * 60) })
+      .where(eq(s.bed.id, semi[0].id))
+      .run();
+  }
+
+  const request = db
+    .select({ id: s.encounter.id })
+    .from(s.encounter)
+    .where(eq(s.encounter.status, "admission_advised"))
+    .orderBy(asc(s.encounter.startedAt))
+    .get();
+  if (request && general[1]) {
+    db.update(s.bed)
+      .set({ status: "reserved", reservedEncounterId: request.id, statusSince: minutesAgo(20) })
+      .where(eq(s.bed.id, general[1].id))
+      .run();
+  }
 }
 
 export { DEPARTMENTS };

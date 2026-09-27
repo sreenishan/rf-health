@@ -5,8 +5,12 @@ workstreams produce one coherent application rather than seven dialects.
 
 ## Non-negotiables from the brief
 
-- **Forward-only.** No edit, cancel, reverse, void, or delete anywhere. Records
-  are created and move forward through their lifecycle. Never build an undo path.
+- **Forward-only.** No edit, reverse, void, or delete anywhere. Records are
+  created and move forward through their lifecycle. Some lifecycles end in a
+  terminal state instead of completing (an appointment can be **cancelled** or
+  a **no-show**; a bed cycles vacant → reserved/occupied → cleaning → vacant,
+  or vacant → maintenance → vacant). Those are forward moves with a reason
+  recorded, never an undo: a cancelled visit is rebooked as a new row.
 - **Cosmetic auth.** `getCurrentUser()` tells you who is logged in. Never gate,
   check, or enforce a permission on it. Role changes only sidebar contents.
 - **No dead ends.** Every clickable element does something. No "coming soon",

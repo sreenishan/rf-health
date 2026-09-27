@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, lt } from "drizzle-orm";
 import {
   appointment,
   consultant,
@@ -15,13 +15,19 @@ import {
 import { getCurrentUser } from "@/lib/auth";
 import {
   ARRIVAL_MODES,
+  CANCEL_REASONS,
   ENCOUNTER_STATUS_ORDER,
   TRIAGE_LEVELS,
   type EncounterStatus,
 } from "@/lib/constants";
 import {
   ARRIVED,
+  AWAITING,
   BOOKED,
+  CANCELLED,
+  CONFIRMED,
+  HOLDS_SLOT,
+  NO_SHOW,
   SEEN,
   isSlot,
   parseIsoDate,
@@ -43,9 +49,10 @@ import { flash } from "@/lib/flash";
  *    here write the pair inside one transaction, exactly as `bookOpdVisit`
  *    does, so the two rows land together or not at all.
  *
- * 2. **Forward-only.** booked → arrived → seen, and every transition is
- *    conditional on the status before it. There is no cancel, no reschedule and
- *    no delete anywhere in this module.
+ * 2. **Forward-only.** booked → (confirmed) → arrived → seen, or a terminal
+ *    cancelled / no-show, and every transition is conditional on the status
+ *    before it. Nothing moves backwards and nothing is deleted: a cancelled
+ *    slot is simply free again, and rebooking is always a new appointment.
  */
 
 /** The head of the encounter lifecycle, read from the canonical ordering. */
@@ -130,7 +137,13 @@ export async function bookAppointment(formData: FormData) {
     const taken = tx
       .select({ id: appointment.id })
       .from(appointment)
-      .where(and(eq(appointment.consultantId, consultantId), eq(appointment.slotAt, at)))
+      .where(
+        and(
+          eq(appointment.consultantId, consultantId),
+          eq(appointment.slotAt, at),
+          inArray(appointment.status, HOLDS_SLOT)
+        )
+      )
       .get();
     if (taken) return { booked: 0 };
 
@@ -165,8 +178,8 @@ export async function bookAppointment(formData: FormData) {
  * the billing counter all work from — so the encounter and its payer are
  * written here, then the appointment is pointed at the encounter and moved on.
  *
- * Guarded on `booked`: a second click, or the same appointment marked arrived
- * from another screen, must not open a second encounter for one visit.
+ * Guarded on booked/confirmed: a second click, or the same appointment marked
+ * arrived from another screen, must not open a second encounter for one visit.
  */
 export async function markArrived(formData: FormData) {
   const appointmentId = id(formData, "appointmentId");
@@ -178,7 +191,7 @@ export async function markArrived(formData: FormData) {
     const appt = tx
       .select()
       .from(appointment)
-      .where(and(eq(appointment.id, appointmentId), eq(appointment.status, BOOKED)))
+      .where(and(eq(appointment.id, appointmentId), inArray(appointment.status, AWAITING)))
       .get();
     if (!appt) return 0;
 
@@ -191,8 +204,8 @@ export async function markArrived(formData: FormData) {
     });
 
     tx.update(appointment)
-      .set({ status: ARRIVED, encounterId })
-      .where(and(eq(appointment.id, appointmentId), eq(appointment.status, BOOKED)))
+      .set({ status: ARRIVED, encounterId, statusAt: new Date() })
+      .where(and(eq(appointment.id, appointmentId), inArray(appointment.status, AWAITING)))
       .run();
 
     return encounterId;
@@ -219,13 +232,82 @@ export async function markSeen(formData: FormData) {
   if (!appointmentId) redirect("/appointments");
 
   db.update(appointment)
-    .set({ status: SEEN })
+    .set({ status: SEEN, statusAt: new Date() })
     .where(and(eq(appointment.id, appointmentId), eq(appointment.status, ARRIVED)))
     .run();
 
   revalidatePath("/appointments");
   revalidatePath(`/appointments/${appointmentId}`);
   await flash("Appointment marked as seen.");
+  redirect(`/appointments/${appointmentId}`);
+}
+
+/**
+ * The patient confirmed they are coming (a reminder call, usually). Only a
+ * plain booking can be confirmed.
+ */
+export async function confirmAppointment(formData: FormData) {
+  const appointmentId = id(formData, "appointmentId");
+  if (!appointmentId) redirect("/appointments");
+
+  db.update(appointment)
+    .set({ status: CONFIRMED, statusAt: new Date() })
+    .where(and(eq(appointment.id, appointmentId), eq(appointment.status, BOOKED)))
+    .run();
+
+  revalidatePath("/appointments");
+  revalidatePath(`/appointments/${appointmentId}`);
+  await flash("Appointment confirmed.");
+  redirect(`/appointments/${appointmentId}`);
+}
+
+/**
+ * Give the slot up before the visit. The reason is required and kept; the slot
+ * becomes free on the grid for a new booking.
+ */
+export async function cancelAppointment(formData: FormData) {
+  const appointmentId = id(formData, "appointmentId");
+  const reason = field(formData, "cancelReason");
+  if (!appointmentId) redirect("/appointments");
+  if (!(CANCEL_REASONS as readonly string[]).includes(reason)) redirect(`/appointments/${appointmentId}`);
+
+  const changed = db
+    .update(appointment)
+    .set({ status: CANCELLED, cancelReason: reason, statusAt: new Date() })
+    .where(and(eq(appointment.id, appointmentId), inArray(appointment.status, AWAITING)))
+    .run().changes;
+
+  revalidatePath("/appointments");
+  revalidatePath(`/appointments/${appointmentId}`);
+  revalidatePath("/dashboard");
+  if (changed) await flash("Appointment cancelled. The slot is free to book again.");
+  redirect(`/appointments/${appointmentId}`);
+}
+
+/**
+ * The slot passed and the patient never reported. Only possible once the slot
+ * time is behind us, so a clerk cannot mark tomorrow's patient absent today.
+ */
+export async function markNoShow(formData: FormData) {
+  const appointmentId = id(formData, "appointmentId");
+  if (!appointmentId) redirect("/appointments");
+
+  const changed = db
+    .update(appointment)
+    .set({ status: NO_SHOW, statusAt: new Date() })
+    .where(
+      and(
+        eq(appointment.id, appointmentId),
+        inArray(appointment.status, AWAITING),
+        lt(appointment.slotAt, new Date())
+      )
+    )
+    .run().changes;
+
+  revalidatePath("/appointments");
+  revalidatePath(`/appointments/${appointmentId}`);
+  revalidatePath("/dashboard");
+  if (changed) await flash("Marked as a no-show.", "info");
   redirect(`/appointments/${appointmentId}`);
 }
 

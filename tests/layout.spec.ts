@@ -24,6 +24,7 @@ const LIST_ROUTES = [
   "/patients",
   "/patients/new",
   "/appointments",
+  "/appointments?view=week",
   "/appointments/new",
   "/emergency",
   "/emergency/new",
@@ -212,6 +213,16 @@ for (const vp of VIEWPORTS) {
         const href = await resolveDetail(page, shape);
         test.skip(!href, `no ${label} link is reachable in the current demo data`);
         await checkRoute(page, href!);
+      });
+    }
+
+    // The patient record's tabs are one route with ?tab=, so they are checked
+    // against whichever patient record the app links to first.
+    for (const tabName of ["visits", "prescriptions", "investigations", "documents"]) {
+      test(`/patients/:id?tab=${tabName}`, async ({ page }) => {
+        const href = await resolveDetail(page, /^\/patients\/\d+$/);
+        test.skip(!href, "no patient record is linked in the current demo data");
+        await checkRoute(page, `${href}?tab=${tabName}`);
       });
     }
   });

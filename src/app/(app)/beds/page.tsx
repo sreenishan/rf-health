@@ -4,7 +4,7 @@ import { dayOfStay, inr } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader, Panel, StatStrip } from "@/components/ui/panel";
-import { boardTotals, loadBedBoard, type BoardBed, type BoardWard } from "./board-data";
+import { BED_STATE_LABEL, boardTotals, loadBedBoard, type BoardBed, type BoardWard } from "./board-data";
 import {
   BoardLegend,
   countPending,
@@ -41,7 +41,7 @@ export default async function BedBoardPage({
     <>
       <PageHeader
         title="Bed Board"
-        subtitle={`${totals.occupied} of ${totals.total} beds occupied · ${totals.vacant} vacant across ${board.length} wards`}
+        subtitle={`${totals.occupied} of ${totals.total} beds occupied · ${totals.vacant} ready for admission across ${board.length} wards`}
         actions={
           <Link
             href="/admissions"
@@ -77,7 +77,13 @@ export default async function BedBoardPage({
         <FigureRule />
         <Figure label="Occupied" value={totals.occupied} />
         <FigureRule />
-        <Figure label="Vacant" value={totals.vacant} />
+        <Figure label="Vacant" value={totals.vacant} tone={totals.vacant === 0 ? "critical" : "ok"} />
+        <FigureRule />
+        <Figure label="Reserved" value={totals.reserved} tone="muted" />
+        <FigureRule />
+        <Figure label="Cleaning" value={totals.cleaning} tone="muted" />
+        <FigureRule />
+        <Figure label="Maintenance" value={totals.maintenance} tone="muted" />
         <FigureRule />
         <Figure
           label="Discharge Pending"
@@ -157,8 +163,9 @@ function WardSection({ ward, highlightBedId }: { ward: BoardWard; highlightBedId
  * A bed is a tile, not a card — one fixed rectangle, four lines of hierarchy:
  * the bed number identifies it, the patient names it, the consultant qualifies
  * it and the day-of-stay chip times it. Occupied tiles are white and lift off
- * the board; vacant tiles sit flush with it and recede. Occupied tiles open the
- * patient; vacant tiles are inert until someone is admitted from /admissions.
+ * the board; free tiles sit flush with it and recede. Every tile opens its bed:
+ * the ward record when someone is in it, otherwise the housekeeping actions
+ * (reserve, mark cleaned, maintenance) for its current state.
  */
 function BedTile({
   bed,
@@ -172,19 +179,34 @@ function BedTile({
   const t = TILE[bed.state];
 
   if (!bed.occupant) {
+    const detail =
+      bed.state === "reserved"
+        ? bed.reservedFor
+          ? `for ${bed.reservedFor.patientName}`
+          : "for an admission"
+        : bed.state === "maintenance"
+          ? (bed.note ?? "Out of service")
+          : bed.state === "cleaning"
+            ? "Housekeeping"
+            : null;
     return (
-      <div className={cn(TILE_BASE, t.shell)}>
+      <Link
+        href={`/beds/${bed.id}`}
+        title={`${bed.bedNumber} · ${BED_STATE_LABEL[bed.state]}${detail ? ` ${detail}` : ""}`}
+        className={cn(TILE_BASE, t.shell, t.hover)}
+      >
         <TileRail state={bed.state} />
         <span className={cn("tnum shrink-0 text-[12.5px] font-semibold leading-[13px]", t.number)}>
           {bed.bedNumber}
         </span>
-        <span className={cn(TILE_WELL, "text-[11.5px] font-medium leading-[14px]", t.chip)}>
-          Vacant
+        <span className={cn(TILE_WELL, "leading-[14px]")}>
+          <span className={cn("block text-[11.5px] font-medium", t.chip)}>{BED_STATE_LABEL[bed.state]}</span>
+          {detail && <span className="block truncate text-[10.5px] text-ink-3">{detail}</span>}
         </span>
         <span className="tnum mt-[3px] shrink-0 text-[10.5px] leading-[11px] text-ink-3">
           {inr(ward.dailyRate)}/day
         </span>
-      </div>
+      </Link>
     );
   }
 
