@@ -16,6 +16,7 @@ export const TABS = [
   { href: "/masters/payers", label: "Payers", icon: "Landmark" },
   { href: "/masters/icd", label: "ICD-10 Codes", icon: "FileCode2" },
   { href: "/masters/users", label: "Users & Roles", icon: "Users" },
+  { href: "/masters/security", label: "Security", icon: "ShieldCheck" },
 ] as const;
 
 export function MastersNav({ active }: { active: string }) {

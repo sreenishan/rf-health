@@ -12,10 +12,11 @@ import {
   patient,
   triage,
 } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
+import { authorize, getCurrentUser } from "@/lib/auth";
 import {
   ARRIVAL_MODES,
   CANCEL_REASONS,
+  RESCHEDULE_REASONS,
   ENCOUNTER_STATUS_ORDER,
   TRIAGE_LEVELS,
   type EncounterStatus,
@@ -30,12 +31,15 @@ import {
   NO_SHOW,
   SEEN,
   isSlot,
+  isoDate,
   parseIsoDate,
   slotAt,
   withParams,
   type TriageLevel,
 } from "@/app/(app)/appointments/_lib/scheduling";
 import { flash } from "@/lib/flash";
+import { recordAudit, type Change } from "@/lib/audit";
+import { fmtDateTime } from "@/lib/utils";
 
 /**
  * Scheduling and casualty mutations — booking a slot (§5.2), the arrival that
@@ -107,6 +111,7 @@ function openEncounter(
  * form with the slot marked taken, rather than double-booking the consultant.
  */
 export async function bookAppointment(formData: FormData) {
+  await authorize(["front_desk"]);
   const patientId = id(formData, "patientId");
   const consultantId = id(formData, "consultantId");
   const slot = field(formData, "slot");
@@ -182,6 +187,7 @@ export async function bookAppointment(formData: FormData) {
  * arrived from another screen, must not open a second encounter for one visit.
  */
 export async function markArrived(formData: FormData) {
+  await authorize(["front_desk"]);
   const appointmentId = id(formData, "appointmentId");
   const payerId = id(formData, "payerId");
   if (!appointmentId) redirect("/appointments");
@@ -228,6 +234,7 @@ export async function markArrived(formData: FormData) {
  * the encounter carries the clinical record onward from here.
  */
 export async function markSeen(formData: FormData) {
+  await authorize(["front_desk", "doctor"]);
   const appointmentId = id(formData, "appointmentId");
   if (!appointmentId) redirect("/appointments");
 
@@ -247,6 +254,7 @@ export async function markSeen(formData: FormData) {
  * plain booking can be confirmed.
  */
 export async function confirmAppointment(formData: FormData) {
+  await authorize(["front_desk"]);
   const appointmentId = id(formData, "appointmentId");
   if (!appointmentId) redirect("/appointments");
 
@@ -266,6 +274,7 @@ export async function confirmAppointment(formData: FormData) {
  * becomes free on the grid for a new booking.
  */
 export async function cancelAppointment(formData: FormData) {
+  await authorize(["front_desk"]);
   const appointmentId = id(formData, "appointmentId");
   const reason = field(formData, "cancelReason");
   if (!appointmentId) redirect("/appointments");
@@ -289,6 +298,7 @@ export async function cancelAppointment(formData: FormData) {
  * time is behind us, so a clerk cannot mark tomorrow's patient absent today.
  */
 export async function markNoShow(formData: FormData) {
+  await authorize(["front_desk"]);
   const appointmentId = id(formData, "appointmentId");
   if (!appointmentId) redirect("/appointments");
 
@@ -311,6 +321,86 @@ export async function markNoShow(formData: FormData) {
   redirect(`/appointments/${appointmentId}`);
 }
 
+/**
+ * Move a waiting appointment to another free slot (and optionally another
+ * consultant). The new slot is re-checked inside the transaction, as booking
+ * does. A confirmed appointment goes back to booked: the patient confirmed the
+ * old time, not the new one. Recorded on the audit trail with the reason.
+ */
+export async function rescheduleAppointment(formData: FormData) {
+  await authorize(["front_desk"]);
+  const appointmentId = id(formData, "appointmentId");
+  const consultantId = id(formData, "consultantId");
+  const slot = field(formData, "slot");
+  const reason = field(formData, "reason");
+  const back = `/appointments/${appointmentId}`;
+  if (!appointmentId) redirect("/appointments");
+
+  const appt = db.select().from(appointment).where(eq(appointment.id, appointmentId)).get();
+  if (!appt || !AWAITING.includes(appt.status as (typeof AWAITING)[number])) redirect(back);
+  if (!isSlot(slot) || !consultantId || !(RESCHEDULE_REASONS as readonly string[]).includes(reason)) {
+    await flash("Choose a date, consultant, time and reason to reschedule.", "error");
+    redirect(back);
+  }
+
+  const at = slotAt(parseIsoDate(field(formData, "date")), slot);
+  if (at.getTime() <= Date.now()) {
+    await flash("Choose a time later than now.", "error");
+    redirect(back);
+  }
+  const from = db.select().from(consultant).where(eq(consultant.id, appt.consultantId)).get();
+  const to = db.select().from(consultant).where(eq(consultant.id, consultantId)).get();
+  if (!to) redirect(back);
+  if (at.getTime() === appt.slotAt.getTime() && consultantId === appt.consultantId) {
+    await flash("That is the slot it is already booked in.", "info");
+    redirect(back);
+  }
+
+  const moved = db.transaction((tx) => {
+    const taken = tx
+      .select({ id: appointment.id })
+      .from(appointment)
+      .where(
+        and(
+          eq(appointment.consultantId, consultantId),
+          eq(appointment.slotAt, at),
+          inArray(appointment.status, HOLDS_SLOT)
+        )
+      )
+      .get();
+    if (taken) return false;
+    tx.update(appointment)
+      .set({ slotAt: at, consultantId, department: to.department, status: BOOKED, statusAt: new Date() })
+      .where(eq(appointment.id, appointmentId))
+      .run();
+    return true;
+  });
+
+  if (!moved) {
+    await flash(`${to.name} already has an appointment at ${fmtDateTime(at)}. Choose another time.`, "error");
+    redirect(back);
+  }
+
+  const changes: Change[] = [{ field: "Slot", from: fmtDateTime(appt.slotAt), to: fmtDateTime(at) }];
+  if (consultantId !== appt.consultantId) changes.push({ field: "Consultant", from: from?.name ?? null, to: to.name });
+  if (appt.status !== BOOKED) changes.push({ field: "Status", from: "Confirmed", to: "Booked" });
+  await recordAudit({
+    entity: "appointment",
+    entityId: appointmentId,
+    patientId: appt.patientId,
+    action: "rescheduled",
+    summary: `Appointment moved to ${fmtDateTime(at)} with ${to.name}`,
+    changes,
+    reason,
+  });
+
+  revalidatePath("/appointments");
+  revalidatePath(back);
+  revalidatePath("/dashboard");
+  await flash(`Appointment moved to ${fmtDateTime(at)}.`);
+  redirect(withParams(back, { date: isoDate(at) }));
+}
+
 /* ── Casualty ─────────────────────────────────────────────────────────────── */
 
 const LEVEL_VALUES = TRIAGE_LEVELS.map((l) => l.value) as readonly string[];
@@ -322,6 +412,7 @@ const LEVEL_VALUES = TRIAGE_LEVELS.map((l) => l.value) as readonly string[];
  * green, whoever walked in first.
  */
 export async function registerCasualtyArrival(formData: FormData) {
+  await authorize(["front_desk", "nurse"]);
   const patientId = id(formData, "patientId");
   const consultantId = id(formData, "consultantId");
   const payerId = id(formData, "payerId");

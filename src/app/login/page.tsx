@@ -1,8 +1,12 @@
 import { db, appUser } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { HOSPITAL, ROLE_LABEL } from "@/lib/constants";
-import { Activity, Building2, FileText, Lock, ShieldCheck, Users } from "lucide-react";
+import { Activity, Building2, FileText, KeyRound, Lock, LogIn, ShieldCheck, Users } from "lucide-react";
 import { UserPicker } from "./user-picker";
+import { signIn } from "@/app/actions/session";
+import { isDemoMode, landingFor } from "@/lib/auth";
+import { readFlash } from "@/lib/flash";
+import { Toaster } from "@/components/toaster";
 
 export const dynamic = "force-dynamic";
 
@@ -26,15 +30,6 @@ const ROLE_SCOPE: Record<string, string> = {
   insurance: "Pre-authorisation and claims",
   mrd: "Coding worklist and case records",
   admin: "Every screen, plus demo reset",
-};
-
-/** Where each role lands — the first screen that role actually works on. */
-const LANDING: Record<string, string> = {
-  front_desk: "/opd",
-  doctor: "/doctor",
-  nurse: "/nurse",
-  billing: "/billing",
-  admin: "/dashboard",
 };
 
 const FEATURES = [
@@ -121,16 +116,23 @@ function HospitalWorkspace({ tone }: { tone: "dark" | "light" }) {
   );
 }
 
-export default async function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; u?: string }>;
+}) {
   await ensureSeeded();
+  const { error, u: lastUsername } = await searchParams;
   const users = await db.select().from(appUser);
+  const demoMode = isDemoMode();
+  const flash = await readFlash();
 
   const profiles = users.map((u) => ({
     id: u.id,
     name: u.name,
     roleLabel: ROLE_LABEL[u.role] ?? u.role,
     scope: ROLE_SCOPE[u.role] ?? "",
-    landing: LANDING[u.role] ?? "/",
+    landing: landingFor(u.role),
   }));
 
   return (
@@ -213,16 +215,46 @@ export default async function LoginPage() {
               <div className="mx-auto flex min-h-0 w-full max-w-[680px] flex-1 flex-col">
                 <p className="text-[13px] font-medium text-brand-blue">Welcome back</p>
                 <h2 className="mt-[4px] text-[26px] font-semibold leading-[1.2] tracking-[-0.02em] text-brand-ink sm:text-[30px]">
-                  Select your workspace
+                  {demoMode ? "Select your workspace" : "Sign in"}
                 </h2>
                 <p className="mt-[8px] text-[14px] leading-[22px] text-brand-ink-2">
-                  Choose a profile to continue to RF Health.
-                  <span className="text-brand-ink-3"> {profiles.length} profiles available.</span>
+                  {demoMode ? (
+                    <>
+                      Choose a profile to continue to RF Health.
+                      <span className="text-brand-ink-3"> {profiles.length} profiles available.</span>
+                    </>
+                  ) : (
+                    "Use your RF Health username and password."
+                  )}
                 </p>
 
-                <div className="mt-[24px] flex min-h-0 flex-1 flex-col">
-                  <UserPicker users={profiles} />
-                </div>
+                {error === "invalid" && (
+                  <p
+                    role="alert"
+                    className="mt-[16px] rounded-[10px] border border-critical-border bg-critical-soft px-[14px] py-[10px] text-[13px] font-medium text-critical"
+                  >
+                    That username and password do not match. Check them and try again.
+                  </p>
+                )}
+
+                {demoMode ? (
+                  <>
+                    <div className="mt-[24px] flex min-h-0 flex-1 flex-col">
+                      <UserPicker users={profiles} />
+                    </div>
+                    <details className="group mt-[16px] shrink-0" open={error === "invalid"}>
+                      <summary className="login-focus inline-flex cursor-pointer list-none items-center gap-[6px] rounded-[6px] text-[13px] font-medium text-brand-blue hover:underline">
+                        <KeyRound size={14} strokeWidth={2} aria-hidden />
+                        Sign in with a username and password
+                      </summary>
+                      <PasswordForm username={lastUsername} compact />
+                    </details>
+                  </>
+                ) : (
+                  <div className="mt-[24px] max-w-[440px]">
+                    <PasswordForm username={lastUsername} />
+                  </div>
+                )}
 
                 <div className="mt-[24px] lg:hidden">
                   <HospitalWorkspace tone="light" />
@@ -233,13 +265,49 @@ export default async function LoginPage() {
                     <Lock size={14} strokeWidth={2} aria-hidden className="text-brand-ink-3" />
                     Secure access to your healthcare workspace
                   </p>
-                  <p className="text-[12px] text-brand-ink-3">Demo environment • No password required</p>
+                  <p className="text-[12px] text-brand-ink-3">
+                    {demoMode ? "Demo environment • One-click sign-in is on" : "Sessions end after 12 hours"}
+                  </p>
                 </footer>
               </div>
             </section>
           </div>
         </main>
       </div>
+      <Toaster flash={flash} />
     </div>
+  );
+}
+
+/** Username and password. Plain HTML form posting to the signIn action. */
+function PasswordForm({ username, compact = false }: { username?: string; compact?: boolean }) {
+  const input =
+    "login-focus h-[44px] w-full rounded-[10px] border border-brand-line bg-white px-[14px] text-[14px] text-brand-ink placeholder:text-brand-ink-3 hover:border-[#cfd7e0] focus:border-brand-blue focus:outline-none";
+  return (
+    <form action={signIn} className={compact ? "mt-[12px] grid gap-[10px] sm:grid-cols-[1fr_1fr_auto] sm:items-end" : "grid gap-[14px]"}>
+      <label className="block">
+        <span className="mb-[6px] block text-[13px] font-medium text-brand-ink-2">Username</span>
+        <input
+          name="username"
+          required
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          defaultValue={username}
+          className={input}
+        />
+      </label>
+      <label className="block">
+        <span className="mb-[6px] block text-[13px] font-medium text-brand-ink-2">Password</span>
+        <input name="password" type="password" required autoComplete="current-password" className={input} />
+      </label>
+      <button
+        type="submit"
+        className="login-focus inline-flex h-[44px] items-center justify-center gap-[8px] rounded-[10px] bg-brand-blue px-[20px] text-[14px] font-semibold text-white hover:bg-accent-hover"
+      >
+        <LogIn size={16} strokeWidth={2} aria-hidden />
+        Sign In
+      </button>
+    </form>
   );
 }

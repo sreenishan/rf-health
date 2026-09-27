@@ -42,8 +42,16 @@ the other.
 
 ## 3. Sign in and drive it
 
-- `/login` lists ten users; click one, no password. The session is the cookie
-  `hms_uid=<user id>`. Roles only change the sidebar; every URL is reachable.
+- `/login` in demo mode (the default) lists ten users: click one. Password
+  sign-in also works: usernames are first names (`sujatha`, `ramesh`, `mary`,
+  `ravi` ...) or `admin`, and the password is `DEMO_PASSWORD` in
+  `src/lib/seed/credentials.ts`. Sessions are rows in the `session` table,
+  cookie `hms_session`.
+- Roles are enforced: a role opens only its own menu's screens (others show
+  "No access to this screen") and actions outside its role are refused with a
+  toast. Sign in as **Administrator** to reach everything. Demo mode is
+  switched under Masters, Security; if it gets switched off and you are locked
+  out, delete `data/demo.db*` and restart.
 - Landing screens: Front Desk `/opd`, Doctor `/doctor`, Nurse `/nurse`, Billing
   `/billing`, Administrator `/dashboard`, everyone else `/` (then `/patients`).
 - Switch role from the header user menu
@@ -75,6 +83,8 @@ Never run `npx playwright install`; the config forbids downloading browsers.
 npx playwright test tests/smoke.spec.ts     # 10 users on /login. Read-only, ~5 s
 npx playwright test tests/layout.spec.ts    # every route x desktop + phone. Read-only, ~5 min
 npx playwright test tests/demo-journey.spec.ts  # full walkthrough. WRITES data, ~20 s on prod
+npx playwright test tests/auth.spec.ts      # sign-in, access, demo mode. Restores demo mode
+npx playwright test tests/corrections.spec.ts  # edits, reschedule, addendum, void. WRITES data
 ```
 
 - `layout.spec.ts` fails on: HTTP errors, horizontal page overflow, console or

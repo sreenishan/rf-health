@@ -1,10 +1,12 @@
 "use client";
 
 import { useState, useTransition, useRef, useEffect } from "react";
-import { ChevronDown, Check, LogOut } from "lucide-react";
+import Link from "next/link";
+import { ChevronDown, Check, KeyRound, LogOut } from "lucide-react";
 import { loginAs, logout } from "@/app/actions/session";
 import { ROLE_LABEL } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import { landingFor } from "@/lib/access";
 
 type U = { id: number; name: string; role: string };
 
@@ -14,11 +16,20 @@ function initial(name: string) {
 }
 
 /**
- * The header's user menu. The demo walkthrough switches role six times (§5);
- * making that one click from here, rather than a round trip through /login, is
- * what keeps the presentation moving. Also carries sign-out.
+ * The header's user menu: who is signed in, change password, sign out. In demo
+ * mode it also lists every login for one-click switching, which is what keeps
+ * a six-role walkthrough moving; outside demo mode that list is not offered
+ * (and the server refuses it anyway).
  */
-export function RoleSwitcher({ users, current }: { users: U[]; current: U }) {
+export function RoleSwitcher({
+  users,
+  current,
+  demoMode = true,
+}: {
+  users: U[];
+  current: U;
+  demoMode?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const ref = useRef<HTMLDivElement>(null);
@@ -37,14 +48,6 @@ export function RoleSwitcher({ users, current }: { users: U[]; current: U }) {
     };
   }, [open]);
 
-  const landing: Record<string, string> = {
-    front_desk: "/opd",
-    doctor: "/doctor",
-    nurse: "/nurse",
-    billing: "/billing",
-    admin: "/dashboard",
-  };
-
   return (
     <div className="relative" ref={ref}>
       <button
@@ -52,7 +55,7 @@ export function RoleSwitcher({ users, current }: { users: U[]; current: U }) {
         disabled={pending}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`${current.name}, ${ROLE_LABEL[current.role]}. Switch user`}
+        aria-label={`${current.name}, ${ROLE_LABEL[current.role]}. Account menu`}
         className="flex h-[44px] items-center gap-[10px] rounded-[10px] py-[4px] pl-[4px] pr-[8px] text-left hover:bg-surface-2 disabled:opacity-60 sm:pr-[10px]"
       >
         <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-rail text-[13px] font-semibold text-white">
@@ -77,9 +80,12 @@ export function RoleSwitcher({ users, current }: { users: U[]; current: U }) {
             <p className="text-[13px] font-semibold text-ink">{current.name}</p>
             <p className="mt-[2px] text-[12px] text-ink-3">{ROLE_LABEL[current.role]}</p>
           </div>
+          {demoMode && (
           <p className="px-[14px] pb-[4px] pt-[10px] text-[10.5px] font-semibold uppercase tracking-[0.08em] text-ink-3">
             Switch user
           </p>
+          )}
+          {demoMode && (
           <ul role="listbox" aria-label="Switch user" className="max-h-[min(420px,60vh)] overflow-y-auto px-[6px] pb-[6px]">
             {users.map((u) => {
               const selected = u.id === current.id;
@@ -91,7 +97,7 @@ export function RoleSwitcher({ users, current }: { users: U[]; current: U }) {
                     onClick={() => {
                       setOpen(false);
                       start(() => {
-                        void loginAs(u.id, landing[u.role] ?? "/");
+                        void loginAs(u.id, landingFor(u.role));
                       });
                     }}
                     className={cn(
@@ -112,6 +118,17 @@ export function RoleSwitcher({ users, current }: { users: U[]; current: U }) {
               );
             })}
           </ul>
+          )}
+          <div className="border-t border-line p-[6px]">
+            <Link
+              href="/account"
+              onClick={() => setOpen(false)}
+              className="flex w-full items-center gap-[10px] rounded-[8px] px-[10px] py-[9px] text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink"
+            >
+              <KeyRound size={15} strokeWidth={1.75} />
+              Change password
+            </Link>
+          </div>
           <form action={logout} className="border-t border-line p-[6px]">
             <button
               type="submit"

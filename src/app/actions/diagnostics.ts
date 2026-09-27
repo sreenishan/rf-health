@@ -14,7 +14,7 @@ import {
   radiologyReport,
   service,
 } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
+import { authorize, getCurrentUser } from "@/lib/auth";
 import { RADIOLOGY_STATUS, SPECIMENS } from "@/lib/constants";
 import {
   deriveFlag,
@@ -53,6 +53,7 @@ function backTo(fd: FormData, fallback: string): string {
  * as it is — the tube is not re-labelled.
  */
 export async function collectSample(fd: FormData) {
+  await authorize(["lab"]);
   const labOrderId = num(fd, "labOrderId");
   const order = db.select().from(labOrder).where(eq(labOrder.id, labOrderId)).get();
 
@@ -100,6 +101,7 @@ export async function collectSample(fd: FormData) {
  * Entered once. A panel that already has results is not overwritten.
  */
 export async function enterResults(fd: FormData) {
+  await authorize(["lab"]);
   const labOrderId = num(fd, "labOrderId");
   const order = db.select().from(labOrder).where(eq(labOrder.id, labOrderId)).get();
   if (!order) redirect("/lab/results");
@@ -161,6 +163,7 @@ export async function enterResults(fd: FormData) {
  * rewrite who released it or when.
  */
 export async function releaseLabReport(fd: FormData) {
+  await authorize(["lab"]);
   const labOrderId = num(fd, "labOrderId");
 
   const entered = db
@@ -204,6 +207,7 @@ function advance(current: string, to: RadiologyStage): RadiologyStage | null {
  * ordering, so a later price revision never rewrites an order already raised.
  */
 export async function raiseRadiologyOrder(fd: FormData) {
+  await authorize(["radiology"]);
   const encounterId = num(fd, "encounterId");
   const enc = db.select().from(encounter).where(eq(encounter.id, encounterId)).get();
   const svc = db.select().from(service).where(eq(service.id, num(fd, "serviceId"))).get();
@@ -230,6 +234,7 @@ export async function raiseRadiologyOrder(fd: FormData) {
 
 /** The study has been acquired. Ordered → performed, and no further. */
 export async function markStudyPerformed(fd: FormData) {
+  await authorize(["radiology"]);
   const orderId = num(fd, "orderId");
   const order = db.select().from(radiologyOrder).where(eq(radiologyOrder.id, orderId)).get();
 
@@ -252,6 +257,7 @@ export async function markStudyPerformed(fd: FormData) {
  * study can never read as reported with nothing to print.
  */
 export async function saveRadiologyReport(fd: FormData) {
+  await authorize(["radiology"]);
   const orderId = num(fd, "orderId");
   const order = db.select().from(radiologyOrder).where(eq(radiologyOrder.id, orderId)).get();
   if (!order) redirect("/radiology");

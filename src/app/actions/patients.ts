@@ -11,6 +11,9 @@ import {
   type EncounterStatus,
 } from "@/lib/constants";
 import { flash } from "@/lib/flash";
+import { authorize } from "@/lib/auth";
+import { diffFields, recordAudit } from "@/lib/audit";
+import { BLOOD_GROUPS, EDIT_REASONS, SEXES } from "@/lib/constants";
 
 /**
  * Registration (§ step 2) and OPD booking (§ step 3).
@@ -44,6 +47,7 @@ function field(fd: FormData, key: string): string {
  * instant can never be handed the same serial.
  */
 export async function registerPatient(formData: FormData) {
+  await authorize(["front_desk"]);
   const name = field(formData, "name");
   const age = Number(field(formData, "age"));
   const sex = field(formData, "sex") as Patient["sex"];
@@ -97,6 +101,7 @@ export async function registerPatient(formData: FormData) {
  * an encounter that cannot be billed.
  */
 export async function bookOpdVisit(formData: FormData) {
+  await authorize(["front_desk"]);
   const patientId = Number(field(formData, "patientId"));
   const department = field(formData, "department");
   const consultantId = Number(field(formData, "consultantId"));
@@ -124,4 +129,80 @@ export async function bookOpdVisit(formData: FormData) {
   revalidatePath(`/patients/${patientId}`);
   await flash("OPD visit booked. The patient has joined today's queue.");
   redirect("/opd");
+}
+
+const PATIENT_FIELDS: Record<string, string> = {
+  name: "Name",
+  age: "Age",
+  sex: "Sex",
+  phone: "Mobile",
+  address: "Address",
+  bloodGroup: "Blood group",
+  allergies: "Allergies",
+};
+
+/**
+ * Correct a patient's registration details. The UHID never changes. Only the
+ * fields that actually differ are written, and each change goes on the audit
+ * trail with the reason given.
+ */
+export async function updatePatient(formData: FormData) {
+  await authorize(["front_desk"]);
+  const id = Number(field(formData, "id"));
+  const before = db.select().from(patient).where(eq(patient.id, id)).get();
+  if (!before) redirect("/patients");
+  const back = `/patients/${id}/edit`;
+
+  const reason = field(formData, "reason");
+  const sex = field(formData, "sex");
+  const bloodGroup = field(formData, "bloodGroup") || null;
+  const after = {
+    name: field(formData, "name"),
+    age: Number(field(formData, "age")),
+    sex: sex as Patient["sex"],
+    phone: field(formData, "phone"),
+    address: field(formData, "address"),
+    bloodGroup,
+    allergies: field(formData, "allergies") || null,
+  };
+
+  if (
+    !after.name ||
+    !after.phone ||
+    !after.address ||
+    !Number.isInteger(after.age) ||
+    after.age < 0 ||
+    after.age > 120 ||
+    !(SEXES as readonly string[]).includes(sex) ||
+    (bloodGroup !== null && !(BLOOD_GROUPS as readonly string[]).includes(bloodGroup))
+  ) {
+    await flash("Some details are missing or not valid. Check the form and save again.", "error");
+    redirect(back);
+  }
+  if (!(EDIT_REASONS as readonly string[]).includes(reason)) {
+    await flash("Choose a reason for the change.", "error");
+    redirect(back);
+  }
+
+  const changes = diffFields(before, after, PATIENT_FIELDS);
+  if (changes.length === 0) {
+    await flash("Nothing was changed.", "info");
+    redirect(`/patients/${id}`);
+  }
+
+  db.update(patient).set(after).where(eq(patient.id, id)).run();
+  await recordAudit({
+    entity: "patient",
+    entityId: id,
+    patientId: id,
+    action: "updated",
+    summary: `Registration details corrected (${changes.map((c) => c.field.toLowerCase()).join(", ")})`,
+    changes,
+    reason,
+  });
+
+  revalidatePath("/patients");
+  revalidatePath(`/patients/${id}`);
+  await flash("Patient details updated. The change is on the record's history.");
+  redirect(`/patients/${id}?tab=history`);
 }

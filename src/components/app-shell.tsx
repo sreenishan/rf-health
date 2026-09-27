@@ -1,7 +1,10 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import Link from "next/link";
+import { ShieldX } from "lucide-react";
 import { redirect } from "next/navigation";
 import { db, appUser } from "@/lib/db";
-import { getCurrentUser, NAV_BY_ROLE } from "@/lib/auth";
+import { canAccess, getCurrentUser, isDemoMode, landingFor, NAV_BY_ROLE } from "@/lib/auth";
+import { buttonVariants } from "@/components/ui/button";
 import { HOSPITAL, ROLE_LABEL } from "@/lib/constants";
 import { ShellFrame } from "@/components/shell-frame";
 import { SIDEBAR_COOKIE } from "@/lib/shell";
@@ -27,6 +30,12 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   // Read on the server so a collapsed sidebar renders collapsed on first paint.
   const collapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === "1";
   const flash = await readFlash();
+  const demoMode = isDemoMode();
+
+  // Page access: the role's own menu (plus a patient's record); the
+  // administrator opens everything. A blocked page is not rendered at all.
+  const pathname = (await headers()).get("x-pathname") ?? "/";
+  const allowed = canAccess(user.role, pathname);
 
   return (
     <ShellFrame
@@ -39,8 +48,30 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
       hospital={{ name: HOSPITAL.name, tagline: HOSPITAL.tagline, logoUrl: HOSPITAL.logoUrl }}
       initialCollapsed={collapsed}
       flash={flash}
+      demoMode={demoMode}
     >
-      {children}
+      {allowed ? children : <NoAccess roleLabel={ROLE_LABEL[user.role] ?? user.role} home={landingFor(user.role)} />}
     </ShellFrame>
+  );
+}
+
+function NoAccess({ roleLabel, home }: { roleLabel: string; home: string }) {
+  return (
+    <div className="flex min-h-[50vh] items-center justify-center">
+      <div className="w-full max-w-[460px] rounded-[12px] border border-line bg-white px-[28px] py-[32px] text-center shadow-[var(--shadow-card)]">
+        <div className="mx-auto mb-[16px] flex h-[48px] w-[48px] items-center justify-center rounded-[12px] border border-warn-border bg-warn-soft text-warn">
+          <ShieldX size={22} strokeWidth={1.75} />
+        </div>
+        <h1 className="text-[16px] font-semibold text-ink">No access to this screen</h1>
+        <p className="mt-[6px] text-[13px] leading-[20px] text-ink-3">
+          The {roleLabel} role cannot open this page. Ask an administrator if you need it.
+        </p>
+        <div className="mt-[20px]">
+          <Link href={home} className={buttonVariants()}>
+            Go to my workspace
+          </Link>
+        </div>
+      </div>
+    </div>
   );
 }

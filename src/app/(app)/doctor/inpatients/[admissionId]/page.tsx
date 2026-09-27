@@ -24,6 +24,7 @@ import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { TemplateForm } from "@/components/template-form";
 import { TemplateView } from "@/components/template-view";
+import { NoteAddenda } from "@/components/note-addenda";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldGrid, Select } from "@/components/ui/field";
@@ -263,6 +264,7 @@ export default async function InpatientChartPage({
                     <NoteReadBands>
                       <TemplateView template={t} payload={n.payload} mode={mode} dense />
                     </NoteReadBands>
+                    {n.signed && <NoteAddenda noteId={n.id} returnTo={`/doctor/inpatients/${adm.id}`} />}
                   </article>
                 );
               })

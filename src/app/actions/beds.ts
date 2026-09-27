@@ -6,6 +6,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { bed, bedOccupancy, db, encounter } from "@/lib/db";
 import { MAINTENANCE_REASONS } from "@/lib/constants";
 import { flash } from "@/lib/flash";
+import { authorize } from "@/lib/auth";
 
 /**
  * Bed housekeeping: everything that changes a bed without admitting or
@@ -60,6 +61,7 @@ function refresh(bedId: number) {
  * reserving another releases the first.
  */
 export async function reserveBed(formData: FormData) {
+  await authorize(["front_desk", "nurse"]);
   const bedId = num(formData, "bedId");
   const encounterId = num(formData, "encounterId");
   const back = String(formData.get("returnTo") ?? "") || (bedId ? `/beds/${bedId}` : "/beds");
@@ -93,6 +95,7 @@ export async function reserveBed(formData: FormData) {
 
 /** Give a reserved bed back to the ward without admitting anyone. */
 export async function releaseBed(formData: FormData) {
+  await authorize(["front_desk", "nurse"]);
   const bedId = num(formData, "bedId");
   if (!bedId) redirect("/beds");
   const changed = move(bedId, "reserved", { status: "vacant", reservedEncounterId: null, statusNote: null });
@@ -103,6 +106,7 @@ export async function releaseBed(formData: FormData) {
 
 /** Housekeeping has turned the bed round after a discharge. */
 export async function markBedClean(formData: FormData) {
+  await authorize(["front_desk", "nurse"]);
   const bedId = num(formData, "bedId");
   if (!bedId) redirect("/beds");
   const changed = move(bedId, "cleaning", { status: "vacant", statusNote: null });
@@ -113,6 +117,7 @@ export async function markBedClean(formData: FormData) {
 
 /** Take a vacant bed out of service, with the reason. */
 export async function sendBedToMaintenance(formData: FormData) {
+  await authorize(["front_desk", "nurse"]);
   const bedId = num(formData, "bedId");
   const reason = String(formData.get("reason") ?? "").trim();
   if (!bedId) redirect("/beds");
@@ -125,6 +130,7 @@ export async function sendBedToMaintenance(formData: FormData) {
 
 /** Maintenance is done; the bed can be allocated again. */
 export async function returnBedToService(formData: FormData) {
+  await authorize(["front_desk", "nurse"]);
   const bedId = num(formData, "bedId");
   if (!bedId) redirect("/beds");
   const changed = move(bedId, "maintenance", { status: "vacant", statusNote: null });

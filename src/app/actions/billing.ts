@@ -3,17 +3,23 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
-import { db, billLine, billPosting, encounter } from "@/lib/db";
+import { db, admission, billLine, billPosting, billVoid, claim, encounter } from "@/lib/db";
+import { VOID_REASONS } from "@/lib/constants";
+import { recordAudit } from "@/lib/audit";
+import { inr } from "@/lib/money";
 import {
   computeLineShares,
   getBillingContext,
   getUnbilledItems,
   STATUS_BILLED,
+  billNo,
+  getBillSummary,
   type SourceKind,
   type UnbilledItem,
 } from "@/lib/billing";
 import type { Payer } from "@/lib/db";
 import { flash } from "@/lib/flash";
+import { authorize } from "@/lib/auth";
 
 /**
  * Charge posting (§5.10) and bill finalisation (§5.11).
@@ -82,6 +88,7 @@ function post(encounterId: number, item: UnbilledItem, payer: Payer): boolean {
 
 /** Post one unbilled item — a consultation, a lab order, or a single bed-day. */
 export async function postCharge(formData: FormData): Promise<void> {
+  await authorize(["billing"]);
   const encounterId = Number(formData.get("encounterId"));
   const sourceKind = String(formData.get("sourceKind") ?? "") as SourceKind;
   const sourceId = String(formData.get("sourceId") ?? "");
@@ -101,6 +108,7 @@ export async function postCharge(formData: FormData): Promise<void> {
 
 /** Post every outstanding charge in one go — the walkthrough posts seven. */
 export async function postAllCharges(formData: FormData): Promise<void> {
+  await authorize(["billing"]);
   const encounterId = Number(formData.get("encounterId"));
 
   const ctx = getBillingContext(encounterId);
@@ -118,6 +126,7 @@ export async function postAllCharges(formData: FormData): Promise<void> {
  * ledger row: a manual line has no derived source to diff against.
  */
 export async function addManualLine(formData: FormData): Promise<void> {
+  await authorize(["billing"]);
   const encounterId = Number(formData.get("encounterId"));
   const description = String(formData.get("description") ?? "").trim();
   const category = String(formData.get("category") ?? "").trim();
@@ -149,6 +158,7 @@ export async function addManualLine(formData: FormData): Promise<void> {
 
 /** Closes the encounter at `billed` and hands the clerk the printed bill. */
 export async function generateFinalBill(formData: FormData): Promise<void> {
+  await authorize(["billing"]);
   const encounterId = Number(formData.get("encounterId"));
 
   db.update(encounter)
@@ -159,4 +169,55 @@ export async function generateFinalBill(formData: FormData): Promise<void> {
   refresh(encounterId);
   await flash("Final bill generated.");
   redirect(`/print/bill/${encounterId}`);
+}
+
+/**
+ * Void a final bill. The voided bill is kept on record (number, total, reason,
+ * who and when), the visit reopens for billing, and the next final bill is
+ * issued as a revision (…-R1). Not possible once an insurance claim has been
+ * filed against the bill: that claim has to be resolved first.
+ */
+export async function voidBill(formData: FormData): Promise<void> {
+  const user = await authorize(["billing"]);
+  const encounterId = Number(formData.get("encounterId"));
+  const reason = String(formData.get("reason") ?? "");
+  const back = `/billing/${encounterId}`;
+
+  const enc = db.select().from(encounter).where(eq(encounter.id, encounterId)).get();
+  if (!enc || enc.status !== STATUS_BILLED) redirect(back);
+  if (!(VOID_REASONS as readonly string[]).includes(reason)) {
+    await flash("Choose a reason for voiding the bill.", "error");
+    redirect(back);
+  }
+  if (db.select({ id: claim.id }).from(claim).where(eq(claim.encounterId, encounterId)).get()) {
+    await flash("An insurance claim has been filed against this bill. Resolve the claim before voiding.", "error");
+    redirect(back);
+  }
+
+  const number = billNo(encounterId);
+  const gross = getBillSummary(encounterId).gross;
+  const stay = db.select({ id: admission.id }).from(admission).where(eq(admission.encounterId, encounterId)).get();
+  const reopenedAs = stay ? "discharged" : "consulted";
+
+  db.transaction((tx) => {
+    tx.insert(billVoid)
+      .values({ encounterId, billNo: number, gross, reason, voidedBy: user.id, voidedAt: new Date() })
+      .run();
+    tx.update(encounter).set({ status: reopenedAs }).where(eq(encounter.id, encounterId)).run();
+  });
+
+  await recordAudit({
+    entity: "bill",
+    entityId: encounterId,
+    patientId: enc.patientId,
+    action: "voided",
+    summary: `Bill ${number} (${inr(gross)}) voided; the visit is reopened for billing`,
+    changes: [{ field: "Bill status", from: "Final", to: "Voided" }],
+    reason,
+  });
+
+  refresh(encounterId);
+  revalidatePath("/billing/history");
+  await flash(`Bill ${number} voided. Correct the charges, then generate the revised bill.`);
+  redirect(back);
 }

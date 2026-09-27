@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { db } from "./index";
 import * as s from "./schema";
-import { runSeed } from "@/lib/seed";
+import { ensureCredentials, runSeed } from "@/lib/seed";
 
 /**
  * `npm run dev` is the only step required to show this demo (§2). Schema
@@ -31,6 +31,11 @@ function migrateOnce() {
  * `drug` and `drug_batch` all at once, so it has to clear before any of them.
  */
 const WIPE_ORDER = [
+  // Corrections, audit and sessions reference almost everything; they go first.
+  s.session,
+  s.auditLog,
+  s.noteAddendum,
+  s.billVoid,
   s.billPosting,
   s.dispense,
   s.billLine,
@@ -85,7 +90,10 @@ function seededRowCount(): number {
 /** Ensures the schema exists and there is data to demo. Safe to call per request. */
 export async function ensureSeeded(): Promise<void> {
   migrateOnce();
-  if (seededRowCount() > 0) return;
+  if (seededRowCount() > 0) {
+    backfillCredentials();
+    return;
+  }
 
   // Concurrent first requests must not both seed.
   if (!g.__hmsSeeding) {
@@ -103,4 +111,12 @@ export async function reseed(): Promise<void> {
   migrateOnce();
   wipe();
   await runSeed(db);
+}
+
+/** Once per process: a database seeded before sign-in existed gets usernames. */
+function backfillCredentials() {
+  const g2 = globalThis as unknown as { __hmsCredentialsChecked?: boolean };
+  if (g2.__hmsCredentialsChecked) return;
+  ensureCredentials(db);
+  g2.__hmsCredentialsChecked = true;
 }

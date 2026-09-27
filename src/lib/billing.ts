@@ -35,6 +35,7 @@ import {
   type Payer,
   type Prescription,
   type Ward,
+  billVoid,
 } from "@/lib/db";
 import {
   BILL_CATEGORIES,
@@ -583,9 +584,18 @@ function postedTotals(): Map<number, number> {
  * Document helpers
  * ──────────────────────────────────────────────────────────────────────────── */
 
-/** RFH/B/2026/00042 — mirrors the UHID pattern so the two read as one series. */
+/**
+ * RFH/B/2026/00042 — mirrors the UHID pattern so the two read as one series.
+ * A bill reissued after a void carries its revision: RFH/B/2026/00042-R1.
+ */
 export function billNo(encounterId: number): string {
-  return `${UHID_PREFIX}/B/${UHID_YEAR}/${String(encounterId).padStart(5, "0")}`;
+  const base = `${UHID_PREFIX}/B/${UHID_YEAR}/${String(encounterId).padStart(5, "0")}`;
+  const voids = db
+    .select({ n: sql<number>`count(*)` })
+    .from(billVoid)
+    .where(eq(billVoid.encounterId, encounterId))
+    .get()?.n ?? 0;
+  return voids > 0 ? `${base}-R${voids}` : base;
 }
 
 const ONES = [

@@ -21,6 +21,7 @@ import { PatientHeader } from "@/components/patient-header";
 import { TemplateForm } from "@/components/template-form";
 import { NoteDraftKeeper } from "@/components/note-draft-keeper";
 import { TemplateView } from "@/components/template-view";
+import { NoteAddenda } from "@/components/note-addenda";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
@@ -184,6 +185,7 @@ export default async function ConsultationPage({
                 <NoteReadBands>
                   <TemplateView template={template} payload={signedNote.payload} mode="consult" />
                 </NoteReadBands>
+                <NoteAddenda noteId={signedNote.id} returnTo={`/doctor/consult/${enc.id}`} />
                 <NoteActionBar
                   sticky={false}
                   note={

@@ -2,6 +2,8 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import type { db as DB } from "@/lib/db";
 import * as s from "@/lib/db/schema";
 import { HOSPITAL, DEPARTMENTS, WARDS, PAYERS } from "@/lib/constants";
+import { hashPassword } from "@/lib/passwords";
+import { DEMO_PASSWORD, usernameFor } from "./credentials";
 
 /**
  * Deterministic demo seed. No randomness — the presenter must see the same
@@ -69,7 +71,7 @@ export async function runSeed(db: Db): Promise<void> {
   const consultants = db.select().from(s.consultant).all();
   const docByDept = (dept: string) => consultants.find((c) => c.department === dept)!;
 
-  // ── Cosmetic logins (§3) ────────────────────────────────────────────────
+  // ── Logins (usernames and passwords are set by ensureCredentials) ─────────
   db.insert(s.appUser)
     .values([
       { name: "Sujatha Kumari", role: "front_desk", consultantId: null },
@@ -84,6 +86,7 @@ export async function runSeed(db: Db): Promise<void> {
       { name: "Hospital Administrator", role: "admin", consultantId: null },
     ])
     .run();
+  ensureCredentials(db);
 
   // ── Wards and beds ──────────────────────────────────────────────────────
   db.insert(s.ward)
@@ -183,3 +186,22 @@ function seedBedStates(db: Db): void {
 }
 
 export { DEPARTMENTS };
+
+/**
+ * Give every login without one a username and the demo password. Runs after
+ * seeding, and on start-up for a database created before sign-in existed.
+ */
+export function ensureCredentials(db: Db): void {
+  const users = db.select().from(s.appUser).all();
+  const taken = new Set(users.map((u) => u.username).filter(Boolean));
+  for (const u of users) {
+    if (u.username && u.passwordHash) continue;
+    let username = u.username ?? usernameFor(u.name, u.role);
+    for (let i = 2; !u.username && taken.has(username); i += 1) username = `${usernameFor(u.name, u.role)}${i}`;
+    taken.add(username);
+    db.update(s.appUser)
+      .set({ username, passwordHash: u.passwordHash ?? hashPassword(DEMO_PASSWORD) })
+      .where(eq(s.appUser.id, u.id))
+      .run();
+  }
+}

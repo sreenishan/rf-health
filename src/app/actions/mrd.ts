@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { db, encounterDiagnosis } from "@/lib/db";
 import { getAssignedCodes } from "@/app/(app)/mrd/_lib/data";
 import { flash } from "@/lib/flash";
+import { authorize } from "@/lib/auth";
 
 /**
  * ICD-10 coding. One encounter is coded once: a primary diagnosis and any
@@ -15,6 +16,7 @@ import { flash } from "@/lib/flash";
  * history.
  */
 export async function codeEncounter(formData: FormData): Promise<void> {
+  await authorize(["mrd"]);
   const encounterId = Number(formData.get("encounterId"));
   const primaryId = Number(formData.get("primaryCodeId"));
   const secondaryIds = formData

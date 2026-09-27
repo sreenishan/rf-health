@@ -59,6 +59,9 @@ const LIST_ROUTES = [
   "/masters/payers",
   "/masters/icd",
   "/masters/users",
+  "/masters/security",
+  "/audit",
+  "/account",
 ];
 
 /** Detail screens, by URL shape. Resolved to a real record at run time. */
@@ -218,12 +221,18 @@ for (const vp of VIEWPORTS) {
 
     // The patient record's tabs are one route with ?tab=, so they are checked
     // against whichever patient record the app links to first.
-    for (const tabName of ["visits", "prescriptions", "investigations", "documents"]) {
+    for (const tabName of ["visits", "prescriptions", "investigations", "documents", "history"]) {
       test(`/patients/:id?tab=${tabName}`, async ({ page }) => {
         const href = await resolveDetail(page, /^\/patients\/\d+$/);
         test.skip(!href, "no patient record is linked in the current demo data");
         await checkRoute(page, `${href}?tab=${tabName}`);
       });
     }
+
+    test("/patients/:id/edit", async ({ page }) => {
+      const href = await resolveDetail(page, /^\/patients\/\d+$/);
+      test.skip(!href, "no patient record is linked in the current demo data");
+      await checkRoute(page, `${href}/edit`);
+    });
   });
 }

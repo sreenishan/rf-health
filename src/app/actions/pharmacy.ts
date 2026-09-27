@@ -14,7 +14,7 @@ import {
   wardIndent,
 } from "@/lib/db";
 import { computeLineShares, getBillingContext } from "@/lib/billing";
-import { getCurrentUser } from "@/lib/auth";
+import { authorize, getCurrentUser } from "@/lib/auth";
 import {
   batchState,
   drugLabel,
@@ -92,6 +92,7 @@ function qtyFrom(formData: FormData, field = "qty"): number {
  * that ties the two together so the same issue can never be billed twice.
  */
 export async function dispenseLine(formData: FormData): Promise<void> {
+  await authorize(["pharmacy"]);
   const encounterId = Number(formData.get("encounterId"));
   const prescriptionId = Number(formData.get("prescriptionId"));
   const batchId = Number(formData.get("batchId"));
@@ -221,6 +222,7 @@ export async function dispenseLine(formData: FormData): Promise<void> {
  * store can stand behind.
  */
 export async function receiveBatch(formData: FormData): Promise<void> {
+  await authorize(["pharmacy"]);
   const drugId = Number(formData.get("drugId"));
   const batchNo = String(formData.get("batchNo") ?? "").trim();
   const expiry = String(formData.get("expiryAt") ?? "").trim();
@@ -258,6 +260,7 @@ function parseExpiry(value: string): Date | null {
 
 /** A ward asks for stock. requested → issued, and never the other way. */
 export async function raiseIndent(formData: FormData): Promise<void> {
+  await authorize(["nurse", "pharmacy"]);
   const wardId = Number(formData.get("wardId"));
   const drugId = Number(formData.get("drugId"));
   const qty = qtyFrom(formData, "qtyRequested");
@@ -290,6 +293,7 @@ export async function raiseIndent(formData: FormData): Promise<void> {
  * has nowhere to record a batch the way a `dispense` row does.
  */
 export async function issueIndent(formData: FormData): Promise<void> {
+  await authorize(["pharmacy"]);
   const indentId = Number(formData.get("indentId"));
   const qty = qtyFrom(formData);
   const back = "/pharmacy/indents";

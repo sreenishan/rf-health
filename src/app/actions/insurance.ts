@@ -7,6 +7,7 @@ import { db, claim, encounter, encounterPayer, payer, preauth } from "@/lib/db";
 import { getBillSummary } from "@/lib/billing";
 import { claimNo, getClaim, getPreauth, preauthNo } from "@/app/(app)/insurance/_lib/data";
 import { flash } from "@/lib/flash";
+import { authorize } from "@/lib/auth";
 
 /**
  * Pre-authorisation (§5.12) and claims (§5.13).
@@ -60,6 +61,7 @@ function payerFor(encounterId: number): { id: number; type: string } | null {
  * admission read as one run of documents.
  */
 export async function raisePreauth(formData: FormData): Promise<void> {
+  await authorize(["insurance"]);
   const encounterId = Number(formData.get("encounterId"));
   const diagnosis = text(formData.get("diagnosis"));
   const estimatedAmount = rupees(formData.get("estimatedAmount"));
@@ -97,6 +99,7 @@ export async function raisePreauth(formData: FormData): Promise<void> {
  * Only a request still awaiting a decision can be decided.
  */
 export async function decidePreauth(formData: FormData): Promise<void> {
+  await authorize(["insurance"]);
   const encounterId = Number(formData.get("encounterId"));
   const decision = text(formData.get("decision"));
   const remarks = text(formData.get("remarks"));
@@ -142,6 +145,7 @@ export async function decidePreauth(formData: FormData): Promise<void> {
  * on, and the browser never gets to name the figure.
  */
 export async function submitClaim(formData: FormData): Promise<void> {
+  await authorize(["insurance", "billing"]);
   const encounterId = Number(formData.get("encounterId"));
 
   const [enc] = db
@@ -187,6 +191,7 @@ export async function submitClaim(formData: FormData): Promise<void> {
  * A claim already settled or rejected is never moved again.
  */
 export async function recordClaimOutcome(formData: FormData): Promise<void> {
+  await authorize(["insurance", "billing"]);
   const encounterId = Number(formData.get("encounterId"));
   const outcome = text(formData.get("outcome"));
   const remarks = text(formData.get("remarks"));

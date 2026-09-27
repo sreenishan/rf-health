@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   ArrowRight,
+  CalendarClock,
   CalendarPlus,
   CheckCircle2,
   ClipboardList,
@@ -26,13 +27,22 @@ import {
   markArrived,
   markNoShow,
   markSeen,
+  rescheduleAppointment,
 } from "@/app/actions/scheduling";
-import { CANCEL_REASONS, ENCOUNTER_STATUS, ENCOUNTER_STATUS_ORDER } from "@/lib/constants";
+import { auditEntries } from "@/lib/audit";
+import { AuditTrail } from "@/components/audit-trail";
+import {
+  CANCEL_REASONS,
+  ENCOUNTER_STATUS,
+  ENCOUNTER_STATUS_ORDER,
+  RESCHEDULE_REASONS,
+  SLOT_TIMES,
+} from "@/lib/constants";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { StatusBadge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Field, FieldGrid, Select } from "@/components/ui/field";
+import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import {
   ARRIVED,
@@ -106,6 +116,8 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
     : undefined;
 
   const payers = db.select().from(payer).orderBy(asc(payer.id)).all();
+  const doctors = db.select().from(consultant).orderBy(asc(consultant.department), asc(consultant.name)).all();
+  const history = auditEntries({ entity: "appointment", entityId: appt.id });
   const status = appt.status as AppointmentStatus;
   const awaiting = AWAITING.includes(status);
   const slotPassed = appt.slotAt.getTime() < Date.now();
@@ -313,6 +325,64 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
         </Panel>
       )}
 
+      {awaiting && (
+        <Panel
+          className="mt-[20px]"
+          title={
+            <span className="flex items-center gap-[8px] text-[14px] font-semibold text-ink">
+              <CalendarClock size={16} strokeWidth={1.75} className="text-ink-3" />
+              Reschedule
+            </span>
+          }
+        >
+          <form action={rescheduleAppointment}>
+            <input type="hidden" name="appointmentId" value={appt.id} />
+            <FieldGrid>
+              <Field label="Date" required span={3}>
+                <Input type="date" name="date" required defaultValue={isoDate(appt.slotAt)} min={isoDate(new Date())} className="tnum" />
+              </Field>
+              <Field label="Consultant" required span={4}>
+                <Select name="consultantId" required defaultValue={String(appt.consultantId)}>
+                  {doctors.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} · {c.department}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Time" required span={2}>
+                <Select name="slot" required defaultValue={slotKey(appt.slotAt)}>
+                  {SLOT_TIMES.map((t) => (
+                    <option key={t} value={t}>
+                      {slotLabel(t)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Reason" required span={3}>
+                <Select name="reason" required defaultValue={RESCHEDULE_REASONS[0]}>
+                  {RESCHEDULE_REASONS.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </FieldGrid>
+            <div className="mt-[16px] flex flex-wrap items-center justify-between gap-[12px] border-t border-line pt-[14px]">
+              <p className="text-[12.5px] text-ink-3">
+                The new slot must be free. A confirmed appointment returns to Booked until the
+                patient confirms the new time.
+              </p>
+              <Button type="submit" variant="secondary">
+                <CalendarClock size={15} strokeWidth={2} />
+                Move Appointment
+              </Button>
+            </div>
+          </form>
+        </Panel>
+      )}
+
       {(status === CANCELLED || status === NO_SHOW) && (
         <Panel
           bodyClassName="px-[20px] py-[16px]"
@@ -392,6 +462,10 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
           </div>
         </Panel>
       )}
+
+      <Panel className="mt-[20px]" title="History" bodyClassName="p-0">
+        <AuditTrail entries={history} showEntity={false} empty="This appointment has not been changed since it was booked." />
+      </Panel>
     </>
   );
 }

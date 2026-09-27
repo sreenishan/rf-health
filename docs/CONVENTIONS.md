@@ -11,8 +11,16 @@ workstreams produce one coherent application rather than seven dialects.
   a **no-show**; a bed cycles vacant → reserved/occupied → cleaning → vacant,
   or vacant → maintenance → vacant). Those are forward moves with a reason
   recorded, never an undo: a cancelled visit is rebooked as a new row.
-- **Cosmetic auth.** `getCurrentUser()` tells you who is logged in. Never gate,
-  check, or enforce a permission on it. Role changes only sidebar contents.
+- **Real sign-in, enforced.** `getCurrentUser()` (from `@/lib/auth`) is the
+  signed-in user, backed by a server-side session. A role opens only the screens
+  in its own menu (`canAccess` in `@/lib/access`, checked by the app shell), and
+  **every server action that changes data starts with `await authorize([...roles])`**
+  (the administrator always passes). Demo mode (Masters, Security) adds
+  one-click profiles and the role switcher; the server refuses them when it is off.
+- **Corrections are audited.** A change to an existing record writes an
+  `audit_log` row via `recordAudit()` from `@/lib/audit`: who, when, each field's
+  old and new value, and a required reason. Clinical notes are never edited
+  (add a signed addendum); bills are voided and reissued, never altered.
 - **No dead ends.** Every clickable element does something. No "coming soon",
   no placeholder copy, no screen that renders nothing on the happy path.
 - **Do not build:** audit logs, permission checks, duplicate detection, locking,

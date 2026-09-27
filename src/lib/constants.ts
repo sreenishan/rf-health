@@ -228,3 +228,31 @@ export const CLAIM_STATUS = {
 export const INDENT_STATUS = { requested: "Requested", issued: "Issued" } as const;
 
 export const DIAGNOSIS_TYPES = ["primary", "secondary"] as const;
+
+/** Registration pick-lists, shared by the register and edit forms. */
+export const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
+export const SEXES = ["M", "F", "O"] as const;
+
+/** Why a patient's registration details were corrected. */
+export const EDIT_REASONS = [
+  "Spelling or typing correction",
+  "Patient provided updated details",
+  "Registration error at the desk",
+  "Clinical flag update (blood group or allergy)",
+] as const;
+
+/** Why a final bill was voided. */
+export const VOID_REASONS = [
+  "Incorrect charges posted",
+  "Wrong payer or co-pay applied",
+  "Charges missing from the bill",
+  "Duplicate bill raised",
+] as const;
+
+/** Why an appointment was moved to another slot. */
+export const RESCHEDULE_REASONS = [
+  "Patient requested another time",
+  "Consultant unavailable at the booked time",
+  "Clinic schedule changed",
+  "Booked in the wrong slot",
+] as const;

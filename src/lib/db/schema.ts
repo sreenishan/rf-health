@@ -217,6 +217,11 @@ export const hospitalProfile = sqliteTable("hospital_profile", {
   logoUrl: text("logo_url"),
   regNo: text("reg_no").notNull(),
   gstin: text("gstin").notNull(),
+  /**
+   * Demo mode: one-click profiles on the login page and the header role
+   * switcher. Off means every sign-in needs a username and password.
+   */
+  demoMode: integer("demo_mode", { mode: "boolean" }).notNull().default(true),
 });
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -244,6 +249,20 @@ export const appUser = sqliteTable("app_user", {
   }).notNull(),
   /** Set for the doctor logins so a consultation can be attributed. */
   consultantId: integer("consultant_id").references(() => consultant.id),
+  /** Sign-in name. Unique; lower case. */
+  username: text("username").unique(),
+  /** scrypt$<salt>$<hash>, never the password itself. Null = cannot sign in with a password. */
+  passwordHash: text("password_hash"),
+});
+
+/** A signed-in browser. The cookie holds the random id; nothing else. */
+export const session = sqliteTable("session", {
+  id: text("id").primaryKey(),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => appUser.id),
+  createdAt: ts("created_at").notNull(),
+  expiresAt: ts("expires_at").notNull(),
 });
 
 /**
@@ -519,3 +538,56 @@ export type HospitalProfile = typeof hospitalProfile.$inferSelect;
 export type AppUser = typeof appUser.$inferSelect;
 export type EncounterPayer = typeof encounterPayer.$inferSelect;
 export type BillPosting = typeof billPosting.$inferSelect;
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * CORRECTIONS AND AUDIT
+ * Records are corrected, never silently overwritten: every change leaves an
+ * audit row with who, when, what changed (old → new) and why.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export const auditLog = sqliteTable("audit_log", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  at: ts("at").notNull(),
+  userId: integer("user_id").references(() => appUser.id),
+  /** patient | appointment | clinical_note | bill */
+  entity: text("entity").notNull(),
+  entityId: integer("entity_id").notNull(),
+  /** The patient the record belongs to, so a patient's history is one query. */
+  patientId: integer("patient_id").references(() => patient.id),
+  /** updated | rescheduled | addendum | voided */
+  action: text("action").notNull(),
+  summary: text("summary").notNull(),
+  changes: text("changes", { mode: "json" })
+    .$type<{ field: string; from: string | null; to: string | null }[]>()
+    .notNull(),
+  reason: text("reason"),
+});
+
+/** A signed correction appended to a signed clinical note. The note itself never changes. */
+export const noteAddendum = sqliteTable("note_addendum", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  noteId: integer("note_id")
+    .notNull()
+    .references(() => clinicalNote.id),
+  text: text("text").notNull(),
+  authoredBy: integer("authored_by").references(() => appUser.id),
+  createdAt: ts("created_at").notNull(),
+});
+
+/** A final bill that was voided. The encounter reopens and a revised bill follows. */
+export const billVoid = sqliteTable("bill_void", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  encounterId: integer("encounter_id")
+    .notNull()
+    .references(() => encounter.id),
+  billNo: text("bill_no").notNull(),
+  gross: integer("gross").notNull(),
+  reason: text("reason").notNull(),
+  voidedBy: integer("voided_by").references(() => appUser.id),
+  voidedAt: ts("voided_at").notNull(),
+});
+
+export type Session = typeof session.$inferSelect;
+export type AuditLog = typeof auditLog.$inferSelect;
+export type NoteAddendum = typeof noteAddendum.$inferSelect;
+export type BillVoid = typeof billVoid.$inferSelect;

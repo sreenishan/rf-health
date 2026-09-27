@@ -39,6 +39,7 @@ export default async function MastersUsersPage({
                 <THead>
                   <TR>
                     <TH>Name</TH>
+                    <TH>Username</TH>
                     <TH>Role</TH>
                     <TH>Linked Consultant</TH>
                     <TH></TH>
@@ -48,6 +49,10 @@ export default async function MastersUsersPage({
                   {rows.map((r) => (
                     <TR key={r.id}>
                       <TD className="font-medium">{r.name}</TD>
+                      <TD className="font-mono text-[12.5px] text-ink-2">
+                        {r.username ?? "–"}
+                        {!r.passwordHash && <span className="ml-[6px] font-sans text-[11.5px] text-warn">no password</span>}
+                      </TD>
                       <TD>
                         <Badge tone="neutral">{ROLE_LABEL[r.role] ?? r.role}</Badge>
                       </TD>
@@ -78,6 +83,24 @@ export default async function MastersUsersPage({
                 <Field label="Name" required span={12}>
                   <Input name="name" defaultValue={editing?.name} required />
                 </Field>
+                <Field label="Username" required span={12} hint="Used to sign in. Lower case, no spaces.">
+                  <Input
+                    name="username"
+                    defaultValue={editing?.username ?? ""}
+                    required
+                    pattern="[a-z0-9._\-]{3,32}"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                  />
+                </Field>
+                <Field
+                  label={editing ? "New password" : "Password"}
+                  required={!editing}
+                  span={12}
+                  hint={editing ? "Leave blank to keep the current password." : "At least 8 characters, with letters and numbers."}
+                >
+                  <Input name="password" type="password" autoComplete="new-password" required={!editing} minLength={8} />
+                </Field>
                 <Field label="Role" required span={12}>
                   <Select name="role" defaultValue={editing?.role ?? "front_desk"} required>
                     {ROLES.map((r) => (
@@ -102,9 +125,9 @@ export default async function MastersUsersPage({
                   </Select>
                 </Field>
               </FieldGrid>
-              <p className="mt-2 text-[11px] text-ink-3">
-                Authentication is cosmetic throughout this application: this is a name and a role,
-                never a password.
+              <p className="mt-[12px] text-[12px] leading-[18px] text-ink-3">
+                The role decides which screens this user can open. Passwords are stored hashed and
+                are never shown.
               </p>
               <div className="mt-3 flex justify-end border-t border-line pt-3">
                 <Button type="submit">{editing ? "Save Changes" : "Add User"}</Button>

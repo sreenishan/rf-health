@@ -1,0 +1,129 @@
+export type Role =
+  | "front_desk"
+  | "doctor"
+  | "nurse"
+  | "billing"
+  | "lab"
+  | "radiology"
+  | "pharmacy"
+  | "insurance"
+  | "mrd"
+  | "admin";
+
+/**
+ * Who may open what. Pure rules with no server imports, so the shell (client)
+ * and the server share one definition.
+ */
+
+/** Nav items per role. Also the access map: a role may open what is in its menu. */
+export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: string }[]> = {
+  front_desk: [
+    { href: "/patients", label: "Patients", icon: "Users" },
+    { href: "/patients/new", label: "Register Patient", icon: "UserPlus" },
+    { href: "/appointments", label: "Appointments", icon: "CalendarDays" },
+    { href: "/emergency", label: "Casualty", icon: "Siren" },
+    { href: "/opd", label: "OPD Queue", icon: "ClipboardList" },
+    { href: "/admissions", label: "Admission Requests", icon: "BedDouble" },
+    { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },
+  ],
+  doctor: [
+    { href: "/doctor", label: "My Queue", icon: "ClipboardList" },
+    { href: "/doctor/inpatients", label: "My Inpatients", icon: "BedDouble" },
+    { href: "/appointments", label: "Appointments", icon: "CalendarDays" },
+    { href: "/patients", label: "Patients", icon: "Users" },
+    { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },
+  ],
+  nurse: [
+    { href: "/nurse", label: "OPD Queue", icon: "ClipboardList" },
+    { href: "/nurse/inpatients", label: "Ward Patients", icon: "BedDouble" },
+    { href: "/emergency", label: "Casualty", icon: "Siren" },
+    { href: "/pharmacy/indents", label: "Ward Indents", icon: "PackageCheck" },
+    { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },
+  ],
+  lab: [
+    { href: "/lab", label: "Pending Samples", icon: "TestTube" },
+    { href: "/lab/results", label: "Result Entry", icon: "FlaskConical" },
+    { href: "/lab/reports", label: "Released Reports", icon: "FileCheck" },
+  ],
+  radiology: [
+    { href: "/radiology", label: "Worklist", icon: "ScanLine" },
+    { href: "/radiology/reports", label: "Reported Studies", icon: "FileCheck" },
+  ],
+  pharmacy: [
+    { href: "/pharmacy", label: "Dispensing", icon: "Pill" },
+    { href: "/pharmacy/stock", label: "Stock", icon: "Boxes" },
+    { href: "/pharmacy/indents", label: "Ward Indents", icon: "PackageCheck" },
+  ],
+  insurance: [
+    { href: "/insurance", label: "Pre-Authorisation", icon: "ShieldCheck" },
+    { href: "/insurance/claims", label: "Claims", icon: "FileSpreadsheet" },
+  ],
+  mrd: [
+    { href: "/mrd", label: "Coding Worklist", icon: "FileSearch" },
+    { href: "/mrd/records", label: "Case Records", icon: "Files" },
+  ],
+  billing: [
+    { href: "/billing", label: "Billable Encounters", icon: "Receipt" },
+    { href: "/billing/history", label: "Bill History", icon: "Files" },
+    { href: "/insurance/claims", label: "Claims", icon: "FileSpreadsheet" },
+    { href: "/patients", label: "Patients", icon: "Users" },
+  ],
+  admin: [
+    { href: "/dashboard", label: "Dashboard", icon: "LayoutDashboard" },
+    { href: "/reports", label: "Reports & MIS", icon: "ChartColumn" },
+    { href: "/patients", label: "Patients", icon: "Users" },
+    { href: "/appointments", label: "Appointments", icon: "CalendarDays" },
+    { href: "/opd", label: "OPD Queue", icon: "ClipboardList" },
+    { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },
+    { href: "/lab", label: "Laboratory", icon: "TestTube" },
+    { href: "/radiology", label: "Radiology", icon: "ScanLine" },
+    { href: "/pharmacy", label: "Pharmacy", icon: "Pill" },
+    { href: "/insurance", label: "Insurance", icon: "ShieldCheck" },
+    { href: "/mrd", label: "Medical Records", icon: "FileSearch" },
+    { href: "/billing", label: "Billing", icon: "Receipt" },
+    { href: "/masters", label: "Masters", icon: "Settings" },
+    { href: "/audit", label: "Audit Log", icon: "History" },
+  ],
+};
+
+
+/** The first screen each role works on. Roles without one land on the patient register. */
+export const LANDING: Record<string, string> = {
+  front_desk: "/opd",
+  doctor: "/doctor",
+  nurse: "/nurse",
+  billing: "/billing",
+  lab: "/lab",
+  radiology: "/radiology",
+  pharmacy: "/pharmacy",
+  insurance: "/insurance",
+  mrd: "/mrd",
+  admin: "/dashboard",
+};
+
+export function landingFor(role: string): string {
+  return LANDING[role] ?? "/patients";
+}
+
+/** Screens every signed-in user may open, whatever their menu. */
+const OPEN_TO_ALL = [/^\/patients\/\d+$/, /^\/account$/];
+
+/** Screens narrower than their menu section. The administrator is always allowed. */
+const NARROWER: { pattern: RegExp; roles: Role[] }[] = [
+  { pattern: /^\/patients\/\d+\/edit$/, roles: ["front_desk"] },
+  { pattern: /^\/patients\/new$/, roles: ["front_desk"] },
+];
+
+/**
+ * May this role open this path? The administrator opens everything. Anyone
+ * else opens what sits under an entry in their own menu, plus a patient's
+ * record (every role reaches it from somewhere).
+ */
+export function canAccess(role: string, pathname: string): boolean {
+  if (role === "admin") return true;
+  const narrower = NARROWER.find((n) => n.pattern.test(pathname));
+  if (narrower) return narrower.roles.includes(role as Role);
+  if (OPEN_TO_ALL.some((p) => p.test(pathname))) return true;
+  if (pathname === "/") return true;
+  return (NAV_BY_ROLE[role] ?? []).some((i) => pathname === i.href || pathname.startsWith(i.href + "/"));
+}

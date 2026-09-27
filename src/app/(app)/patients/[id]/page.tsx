@@ -6,6 +6,8 @@ import {
   ClipboardList,
   FileText,
   FlaskConical,
+  History,
+  PencilLine,
   Pill,
   Printer,
   Receipt,
@@ -26,6 +28,9 @@ import {
   ward,
 } from "@/lib/db";
 import { LAB_ORDER_STATUS, RADIOLOGY_STATUS } from "@/lib/constants";
+import { canAccess, getCurrentUser } from "@/lib/auth";
+import { auditEntries } from "@/lib/audit";
+import { AuditTrail } from "@/components/audit-trail";
 import { PatientHeader } from "@/components/patient-header";
 import { EmptyState, Panel, Stat } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -47,6 +52,7 @@ export const dynamic = "force-dynamic";
  *   Prescriptions   everything prescribed, across visits
  *   Investigations  lab and imaging orders, their stage, and the report
  *   Documents       every printable document that exists for this patient
+ *   History         every correction made to this patient's records
  *
  * The tab lives in `?tab=`, rendered on the server like every other screen, so
  * a tab can be linked to and the back button works.
@@ -58,6 +64,7 @@ const TABS = [
   { key: "prescriptions", label: "Prescriptions", icon: Pill },
   { key: "investigations", label: "Investigations", icon: FlaskConical },
   { key: "documents", label: "Documents", icon: FileText },
+  { key: "history", label: "History", icon: History },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
@@ -183,12 +190,17 @@ export default async function PatientProfilePage({
   }
   docs.sort((a, b) => b.at.getTime() - a.at.getTime());
 
+  const history = auditEntries({ patientId: p.id });
+  const me = await getCurrentUser();
+  const canEdit = !!me && canAccess(me.role, `/patients/${p.id}/edit`);
+
   const counts: Record<TabKey, number | null> = {
     overview: null,
     visits: encounters.length,
     prescriptions: rx.length,
     investigations: labs.length + imaging.length,
     documents: docs.length,
+    history: history.length,
   };
 
   const bookOpd = (
@@ -196,6 +208,17 @@ export default async function PatientProfilePage({
       <CalendarPlus size={15} strokeWidth={2} />
       Book OPD Visit
     </Link>
+  );
+  const headerActions = (
+    <>
+      {canEdit && (
+        <Link href={`/patients/${p.id}/edit`} className={buttonVariants({ variant: "secondary", size: "lg" })}>
+          <PencilLine size={15} strokeWidth={2} />
+          Edit Details
+        </Link>
+      )}
+      {bookOpd}
+    </>
   );
 
   return (
@@ -208,7 +231,7 @@ export default async function PatientProfilePage({
         <span className="font-mono tnum">{p.uhid}</span>
       </div>
 
-      <PatientHeader patient={p} linkToProfile={false} right={bookOpd} />
+      <PatientHeader patient={p} linkToProfile={false} right={headerActions} />
 
       {/* ── Tabs ─────────────────────────────────────────────────────────── */}
       <nav aria-label="Patient record" className="-mx-[4px] mb-[20px] overflow-x-auto px-[4px]">
@@ -415,6 +438,19 @@ export default async function PatientProfilePage({
             )}
           </Panel>
         </div>
+      )}
+
+      {tab === "history" && (
+        <Panel
+          title="History"
+          bodyClassName="p-0"
+          actions={<span className="text-[12.5px] text-ink-3">Corrections to this patient&rsquo;s records, newest first</span>}
+        >
+          <AuditTrail
+            entries={history}
+            empty="No corrections have been made. Edits, reschedules, note addenda and voided bills appear here."
+          />
+        </Panel>
       )}
 
       {tab === "documents" && (

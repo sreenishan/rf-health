@@ -9,6 +9,7 @@ import {
   bed,
   bedOccupancy,
   clinicalNote,
+  noteAddendum,
   encounter,
   labOrder,
   prescription,
@@ -16,12 +17,13 @@ import {
 } from "@/lib/db";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { getTemplateForDepartment } from "@/lib/templates";
-import { getCurrentUser } from "@/lib/auth";
+import { authorize, getCurrentUser } from "@/lib/auth";
 import {
   DISCHARGE_TEMPLATE_KEY,
   collectTemplatePayload,
 } from "@/app/(app)/doctor/_lib/notes";
 import { flash } from "@/lib/flash";
+import { recordAudit } from "@/lib/audit";
 
 /**
  * Every clinical mutation the doctor makes (§5.5, §5.9). Forward-only: a note
@@ -60,6 +62,7 @@ function setStatus(encounterId: number, current: string, to: EncounterStatus): v
 
 /** Queue → consultation screen. Marks the patient as being seen right now. */
 export async function openConsultation(fd: FormData) {
+  await authorize(["doctor"]);
   const encounterId = num(fd, "encounterId");
   const enc = db.select().from(encounter).where(eq(encounter.id, encounterId)).get();
   if (enc) setStatus(encounterId, enc.status, "in_consultation");
@@ -77,11 +80,13 @@ export async function openConsultation(fd: FormData) {
  * doctor never loses a written note by choosing the second button.
  */
 export async function saveConsultationNote(fd: FormData) {
+  await authorize(["doctor"]);
   await finishConsultation(fd, str(fd, "intent") === "advise" ? "advise" : "sign");
 }
 
 /** "Advise Admission" once the note is already signed and read-only. */
 export async function adviseAdmission(fd: FormData) {
+  await authorize(["doctor"]);
   await finishConsultation(fd, "advise");
 }
 
@@ -138,6 +143,7 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise") {
  * rewrites an order that has already been raised.
  */
 export async function addLabOrder(fd: FormData) {
+  await authorize(["doctor"]);
   const encounterId = num(fd, "encounterId");
   const svc = db.select().from(service).where(eq(service.id, num(fd, "serviceId"))).get();
 
@@ -160,6 +166,7 @@ export async function addLabOrder(fd: FormData) {
 
 /** Add one drug to the encounter's prescription. */
 export async function addPrescription(fd: FormData) {
+  await authorize(["doctor"]);
   const encounterId = num(fd, "encounterId");
   const drugName = str(fd, "drugName");
 
@@ -187,6 +194,7 @@ export async function addPrescription(fd: FormData) {
 
 /** A ward round note — same template key as the consultation, round sections. */
 export async function saveRoundNote(fd: FormData) {
+  await authorize(["doctor"]);
   const admissionId = num(fd, "admissionId");
   const adm = db.select().from(admission).where(eq(admission.id, admissionId)).get();
   if (!adm) redirect("/doctor/inpatients");
@@ -219,6 +227,7 @@ export async function saveRoundNote(fd: FormData) {
  * and closes the encounter, then hands the doctor the printed document.
  */
 export async function dischargePatient(fd: FormData) {
+  await authorize(["doctor"]);
   const admissionId = num(fd, "admissionId");
   const adm = db.select().from(admission).where(eq(admission.id, admissionId)).get();
   if (!adm) redirect("/doctor/inpatients");
@@ -274,4 +283,41 @@ export async function dischargePatient(fd: FormData) {
   revalidatePath("/", "layout");
   await flash("Patient discharged. The discharge summary is ready to print.");
   redirect(`/print/discharge-summary/${encounterId}`);
+}
+
+/**
+ * A signed correction to a signed note. The note itself is never changed; the
+ * addendum is shown beneath it, signed and timed, and goes on the audit trail.
+ */
+export async function addNoteAddendum(fd: FormData) {
+  const user = await authorize(["doctor"]);
+  const noteId = Number(fd.get("noteId"));
+  const text = String(fd.get("text") ?? "").trim();
+  const to = backTo(fd, "/doctor");
+
+  const note = db
+    .select({ id: clinicalNote.id, signed: clinicalNote.signed, encounterId: clinicalNote.encounterId, patientId: encounter.patientId })
+    .from(clinicalNote)
+    .innerJoin(encounter, eq(encounter.id, clinicalNote.encounterId))
+    .where(eq(clinicalNote.id, noteId))
+    .get();
+  if (!note || !note.signed) redirect(to);
+  if (text.length < 10) {
+    await flash("Write at least a sentence for the addendum.", "error");
+    redirect(to);
+  }
+
+  db.insert(noteAddendum).values({ noteId, text, authoredBy: user.id, createdAt: new Date() }).run();
+  await recordAudit({
+    entity: "clinical_note",
+    entityId: noteId,
+    patientId: note.patientId,
+    action: "addendum",
+    summary: "Signed addendum added to a clinical note",
+    changes: [{ field: "Addendum", from: null, to: text }],
+  });
+
+  revalidatePath(to);
+  await flash("Addendum signed and added beneath the note.");
+  redirect(to);
 }

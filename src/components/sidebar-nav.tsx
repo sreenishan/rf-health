@@ -29,7 +29,7 @@ const ADMIN_GROUPS: { label: string; hrefs: string[] }[] = [
   { label: "Front Desk", hrefs: ["/patients", "/appointments", "/opd", "/beds"] },
   { label: "Clinical Services", hrefs: ["/lab", "/radiology", "/pharmacy"] },
   { label: "Finance & Records", hrefs: ["/billing", "/insurance", "/mrd"] },
-  { label: "Administration", hrefs: ["/masters"] },
+  { label: "Administration", hrefs: ["/masters", "/audit"] },
 ];
 
 function groupsFor(items: NavItem[], role: string, roleLabel: string) {

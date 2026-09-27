@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
+import { authorize } from "@/lib/auth";
 import { admission, bed, bedOccupancy, db, encounter } from "@/lib/db";
 import type { EncounterStatus } from "@/lib/constants";
 
@@ -34,6 +35,7 @@ function parseAdmittedAt(raw: FormDataEntryValue | null, now: Date): Date {
  * Forward-only: there is no un-admit, and nothing here edits an existing stay.
  */
 export async function admitPatient(formData: FormData) {
+  await authorize(["front_desk"]);
   const encounterId = Number(formData.get("encounterId"));
   const bedId = Number(formData.get("bedId"));
   const admissionType = String(formData.get("admissionType") ?? "").trim();

@@ -6,6 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { db, admission, encounter, nursingNote, vitals } from "@/lib/db";
 import type { EncounterStatus } from "@/lib/constants";
 import { flash } from "@/lib/flash";
+import { authorize } from "@/lib/auth";
 
 /**
  * Nursing mutations — triage vitals off the OPD queue (§5.4) and the two things
@@ -48,6 +49,7 @@ function vitalsRow(form: FormData, encounterId: number) {
  * encounter keeps the further-along status it earned.
  */
 export async function recordOpdVitals(formData: FormData) {
+  await authorize(["nurse"]);
   const encounterId = Number(formData.get("encounterId"));
 
   db.insert(vitals).values(vitalsRow(formData, encounterId)).run();
@@ -65,6 +67,7 @@ export async function recordOpdVitals(formData: FormData) {
 
 /** A shift observation on a ward chart. */
 export async function addNursingNote(formData: FormData) {
+  await authorize(["nurse"]);
   const admissionId = Number(formData.get("admissionId"));
   const note = String(formData.get("note") ?? "").trim();
   const shift = String(formData.get("shift") ?? "");
@@ -89,6 +92,7 @@ export async function addNursingNote(formData: FormData) {
  * `admitted`, and a set of observations is not a lifecycle event.
  */
 export async function addWardVitals(formData: FormData) {
+  await authorize(["nurse"]);
   const admissionId = Number(formData.get("admissionId"));
 
   const row = db

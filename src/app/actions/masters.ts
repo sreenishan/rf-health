@@ -18,6 +18,8 @@ import {
   type Payer,
 } from "@/lib/db";
 import { flash } from "@/lib/flash";
+import { authorize } from "@/lib/auth";
+import { hashPassword, passwordProblem } from "@/lib/passwords";
 
 /**
  * Masters & administration — the one module in this application that edits.
@@ -79,6 +81,7 @@ function done(path: string, _savedId: number | null): never {
  * — which is why the whole application layout is revalidated, not one path.
  */
 export async function saveHospitalProfile(formData: FormData): Promise<void> {
+  await authorize(["admin"]);
   const values = {
     name: str(formData, "name"),
     address: str(formData, "address"),
@@ -112,6 +115,7 @@ export async function saveHospitalProfile(formData: FormData): Promise<void> {
  * billed at, because the amount is stored on the line and never recomputed.
  */
 export async function saveService(formData: FormData): Promise<void> {
+  await authorize(["admin"]);
   const id = idOf(formData);
   const values = {
     name: str(formData, "name"),
@@ -139,6 +143,7 @@ export async function saveService(formData: FormData): Promise<void> {
  * billed.
  */
 export async function saveWard(formData: FormData): Promise<void> {
+  await authorize(["admin"]);
   const id = idOf(formData);
   const values = {
     name: str(formData, "name"),
@@ -165,6 +170,7 @@ export async function saveWard(formData: FormData): Promise<void> {
  * action ignores a ward that does not arrive with it.
  */
 export async function saveBed(formData: FormData): Promise<void> {
+  await authorize(["admin"]);
   const id = idOf(formData);
   const bedNumber = str(formData, "bedNumber");
   const wardId = Number(str(formData, "wardId"));
@@ -199,6 +205,7 @@ export async function saveBed(formData: FormData): Promise<void> {
  * editable.
  */
 export async function saveConsultant(formData: FormData): Promise<void> {
+  await authorize(["admin"]);
   const id = idOf(formData);
   const values = {
     name: str(formData, "name"),
@@ -224,6 +231,7 @@ export async function saveConsultant(formData: FormData): Promise<void> {
  * ════════════════════════════════════════════════════════════════════════════ */
 
 export async function saveDrug(formData: FormData): Promise<void> {
+  await authorize(["admin"]);
   const id = idOf(formData);
   const values = {
     name: str(formData, "name"),
@@ -257,6 +265,7 @@ const PAYER_TYPES = ["cash", "tpa", "corporate"] as const;
  * before the excess becomes a patient-borne differential.
  */
 export async function savePayer(formData: FormData): Promise<void> {
+  await authorize(["admin"]);
   const id = idOf(formData);
   const raw = str(formData, "type");
   const type = (PAYER_TYPES as readonly string[]).includes(raw)
@@ -291,6 +300,7 @@ export async function savePayer(formData: FormData): Promise<void> {
  * rather than an error page — this is the one place a master can refuse a save.
  */
 export async function saveIcdCode(formData: FormData): Promise<void> {
+  await authorize(["admin"]);
   const id = idOf(formData);
   const values = {
     code: str(formData, "code").toUpperCase(),
@@ -332,12 +342,12 @@ const ROLES = [
 ] as const;
 
 /**
- * A login. Authentication in this application is cosmetic — the role decides
- * which links the sidebar renders and nothing else — so this master carries a
- * name, a role, and for a doctor the consultant their consultations are
- * attributed to.
+ * A login: name, role (which also decides what the user may open), username,
+ * and for a doctor the consultant their consultations are attributed to. A new
+ * password is set only when one is typed; leaving it blank keeps the current one.
  */
 export async function saveUser(formData: FormData): Promise<void> {
+  await authorize(["admin"]);
   const id = idOf(formData);
   const rawRole = str(formData, "role");
   const role = (ROLES as readonly string[]).includes(rawRole)
@@ -348,15 +358,53 @@ export async function saveUser(formData: FormData): Promise<void> {
   const consultantId =
     role === "doctor" && Number.isInteger(linked) && linked > 0 ? linked : null;
 
-  const values = { name: str(formData, "name"), role, consultantId };
+  const username = str(formData, "username").toLowerCase();
+  const password = String(formData.get("password") ?? "");
+  const back = id ? `/masters/users?edit=${id}` : "/masters/users";
+
+  const values = { name: str(formData, "name"), role, consultantId, username };
   if (!values.name) done("/masters/users", null);
+  if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
+    await flash("Username: 3 to 32 characters, lower-case letters, numbers, dot, dash or underscore.", "error");
+    redirect(back);
+  }
+  const clash = db.select({ id: appUser.id }).from(appUser).where(eq(appUser.username, username)).get();
+  if (clash && clash.id !== id) {
+    await flash(`The username "${username}" is already taken.`, "error");
+    redirect(back);
+  }
+  if (password || !id) {
+    const problem = passwordProblem(password);
+    if (problem) {
+      await flash(`Password not accepted. ${problem}`, "error");
+      redirect(back);
+    }
+  }
+  const withPassword = password ? { ...values, passwordHash: hashPassword(password) } : values;
 
   const savedId = id
-    ? (db.update(appUser).set(values).where(eq(appUser.id, id)).run(), id)
-    : (db.insert(appUser).values(values).returning({ id: appUser.id }).get()?.id ?? null);
+    ? (db.update(appUser).set(withPassword).where(eq(appUser.id, id)).run(), id)
+    : (db.insert(appUser).values(withPassword).returning({ id: appUser.id }).get()?.id ?? null);
 
   // The role switcher in the header lists every user.
   revalidatePath("/", "layout");
   await flash("User saved.");
   done("/masters/users", savedId);
+}
+
+/**
+ * Security settings. Demo mode on: one-click profiles and the role switcher.
+ * Off: every sign-in needs a username and password, and one-click sign-in is
+ * refused on the server.
+ */
+export async function saveSecurity(formData: FormData): Promise<void> {
+  await authorize(["admin"]);
+  const demoMode = String(formData.get("demoMode")) === "on";
+  db.update(hospitalProfile).set({ demoMode }).run();
+  revalidatePath("/", "layout");
+  await flash(
+    demoMode ? "Demo mode is on: one-click sign-in is available." : "Demo mode is off: passwords are required to sign in.",
+    demoMode ? "info" : "success"
+  );
+  redirect("/masters/security");
 }

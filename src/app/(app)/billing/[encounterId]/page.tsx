@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckCircle2, Plus } from "lucide-react";
+import { Ban, CheckCircle2, Plus } from "lucide-react";
+import { desc, eq } from "drizzle-orm";
+import { appUser, billVoid, claim, db } from "@/lib/db";
+import { auditEntries } from "@/lib/audit";
+import { AuditTrail } from "@/components/audit-trail";
 import {
   billNo,
   getBillSummary,
@@ -13,8 +17,8 @@ import {
   PHARMACY_QUICK_ADD,
   STATUS_BILLED,
 } from "@/lib/billing";
-import { addManualLine, generateFinalBill, postAllCharges, postCharge } from "@/app/actions/billing";
-import { BILL_CATEGORIES } from "@/lib/constants";
+import { addManualLine, generateFinalBill, postAllCharges, postCharge, voidBill } from "@/app/actions/billing";
+import { BILL_CATEGORIES, VOID_REASONS } from "@/lib/constants";
 import { bedDays, inr } from "@/lib/money";
 import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
@@ -57,6 +61,16 @@ export default async function PostChargesPage({
   const groups = groupLinesByCategory(summary.lines);
   const prescriptions = getEncounterPrescriptions(encounterId);
   const isBilled = enc.status === STATUS_BILLED;
+  // Earlier versions of this bill that were voided, newest first.
+  const voids = db
+    .select({ id: billVoid.id, billNo: billVoid.billNo, gross: billVoid.gross, reason: billVoid.reason, voidedAt: billVoid.voidedAt, by: appUser.name })
+    .from(billVoid)
+    .leftJoin(appUser, eq(appUser.id, billVoid.voidedBy))
+    .where(eq(billVoid.encounterId, encounterId))
+    .orderBy(desc(billVoid.voidedAt))
+    .all();
+  const claimFiled = !!db.select({ id: claim.id }).from(claim).where(eq(claim.encounterId, encounterId)).get();
+  const billHistory = auditEntries({ entity: "bill", entityId: encounterId });
   const hasLines = summary.lines.length > 0;
 
   const unbilledTotal = unbilled.reduce((n, i) => n + i.amount, 0);
@@ -95,13 +109,50 @@ export default async function PostChargesPage({
         {/* ── Work surface ─────────────────────────────────────────────────── */}
         <div className="min-w-0 space-y-4">
           {isBilled ? (
-            <Panel bodyClassName="px-[20px] py-[14px]">
-              <p className="flex items-center gap-2 text-[12.5px] text-ink-2">
-                <CheckCircle2 size={15} strokeWidth={2} className="shrink-0 text-ok" />
-                Bill {billNo(enc.id)} was raised on {fmtDate(summary.billDate)}. Charges are final
-                and the bill stays re-printable from the bill history.
-              </p>
-            </Panel>
+            <>
+              <Panel bodyClassName="px-[20px] py-[14px]">
+                <p className="flex items-center gap-2 text-[12.5px] text-ink-2">
+                  <CheckCircle2 size={15} strokeWidth={2} className="shrink-0 text-ok" />
+                  Bill {billNo(enc.id)} was raised on {fmtDate(summary.billDate)}. Charges are final
+                  and the bill stays re-printable from the bill history.
+                </p>
+              </Panel>
+              <Panel title="Void This Bill">
+                {claimFiled ? (
+                  <p className="text-[13px] leading-[19px] text-ink-3">
+                    An insurance claim has been filed against this bill, so it cannot be voided here.
+                    Resolve the claim first.
+                  </p>
+                ) : (
+                  <form action={voidBill}>
+                    <input type="hidden" name="encounterId" value={enc.id} />
+                    <p className="text-[13px] leading-[19px] text-ink-3">
+                      Voiding keeps this bill on record, reopens the visit so charges can be
+                      corrected, and the next final bill is issued as a revision of this number.
+                    </p>
+                    <div className="mt-[12px] flex flex-wrap items-end gap-[8px]">
+                      <label className="min-w-[240px] flex-1">
+                        <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Reason</span>
+                        <Select name="reason" required defaultValue="">
+                          <option value="" disabled>
+                            Select a reason
+                          </option>
+                          {VOID_REASONS.map((r) => (
+                            <option key={r} value={r}>
+                              {r}
+                            </option>
+                          ))}
+                        </Select>
+                      </label>
+                      <Button type="submit" variant="danger">
+                        <Ban size={15} strokeWidth={2} />
+                        Void Bill
+                      </Button>
+                    </div>
+                  </form>
+                )}
+              </Panel>
+            </>
           ) : (
             <>
               {/* ── Work to do ─────────────────────────────────────────────── */}
@@ -642,6 +693,40 @@ export default async function PostChargesPage({
           </Panel>
         </aside>
       </div>
+
+      {(voids.length > 0 || billHistory.length > 0) && (
+        <div className="mt-[20px] grid gap-[20px] xl:grid-cols-2">
+          {voids.length > 0 && (
+            <Panel title={`Voided Bills (${voids.length})`} bodyClassName="p-0">
+              <Table density="compact">
+                <THead>
+                  <tr>
+                    <TH>Bill No</TH>
+                    <TH numeric>Total</TH>
+                    <TH>Reason</TH>
+                    <TH>Voided</TH>
+                  </tr>
+                </THead>
+                <TBody>
+                  {voids.map((v) => (
+                    <TR key={v.id}>
+                      <TD className="font-mono text-[12.5px] text-ink-2 line-through">{v.billNo}</TD>
+                      <TD numeric>{inr(v.gross)}</TD>
+                      <TD className="text-ink-2">{v.reason}</TD>
+                      <TD className="whitespace-nowrap text-[12.5px] text-ink-3">
+                        {fmtDateTime(v.voidedAt)} · {v.by ?? "unknown"}
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </Panel>
+          )}
+          <Panel title="Bill History" bodyClassName="p-0">
+            <AuditTrail entries={billHistory} showEntity={false} empty="No changes to this bill." />
+          </Panel>
+        </div>
+      )}
     </>
   );
 }

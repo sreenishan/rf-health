@@ -29,6 +29,7 @@ export function ShellFrame({
   hospital,
   initialCollapsed,
   flash,
+  demoMode,
   children,
 }: {
   nav: NavItem[];
@@ -40,6 +41,7 @@ export function ShellFrame({
   hospital: { name: string; tagline: string; logoUrl: string };
   initialCollapsed: boolean;
   flash: Flash | null;
+  demoMode: boolean;
   children: React.ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(initialCollapsed);
@@ -80,6 +82,7 @@ export function ShellFrame({
         )}
       >
         <SidebarBody
+          demoMode={demoMode}
           nav={nav}
           role={role}
           roleLabel={roleLabel}
@@ -123,6 +126,7 @@ export function ShellFrame({
             className="absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col bg-rail text-rail-ink shadow-[var(--shadow-pop)]"
           >
             <SidebarBody
+              demoMode={demoMode}
               nav={nav}
               role={role}
               roleLabel={roleLabel}
@@ -216,7 +220,7 @@ export function ShellFrame({
                 <Search size={18} strokeWidth={1.75} />
               </Link>
               {role === "admin" && <ResetButton />}
-              <RoleSwitcher users={users} current={user} />
+              <RoleSwitcher users={users} current={user} demoMode={demoMode} />
             </div>
           </div>
         </header>
@@ -232,6 +236,7 @@ export function ShellFrame({
 }
 
 function SidebarBody({
+  demoMode,
   nav,
   role,
   roleLabel,
@@ -240,6 +245,7 @@ function SidebarBody({
   footer,
   headerAction,
 }: {
+  demoMode: boolean;
   nav: NavItem[];
   role: string;
   roleLabel: string;
@@ -321,7 +327,7 @@ function SidebarBody({
             <img src="/brand/rapdfly-logo.png" alt="" width={24} height={24} className="h-[24px] w-[24px] shrink-0 rounded-[4px]" />
             <p>
               Powered by <span className="font-semibold text-rail-ink">RAPDFLY</span>
-              <span className="block">Demo environment</span>
+              <span className="block">{demoMode ? "Demo environment" : "Secure sign-in"}</span>
             </p>
           </div>
         )}

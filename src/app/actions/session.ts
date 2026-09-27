@@ -2,20 +2,77 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
-import { AUTH_COOKIE } from "@/lib/auth";
+import { eq } from "drizzle-orm";
+import { appUser, db } from "@/lib/db";
+import { endSession, getCurrentUser, isDemoMode, landingFor, startSession } from "@/lib/auth";
+import { hashPassword, passwordProblem, verifyPassword } from "@/lib/passwords";
+import { flash } from "@/lib/flash";
 
-/** Cosmetic login (§3): set a cookie holding the user id. No password check. */
-export async function loginAs(userId: number, to = "/") {
-  const jar = await cookies();
-  jar.set(AUTH_COOKIE, String(userId), { path: "/", httpOnly: false, sameSite: "lax" });
+/**
+ * Demo-mode one-click sign-in (login page profiles and the header role
+ * switcher). Refused outright when demo mode is off, whatever the page shows.
+ */
+export async function loginAs(userId: number, _to?: string) {
+  if (!isDemoMode()) {
+    await flash("One-click sign-in is switched off. Sign in with your username and password.", "warning");
+    redirect("/login");
+  }
+  const user = db.select().from(appUser).where(eq(appUser.id, userId)).get();
+  if (!user) redirect("/login");
+  await endSession();
+  await startSession(user.id);
   revalidatePath("/", "layout");
-  redirect(to);
+  redirect(landingFor(user.role));
+}
+
+/**
+ * Username and password. A failure never says which of the two was wrong, and
+ * the password is never echoed back into the URL.
+ */
+export async function signIn(formData: FormData) {
+  const username = String(formData.get("username") ?? "").trim().toLowerCase();
+  const password = String(formData.get("password") ?? "");
+  const user = username ? db.select().from(appUser).where(eq(appUser.username, username)).get() : undefined;
+
+  if (!user || !verifyPassword(password, user.passwordHash)) {
+    redirect(`/login?error=invalid&u=${encodeURIComponent(username)}`);
+  }
+
+  await endSession();
+  await startSession(user.id);
+  revalidatePath("/", "layout");
+  redirect(landingFor(user.role));
 }
 
 export async function logout() {
-  const jar = await cookies();
-  jar.delete(AUTH_COOKIE);
+  await endSession();
   revalidatePath("/", "layout");
   redirect("/login");
+}
+
+/** Change your own password: the current one, then the new one twice. */
+export async function changePassword(formData: FormData) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const current = String(formData.get("current") ?? "");
+  const next = String(formData.get("next") ?? "");
+  const confirm = String(formData.get("confirm") ?? "");
+
+  if (!verifyPassword(current, user.passwordHash)) {
+    await flash("Your current password is not correct.", "error");
+    redirect("/account");
+  }
+  const problem = passwordProblem(next);
+  if (problem) {
+    await flash(`New password not accepted. ${problem}`, "error");
+    redirect("/account");
+  }
+  if (next !== confirm) {
+    await flash("The new password and its confirmation do not match.", "error");
+    redirect("/account");
+  }
+
+  db.update(appUser).set({ passwordHash: hashPassword(next) }).where(eq(appUser.id, user.id)).run();
+  await flash("Password changed.");
+  redirect("/account");
 }

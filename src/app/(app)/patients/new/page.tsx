@@ -6,14 +6,12 @@ import { registerPatient } from "@/app/actions/patients";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { Field, FieldGrid, FormSection, Input, Select, Textarea } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
-import { UHID_PREFIX, UHID_YEAR } from "@/lib/constants";
+import { BLOOD_GROUPS, SEXES, UHID_PREFIX, UHID_YEAR } from "@/lib/constants";
 import { SEX_LABEL } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
 
-const SEXES = ["M", "F", "O"] as const;
 
 /** Mirrors the allocation in `registerPatient` — read-only, for the preview. */
 function nextUhid(): string {

@@ -431,7 +431,10 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     dischargeSummaryUrl = page.url();
 
     // Discharge hands the bed to housekeeping; once it is turned round it is
-    // vacant again.
+    // vacant again. Housekeeping is ward work, so the nurse marks it clean
+    // (the doctor's role is refused that action).
+    await page.goto("/beds");
+    await switchRole(page, /Nurse/, /\/nurse$/);
     await page.goto("/beds");
     const tile = bedTile(page, bedNumber);
     await expect(tile, `${bedNumber} goes for cleaning`).toContainText("Cleaning");

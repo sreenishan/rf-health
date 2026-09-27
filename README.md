@@ -46,10 +46,26 @@ wifi.
    header. It wipes and re-seeds in one click — run it between stakeholder
    walkthroughs so the demo never degrades.
 
+## Signing in
+
+Every login has a username and password. The demo starts in **demo mode**,
+which also offers one-click profiles on the login page and a role switcher in
+the header, for presentations. The administrator switches demo mode off under
+**Masters, Security**; after that everyone signs in with a username and
+password, and each role can only open its own screens.
+
+- Usernames are the first name in lower case (`sujatha`, `ramesh`, `mary`,
+  `ravi` ...), and `admin` for the administrator. See **Masters, Users & Roles**.
+- Every seeded login starts with the demo password defined in
+  `src/lib/seed/credentials.ts`. Change it there before seeding, per user in
+  Masters, or from **Change password** in the header menu.
+- Locked out with demo mode off? Stop the server, delete `data/demo.db`, and
+  start again: the demo re-seeds with demo mode on.
+
 ## The walkthrough
 
-Log in by clicking a user; there is no password. Switch roles from the header
-menu at any point.
+In demo mode, log in by clicking a user and switch roles from the header menu
+at any point.
 
 | # | Role | Action |
 |---|---|---|

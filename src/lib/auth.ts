@@ -1,92 +1,87 @@
-import { cookies } from "next/headers";
-import { eq } from "drizzle-orm";
-import { db, appUser, type AppUser } from "@/lib/db";
+import { randomBytes } from "node:crypto";
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { and, eq, gt } from "drizzle-orm";
+import { db, appUser, hospitalProfile, session, type AppUser } from "@/lib/db";
+import { flash } from "@/lib/flash";
+import { NAV_BY_ROLE, canAccess, landingFor, type Role } from "@/lib/access";
+
+export { NAV_BY_ROLE, canAccess, landingFor };
 
 /**
- * Cosmetic authentication (§3). The cookie holds a user id and nothing else —
- * there is no password check, no session, and no permission enforcement
- * anywhere in this application. Role changes only which links the sidebar
- * renders. Do not build authorisation on top of this.
+ * Sign-in and sessions.
+ *
+ * A session is a random id in an http-only cookie, looked up in the `session`
+ * table, so signing out (or a demo reset) really ends it. Users sign in with a
+ * username and password; in demo mode the login page also offers one-click
+ * profiles and the header offers a role switcher, for presentations.
+ *
+ * Access: pages are checked in the app shell (`canAccess`), and every server
+ * action that changes data calls `authorize()` with the roles allowed to do it.
  */
 
-export const AUTH_COOKIE = "hms_uid";
+export const SESSION_COOKIE = "hms_session";
+const SESSION_HOURS = 12;
 
 export async function getCurrentUser(): Promise<AppUser | null> {
-  const jar = await cookies();
-  const raw = jar.get(AUTH_COOKIE)?.value;
-  if (!raw) return null;
-  const id = Number(raw);
-  if (!Number.isFinite(id)) return null;
-  const [u] = await db.select().from(appUser).where(eq(appUser.id, id)).limit(1);
-  return u ?? null;
+  const id = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!id) return null;
+  const row = db
+    .select({ user: appUser })
+    .from(session)
+    .innerJoin(appUser, eq(appUser.id, session.userId))
+    .where(and(eq(session.id, id), gt(session.expiresAt, new Date())))
+    .get();
+  return row?.user ?? null;
 }
 
-/** Nav items per role. The only thing `role` actually controls (§3). */
-export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: string }[]> = {
-  front_desk: [
-    { href: "/patients", label: "Patients", icon: "Users" },
-    { href: "/patients/new", label: "Register Patient", icon: "UserPlus" },
-    { href: "/appointments", label: "Appointments", icon: "CalendarDays" },
-    { href: "/emergency", label: "Casualty", icon: "Siren" },
-    { href: "/opd", label: "OPD Queue", icon: "ClipboardList" },
-    { href: "/admissions", label: "Admission Requests", icon: "BedDouble" },
-    { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },
-  ],
-  doctor: [
-    { href: "/doctor", label: "My Queue", icon: "ClipboardList" },
-    { href: "/doctor/inpatients", label: "My Inpatients", icon: "BedDouble" },
-    { href: "/appointments", label: "Appointments", icon: "CalendarDays" },
-    { href: "/patients", label: "Patients", icon: "Users" },
-    { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },
-  ],
-  nurse: [
-    { href: "/nurse", label: "OPD Queue", icon: "ClipboardList" },
-    { href: "/nurse/inpatients", label: "Ward Patients", icon: "BedDouble" },
-    { href: "/emergency", label: "Casualty", icon: "Siren" },
-    { href: "/pharmacy/indents", label: "Ward Indents", icon: "PackageCheck" },
-    { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },
-  ],
-  lab: [
-    { href: "/lab", label: "Pending Samples", icon: "TestTube" },
-    { href: "/lab/results", label: "Result Entry", icon: "FlaskConical" },
-    { href: "/lab/reports", label: "Released Reports", icon: "FileCheck" },
-  ],
-  radiology: [
-    { href: "/radiology", label: "Worklist", icon: "ScanLine" },
-    { href: "/radiology/reports", label: "Reported Studies", icon: "FileCheck" },
-  ],
-  pharmacy: [
-    { href: "/pharmacy", label: "Dispensing", icon: "Pill" },
-    { href: "/pharmacy/stock", label: "Stock", icon: "Boxes" },
-    { href: "/pharmacy/indents", label: "Ward Indents", icon: "PackageCheck" },
-  ],
-  insurance: [
-    { href: "/insurance", label: "Pre-Authorisation", icon: "ShieldCheck" },
-    { href: "/insurance/claims", label: "Claims", icon: "FileSpreadsheet" },
-  ],
-  mrd: [
-    { href: "/mrd", label: "Coding Worklist", icon: "FileSearch" },
-    { href: "/mrd/records", label: "Case Records", icon: "Files" },
-  ],
-  billing: [
-    { href: "/billing", label: "Billable Encounters", icon: "Receipt" },
-    { href: "/billing/history", label: "Bill History", icon: "Files" },
-    { href: "/insurance/claims", label: "Claims", icon: "FileSpreadsheet" },
-    { href: "/patients", label: "Patients", icon: "Users" },
-  ],
-  admin: [
-    { href: "/dashboard", label: "Dashboard", icon: "LayoutDashboard" },
-    { href: "/reports", label: "Reports & MIS", icon: "ChartColumn" },
-    { href: "/patients", label: "Patients", icon: "Users" },
-    { href: "/appointments", label: "Appointments", icon: "CalendarDays" },
-    { href: "/opd", label: "OPD Queue", icon: "ClipboardList" },
-    { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },
-    { href: "/lab", label: "Laboratory", icon: "TestTube" },
-    { href: "/radiology", label: "Radiology", icon: "ScanLine" },
-    { href: "/pharmacy", label: "Pharmacy", icon: "Pill" },
-    { href: "/insurance", label: "Insurance", icon: "ShieldCheck" },
-    { href: "/mrd", label: "Medical Records", icon: "FileSearch" },
-    { href: "/billing", label: "Billing", icon: "Receipt" },
-    { href: "/masters", label: "Masters", icon: "Settings" },
-  ],
-};
+/** Start a session for this user (server actions only: it sets a cookie). */
+export async function startSession(userId: number): Promise<void> {
+  const id = randomBytes(32).toString("base64url");
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_HOURS * 3_600_000);
+  db.insert(session).values({ id, userId, createdAt: now, expiresAt }).run();
+  (await cookies()).set(SESSION_COOKIE, id, {
+    path: "/",
+    httpOnly: true,
+    sameSite: "lax",
+    expires: expiresAt,
+    // Served over plain http on the demo laptop; set this when deployed on https.
+    secure: process.env.HMS_SECURE_COOKIES === "1",
+  });
+}
+
+export async function endSession(): Promise<void> {
+  const jar = await cookies();
+  const id = jar.get(SESSION_COOKIE)?.value;
+  if (id) db.delete(session).where(eq(session.id, id)).run();
+  jar.delete(SESSION_COOKIE);
+}
+
+/** Demo mode: one-click profiles and the role switcher. On unless switched off. */
+export function isDemoMode(): boolean {
+  const row = db.select({ demoMode: hospitalProfile.demoMode }).from(hospitalProfile).get();
+  return row?.demoMode ?? true;
+}
+
+/**
+ * Gate for server actions. Signed out → the login page. Signed in without one
+ * of `roles` (the administrator always passes) → back where they came from
+ * with an error toast. Returns the user when allowed.
+ */
+export async function authorize(roles: Role[] = []): Promise<AppUser> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (roles.length > 0 && user.role !== "admin" && !roles.includes(user.role as Role)) {
+    await flash("Your role does not allow that action.", "error");
+    const back = (await headers()).get("referer");
+    let path = landingFor(user.role);
+    if (back) {
+      try {
+        path = new URL(back).pathname + new URL(back).search;
+      } catch {}
+    }
+    redirect(path);
+  }
+  return user;
+}
