@@ -13,7 +13,7 @@ import * as schema from "./schema";
 function open() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set. See README, 'Database'.");
-  const client = postgres(url, { prepare: false, max: process.env.VERCEL ? 1 : 5 });
+  const client = postgres(url, { prepare: false, max: 5, idle_timeout: 20, connect_timeout: 15 });
   return drizzle(client, { schema });
 }
 
