@@ -15,6 +15,7 @@ npm run dev          # development, http://localhost:3000
 ```
 
 Live deployment: https://rf-health.vercel.app
+Source: https://github.com/sreenishan/rf-health (private)
 
 **For a live presentation, use the production build instead:**
 
