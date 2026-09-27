@@ -1,6 +1,6 @@
 import path from "node:path";
 import { getTableName, sql } from "drizzle-orm";
-import { migrate } from "drizzle-orm/postgres-js/migrator";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { db } from "./index";
 import * as s from "./schema";
 import { ensureCredentials, runSeed } from "@/lib/seed";

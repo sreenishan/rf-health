@@ -149,7 +149,7 @@ export async function dispenseLine(formData: FormData): Promise<void> {
                     .update(drugBatch)
                     .set({ qtyOnHand: batch.qtyOnHand - qty })
                     .where(and(eq(drugBatch.id, batch.id), eq(drugBatch.qtyOnHand, batch.qtyOnHand)));
-            if (moved.count !== 1) throw new BatchMoved();
+            if (moved.rowCount !== 1) throw new BatchMoved();
 
             const [issued] = await tx
                     .insert(dispense)
@@ -319,13 +319,13 @@ export async function issueIndent(formData: FormData): Promise<void> {
                     .update(drugBatch)
                     .set({ qtyOnHand: batch.qtyOnHand - qty })
                     .where(and(eq(drugBatch.id, batch.id), eq(drugBatch.qtyOnHand, batch.qtyOnHand)));
-            if (moved.count !== 1) throw new BatchMoved();
+            if (moved.rowCount !== 1) throw new BatchMoved();
 
             const closed = await tx
                     .update(wardIndent)
                     .set({ status: INDENT_ISSUED, qtyIssued: qty, issuedAt: now })
                     .where(and(eq(wardIndent.id, indent.id), eq(wardIndent.status, INDENT_REQUESTED)));
-            if (closed.count !== 1) throw new BatchMoved();
+            if (closed.rowCount !== 1) throw new BatchMoved();
           });
   } catch (e) {
     if (e instanceof BatchMoved) {

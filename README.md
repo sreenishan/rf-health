@@ -31,7 +31,7 @@ first: both use port 3000 and the `.next` folder. After a build,
 ## Database
 
 The database is **Supabase Postgres** (project `rf-health`, Mumbai), accessed
-through Drizzle and the Supabase transaction pooler. The app now **needs an
+through Drizzle, the `pg` driver and the Supabase transaction pooler (port 6543). The app now **needs an
 internet connection** at runtime; it no longer runs offline.
 
 | Variable | Where | Purpose |

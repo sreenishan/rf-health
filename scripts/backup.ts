@@ -25,12 +25,12 @@ async function backup(label: string) {
   const counts: Record<string, number> = {};
   for (const t of TABLES) {
     const rows = await db.execute(sql.raw(`select coalesce(json_agg(x), '[]'::json) as rows from "${t}" x`));
-    const data = (rows[0] as { rows: unknown[] }).rows;
+    const data = (rows.rows[0] as { rows: unknown[] }).rows;
     fs.writeFileSync(path.join(dir, `${t}.json`), JSON.stringify(data));
     counts[t] = data.length;
   }
   const migrations = await db.execute(sql`select hash, created_at from drizzle.__drizzle_migrations order by id`);
-  fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ label, at: new Date().toISOString(), counts, migrations }, null, 2));
+  fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ label, at: new Date().toISOString(), counts, migrations: migrations.rows }, null, 2));
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   console.log(`Backed up ${total} rows from ${TABLES.length} tables to ${dir}`);
 }
@@ -38,7 +38,7 @@ async function backup(label: string) {
 async function restore(dir: string) {
   if (!dir || !fs.existsSync(path.join(dir, "manifest.json"))) throw new Error("Give a backup folder, e.g. npm run db:restore -- backups/prod-2026-...");
   for (const t of TABLES) {
-    const [{ n }] = (await db.execute(sql.raw(`select count(*)::int as n from "${t}"`))) as unknown as { n: number }[];
+    const [{ n }] = (await db.execute(sql.raw(`select count(*)::int as n from "${t}"`))).rows as { n: number }[];
     if (n > 0) throw new Error(`Refusing to restore: table ${t} already has data. Restore only into a freshly migrated, empty database.`);
   }
   await db.transaction(async (tx) => {
@@ -50,7 +50,7 @@ async function restore(dir: string) {
     }
     // Serial ids continue after the restored rows (tables with text ids have no sequence).
     for (const t of TABLES) {
-      const [{ seq }] = (await tx.execute(sql`select pg_get_serial_sequence(${`"${t}"`}, 'id') as seq`)) as unknown as { seq: string | null }[];
+      const [{ seq }] = (await tx.execute(sql`select pg_get_serial_sequence(${`"${t}"`}, 'id') as seq`)).rows as { seq: string | null }[];
       if (seq) await tx.execute(sql.raw(`select setval('${seq}', coalesce((select max(id) from "${t}"), 0) + 1, false)`));
     }
   });

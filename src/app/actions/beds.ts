@@ -41,7 +41,7 @@ async function move(
     (await db
             .update(bed)
             .set({ statusSince: new Date(), ...to })
-            .where(and(eq(bed.id, bedId), eq(bed.status, from)))).count > 0
+            .where(and(eq(bed.id, bedId), eq(bed.status, from)))).rowCount! > 0
   );
 }
 
@@ -79,7 +79,7 @@ export async function reserveBed(formData: FormData) {
         (await tx
                   .update(bed)
                   .set({ status: "reserved", reservedEncounterId: encounterId, statusNote: null, statusSince: new Date() })
-                  .where(and(eq(bed.id, bedId), eq(bed.status, "vacant")))).count > 0
+                  .where(and(eq(bed.id, bedId), eq(bed.status, "vacant")))).rowCount! > 0
       );
     });
 

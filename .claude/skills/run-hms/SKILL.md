@@ -15,7 +15,7 @@ npm install
 ```
 
 - The database is Supabase Postgres (`postgres` driver, transaction pooler,
-  `prepare: false`). `.env.local` must hold `DATABASE_URL`; it is git-ignored.
+  port 6543, `pg` driver; postgres.js stalled on the pooler). `.env.local` must hold `DATABASE_URL`; it is git-ignored.
   **Never print, echo or commit it**; redact `postgres://...` in any output.
 - Internet is required at runtime. Inter is still self-hosted.
 - `.env.local` points at the **dev** project `rf-health-dev` (also used by
@@ -50,8 +50,8 @@ the other.
 - **Production:** https://rf-health.vercel.app. Redeploy with
   `npx vercel deploy --prod --scope rapdfly-private-limiteds-projects`. Env vars
   there: `DATABASE_URL` (sensitive) and `HMS_SECURE_COOKIES=1`. Server time is
-  pinned to IST in `src/instrumentation.ts`. Keep the Postgres pool at `max: 5`;
-  `max: 1` on Vercel hung sign-in for 60 s. Logs:
+  pinned to IST in `src/instrumentation.ts`. Use the `pg` driver on port 6543 (postgres.js stalled; session mode 5432 hit the 15-connection limit);
+  Logs:
   `npx vercel logs https://rf-health.vercel.app --json` (redact before showing).
 
 ## 3. Sign in and drive it
@@ -127,10 +127,10 @@ Use a script file in the repo root (not `node -e`: the shell mangles quotes),
 run with `node --env-file=.env.local check.tmp.mjs`, and delete it afterwards:
 
 ```js
-import postgres from "postgres";
-const sql = postgres(process.env.DATABASE_URL, { prepare: false, max: 1 });
-console.log(await sql`select status, count(*)::int n from encounter group by status`);
-await sql.end();
+import pg from "pg";
+const c = new pg.Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } }); await c.connect();
+console.log((await c.query("select status, count(*)::int n from encounter group by status")).rows);
+await c.end();
 ```
 
 Read-only queries only, unless the user approved a change. Timestamps are

@@ -9,7 +9,7 @@
  */
 import path from "node:path";
 import { sql } from "drizzle-orm";
-import { migrate } from "drizzle-orm/postgres-js/migrator";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { db } from "@/lib/db";
 import * as s from "@/lib/db/schema";
 import { runSeed } from "@/lib/seed";

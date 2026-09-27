@@ -275,7 +275,7 @@ export async function cancelAppointment(formData: FormData) {
   const changed = (await db
       .update(appointment)
       .set({ status: CANCELLED, cancelReason: reason, statusAt: new Date() })
-      .where(and(eq(appointment.id, appointmentId), inArray(appointment.status, AWAITING)))).count;
+      .where(and(eq(appointment.id, appointmentId), inArray(appointment.status, AWAITING)))).rowCount ?? 0;
 
   revalidatePath("/appointments");
   revalidatePath(`/appointments/${appointmentId}`);
@@ -302,7 +302,7 @@ export async function markNoShow(formData: FormData) {
           inArray(appointment.status, AWAITING),
           lt(appointment.slotAt, new Date())
         )
-      )).count;
+      )).rowCount ?? 0;
 
   revalidatePath("/appointments");
   revalidatePath(`/appointments/${appointmentId}`);

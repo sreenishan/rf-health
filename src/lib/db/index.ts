@@ -1,20 +1,29 @@
 import "server-only";
-import postgres from "postgres";
-import { drizzle } from "drizzle-orm/postgres-js";
+import { Pool } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "./schema";
 
 /**
- * Supabase Postgres. `DATABASE_URL` is the Supabase transaction-pooler
- * connection string; it lives only in server environment variables
- * (`.env.local` locally, Vercel's encrypted settings in production) and is
- * never sent to the browser. Prepared statements are off because the
- * transaction pooler does not support them.
+ * Supabase Postgres through the transaction pooler (port 6543). `DATABASE_URL`
+ * lives only in server environment variables (`.env.local` locally, Vercel's
+ * encrypted settings in production) and is never sent to the browser.
+ *
+ * The `pg` driver runs one query at a time per connection. postgres.js
+ * pipelines several, which stalled requests on Supabase's pooler, and session
+ * mode ran out of connections on Vercel.
  */
 function open() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set. See README, 'Database'.");
-  const client = postgres(url, { prepare: false, max: 5, idle_timeout: 20, connect_timeout: 15 });
-  return drizzle(client, { schema });
+  const pool = new Pool({
+    connectionString: url,
+    max: process.env.VERCEL ? 5 : 10,
+    idleTimeoutMillis: 10_000,
+    connectionTimeoutMillis: 15_000,
+    // Encrypted. Supabase's pooler certificate is not in Node's CA store.
+    ssl: { rejectUnauthorized: false },
+  });
+  return drizzle(pool, { schema });
 }
 
 /** The first row of a query result, or undefined: `await q.then(first)`. */
