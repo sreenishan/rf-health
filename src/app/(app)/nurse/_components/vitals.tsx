@@ -1,0 +1,81 @@
+import type { Vitals } from "@/lib/db";
+import { fmtDate, fmtTime } from "@/lib/utils";
+import { Field, FieldGrid, Input } from "@/components/ui/field";
+import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+
+/**
+ * The five observations a nurse records, in the order they are actually taken.
+ * Shared between OPD triage and the ward chart so a reading looks and reads the
+ * same wherever it was captured. Every column is free text — "148/92 (left arm)"
+ * is a thing nurses write, and the demo must not fight them over it.
+ *
+ * The unit lives in the label rather than as a hint under the control: it tells
+ * the nurse what is expected before they type instead of after, and it keeps the
+ * row on one line.
+ *
+ * `span` is the 12-column width of each field: 2 puts the whole set on one row
+ * on a full-width form, 4 breaks it into rows of three inside a half-width panel.
+ */
+export function VitalsFields({ span = 2 }: { span?: number }) {
+  return (
+    <FieldGrid>
+      <Field label="BP · mmHg" required span={span}>
+        <Input name="bp" placeholder="120/80" autoComplete="off" required />
+      </Field>
+      <Field label="Pulse · /min" required span={span}>
+        <Input name="pulse" placeholder="78" autoComplete="off" required />
+      </Field>
+      <Field label="Temp · °F" span={span}>
+        <Input name="temp" placeholder="98.6" autoComplete="off" />
+      </Field>
+      <Field label="SpO₂ · %" span={span}>
+        <Input name="spo2" placeholder="98" autoComplete="off" />
+      </Field>
+      <Field label="Weight · kg" span={span}>
+        <Input name="weight" placeholder="64" autoComplete="off" />
+      </Field>
+    </FieldGrid>
+  );
+}
+
+/**
+ * Read-only chart of past readings, newest first. Date and time split into two
+ * columns so a run of readings on the same day reads as a run, and the figures
+ * sit in tabular columns a nurse can compare straight down.
+ */
+export function VitalsTable({ rows }: { rows: Vitals[] }) {
+  return (
+    <Table>
+      <THead>
+        <TR>
+          <TH className="w-[104px]">Date</TH>
+          <TH className="w-[86px]">Time</TH>
+          <TH className="w-[104px]">BP</TH>
+          <TH className="w-[86px]">Pulse</TH>
+          <TH className="w-[86px]">Temp</TH>
+          <TH className="w-[86px]">SpO₂</TH>
+          <TH>Weight</TH>
+        </TR>
+      </THead>
+      <TBody>
+        {rows.map((v) => (
+          <TR key={v.id}>
+            <TD className="tnum whitespace-nowrap text-ink-2">{fmtDate(v.recordedAt)}</TD>
+            <TD className="tnum whitespace-nowrap text-ink-2">{fmtTime(v.recordedAt)}</TD>
+            <TD className="tnum font-medium">{v.bp ?? "–"}</TD>
+            <TD className="tnum">{v.pulse ?? "–"}</TD>
+            <TD className="tnum">{v.temp ?? "–"}</TD>
+            <TD className="tnum">{v.spo2 ?? "–"}</TD>
+            <TD className="tnum text-ink-2">{v.weight ?? "–"}</TD>
+          </TR>
+        ))}
+      </TBody>
+    </Table>
+  );
+}
+
+/** One-line form of a reading for a queue row: "120/80 · 78 · 98.6 · 98". */
+export function vitalsSummary(v: Vitals | undefined): string {
+  if (!v) return "";
+  return [v.bp, v.pulse, v.temp, v.spo2].filter(Boolean).join(" · ");
+}

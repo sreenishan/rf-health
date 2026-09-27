@@ -1,0 +1,220 @@
+import Link from "next/link";
+import { ClipboardCheck, FlaskConical } from "lucide-react";
+import { ageSex, fmtDate, fmtTime } from "@/lib/utils";
+import { buttonVariants } from "@/components/ui/button";
+import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
+import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { FlagMark } from "../_lib/ui";
+import { waitedFor } from "../_lib/analytes";
+import { labRows, type LabRow } from "../_lib/queries";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * The analyser bench, in the two states a technician and a pathologist care
+ * about: samples on the bench with no numbers against them yet, and panels that
+ * have numbers but no signature. The second list is the one that matters — an
+ * unvalidated result is invisible to the ward and unprintable, so anything
+ * sitting there is work the hospital is waiting on.
+ */
+
+function Figure({ label, value }: { label: string; value: number }) {
+  return (
+    <Stat
+      label={label}
+      value={
+        <span className="block text-[24px] font-semibold leading-none tracking-[-0.02em]">
+          {value}
+        </span>
+      }
+    />
+  );
+}
+
+function PatientCell({ row }: { row: LabRow }) {
+  return (
+    <TD className="whitespace-nowrap">
+      <Link
+        href={`/lab/results/${row.order.id}`}
+        className="font-semibold tracking-[-0.005em] text-ink after:absolute after:inset-0 hover:text-accent"
+      >
+        {row.patient.name}
+      </Link>
+    </TD>
+  );
+}
+
+export default async function ResultEntryPage() {
+  const rows = labRows();
+  const now = new Date();
+
+  const toEnter = rows.filter((r) => r.stage === "collected");
+  const toValidate = rows.filter((r) => r.stage === "resulted");
+  const releasedToday = rows.filter(
+    (r) => r.stage === "validated" && r.validatedAt && sameDay(r.validatedAt, now)
+  ).length;
+
+  return (
+    <>
+      <PageHeader
+        title="Result Entry"
+        subtitle={`Laboratory · ${fmtDate(now)}`}
+        actions={
+          <Link href="/lab/reports" className={buttonVariants({ variant: "secondary" })}>
+            Released Reports
+          </Link>
+        }
+      />
+
+      <StatStrip className="py-3">
+        <Figure label="Samples on the Bench" value={toEnter.length} />
+        <Figure label="Awaiting Validation" value={toValidate.length} />
+        <Figure label="Released Today" value={releasedToday} />
+      </StatStrip>
+
+      {/* ── Entered but not released — the queue a pathologist works ──────── */}
+      <Panel
+        className={toValidate.length > 0 ? "border-warn-border" : undefined}
+        title={
+          <div className="flex items-baseline gap-2">
+            <h2 className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
+              {toValidate.length > 0 && <span className="h-1.5 w-1.5 rounded-full bg-warn" />}
+              Awaiting Validation
+            </h2>
+            <span className="text-[11px] text-ink-3">
+              entered on the bench, not yet released, so these cannot be printed
+            </span>
+          </div>
+        }
+        bodyClassName="p-0"
+      >
+        {toValidate.length === 0 ? (
+          <p className="px-3 py-4 text-[12px] leading-relaxed text-ink-3">
+            Nothing is waiting on a pathologist. Every panel entered so far has been released and
+            is printable from the released reports screen.
+          </p>
+        ) : (
+          <Table>
+            <THead className="bg-warn-soft [&_th]:border-warn-border">
+              <TR>
+                <TH>Patient</TH>
+                <TH className="w-[132px]">UHID</TH>
+                <TH className="w-[268px]">Investigation</TH>
+                <TH className="w-[136px]">Sample No.</TH>
+                <TH numeric className="w-[74px]">
+                  Analytes
+                </TH>
+                <TH className="w-[170px]">Abnormal</TH>
+                <TH className="w-[118px]">Entered</TH>
+                <TH className="w-[124px]" />
+              </TR>
+            </THead>
+            <TBody>
+              {toValidate.map((r) => (
+                <TR key={r.order.id} clickable className="relative hover:bg-warn-soft/50">
+                  <PatientCell row={r} />
+                  <TDCode>{r.patient.uhid}</TDCode>
+                  <TD className="text-ink">{r.order.testName}</TD>
+                  <TDCode>{r.sample?.sampleNo ?? "–"}</TDCode>
+                  <TD numeric className="text-ink-2">
+                    {r.resultCount}
+                  </TD>
+                  <TD>
+                    {r.abnormalCount > 0 ? (
+                      <span className="flex items-center gap-1.5 text-[12px] font-medium text-warn">
+                        <FlagMark flag="high" />
+                        {r.abnormalCount} of {r.resultCount}
+                      </span>
+                    ) : (
+                      <span className="text-[12px] text-ink-3">All within range</span>
+                    )}
+                  </TD>
+                  <TD className="tnum text-[12px] text-ink-2">
+                    {r.enteredAt ? fmtTime(r.enteredAt) : "–"}
+                  </TD>
+                  <TD className="text-right">
+                    <span className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                      Review &amp; Release
+                    </span>
+                  </TD>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        )}
+      </Panel>
+
+      {/* ── Collected, no numbers yet ─────────────────────────────────────── */}
+      <Panel
+        className="mt-4"
+        title={
+          <div className="flex items-baseline gap-2">
+            <h2 className="text-[12px] font-semibold text-ink">Samples on the Bench</h2>
+            <span className="text-[11px] text-ink-3">collected and awaiting results</span>
+          </div>
+        }
+        bodyClassName="p-0"
+      >
+        {toEnter.length === 0 ? (
+          <EmptyState
+            icon={<FlaskConical size={26} strokeWidth={1.5} />}
+            title="No sample is waiting for results"
+            message="Every collected sample has been resulted. Collect the next round of samples from the pending samples worklist."
+            action={
+              <Link href="/lab" className={buttonVariants({ size: "md" })}>
+                Go to Pending Samples
+              </Link>
+            }
+          />
+        ) : (
+          <Table>
+            <THead>
+              <TR>
+                <TH>Patient</TH>
+                <TH className="w-[132px]">UHID</TH>
+                <TH className="w-[68px] whitespace-nowrap">Age / Sex</TH>
+                <TH className="w-[248px]">Investigation</TH>
+                <TH className="w-[136px]">Sample No.</TH>
+                <TH className="w-[168px]">Specimen</TH>
+                <TH className="w-[92px]">Collected</TH>
+                <TH className="w-[92px]">On Bench</TH>
+                <TH className="w-[112px]" />
+              </TR>
+            </THead>
+            <TBody>
+              {toEnter.map((r) => (
+                <TR key={r.order.id} clickable className="relative">
+                  <PatientCell row={r} />
+                  <TDCode>{r.patient.uhid}</TDCode>
+                  <TD className="tnum text-[12px] text-ink-2">
+                    {ageSex(r.patient.age, r.patient.sex)}
+                  </TD>
+                  <TD className="text-ink">{r.order.testName}</TD>
+                  <TDCode>{r.sample?.sampleNo ?? "–"}</TDCode>
+                  <TD className="text-[12px] text-ink-2">{r.sample?.specimen ?? "–"}</TD>
+                  <TD className="tnum text-[12px] text-ink-2">
+                    {r.sample ? fmtTime(r.sample.collectedAt) : "–"}
+                  </TD>
+                  <TD className="tnum text-[12px] text-ink-2">
+                    {r.sample ? waitedFor(r.sample.collectedAt, now) : "–"}
+                  </TD>
+                  <TD className="text-right">
+                    <span className={buttonVariants({ size: "sm" })}>Enter Results</span>
+                  </TD>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        )}
+      </Panel>
+    </>
+  );
+}
+
+function sameDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}

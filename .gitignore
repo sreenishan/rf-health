@@ -1,0 +1,16 @@
+node_modules/
+.next/
+out/
+build/
+data/*.db
+data/*.db-wal
+data/*.db-shm
+.env*
+next-env.d.ts
+*.tsbuildinfo
+.DS_Store
+
+# Playwright output (traces, failure screenshots)
+tests/.artifacts/
+test-results/
+playwright-report/

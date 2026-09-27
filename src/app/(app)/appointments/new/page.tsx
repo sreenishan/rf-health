@@ -1,0 +1,381 @@
+import Link from "next/link";
+import { AlertTriangle, CalendarPlus, ChevronLeft, ChevronRight } from "lucide-react";
+import { and, asc, eq, gte, lt } from "drizzle-orm";
+import { appointment, consultant, db, patient } from "@/lib/db";
+import { ensureSeeded } from "@/lib/db/bootstrap";
+import { bookAppointment } from "@/app/actions/scheduling";
+import { DEPARTMENTS, SLOT_TIMES, type Department } from "@/lib/constants";
+import { cn, fmtDate } from "@/lib/utils";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Field, FieldGrid, Input } from "@/components/ui/field";
+import { PageHeader, Panel } from "@/components/ui/panel";
+import {
+  SESSIONS,
+  addDays,
+  dayBounds,
+  isSameDay,
+  isSlot,
+  isoDate,
+  parseIsoDate,
+  slotKey,
+  slotLabel,
+  withParams,
+} from "../_lib/scheduling";
+import { PatientPicker, StepTitle } from "../_lib/scheduling-ui";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Booking a slot (§5.2). Four steps, read top to bottom: who, which
+ * consultant, which quarter hour, and what for.
+ *
+ * Every choice except the slot itself is a link that rewrites the query string
+ * — so the consultant's own free/taken pattern is re-read on the server each
+ * time, the back button works, and a link pasted to a colleague opens the same
+ * half-filled form. Arriving from a free cell on the day grid, the consultant,
+ * the day and the time are already made; only the patient is left to name.
+ */
+
+const CHIP =
+  "flex h-[34px] w-full flex-col items-center justify-center rounded-[4px] border px-1 leading-none";
+
+export default async function BookAppointmentPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    date?: string;
+    consultantId?: string;
+    department?: string;
+    slot?: string;
+    patientId?: string;
+    q?: string;
+    reason?: string;
+    taken?: string;
+  }>;
+}) {
+  await ensureSeeded();
+  const sp = await searchParams;
+
+  const today = new Date();
+  const day = parseIsoDate(sp.date, today);
+  const iso = isoDate(day);
+  const { start, end } = dayBounds(day);
+  const q = (sp.q ?? "").trim();
+  const reason = (sp.reason ?? "").trim();
+
+  const doctors = db.select().from(consultant).orderBy(asc(consultant.name)).all();
+
+  // Consultant first, department second: a chosen consultant already names the
+  // clinic, and picking a department resets to its first consultant.
+  const byId = doctors.find((c) => String(c.id) === (sp.consultantId ?? ""));
+  const dept: Department = byId
+    ? (byId.department as Department)
+    : (DEPARTMENTS.find((d) => d === sp.department) ?? DEPARTMENTS[0]);
+  const inDept = doctors.filter((c) => c.department === dept);
+  const chosen = byId ?? inDept[0];
+
+  const selectedPatient = db
+    .select()
+    .from(patient)
+    .where(eq(patient.id, Number(sp.patientId ?? 0)))
+    .get();
+
+  // That consultant's day, so the picker never offers a slot the grid has
+  // already filled. The server action re-reads it anyway — this is the
+  // courtesy, not the guarantee.
+  const dayRows = db
+    .select({
+      slotAt: appointment.slotAt,
+      patientName: patient.name,
+      status: appointment.status,
+    })
+    .from(appointment)
+    .innerJoin(patient, eq(appointment.patientId, patient.id))
+    .where(
+      and(
+        eq(appointment.consultantId, chosen.id),
+        gte(appointment.slotAt, start),
+        lt(appointment.slotAt, end)
+      )
+    )
+    .all();
+
+  const taken = new Map<string, string>();
+  for (const r of dayRows) taken.set(slotKey(r.slotAt), r.patientName);
+
+  const free = SLOT_TIMES.filter((s) => !taken.has(s));
+  const wanted = sp.slot && isSlot(sp.slot) && !taken.has(sp.slot) ? sp.slot : undefined;
+  const preselected = wanted ?? free[0];
+
+  /** Everything chosen so far, carried through every link on this page. */
+  const carry = {
+    date: iso,
+    consultantId: chosen.id,
+    slot: wanted,
+    patientId: selectedPatient?.id,
+    reason,
+  };
+
+  const refused = sp.taken && isSlot(sp.taken) ? sp.taken : undefined;
+
+  return (
+    <>
+      <PageHeader
+        title="Book Appointment"
+        subtitle={`${dept} · ${chosen.name} · ${fmtDate(day)}`}
+        breadcrumb={
+          <>
+            <Link href="/appointments" className="hover:text-accent hover:underline">
+              Appointments
+            </Link>
+            <span className="mx-1.5">/</span>
+            <span>Book Appointment</span>
+          </>
+        }
+        actions={
+          <Link
+            href={withParams("/appointments", { date: iso })}
+            className={buttonVariants({ variant: "secondary", size: "md" })}
+          >
+            Back to day grid
+          </Link>
+        }
+      />
+
+      {/* The one race this screen can lose: two clerks on the same free cell.
+          The action refuses the second booking and sends it back here saying
+          exactly which slot went, and to whom. */}
+      {refused && (
+        <div className="mb-4 flex items-start gap-2 rounded border border-critical-border bg-critical-soft px-3 py-2 text-[12px] text-critical">
+          <AlertTriangle size={14} strokeWidth={2.5} className="mt-px shrink-0" />
+          <span>
+            <span className="font-semibold">{slotLabel(refused)} was taken</span> while this form
+            was open. {chosen.name} now has {taken.get(refused) ?? "another patient"} in that
+            slot. Nothing has been booked. Pick another time below.
+          </span>
+        </div>
+      )}
+
+      {!selectedPatient ? (
+        <PatientPicker
+          step={1}
+          path="/appointments/new"
+          carry={carry}
+          q={q}
+          note={`· for ${chosen.name}, ${fmtDate(day)}${wanted ? ` at ${slotLabel(wanted)}` : ""}`}
+        />
+      ) : (
+        <form action={bookAppointment}>
+          <input type="hidden" name="date" value={iso} />
+          <input type="hidden" name="consultantId" value={chosen.id} />
+
+          <PatientPicker
+            step={1}
+            path="/appointments/new"
+            carry={carry}
+            q={q}
+            selected={selectedPatient}
+          />
+
+          {/* ── 2 · Consultant ─────────────────────────────────────────── */}
+          <Panel
+            className="mb-4"
+            bodyClassName="p-[16px]"
+            title={<StepTitle n={2} label="Consultant" />}
+            actions={
+              <span className="text-[11px] text-ink-3">
+                {SLOT_TIMES.length - free.length} of {SLOT_TIMES.length} slots booked with{" "}
+                {chosen.name} on {fmtDate(day)}
+              </span>
+            }
+          >
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {DEPARTMENTS.map((d) => (
+                <Link
+                  key={d}
+                  href={withParams("/appointments/new", {
+                    ...carry,
+                    consultantId: undefined,
+                    department: d,
+                    q,
+                  })}
+                  aria-current={d === dept ? "true" : undefined}
+                  className={cn(
+                    "inline-flex h-8 items-center rounded-[5px] border px-2.5 text-[12px] leading-none",
+                    d === dept
+                      ? "border-accent bg-accent-soft font-semibold text-accent"
+                      : "border-line-2 bg-white text-ink-2 shadow-[var(--shadow-card)] hover:border-ink-3/40 hover:bg-surface-3"
+                  )}
+                >
+                  {d}
+                </Link>
+              ))}
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {inDept.map((c) => {
+                const active = c.id === chosen.id;
+                return (
+                  <Link
+                    key={c.id}
+                    href={withParams("/appointments/new", {
+                      ...carry,
+                      consultantId: c.id,
+                      slot: undefined,
+                      q,
+                    })}
+                    aria-current={active ? "true" : undefined}
+                    className={cn(
+                      "flex min-w-0 flex-col justify-center rounded-[5px] border px-2.5 py-1.5",
+                      active
+                        ? "border-accent bg-accent-soft"
+                        : "border-line-2 bg-white shadow-[var(--shadow-card)] hover:border-ink-3/40 hover:bg-surface-3"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "truncate text-[12.5px] font-semibold leading-tight tracking-[-0.01em]",
+                        active ? "text-accent" : "text-ink"
+                      )}
+                    >
+                      {c.name}
+                    </span>
+                    <span className="truncate text-[10.5px] leading-tight text-ink-3">
+                      {c.qualification}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          </Panel>
+
+          {/* ── 3 · Day and slot ───────────────────────────────────────── */}
+          <Panel
+            className="mb-4"
+            bodyClassName="p-[16px]"
+            title={<StepTitle n={3} label="Day & Slot" />}
+            actions={<DayNav day={day} today={today} carry={carry} q={q} />}
+          >
+            {SESSIONS.map((session) => (
+              <div key={session.name} className="mb-2.5 last:mb-0">
+                <p className="microlabel mb-1.5">
+                  {session.name} · {slotLabel(session.slots[0])} –{" "}
+                  {slotLabel(session.slots[session.slots.length - 1])}
+                </p>
+                <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
+                  {session.slots.map((slot) => {
+                    const holder = taken.get(slot);
+                    return (
+                      <label key={slot} className="min-w-0">
+                        <input
+                          type="radio"
+                          name="slot"
+                          value={slot}
+                          required
+                          disabled={!!holder}
+                          defaultChecked={slot === preselected}
+                          className="peer sr-only"
+                        />
+                        <span
+                          className={cn(
+                            CHIP,
+                            holder
+                              ? "cursor-not-allowed border-line bg-surface-2 text-ink-3"
+                              : "cursor-pointer border-line-2 bg-white text-ink shadow-[var(--shadow-card)] hover:border-accent-border hover:bg-accent-soft",
+                            "peer-checked:border-accent peer-checked:bg-accent-soft peer-checked:text-accent",
+                            "peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-accent"
+                          )}
+                        >
+                          <span className="tnum text-[12px] font-semibold">{slotLabel(slot)}</span>
+                          <span className="mt-[3px] w-full truncate text-center text-[10px] text-ink-3">
+                            {holder ?? "Free"}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+            {free.length === 0 && (
+              <p className="mt-1 text-[11.5px] text-warn">
+                {chosen.name} is fully booked on {fmtDate(day)}. Move to the next day, or pick
+                another consultant in {dept}.
+              </p>
+            )}
+          </Panel>
+
+          {/* ── 4 · Reason ─────────────────────────────────────────────── */}
+          <Panel className="mb-4" bodyClassName="px-[20px] py-[16px]" title={<StepTitle n={4} label="Reason for Visit" />}>
+            <FieldGrid>
+              <Field
+                label="Presenting reason"
+                required
+                span={8}
+                hint="One line, as the patient gave it on the phone. It rides on the day grid so the consultant sees what the slot is for before the file reaches them."
+              >
+                <Input
+                  name="reason"
+                  required
+                  maxLength={80}
+                  defaultValue={reason}
+                  placeholder="Follow-up: blood pressure review and repeat prescription"
+                />
+              </Field>
+            </FieldGrid>
+          </Panel>
+
+          <div className="flex items-center justify-between gap-4 rounded-md border border-line bg-white px-3.5 py-2.5 shadow-[var(--shadow-card)]">
+            <p className="text-[11.5px] text-ink-3">
+              The slot is held for{" "}
+              <span className="font-semibold text-ink">{selectedPatient.name}</span> with{" "}
+              <span className="font-semibold text-ink">{chosen.name}</span>. The OPD encounter is
+              opened when they report to the desk, not now.
+            </p>
+            <Button type="submit" size="lg" disabled={free.length === 0}>
+              <CalendarPlus size={15} strokeWidth={2} />
+              Book Slot
+            </Button>
+          </div>
+        </form>
+      )}
+    </>
+  );
+}
+
+/** Day stepper for the slot picker — links only, so it can live inside the form. */
+function DayNav({
+  day,
+  today,
+  carry,
+  q,
+}: {
+  day: Date;
+  today: Date;
+  carry: Record<string, string | number | undefined>;
+  q: string;
+}) {
+  const step = (n: number) =>
+    withParams("/appointments/new", {
+      ...carry,
+      q,
+      slot: undefined,
+      date: isoDate(addDays(day, n)),
+    });
+  const arrow =
+    "inline-flex h-7 w-7 items-center justify-center rounded-[5px] border border-line-2 bg-white text-ink-2 hover:border-ink-3/40 hover:bg-surface-3";
+
+  return (
+    <span className="flex items-center gap-1.5">
+      <Link href={step(-1)} aria-label="Previous day" className={arrow}>
+        <ChevronLeft size={14} strokeWidth={2} />
+      </Link>
+      <span className="tnum min-w-[124px] text-center text-[12px] font-medium text-ink">
+        {fmtDate(day)}
+        {isSameDay(day, today) && <span className="ml-1.5 text-[11px] text-ink-3">today</span>}
+      </span>
+      <Link href={step(1)} aria-label="Next day" className={arrow}>
+        <ChevronRight size={14} strokeWidth={2} />
+      </Link>
+    </span>
+  );
+}

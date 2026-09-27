@@ -1,0 +1,125 @@
+import { asc } from "drizzle-orm";
+import { db, payer } from "@/lib/db";
+import { inr } from "@/lib/money";
+import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
+import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { savePayer } from "@/app/actions/masters";
+import { MastersNav, SavedNote } from "../_lib/nav";
+
+export const dynamic = "force-dynamic";
+
+const PAYER_TYPE_LABEL: Record<string, string> = {
+  cash: "Cash",
+  tpa: "TPA",
+  corporate: "Corporate",
+};
+
+export default async function MastersPayersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ saved?: string; edit?: string }>;
+}) {
+  const { saved, edit } = await searchParams;
+  const rows = db.select().from(payer).orderBy(asc(payer.type), asc(payer.name)).all();
+  const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
+
+  return (
+    <>
+      <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
+      <MastersNav active="/masters/payers" />
+      <SavedNote saved={saved} />
+
+      <div className="grid grid-cols-12 gap-4">
+        <div className="col-span-12 xl:col-span-8">
+          <Panel title={`Payers (${rows.length})`} bodyClassName="p-0">
+            {rows.length === 0 ? (
+              <EmptyState title="No payers" message="Add the first payer on the right." />
+            ) : (
+              <Table>
+                <THead>
+                  <TR>
+                    <TH>Payer</TH>
+                    <TH>Type</TH>
+                    <TH numeric>Patient Co-Pay</TH>
+                    <TH numeric>Covered Room Rate</TH>
+                    <TH></TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {rows.map((r) => (
+                    <TR key={r.id}>
+                      <TD className="font-medium">{r.name}</TD>
+                      <TD>
+                        <Badge tone={r.type === "cash" ? "neutral" : "info"}>
+                          {PAYER_TYPE_LABEL[r.type] ?? r.type}
+                        </Badge>
+                      </TD>
+                      <TD numeric>{r.copayPercent}%</TD>
+                      <TD numeric>{inr(r.coveredRoomRate)}/day</TD>
+                      <TD>
+                        <a
+                          href={`/masters/payers?edit=${r.id}`}
+                          className="text-[11.5px] font-medium text-accent hover:underline"
+                        >
+                          Edit
+                        </a>
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            )}
+          </Panel>
+        </div>
+
+        <div className="col-span-12 xl:col-span-4">
+          <Panel title={editing ? `Edit ${editing.name}` : "Add Payer"}>
+            <form action={savePayer} key={editing?.id ?? "new"}>
+              {editing && <input type="hidden" name="id" value={editing.id} />}
+              <FieldGrid>
+                <Field label="Payer Name" required span={12}>
+                  <Input name="name" defaultValue={editing?.name} required />
+                </Field>
+                <Field label="Type" required span={12}>
+                  <Select name="type" defaultValue={editing?.type ?? "tpa"} required>
+                    <option value="cash">Cash</option>
+                    <option value="tpa">TPA</option>
+                    <option value="corporate">Corporate</option>
+                  </Select>
+                </Field>
+                <Field label="Patient Co-Pay (%)" required span={6}>
+                  <Input
+                    name="copayPercent"
+                    type="number"
+                    min={0}
+                    max={100}
+                    defaultValue={editing?.copayPercent ?? 10}
+                    required
+                  />
+                </Field>
+                <Field label="Covered Room Rate (₹/day)" required span={6}>
+                  <Input
+                    name="coveredRoomRate"
+                    type="number"
+                    min={0}
+                    defaultValue={editing?.coveredRoomRate ?? 0}
+                    required
+                  />
+                </Field>
+              </FieldGrid>
+              <p className="mt-2 text-[11px] text-ink-3">
+                Room rent above this rate becomes a patient-borne differential on the final bill.
+              </p>
+              <div className="mt-3 flex justify-end border-t border-line pt-3">
+                <Button type="submit">{editing ? "Save Changes" : "Add Payer"}</Button>
+              </div>
+            </form>
+          </Panel>
+        </div>
+      </div>
+    </>
+  );
+}

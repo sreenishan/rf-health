@@ -1,0 +1,263 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { and, eq, isNull } from "drizzle-orm";
+import {
+  db,
+  admission,
+  bed,
+  bedOccupancy,
+  clinicalNote,
+  encounter,
+  labOrder,
+  prescription,
+  service,
+} from "@/lib/db";
+import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
+import { getTemplateForDepartment } from "@/lib/templates";
+import { getCurrentUser } from "@/lib/auth";
+import {
+  DISCHARGE_TEMPLATE_KEY,
+  collectTemplatePayload,
+} from "@/app/(app)/doctor/_lib/notes";
+
+/**
+ * Every clinical mutation the doctor makes (§5.5, §5.9). Forward-only: a note
+ * is signed once and never edited, an order is raised and never withdrawn, and
+ * a status only ever moves further down the lifecycle — never back.
+ */
+
+const num = (fd: FormData, key: string) => Number(fd.get(key));
+const str = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
+
+/** Internal navigation target, defaulting safely if the field is absent. */
+function backTo(fd: FormData, fallback: string): string {
+  const to = str(fd, "returnTo");
+  return to.startsWith("/") ? to : fallback;
+}
+
+/**
+ * The one status guard in this file. Returns the new status only when it lies
+ * strictly ahead of the current one, so a re-submitted form or a stale tab can
+ * never drag an encounter backwards.
+ */
+function advance(current: string, to: EncounterStatus): EncounterStatus | null {
+  const from = ENCOUNTER_STATUS_ORDER.indexOf(current as EncounterStatus);
+  const next = ENCOUNTER_STATUS_ORDER.indexOf(to);
+  return next > from ? to : null;
+}
+
+function setStatus(encounterId: number, current: string, to: EncounterStatus): void {
+  const next = advance(current, to);
+  if (next) {
+    db.update(encounter).set({ status: next }).where(eq(encounter.id, encounterId)).run();
+  }
+}
+
+/* ── Consultation ────────────────────────────────────────────────────────── */
+
+/** Queue → consultation screen. Marks the patient as being seen right now. */
+export async function openConsultation(fd: FormData) {
+  const encounterId = num(fd, "encounterId");
+  const enc = db.select().from(encounter).where(eq(encounter.id, encounterId)).get();
+  if (enc) setStatus(encounterId, enc.status, "in_consultation");
+
+  revalidatePath("/doctor");
+  redirect(`/doctor/consult/${encounterId}`);
+}
+
+/**
+ * Sign the consultation note and close the consultation.
+ *
+ * The note form carries `intent` on its submit buttons: `sign` finishes the
+ * consultation, `advise` finishes it *and* raises the admission request the
+ * front desk picks up (§5.6). Both arrive with the same `f_*` payload, so the
+ * doctor never loses a written note by choosing the second button.
+ */
+export async function saveConsultationNote(fd: FormData) {
+  await finishConsultation(fd, str(fd, "intent") === "advise" ? "advise" : "sign");
+}
+
+/** "Advise Admission" once the note is already signed and read-only. */
+export async function adviseAdmission(fd: FormData) {
+  await finishConsultation(fd, "advise");
+}
+
+async function finishConsultation(fd: FormData, intent: "sign" | "advise") {
+  const encounterId = num(fd, "encounterId");
+  const enc = db.select().from(encounter).where(eq(encounter.id, encounterId)).get();
+  if (!enc) redirect("/doctor");
+
+  const template = getTemplateForDepartment(enc.department);
+  const payload = collectTemplatePayload(fd);
+
+  const alreadySigned = db
+    .select({ id: clinicalNote.id })
+    .from(clinicalNote)
+    .where(
+      and(
+        eq(clinicalNote.encounterId, encounterId),
+        eq(clinicalNote.templateKey, template.key)
+      )
+    )
+    .all();
+
+  // Signed once. A second submission advances the status without re-writing it.
+  if (alreadySigned.length === 0 && Object.keys(payload).length > 0) {
+    const user = await getCurrentUser();
+    db.insert(clinicalNote)
+      .values({
+        encounterId,
+        templateKey: template.key,
+        payload,
+        authoredBy: user?.id ?? null,
+        createdAt: new Date(),
+        signed: true,
+      })
+      .run();
+  }
+
+  setStatus(encounterId, enc.status, intent === "advise" ? "admission_advised" : "consulted");
+
+  revalidatePath("/", "layout");
+  redirect(intent === "advise" ? "/doctor" : `/doctor/consult/${encounterId}`);
+}
+
+/* ── Orders ──────────────────────────────────────────────────────────────── */
+
+/**
+ * Raise one investigation against the encounter. Name and rate are copied off
+ * the service master at the moment of ordering, so a later price revision never
+ * rewrites an order that has already been raised.
+ */
+export async function addLabOrder(fd: FormData) {
+  const encounterId = num(fd, "encounterId");
+  const svc = db.select().from(service).where(eq(service.id, num(fd, "serviceId"))).get();
+
+  if (svc) {
+    db.insert(labOrder)
+      .values({
+        encounterId,
+        testName: svc.name,
+        rate: svc.rate,
+        orderedAt: new Date(),
+      })
+      .run();
+  }
+
+  const to = backTo(fd, `/doctor/consult/${encounterId}`);
+  revalidatePath(to);
+  redirect(to);
+}
+
+/** Add one drug to the encounter's prescription. */
+export async function addPrescription(fd: FormData) {
+  const encounterId = num(fd, "encounterId");
+  const drugName = str(fd, "drugName");
+
+  if (drugName) {
+    db.insert(prescription)
+      .values({
+        encounterId,
+        drugName,
+        dose: str(fd, "dose"),
+        frequency: str(fd, "frequency"),
+        duration: str(fd, "duration"),
+        quantity: Math.max(1, num(fd, "quantity") || 1),
+        orderedAt: new Date(),
+      })
+      .run();
+  }
+
+  const to = backTo(fd, `/doctor/consult/${encounterId}`);
+  revalidatePath(to);
+  redirect(to);
+}
+
+/* ── Inpatient rounds and discharge ──────────────────────────────────────── */
+
+/** A ward round note — same template key as the consultation, round sections. */
+export async function saveRoundNote(fd: FormData) {
+  const admissionId = num(fd, "admissionId");
+  const adm = db.select().from(admission).where(eq(admission.id, admissionId)).get();
+  if (!adm) redirect("/doctor/inpatients");
+
+  const enc = db.select().from(encounter).where(eq(encounter.id, adm.encounterId)).get();
+  if (!enc) redirect("/doctor/inpatients");
+
+  const payload = collectTemplatePayload(fd);
+  if (Object.keys(payload).length > 0) {
+    const user = await getCurrentUser();
+    db.insert(clinicalNote)
+      .values({
+        encounterId: enc.id,
+        templateKey: getTemplateForDepartment(enc.department).key,
+        payload,
+        authoredBy: user?.id ?? null,
+        createdAt: new Date(),
+        signed: true,
+      })
+      .run();
+  }
+
+  revalidatePath(`/doctor/inpatients/${admissionId}`);
+  redirect(`/doctor/inpatients/${admissionId}`);
+}
+
+/**
+ * Discharge (§5.9). One forward step that writes the summary, releases the bed
+ * and closes the encounter, then hands the doctor the printed document.
+ */
+export async function dischargePatient(fd: FormData) {
+  const admissionId = num(fd, "admissionId");
+  const adm = db.select().from(admission).where(eq(admission.id, admissionId)).get();
+  if (!adm) redirect("/doctor/inpatients");
+
+  const encounterId = adm.encounterId;
+
+  // Already discharged — go straight to the summary rather than writing twice.
+  if (!adm.dischargedAt) {
+    const now = new Date();
+    const user = await getCurrentUser();
+
+    db.insert(clinicalNote)
+      .values({
+        encounterId,
+        templateKey: DISCHARGE_TEMPLATE_KEY,
+        payload: collectTemplatePayload(fd),
+        authoredBy: user?.id ?? null,
+        createdAt: now,
+        signed: true,
+      })
+      .run();
+
+    db.update(admission)
+      .set({ dischargedAt: now, dischargeType: str(fd, "dischargeType") || "Routine Discharge" })
+      .where(eq(admission.id, admissionId))
+      .run();
+
+    // Release the bed: close the occupancy row, then free the bed itself.
+    const open = db
+      .select()
+      .from(bedOccupancy)
+      .where(and(eq(bedOccupancy.admissionId, admissionId), isNull(bedOccupancy.toTs)))
+      .all();
+
+    for (const occ of open) {
+      db.update(bedOccupancy).set({ toTs: now }).where(eq(bedOccupancy.id, occ.id)).run();
+      db.update(bed).set({ status: "vacant" }).where(eq(bed.id, occ.bedId)).run();
+    }
+
+    const enc = db.select().from(encounter).where(eq(encounter.id, encounterId)).get();
+    if (enc) {
+      setStatus(encounterId, enc.status, "discharged");
+      if (!enc.endedAt) {
+        db.update(encounter).set({ endedAt: now }).where(eq(encounter.id, encounterId)).run();
+      }
+    }
+  }
+
+  revalidatePath("/", "layout");
+  redirect(`/print/discharge-summary/${encounterId}`);
+}

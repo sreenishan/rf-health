@@ -1,0 +1,208 @@
+import type { Vitals } from "@/lib/db";
+import { cn, fmtDateTime } from "@/lib/utils";
+
+/**
+ * The nurse's observations, rendered the same way wherever a doctor meets them:
+ * inline in the queue so vitals are read before the note is opened, and as an
+ * instrument panel on the consultation and ward-round screens.
+ *
+ * Every reading is free text — "148/92 (left arm)" is a thing nurses write — so
+ * the parser never rejects a value. It only splits a leading number away from
+ * whatever trails it, which is what lets the figure set large and tabular with
+ * its unit riding small alongside.
+ */
+
+/** Only append a unit when the nurse typed a bare number — never double it up. */
+const BARE = /^[\d./]+$/;
+const LEADING_NUMBER = /^([\d./]+)\s*(.*)$/;
+
+function withUnit(value: string | null | undefined, unit: string): string | null {
+  const s = value?.trim();
+  if (!s) return null;
+  return BARE.test(s) ? `${s}${unit}` : s;
+}
+
+export function vitalsParts(
+  v: Vitals,
+  withUnits = true
+): { label: string; value: string }[] {
+  const u = (unit: string) => (withUnits ? unit : "");
+  return (
+    [
+      { label: "BP", value: withUnit(v.bp, u(" mmHg")) },
+      { label: "Pulse", value: withUnit(v.pulse, u("/min")) },
+      { label: "Temp", value: withUnit(v.temp, "°F") },
+      { label: "SpO₂", value: withUnit(v.spo2, "%") },
+      { label: "Weight", value: withUnit(v.weight, u(" kg")) },
+    ] as { label: string; value: string | null }[]
+  ).filter((p): p is { label: string; value: string } => p.value !== null);
+}
+
+/* ── Instrument readings ─────────────────────────────────────────────────── */
+
+export interface Reading {
+  label: string;
+  /** The figure itself — set large and tabular. */
+  value: string;
+  /** Whatever rides beside the figure: a unit, or "(left arm)". */
+  unit: string;
+  /**
+   * True when the unit is the one we supplied, false when the nurse typed it.
+   * A tight rail can drop the first — the caption already says BP — but never
+   * the second, which is the nurse telling the doctor something.
+   */
+  canonical: boolean;
+  /**
+   * Only the two thresholds that mean the same thing at any age. A pulse of 118
+   * is a red flag in a 56-year-old and unremarkable in a four-year-old, so the
+   * rate is never flagged — a paediatrician would be right to distrust the
+   * screen if it were.
+   */
+  flag?: "Fever" | "Low";
+}
+
+function reading(
+  raw: string | null | undefined,
+  label: string,
+  unit: string,
+  flag?: (n: number) => Reading["flag"]
+): Reading | null {
+  const s = raw?.trim();
+  if (!s) return null;
+  if (BARE.test(s)) return { label, value: s, unit, canonical: true, flag: flag?.(Number(s)) };
+  const m = LEADING_NUMBER.exec(s);
+  if (m) {
+    return {
+      label,
+      value: m[1],
+      unit: m[2] || unit,
+      canonical: !m[2],
+      flag: flag?.(Number(m[1])),
+    };
+  }
+  return { label, value: s, unit: "", canonical: true };
+}
+
+export function vitalsReadings(v: Vitals): Reading[] {
+  return [
+    reading(v.bp, "BP", "mmHg"),
+    reading(v.pulse, "Pulse", "/min"),
+    reading(v.temp, "Temp", "°F", (t) => (t >= 100.4 ? "Fever" : undefined)),
+    reading(v.spo2, "SpO₂", "%", (s) => (s < 94 ? "Low" : undefined)),
+    reading(v.weight, "Weight", "kg"),
+  ].filter((r): r is Reading => r !== null);
+}
+
+/* ── Renderers ───────────────────────────────────────────────────────────── */
+
+/**
+ * The instrument panel. Large tabular figures under micro-captions, divided by
+ * hairlines rather than boxed, so five readings scan as one gauge cluster.
+ * Sits in a panel body with no padding of its own.
+ */
+export function VitalsInstrument({
+  v,
+  empty = "No vitals recorded yet. Nursing records them from the OPD queue.",
+  compact = false,
+}: {
+  v?: Vitals;
+  empty?: string;
+  /** For a half-width rail, where five gauges have to share ~480px. */
+  compact?: boolean;
+}) {
+  const readings = v ? vitalsReadings(v) : [];
+  if (!v || readings.length === 0) {
+    return <p className="px-3.5 py-3 text-[12px] text-ink-3">{empty}</p>;
+  }
+  return (
+    // One row of gauges, never a ragged wrap: the columns divide whatever width
+    // the panel has, so the same five readings read identically in a full-width
+    // strip and in a half-width rail.
+    <div
+      className="grid"
+      style={{ gridTemplateColumns: `repeat(${readings.length}, minmax(0, 1fr))` }}
+    >
+      {readings.map((r) => (
+        <div
+          key={r.label}
+          className={cn(
+            "min-w-0 border-l border-line first:border-l-0",
+            compact ? "px-2.5 py-2" : "px-3.5 py-2.5"
+          )}
+        >
+          <div className="flex items-center gap-1.5">
+            <span className="microlabel">{r.label}</span>
+            {r.flag && (
+              <span className="text-[9.5px] font-semibold uppercase tracking-[0.06em] text-critical">
+                {r.flag}
+              </span>
+            )}
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1">
+            <span
+              className={cn(
+                "tnum font-semibold leading-none tracking-[-0.02em]",
+                compact ? "text-[17px]" : "text-[21px]",
+                r.flag ? "text-critical" : "text-ink"
+              )}
+            >
+              {r.value}
+            </span>
+            {r.unit && !(compact && r.canonical) && (
+              <span className="text-[11px] font-medium leading-none text-ink-3">{r.unit}</span>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Kept for callers that predate the instrument panel — same props, same shape. */
+export const VitalsStrip = VitalsInstrument;
+
+/** When the reading was taken, for a panel header. */
+export function vitalsTakenAt(v?: Vitals): string {
+  return v ? `Recorded ${fmtDateTime(v.recordedAt)}` : "Not yet recorded";
+}
+
+/**
+ * Compact one-line form for a queue row. Three readings keep the row at its
+ * 40px rhythm; a fourth earns its place only by being out of range, which is
+ * exactly when a doctor scanning the queue needs to see it.
+ */
+const QUEUE_READINGS = new Set(["BP", "Pulse", "Temp"]);
+
+export function VitalsInline({ v }: { v?: Vitals }) {
+  const readings = v ? vitalsReadings(v).filter((r) => QUEUE_READINGS.has(r.label) || r.flag) : [];
+  if (readings.length === 0) {
+    return <span className="text-[12px] text-ink-3">Awaiting vitals</span>;
+  }
+  return (
+    <span className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+      {readings.map((r) => (
+        <span key={r.label} className="whitespace-nowrap">
+          <span className="microlabel mr-1">{r.label}</span>
+          <span
+            className={cn(
+              "tnum text-[12.5px] font-medium leading-tight",
+              r.flag ? "text-critical" : "text-ink"
+            )}
+          >
+            {r.value}
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Newest vitals row per encounter, from a flat result set. */
+export function latestByEncounter(rows: Vitals[]): Map<number, Vitals> {
+  const out = new Map<number, Vitals>();
+  for (const v of rows) {
+    const cur = out.get(v.encounterId);
+    if (!cur || v.recordedAt.getTime() > cur.recordedAt.getTime()) out.set(v.encounterId, v);
+  }
+  return out;
+}

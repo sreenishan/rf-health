@@ -1,0 +1,189 @@
+import { asc, eq } from "drizzle-orm";
+import { notFound } from "next/navigation";
+import {
+  db,
+  clinicalNote,
+  consultant,
+  encounter,
+  labOrder,
+  patient,
+  prescription,
+  vitals,
+} from "@/lib/db";
+import { getTemplateForDepartment } from "@/lib/templates";
+import { ageSex, fmtDate, fmtDateTime } from "@/lib/utils";
+import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-layout";
+import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { findNoteField, noteMode, opNo } from "@/app/(app)/doctor/_lib/notes";
+import { DocBlock } from "@/app/(app)/doctor/_lib/doc-block";
+import { latestByEncounter, vitalsParts } from "@/app/(app)/doctor/_lib/vitals";
+
+export const dynamic = "force-dynamic";
+
+export default async function PrescriptionDocument({
+  params,
+}: {
+  params: Promise<{ encounterId: string }>;
+}) {
+  const { encounterId } = await params;
+  const id = Number(encounterId);
+
+  const row = db
+    .select()
+    .from(encounter)
+    .innerJoin(patient, eq(patient.id, encounter.patientId))
+    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+    .where(eq(encounter.id, id))
+    .get();
+  if (!row) notFound();
+
+  const enc = row.encounter;
+  const pt = row.patient;
+  const doc = row.consultant;
+
+  const template = getTemplateForDepartment(enc.department);
+
+  const notes = db
+    .select()
+    .from(clinicalNote)
+    .where(eq(clinicalNote.encounterId, id))
+    .orderBy(asc(clinicalNote.createdAt))
+    .all();
+  const note =
+    notes.find((n) => n.templateKey === template.key && noteMode(template, n.payload) === "consult") ??
+    notes.find((n) => n.templateKey === template.key);
+
+  const diagnosis = note
+    ? findNoteField(template, note.payload, noteMode(template, note.payload), /diagnos/)
+    : null;
+  const advice = note
+    ? findNoteField(template, note.payload, noteMode(template, note.payload), /plan|advice/)
+    : null;
+
+  const rxs = db
+    .select()
+    .from(prescription)
+    .where(eq(prescription.encounterId, id))
+    .orderBy(asc(prescription.orderedAt))
+    .all();
+
+  const labs = db
+    .select()
+    .from(labOrder)
+    .where(eq(labOrder.encounterId, id))
+    .orderBy(asc(labOrder.orderedAt))
+    .all();
+
+  const latestVitals = latestByEncounter(
+    db.select().from(vitals).where(eq(vitals.encounterId, id)).all()
+  ).get(id);
+
+  const allergies = pt.allergies?.trim();
+  const issuedAt = note?.createdAt ?? enc.startedAt;
+
+  return (
+    <PrintLayout
+      docTitle="PRESCRIPTION"
+      meta={[
+        { label: "OP No", value: opNo(enc.id, enc.startedAt) },
+        { label: "Date", value: fmtDate(issuedAt) },
+        { label: "UHID", value: pt.uhid },
+      ]}
+      footerNote="Please carry this prescription on your review visit."
+    >
+      <DocFieldRow
+        cols={3}
+        fields={[
+          { label: "Patient Name", value: pt.name },
+          { label: "Age / Sex", value: ageSex(pt.age, pt.sex) },
+          { label: "UHID", value: <span className="tnum">{pt.uhid}</span> },
+          { label: "Consultant", value: doc.name },
+          { label: "Department", value: enc.department },
+          { label: "Date & Time", value: fmtDateTime(issuedAt) },
+        ]}
+      />
+
+      {allergies && (
+        <p className="avoid-break mt-2.5 border border-critical-border bg-critical-soft px-2 py-1 text-[11px] font-semibold text-critical">
+          KNOWN ALLERGIES: {allergies}
+        </p>
+      )}
+
+      {latestVitals && (
+        <p className="avoid-break mt-2.5 text-[10px] text-ink-2">
+          <span className="uppercase tracking-wide text-ink-3">Vitals at visit: </span>
+          {vitalsParts(latestVitals)
+            .map((p) => `${p.label} ${p.value}`)
+            .join("  ·  ")}
+        </p>
+      )}
+
+      {diagnosis && (
+        <DocBlock title={diagnosis.label} whole={diagnosis.value.length < 480}>
+          {diagnosis.value}
+        </DocBlock>
+      )}
+
+      {/* ── Rx ──────────────────────────────────────────────────────────── */}
+      <section className="mt-4">
+        <div className="mb-1 flex items-baseline gap-2 border-b border-line pb-0.5">
+          <span className="text-[17px] font-bold leading-none text-ink">℞</span>
+          <h3 className="doc-section-title text-[10px] font-bold uppercase tracking-[0.08em] text-ink-2">
+            Medication Advised
+          </h3>
+        </div>
+
+        {rxs.length > 0 ? (
+          <Table>
+            <THead>
+              <TR>
+                <TH className="w-[34px]">Sl.</TH>
+                <TH>Drug</TH>
+                <TH className="w-[84px]">Dose</TH>
+                <TH className="w-[76px]">Frequency</TH>
+                <TH className="w-[74px]">Duration</TH>
+                <TH className="w-[48px]" numeric>
+                  Qty
+                </TH>
+              </TR>
+            </THead>
+            <TBody>
+              {rxs.map((r, i) => (
+                <TR key={r.id}>
+                  <TD className="tnum text-ink-3">{i + 1}</TD>
+                  <TD className="font-medium">{r.drugName}</TD>
+                  <TD className="whitespace-nowrap">{r.dose}</TD>
+                  <TD className="tnum">{r.frequency}</TD>
+                  <TD>{r.duration}</TD>
+                  <TD numeric>{r.quantity}</TD>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        ) : (
+          <p className="pt-1 text-[11px] italic text-ink-2">
+            No medication advised at this visit.
+          </p>
+        )}
+      </section>
+
+      {labs.length > 0 && (
+        <DocBlock title="Investigations Advised">
+          <ol className="list-inside list-decimal">
+            {labs.map((l) => (
+              <li key={l.id}>{l.testName}</li>
+            ))}
+          </ol>
+        </DocBlock>
+      )}
+
+      {advice && (
+        <DocBlock title={advice.label} whole={advice.value.length < 480}>
+          {advice.value}
+        </DocBlock>
+      )}
+
+      <SignatureBlock consultant={doc} />
+    </PrintLayout>
+  );
+}

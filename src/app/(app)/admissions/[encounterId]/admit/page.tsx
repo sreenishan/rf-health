@@ -1,0 +1,514 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { AlertTriangle, Check } from "lucide-react";
+import { desc, eq } from "drizzle-orm";
+import {
+  admission,
+  clinicalNote,
+  consultant,
+  db,
+  encounter,
+  encounterPayer,
+  patient,
+  payer,
+} from "@/lib/db";
+import { admitPatient } from "@/app/actions/admission";
+import { inr } from "@/lib/money";
+import { cn, fmtDateTime } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/ui/badge";
+import { Field, FieldGrid, FormSection, Input, Select } from "@/components/ui/field";
+import { PageHeader, Panel, Stat } from "@/components/ui/panel";
+import { PatientHeader } from "@/components/patient-header";
+import { loadBedBoard, type BoardWard } from "../../../beds/board-data";
+import { countPending, OccupancyMeter } from "../../../beds/board-ui";
+
+export const dynamic = "force-dynamic";
+
+/** How the stay was initiated. Drives nothing but the printed record and MIS. */
+const ADMISSION_TYPES = ["Emergency", "Planned", "Referral", "Day Care"] as const;
+
+/** The walkthrough collects a ₹20,000 deposit at the counter. */
+const DEFAULT_ADVANCE = 20000;
+
+/**
+ * The tariff readout is pure CSS: every radio carries a marker class for its
+ * ward, and the summary panel reveals the matching row through `group-has-*`
+ * on the form. Written out literally because Tailwind only generates the class
+ * strings it can actually see in the source — never build these by template.
+ * One slot per ward in the tariff master; a ward past the last slot simply
+ * shows no readout rather than the wrong one.
+ */
+const WARD_MARK = ["bedpick-w0", "bedpick-w1", "bedpick-w2", "bedpick-w3"] as const;
+const WARD_REVEAL = [
+  "group-has-[.bedpick-w0:checked]:block",
+  "group-has-[.bedpick-w1:checked]:block",
+  "group-has-[.bedpick-w2:checked]:block",
+  "group-has-[.bedpick-w3:checked]:block",
+] as const;
+/** Hides the "nothing picked yet" prompt the moment any bed is chosen. */
+const HIDE_WHEN_PICKED = "group-has-[.bedpick-any:checked]:hidden";
+
+/**
+ * An occupied bed is not merely dimmed — it is struck through with a flat
+ * diagonal hatch, the standard "this slot is blocked" mark on any booking
+ * grid, so a clerk never aims at one in the first place.
+ */
+const BLOCKED_HATCH = {
+  backgroundImage:
+    "repeating-linear-gradient(45deg, rgb(29 78 216 / 0.13) 0 1px, rgb(0 0 0 / 0) 1px 6px)",
+};
+
+/**
+ * `YYYY-MM-DDTHH:mm` in the machine's own timezone — the only format
+ * `<input type="datetime-local">` accepts, and the one the server action reads
+ * back with `Date.parse`. Never use `toISOString()` here: that is UTC, and would
+ * shift the admission by 5½ hours on an IST laptop.
+ */
+function datetimeLocalValue(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
+
+export default async function AdmitPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ encounterId: string }>;
+  searchParams: Promise<{ bed?: string }>;
+}) {
+  const { encounterId: raw } = await params;
+  const { bed: bedError } = await searchParams;
+  const encounterId = Number(raw);
+  if (!Number.isInteger(encounterId)) notFound();
+
+  const enc = db
+    .select({
+      id: encounter.id,
+      status: encounter.status,
+      department: encounter.department,
+      startedAt: encounter.startedAt,
+      endedAt: encounter.endedAt,
+      consultantName: consultant.name,
+      consultantQualification: consultant.qualification,
+      patientId: patient.id,
+    })
+    .from(encounter)
+    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+    .innerJoin(patient, eq(patient.id, encounter.patientId))
+    .where(eq(encounter.id, encounterId))
+    .all()[0];
+  if (!enc) notFound();
+
+  // Forward-only: an encounter that already has a stay opened against it goes to
+  // the board, never back through this form.
+  const already = db
+    .select({ id: admission.id })
+    .from(admission)
+    .where(eq(admission.encounterId, encounterId))
+    .all();
+  if (already.length > 0) redirect("/beds");
+
+  const pt = db.select().from(patient).where(eq(patient.id, enc.patientId)).all()[0];
+  if (!pt) notFound();
+
+  // The consultant signs the note at the moment they advise admission — that
+  // timestamp is the honest "advised at", not the encounter's own clock.
+  const lastNote = db
+    .select({ createdAt: clinicalNote.createdAt })
+    .from(clinicalNote)
+    .where(eq(clinicalNote.encounterId, encounterId))
+    .orderBy(desc(clinicalNote.createdAt))
+    .all()[0];
+  const advisedAt = lastNote?.createdAt ?? enc.endedAt ?? enc.startedAt;
+
+  // Who is footing this stay decides what a Private bed actually costs the
+  // patient, so it belongs next to the tariff rather than three screens away.
+  const cover = db
+    .select({
+      name: payer.name,
+      type: payer.type,
+      copayPercent: payer.copayPercent,
+      coveredRoomRate: payer.coveredRoomRate,
+      policyNo: encounterPayer.policyNo,
+    })
+    .from(encounterPayer)
+    .innerJoin(payer, eq(payer.id, encounterPayer.payerId))
+    .where(eq(encounterPayer.encounterId, encounterId))
+    .all()[0];
+
+  const board = loadBedBoard();
+  const vacantTotal = board.reduce((n, w) => n + w.vacant, 0);
+  const bedTotal = board.reduce((n, w) => n + w.total, 0);
+
+  // Defaults to this moment; a clerk entering a patient who reached the ward
+  // earlier back-dates it. Nothing later than now is offered — the action
+  // clamps a future value anyway.
+  const nowValue = datetimeLocalValue(new Date());
+
+  return (
+    <>
+      <PageHeader
+        title="Admit Patient"
+        subtitle={`Allocate a bed, record the attendant and collect the admission advance · ${vacantTotal} of ${bedTotal} beds vacant`}
+        breadcrumb={
+          <>
+            <Link href="/admissions" className="hover:text-accent hover:underline">
+              Admission Requests
+            </Link>
+            <span className="mx-1">/</span>
+            <span>{pt.name}</span>
+          </>
+        }
+      />
+
+      <PatientHeader
+        patient={pt}
+        right={
+          <div className="flex items-center gap-3">
+            <span className="text-right">
+              <span className="microlabel block">Advised</span>
+              <span className="tnum block text-[12px] leading-tight text-ink-2">
+                {fmtDateTime(advisedAt)}
+              </span>
+            </span>
+            <StatusBadge status={enc.status} />
+          </div>
+        }
+      />
+
+      {bedError && (
+        <div className="mb-4 flex items-start gap-2 rounded border border-warn-border bg-warn-soft px-3 py-2 text-[12px] leading-snug text-warn">
+          <AlertTriangle size={14} strokeWidth={2.5} className="mt-px shrink-0" />
+          <p>
+            {bedError === "taken"
+              ? "That bed was allocated to another patient a moment ago. The board below is current. Pick another bed and confirm again."
+              : "Select a bed from the board below before confirming the admission."}
+          </p>
+        </div>
+      )}
+
+      {/* `group` is what lets the summary panel react to the chosen bed with no
+          client JavaScript at all — see WARD_REVEAL above. */}
+      <form action={admitPatient} className="group space-y-4">
+        <input type="hidden" name="encounterId" value={encounterId} />
+
+        {/* ── Bed board picker ────────────────────────────────────────────────
+            Radio inputs styled as tiles: the whole selection is plain HTML, so
+            this page ships zero client JavaScript. */}
+        <Panel
+          className="overflow-hidden"
+          bodyClassName="bg-surface-2 p-[16px]"
+          title="Select a Bed"
+          actions={
+            <div className="flex items-center gap-3">
+              <PickerLegend />
+              <span className="tnum text-[11px] text-ink-3">
+                {vacantTotal} of {bedTotal} vacant
+              </span>
+            </div>
+          }
+        >
+          {board.map((w, i) => (
+            <WardPicker key={w.id} ward={w} mark={WARD_MARK[i]} />
+          ))}
+        </Panel>
+
+        <div className="grid grid-cols-12 items-start gap-4">
+          {/* ── Attendant, type, advance ───────────────────────────────────── */}
+          <Panel className="col-span-12 xl:col-span-8" title="Admission Details">
+            <FormSection title="Attendant">
+              <FieldGrid>
+                <Field label="Attendant Name" required span={6}>
+                  <Input name="attendantName" required autoComplete="off" />
+                </Field>
+                <Field
+                  label="Attendant Phone"
+                  required
+                  span={6}
+                  hint="10-digit mobile number. The ward calls this number."
+                >
+                  <Input
+                    name="attendantPhone"
+                    type="tel"
+                    inputMode="numeric"
+                    placeholder="98490 12345"
+                    required
+                  />
+                </Field>
+              </FieldGrid>
+            </FormSection>
+
+            <FormSection title="Stay & Advance">
+              <FieldGrid>
+                <Field label="Admission Type" required span={4}>
+                  <Select name="admissionType" defaultValue="Planned" required>
+                    {ADMISSION_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field
+                  label="Advance Collected"
+                  required
+                  span={4}
+                  hint={`Whole rupees. ${inr(DEFAULT_ADVANCE)} is the standard deposit.`}
+                >
+                  <Input
+                    name="advanceAmount"
+                    type="number"
+                    min={0}
+                    step={500}
+                    defaultValue={DEFAULT_ADVANCE}
+                    required
+                    className="tnum"
+                  />
+                </Field>
+                <Field
+                  label="Admitted On"
+                  required
+                  span={4}
+                  hint="Defaults to now; back-date it if the patient reached the ward earlier."
+                >
+                  <Input
+                    name="admittedAt"
+                    type="datetime-local"
+                    defaultValue={nowValue}
+                    max={nowValue}
+                    step={60}
+                    required
+                    className="tnum"
+                  />
+                </Field>
+              </FieldGrid>
+            </FormSection>
+
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3.5">
+              <p className="max-w-[46ch] text-[11px] leading-snug text-ink-3">
+                Confirming opens the stay, marks the bed occupied on the board and moves the
+                encounter to Admitted. Room rent bills each 24-hour period from the admitted-on
+                time.
+              </p>
+              <div className="flex items-center gap-3">
+                <Link
+                  href="/admissions"
+                  className="text-[12px] text-ink-3 hover:text-accent hover:underline"
+                >
+                  Back to requests
+                </Link>
+                <Button type="submit" size="lg">
+                  Confirm Admission
+                </Button>
+              </div>
+            </div>
+          </Panel>
+
+          {/* ── What this admission already knows ──────────────────────────── */}
+          <Panel className="col-span-12 xl:col-span-4" title="This Admission">
+            <div className="space-y-3">
+              <Stat
+                label="Advised By"
+                value={
+                  <>
+                    {enc.consultantName}
+                    <span className="mt-0.5 block text-[11px] font-normal leading-tight text-ink-3">
+                      {enc.consultantQualification}
+                    </span>
+                  </>
+                }
+              />
+              <Stat label="Department" value={enc.department} />
+              <Stat
+                label="Payer"
+                value={
+                  cover ? (
+                    <>
+                      {cover.name}
+                      <span className="mt-0.5 block text-[11px] font-normal leading-tight text-ink-3">
+                        {cover.type === "cash"
+                          ? "Self-paying: the whole bill is the patient's."
+                          : `${cover.copayPercent}% co-pay${
+                              cover.policyNo ? ` · ${cover.policyNo}` : ""
+                            }`}
+                      </span>
+                    </>
+                  ) : (
+                    "Cash"
+                  )
+                }
+              />
+            </div>
+
+            {/* The one thing on this panel that is not yet decided — and it
+                fills itself in from the radio above, with no JavaScript. */}
+            <div className="mt-3.5 border-t border-line pt-3">
+              <div className="microlabel mb-1.5">Selected Bed</div>
+              <p className={cn("text-[12px] leading-snug text-ink-3", HIDE_WHEN_PICKED)}>
+                No bed chosen yet. Pick one on the board above and its ward tariff appears here.
+              </p>
+              {board.map((w, i) =>
+                WARD_REVEAL[i] ? (
+                  <div key={w.id} className={cn("hidden", WARD_REVEAL[i])}>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-[13px] font-medium leading-tight text-ink">
+                        {w.name}
+                      </span>
+                      <span className="tnum shrink-0 text-[12.5px] font-semibold leading-tight text-ink">
+                        {inr(w.dailyRate)}
+                        <span className="font-normal text-ink-3">/day</span>
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11.5px] leading-snug text-ink-3">
+                      {coverLine(w.dailyRate, cover)}
+                    </p>
+                  </div>
+                ) : null
+              )}
+            </div>
+
+            <div className="mt-3.5 border-t border-line pt-3">
+              <div className="microlabel mb-1.5">Where The Advance Goes</div>
+              <p className="text-[11.5px] leading-snug text-ink-3">
+                The advance is held against this stay and set off on the final bill at discharge:
+                room rent, consultations, investigations and pharmacy, less whatever the payer
+                bears.
+              </p>
+            </div>
+          </Panel>
+        </div>
+      </form>
+    </>
+  );
+}
+
+/** What the chosen ward's tariff means once the payer's room cap is applied. */
+function coverLine(
+  dailyRate: number,
+  cover?: { name: string; type: string; coveredRoomRate: number }
+): string {
+  if (!cover || cover.type === "cash") {
+    return "Self-paying: the full room rent is billed to the patient.";
+  }
+  const differential = Math.max(0, dailyRate - cover.coveredRoomRate);
+  if (differential === 0) {
+    return `Within ${cover.name}'s room cover of ${inr(cover.coveredRoomRate)}/day, so no room differential.`;
+  }
+  return `${cover.name} covers ${inr(cover.coveredRoomRate)}/day; ${inr(
+    differential
+  )}/day is a patient-borne room differential.`;
+}
+
+function WardPicker({ ward, mark }: { ward: BoardWard; mark?: string }) {
+  return (
+    <section className="mt-3 border-t border-line-2 pt-3 first:mt-0 first:border-t-0 first:pt-0">
+      <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h3 className="flex items-baseline gap-2 text-[12.5px] font-semibold tracking-[-0.005em] text-ink">
+          {ward.name}
+          <span className="tnum text-[11px] font-normal text-ink-3">
+            {inr(ward.dailyRate)}/day
+          </span>
+        </h3>
+        <span className="flex items-center gap-2">
+          <OccupancyMeter
+            occupied={ward.occupied}
+            pending={countPending(ward.beds)}
+            total={ward.total}
+            className="w-[64px]"
+          />
+          <span className="tnum text-[11px] text-ink-3">
+            {ward.vacant} of {ward.total} vacant
+          </span>
+        </span>
+      </div>
+
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-1.5">
+        {ward.beds.map((b) =>
+          b.occupant ? (
+            <div
+              key={b.id}
+              aria-disabled="true"
+              title={`${b.bedNumber} · occupied by ${b.occupant.patientName}`}
+              style={BLOCKED_HATCH}
+              className="flex h-[50px] cursor-not-allowed flex-col rounded-[4px] border border-l-[3px] border-info-border border-l-info bg-info-soft py-[5px] pl-[10px] pr-[6px]"
+            >
+              <span className="tnum shrink-0 text-[12.5px] font-semibold leading-[13px] text-info">
+                {b.bedNumber}
+              </span>
+              <span className="mt-[3px] line-clamp-2 break-words text-[10px] leading-[11px] text-ink-3">
+                {b.occupant.patientName}
+              </span>
+            </div>
+          ) : (
+            <label key={b.id} className="relative block">
+              <input
+                type="radio"
+                name="bedId"
+                value={b.id}
+                required
+                className={cn("peer sr-only bedpick-any", mark)}
+              />
+              <span
+                data-interactive
+                className={cn(
+                  "flex h-[50px] cursor-pointer flex-col rounded-[4px] border border-l-[3px] border-line-2 border-l-ok bg-white py-[5px] pl-[10px] pr-[6px] text-ink shadow-[var(--shadow-card)]",
+                  "hover:bg-accent-soft hover:shadow-[var(--shadow-pop)]",
+                  // Selected reads as a solid accent block across a 42-tile
+                  // board — fill, halo and check, not a border change.
+                  "peer-checked:border-accent peer-checked:bg-accent peer-checked:text-white",
+                  "peer-checked:shadow-[0_0_0_2px_var(--color-accent-border),var(--shadow-pop)]",
+                  "peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-accent"
+                )}
+              >
+                <span className="tnum shrink-0 text-[12.5px] font-semibold leading-[13px]">
+                  {b.bedNumber}
+                </span>
+                <span className="tnum mt-[3px] shrink-0 text-[10px] leading-[11px] opacity-70">
+                  {inr(ward.dailyRate)}/day
+                </span>
+              </span>
+              {/* Both markers are siblings of the input, which is what lets
+                  `peer-checked:` swap them without a line of script. */}
+              <span
+                aria-hidden
+                className="pointer-events-none absolute right-[7px] top-[7px] h-[6px] w-[6px] rounded-full bg-ok peer-checked:hidden"
+              />
+              <Check
+                aria-hidden
+                size={13}
+                strokeWidth={3.5}
+                className="pointer-events-none absolute right-[5px] top-[5px] hidden text-white peer-checked:block"
+              />
+            </label>
+          )
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Three states, drawn the way the tiles below are drawn. */
+function PickerLegend() {
+  return (
+    <span className="flex items-center gap-3 text-[10.5px] text-ink-3">
+      <span className="flex items-center gap-1.5">
+        <span className="block h-3 w-[18px] rounded-[2px] border border-l-[3px] border-line-2 border-l-ok bg-white" />
+        Vacant
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="block h-3 w-[18px] rounded-[2px] border border-accent bg-accent" />
+        Selected
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span
+          style={BLOCKED_HATCH}
+          className="block h-3 w-[18px] rounded-[2px] border border-l-[3px] border-info-border border-l-info bg-info-soft"
+        />
+        Occupied
+      </span>
+    </span>
+  );
+}

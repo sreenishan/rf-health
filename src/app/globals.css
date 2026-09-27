@@ -1,0 +1,336 @@
+@import "tailwindcss";
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   RF HEALTH design system.
+   Enterprise clinical software: navy structure, one healthcare-blue accent for
+   action and selection, semantic status colours only. Dense but calm; built
+   for a 1440px laptop and balanced up to 4K by a capped content width.
+   Every screen draws from these tokens; no page defines its own palette.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@theme {
+  /* Inter is self-hosted (@fontsource, imported in the root layout) so the
+     offline demo never reaches for Google Fonts. */
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Accent: healthcare blue. Primary actions, links, focus and selection. */
+  --color-accent: #1b64c8;
+  --color-accent-hover: #1553a8;
+  --color-accent-soft: #eef4fc;
+  --color-accent-border: #bcd3f2;
+
+  /* Structure: deep navy. The sidebar, and nothing else, sits on it. */
+  --color-rail: #0b2130;
+  --color-rail-2: #133142;
+  --color-rail-line: #1d3b4b;
+  --color-rail-ink: #dde8ee;
+  --color-rail-ink-2: #8aa3b0;
+  --color-rail-accent: #7fb4f0;
+
+  /* Semantic status. Each carries meaning; none is decorative. All AA on white. */
+  --color-ok: #15803d; /* vacant, signed, paid, completed */
+  --color-ok-soft: #f0f9f3;
+  --color-ok-border: #bfe5cc;
+
+  --color-info: #1d5fc0; /* occupied, in progress, scheduled */
+  --color-info-soft: #eef4fc;
+  --color-info-border: #c3d7f3;
+
+  --color-warn: #a45309; /* pending, waiting, reserved */
+  --color-warn-soft: #fdf8ec;
+  --color-warn-border: #f1dca6;
+
+  --color-critical: #b42323; /* allergies, cancelled, overdue */
+  --color-critical-soft: #fdf3f3;
+  --color-critical-border: #f3caca;
+
+  /* Closed-out records (billed, archived): settled, not alarming. */
+  --color-done: #334a63;
+  --color-done-soft: #f0f3f7;
+  --color-done-border: #d3dbe5;
+
+  /* Neutrals: cool blue-grey, so white surfaces separate cleanly from the
+     canvas and text reads as navy-charcoal rather than pure black. */
+  --color-ink: #0f1d2b;
+  --color-ink-2: #44546a;
+  --color-ink-3: #637386;
+  --color-line: #e3e8ee;
+  --color-line-2: #cdd5df;
+  --color-surface: #ffffff;
+  --color-surface-2: #f3f5f8;
+  --color-surface-3: #f7f9fb;
+
+  /* Sign-in brand aliases (kept so the login screen shares one palette). */
+  --font-brand: var(--font-sans);
+  --color-brand-navy: var(--color-rail);
+  --color-brand-navy-2: var(--color-rail-2);
+  --color-brand-navy-line: var(--color-rail-line);
+  --color-brand-navy-ink: var(--color-rail-ink);
+  --color-brand-navy-ink-2: #93acb7;
+  --color-brand-blue: var(--color-accent);
+  --color-brand-blue-soft: #f1f6fd;
+  --color-brand-blue-border: var(--color-accent-border);
+  --color-brand-canvas: var(--color-surface-2);
+  --color-brand-ink: var(--color-ink);
+  --color-brand-ink-2: #4a5a6b;
+  --color-brand-ink-3: var(--color-ink-3);
+  --color-brand-line: #e2e7ed;
+
+  /* Two elevations, both faint and tinted navy rather than black. */
+  --shadow-card: 0 1px 2px rgb(15 29 43 / 0.04);
+  --shadow-pop: 0 4px 8px -2px rgb(15 29 43 / 0.06), 0 16px 32px -12px rgb(15 29 43 / 0.2);
+}
+
+html {
+  /* 13px base — density is the goal on a screen staff read for nine hours. */
+  font-size: 13px;
+}
+
+body {
+  background: var(--color-surface-2);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  /* Inter's disambiguated forms: slashed zero and open digits read cleanly in
+     UHIDs, bed numbers and amounts. */
+  font-feature-settings: "cv11", "ss01";
+}
+
+/* Functional motion only: 150ms, ease-out, feedback — never decoration. */
+@media (prefers-reduced-motion: no-preference) {
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  [data-interactive] {
+    transition:
+      background-color 150ms ease-out,
+      border-color 150ms ease-out,
+      color 150ms ease-out,
+      box-shadow 150ms ease-out;
+  }
+}
+
+/* Tabular figures everywhere a number is compared down a column. */
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+/* Every identifier, rate, count and timestamp in a table aligns by default —
+   in a clinical tool almost every number is one a reader scans down a column. */
+table {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The uppercase micro-label used for column heads, field labels and stat
+   captions. Small caps at this size need the tracking or they set as noise. */
+.microlabel {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--color-ink-3);
+}
+
+*:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+
+/* Sign-in cards keep their own radius and the brand blue when focused; the
+   global rule above is unlayered, so utilities alone cannot override it. */
+.login-focus:focus-visible {
+  outline-color: var(--color-brand-blue);
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+
+/* The rail owns its own focus colour — the accent is invisible on that ground. */
+[data-app-sidebar] *:focus-visible {
+  outline-color: var(--color-rail-accent);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PRINT — A4. These three documents are what management physically holds.
+   Verified against Chrome's real print pipeline, not just screen preview.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@page {
+  size: A4;
+  /* Bottom margin leaves room for the fixed running footer. */
+  margin: 14mm 14mm 20mm 14mm;
+}
+
+@media print {
+  html {
+    font-size: 10.5pt;
+  }
+
+  body {
+    background: #fff !important;
+    color: #000;
+  }
+
+  /* Chrome drops backgrounds by default; letterhead rules and table header
+     shading are structural here, not decorative. */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Everything that is screen chrome disappears. Match on the attribute alone —
+     the sidebar is an <aside>, so a `nav[...]` selector silently missed it and
+     printing any in-app screen carried the navigation onto the paper. */
+  .no-print,
+  [data-app-sidebar],
+  [data-app-header] {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  /* The document itself takes over the page — no app padding, no max-width. */
+  .print-root {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    background: #fff !important;
+  }
+
+  /* ── Repeating structure on multi-page documents ─────────────────────────
+     thead as table-header-group is what actually repeats a bill's column
+     headers onto page 2 in Chrome. */
+  thead {
+    display: table-header-group;
+  }
+  tfoot {
+    display: table-footer-group;
+  }
+
+  /* Never split a row, a signature block, or a summary panel across pages. */
+  tr,
+  .avoid-break,
+  .sig-block,
+  .totals-block {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  h1,
+  h2,
+  h3,
+  .doc-section-title {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  /* The letterhead prints once, at the top of page 1. */
+  .letterhead {
+    break-after: avoid;
+  }
+
+  /* Shared box model for the running footer and the per-sheet page number, so
+     the number always sits on the footer's own text line. */
+  .print-footer,
+  .print-page-number {
+    font-size: 8pt;
+    line-height: 1.5;
+    color: #334155;
+    border-top: 0.5pt solid #94a3b8;
+    padding-top: 2mm;
+  }
+
+  /* Running footer, repeated on every printed page by Chrome.
+     `bottom` must stay >= 0: a negative offset puts the box outside the page
+     area, and Chrome then paginates a spurious trailing blank sheet onto every
+     document. Verified by page-counting the generated PDF. */
+  .print-footer {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    display: block !important;
+    /* Right-hand gutter reserved for "Page N of M". */
+    padding-right: 26mm;
+  }
+
+  /* Page numbers. Chrome implements no @page margin boxes, so
+     `content: counter(page)` is inert — print-page-numbers.tsx measures the
+     paginated document once print styles go live and drops one marker onto
+     each sheet. Both boxes stay out of flow and effectively zero-height: a
+     marker must never grow the fragmentation extent, or the one on the last
+     sheet would paginate a blank sheet after it. */
+  .print-page-numbers {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 0;
+    display: block !important;
+  }
+
+  .print-page-number {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 0;
+    /* The footer already draws the rule; this border only keeps the two boxes
+       the same height so their text lines up. */
+    border-top-color: transparent;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  /* Keep the last line of a document clear of the running footer. */
+  .print-root > main {
+    padding-bottom: 10mm;
+  }
+
+  a[href]::after {
+    content: "";
+  }
+
+  /* Force a hard break where a document explicitly wants one. */
+  .page-break {
+    break-before: page;
+    page-break-before: always;
+  }
+}
+
+/* On screen, the print documents render on a simulated A4 sheet so what the
+   presenter sees matches what comes out of the printer. */
+.print-sheet {
+  width: 210mm;
+  min-height: 297mm;
+  padding: 14mm;
+  margin: 0 auto;
+  background: #fff;
+  border: 1px solid var(--color-line);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.08);
+}
+
+@media print {
+  .print-sheet {
+    width: 100% !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+}
+
+.print-footer,
+.print-page-numbers {
+  display: none;
+}

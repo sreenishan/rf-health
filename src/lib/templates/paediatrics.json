@@ -1,0 +1,219 @@
+{
+  "key": "paediatrics",
+  "department": "Paediatrics",
+  "title": "Paediatrics Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaint",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "e.g. Fever with cough and cold for 3 days, decreased feeding since yesterday"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 6,
+          "placeholder": "e.g. 3 days"
+        },
+        {
+          "key": "treatment_taken",
+          "label": "Treatment Taken Outside",
+          "type": "text",
+          "span": 6,
+          "placeholder": "e.g. Syp Paracetamol at home, no antibiotics taken"
+        }
+      ]
+    },
+    {
+      "title": "History",
+      "fields": [
+        {
+          "key": "hopi",
+          "label": "History of Presenting Illness",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Fever pattern, character of cough, feeding, urine output, loose stools or vomiting, sick contacts at home or school"
+        },
+        {
+          "key": "birth_history",
+          "label": "Birth History",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "e.g. Term, normal vaginal delivery at 38 weeks, birth weight 2.9 kg, cried immediately, no NICU stay"
+        },
+        {
+          "key": "immunisation",
+          "label": "Immunisation Status",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "Up to date as per NIS",
+            "Partially immunised",
+            "Not immunised",
+            "Immunised as per IAP schedule",
+            "Not known"
+          ],
+          "default": "Up to date as per NIS"
+        },
+        {
+          "key": "feeding_history",
+          "label": "Feeding History",
+          "type": "text",
+          "span": 6,
+          "placeholder": "e.g. Exclusive breastfeeding till 6 months, weaning started at 6 months, now on family diet"
+        },
+        {
+          "key": "development",
+          "label": "Developmental Milestones",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "Age-appropriate",
+            "Delayed, gross motor",
+            "Delayed, fine motor",
+            "Delayed, speech and language",
+            "Global developmental delay",
+            "Regression of milestones"
+          ],
+          "default": "Age-appropriate"
+        },
+        {
+          "key": "past_history",
+          "label": "Past & Family History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Previous admissions, recurrent wheeze, febrile seizure, TB contact at home, consanguinity, drug allergy"
+        }
+      ]
+    },
+    {
+      "title": "Anthropometry",
+      "fields": [
+        { "key": "weight", "label": "Weight (kg)", "type": "number", "span": 3, "placeholder": "e.g. 12.4" },
+        { "key": "height", "label": "Height / Length (cm)", "type": "number", "span": 3, "placeholder": "e.g. 88" },
+        { "key": "head_circumference", "label": "Head Circumference (cm)", "type": "number", "span": 3, "placeholder": "e.g. 47" },
+        {
+          "key": "nutritional_status",
+          "label": "Weight for Age (IAP)",
+          "type": "select",
+          "span": 3,
+          "options": [
+            "Normal, above 80%",
+            "Grade I malnutrition, 71–80%",
+            "Grade II malnutrition, 61–70%",
+            "Grade III malnutrition, 51–60%",
+            "Grade IV malnutrition, below 50%",
+            "Overweight"
+          ],
+          "default": "Normal, above 80%"
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        { "key": "general_condition", "label": "General Condition", "type": "select", "span": 4, "options": ["Active and playful", "Active", "Irritable", "Lethargic", "Toxic / sick-looking"], "default": "Active and playful" },
+        { "key": "hydration", "label": "Hydration", "type": "select", "span": 4, "options": ["Well hydrated", "Some dehydration", "Severe dehydration"], "default": "Well hydrated" },
+        { "key": "pallor", "label": "Pallor", "type": "select", "span": 4, "options": ["Absent", "Present"], "default": "Absent" },
+        { "key": "ent", "label": "ENT / Throat", "type": "text", "span": 6, "default": "Throat not congested, both tympanic membranes normal" },
+        { "key": "rs", "label": "Respiratory (RS)", "type": "text", "span": 6, "default": "Bilateral air entry equal, no added sounds, no chest retractions" },
+        { "key": "cvs", "label": "Cardiovascular (CVS)", "type": "text", "span": 6, "default": "S1 S2 heard, no murmur" },
+        { "key": "pa", "label": "Per Abdomen (P/A)", "type": "text", "span": 6, "default": "Soft, no organomegaly, bowel sounds present" },
+        { "key": "cns", "label": "Central Nervous System (CNS)", "type": "text", "span": 12, "default": "Conscious and active, anterior fontanelle at level, no neck stiffness, no focal deficit" }
+      ]
+    },
+    {
+      "title": "Assessment & Plan",
+      "fields": [
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "e.g. Acute viral upper respiratory tract infection with some dehydration"
+        },
+        {
+          "key": "drug_dosing",
+          "label": "Weight-Based Dosing",
+          "type": "text",
+          "span": 12,
+          "placeholder": "e.g. Syp Paracetamol 15 mg/kg/dose = 185 mg (7.5 mL) QID SOS; Syp Amoxicillin 40 mg/kg/day in 3 divided doses"
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Investigations advised, ORS and feeding advice, danger signs explained to mother, review after 48 hours or SOS"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "e.g. Child active, accepting feeds well, no vomiting since last night, mother has no complaints"
+        },
+        { "key": "activity", "label": "Activity", "type": "select", "span": 4, "options": ["Active and playful", "Active", "Irritable", "Lethargic"], "default": "Active and playful" },
+        { "key": "febrile_status", "label": "Febrile Status", "type": "select", "span": 4, "options": ["Afebrile", "Febrile, low grade", "Febrile, spikes documented"], "default": "Afebrile" },
+        { "key": "feeding", "label": "Feeding", "type": "select", "span": 4, "options": ["Accepting feeds well", "Reduced feeds", "On IV fluids and orals", "Nil orally"], "default": "Accepting feeds well" }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        { "key": "weight", "label": "Weight (kg)", "type": "number", "span": 6, "placeholder": "e.g. 12.2" },
+        { "key": "hydration", "label": "Hydration", "type": "select", "span": 6, "options": ["Well hydrated", "Some dehydration", "Severe dehydration"], "default": "Well hydrated" },
+        {
+          "key": "intake_output",
+          "label": "Intake / Output (24 h)",
+          "type": "text",
+          "span": 12,
+          "placeholder": "e.g. IV fluids 400 mL + orally 300 mL; urine adequate: 5 wet nappies, 1 loose stool"
+        },
+        { "key": "rs", "label": "Respiratory (RS)", "type": "text", "span": 6, "default": "Bilateral air entry equal, no added sounds" },
+        { "key": "pa", "label": "Per Abdomen (P/A)", "type": "text", "span": 6, "default": "Soft, no organomegaly" },
+        { "key": "cns", "label": "Central Nervous System (CNS)", "type": "text", "span": 12, "default": "Conscious and active, no neck stiffness" }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        { "key": "antibiotic_day", "label": "Antibiotic Day", "type": "text", "span": 6, "placeholder": "e.g. Inj Cefotaxime, Day 3 of 5" },
+        {
+          "key": "iv_fluids",
+          "label": "IV Fluids",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "Not on IV fluids",
+            "Continue maintenance IV fluids",
+            "Reduce IV fluids, orals improving",
+            "IV fluids stopped today"
+          ],
+          "default": "Continue maintenance IV fluids"
+        },
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Continue antibiotics, step down to oral syrup, repeat CBP tomorrow, likely discharge in 24 hours with feeding advice"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,198 @@
+import { expect, type Locator, type Page } from "@playwright/test";
+
+/**
+ * Locator vocabulary for the HMS demo.
+ *
+ * Two facts about this codebase shape everything below:
+ *
+ * 1. `<Field>` (src/components/ui/field.tsx) renders a bare `<label>` with no
+ *    `htmlFor`, and the controls carry no `id`. So `page.getByLabel()` finds
+ *    nothing. `control()` walks from the visible label text to the control that
+ *    immediately follows it, which is the accessible-by-eye equivalent and is
+ *    the only label-driven way to reach these inputs.
+ *
+ * 2. Every mutation is a server action followed by `redirect()`, i.e. a real
+ *    navigation. Nothing here waits on a timeout — it waits on a URL or on
+ *    content that only exists after the write landed.
+ */
+
+/* ── Text and money ──────────────────────────────────────────────────────── */
+
+/** Escape a runtime string (a patient name, a bed number) for use in a RegExp. */
+export function rx(literal: string): string {
+  return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Pull the magnitude out of a rendered rupee figure: "₹1,23,456" → 123456,
+ * "− ₹20,000" → 20000. Sign is carried by the row's label on every screen that
+ * prints one, so callers reason about direction from the label, not the glyph.
+ */
+export function parseRupees(text: string): number {
+  const match = text.match(/₹\s*([\d,]+)/);
+  if (!match) throw new Error(`No rupee figure found in ${JSON.stringify(text)}`);
+  return Number(match[1].replace(/,/g, ""));
+}
+
+/**
+ * Read one row of a printed/rendered `<dl>` settlement block by its `<dt>`
+ * label, returning the rupee magnitude in the adjacent `<dd>`.
+ */
+export async function settlementAmount(scope: Page | Locator, label: RegExp): Promise<number> {
+  const term = scope.locator("dt").filter({ hasText: label }).first();
+  await expect(term, `settlement row ${label}`).toBeVisible();
+  const value = term.locator("xpath=following-sibling::dd[1]");
+  return parseRupees(await value.innerText());
+}
+
+/* ── Fields ──────────────────────────────────────────────────────────────── */
+
+/**
+ * The control belonging to a visible label. Always pass the tightest scope you
+ * have — several screens render the same label ("Duration", "Category") in two
+ * different forms at once.
+ */
+export function control(scope: Page | Locator, label: RegExp): Locator {
+  return scope
+    .locator("label")
+    .filter({ hasText: label })
+    .first()
+    .locator("xpath=following-sibling::*[self::input or self::select or self::textarea][1]");
+}
+
+/** Type into the input/textarea that belongs to `label`. */
+export async function fillField(scope: Page | Locator, label: RegExp, value: string) {
+  await control(scope, label).fill(value);
+}
+
+/** Choose an option, by its visible text, in the select that belongs to `label`. */
+export async function selectField(scope: Page | Locator, label: RegExp, optionLabel: string) {
+  await control(scope, label).selectOption({ label: optionLabel });
+}
+
+/** True when a labelled control is present on screen at all. */
+export async function hasField(scope: Page | Locator, label: RegExp): Promise<boolean> {
+  return (await scope.locator("label").filter({ hasText: label }).count()) > 0;
+}
+
+/**
+ * Fill every still-empty `required` control inside a form.
+ *
+ * The clinical note forms render from per-specialty JSON templates, so the exact
+ * field list is data, not code — a template can gain a required field without
+ * this test knowing its name. This sweep keeps the journey submittable while
+ * the explicitly named fields (chief complaint, diagnosis, …) are still filled
+ * with real clinical text by the caller.
+ */
+export async function fillRemainingRequired(form: Locator, fallbackText: string) {
+  const required = form.locator("input[required], textarea[required], select[required]");
+  const count = await required.count();
+
+  for (let i = 0; i < count; i++) {
+    const field = required.nth(i);
+    const [tag, type] = await field.evaluate((el) => [
+      el.tagName.toLowerCase(),
+      (el as HTMLInputElement).type ?? "",
+    ]);
+
+    // Radios and checkboxes are chosen deliberately by the journey, never swept.
+    if (["hidden", "radio", "checkbox", "file", "submit"].includes(type)) continue;
+    if ((await field.inputValue()).trim() !== "") continue;
+
+    if (tag === "select") {
+      const firstReal = await field.evaluate((el) => {
+        const select = el as HTMLSelectElement;
+        const option = Array.from(select.options).find((o) => o.value !== "" && !o.disabled);
+        return option?.value ?? "";
+      });
+      if (firstReal) await field.selectOption(firstReal);
+    } else if (type === "number") {
+      await field.fill("1");
+    } else {
+      await field.fill(fallbackText);
+    }
+  }
+}
+
+/**
+ * Set a date/datetime field only if the screen actually has one.
+ *
+ * The admission form is being extended with an "Admitted On" datetime by
+ * another workstream. The journey must set it when it exists and stay green
+ * when it does not, so this resolves the field three ways — by label, by a
+ * conventional field name, then by input type — and quietly returns false if
+ * none of them are on the page.
+ */
+export async function setOptionalDateTime(
+  form: Locator,
+  labelPattern: RegExp,
+  when: Date
+): Promise<boolean> {
+  let field: Locator | null = null;
+
+  if (await hasField(form, labelPattern)) {
+    field = control(form, labelPattern);
+  } else if ((await form.locator('input[name="admittedAt"]').count()) > 0) {
+    field = form.locator('input[name="admittedAt"]').first();
+  } else if ((await form.locator('input[type="datetime-local"]').count()) > 0) {
+    field = form.locator('input[type="datetime-local"]').first();
+  }
+
+  if (!field) return false;
+
+  const type = (await field.getAttribute("type")) ?? "text";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const date = `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}`;
+  const time = `${pad(when.getHours())}:${pad(when.getMinutes())}`;
+
+  if (type === "date") await field.fill(date);
+  else if (type === "time") await field.fill(time);
+  else await field.fill(`${date}T${time}`);
+
+  return true;
+}
+
+/* ── Structure ───────────────────────────────────────────────────────────── */
+
+/**
+ * A `<Panel>` located by its heading. Panels are `<section>` wrappers with an
+ * `<h2>` title, which is how every screen in this app groups a form.
+ */
+export function panel(page: Page, title: RegExp | string): Locator {
+  return page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: title }) })
+    .first();
+}
+
+/**
+ * A table row identified by text that is unique on the screen. Every queue in
+ * this app is keyed on the UHID, which is the one value guaranteed unique per
+ * patient — use it rather than a name.
+ */
+export function rowFor(page: Page, uniqueText: string): Locator {
+  return page.getByRole("row").filter({ hasText: uniqueText });
+}
+
+/* ── Session ─────────────────────────────────────────────────────────────── */
+
+/** Sign in from /login by clicking a user, the way a presenter does. */
+export async function loginAs(page: Page, roleLabel: RegExp, landsOn: RegExp) {
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { name: "Select your workspace" })).toBeVisible();
+  await page.getByRole("button", { name: roleLabel }).click();
+  await page.waitForURL(landsOn);
+}
+
+/**
+ * Switch role from the header menu — the demo never round-trips through /login
+ * after the first sign-in. The switcher is the one `aria-haspopup="listbox"`
+ * control in the app header, and its entries are real `role="option"` items.
+ */
+export async function switchRole(page: Page, roleLabel: RegExp, landsOn: RegExp) {
+  const switcher = page.locator('[data-app-header] button[aria-haspopup="listbox"]');
+  await switcher.click();
+  await page.getByRole("option", { name: roleLabel }).click();
+  await page.waitForURL(landsOn);
+  await expect(switcher).toContainText(roleLabel);
+}

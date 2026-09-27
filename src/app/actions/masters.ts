@@ -1,0 +1,352 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { eq } from "drizzle-orm";
+import {
+  bed,
+  consultant,
+  db,
+  drug,
+  hospitalProfile,
+  icdCode,
+  appUser,
+  payer,
+  service,
+  ward,
+  type AppUser,
+  type Payer,
+} from "@/lib/db";
+
+/**
+ * Masters & administration — the one module in this application that edits.
+ *
+ * Everything else here is forward-only: a record is created and moves through
+ * its lifecycle, and nothing is ever amended or withdrawn. Reference data is
+ * the deliberate exception. A tariff that was keyed in wrong has to be
+ * correctable, and an administration module that cannot change a rate is not
+ * an administration module.
+ *
+ * The exception stops at editing. There is **no delete** anywhere in this file,
+ * and there should never be one: bill lines point at services, occupancies
+ * point at beds, encounters point at consultants and payers. Removing a master
+ * row would not tidy the system, it would falsify the history that already
+ * refers to it.
+ *
+ * Every action takes the same shape — read the form, coerce, insert or update
+ * on the presence of `id`, revalidate, redirect back to the list with the row
+ * flagged so the screen can confirm what it just wrote.
+ */
+
+/* ── Form reading ────────────────────────────────────────────────────────── */
+
+function str(fd: FormData, key: string): string {
+  return String(fd.get(key) ?? "").trim();
+}
+
+/** Optional text column — an empty box stores NULL, not "". */
+function nullable(fd: FormData, key: string): string | null {
+  return str(fd, key) || null;
+}
+
+/** Whole rupees and whole counts. Never a float, never NaN, never negative. */
+function int(fd: FormData, key: string, fallback = 0): number {
+  const n = Math.round(Number(str(fd, key)));
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+/** Row id being edited, or null when the form is creating. */
+function idOf(fd: FormData): number | null {
+  const n = Number(str(fd, "id"));
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+/** Back to the list with the row flagged, so the screen confirms the write. */
+function done(path: string, savedId: number | null): never {
+  revalidatePath("/masters");
+  revalidatePath(path);
+  redirect(savedId ? `${path}?saved=${savedId}` : path);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * HOSPITAL PROFILE — the letterhead
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * The eight values every printed document renders through. Editing this row
+ * re-brands the prescription, the discharge summary and the final bill at once
+ * — which is why the whole application layout is revalidated, not one path.
+ */
+export async function saveHospitalProfile(formData: FormData): Promise<void> {
+  const values = {
+    name: str(formData, "name"),
+    address: str(formData, "address"),
+    phone: str(formData, "phone"),
+    email: str(formData, "email"),
+    logoUrl: nullable(formData, "logoUrl"),
+    regNo: str(formData, "regNo"),
+    gstin: str(formData, "gstin"),
+  };
+
+  const existing = db.select({ id: hospitalProfile.id }).from(hospitalProfile).get();
+  if (existing) {
+    db.update(hospitalProfile).set(values).where(eq(hospitalProfile.id, existing.id)).run();
+  } else {
+    db.insert(hospitalProfile).values(values).run();
+  }
+
+  // The letterhead is on every printed page in the application.
+  revalidatePath("/", "layout");
+  redirect("/masters?saved=profile");
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * SERVICES AND TARIFFS
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * A chargeable service and its rate. Changing a rate here changes what the
+ * NEXT charge is posted at — bill lines already posted keep the rate they were
+ * billed at, because the amount is stored on the line and never recomputed.
+ */
+export async function saveService(formData: FormData): Promise<void> {
+  const id = idOf(formData);
+  const values = {
+    name: str(formData, "name"),
+    category: str(formData, "category"),
+    rate: int(formData, "rate"),
+  };
+  if (!values.name || !values.category) done("/masters/services", null);
+
+  const savedId = id
+    ? (db.update(service).set(values).where(eq(service.id, id)).run(), id)
+    : (db.insert(service).values(values).returning({ id: service.id }).get()?.id ?? null);
+
+  revalidatePath("/billing");
+  done("/masters/services", savedId);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * WARDS AND BEDS
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * A ward and its nightly tariff. The tariff is what a bed-day is posted at, so
+ * a correction here is felt on the next bed-day posted and on nothing already
+ * billed.
+ */
+export async function saveWard(formData: FormData): Promise<void> {
+  const id = idOf(formData);
+  const values = {
+    name: str(formData, "name"),
+    roomType: str(formData, "roomType"),
+    dailyRate: int(formData, "dailyRate"),
+  };
+  if (!values.name || !values.roomType) done("/masters/wards", null);
+
+  const savedId = id
+    ? (db.update(ward).set(values).where(eq(ward.id, id)).run(), id)
+    : (db.insert(ward).values(values).returning({ id: ward.id }).get()?.id ?? null);
+
+  revalidatePath("/beds");
+  revalidatePath("/masters/beds");
+  done("/masters/wards", savedId);
+}
+
+/**
+ * A bed. Only its number and its ward are editable — `status` is operational,
+ * written by admission and discharge, and an administrator flipping it by hand
+ * would put the bed board and the occupancy ledger out of step. A bed that is
+ * currently occupied keeps its ward: the form disables the selector and this
+ * action ignores a ward that does not arrive with it.
+ */
+export async function saveBed(formData: FormData): Promise<void> {
+  const id = idOf(formData);
+  const bedNumber = str(formData, "bedNumber");
+  const wardId = Number(str(formData, "wardId"));
+  const hasWard = Number.isInteger(wardId) && wardId > 0;
+
+  if (!bedNumber) done("/masters/beds", null);
+
+  let savedId: number | null = null;
+  if (id) {
+    db.update(bed)
+      .set(hasWard ? { bedNumber, wardId } : { bedNumber })
+      .where(eq(bed.id, id))
+      .run();
+    savedId = id;
+  } else if (hasWard) {
+    savedId = db.insert(bed).values({ bedNumber, wardId, status: "vacant" }).returning({ id: bed.id }).get()?.id ?? null;
+  }
+
+  revalidatePath("/beds");
+  done("/masters/beds", savedId);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * CONSULTANTS
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * A consultant. The registration number and qualification print on the
+ * prescription and the discharge summary over that consultant's signature, so
+ * a typo here is a typo on a legal document — which is exactly why this is
+ * editable.
+ */
+export async function saveConsultant(formData: FormData): Promise<void> {
+  const id = idOf(formData);
+  const values = {
+    name: str(formData, "name"),
+    qualification: str(formData, "qualification"),
+    regNo: str(formData, "regNo"),
+    department: str(formData, "department"),
+    photoUrl: nullable(formData, "photoUrl"),
+  };
+  if (!values.name || !values.department) done("/masters/consultants", null);
+
+  const savedId = id
+    ? (db.update(consultant).set(values).where(eq(consultant.id, id)).run(), id)
+    : (db.insert(consultant).values(values).returning({ id: consultant.id }).get()?.id ?? null);
+
+  revalidatePath("/opd");
+  revalidatePath("/appointments");
+  done("/masters/consultants", savedId);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * DRUG FORMULARY
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+export async function saveDrug(formData: FormData): Promise<void> {
+  const id = idOf(formData);
+  const values = {
+    name: str(formData, "name"),
+    form: str(formData, "form"),
+    strength: nullable(formData, "strength"),
+    unitRate: int(formData, "unitRate"),
+    reorderLevel: int(formData, "reorderLevel"),
+    scheduleClass: nullable(formData, "scheduleClass"),
+  };
+  if (!values.name || !values.form) done("/masters/drugs", null);
+
+  const savedId = id
+    ? (db.update(drug).set(values).where(eq(drug.id, id)).run(), id)
+    : (db.insert(drug).values(values).returning({ id: drug.id }).get()?.id ?? null);
+
+  revalidatePath("/pharmacy");
+  revalidatePath("/pharmacy/stock");
+  done("/masters/drugs", savedId);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * PAYERS
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+const PAYER_TYPES = ["cash", "tpa", "corporate"] as const;
+
+/**
+ * A payer and the two numbers that decide every bill split it touches: the
+ * patient's co-pay percentage, and the nightly room rate the payer will bear
+ * before the excess becomes a patient-borne differential.
+ */
+export async function savePayer(formData: FormData): Promise<void> {
+  const id = idOf(formData);
+  const raw = str(formData, "type");
+  const type = (PAYER_TYPES as readonly string[]).includes(raw)
+    ? (raw as Payer["type"])
+    : "cash";
+
+  const values = {
+    name: str(formData, "name"),
+    type,
+    copayPercent: Math.min(100, int(formData, "copayPercent")),
+    coveredRoomRate: int(formData, "coveredRoomRate"),
+  };
+  if (!values.name) done("/masters/payers", null);
+
+  const savedId = id
+    ? (db.update(payer).set(values).where(eq(payer.id, id)).run(), id)
+    : (db.insert(payer).values(values).returning({ id: payer.id }).get()?.id ?? null);
+
+  revalidatePath("/billing");
+  revalidatePath("/insurance");
+  done("/masters/payers", savedId);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * ICD-10 CODES
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * `icd_code.code` is unique in the schema, so a re-keyed code would throw and
+ * take the screen down with it. Caught and reported as a line on the form
+ * rather than an error page — this is the one place a master can refuse a save.
+ */
+export async function saveIcdCode(formData: FormData): Promise<void> {
+  const id = idOf(formData);
+  const values = {
+    code: str(formData, "code").toUpperCase(),
+    title: str(formData, "title"),
+    chapter: str(formData, "chapter"),
+  };
+  if (!values.code || !values.title) done("/masters/icd", null);
+
+  let savedId: number | null = null;
+  try {
+    savedId = id
+      ? (db.update(icdCode).set(values).where(eq(icdCode.id, id)).run(), id)
+      : (db.insert(icdCode).values(values).returning({ id: icdCode.id }).get()?.id ?? null);
+  } catch {
+    revalidatePath("/masters/icd");
+    redirect(`/masters/icd?clash=${encodeURIComponent(values.code)}`);
+  }
+
+  revalidatePath("/mrd");
+  done("/masters/icd", savedId);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * USERS
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+const ROLES = [
+  "front_desk",
+  "doctor",
+  "nurse",
+  "billing",
+  "lab",
+  "radiology",
+  "pharmacy",
+  "insurance",
+  "mrd",
+  "admin",
+] as const;
+
+/**
+ * A login. Authentication in this application is cosmetic — the role decides
+ * which links the sidebar renders and nothing else — so this master carries a
+ * name, a role, and for a doctor the consultant their consultations are
+ * attributed to.
+ */
+export async function saveUser(formData: FormData): Promise<void> {
+  const id = idOf(formData);
+  const rawRole = str(formData, "role");
+  const role = (ROLES as readonly string[]).includes(rawRole)
+    ? (rawRole as AppUser["role"])
+    : "front_desk";
+
+  const linked = Number(str(formData, "consultantId"));
+  const consultantId =
+    role === "doctor" && Number.isInteger(linked) && linked > 0 ? linked : null;
+
+  const values = { name: str(formData, "name"), role, consultantId };
+  if (!values.name) done("/masters/users", null);
+
+  const savedId = id
+    ? (db.update(appUser).set(values).where(eq(appUser.id, id)).run(), id)
+    : (db.insert(appUser).values(values).returning({ id: appUser.id }).get()?.id ?? null);
+
+  // The role switcher in the header lists every user.
+  revalidatePath("/", "layout");
+  done("/masters/users", savedId);
+}

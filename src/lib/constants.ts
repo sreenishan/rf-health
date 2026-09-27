@@ -1,0 +1,209 @@
+/**
+ * Resolved FILL block for this demo build.
+ * The client's real logo goes at /public/logo.png — dropping it in place needs
+ * no code change. Everything else on the letterhead reads from `hospital_profile`
+ * in the database, which is seeded from HOSPITAL below.
+ */
+
+/**
+ * Hospital identity. Everything on the printed letterhead comes from here,
+ * seeded once into `hospital_profile`.
+ *
+ * This is deliberately a neutral placeholder: replace these eight values and
+ * drop a logo at /public/logo.png, and the whole system — screens, printed
+ * prescription, discharge summary and bill — carries the new hospital. No
+ * other file needs to change.
+ */
+export const HOSPITAL = {
+  name: "RF Hospital",
+  tagline: "Multi-Specialty Hospital",
+  address: "Plot 24, Hospital Road, Civil Lines, Pune 411001",
+  phone: "020 4100 2200",
+  email: "frontdesk@rfhospital.example",
+  logoUrl: "/logo.png",
+  regNo: "SMC/HOSP/2011/4471",
+  gstin: "27AABCC1234D1ZQ",
+} as const;
+
+/** UHID pattern: RFH/2026/00XXX */
+export const UHID_PREFIX = "RFH";
+export const UHID_YEAR = 2026;
+
+export const DEPARTMENTS = [
+  "General Medicine",
+  "Orthopaedics",
+  "Obstetrics & Gynaecology",
+  "Paediatrics",
+] as const;
+export type Department = (typeof DEPARTMENTS)[number];
+
+/** Maps a department to its clinical-note template file in /lib/templates. */
+export const DEPARTMENT_TEMPLATE: Record<Department, string> = {
+  "General Medicine": "general-medicine",
+  Orthopaedics: "orthopaedics",
+  "Obstetrics & Gynaecology": "obstetrics-gynaecology",
+  Paediatrics: "paediatrics",
+};
+
+/**
+ * Room tariff master, at 2026 Pune multi-specialty rates. Ordered cheapest
+ * first: General < Semi-Private < Private < ICU. The Semi-Private and Private
+ * rates are the two the final bill leans on — a TPA covers room rent at the
+ * Semi-Private rate, so the gap between them is the patient-borne differential
+ * on a Private bed (§5.11). Keep PAYERS below in step with these numbers.
+ */
+export const WARDS = [
+  { name: "General Ward", roomType: "General", dailyRate: 2500 },
+  { name: "Semi-Private", roomType: "Semi-Private", dailyRate: 4500 },
+  { name: "Private", roomType: "Private", dailyRate: 12000 },
+  { name: "ICU", roomType: "ICU", dailyRate: 19500 },
+] as const;
+
+/**
+ * Payer master. `coveredRoomRate` is the per-day room rent the payer will bear;
+ * anything above it becomes a patient-borne differential on the final bill (§5.11).
+ * Both TPAs cover at the Semi-Private rate, so a Private admission produces the
+ * room-rent differential the demo is built to show. The corporate scheme covers
+ * a Private room outright, which is what its zero co-pay is worth.
+ *
+ * These rates mirror WARDS above — TPA `coveredRoomRate` is the Semi-Private
+ * daily rate, corporate is the Private daily rate. Move a ward tariff and move
+ * these with it, or the differential stops meaning what the bill says it means.
+ */
+export const PAYERS = [
+  { name: "Cash", type: "cash", copayPercent: 100, coveredRoomRate: 0 },
+  { name: "Arogya TPA Services", type: "tpa", copayPercent: 10, coveredRoomRate: 4500 },
+  { name: "Nationwide Health TPA", type: "tpa", copayPercent: 20, coveredRoomRate: 4500 },
+  { name: "Meridian Software Pvt Ltd", type: "corporate", copayPercent: 0, coveredRoomRate: 12000 },
+] as const;
+
+/* ── Encounter lifecycle ─────────────────────────────────────────────────────
+ * Forward-only. Never write a status string literal into a screen — import
+ * from here so every queue, badge, and filter agrees. */
+
+export const ENCOUNTER_STATUS = {
+  waiting: "Waiting",
+  vitals_done: "Vitals Done",
+  in_consultation: "In Consultation",
+  consulted: "Consulted",
+  admission_advised: "Admission Advised",
+  admitted: "Admitted",
+  discharged: "Discharged",
+  billed: "Billed",
+} as const;
+export type EncounterStatus = keyof typeof ENCOUNTER_STATUS;
+
+export const ENCOUNTER_STATUS_ORDER: EncounterStatus[] = [
+  "waiting",
+  "vitals_done",
+  "in_consultation",
+  "consulted",
+  "admission_advised",
+  "admitted",
+  "discharged",
+  "billed",
+];
+
+/** Semantic tone per status — consumed by <StatusBadge>. */
+export const STATUS_TONE: Record<EncounterStatus, "neutral" | "info" | "warn" | "ok" | "done"> = {
+  waiting: "neutral",
+  vitals_done: "info",
+  in_consultation: "info",
+  consulted: "ok",
+  admission_advised: "warn",
+  admitted: "info",
+  discharged: "warn",
+  billed: "done",
+};
+
+export const BILL_CATEGORIES = [
+  "Consultation",
+  "Room Rent",
+  "Laboratory",
+  "Pharmacy",
+  "Procedure",
+  "Nursing",
+  "Other",
+] as const;
+
+export const ROLE_LABEL: Record<string, string> = {
+  front_desk: "Front Desk",
+  doctor: "Doctor",
+  nurse: "Nurse",
+  billing: "Billing",
+  lab: "Laboratory",
+  radiology: "Radiology",
+  pharmacy: "Pharmacy",
+  insurance: "Insurance Desk",
+  mrd: "Medical Records",
+  admin: "Administrator",
+};
+
+export const SHIFTS = ["Morning (8am–2pm)", "Evening (2pm–8pm)", "Night (8pm–8am)"] as const;
+
+/* ── HMIS module vocabulary ──────────────────────────────────────────────────
+ * Shared so every module names the same thing the same way. Never write one of
+ * these strings into a screen — import it, as with ENCOUNTER_STATUS above. */
+
+/** Casualty acuity. Red is seen immediately; green can wait for a slot. */
+export const TRIAGE_LEVELS = [
+  { value: "red", label: "Red: immediate", tone: "critical" },
+  { value: "amber", label: "Amber: urgent", tone: "warn" },
+  { value: "green", label: "Green: standard", tone: "ok" },
+] as const;
+
+export const ARRIVAL_MODES = ["Walk-in", "Ambulance", "Referred", "Police case"] as const;
+
+export const APPOINTMENT_STATUS = {
+  booked: "Booked",
+  arrived: "Arrived",
+  seen: "Seen",
+} as const;
+
+/** Consulting hours are booked as fixed slots so a day reads as a grid. */
+export const SLOT_TIMES = [
+  "09:00", "09:15", "09:30", "09:45", "10:00", "10:15", "10:30", "10:45",
+  "11:00", "11:15", "11:30", "11:45", "12:00", "12:15", "12:30", "12:45",
+  "16:00", "16:15", "16:30", "16:45", "17:00", "17:15", "17:30", "17:45",
+] as const;
+
+export const SPECIMENS = [
+  "Whole blood (EDTA)", "Serum", "Plasma (fluoride)", "Urine", "Stool", "Sputum", "Swab",
+] as const;
+
+export const LAB_ORDER_STATUS = {
+  ordered: "Ordered",
+  collected: "Sample Collected",
+  resulted: "Result Entered",
+  validated: "Validated",
+} as const;
+
+export const MODALITIES = ["X-Ray", "Ultrasound", "CT", "MRI", "ECG", "Echo"] as const;
+
+export const RADIOLOGY_STATUS = {
+  ordered: "Ordered",
+  performed: "Performed",
+  reported: "Reported",
+} as const;
+
+export const DRUG_FORMS = [
+  "Tablet", "Capsule", "Syrup", "Injection", "IV Fluid", "Ointment", "Drops", "Sachet",
+] as const;
+
+export const PREAUTH_STATUS = {
+  requested: "Requested",
+  approved: "Approved",
+  partially_approved: "Partially Approved",
+  rejected: "Rejected",
+} as const;
+
+export const CLAIM_STATUS = {
+  submitted: "Submitted",
+  queried: "Query Raised",
+  settled: "Settled",
+  rejected: "Rejected",
+} as const;
+
+export const INDENT_STATUS = { requested: "Requested", issued: "Issued" } as const;
+
+export const DIAGNOSIS_TYPES = ["primary", "secondary"] as const;

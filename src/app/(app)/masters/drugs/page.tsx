@@ -1,0 +1,118 @@
+import { asc } from "drizzle-orm";
+import { db, drug } from "@/lib/db";
+import { DRUG_FORMS } from "@/lib/constants";
+import { inr } from "@/lib/money";
+import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
+import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { saveDrug } from "@/app/actions/masters";
+import { MastersNav, SavedNote } from "../_lib/nav";
+
+export const dynamic = "force-dynamic";
+
+export default async function MastersDrugsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ saved?: string; edit?: string }>;
+}) {
+  const { saved, edit } = await searchParams;
+  const rows = db.select().from(drug).orderBy(asc(drug.name)).all();
+  const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
+
+  return (
+    <>
+      <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
+      <MastersNav active="/masters/drugs" />
+      <SavedNote saved={saved} />
+
+      <div className="grid grid-cols-12 gap-4">
+        <div className="col-span-12 xl:col-span-8">
+          <Panel title={`Drug Formulary (${rows.length})`} bodyClassName="p-0">
+            {rows.length === 0 ? (
+              <EmptyState title="No drugs" message="Add the first formulary entry on the right." />
+            ) : (
+              <Table>
+                <THead>
+                  <TR>
+                    <TH>Drug</TH>
+                    <TH>Form</TH>
+                    <TH>Strength</TH>
+                    <TH numeric>Rate</TH>
+                    <TH numeric>Reorder At</TH>
+                    <TH></TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {rows.map((r) => (
+                    <TR key={r.id}>
+                      <TD className="font-medium">{r.name}</TD>
+                      <TD>
+                        <Badge tone="neutral">{r.form}</Badge>
+                      </TD>
+                      <TD className="text-ink-2">{r.strength ?? "–"}</TD>
+                      <TD numeric>{inr(r.unitRate)}</TD>
+                      <TD numeric>{r.reorderLevel}</TD>
+                      <TD>
+                        <a
+                          href={`/masters/drugs?edit=${r.id}`}
+                          className="text-[11.5px] font-medium text-accent hover:underline"
+                        >
+                          Edit
+                        </a>
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            )}
+          </Panel>
+        </div>
+
+        <div className="col-span-12 xl:col-span-4">
+          <Panel title={editing ? `Edit ${editing.name}` : "Add Drug"}>
+            <form action={saveDrug} key={editing?.id ?? "new"}>
+              {editing && <input type="hidden" name="id" value={editing.id} />}
+              <FieldGrid>
+                <Field label="Drug Name" required span={12}>
+                  <Input name="name" defaultValue={editing?.name} required placeholder="Tab. Paracetamol" />
+                </Field>
+                <Field label="Form" required span={6}>
+                  <Select name="form" defaultValue={editing?.form ?? DRUG_FORMS[0]} required>
+                    {DRUG_FORMS.map((f) => (
+                      <option key={f} value={f}>
+                        {f}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Strength" span={6}>
+                  <Input name="strength" defaultValue={editing?.strength ?? ""} placeholder="650mg" />
+                </Field>
+                <Field label="Unit Rate (₹)" required span={6}>
+                  <Input name="unitRate" type="number" min={0} defaultValue={editing?.unitRate} required />
+                </Field>
+                <Field label="Reorder Level" required span={6}>
+                  <Input
+                    name="reorderLevel"
+                    type="number"
+                    min={0}
+                    defaultValue={editing?.reorderLevel ?? 20}
+                    required
+                  />
+                </Field>
+                <Field label="Schedule" span={12} hint="e.g. Schedule H (optional).">
+                  <Input name="scheduleClass" defaultValue={editing?.scheduleClass ?? ""} />
+                </Field>
+              </FieldGrid>
+              <div className="mt-4 flex justify-end border-t border-line pt-3">
+                <Button type="submit">{editing ? "Save Changes" : "Add Drug"}</Button>
+              </div>
+            </form>
+          </Panel>
+        </div>
+      </div>
+    </>
+  );
+}

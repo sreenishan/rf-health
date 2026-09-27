@@ -1,0 +1,118 @@
+import { asc, eq } from "drizzle-orm";
+import { db, bed, ward } from "@/lib/db";
+import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
+import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { saveBed } from "@/app/actions/masters";
+import { MastersNav, SavedNote } from "../_lib/nav";
+
+export const dynamic = "force-dynamic";
+
+export default async function MastersBedsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ saved?: string; edit?: string }>;
+}) {
+  const { saved, edit } = await searchParams;
+  const wards = db.select().from(ward).orderBy(asc(ward.dailyRate)).all();
+  const rows = db
+    .select({ bed, wardName: ward.name })
+    .from(bed)
+    .innerJoin(ward, eq(ward.id, bed.wardId))
+    .orderBy(asc(ward.dailyRate), asc(bed.bedNumber))
+    .all();
+  const editing = edit ? rows.find((r) => r.bed.id === Number(edit))?.bed : undefined;
+
+  return (
+    <>
+      <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
+      <MastersNav active="/masters/beds" />
+      <SavedNote saved={saved} />
+
+      <div className="grid grid-cols-12 gap-4">
+        <div className="col-span-12 xl:col-span-8">
+          <Panel title={`Beds (${rows.length})`} bodyClassName="p-0">
+            {rows.length === 0 ? (
+              <EmptyState title="No beds" message="Add the first bed on the right." />
+            ) : (
+              <Table>
+                <THead>
+                  <TR>
+                    <TH>Bed No.</TH>
+                    <TH>Ward</TH>
+                    <TH>Status</TH>
+                    <TH></TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {rows.map((r) => (
+                    <TR key={r.bed.id}>
+                      <TD className="font-medium">{r.bed.bedNumber}</TD>
+                      <TD>{r.wardName}</TD>
+                      <TD>
+                        <Badge tone={r.bed.status === "vacant" ? "ok" : "info"} dot>
+                          {r.bed.status === "vacant" ? "Vacant" : "Occupied"}
+                        </Badge>
+                      </TD>
+                      <TD>
+                        <a
+                          href={`/masters/beds?edit=${r.bed.id}`}
+                          className="text-[11.5px] font-medium text-accent hover:underline"
+                        >
+                          Edit
+                        </a>
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            )}
+          </Panel>
+        </div>
+
+        <div className="col-span-12 xl:col-span-4">
+          <Panel title={editing ? `Edit ${editing.bedNumber}` : "Add Bed"}>
+            <form action={saveBed} key={editing?.id ?? "new"}>
+              {editing && <input type="hidden" name="id" value={editing.id} />}
+              <FieldGrid>
+                <Field label="Bed Number" required span={12}>
+                  <Input name="bedNumber" defaultValue={editing?.bedNumber} required />
+                </Field>
+                <Field
+                  label="Ward"
+                  required={!editing || editing.status === "vacant"}
+                  span={12}
+                  hint={
+                    editing && editing.status === "occupied"
+                      ? "This bed is currently occupied, so its ward stays fixed until it is vacated."
+                      : undefined
+                  }
+                >
+                  <Select
+                    name="wardId"
+                    defaultValue={editing?.wardId}
+                    disabled={!!editing && editing.status === "occupied"}
+                  >
+                    {wards.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </FieldGrid>
+              <p className="mt-2 text-[11px] text-ink-3">
+                Occupied/vacant is written by admission and discharge, never edited here.
+              </p>
+              <div className="mt-3 flex justify-end border-t border-line pt-3">
+                <Button type="submit">{editing ? "Save Changes" : "Add Bed"}</Button>
+              </div>
+            </form>
+          </Panel>
+        </div>
+      </div>
+    </>
+  );
+}

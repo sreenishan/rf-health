@@ -1,0 +1,651 @@
+/**
+ * Billing derivation layer (§5.10 charge posting, §5.11 final bill).
+ *
+ * Pure data functions — no JSX, no mutations. Screens and server actions both
+ * read from here so the unbilled list, the posting maths and the printed bill
+ * can never disagree with one another.
+ *
+ * MONEY: every amount is a whole number of rupees (see schema.ts). All splitting
+ * happens through `splitShare` / `splitRoomRent` in @/lib/money, which guarantee
+ * payerShare + patientShare === amount exactly. Nothing here rounds on its own.
+ */
+
+import { and, asc, desc, eq, or, sql } from "drizzle-orm";
+import {
+  db,
+  admission,
+  bed,
+  bedOccupancy,
+  billLine,
+  billPosting,
+  consultant,
+  encounter,
+  encounterPayer,
+  labOrder,
+  patient,
+  payer,
+  prescription,
+  service,
+  ward,
+  type Admission,
+  type BillLine,
+  type Consultant,
+  type Encounter,
+  type Patient,
+  type Payer,
+  type Prescription,
+  type Ward,
+} from "@/lib/db";
+import {
+  BILL_CATEGORIES,
+  UHID_PREFIX,
+  UHID_YEAR,
+  type EncounterStatus,
+} from "@/lib/constants";
+import { bedDays, splitRoomRent, splitShare } from "@/lib/money";
+
+/* ── Status handles ──────────────────────────────────────────────────────────
+ * Annotated against EncounterStatus so a rename in @/lib/constants breaks the
+ * build here rather than silently emptying a billing queue. */
+const STATUS_CONSULTED: EncounterStatus = "consulted";
+const STATUS_DISCHARGED: EncounterStatus = "discharged";
+export const STATUS_BILLED: EncounterStatus = "billed";
+
+export type BillCategory = (typeof BILL_CATEGORIES)[number];
+
+/** Room rent is the one category whose split obeys the payer's room-rate cap. */
+export const ROOM_RENT: BillCategory = "Room Rent";
+
+/** The three chargeable sources the posting ledger tracks (see `bill_posting`). */
+export type SourceKind = "consultation" | "lab" | "bed_day";
+
+export type UnbilledItem = {
+  sourceKind: SourceKind;
+  /** Unique within (encounter, sourceKind). Bed-days encode `${occupancyId}:${dayIndex}`. */
+  sourceId: string;
+  description: string;
+  category: BillCategory;
+  qty: number;
+  rate: number;
+  amount: number;
+};
+
+/**
+ * A payer is always mapped through `encounter_payer`. This stands in only if a
+ * demo encounter somehow reaches billing without one, so the screen still works
+ * — a patient with no payer simply pays for everything themselves.
+ */
+const SELF_PAY: Payer = {
+  id: 0,
+  name: "Self-Pay (Cash)",
+  type: "cash",
+  copayPercent: 100,
+  coveredRoomRate: 0,
+};
+
+export type BillingContext = {
+  encounter: Encounter;
+  patient: Patient;
+  consultant: Consultant;
+  payer: Payer;
+  policyNo: string | null;
+  admission: Admission | null;
+  ward: Ward | null;
+  bedNumber: string | null;
+};
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Context
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** Everything a billing screen needs about who is being billed and by whom. */
+export function getBillingContext(encounterId: number): BillingContext | null {
+  const [row] = db
+    .select({ encounter, patient, consultant })
+    .from(encounter)
+    .innerJoin(patient, eq(patient.id, encounter.patientId))
+    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+    .where(eq(encounter.id, encounterId))
+    .limit(1)
+    .all();
+  if (!row) return null;
+
+  const [ep] = db
+    .select({ payer, policyNo: encounterPayer.policyNo })
+    .from(encounterPayer)
+    .innerJoin(payer, eq(payer.id, encounterPayer.payerId))
+    .where(eq(encounterPayer.encounterId, encounterId))
+    .limit(1)
+    .all();
+
+  const [adm] = db
+    .select()
+    .from(admission)
+    .where(eq(admission.encounterId, encounterId))
+    .orderBy(desc(admission.admittedAt))
+    .limit(1)
+    .all();
+
+  // The bed the patient currently holds (or held last) — for the identity strip.
+  const [stay] = adm
+    ? db
+        .select({ ward, bedNumber: bed.bedNumber })
+        .from(bedOccupancy)
+        .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
+        .innerJoin(ward, eq(ward.id, bed.wardId))
+        .where(eq(bedOccupancy.admissionId, adm.id))
+        .orderBy(desc(bedOccupancy.fromTs))
+        .limit(1)
+        .all()
+    : [];
+
+  return {
+    encounter: row.encounter,
+    patient: row.patient,
+    consultant: row.consultant,
+    payer: ep?.payer ?? SELF_PAY,
+    policyNo: ep?.policyNo ?? null,
+    admission: adm ?? null,
+    ward: stay?.ward ?? null,
+    bedNumber: stay?.bedNumber ?? null,
+  };
+}
+
+/** "Private Room" / "General Ward (General)" — ward name plus its room type. */
+export function wardLabel(w: Pick<Ward, "name" | "roomType">): string {
+  return w.name === w.roomType ? `${w.name} Room` : `${w.name} (${w.roomType})`;
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The unbilled diff
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Everything chargeable on this encounter that has NOT yet been posted.
+ *
+ * The diff is exact, not string-matched: every posted charge left a row in
+ * `bill_posting` keyed by (sourceKind, sourceId), so an item disappears from
+ * this list the moment it is posted and a clerk cannot post it twice.
+ */
+export function getUnbilledItems(encounterId: number, now: Date = new Date()): UnbilledItem[] {
+  const posted = new Set(
+    db
+      .select({ k: billPosting.sourceKind, id: billPosting.sourceId })
+      .from(billPosting)
+      .where(eq(billPosting.encounterId, encounterId))
+      .all()
+      .map((p) => `${p.k}:${p.id}`)
+  );
+  const isPosted = (kind: SourceKind, id: string) => posted.has(`${kind}:${id}`);
+
+  const [enc] = db.select().from(encounter).where(eq(encounter.id, encounterId)).limit(1).all();
+  if (!enc) return [];
+
+  const items: UnbilledItem[] = [];
+
+  // ── Consultation ────────────────────────────────────────────────────────
+  // One per encounter, priced from the service master row for its department.
+  const consultationSourceId = String(enc.id);
+  if (!isPosted("consultation", consultationSourceId)) {
+    const svc = findConsultationService(enc.department);
+    if (svc) {
+      items.push({
+        sourceKind: "consultation",
+        sourceId: consultationSourceId,
+        description: svc.name,
+        category: "Consultation",
+        qty: 1,
+        rate: svc.rate,
+        amount: svc.rate,
+      });
+    }
+  }
+
+  // ── Lab orders ──────────────────────────────────────────────────────────
+  const labs = db
+    .select()
+    .from(labOrder)
+    .where(eq(labOrder.encounterId, encounterId))
+    .orderBy(asc(labOrder.id))
+    .all();
+  for (const l of labs) {
+    if (isPosted("lab", String(l.id))) continue;
+    items.push({
+      sourceKind: "lab",
+      sourceId: String(l.id),
+      description: l.testName,
+      category: "Laboratory",
+      qty: 1,
+      rate: l.rate,
+      amount: l.rate,
+    });
+  }
+
+  // ── Bed days ────────────────────────────────────────────────────────────
+  // One line per day of every occupancy, so a stay that moved wards is billed
+  // at each ward's own tariff and the days post independently.
+  for (const stay of getStays(encounterId)) {
+    const days = bedDays(stay.fromTs, stay.toTs ?? stay.dischargedAt ?? now);
+    for (let i = 0; i < days; i++) {
+      const sourceId = `${stay.occupancyId}:${i}`;
+      if (isPosted("bed_day", sourceId)) continue;
+      items.push({
+        sourceKind: "bed_day",
+        sourceId,
+        description: `Room Rent · ${wardLabel(stay.ward)} · Day ${i + 1}`,
+        category: ROOM_RENT,
+        qty: 1,
+        rate: stay.ward.dailyRate,
+        amount: stay.ward.dailyRate,
+      });
+    }
+  }
+
+  return items;
+}
+
+type Stay = {
+  occupancyId: number;
+  fromTs: Date;
+  toTs: Date | null;
+  dischargedAt: Date | null;
+  bedNumber: string;
+  ward: Ward;
+};
+
+/** Every bed occupancy on this encounter, oldest first, with its ward tariff. */
+function getStays(encounterId: number): Stay[] {
+  return db
+    .select({
+      occupancyId: bedOccupancy.id,
+      fromTs: bedOccupancy.fromTs,
+      toTs: bedOccupancy.toTs,
+      dischargedAt: admission.dischargedAt,
+      bedNumber: bed.bedNumber,
+      ward,
+    })
+    .from(bedOccupancy)
+    .innerJoin(admission, eq(admission.id, bedOccupancy.admissionId))
+    .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
+    .innerJoin(ward, eq(ward.id, bed.wardId))
+    .where(eq(admission.encounterId, encounterId))
+    .orderBy(asc(bedOccupancy.fromTs), asc(bedOccupancy.id))
+    .all();
+}
+
+/** Service-master row for a department's consultation, e.g. "Orthopaedics — Consultation". */
+function findConsultationService(department: string): { name: string; rate: number } | null {
+  const rows = db
+    .select({ name: service.name, rate: service.rate })
+    .from(service)
+    .where(eq(service.category, "Consultation"))
+    .all();
+  return (
+    rows.find((r) => r.name === `${department} Consultation`) ??
+    rows.find((r) => r.name.startsWith(department)) ??
+    null
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Line maths
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export type LineShares = {
+  amount: number;
+  payerShare: number;
+  patientShare: number;
+  /** Patient-borne room-rent excess above the payer's covered rate, if any. */
+  differential: number;
+};
+
+/**
+ * Split one charge between payer and patient.
+ *
+ * Ordinary lines use the payer's copay. Room rent uses `splitRoomRent`, which
+ * caps the payer at `coveredRoomRate` and hands the excess to the patient as a
+ * differential. Shares are computed per unit and the patient absorbs the
+ * remainder, so payerShare + patientShare === amount for every qty.
+ */
+export function computeLineShares(
+  category: string,
+  qty: number,
+  rate: number,
+  p: Pick<Payer, "copayPercent" | "coveredRoomRate">
+): LineShares {
+  const amount = rate * qty;
+
+  if (category === ROOM_RENT) {
+    const per = splitRoomRent(rate, p.copayPercent, p.coveredRoomRate);
+    const payerShare = per.payerShare * qty;
+    return {
+      amount,
+      payerShare,
+      patientShare: amount - payerShare,
+      differential: roomDifferentialPerDay(rate, p) * qty,
+    };
+  }
+
+  const { payerShare } = splitShare(amount, p.copayPercent);
+  return { amount, payerShare, patientShare: amount - payerShare, differential: 0 };
+}
+
+/**
+ * Per-day room-rent excess the patient bears: the ward's daily rate less the
+ * rate the payer covers. A payer that covers no room rate at all (cash) has no
+ * "differential" — the patient simply pays the whole room rent — so it reads 0.
+ */
+export function roomDifferentialPerDay(
+  rate: number,
+  p: Pick<Payer, "coveredRoomRate">
+): number {
+  if (p.coveredRoomRate <= 0) return 0;
+  return Math.max(0, rate - p.coveredRoomRate);
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Posted lines and bill summary
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export function getPostedLines(encounterId: number): BillLine[] {
+  return db
+    .select()
+    .from(billLine)
+    .where(eq(billLine.encounterId, encounterId))
+    .orderBy(asc(billLine.id))
+    .all();
+}
+
+export type BillSummary = {
+  lines: BillLine[];
+  /** Sum of every posted line amount. */
+  gross: number;
+  /** What the payer covers across all lines. */
+  payerTotal: number;
+  /** What the patient owes before the advance is adjusted. */
+  patientTotal: number;
+  /** Part of `patientTotal` that is room rent above the payer's covered rate. */
+  roomDifferential: number;
+  advance: number;
+  /** patientTotal − advance. Negative means the advance over-covers the bill. */
+  balance: number;
+  payer: Payer;
+  /** When billing was completed — the newest posted line, else today. */
+  billDate: Date;
+};
+
+export function getBillSummary(encounterId: number): BillSummary {
+  const lines = getPostedLines(encounterId);
+  const ctx = getBillingContext(encounterId);
+  const p = ctx?.payer ?? SELF_PAY;
+
+  let gross = 0;
+  let payerTotal = 0;
+  let patientTotal = 0;
+  let roomDifferential = 0;
+
+  for (const l of lines) {
+    gross += l.amount;
+    payerTotal += l.payerShare;
+    patientTotal += l.patientShare;
+    if (l.category === ROOM_RENT) roomDifferential += roomDifferentialPerDay(l.rate, p) * l.qty;
+  }
+
+  const advance = ctx?.admission?.advanceAmount ?? 0;
+
+  return {
+    lines,
+    gross,
+    payerTotal,
+    patientTotal,
+    roomDifferential,
+    advance,
+    balance: patientTotal - advance,
+    payer: p,
+    billDate: lines.length ? lines[lines.length - 1].createdAt : new Date(),
+  };
+}
+
+export type BillGroup = {
+  category: string;
+  lines: BillLine[];
+  amount: number;
+  payerShare: number;
+  patientShare: number;
+};
+
+/** Posted lines grouped for the printed bill, in BILL_CATEGORIES order. */
+export function groupLinesByCategory(lines: BillLine[]): BillGroup[] {
+  const order = (c: string) => {
+    const i = (BILL_CATEGORIES as readonly string[]).indexOf(c);
+    return i === -1 ? BILL_CATEGORIES.length : i;
+  };
+  const byCategory = new Map<string, BillLine[]>();
+  for (const l of lines) {
+    const bucket = byCategory.get(l.category);
+    if (bucket) bucket.push(l);
+    else byCategory.set(l.category, [l]);
+  }
+  return [...byCategory.entries()]
+    .sort((a, b) => order(a[0]) - order(b[0]) || a[0].localeCompare(b[0]))
+    .map(([category, groupLines]) => ({
+      category,
+      lines: groupLines,
+      amount: groupLines.reduce((n, l) => n + l.amount, 0),
+      payerShare: groupLines.reduce((n, l) => n + l.payerShare, 0),
+      patientShare: groupLines.reduce((n, l) => n + l.patientShare, 0),
+    }));
+}
+
+/**
+ * Prescriptions raised on this encounter. Shown on the billing screen as
+ * read-only clinical reference — pharmacy is dispensed and charged separately,
+ * never billed off this list.
+ */
+export function getEncounterPrescriptions(encounterId: number): Prescription[] {
+  return db
+    .select()
+    .from(prescription)
+    .where(eq(prescription.encounterId, encounterId))
+    .orderBy(asc(prescription.id))
+    .all();
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Worklists
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export type BillableEncounter = {
+  encounterId: number;
+  patientId: number;
+  patientName: string;
+  uhid: string;
+  type: string;
+  status: string;
+  department: string;
+  consultantName: string;
+  /** Discharge date for an inpatient, visit date for an outpatient. */
+  closedAt: Date;
+  payerName: string;
+  unbilledCount: number;
+  postedTotal: number;
+};
+
+/** Encounters ready to bill: discharged inpatients and consulted outpatients. */
+export function getBillableEncounters(): BillableEncounter[] {
+  const rows = db
+    .select({
+      encounterId: encounter.id,
+      patientId: patient.id,
+      patientName: patient.name,
+      uhid: patient.uhid,
+      type: encounter.type,
+      status: encounter.status,
+      department: encounter.department,
+      startedAt: encounter.startedAt,
+      consultantName: consultant.name,
+      payerName: payer.name,
+      dischargedAt: admission.dischargedAt,
+    })
+    .from(encounter)
+    .innerJoin(patient, eq(patient.id, encounter.patientId))
+    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+    .leftJoin(encounterPayer, eq(encounterPayer.encounterId, encounter.id))
+    .leftJoin(payer, eq(payer.id, encounterPayer.payerId))
+    .leftJoin(admission, eq(admission.encounterId, encounter.id))
+    .where(
+      or(
+        and(eq(encounter.type, "ipd"), eq(encounter.status, STATUS_DISCHARGED)),
+        and(eq(encounter.type, "opd"), eq(encounter.status, STATUS_CONSULTED))
+      )
+    )
+    .orderBy(desc(encounter.startedAt))
+    .all();
+
+  const totals = postedTotals();
+
+  return rows.map((r) => ({
+    encounterId: r.encounterId,
+    patientId: r.patientId,
+    patientName: r.patientName,
+    uhid: r.uhid,
+    type: r.type,
+    status: r.status,
+    department: r.department,
+    consultantName: r.consultantName,
+    closedAt: r.dischargedAt ?? r.startedAt,
+    payerName: r.payerName ?? SELF_PAY.name,
+    unbilledCount: getUnbilledItems(r.encounterId).length,
+    postedTotal: totals.get(r.encounterId) ?? 0,
+  }));
+}
+
+export type BilledEncounter = {
+  encounterId: number;
+  patientId: number;
+  patientName: string;
+  uhid: string;
+  type: string;
+  billDate: Date;
+  payerName: string;
+  gross: number;
+  patientShare: number;
+  balance: number;
+};
+
+/** Every encounter that has reached `billed` — the browsable bill history. */
+export function getBilledEncounters(): BilledEncounter[] {
+  const rows = db
+    .select({
+      encounterId: encounter.id,
+      patientId: patient.id,
+      patientName: patient.name,
+      uhid: patient.uhid,
+      type: encounter.type,
+      startedAt: encounter.startedAt,
+    })
+    .from(encounter)
+    .innerJoin(patient, eq(patient.id, encounter.patientId))
+    .where(eq(encounter.status, STATUS_BILLED))
+    .orderBy(desc(encounter.startedAt))
+    .all();
+
+  return rows.map((r) => {
+    const s = getBillSummary(r.encounterId);
+    return {
+      encounterId: r.encounterId,
+      patientId: r.patientId,
+      patientName: r.patientName,
+      uhid: r.uhid,
+      type: r.type,
+      billDate: s.billDate,
+      payerName: s.payer.name,
+      gross: s.gross,
+      patientShare: s.patientTotal,
+      balance: s.balance,
+    };
+  });
+}
+
+function postedTotals(): Map<number, number> {
+  const rows = db
+    .select({
+      encounterId: billLine.encounterId,
+      total: sql<number>`coalesce(sum(${billLine.amount}), 0)`,
+    })
+    .from(billLine)
+    .groupBy(billLine.encounterId)
+    .all();
+  return new Map(rows.map((r) => [r.encounterId, Number(r.total)]));
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Document helpers
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** RFH/B/2026/00042 — mirrors the UHID pattern so the two read as one series. */
+export function billNo(encounterId: number): string {
+  return `${UHID_PREFIX}/B/${UHID_YEAR}/${String(encounterId).padStart(5, "0")}`;
+}
+
+const ONES = [
+  "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
+  "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen",
+  "Eighteen", "Nineteen",
+];
+const TENS = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+
+function below100(n: number): string {
+  if (n < 20) return ONES[n];
+  const t = TENS[Math.floor(n / 10)];
+  const o = ONES[n % 10];
+  return o ? `${t} ${o}` : t;
+}
+
+function below1000(n: number): string {
+  if (n < 100) return below100(n);
+  const h = `${ONES[Math.floor(n / 100)]} Hundred`;
+  const rest = n % 100;
+  return rest ? `${h} ${below100(rest)}` : h;
+}
+
+/**
+ * Indian-convention amount in words for the printed bill, e.g.
+ * `amountInWords(42300)` → "Rupees Forty Two Thousand Three Hundred Only".
+ * Groups by crore / lakh / thousand, never by million.
+ */
+export function amountInWords(amount: number): string {
+  const n = Math.abs(Math.round(amount));
+  if (n === 0) return "Rupees Zero Only";
+
+  const crore = Math.floor(n / 10_000_000);
+  const lakh = Math.floor((n % 10_000_000) / 100_000);
+  const thousand = Math.floor((n % 100_000) / 1_000);
+  const rest = n % 1_000;
+
+  const parts: string[] = [];
+  if (crore) parts.push(`${below1000(crore)} Crore`);
+  if (lakh) parts.push(`${below100(lakh)} Lakh`);
+  if (thousand) parts.push(`${below100(thousand)} Thousand`);
+  if (rest) parts.push(below1000(rest));
+
+  const sign = amount < 0 ? "Minus " : "";
+  return `${sign}Rupees ${parts.join(" ")} Only`;
+}
+
+/**
+ * Common ward pharmacy issues, priced at the hospital's in-house rates. These
+ * are one-click shortcuts on the posting screen; anything else goes in through
+ * the manual line form.
+ */
+export const PHARMACY_QUICK_ADD: {
+  description: string;
+  category: BillCategory;
+  qty: number;
+  rate: number;
+}[] = [
+  { description: "Inj. Ceftriaxone 1 g", category: "Pharmacy", qty: 6, rate: 185 },
+  { description: "Tab. Pantoprazole 40 mg", category: "Pharmacy", qty: 10, rate: 38 },
+  { description: "IV Fluid, Ringer Lactate 500 ml", category: "Pharmacy", qty: 4, rate: 68 },
+  { description: "IV Cannula 20G with dressing", category: "Pharmacy", qty: 2, rate: 78 },
+];

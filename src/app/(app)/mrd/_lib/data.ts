@@ -1,0 +1,513 @@
+/**
+ * Medical-records derivation layer — ICD-10 coding (§5.14) and case records
+ * (§5.15).
+ *
+ * Pure reads, no JSX, no mutations. The coding worklist, the coding screen, the
+ * case-record register and the server action all read from here, so an
+ * encounter's completeness means the same thing on every one of them.
+ *
+ * The ICD-10 master is a master like any other: this module reads it and never
+ * writes to it. Every screen below degrades to an explanatory empty state when
+ * the master has not been loaded yet rather than rendering a broken search.
+ */
+
+import { asc, desc, eq, inArray, like, or, sql } from "drizzle-orm";
+import {
+  db,
+  admission,
+  appUser,
+  clinicalNote,
+  consultant,
+  encounter,
+  encounterDiagnosis,
+  icdCode,
+  patient,
+  type Consultant,
+  type Encounter,
+  type IcdCode,
+  type Patient,
+} from "@/lib/db";
+import { DISCHARGE_TEMPLATE_KEY, getTemplate, templateSections } from "@/lib/templates";
+import { bedDays } from "@/lib/money";
+import { DIAGNOSIS_TYPES, type EncounterStatus } from "@/lib/constants";
+
+/* ── Status handles ──────────────────────────────────────────────────────────
+ * Annotated against EncounterStatus so a rename in @/lib/constants breaks the
+ * build here rather than silently emptying the coding worklist. */
+const STATUS_DISCHARGED: EncounterStatus = "discharged";
+const STATUS_BILLED: EncounterStatus = "billed";
+
+/** The encounter statuses medical records codes from — a finished episode. */
+const CODEABLE: EncounterStatus[] = [STATUS_DISCHARGED, STATUS_BILLED];
+
+export type DiagnosisType = (typeof DIAGNOSIS_TYPES)[number];
+const PRIMARY: DiagnosisType = "primary";
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The ICD-10 master
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export function icdMasterSize(): number {
+  return db.select({ n: sql<number>`count(*)` }).from(icdCode).all()[0].n;
+}
+
+/**
+ * Search the master by code or by title. A code is matched from the left —
+ * a coder types "E11" and means the E11 block, not every code with an 11 in it
+ * — while a title matches anywhere, because "cellulitis" is how the rest of the
+ * search is done. An empty query returns the head of the master so the panel
+ * always shows the coder what they are searching.
+ */
+export function searchIcd(query: string, limit = 40): IcdCode[] {
+  const q = query.trim();
+  return db
+    .select()
+    .from(icdCode)
+    .where(q ? or(like(icdCode.code, `${q}%`), like(icdCode.title, `%${q}%`)) : undefined)
+    .orderBy(asc(icdCode.code))
+    .limit(limit)
+    .all();
+}
+
+/** Every chapter in the master, with how many codes sit in it. */
+export function icdChapters(): { chapter: string; codes: number }[] {
+  return db
+    .select({ chapter: icdCode.chapter, codes: sql<number>`count(*)` })
+    .from(icdCode)
+    .groupBy(icdCode.chapter)
+    .orderBy(asc(icdCode.chapter))
+    .all();
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Codes assigned to an encounter
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export type AssignedCode = {
+  id: number;
+  encounterId: number;
+  type: DiagnosisType;
+  codeId: number;
+  code: string;
+  title: string;
+  chapter: string;
+  codedAt: Date;
+  codedBy: string | null;
+};
+
+function assignedFor(encounterIds: number[]): Map<number, AssignedCode[]> {
+  const out = new Map<number, AssignedCode[]>();
+  if (encounterIds.length === 0) return out;
+
+  const rows = db
+    .select({
+      id: encounterDiagnosis.id,
+      encounterId: encounterDiagnosis.encounterId,
+      type: encounterDiagnosis.diagnosisType,
+      codeId: icdCode.id,
+      code: icdCode.code,
+      title: icdCode.title,
+      chapter: icdCode.chapter,
+      codedAt: encounterDiagnosis.codedAt,
+      codedBy: appUser.name,
+    })
+    .from(encounterDiagnosis)
+    .innerJoin(icdCode, eq(icdCode.id, encounterDiagnosis.icdCodeId))
+    .leftJoin(appUser, eq(appUser.id, encounterDiagnosis.codedBy))
+    .where(inArray(encounterDiagnosis.encounterId, encounterIds))
+    .orderBy(asc(encounterDiagnosis.id))
+    .all();
+
+  for (const r of rows) {
+    // Primary first, then secondaries in the order they were coded.
+    const bucket = out.get(r.encounterId) ?? [];
+    bucket.push(r);
+    out.set(r.encounterId, bucket);
+  }
+  for (const [, bucket] of out) {
+    bucket.sort((a, b) => (a.type === PRIMARY ? -1 : 0) - (b.type === PRIMARY ? -1 : 0));
+  }
+  return out;
+}
+
+export function getAssignedCodes(encounterId: number): AssignedCode[] {
+  return assignedFor([encounterId]).get(encounterId) ?? [];
+}
+
+/** Encounter ids that already carry at least one code. */
+function codedEncounterIds(): Set<number> {
+  return new Set(
+    db
+      .selectDistinct({ id: encounterDiagnosis.encounterId })
+      .from(encounterDiagnosis)
+      .all()
+      .map((r) => r.id)
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * What the coder codes from
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Payload keys worth putting in front of a coder, in the order they help.
+ * The diagnosis is what the primary code comes from; the history and the
+ * procedures are where the secondary codes come from.
+ */
+const CODING_KEYS = [
+  "diagnosis",
+  "provisional_diagnosis",
+  "procedures",
+  "chief_complaint",
+  "past_history",
+];
+
+export type NoteExcerpt = {
+  noteId: number;
+  noteTitle: string;
+  signed: boolean;
+  createdAt: Date;
+  fields: { key: string; label: string; text: string; isDiagnosis: boolean }[];
+};
+
+function templateTitle(key: string): string {
+  try {
+    return getTemplate(key).title;
+  } catch {
+    return "Clinical Note";
+  }
+}
+
+/** The label a template gives a payload key, e.g. "Provisional Diagnosis". */
+function fieldLabel(templateKey: string, key: string): string {
+  try {
+    const t = getTemplate(templateKey);
+    for (const mode of ["consult", "round"] as const) {
+      for (const section of templateSections(t, mode)) {
+        const f = section.fields.find((x) => x.key === key);
+        if (f) return f.label;
+      }
+    }
+  } catch {
+    /* an unknown template falls through to the humanised key */
+  }
+  return key.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+}
+
+/**
+ * The clinical text behind one encounter, newest note first — a discharge
+ * summary's final diagnosis leads, the consultation note that preceded it
+ * follows. This is what the coding screen shows beside the code search.
+ */
+export function noteExcerpts(encounterId: number): NoteExcerpt[] {
+  const notes = db
+    .select()
+    .from(clinicalNote)
+    .where(eq(clinicalNote.encounterId, encounterId))
+    .orderBy(desc(clinicalNote.id))
+    .all();
+
+  return notes
+    .map((n) => ({
+      noteId: n.id,
+      noteTitle: templateTitle(n.templateKey),
+      signed: n.signed,
+      createdAt: n.createdAt,
+      fields: CODING_KEYS.filter((k) => typeof n.payload?.[k] === "string" && n.payload[k].trim())
+        .map((k) => ({
+          key: k,
+          label: fieldLabel(n.templateKey, k),
+          text: n.payload[k].trim(),
+          isDiagnosis: k.includes("diagnosis"),
+        })),
+    }))
+    .filter((n) => n.fields.length > 0);
+}
+
+/** The one-line diagnosis a worklist row shows. */
+function diagnosisLine(payloads: { templateKey: string; payload: Record<string, string> }[]): string | null {
+  const summary = payloads.find((p) => p.templateKey === DISCHARGE_TEMPLATE_KEY);
+  const ordered = summary ? [summary, ...payloads.filter((p) => p !== summary)] : payloads;
+  for (const p of ordered) {
+    for (const k of ["diagnosis", "provisional_diagnosis"]) {
+      const v = p.payload?.[k];
+      if (typeof v === "string" && v.trim()) return v.trim();
+    }
+  }
+  return null;
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Case-sheet completeness — the three things an MRD department chases
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export type CaseSheet = {
+  /** A clinical note exists on the encounter and the consultant signed it. */
+  signedNote: boolean;
+  /** A discharge summary exists. Only an inpatient episode has one. */
+  dischargeSummary: boolean;
+  summaryApplicable: boolean;
+  coded: boolean;
+  /** Everything applicable is present. */
+  complete: boolean;
+  missing: string[];
+};
+
+type NoteFacts = { signed: boolean; summary: boolean };
+
+function noteFactsFor(encounterIds: number[]): Map<number, NoteFacts> {
+  const out = new Map<number, NoteFacts>();
+  if (encounterIds.length === 0) return out;
+
+  for (const n of db
+    .select({
+      encounterId: clinicalNote.encounterId,
+      templateKey: clinicalNote.templateKey,
+      signed: clinicalNote.signed,
+    })
+    .from(clinicalNote)
+    .where(inArray(clinicalNote.encounterId, encounterIds))
+    .all()) {
+    const f = out.get(n.encounterId) ?? { signed: false, summary: false };
+    if (n.signed) f.signed = true;
+    if (n.templateKey === DISCHARGE_TEMPLATE_KEY) f.summary = true;
+    out.set(n.encounterId, f);
+  }
+  return out;
+}
+
+function caseSheet(type: string, facts: NoteFacts | undefined, coded: boolean): CaseSheet {
+  const signedNote = facts?.signed ?? false;
+  const dischargeSummary = facts?.summary ?? false;
+  const summaryApplicable = type === "ipd";
+
+  const missing: string[] = [];
+  if (!signedNote) missing.push("signed clinical note");
+  if (summaryApplicable && !dischargeSummary) missing.push("discharge summary");
+  if (!coded) missing.push("ICD-10 coding");
+
+  return {
+    signedNote,
+    dischargeSummary,
+    summaryApplicable,
+    coded,
+    complete: missing.length === 0,
+    missing,
+  };
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The two registers
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export type MrdRow = {
+  encounterId: number;
+  patientId: number;
+  patientName: string;
+  uhid: string;
+  age: number;
+  sex: string;
+  encounterType: string;
+  encounterStatus: string;
+  department: string;
+  consultantName: string;
+  admittedAt: Date | null;
+  dischargedAt: Date | null;
+  /** Discharge for an inpatient, visit date for an outpatient. */
+  closedAt: Date;
+  stayDays: number;
+  diagnosis: string | null;
+  codes: AssignedCode[];
+  primary: AssignedCode | null;
+  secondaries: AssignedCode[];
+  sheet: CaseSheet;
+};
+
+function baseRows() {
+  return db
+    .select({
+      encounterId: encounter.id,
+      patientId: patient.id,
+      patientName: patient.name,
+      uhid: patient.uhid,
+      age: patient.age,
+      sex: patient.sex,
+      encounterType: encounter.type,
+      encounterStatus: encounter.status,
+      department: encounter.department,
+      startedAt: encounter.startedAt,
+      consultantName: consultant.name,
+      admittedAt: admission.admittedAt,
+      dischargedAt: admission.dischargedAt,
+    })
+    .from(encounter)
+    .innerJoin(patient, eq(patient.id, encounter.patientId))
+    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+    .leftJoin(admission, eq(admission.encounterId, encounter.id))
+    .where(inArray(encounter.status, CODEABLE))
+    .all();
+}
+
+function build(
+  rows: ReturnType<typeof baseRows>,
+  now: Date
+): MrdRow[] {
+  const ids = rows.map((r) => r.encounterId);
+  const codes = assignedFor(ids);
+  const facts = noteFactsFor(ids);
+
+  const payloads = new Map<number, { templateKey: string; payload: Record<string, string> }[]>();
+  if (ids.length > 0) {
+    for (const n of db
+      .select({
+        encounterId: clinicalNote.encounterId,
+        templateKey: clinicalNote.templateKey,
+        payload: clinicalNote.payload,
+      })
+      .from(clinicalNote)
+      .where(inArray(clinicalNote.encounterId, ids))
+      .orderBy(desc(clinicalNote.id))
+      .all()) {
+      const bucket = payloads.get(n.encounterId) ?? [];
+      bucket.push({ templateKey: n.templateKey, payload: n.payload });
+      payloads.set(n.encounterId, bucket);
+    }
+  }
+
+  return rows.map((r) => {
+    const assigned = codes.get(r.encounterId) ?? [];
+    const primary = assigned.find((c) => c.type === PRIMARY) ?? null;
+    return {
+      encounterId: r.encounterId,
+      patientId: r.patientId,
+      patientName: r.patientName,
+      uhid: r.uhid,
+      age: r.age,
+      sex: r.sex,
+      encounterType: r.encounterType,
+      encounterStatus: r.encounterStatus,
+      department: r.department,
+      consultantName: r.consultantName,
+      admittedAt: r.admittedAt,
+      dischargedAt: r.dischargedAt,
+      closedAt: r.dischargedAt ?? r.startedAt,
+      stayDays: r.admittedAt ? bedDays(r.admittedAt, r.dischargedAt ?? now) : 0,
+      diagnosis: diagnosisLine(payloads.get(r.encounterId) ?? []),
+      codes: assigned,
+      primary,
+      secondaries: assigned.filter((c) => c.type !== PRIMARY),
+      sheet: caseSheet(r.encounterType, facts.get(r.encounterId), assigned.length > 0),
+    };
+  });
+}
+
+/** Finished episodes with no ICD-10 code against them — the coding backlog. */
+export function getCodingWorklist(now: Date = new Date()): MrdRow[] {
+  const coded = codedEncounterIds();
+  const rows = baseRows().filter((r) => !coded.has(r.encounterId));
+  // Oldest discharge first: the backlog is worked from the far end.
+  return build(rows, now).sort((a, b) => a.closedAt.getTime() - b.closedAt.getTime());
+}
+
+/** Coded episodes — the case-record register, newest coding first. */
+export function getCaseRecords(chapter?: string, now: Date = new Date()): MrdRow[] {
+  const coded = codedEncounterIds();
+  const rows = baseRows().filter((r) => coded.has(r.encounterId));
+  const built = build(rows, now).filter(
+    (r) => !chapter || r.codes.some((c) => c.chapter === chapter)
+  );
+  return built.sort((a, b) => {
+    const at = a.codes[0]?.codedAt.getTime() ?? 0;
+    const bt = b.codes[0]?.codedAt.getTime() ?? 0;
+    return bt - at;
+  });
+}
+
+/** Chapters represented across the coded records, with how many records each. */
+export function recordChapters(rows: MrdRow[]): { chapter: string; records: number }[] {
+  const counts = new Map<string, number>();
+  for (const r of rows) {
+    for (const chapter of new Set(r.codes.map((c) => c.chapter))) {
+      counts.set(chapter, (counts.get(chapter) ?? 0) + 1);
+    }
+  }
+  return [...counts.entries()]
+    .map(([chapter, records]) => ({ chapter, records }))
+    .sort((a, b) => b.records - a.records || a.chapter.localeCompare(b.chapter));
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * One encounter
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export type CodingContext = {
+  encounter: Encounter;
+  patient: Patient;
+  consultant: Consultant;
+  admittedAt: Date | null;
+  dischargedAt: Date | null;
+  stayDays: number;
+  sheet: CaseSheet;
+  codes: AssignedCode[];
+  primary: AssignedCode | null;
+  secondaries: AssignedCode[];
+};
+
+export function getCodingContext(
+  encounterId: number,
+  now: Date = new Date()
+): CodingContext | null {
+  const [row] = db
+    .select({ encounter, patient, consultant })
+    .from(encounter)
+    .innerJoin(patient, eq(patient.id, encounter.patientId))
+    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+    .where(eq(encounter.id, encounterId))
+    .limit(1)
+    .all();
+  if (!row) return null;
+
+  const [adm] = db
+    .select()
+    .from(admission)
+    .where(eq(admission.encounterId, encounterId))
+    .orderBy(desc(admission.admittedAt))
+    .limit(1)
+    .all();
+
+  const codes = getAssignedCodes(encounterId);
+  const facts = noteFactsFor([encounterId]).get(encounterId);
+
+  return {
+    encounter: row.encounter,
+    patient: row.patient,
+    consultant: row.consultant,
+    admittedAt: adm?.admittedAt ?? null,
+    dischargedAt: adm?.dischargedAt ?? null,
+    stayDays: adm ? bedDays(adm.admittedAt, adm.dischargedAt ?? now) : 0,
+    sheet: caseSheet(row.encounter.type, facts, codes.length > 0),
+    codes,
+    primary: codes.find((c) => c.type === PRIMARY) ?? null,
+    secondaries: codes.filter((c) => c.type !== PRIMARY),
+  };
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Desk totals
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export type MrdPosition = {
+  toCode: number;
+  incompleteSheets: number;
+  codedRecords: number;
+  masterSize: number;
+};
+
+export function mrdPosition(worklist: MrdRow[], records: MrdRow[]): MrdPosition {
+  return {
+    toCode: worklist.length,
+    incompleteSheets: [...worklist, ...records].filter((r) => !r.sheet.complete).length,
+    codedRecords: records.length,
+    masterSize: icdMasterSize(),
+  };
+}

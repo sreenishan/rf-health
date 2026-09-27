@@ -1,0 +1,119 @@
+import { asc, like, or } from "drizzle-orm";
+import { db, icdCode } from "@/lib/db";
+import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
+import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Field, FieldGrid, Input } from "@/components/ui/field";
+import { Button } from "@/components/ui/button";
+import { saveIcdCode } from "@/app/actions/masters";
+import { MastersNav, SavedNote } from "../_lib/nav";
+
+export const dynamic = "force-dynamic";
+
+export default async function MastersIcdPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ saved?: string; edit?: string; q?: string; clash?: string }>;
+}) {
+  const { saved, edit, q = "", clash } = await searchParams;
+
+  const rows = db
+    .select()
+    .from(icdCode)
+    .where(q ? or(like(icdCode.code, `${q}%`), like(icdCode.title, `%${q}%`)) : undefined)
+    .orderBy(asc(icdCode.code))
+    .limit(80)
+    .all();
+  const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
+
+  return (
+    <>
+      <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
+      <MastersNav active="/masters/icd" />
+      <SavedNote saved={saved} />
+      {clash && (
+        <p className="mb-3 rounded border border-critical-border bg-critical-soft px-2.5 py-1.5 text-[12px] font-medium text-critical">
+          {clash} already exists in the master. Codes are unique.
+        </p>
+      )}
+
+      <div className="grid grid-cols-12 gap-4">
+        <div className="col-span-12 xl:col-span-8">
+          <Panel
+            title="ICD-10 Master"
+            actions={
+              <form method="get" className="flex gap-1.5">
+                <Input
+                  name="q"
+                  defaultValue={q}
+                  placeholder="Search code or title…"
+                  className="h-7 w-56"
+                />
+                <Button type="submit" size="sm" variant="secondary">
+                  Search
+                </Button>
+              </form>
+            }
+            bodyClassName="p-0"
+          >
+            {rows.length === 0 ? (
+              <EmptyState
+                title="No codes"
+                message={q ? `Nothing matches "${q}".` : "Add the first code on the right."}
+              />
+            ) : (
+              <Table>
+                <THead>
+                  <TR>
+                    <TH>Code</TH>
+                    <TH>Title</TH>
+                    <TH>Chapter</TH>
+                    <TH></TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {rows.map((r) => (
+                    <TR key={r.id}>
+                      <TD className="tnum font-semibold">{r.code}</TD>
+                      <TD>{r.title}</TD>
+                      <TD className="text-ink-3">{r.chapter}</TD>
+                      <TD>
+                        <a
+                          href={`/masters/icd?edit=${r.id}`}
+                          className="text-[11.5px] font-medium text-accent hover:underline"
+                        >
+                          Edit
+                        </a>
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            )}
+          </Panel>
+        </div>
+
+        <div className="col-span-12 xl:col-span-4">
+          <Panel title={editing ? `Edit ${editing.code}` : "Add ICD-10 Code"}>
+            <form action={saveIcdCode} key={editing?.id ?? "new"}>
+              {editing && <input type="hidden" name="id" value={editing.id} />}
+              <FieldGrid>
+                <Field label="Code" required span={12} hint="e.g. E11.9">
+                  <Input name="code" defaultValue={editing?.code} required className="uppercase" />
+                </Field>
+                <Field label="Title" required span={12}>
+                  <Input name="title" defaultValue={editing?.title} required />
+                </Field>
+                <Field label="Chapter" required span={12}>
+                  <Input name="chapter" defaultValue={editing?.chapter} required />
+                </Field>
+              </FieldGrid>
+              <div className="mt-4 flex justify-end border-t border-line pt-3">
+                <Button type="submit">{editing ? "Save Changes" : "Add Code"}</Button>
+              </div>
+            </form>
+          </Panel>
+        </div>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,185 @@
+import { and, eq, gte, inArray, lt } from "drizzle-orm";
+import { BedDouble, ClipboardList } from "lucide-react";
+import Link from "next/link";
+import { db, consultant, encounter, patient, vitals } from "@/lib/db";
+import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
+import { ageSex, fmtDate, fmtTime } from "@/lib/utils";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { StatusBadge } from "@/components/ui/badge";
+import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
+import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { openConsultation } from "@/app/actions/clinical";
+import { VitalsInline, latestByEncounter } from "./_lib/vitals";
+import { Figure } from "./_lib/clinical-ui";
+
+export const dynamic = "force-dynamic";
+
+/** Statuses that still need the doctor. Everything else has been seen today. */
+const PENDING: EncounterStatus[] = ["waiting", "vitals_done", "in_consultation"];
+
+export default async function DoctorQueuePage() {
+  const dayStart = new Date();
+  dayStart.setHours(0, 0, 0, 0);
+  const dayEnd = new Date(dayStart);
+  dayEnd.setDate(dayEnd.getDate() + 1);
+
+  const rows = db
+    .select({
+      id: encounter.id,
+      startedAt: encounter.startedAt,
+      status: encounter.status,
+      department: encounter.department,
+      patientId: patient.id,
+      name: patient.name,
+      uhid: patient.uhid,
+      age: patient.age,
+      sex: patient.sex,
+      consultantName: consultant.name,
+    })
+    .from(encounter)
+    .innerJoin(patient, eq(patient.id, encounter.patientId))
+    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+    .where(
+      and(
+        eq(encounter.type, "opd"),
+        gte(encounter.startedAt, dayStart),
+        lt(encounter.startedAt, dayEnd)
+      )
+    )
+    .all();
+
+  const ids = rows.map((r) => r.id);
+  const latestVitals = latestByEncounter(
+    ids.length ? db.select().from(vitals).where(inArray(vitals.encounterId, ids)).all() : []
+  );
+
+  // Waiting first, then by the time the visit was booked — the order a doctor
+  // actually works a clinic in.
+  const queue = [...rows].sort((a, b) => {
+    const sa = ENCOUNTER_STATUS_ORDER.indexOf(a.status as EncounterStatus);
+    const sb = ENCOUNTER_STATUS_ORDER.indexOf(b.status as EncounterStatus);
+    if (sa !== sb) return sa - sb;
+    return a.startedAt.getTime() - b.startedAt.getTime();
+  });
+
+  const pending = queue.filter((r) => PENDING.includes(r.status as EncounterStatus)).length;
+  const seen = queue.length - pending;
+  const readyToSee = queue.filter((r) => r.status === "vitals_done").length;
+  const awaitingVitals = queue.filter((r) => r.status === "waiting").length;
+  const next = queue.find((r) => PENDING.includes(r.status as EncounterStatus));
+
+  return (
+    <>
+      <PageHeader
+        title="OPD Queue"
+        subtitle={`${fmtDate(dayStart)} · ${queue.length} booked today`}
+        actions={
+          <Link
+            href="/doctor/inpatients"
+            className={buttonVariants({ variant: "secondary", size: "md" })}
+          >
+            <BedDouble size={14} />
+            My Inpatients
+          </Link>
+        }
+      />
+
+      {queue.length > 0 && (
+        <StatStrip>
+          <Figure label="Booked today" value={queue.length} />
+          <Figure
+            label="Ready to see"
+            value={readyToSee}
+            tone={readyToSee > 0 ? "info" : "default"}
+            hint="vitals on file"
+          />
+          <Figure label="Awaiting vitals" value={awaitingVitals} hint="with nursing" />
+          <Figure label="Seen" value={seen} tone={seen > 0 ? "ok" : "default"} hint="consulted" />
+          {next && (
+            <Figure
+              label="Next up"
+              value={fmtTime(next.startedAt)}
+              hint={`${next.name} · ${next.department}`}
+            />
+          )}
+        </StatStrip>
+      )}
+
+      <Panel bodyClassName="p-0">
+        {queue.length === 0 ? (
+          <EmptyState
+            icon={<ClipboardList size={30} strokeWidth={1.5} />}
+            title="No OPD patients booked for today"
+            message="Visits booked by the front desk land here the moment they are created, with the nurse's vitals alongside so you can read them before opening the note."
+            action={
+              <Link
+                href="/doctor/inpatients"
+                className={buttonVariants({ variant: "primary", size: "md" })}
+              >
+                Go to my inpatients
+              </Link>
+            }
+          />
+        ) : (
+          <Table>
+            <THead>
+              <TR>
+                <TH className="w-[60px]">Time</TH>
+                <TH className="w-[196px]">Patient</TH>
+                <TH className="w-[56px]">Age/Sex</TH>
+                <TH className="w-[146px]">Department</TH>
+                <TH className="w-[134px]">Consultant</TH>
+                <TH className="w-[264px]">Vitals</TH>
+                <TH className="w-[114px]">Status</TH>
+                <TH className="w-[128px]" />
+              </TR>
+            </THead>
+            <TBody>
+              {queue.map((r) => {
+                const done =
+                  ENCOUNTER_STATUS_ORDER.indexOf(r.status as EncounterStatus) >=
+                  ENCOUNTER_STATUS_ORDER.indexOf("consulted");
+                return (
+                  <TR key={r.id}>
+                    <TD className="tnum whitespace-nowrap text-ink-2">{fmtTime(r.startedAt)}</TD>
+                    <TD>
+                      <Link
+                        href={`/doctor/consult/${r.id}`}
+                        className="font-medium text-ink hover:text-accent hover:underline"
+                      >
+                        {r.name}
+                      </Link>
+                      <span className="ml-2 text-[11px] tnum text-ink-3">{r.uhid}</span>
+                    </TD>
+                    <TD className="tnum whitespace-nowrap text-ink-2">{ageSex(r.age, r.sex)}</TD>
+                    <TD className="text-ink-2">{r.department}</TD>
+                    <TD className="text-ink-2">{r.consultantName}</TD>
+                    <TD className="py-1">
+                      <VitalsInline v={latestVitals.get(r.id)} />
+                    </TD>
+                    <TD>
+                      <StatusBadge status={r.status} />
+                    </TD>
+                    <TD>
+                      <form action={openConsultation}>
+                        <input type="hidden" name="encounterId" value={r.id} />
+                        <Button
+                          type="submit"
+                          size="sm"
+                          variant={done ? "secondary" : "primary"}
+                          className="w-full"
+                        >
+                          {done ? "View Note" : "Open Consultation"}
+                        </Button>
+                      </form>
+                    </TD>
+                  </TR>
+                );
+              })}
+            </TBody>
+          </Table>
+        )}
+      </Panel>
+    </>
+  );
+}

@@ -1,0 +1,104 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { and, eq } from "drizzle-orm";
+import { db, admission, encounter, nursingNote, vitals } from "@/lib/db";
+import type { EncounterStatus } from "@/lib/constants";
+
+/**
+ * Nursing mutations — triage vitals off the OPD queue (§5.4) and the two things
+ * a ward nurse adds to a chart during a shift (§5.8): an observation note and a
+ * set of vitals.
+ *
+ * Forward-only throughout: nothing here updates or removes a row that already
+ * exists, and the single status transition is guarded so a queue can never be
+ * pulled backwards.
+ */
+
+/** Status keys are typed, never loose literals — a typo fails the build. */
+const WAITING: EncounterStatus = "waiting";
+const VITALS_DONE: EncounterStatus = "vitals_done";
+
+/** An empty box means "not taken" — every vitals column is nullable. */
+function reading(form: FormData, name: string): string | null {
+  const raw = form.get(name);
+  const value = typeof raw === "string" ? raw.trim() : "";
+  return value === "" ? null : value;
+}
+
+/** One set of observations, keyed to the encounter the reading belongs to. */
+function vitalsRow(form: FormData, encounterId: number) {
+  return {
+    encounterId,
+    bp: reading(form, "bp"),
+    pulse: reading(form, "pulse"),
+    temp: reading(form, "temp"),
+    spo2: reading(form, "spo2"),
+    weight: reading(form, "weight"),
+    recordedAt: new Date(),
+  };
+}
+
+/**
+ * Triage at the OPD desk: file the reading, then hand the patient on to the
+ * consulting room. The status update is conditional on `waiting` — if the
+ * doctor has already called the patient in, the reading is still filed but the
+ * encounter keeps the further-along status it earned.
+ */
+export async function recordOpdVitals(formData: FormData) {
+  const encounterId = Number(formData.get("encounterId"));
+
+  db.insert(vitals).values(vitalsRow(formData, encounterId)).run();
+
+  db.update(encounter)
+    .set({ status: VITALS_DONE })
+    .where(and(eq(encounter.id, encounterId), eq(encounter.status, WAITING)))
+    .run();
+
+  revalidatePath("/nurse");
+  revalidatePath(`/nurse/vitals/${encounterId}`);
+  redirect("/nurse");
+}
+
+/** A shift observation on a ward chart. */
+export async function addNursingNote(formData: FormData) {
+  const admissionId = Number(formData.get("admissionId"));
+  const note = String(formData.get("note") ?? "").trim();
+  const shift = String(formData.get("shift") ?? "");
+
+  db.insert(nursingNote)
+    .values({ admissionId, note, shift, recordedAt: new Date() })
+    .run();
+
+  const chart = `/nurse/inpatients/${admissionId}`;
+  revalidatePath(chart);
+  redirect(chart);
+}
+
+/**
+ * Ward vitals. `vitals` keys on the encounter rather than the admission, so the
+ * admission is resolved back to the encounter it was raised from — that keeps an
+ * inpatient's ward readings on the same chart as the OPD triage reading that
+ * started the visit.
+ *
+ * Admission does not touch the encounter status: the patient is already
+ * `admitted`, and a set of observations is not a lifecycle event.
+ */
+export async function addWardVitals(formData: FormData) {
+  const admissionId = Number(formData.get("admissionId"));
+
+  const row = db
+    .select({ encounterId: admission.encounterId })
+    .from(admission)
+    .where(eq(admission.id, admissionId))
+    .get();
+
+  if (!row) redirect("/nurse/inpatients");
+
+  db.insert(vitals).values(vitalsRow(formData, row.encounterId)).run();
+
+  const chart = `/nurse/inpatients/${admissionId}`;
+  revalidatePath(chart);
+  redirect(chart);
+}

@@ -1,0 +1,281 @@
+{
+  "key": "obstetrics-gynaecology",
+  "department": "Obstetrics & Gynaecology",
+  "title": "Obstetrics & Gynaecology Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaint",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "e.g. Amenorrhoea 9 months with pain abdomen since 6 hours"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 6,
+          "placeholder": "e.g. 6 hours"
+        },
+        {
+          "key": "visit_type",
+          "label": "Visit Type",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "Antenatal, routine check",
+            "Antenatal, with complaints",
+            "In labour",
+            "Postnatal review",
+            "Gynaecology, outpatient",
+            "Infertility evaluation",
+            "Emergency / referred"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Obstetric & Menstrual History",
+      "fields": [
+        {
+          "key": "obstetric_formula",
+          "label": "Obstetric Score (G/P/L/A)",
+          "type": "text",
+          "span": 4,
+          "placeholder": "e.g. G2 P1 L1 A0"
+        },
+        { "key": "lmp", "label": "LMP", "type": "text", "span": 4, "placeholder": "e.g. 12/11/2025" },
+        { "key": "edd", "label": "EDD (by LMP)", "type": "text", "span": 4, "placeholder": "e.g. 19/08/2026" },
+        {
+          "key": "gestational_age",
+          "label": "Gestational Age",
+          "type": "text",
+          "span": 6,
+          "placeholder": "e.g. 38 weeks 4 days"
+        },
+        {
+          "key": "booking_status",
+          "label": "Booking Status",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "Booked, this hospital",
+            "Booked, elsewhere",
+            "Unbooked",
+            "Referred from PHC / nursing home"
+          ],
+          "default": "Booked, this hospital"
+        },
+        {
+          "key": "obstetric_history",
+          "label": "Past Obstetric History",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "e.g. 2019: FTND at term, male child 2.8 kg, healthy; 2022: spontaneous abortion at 8 weeks, check curettage done"
+        },
+        {
+          "key": "menstrual_history",
+          "label": "Menstrual & Marital History",
+          "type": "text",
+          "span": 12,
+          "placeholder": "e.g. Married 6 years, non-consanguineous; cycles 4–5/30 days, regular, moderate flow, no dysmenorrhoea"
+        },
+        {
+          "key": "past_history",
+          "label": "Past Medical & Surgical History",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Previous LSCS, GDM, PIH, hypothyroidism, anaemia, medical or surgical illness, drug allergy"
+        }
+      ]
+    },
+    {
+      "title": "General Examination",
+      "fields": [
+        { "key": "general_condition", "label": "General Condition", "type": "select", "span": 4, "options": ["Stable", "Fair", "Ill-looking", "Toxic"], "default": "Stable" },
+        { "key": "pallor", "label": "Pallor", "type": "select", "span": 4, "options": ["Absent", "Present"], "default": "Absent" },
+        { "key": "pedal_oedema", "label": "Pedal Oedema", "type": "select", "span": 4, "options": ["Absent", "Pitting +", "Pitting ++", "Pitting +++"], "default": "Absent" },
+        { "key": "cvs_rs", "label": "CVS / RS", "type": "text", "span": 12, "default": "S1 S2 heard, no murmur; bilateral air entry equal, no added sounds" }
+      ]
+    },
+    {
+      "title": "Obstetric & Pelvic Examination",
+      "fields": [
+        {
+          "key": "fundal_height",
+          "label": "Fundal Height",
+          "type": "text",
+          "span": 4,
+          "placeholder": "e.g. 36 weeks, corresponds to period of gestation"
+        },
+        { "key": "presentation", "label": "Presentation", "type": "select", "span": 4, "options": ["Cephalic", "Breech", "Transverse lie", "Oblique lie", "Not applicable"], "default": "Cephalic" },
+        { "key": "fhr", "label": "Fetal Heart Rate (FHR)", "type": "text", "span": 4, "default": "142 bpm, regular" },
+        { "key": "pa_findings", "label": "Per Abdomen (P/A)", "type": "text", "span": 12, "default": "Uterus relaxed, no scar tenderness, liquor clinically adequate" },
+        { "key": "ps_findings", "label": "Per Speculum (P/S)", "type": "text", "span": 6, "default": "Cervix and vagina healthy, no discharge, no bleeding" },
+        { "key": "pv_findings", "label": "Per Vaginal (P/V)", "type": "text", "span": 6, "default": "Os closed, cervix posterior and uneffaced, pelvis adequate" }
+      ]
+    },
+    {
+      "title": "Investigations, Assessment & Plan",
+      "fields": [
+        {
+          "key": "investigations",
+          "label": "Investigations",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "e.g. Hb 10.8 g/dL, TSH 2.4, OGCT 118 mg/dL, urine albumin nil; USG: single live intrauterine gestation, cephalic, AFI 12, EFW 2.9 kg"
+        },
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "e.g. G2 P1 L1 A0 at 38 weeks 4 days, single live intrauterine gestation, cephalic presentation, previous LSCS, not in labour"
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Admission for safe confinement, elective LSCS planned, cross-match 2 units, paediatrician informed, iron and calcium continued, review after 1 week"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Maternal Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "e.g. No pain abdomen, no bleeding or leaking P/V, good fetal movements, passing urine and stools normally"
+        },
+        { "key": "general_condition", "label": "General Condition", "type": "select", "span": 4, "options": ["Improving", "Stable", "Static", "Deteriorating"], "default": "Stable" },
+        {
+          "key": "uterine_contractions",
+          "label": "Uterine Contractions",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Absent",
+            "Irregular / mild",
+            "2 in 10 min, 20–25 sec",
+            "3 in 10 min, 30–40 sec",
+            "4 in 10 min, 45 sec: good"
+          ],
+          "default": "Absent"
+        },
+        { "key": "fetal_movements", "label": "Fetal Movements", "type": "select", "span": 4, "options": ["Perceived well", "Reduced", "Not perceived", "Not applicable"], "default": "Perceived well" },
+        {
+          "key": "pv_discharge",
+          "label": "Bleeding / Leaking P/V",
+          "type": "select",
+          "span": 12,
+          "options": [
+            "Nil",
+            "Show present",
+            "Leaking, clear liquor",
+            "Leaking, meconium stained",
+            "Bleeding present",
+            "Lochia rubra, normal",
+            "Lochia foul smelling"
+          ],
+          "default": "Nil"
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        { "key": "pa_findings", "label": "Per Abdomen (P/A)", "type": "text", "span": 6, "default": "Uterus relaxed, no scar tenderness" },
+        { "key": "fhr", "label": "Fetal Heart Rate (FHR)", "type": "text", "span": 6, "default": "142 bpm, regular" },
+        {
+          "key": "cervical_dilatation",
+          "label": "Cervical Dilatation",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "Os closed",
+            "1 cm",
+            "2 cm",
+            "3 cm",
+            "4 cm",
+            "5 cm",
+            "6 cm",
+            "7 cm",
+            "8 cm",
+            "9 cm",
+            "Fully dilated",
+            "Not applicable"
+          ],
+          "default": "Os closed"
+        },
+        {
+          "key": "membranes",
+          "label": "Membranes",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "Intact",
+            "Ruptured, clear liquor",
+            "Ruptured, meconium stained",
+            "Artificially ruptured (ARM)",
+            "Not applicable"
+          ],
+          "default": "Intact"
+        },
+        { "key": "pv_findings", "label": "Per Vaginal (P/V)", "type": "text", "span": 12, "default": "Cervix uneffaced, vertex at −2 station, pelvis adequate" }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "delivery_plan",
+          "label": "Plan for Delivery",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "Continue monitoring, await spontaneous labour",
+            "Induction of labour planned",
+            "Augmentation with oxytocin",
+            "Elective LSCS as planned",
+            "Emergency LSCS, consent taken",
+            "Trial of labour after previous LSCS",
+            "Postnatal care, for discharge"
+          ],
+          "default": "Continue monitoring, await spontaneous labour"
+        },
+        {
+          "key": "monitoring",
+          "label": "Monitoring",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "FHR half-hourly, vitals 4th hourly",
+            "Continuous CTG monitoring",
+            "Partogram maintained",
+            "NST daily",
+            "Routine postnatal monitoring"
+          ],
+          "default": "FHR half-hourly, vitals 4th hourly"
+        },
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Continue antibiotics and iron, Hb and platelet count today, watch for warning signs, paediatrician informed for delivery, breastfeeding advice given"
+        }
+      ]
+    }
+  ]
+}

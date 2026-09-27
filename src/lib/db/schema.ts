@@ -1,0 +1,504 @@
+import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
+
+/**
+ * MONEY CONVENTION — read before touching any billing code.
+ * Every monetary column in this schema is an INTEGER number of whole rupees.
+ * There are no paise anywhere. This keeps printed bills free of float artefacts
+ * (₹20000.00000001) with zero formatting ceremony. Use `round2`-free integer
+ * math and the helpers in `@/lib/money` for any share/percentage split.
+ *
+ * TIME CONVENTION — every timestamp is an integer unix epoch in MILLISECONDS,
+ * surfaced through Drizzle as a JS `Date`.
+ */
+
+const ts = (name: string) => integer(name, { mode: "timestamp_ms" });
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * THE FIVE CORE TABLES (§4)
+ * These carry forward into the real build. Their shape is fixed — do not add,
+ * rename, or remove columns here without asking first.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export const patient = sqliteTable("patient", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  uhid: text("uhid").notNull().unique(),
+  name: text("name").notNull(),
+  age: integer("age").notNull(),
+  sex: text("sex", { enum: ["M", "F", "O"] }).notNull(),
+  phone: text("phone").notNull(),
+  address: text("address").notNull(),
+  bloodGroup: text("blood_group"),
+  allergies: text("allergies"),
+  createdAt: ts("created_at").notNull(),
+});
+
+export const encounter = sqliteTable("encounter", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  patientId: integer("patient_id")
+    .notNull()
+    .references(() => patient.id),
+  type: text("type", { enum: ["opd", "ipd"] }).notNull(),
+  department: text("department").notNull(),
+  consultantId: integer("consultant_id")
+    .notNull()
+    .references(() => consultant.id),
+  startedAt: ts("started_at").notNull(),
+  endedAt: ts("ended_at"),
+  /**
+   * Forward-only lifecycle. See ENCOUNTER_STATUS in @/lib/constants for the
+   * canonical ordering and labels — never hardcode these strings in a screen.
+   *   waiting → vitals_done → in_consultation → consulted
+   *           → admission_advised → admitted → discharged → billed
+   */
+  status: text("status").notNull(),
+});
+
+export const admission = sqliteTable("admission", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  encounterId: integer("encounter_id")
+    .notNull()
+    .references(() => encounter.id),
+  admittedAt: ts("admitted_at").notNull(),
+  dischargedAt: ts("discharged_at"),
+  admissionType: text("admission_type").notNull(),
+  attendantName: text("attendant_name"),
+  attendantPhone: text("attendant_phone"),
+  dischargeType: text("discharge_type"),
+  advanceAmount: integer("advance_amount").notNull().default(0),
+});
+
+export const bedOccupancy = sqliteTable("bed_occupancy", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  admissionId: integer("admission_id")
+    .notNull()
+    .references(() => admission.id),
+  bedId: integer("bed_id")
+    .notNull()
+    .references(() => bed.id),
+  fromTs: ts("from_ts").notNull(),
+  toTs: ts("to_ts"),
+});
+
+export const billLine = sqliteTable("bill_line", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  encounterId: integer("encounter_id")
+    .notNull()
+    .references(() => encounter.id),
+  category: text("category").notNull(),
+  description: text("description").notNull(),
+  qty: integer("qty").notNull().default(1),
+  rate: integer("rate").notNull(),
+  amount: integer("amount").notNull(),
+  payerShare: integer("payer_share").notNull().default(0),
+  patientShare: integer("patient_share").notNull().default(0),
+  createdAt: ts("created_at").notNull(),
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * SUPPORTING TABLES (§4) — disposable, build simply, no ceremony.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export const consultant = sqliteTable("consultant", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  qualification: text("qualification").notNull(),
+  regNo: text("reg_no").notNull(),
+  department: text("department").notNull(),
+  photoUrl: text("photo_url"),
+});
+
+export const ward = sqliteTable("ward", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  roomType: text("room_type").notNull(),
+  dailyRate: integer("daily_rate").notNull(),
+});
+
+export const bed = sqliteTable("bed", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  wardId: integer("ward_id")
+    .notNull()
+    .references(() => ward.id),
+  bedNumber: text("bed_number").notNull(),
+  status: text("status", { enum: ["vacant", "occupied"] })
+    .notNull()
+    .default("vacant"),
+});
+
+export const service = sqliteTable("service", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  category: text("category").notNull(),
+  rate: integer("rate").notNull(),
+});
+
+export const payer = sqliteTable("payer", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  type: text("type", { enum: ["cash", "tpa", "corporate"] }).notNull(),
+  copayPercent: integer("copay_percent").notNull().default(0),
+  coveredRoomRate: integer("covered_room_rate").notNull().default(0),
+});
+
+export const clinicalNote = sqliteTable("clinical_note", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  encounterId: integer("encounter_id")
+    .notNull()
+    .references(() => encounter.id),
+  templateKey: text("template_key").notNull(),
+  payload: text("payload", { mode: "json" }).notNull().$type<Record<string, string>>(),
+  authoredBy: integer("authored_by").references(() => appUser.id),
+  createdAt: ts("created_at").notNull(),
+  signed: integer("signed", { mode: "boolean" }).notNull().default(false),
+});
+
+export const labOrder = sqliteTable("lab_order", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  encounterId: integer("encounter_id")
+    .notNull()
+    .references(() => encounter.id),
+  testName: text("test_name").notNull(),
+  rate: integer("rate").notNull(),
+  orderedAt: ts("ordered_at").notNull(),
+});
+
+export const prescription = sqliteTable("prescription", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  encounterId: integer("encounter_id")
+    .notNull()
+    .references(() => encounter.id),
+  drugName: text("drug_name").notNull(),
+  dose: text("dose").notNull(),
+  frequency: text("frequency").notNull(),
+  duration: text("duration").notNull(),
+  quantity: integer("quantity").notNull(),
+  orderedAt: ts("ordered_at").notNull(),
+});
+
+export const vitals = sqliteTable("vitals", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  encounterId: integer("encounter_id")
+    .notNull()
+    .references(() => encounter.id),
+  bp: text("bp"),
+  pulse: text("pulse"),
+  temp: text("temp"),
+  spo2: text("spo2"),
+  weight: text("weight"),
+  recordedAt: ts("recorded_at").notNull(),
+});
+
+export const nursingNote = sqliteTable("nursing_note", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  admissionId: integer("admission_id")
+    .notNull()
+    .references(() => admission.id),
+  note: text("note").notNull(),
+  shift: text("shift").notNull(),
+  recordedAt: ts("recorded_at").notNull(),
+});
+
+export const hospitalProfile = sqliteTable("hospital_profile", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  address: text("address").notNull(),
+  phone: text("phone").notNull(),
+  email: text("email").notNull(),
+  logoUrl: text("logo_url"),
+  regNo: text("reg_no").notNull(),
+  gstin: text("gstin").notNull(),
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * DEMO PLUMBING — not in §4. Additive only; the five core tables above are
+ * deliberately untouched.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** Cosmetic auth. Clicking a row on /login sets a cookie holding this id. */
+export const appUser = sqliteTable("app_user", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  role: text("role", {
+    enum: [
+      "front_desk",
+      "doctor",
+      "nurse",
+      "billing",
+      "lab",
+      "radiology",
+      "pharmacy",
+      "insurance",
+      "mrd",
+      "admin",
+    ],
+  }).notNull(),
+  /** Set for the doctor logins so a consultation can be attributed. */
+  consultantId: integer("consultant_id").references(() => consultant.id),
+});
+
+/**
+ * Which payer is footing an encounter. Lives outside `encounter` so the five
+ * core tables keep exactly the shape §4 specifies.
+ */
+export const encounterPayer = sqliteTable("encounter_payer", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  encounterId: integer("encounter_id")
+    .notNull()
+    .references(() => encounter.id),
+  payerId: integer("payer_id")
+    .notNull()
+    .references(() => payer.id),
+  policyNo: text("policy_no"),
+});
+
+/**
+ * Ledger of what has already been posted to a bill, so the "unbilled items"
+ * screen (§5.10) can compute its list exactly rather than string-matching
+ * descriptions — and so a clerk cannot double-post a charge mid-demo.
+ * sourceKind: 'consultation' | 'lab' | 'bed_day' ; sourceId is that row's id
+ * (for bed_day, the bed_occupancy id encoded with the day index).
+ */
+export const billPosting = sqliteTable("bill_posting", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  encounterId: integer("encounter_id")
+    .notNull()
+    .references(() => encounter.id),
+  sourceKind: text("source_kind").notNull(),
+  sourceId: text("source_id").notNull(),
+  billLineId: integer("bill_line_id")
+    .notNull()
+    .references(() => billLine.id),
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * HMIS MODULES
+ * The five core tables above keep exactly the shape they were specified with.
+ * Everything a fuller General Medicine HMIS needs hangs off them additively.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/* ── Scheduling ──────────────────────────────────────────────────────────── */
+
+/**
+ * A booked OPD slot. Forward-only like everything else: an appointment is
+ * booked, the patient arrives, and arrival creates the encounter that the OPD
+ * queue then carries. `encounterId` is the link back once that has happened.
+ */
+export const appointment = sqliteTable("appointment", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  patientId: integer("patient_id").notNull().references(() => patient.id),
+  consultantId: integer("consultant_id").notNull().references(() => consultant.id),
+  department: text("department").notNull(),
+  slotAt: ts("slot_at").notNull(),
+  /** booked → arrived → seen. Never moves backwards. */
+  status: text("status").notNull().default("booked"),
+  reason: text("reason"),
+  encounterId: integer("encounter_id").references(() => encounter.id),
+  createdAt: ts("created_at").notNull(),
+});
+
+/** Casualty triage. An emergency arrival is still an encounter; this is the
+ *  acuity assessment recorded against it at the door. */
+export const triage = sqliteTable("triage", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  encounterId: integer("encounter_id").notNull().references(() => encounter.id),
+  /** red = immediate, amber = urgent, green = standard. */
+  level: text("level", { enum: ["red", "amber", "green"] }).notNull(),
+  complaint: text("complaint").notNull(),
+  arrivalMode: text("arrival_mode"),
+  arrivedAt: ts("arrived_at").notNull(),
+  triagedBy: integer("triaged_by").references(() => appUser.id),
+});
+
+/* ── Laboratory ──────────────────────────────────────────────────────────── */
+
+/** Sample collection — the step between a doctor ordering and a lab resulting. */
+export const labSample = sqliteTable("lab_sample", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  labOrderId: integer("lab_order_id").notNull().references(() => labOrder.id),
+  sampleNo: text("sample_no").notNull(),
+  specimen: text("specimen").notNull(),
+  collectedAt: ts("collected_at").notNull(),
+  collectedBy: integer("collected_by").references(() => appUser.id),
+});
+
+/**
+ * One analyte of one order. A panel such as CBP produces several rows.
+ * `flag` is derived at entry against the reference range and stored, so the
+ * printed report and the screen can never disagree about what was abnormal.
+ */
+export const labResult = sqliteTable("lab_result", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  labOrderId: integer("lab_order_id").notNull().references(() => labOrder.id),
+  analyte: text("analyte").notNull(),
+  value: text("value").notNull(),
+  unit: text("unit"),
+  refRange: text("ref_range"),
+  flag: text("flag", { enum: ["low", "normal", "high", "critical"] }).notNull().default("normal"),
+  enteredAt: ts("entered_at").notNull(),
+  enteredBy: integer("entered_by").references(() => appUser.id),
+  /** Set once a pathologist releases the report. Unvalidated results never print. */
+  validatedAt: ts("validated_at"),
+  validatedBy: integer("validated_by").references(() => appUser.id),
+});
+
+/* ── Radiology ───────────────────────────────────────────────────────────── */
+
+export const radiologyOrder = sqliteTable("radiology_order", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  encounterId: integer("encounter_id").notNull().references(() => encounter.id),
+  studyName: text("study_name").notNull(),
+  modality: text("modality").notNull(),
+  rate: integer("rate").notNull(),
+  clinicalHistory: text("clinical_history"),
+  orderedAt: ts("ordered_at").notNull(),
+  /** ordered → performed → reported. */
+  status: text("status").notNull().default("ordered"),
+  performedAt: ts("performed_at"),
+});
+
+export const radiologyReport = sqliteTable("radiology_report", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  radiologyOrderId: integer("radiology_order_id").notNull().references(() => radiologyOrder.id),
+  technique: text("technique"),
+  findings: text("findings").notNull(),
+  impression: text("impression").notNull(),
+  reportedAt: ts("reported_at").notNull(),
+  reportedBy: integer("reported_by").references(() => consultant.id),
+});
+
+/* ── Pharmacy and stores ─────────────────────────────────────────────────── */
+
+export const drug = sqliteTable("drug", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  form: text("form").notNull(),
+  strength: text("strength"),
+  /** Whole rupees per dispensing unit, same convention as everywhere else. */
+  unitRate: integer("unit_rate").notNull(),
+  reorderLevel: integer("reorder_level").notNull().default(0),
+  scheduleClass: text("schedule_class"),
+});
+
+export const drugBatch = sqliteTable("drug_batch", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  drugId: integer("drug_id").notNull().references(() => drug.id),
+  batchNo: text("batch_no").notNull(),
+  expiryAt: ts("expiry_at").notNull(),
+  qtyOnHand: integer("qty_on_hand").notNull().default(0),
+});
+
+/** A pharmacy issue against a prescription. Billed as a Pharmacy bill line. */
+export const dispense = sqliteTable("dispense", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  encounterId: integer("encounter_id").notNull().references(() => encounter.id),
+  prescriptionId: integer("prescription_id").references(() => prescription.id),
+  drugId: integer("drug_id").notNull().references(() => drug.id),
+  batchId: integer("batch_id").references(() => drugBatch.id),
+  qty: integer("qty").notNull(),
+  rate: integer("rate").notNull(),
+  amount: integer("amount").notNull(),
+  dispensedAt: ts("dispensed_at").notNull(),
+  dispensedBy: integer("dispensed_by").references(() => appUser.id),
+});
+
+/** Ward stock request. requested → issued. */
+export const wardIndent = sqliteTable("ward_indent", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  wardId: integer("ward_id").notNull().references(() => ward.id),
+  drugId: integer("drug_id").notNull().references(() => drug.id),
+  qtyRequested: integer("qty_requested").notNull(),
+  qtyIssued: integer("qty_issued"),
+  status: text("status").notNull().default("requested"),
+  requestedAt: ts("requested_at").notNull(),
+  issuedAt: ts("issued_at"),
+});
+
+/* ── Insurance ───────────────────────────────────────────────────────────── */
+
+/** Pre-authorisation sought from a payer before or during an admission. */
+export const preauth = sqliteTable("preauth", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  encounterId: integer("encounter_id").notNull().references(() => encounter.id),
+  payerId: integer("payer_id").notNull().references(() => payer.id),
+  requestNo: text("request_no").notNull(),
+  diagnosis: text("diagnosis").notNull(),
+  estimatedAmount: integer("estimated_amount").notNull(),
+  approvedAmount: integer("approved_amount"),
+  /** requested → approved | partially_approved | rejected. */
+  status: text("status").notNull().default("requested"),
+  requestedAt: ts("requested_at").notNull(),
+  decidedAt: ts("decided_at"),
+  remarks: text("remarks"),
+});
+
+/** The claim raised against the payer once the bill is final. */
+export const claim = sqliteTable("claim", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  encounterId: integer("encounter_id").notNull().references(() => encounter.id),
+  payerId: integer("payer_id").notNull().references(() => payer.id),
+  claimNo: text("claim_no").notNull(),
+  claimedAmount: integer("claimed_amount").notNull(),
+  settledAmount: integer("settled_amount"),
+  disallowedAmount: integer("disallowed_amount"),
+  /** submitted → queried → settled | rejected. */
+  status: text("status").notNull().default("submitted"),
+  submittedAt: ts("submitted_at").notNull(),
+  settledAt: ts("settled_at"),
+  remarks: text("remarks"),
+});
+
+/* ── Medical records ─────────────────────────────────────────────────────── */
+
+export const icdCode = sqliteTable("icd_code", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  code: text("code").notNull().unique(),
+  title: text("title").notNull(),
+  chapter: text("chapter").notNull(),
+});
+
+/** ICD-10 coding of a finished encounter, done by medical records. */
+export const encounterDiagnosis = sqliteTable("encounter_diagnosis", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  encounterId: integer("encounter_id").notNull().references(() => encounter.id),
+  icdCodeId: integer("icd_code_id").notNull().references(() => icdCode.id),
+  diagnosisType: text("diagnosis_type", { enum: ["primary", "secondary"] })
+    .notNull()
+    .default("primary"),
+  codedAt: ts("coded_at").notNull(),
+  codedBy: integer("coded_by").references(() => appUser.id),
+});
+
+export type Appointment = typeof appointment.$inferSelect;
+export type Triage = typeof triage.$inferSelect;
+export type LabSample = typeof labSample.$inferSelect;
+export type LabResult = typeof labResult.$inferSelect;
+export type RadiologyOrder = typeof radiologyOrder.$inferSelect;
+export type RadiologyReport = typeof radiologyReport.$inferSelect;
+export type Drug = typeof drug.$inferSelect;
+export type DrugBatch = typeof drugBatch.$inferSelect;
+export type Dispense = typeof dispense.$inferSelect;
+export type WardIndent = typeof wardIndent.$inferSelect;
+export type Preauth = typeof preauth.$inferSelect;
+export type Claim = typeof claim.$inferSelect;
+export type IcdCode = typeof icdCode.$inferSelect;
+export type EncounterDiagnosis = typeof encounterDiagnosis.$inferSelect;
+
+export type Patient = typeof patient.$inferSelect;
+export type Encounter = typeof encounter.$inferSelect;
+export type Admission = typeof admission.$inferSelect;
+export type BedOccupancy = typeof bedOccupancy.$inferSelect;
+export type BillLine = typeof billLine.$inferSelect;
+export type Consultant = typeof consultant.$inferSelect;
+export type Ward = typeof ward.$inferSelect;
+export type Bed = typeof bed.$inferSelect;
+export type Service = typeof service.$inferSelect;
+export type Payer = typeof payer.$inferSelect;
+export type ClinicalNote = typeof clinicalNote.$inferSelect;
+export type LabOrder = typeof labOrder.$inferSelect;
+export type Prescription = typeof prescription.$inferSelect;
+export type Vitals = typeof vitals.$inferSelect;
+export type NursingNote = typeof nursingNote.$inferSelect;
+export type HospitalProfile = typeof hospitalProfile.$inferSelect;
+export type AppUser = typeof appUser.$inferSelect;
+export type EncounterPayer = typeof encounterPayer.$inferSelect;
+export type BillPosting = typeof billPosting.$inferSelect;

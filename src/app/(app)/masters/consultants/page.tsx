@@ -1,0 +1,106 @@
+import { asc } from "drizzle-orm";
+import { db, consultant } from "@/lib/db";
+import { DEPARTMENTS } from "@/lib/constants";
+import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
+import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { saveConsultant } from "@/app/actions/masters";
+import { MastersNav, SavedNote } from "../_lib/nav";
+
+export const dynamic = "force-dynamic";
+
+export default async function MastersConsultantsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ saved?: string; edit?: string }>;
+}) {
+  const { saved, edit } = await searchParams;
+  const rows = db.select().from(consultant).orderBy(asc(consultant.department), asc(consultant.name)).all();
+  const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
+
+  return (
+    <>
+      <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
+      <MastersNav active="/masters/consultants" />
+      <SavedNote saved={saved} />
+
+      <div className="grid grid-cols-12 gap-4">
+        <div className="col-span-12 xl:col-span-8">
+          <Panel title={`Consultants (${rows.length})`} bodyClassName="p-0">
+            {rows.length === 0 ? (
+              <EmptyState title="No consultants" message="Add the first consultant on the right." />
+            ) : (
+              <Table>
+                <THead>
+                  <TR>
+                    <TH>Name</TH>
+                    <TH>Department</TH>
+                    <TH>Qualification</TH>
+                    <TH>Reg. No.</TH>
+                    <TH></TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {rows.map((r) => (
+                    <TR key={r.id}>
+                      <TD className="font-medium">{r.name}</TD>
+                      <TD>
+                        <Badge tone="neutral">{r.department}</Badge>
+                      </TD>
+                      <TD className="text-ink-2">{r.qualification}</TD>
+                      <TD className="tnum">{r.regNo}</TD>
+                      <TD>
+                        <a
+                          href={`/masters/consultants?edit=${r.id}`}
+                          className="text-[11.5px] font-medium text-accent hover:underline"
+                        >
+                          Edit
+                        </a>
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            )}
+          </Panel>
+        </div>
+
+        <div className="col-span-12 xl:col-span-4">
+          <Panel title={editing ? `Edit ${editing.name}` : "Add Consultant"}>
+            <form action={saveConsultant} key={editing?.id ?? "new"}>
+              {editing && <input type="hidden" name="id" value={editing.id} />}
+              <FieldGrid>
+                <Field label="Name" required span={12}>
+                  <Input name="name" defaultValue={editing?.name} required placeholder="Dr. …" />
+                </Field>
+                <Field label="Department" required span={12}>
+                  <Select name="department" defaultValue={editing?.department ?? DEPARTMENTS[0]} required>
+                    {DEPARTMENTS.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Qualification" required span={12}>
+                  <Input name="qualification" defaultValue={editing?.qualification} required />
+                </Field>
+                <Field label="Registration No." required span={12}>
+                  <Input name="regNo" defaultValue={editing?.regNo} required />
+                </Field>
+                <Field label="Photo URL" span={12} hint="Optional. An initial disc shows without one.">
+                  <Input name="photoUrl" defaultValue={editing?.photoUrl ?? ""} />
+                </Field>
+              </FieldGrid>
+              <div className="mt-4 flex justify-end border-t border-line pt-3">
+                <Button type="submit">{editing ? "Save Changes" : "Add Consultant"}</Button>
+              </div>
+            </form>
+          </Panel>
+        </div>
+      </div>
+    </>
+  );
+}

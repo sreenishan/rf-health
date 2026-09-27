@@ -1,0 +1,99 @@
+import { asc, eq } from "drizzle-orm";
+import { db, service } from "@/lib/db";
+import { BILL_CATEGORIES } from "@/lib/constants";
+import { inr } from "@/lib/money";
+import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
+import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { saveService } from "@/app/actions/masters";
+import { MastersNav, SavedNote } from "../_lib/nav";
+
+export const dynamic = "force-dynamic";
+
+export default async function MastersServicesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ saved?: string; edit?: string }>;
+}) {
+  const { saved, edit } = await searchParams;
+  const rows = db.select().from(service).orderBy(asc(service.category), asc(service.name)).all();
+  const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
+
+  return (
+    <>
+      <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
+      <MastersNav active="/masters/services" />
+      <SavedNote saved={saved} />
+
+      <div className="grid grid-cols-12 gap-4">
+        <div className="col-span-12 xl:col-span-8">
+          <Panel title={`Service Master (${rows.length} items)`} bodyClassName="p-0">
+            {rows.length === 0 ? (
+              <EmptyState title="No services" message="Add the first chargeable service on the right." />
+            ) : (
+              <Table>
+                <THead>
+                  <TR>
+                    <TH>Service</TH>
+                    <TH>Category</TH>
+                    <TH numeric>Rate</TH>
+                    <TH></TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {rows.map((r) => (
+                    <TR key={r.id}>
+                      <TD className="font-medium">{r.name}</TD>
+                      <TD>
+                        <Badge tone="neutral">{r.category}</Badge>
+                      </TD>
+                      <TD numeric>{inr(r.rate)}</TD>
+                      <TD>
+                        <a
+                          href={`/masters/services?edit=${r.id}`}
+                          className="text-[11.5px] font-medium text-accent hover:underline"
+                        >
+                          Edit
+                        </a>
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            )}
+          </Panel>
+        </div>
+
+        <div className="col-span-12 xl:col-span-4">
+          <Panel title={editing ? `Edit ${editing.name}` : "Add Service"}>
+            <form action={saveService} key={editing?.id ?? "new"}>
+              {editing && <input type="hidden" name="id" value={editing.id} />}
+              <FieldGrid>
+                <Field label="Name" required span={12}>
+                  <Input name="name" defaultValue={editing?.name} required />
+                </Field>
+                <Field label="Category" required span={7}>
+                  <Select name="category" defaultValue={editing?.category ?? BILL_CATEGORIES[0]} required>
+                    {BILL_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Rate (₹)" required span={5}>
+                  <Input name="rate" type="number" min={0} defaultValue={editing?.rate} required />
+                </Field>
+              </FieldGrid>
+              <div className="mt-4 flex justify-end border-t border-line pt-3">
+                <Button type="submit">{editing ? "Save Changes" : "Add Service"}</Button>
+              </div>
+            </form>
+          </Panel>
+        </div>
+      </div>
+    </>
+  );
+}

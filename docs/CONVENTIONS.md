@@ -1,0 +1,107 @@
+# Build Conventions — RF Hospital HMS Demo
+
+Every screen in this codebase follows these. They exist so seven parallel
+workstreams produce one coherent application rather than seven dialects.
+
+## Non-negotiables from the brief
+
+- **Forward-only.** No edit, cancel, reverse, void, or delete anywhere. Records
+  are created and move forward through their lifecycle. Never build an undo path.
+- **Cosmetic auth.** `getCurrentUser()` tells you who is logged in. Never gate,
+  check, or enforce a permission on it. Role changes only sidebar contents.
+- **No dead ends.** Every clickable element does something. No "coming soon",
+  no placeholder copy, no screen that renders nothing on the happy path.
+- **Do not build:** audit logs, permission checks, duplicate detection, locking,
+  CSV import, dashboards, settings screens, validation beyond `required`. If the journey seems to need one,
+  stop and report rather than building it.
+- **Never invent data.** Realistic Indian names, plausible rates. No "Test
+  Patient 1", no lorem ipsum.
+
+## Stack facts
+
+- Next.js 15 App Router, React 19, **server components by default**.
+- Mutations are **server actions** in `src/app/actions/*.ts` (`"use server"`),
+  not API routes. Follow with `revalidatePath(...)` then `redirect(...)`.
+- Data access is Drizzle + better-sqlite3, imported from `@/lib/db`.
+  better-sqlite3 is **synchronous** — `db.select()...all()` / `.get()` / `.run()`
+  return values directly. `await` is harmless but unnecessary.
+- Put `export const dynamic = "force-dynamic";` at the top of every page. The
+  database changes constantly during a demo; nothing may be statically cached.
+- Tailwind v4. Design tokens are CSS variables in `globals.css` surfaced as
+  utilities: `bg-accent`, `text-ink-3`, `border-line`, `bg-ok-soft`, etc.
+
+## Shared modules — import, never re-implement
+
+| Need | Import from |
+|---|---|
+| Tables, buttons, inputs, badges, panels | `@/components/ui/*` |
+| Patient identity strip | `@/components/patient-header` |
+| Printed letterhead, signature block | `@/components/print-layout` |
+| Clinical note form / read-only view | `@/components/template-form`, `@/components/template-view` |
+| Template JSON loader | `@/lib/templates` |
+| Money formatting + payer split maths | `@/lib/money` |
+| Dates, `cn`, age/sex | `@/lib/utils` |
+| Statuses, departments, wards, payers | `@/lib/constants` |
+
+`src/lib/constants.ts`, `src/lib/db/schema.ts`, `src/lib/money.ts` and
+`src/components/ui/*` are **frozen**. If your screen genuinely needs a change
+there, report it instead of editing — someone else is building against the same
+file right now.
+
+## Money and time
+
+- **Every rupee amount is an integer.** No paise, no floats. Format with
+  `inr()` from `@/lib/money`. Right-align money in tables via `<TD numeric>`.
+- Every timestamp is a JS `Date` (stored as epoch ms). Format with `fmtDate`,
+  `fmtDateTime`, `fmtTime`.
+
+## Status strings
+
+Never hardcode a status literal. Import `ENCOUNTER_STATUS` from
+`@/lib/constants` and render with `<StatusBadge status={...} />`. The lifecycle
+is: `waiting → vitals_done → in_consultation → consulted → admission_advised →
+admitted → discharged → billed`.
+
+## Visual rules (RF Health design system)
+
+All colours, type and elevation are tokens in `globals.css`; never hardcode a
+palette on a page. Shared pieces carry the look, so a page built from them is
+on-brand by default.
+
+- **Palette.** Navy (`rail`) is structure: the sidebar only. Healthcare blue
+  (`accent`) is for primary actions, links, focus and selection. Status colours
+  carry meaning and nothing else: **ok green, info blue, warn amber, critical
+  red, done slate** (`<Badge tone>` / `<StatusBadge>`).
+- **Type.** Inter (self-hosted, works offline). Page title 26px, panel title
+  14px, body/table 13.5px, labels 12.5px, micro-labels 11px uppercase. The root
+  font is 13px, so size things in `px` (`h-[36px]`), not rem steps (`h-9`).
+- **Spacing.** 4/8px rhythm; panel gutters are 20px (16px in compact areas).
+- **Tables** for lists. Default rows are 48px; pass `density="compact"` for
+  secondary tables in narrow panels. Identifiers go in `<TDCode>` (monospace).
+- **Responsive.** Two-column pages stack below `xl` (`col-span-12
+  xl:col-span-8`); inline form rows stack below `md`. Tables scroll sideways
+  inside their panel. The shell switches to a drawer below 1024px, and content
+  is capped at 1680px (2000px on very wide screens).
+- **Motion.** 150–200ms colour/transform transitions only. No entrance
+  animations, no blur over data.
+- Empty states always explain themselves and offer the next action
+  (`<EmptyState>`). Route-level loading skeleton and error surface live in
+  `app/(app)/loading.tsx` and `error.tsx`.
+
+## Page skeleton
+
+```tsx
+export const dynamic = "force-dynamic";
+
+export default async function Page() {
+  const rows = db.select().from(patient).all();
+  return (
+    <>
+      <PageHeader title="Patients" subtitle={`${rows.length} registered`} actions={…} />
+      <Panel bodyClassName="p-0">
+        <Table>…</Table>
+      </Panel>
+    </>
+  );
+}
+```
