@@ -5,16 +5,16 @@ import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { saveIcdCode } from "@/app/actions/masters";
-import { MastersNav, SavedNote } from "../_lib/nav";
+import { MastersNav } from "../_lib/nav";
 
 export const dynamic = "force-dynamic";
 
 export default async function MastersIcdPage({
   searchParams,
 }: {
-  searchParams: Promise<{ saved?: string; edit?: string; q?: string; clash?: string }>;
+  searchParams: Promise<{ edit?: string; q?: string; clash?: string }>;
 }) {
-  const { saved, edit, q = "", clash } = await searchParams;
+  const { edit, q = "", clash } = await searchParams;
 
   const rows = db
     .select()
@@ -29,7 +29,6 @@ export default async function MastersIcdPage({
     <>
       <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
       <MastersNav active="/masters/icd" />
-      <SavedNote saved={saved} />
       {clash && (
         <p className="mb-3 rounded border border-critical-border bg-critical-soft px-2.5 py-1.5 text-[12px] font-medium text-critical">
           {clash} already exists in the master. Codes are unique.

@@ -9,6 +9,8 @@ import { RoleSwitcher } from "@/components/role-switcher";
 import { ResetButton } from "@/components/reset-button";
 import { cn } from "@/lib/utils";
 import { SIDEBAR_COOKIE } from "@/lib/shell";
+import { Toaster } from "@/components/toaster";
+import type { Flash } from "@/lib/flash";
 
 type U = { id: number; name: string; role: string };
 
@@ -26,6 +28,7 @@ export function ShellFrame({
   users,
   hospital,
   initialCollapsed,
+  flash,
   children,
 }: {
   nav: NavItem[];
@@ -36,6 +39,7 @@ export function ShellFrame({
   users: U[];
   hospital: { name: string; tagline: string; logoUrl: string };
   initialCollapsed: boolean;
+  flash: Flash | null;
   children: React.ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(initialCollapsed);
@@ -221,6 +225,8 @@ export function ShellFrame({
           {children}
         </main>
       </div>
+
+      <Toaster flash={flash} />
     </div>
   );
 }

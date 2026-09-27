@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db, admission, encounter, nursingNote, vitals } from "@/lib/db";
 import type { EncounterStatus } from "@/lib/constants";
+import { flash } from "@/lib/flash";
 
 /**
  * Nursing mutations — triage vitals off the OPD queue (§5.4) and the two things
@@ -58,6 +59,7 @@ export async function recordOpdVitals(formData: FormData) {
 
   revalidatePath("/nurse");
   revalidatePath(`/nurse/vitals/${encounterId}`);
+  await flash("Vitals recorded. The patient is ready for consultation.");
   redirect("/nurse");
 }
 
@@ -73,6 +75,7 @@ export async function addNursingNote(formData: FormData) {
 
   const chart = `/nurse/inpatients/${admissionId}`;
   revalidatePath(chart);
+  await flash("Nursing note added to the chart.");
   redirect(chart);
 }
 
@@ -100,5 +103,6 @@ export async function addWardVitals(formData: FormData) {
 
   const chart = `/nurse/inpatients/${admissionId}`;
   revalidatePath(chart);
+  await flash("Vitals added to the chart.");
   redirect(chart);
 }

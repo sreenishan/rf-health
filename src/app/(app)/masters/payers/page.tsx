@@ -7,7 +7,7 @@ import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { savePayer } from "@/app/actions/masters";
-import { MastersNav, SavedNote } from "../_lib/nav";
+import { MastersNav } from "../_lib/nav";
 
 export const dynamic = "force-dynamic";
 
@@ -20,9 +20,9 @@ const PAYER_TYPE_LABEL: Record<string, string> = {
 export default async function MastersPayersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ saved?: string; edit?: string }>;
+  searchParams: Promise<{ edit?: string }>;
 }) {
-  const { saved, edit } = await searchParams;
+  const { edit } = await searchParams;
   const rows = db.select().from(payer).orderBy(asc(payer.type), asc(payer.name)).all();
   const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
 
@@ -30,7 +30,6 @@ export default async function MastersPayersPage({
     <>
       <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
       <MastersNav active="/masters/payers" />
-      <SavedNote saved={saved} />
 
       <div className="grid grid-cols-12 gap-4">
         <div className="col-span-12 xl:col-span-8">

@@ -6,6 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { db, claim, encounter, encounterPayer, payer, preauth } from "@/lib/db";
 import { getBillSummary } from "@/lib/billing";
 import { claimNo, getClaim, getPreauth, preauthNo } from "@/app/(app)/insurance/_lib/data";
+import { flash } from "@/lib/flash";
 
 /**
  * Pre-authorisation (§5.12) and claims (§5.13).
@@ -81,6 +82,7 @@ export async function raisePreauth(formData: FormData): Promise<void> {
   }
 
   refresh(encounterId);
+  await flash("Pre-authorisation request raised.");
   redirect(`/insurance/${encounterId}`);
 }
 
@@ -122,6 +124,7 @@ export async function decidePreauth(formData: FormData): Promise<void> {
   }
 
   refresh(encounterId);
+  await flash("Payer decision recorded.");
   redirect(`/insurance/${encounterId}`);
 }
 
@@ -164,6 +167,7 @@ export async function submitClaim(formData: FormData): Promise<void> {
   }
 
   refresh(encounterId);
+  await flash("Claim submitted to the payer.");
   redirect(`/insurance/claims/${encounterId}`);
 }
 
@@ -227,5 +231,6 @@ export async function recordClaimOutcome(formData: FormData): Promise<void> {
   }
 
   refresh(encounterId);
+  await flash("Claim outcome recorded.");
   redirect(`/insurance/claims/${encounterId}`);
 }

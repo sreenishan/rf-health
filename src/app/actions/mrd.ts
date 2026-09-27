@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, encounterDiagnosis } from "@/lib/db";
 import { getAssignedCodes } from "@/app/(app)/mrd/_lib/data";
+import { flash } from "@/lib/flash";
 
 /**
  * ICD-10 coding. One encounter is coded once: a primary diagnosis and any
@@ -43,5 +44,6 @@ export async function codeEncounter(formData: FormData): Promise<void> {
 
   revalidatePath("/mrd");
   revalidatePath("/mrd/records");
+  await flash("Encounter coded.");
   redirect("/mrd");
 }

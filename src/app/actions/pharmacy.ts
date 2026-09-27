@@ -25,6 +25,7 @@ import {
   pickBatch,
   type RefusalCode,
 } from "@/app/(app)/pharmacy/_lib/data";
+import { flash } from "@/lib/flash";
 
 /**
  * Pharmacy and stores mutations.
@@ -206,6 +207,7 @@ export async function dispenseLine(formData: FormData): Promise<void> {
 
   refreshStock();
   refreshEncounter(encounterId);
+  await flash("Medicine dispensed.");
   redirect(back);
 }
 
@@ -232,6 +234,7 @@ export async function receiveBatch(formData: FormData): Promise<void> {
   }
 
   refreshStock();
+  await flash("Stock batch received.");
   redirect("/pharmacy/stock");
 }
 
@@ -272,6 +275,7 @@ export async function raiseIndent(formData: FormData): Promise<void> {
   }
 
   refreshStock();
+  await flash("Ward indent raised.");
   redirect("/pharmacy/indents");
 }
 
@@ -336,5 +340,6 @@ export async function issueIndent(formData: FormData): Promise<void> {
   }
 
   refreshStock();
+  await flash("Indent issued to the ward.");
   redirect(back);
 }

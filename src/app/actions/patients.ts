@@ -10,6 +10,7 @@ import {
   UHID_YEAR,
   type EncounterStatus,
 } from "@/lib/constants";
+import { flash } from "@/lib/flash";
 
 /**
  * Registration (§ step 2) and OPD booking (§ step 3).
@@ -84,6 +85,7 @@ export async function registerPatient(formData: FormData) {
   });
 
   revalidatePath("/patients");
+  await flash("Patient registered successfully.");
   redirect(`/patients/${id}`);
 }
 
@@ -120,5 +122,6 @@ export async function bookOpdVisit(formData: FormData) {
   revalidatePath("/opd");
   revalidatePath("/patients");
   revalidatePath(`/patients/${patientId}`);
+  await flash("OPD visit booked. The patient has joined today's queue.");
   redirect("/opd");
 }

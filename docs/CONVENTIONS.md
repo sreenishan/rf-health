@@ -22,6 +22,9 @@ workstreams produce one coherent application rather than seven dialects.
 - Next.js 15 App Router, React 19, **server components by default**.
 - Mutations are **server actions** in `src/app/actions/*.ts` (`"use server"`),
   not API routes. Follow with `revalidatePath(...)` then `redirect(...)`.
+  On success, call `await flash("Patient registered successfully.")` from
+  `@/lib/flash` just before the redirect; the shell shows it once as a toast.
+  Validation exits and refusals keep their on-page messages instead.
 - Data access is Drizzle + better-sqlite3, imported from `@/lib/db`.
   better-sqlite3 is **synchronous** — `db.select()...all()` / `.get()` / `.run()`
   return values directly. `await` is harmless but unnecessary.

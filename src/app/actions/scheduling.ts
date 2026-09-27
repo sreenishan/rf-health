@@ -29,6 +29,7 @@ import {
   withParams,
   type TriageLevel,
 } from "@/app/(app)/appointments/_lib/scheduling";
+import { flash } from "@/lib/flash";
 
 /**
  * Scheduling and casualty mutations — booking a slot (§5.2), the arrival that
@@ -205,6 +206,7 @@ export async function markArrived(formData: FormData) {
   }
   revalidatePath("/appointments");
   revalidatePath(`/appointments/${appointmentId}`);
+  await flash("Arrival recorded. The patient has joined today's OPD queue.");
   redirect(`/appointments/${appointmentId}`);
 }
 
@@ -223,6 +225,7 @@ export async function markSeen(formData: FormData) {
 
   revalidatePath("/appointments");
   revalidatePath(`/appointments/${appointmentId}`);
+  await flash("Appointment marked as seen.");
   redirect(`/appointments/${appointmentId}`);
 }
 

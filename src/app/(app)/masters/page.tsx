@@ -4,7 +4,7 @@ import { PageHeader, Panel } from "@/components/ui/panel";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { saveHospitalProfile } from "@/app/actions/masters";
-import { MastersNav, SavedNote } from "./_lib/nav";
+import { MastersNav } from "./_lib/nav";
 
 export const dynamic = "force-dynamic";
 
@@ -14,12 +14,7 @@ export const dynamic = "force-dynamic";
  * re-brands the prescription, the discharge summary and the final bill at
  * once, screens included.
  */
-export default async function MastersProfilePage({
-  searchParams,
-}: {
-  searchParams: Promise<{ saved?: string }>;
-}) {
-  const { saved } = await searchParams;
+export default async function MastersProfilePage() {
   const [profile] = await db.select().from(hospitalProfile).limit(1);
   const p = profile ?? {
     name: HOSPITAL.name,
@@ -35,7 +30,6 @@ export default async function MastersProfilePage({
     <>
       <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
       <MastersNav active="/masters" />
-      <SavedNote saved={saved} />
 
       <Panel title="Hospital Profile (the letterhead)" className="max-w-3xl">
         <form action={saveHospitalProfile}>

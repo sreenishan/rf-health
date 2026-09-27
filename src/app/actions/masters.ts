@@ -17,6 +17,7 @@ import {
   type AppUser,
   type Payer,
 } from "@/lib/db";
+import { flash } from "@/lib/flash";
 
 /**
  * Masters & administration — the one module in this application that edits.
@@ -61,11 +62,11 @@ function idOf(fd: FormData): number | null {
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
-/** Back to the list with the row flagged, so the screen confirms the write. */
-function done(path: string, savedId: number | null): never {
+/** Back to the list. A successful save has already queued its toast. */
+function done(path: string, _savedId: number | null): never {
   revalidatePath("/masters");
   revalidatePath(path);
-  redirect(savedId ? `${path}?saved=${savedId}` : path);
+  redirect(path);
 }
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -97,7 +98,8 @@ export async function saveHospitalProfile(formData: FormData): Promise<void> {
 
   // The letterhead is on every printed page in the application.
   revalidatePath("/", "layout");
-  redirect("/masters?saved=profile");
+  await flash("Hospital profile saved.");
+  redirect("/masters");
 }
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -123,6 +125,7 @@ export async function saveService(formData: FormData): Promise<void> {
     : (db.insert(service).values(values).returning({ id: service.id }).get()?.id ?? null);
 
   revalidatePath("/billing");
+  await flash("Service saved.");
   done("/masters/services", savedId);
 }
 
@@ -150,6 +153,7 @@ export async function saveWard(formData: FormData): Promise<void> {
 
   revalidatePath("/beds");
   revalidatePath("/masters/beds");
+  await flash("Ward saved.");
   done("/masters/wards", savedId);
 }
 
@@ -180,6 +184,7 @@ export async function saveBed(formData: FormData): Promise<void> {
   }
 
   revalidatePath("/beds");
+  await flash("Bed saved.");
   done("/masters/beds", savedId);
 }
 
@@ -210,6 +215,7 @@ export async function saveConsultant(formData: FormData): Promise<void> {
 
   revalidatePath("/opd");
   revalidatePath("/appointments");
+  await flash("Consultant saved.");
   done("/masters/consultants", savedId);
 }
 
@@ -235,6 +241,7 @@ export async function saveDrug(formData: FormData): Promise<void> {
 
   revalidatePath("/pharmacy");
   revalidatePath("/pharmacy/stock");
+  await flash("Drug saved.");
   done("/masters/drugs", savedId);
 }
 
@@ -270,6 +277,7 @@ export async function savePayer(formData: FormData): Promise<void> {
 
   revalidatePath("/billing");
   revalidatePath("/insurance");
+  await flash("Payer saved.");
   done("/masters/payers", savedId);
 }
 
@@ -302,6 +310,7 @@ export async function saveIcdCode(formData: FormData): Promise<void> {
   }
 
   revalidatePath("/mrd");
+  await flash("ICD-10 code saved.");
   done("/masters/icd", savedId);
 }
 
@@ -348,5 +357,6 @@ export async function saveUser(formData: FormData): Promise<void> {
 
   // The role switcher in the header lists every user.
   revalidatePath("/", "layout");
+  await flash("User saved.");
   done("/masters/users", savedId);
 }

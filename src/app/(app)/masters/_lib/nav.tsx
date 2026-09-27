@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -41,19 +40,5 @@ export function MastersNav({ active }: { active: string }) {
         ))}
       </ul>
     </nav>
-  );
-}
-
-/** A saved-row confirmation banner, driven by the `?saved=` the actions redirect with. */
-export function SavedNote({ saved }: { saved?: string }) {
-  if (!saved) return null;
-  return (
-    <p
-      role="status"
-      className="mb-[16px] flex items-center gap-[8px] rounded-[8px] border border-ok-border bg-ok-soft px-[12px] py-[8px] text-[13px] font-medium text-ok"
-    >
-      <CheckCircle2 size={15} strokeWidth={2} />
-      Changes saved.
-    </p>
   );
 }

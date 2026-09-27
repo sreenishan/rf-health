@@ -13,6 +13,7 @@ import {
   type UnbilledItem,
 } from "@/lib/billing";
 import type { Payer } from "@/lib/db";
+import { flash } from "@/lib/flash";
 
 /**
  * Charge posting (§5.10) and bill finalisation (§5.11).
@@ -94,6 +95,7 @@ export async function postCharge(formData: FormData): Promise<void> {
   }
 
   refresh(encounterId);
+  await flash("Charge posted to the bill.");
   redirect(`/billing/${encounterId}`);
 }
 
@@ -107,6 +109,7 @@ export async function postAllCharges(formData: FormData): Promise<void> {
   }
 
   refresh(encounterId);
+  await flash("All pending charges posted to the bill.");
   redirect(`/billing/${encounterId}`);
 }
 
@@ -140,6 +143,7 @@ export async function addManualLine(formData: FormData): Promise<void> {
   }
 
   refresh(encounterId);
+  await flash("Charge added to the bill.");
   redirect(`/billing/${encounterId}`);
 }
 
@@ -153,5 +157,6 @@ export async function generateFinalBill(formData: FormData): Promise<void> {
     .run();
 
   refresh(encounterId);
+  await flash("Final bill generated.");
   redirect(`/print/bill/${encounterId}`);
 }

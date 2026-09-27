@@ -25,6 +25,7 @@ import {
 } from "@/app/(app)/lab/_lib/analytes";
 import { nextSampleSerial } from "@/app/(app)/lab/_lib/queries";
 import { inferModality, type RadiologyStage } from "@/app/(app)/radiology/_lib/studies";
+import { flash } from "@/lib/flash";
 
 /**
  * Every mutation the laboratory and radiology desks make.
@@ -86,6 +87,7 @@ export async function collectSample(fd: FormData) {
   const to = backTo(fd, "/lab");
   revalidatePath("/lab");
   revalidatePath("/lab/results");
+  await flash("Sample collected.");
   redirect(to);
 }
 
@@ -146,6 +148,7 @@ export async function enterResults(fd: FormData) {
 
   revalidatePath("/lab/results");
   revalidatePath(`/lab/results/${labOrderId}`);
+  await flash("Results saved. The report now awaits pathologist release.");
   redirect(`/lab/results/${labOrderId}`);
 }
 
@@ -177,6 +180,7 @@ export async function releaseLabReport(fd: FormData) {
   revalidatePath("/lab/results");
   revalidatePath("/lab/reports");
   revalidatePath(`/lab/results/${labOrderId}`);
+  await flash("Lab report released.");
   redirect(`/print/lab-report/${labOrderId}`);
 }
 
@@ -220,6 +224,7 @@ export async function raiseRadiologyOrder(fd: FormData) {
   }
 
   revalidatePath("/radiology");
+  await flash("Imaging study ordered.");
   redirect("/radiology");
 }
 
@@ -237,6 +242,7 @@ export async function markStudyPerformed(fd: FormData) {
 
   const to = backTo(fd, "/radiology");
   revalidatePath("/radiology");
+  await flash("Study marked as performed.");
   redirect(to);
 }
 
@@ -280,5 +286,6 @@ export async function saveRadiologyReport(fd: FormData) {
 
   revalidatePath("/radiology");
   revalidatePath("/radiology/reports");
+  await flash("Radiology report signed.");
   redirect(`/print/radiology-report/${orderId}`);
 }

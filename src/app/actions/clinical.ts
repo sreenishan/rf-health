@@ -21,6 +21,7 @@ import {
   DISCHARGE_TEMPLATE_KEY,
   collectTemplatePayload,
 } from "@/app/(app)/doctor/_lib/notes";
+import { flash } from "@/lib/flash";
 
 /**
  * Every clinical mutation the doctor makes (§5.5, §5.9). Forward-only: a note
@@ -121,6 +122,11 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise") {
   setStatus(encounterId, enc.status, intent === "advise" ? "admission_advised" : "consulted");
 
   revalidatePath("/", "layout");
+  await flash(
+    intent === "advise"
+      ? "Note signed. Admission advised; the front desk will allot a bed."
+      : "Consultation note signed and saved."
+  );
   redirect(intent === "advise" ? "/doctor" : `/doctor/consult/${encounterId}`);
 }
 
@@ -148,6 +154,7 @@ export async function addLabOrder(fd: FormData) {
 
   const to = backTo(fd, `/doctor/consult/${encounterId}`);
   revalidatePath(to);
+  await flash("Investigation ordered.");
   redirect(to);
 }
 
@@ -172,6 +179,7 @@ export async function addPrescription(fd: FormData) {
 
   const to = backTo(fd, `/doctor/consult/${encounterId}`);
   revalidatePath(to);
+  await flash("Added to the prescription.");
   redirect(to);
 }
 
@@ -202,6 +210,7 @@ export async function saveRoundNote(fd: FormData) {
   }
 
   revalidatePath(`/doctor/inpatients/${admissionId}`);
+  await flash("Round note signed and saved.");
   redirect(`/doctor/inpatients/${admissionId}`);
 }
 
@@ -259,5 +268,6 @@ export async function dischargePatient(fd: FormData) {
   }
 
   revalidatePath("/", "layout");
+  await flash("Patient discharged. The discharge summary is ready to print.");
   redirect(`/print/discharge-summary/${encounterId}`);
 }

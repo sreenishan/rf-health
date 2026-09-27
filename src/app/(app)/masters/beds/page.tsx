@@ -6,16 +6,16 @@ import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { saveBed } from "@/app/actions/masters";
-import { MastersNav, SavedNote } from "../_lib/nav";
+import { MastersNav } from "../_lib/nav";
 
 export const dynamic = "force-dynamic";
 
 export default async function MastersBedsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ saved?: string; edit?: string }>;
+  searchParams: Promise<{ edit?: string }>;
 }) {
-  const { saved, edit } = await searchParams;
+  const { edit } = await searchParams;
   const wards = db.select().from(ward).orderBy(asc(ward.dailyRate)).all();
   const rows = db
     .select({ bed, wardName: ward.name })
@@ -29,7 +29,6 @@ export default async function MastersBedsPage({
     <>
       <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
       <MastersNav active="/masters/beds" />
-      <SavedNote saved={saved} />
 
       <div className="grid grid-cols-12 gap-4">
         <div className="col-span-12 xl:col-span-8">

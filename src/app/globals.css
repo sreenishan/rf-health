@@ -114,6 +114,23 @@ body {
   }
 }
 
+/* Toast entrance: a short rise and fade, skipped under reduced motion. */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toast-in {
+    animation: toast-in 180ms ease-out;
+  }
+}
+
 /* Tabular figures everywhere a number is compared down a column. */
 .tnum {
   font-variant-numeric: tabular-nums;
