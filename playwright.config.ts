@@ -81,7 +81,7 @@ export default defineConfig({
   outputDir: "tests/.artifacts",
 
   use: {
-    baseURL: "http://localhost:3000",
+    baseURL: process.env.HMS_URL ?? "http://localhost:3000",
     browserName: "chromium",
     headless: true,
     launchOptions: { executablePath: CHROMIUM_PATH },
