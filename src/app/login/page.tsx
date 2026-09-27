@@ -44,14 +44,16 @@ const FEATURES = [
   { icon: ShieldCheck, label: "Secure Healthcare Data" },
 ];
 
+/** The RF Health logo, used as supplied, on a white tile with a hairline edge. */
 function BrandMark({ size = 32 }: { size?: number }) {
   return (
     <span
       aria-hidden
       style={{ width: size, height: size }}
-      className="flex shrink-0 items-center justify-center rounded-[8px] bg-brand-navy text-[12px] font-bold tracking-[0.02em] text-white"
+      className="flex shrink-0 items-center justify-center overflow-hidden rounded-[8px] border border-brand-line bg-white"
     >
-      RF
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/rf-health-mark.png" alt="" width={size} height={size} style={{ width: size, height: size }} />
     </span>
   );
 }
@@ -195,8 +197,12 @@ export default async function LoginPage() {
                       Enterprise Healthcare Management System
                     </p>
                   </div>
-                  <p className="shrink-0 text-[12px] text-brand-navy-ink-2">
-                    Powered by <span className="font-semibold text-brand-navy-ink">RAPDFLY</span>
+                  <p className="flex shrink-0 items-center gap-[8px] text-[12px] text-brand-navy-ink-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/brand/rapdfly-logo.png" alt="" width={20} height={20} className="h-[20px] w-[20px] rounded-[4px]" />
+                    <span>
+                      Powered by <span className="font-semibold text-brand-navy-ink">RAPDFLY</span>
+                    </span>
                   </p>
                 </div>
               </div>

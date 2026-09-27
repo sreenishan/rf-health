@@ -262,11 +262,11 @@ function SidebarBody({
           aria-label="RF Health home"
           className="flex min-w-0 items-center gap-[10px] rounded-[8px]"
         >
-          <span
-            aria-hidden
-            className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-[8px] bg-white text-[12px] font-bold tracking-[0.02em] text-rail"
-          >
-            RF
+          {/* The RF Health logo is dark green; the white tile keeps it legible
+              on the navy rail without recolouring the mark. */}
+          <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center overflow-hidden rounded-[8px] bg-white">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/rf-health-mark.png" alt="" width={32} height={32} className="h-[32px] w-[32px]" />
           </span>
           {!collapsed && (
             <span className="min-w-0 leading-none">
@@ -316,10 +316,14 @@ function SidebarBody({
         )}
       >
         {!collapsed && (
-          <p className="mb-[10px] px-[10px] text-[11px] leading-[16px] text-rail-ink-2">
-            Powered by <span className="font-semibold text-rail-ink">RAPDFLY</span>
-            <span className="block">Demo environment</span>
-          </p>
+          <div className="mb-[10px] flex items-center gap-[10px] px-[10px] text-[11px] leading-[16px] text-rail-ink-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/rapdfly-logo.png" alt="" width={24} height={24} className="h-[24px] w-[24px] shrink-0 rounded-[4px]" />
+            <p>
+              Powered by <span className="font-semibold text-rail-ink">RAPDFLY</span>
+              <span className="block">Demo environment</span>
+            </p>
+          </div>
         )}
         {footer}
       </div>

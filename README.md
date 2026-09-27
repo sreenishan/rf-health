@@ -33,9 +33,11 @@ wifi.
 
 ## Before the demo
 
-1. **Drop the client's logo** at `public/logo.png` (square, transparent PNG).
-   It appears on screen and on all three printed documents. The file currently
-   there is a placeholder.
+1. **Hospital logo** is `public/logo.png` (square PNG). It appears on screen
+   and on every printed document. It currently holds the red RF square; to
+   change hospitals, replace that one file. Platform branding lives separately
+   in `public/brand/` (`rf-health-mark.png` for RF HEALTH, `rapdfly-logo.png`
+   beside "Powered by RAPDFLY"); the browser tab icon is `src/app/icon.png`.
 2. Hospital name, address, phone, registration number and GSTIN live in
    `src/lib/constants.ts` (`HOSPITAL`) and are seeded into `hospital_profile`.
    Edit them, delete `data/demo.db`, and restart to re-seed.
