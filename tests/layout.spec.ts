@@ -1,0 +1,218 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * Layout guard: every screen, at a desktop and a phone width.
+ *
+ * Read-only. It only GETs pages (no form is submitted, no action runs), so it
+ * is safe against a database mid-walkthrough and never needs a reset after.
+ *
+ * Each route is checked for:
+ *   - a successful response,
+ *   - no horizontal page overflow (tables may scroll inside their panel, the
+ *     page itself may not),
+ *   - no uncaught page errors or console errors,
+ *   - no em dashes in anything a user can read (text, options, placeholders,
+ *     tooltips, accessible names). Empty cells use an en dash (–) instead.
+ *
+ * Record IDs change on every demo reset, so detail routes are not hardcoded:
+ * `discover()` follows the links the list screens actually render, one level
+ * deep, and each detail test takes the first link matching its shape.
+ */
+
+const LIST_ROUTES = [
+  "/dashboard",
+  "/patients",
+  "/patients/new",
+  "/appointments",
+  "/appointments/new",
+  "/emergency",
+  "/emergency/new",
+  "/opd",
+  "/admissions",
+  "/beds",
+  "/doctor",
+  "/doctor/inpatients",
+  "/nurse",
+  "/nurse/inpatients",
+  "/billing",
+  "/billing/history",
+  "/lab",
+  "/lab/results",
+  "/lab/reports",
+  "/radiology",
+  "/radiology/reports",
+  "/pharmacy",
+  "/pharmacy/stock",
+  "/pharmacy/indents",
+  "/insurance",
+  "/insurance/claims",
+  "/mrd",
+  "/mrd/records",
+  "/reports",
+  "/masters",
+  "/masters/services",
+  "/masters/wards",
+  "/masters/beds",
+  "/masters/consultants",
+  "/masters/drugs",
+  "/masters/payers",
+  "/masters/icd",
+  "/masters/users",
+];
+
+/** Detail screens, by URL shape. Resolved to a real record at run time. */
+const DETAIL_SHAPES = [
+  /^\/patients\/\d+$/,
+  /^\/patients\/\d+\/book-opd$/,
+  /^\/appointments\/\d+$/,
+  /^\/admissions\/\d+\/admit$/,
+  /^\/beds\/\d+$/,
+  /^\/doctor\/consult\/\d+$/,
+  /^\/doctor\/inpatients\/\d+$/,
+  /^\/nurse\/vitals\/\d+$/,
+  /^\/nurse\/inpatients\/\d+$/,
+  /^\/billing\/\d+$/,
+  /^\/lab\/results\/\d+$/,
+  /^\/radiology\/report\/\d+$/,
+  /^\/pharmacy\/\d+$/,
+  /^\/insurance\/\d+$/,
+  /^\/insurance\/claims\/\d+$/,
+  /^\/mrd\/\d+$/,
+  /^\/print\/bill\/\d+$/,
+  /^\/print\/prescription\/\d+$/,
+  /^\/print\/discharge-summary\/\d+$/,
+  /^\/print\/lab-report\/\d+$/,
+  /^\/print\/radiology-report\/\d+$/,
+];
+
+const VIEWPORTS = [
+  { name: "desktop", width: 1440, height: 900 },
+  { name: "phone", width: 390, height: 844 },
+] as const;
+
+const EM_DASH = "—";
+
+/** Signs in as the administrator, who can reach every screen. */
+async function signIn(page: Page) {
+  await page.goto("/login");
+  await page.getByRole("button", { name: /, Administrator$/ }).click();
+  await page.waitForURL((u) => !u.pathname.startsWith("/login"));
+}
+
+/** Every same-origin path rendered as a link on the page, without query strings. */
+async function linksOn(page: Page): Promise<string[]> {
+  return page.$$eval("a[href^='/']", (as) =>
+    as.map((a) => (a.getAttribute("href") ?? "").split("?")[0].split("#")[0])
+  );
+}
+
+let discovered: string[] | null = null;
+
+async function discover(page: Page): Promise<string[]> {
+  if (discovered) return discovered;
+  const found = new Set<string>();
+  for (const route of LIST_ROUTES) {
+    await page.goto(route);
+    for (const href of await linksOn(page)) found.add(href);
+  }
+  // One level deeper: some documents are only linked from a record screen.
+  const firstLevel = [...found].filter((h) => DETAIL_SHAPES.some((s) => s.test(h)));
+  const seenShape = new Set<string>();
+  for (const href of firstLevel) {
+    const shape = href.replace(/\d+/g, ":id");
+    if (seenShape.has(shape) || href.startsWith("/print/")) continue;
+    seenShape.add(shape);
+    await page.goto(href);
+    for (const h of await linksOn(page)) found.add(h);
+  }
+  discovered = [...found];
+  return discovered;
+}
+
+/**
+ * A link of the given shape, if the app renders one. The discharge summary is
+ * only linked straight after discharging a patient, so it is probed instead:
+ * it shares the encounter id of the final bill, and billed inpatient
+ * encounters (unlike outpatient ones) have one.
+ */
+async function resolveDetail(page: Page, shape: RegExp): Promise<string | undefined> {
+  const links = await discover(page);
+  const direct = links.find((h) => shape.test(h));
+  if (direct) return direct;
+  if (shape.source.includes("discharge-summary")) {
+    const bills = [...new Set(links.filter((h) => /^\/print\/bill\/\d+$/.test(h)))];
+    for (const bill of bills) {
+      const candidate = bill.replace("/print/bill/", "/print/discharge-summary/");
+      if ((await page.request.get(candidate)).ok()) return candidate;
+    }
+  }
+  return undefined;
+}
+
+/** Everything a user can read or a screen reader announces. */
+async function readableText(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const bits: string[] = [document.title, document.body.innerText];
+    document.querySelectorAll("option").forEach((o) => bits.push(o.textContent ?? ""));
+    for (const attr of ["placeholder", "title", "aria-label"]) {
+      document.querySelectorAll(`[${attr}]`).forEach((e) => bits.push(e.getAttribute(attr) ?? ""));
+    }
+    return bits;
+  });
+}
+
+async function checkRoute(page: Page, path: string) {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(`console: ${m.text()}`);
+  });
+
+  const response = await page.goto(path);
+  expect(response?.status(), `${path} responds`).toBeLessThan(400);
+  await page.waitForLoadState("networkidle");
+
+  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(scrollWidth, `${path} has no horizontal page overflow`).toBeLessThanOrEqual(clientWidth + 1);
+
+  const dashed = (await readableText(page))
+    .flatMap((s) => s.split("\n"))
+    .filter((line) => line.includes(EM_DASH))
+    .map((line) => line.trim().slice(0, 120));
+  expect([...new Set(dashed)], `${path} contains no em dashes`).toEqual([]);
+
+  expect(errors, `${path} logs no errors`).toEqual([]);
+}
+
+for (const vp of VIEWPORTS) {
+  test.describe(`layout @ ${vp.name} ${vp.width}px`, () => {
+    test.use({ viewport: { width: vp.width, height: vp.height } });
+
+    test.beforeEach(async ({ page }) => {
+      await signIn(page);
+    });
+
+    test("login page", async ({ page, context }) => {
+      await context.clearCookies();
+      await checkRoute(page, "/login");
+    });
+
+    for (const route of LIST_ROUTES) {
+      test(route, async ({ page }) => {
+        await checkRoute(page, route);
+      });
+    }
+
+    for (const shape of DETAIL_SHAPES) {
+      const label = shape.source.replace(/\\\/|\^|\$/g, (m) => (m === "\\/" ? "/" : "")).replace(/\\d\+/g, ":id");
+      test(label, async ({ page }) => {
+        const href = await resolveDetail(page, shape);
+        test.skip(!href, `no ${label} link is reachable in the current demo data`);
+        await checkRoute(page, href!);
+      });
+    }
+  });
+}
