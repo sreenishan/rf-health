@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { navIcon } from "@/components/nav-icons";
@@ -56,17 +57,19 @@ export function SidebarNav({
 }) {
   const pathname = usePathname();
   const active = activeItem(items, pathname)?.href;
+  const tip = useRailTooltip(collapsed);
 
   return (
-    <nav aria-label={`${roleLabel} navigation`} className="flex flex-col gap-[14px]">
-      {groupsFor(items, role, roleLabel).map((group) => (
-        <div key={group.label} className={collapsed ? "px-[16px]" : "px-[14px]"}>
+    <nav aria-label={`${roleLabel} navigation`} className="flex flex-col gap-[20px]">
+      {groupsFor(items, role, roleLabel).map((group, gi) => (
+        <div key={group.label} className="px-[16px]">
           {collapsed ? (
-            <div aria-hidden className="mx-auto mb-[8px] h-px w-[24px] bg-rail-line first:hidden" />
+            gi > 0 && <div aria-hidden className="mx-auto mb-[12px] h-px w-[28px] bg-rail-line" />
           ) : (
-            <p className="mb-[6px] px-[10px] text-[10.5px] font-semibold uppercase tracking-[0.1em] text-rail-ink-2">
-              {group.label}
-            </p>
+            <div className="mb-[6px] flex items-center gap-[10px] px-[12px]">
+              <p className="shrink-0 text-[11px] font-medium uppercase tracking-[0.09em] text-rail-ink-2">{group.label}</p>
+              <span aria-hidden className="h-px flex-1 bg-rail-line/70" />
+            </div>
           )}
           <ul className="flex flex-col gap-[2px]">
             {group.items.map((item) => {
@@ -78,27 +81,30 @@ export function SidebarNav({
                     href={item.href}
                     aria-current={isActive ? "page" : undefined}
                     aria-label={collapsed ? item.label : undefined}
-                    title={collapsed ? item.label : undefined}
+                    {...tip.props(item.label)}
                     className={cn(
-                      "relative flex h-[36px] items-center gap-[12px] rounded-[8px] text-[13.5px] leading-none",
-                      collapsed ? "w-[40px] justify-center" : "px-[10px]",
+                      "group/nav relative flex h-[44px] items-center gap-[12px] rounded-[8px] text-[14px] leading-none transition-colors duration-150 ease-out",
+                      collapsed ? "mx-auto w-[44px] justify-center" : "px-[12px]",
                       isActive
-                        ? "bg-[rgb(127_180_240/0.14)] font-semibold text-white"
-                        : "text-rail-ink/85 hover:bg-rail-2 hover:text-white"
+                        ? "bg-[rgb(95_194_230/0.11)] font-medium text-white"
+                        : "text-rail-ink/80 hover:bg-white/[0.045] hover:text-white"
                     )}
                   >
                     {isActive && (
                       <span
                         aria-hidden
-                        className={cn(
-                          "absolute top-1/2 h-[18px] w-[3px] -translate-y-1/2 rounded-r-full bg-rail-accent",
-                          collapsed ? "-left-[16px]" : "-left-[14px]"
-                        )}
+                        className="absolute left-0 top-1/2 h-[20px] w-[2px] -translate-y-1/2 rounded-full bg-rail-accent"
                       />
                     )}
-                    <span className={isActive ? "text-rail-accent" : "text-rail-ink-2"}>
-                      <Icon size={18} strokeWidth={isActive ? 2 : 1.75} />
-                    </span>
+                    <Icon
+                      size={19}
+                      strokeWidth={1.75}
+                      aria-hidden
+                      className={cn(
+                        "shrink-0 transition-colors duration-150",
+                        isActive ? "text-rail-accent" : "text-rail-ink-2 group-hover/nav:text-rail-ink"
+                      )}
+                    />
                     {!collapsed && <span className="truncate">{item.label}</span>}
                   </Link>
                 </li>
@@ -107,6 +113,36 @@ export function SidebarNav({
           </ul>
         </div>
       ))}
+      {tip.node}
     </nav>
   );
+}
+
+/**
+ * Labels for the collapsed rail. The rail scrolls (overflow hidden sideways),
+ * so a tooltip inside it would be clipped; this one is fixed-positioned beside
+ * the hovered or focused icon instead. Nothing renders while expanded.
+ */
+export function useRailTooltip(enabled: boolean) {
+  const [tip, setTip] = useState<{ label: string; top: number; left: number } | null>(null);
+  const show = (label: string) => (e: React.SyntheticEvent<HTMLElement>) => {
+    if (!enabled) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    setTip({ label, top: r.top + r.height / 2, left: r.right + 10 });
+  };
+  const hide = () => setTip(null);
+  return {
+    props: (label: string) =>
+      enabled ? { onMouseEnter: show(label), onFocus: show(label), onMouseLeave: hide, onBlur: hide } : {},
+    node:
+      enabled && tip ? (
+        <span
+          role="tooltip"
+          style={{ top: tip.top, left: tip.left }}
+          className="pointer-events-none fixed z-50 -translate-y-1/2 whitespace-nowrap rounded-[6px] bg-[#0b1a24] px-[9px] py-[5px] text-[12.5px] font-medium text-white shadow-[0_4px_12px_rgb(0_0_0/0.25)]"
+        >
+          {tip.label}
+        </span>
+      ) : null,
+  };
 }
