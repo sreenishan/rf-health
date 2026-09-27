@@ -37,9 +37,11 @@ workstreams produce one coherent application rather than seven dialects.
   On success, call `await flash("Patient registered successfully.")` from
   `@/lib/flash` just before the redirect; the shell shows it once as a toast.
   Validation exits and refusals keep their on-page messages instead.
-- Data access is Drizzle + better-sqlite3, imported from `@/lib/db`.
-  better-sqlite3 is **synchronous** — `db.select()...all()` / `.get()` / `.run()`
-  return values directly. `await` is harmless but unnecessary.
+- Data access is Drizzle + Postgres (Supabase), imported from `@/lib/db`.
+  Every query is **async**: `await db.select()...`. One row:
+  `.then(first)` (row or undefined); an `INSERT ... RETURNING` row:
+  `.then(one)`. Cast aggregates, e.g. `count(*)::int`, and use `ilike` for
+  case-insensitive search.
 - Put `export const dynamic = "force-dynamic";` at the top of every page. The
   database changes constantly during a demo; nothing may be statically cached.
 - Tailwind v4. Design tokens are CSS variables in `globals.css` surfaced as
