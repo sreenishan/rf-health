@@ -125,3 +125,12 @@ async function backfillCredentials() {
   await ensureCredentials(db);
   g2.__hmsCredentialsChecked = true;
 }
+
+/**
+ * Reset Demo empties every table, so it is switched off on the live site
+ * (Vercel production). Local runs and preview deployments use the dev database
+ * and keep it. `HMS_ALLOW_RESET=1` turns it back on deliberately.
+ */
+export function resetAllowed(): boolean {
+  return process.env.VERCEL_ENV !== "production" || process.env.HMS_ALLOW_RESET === "1";
+}

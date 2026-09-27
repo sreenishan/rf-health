@@ -30,6 +30,7 @@ export function ShellFrame({
   initialCollapsed,
   flash,
   demoMode,
+  canReset,
   children,
 }: {
   nav: NavItem[];
@@ -42,6 +43,8 @@ export function ShellFrame({
   initialCollapsed: boolean;
   flash: Flash | null;
   demoMode: boolean;
+  /** False on the live site: Reset Demo would wipe production. */
+  canReset: boolean;
   children: React.ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(initialCollapsed);
@@ -219,7 +222,7 @@ export function ShellFrame({
               >
                 <Search size={18} strokeWidth={1.75} />
               </Link>
-              {role === "admin" && <ResetButton />}
+              {role === "admin" && canReset && <ResetButton />}
               <RoleSwitcher users={users} current={user} demoMode={demoMode} />
             </div>
           </div>

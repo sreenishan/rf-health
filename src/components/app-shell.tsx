@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ShieldX } from "lucide-react";
 import { redirect } from "next/navigation";
 import { db, appUser } from "@/lib/db";
+import { resetAllowed } from "@/lib/db/bootstrap";
 import { canAccess, getCurrentUser, isDemoMode, landingFor, NAV_BY_ROLE } from "@/lib/auth";
 import { buttonVariants } from "@/components/ui/button";
 import { HOSPITAL, ROLE_LABEL } from "@/lib/constants";
@@ -49,6 +50,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
       initialCollapsed={collapsed}
       flash={flash}
       demoMode={demoMode}
+      canReset={resetAllowed()}
     >
       {allowed ? children : <NoAccess roleLabel={ROLE_LABEL[user.role] ?? user.role} home={landingFor(user.role)} />}
     </ShellFrame>

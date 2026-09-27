@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { reseed } from "@/lib/db/bootstrap";
+import { redirect } from "next/navigation";
+import { reseed, resetAllowed } from "@/lib/db/bootstrap";
 import { authorize, startSession } from "@/lib/auth";
 import { flash } from "@/lib/flash";
 
