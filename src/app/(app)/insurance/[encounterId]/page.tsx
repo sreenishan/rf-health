@@ -48,22 +48,22 @@ export default async function PreauthRecordPage({
   const encounterId = Number(raw);
   if (!Number.isInteger(encounterId)) notFound();
 
-  const ctx = getBillingContext(encounterId);
+  const ctx = await getBillingContext(encounterId);
   if (!ctx) notFound();
 
   const { encounter: enc, patient, consultant, payer, admission, ward } = ctx;
   // Nothing to authorise on a self-paying patient.
   if (payer.type === "cash") notFound();
 
-  const pa = getPreauth(encounterId);
-  const summary = getBillSummary(encounterId);
+  const pa = await getPreauth(encounterId);
+  const summary = await getBillSummary(encounterId);
   const groups = groupLinesByCategory(summary.lines);
-  const accrued = getUnbilledItems(encounterId);
+  const accrued = await getUnbilledItems(encounterId);
   const accruedTotal = accrued.reduce((n, i) => n + i.amount, 0);
   const billSoFar = summary.gross + accruedTotal;
   const cover = coverage(pa?.approvedAmount ?? null, billSoFar);
 
-  const diagnosis = pa?.diagnosis ?? noteDiagnosis(encounterId) ?? "";
+  const diagnosis = pa?.diagnosis ?? (await noteDiagnosis(encounterId)) ?? "";
   const stayDays = admission ? bedDays(admission.admittedAt, admission.dischargedAt ?? new Date()) : 0;
   const isDecided = !!pa && pa.status !== "requested";
 

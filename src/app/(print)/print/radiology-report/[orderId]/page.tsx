@@ -17,7 +17,7 @@ export default async function RadiologyReportDocument({
 }) {
   const { orderId } = await params;
   const id = Number(orderId);
-  const ctx = id ? radiologyContext(id) : null;
+  const ctx = id ? (await radiologyContext(id)) : null;
   if (!ctx || !ctx.report) notFound();
 
   const { order, patient, encounter, orderedBy, report, reportedBy } = ctx;

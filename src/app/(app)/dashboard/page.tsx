@@ -61,102 +61,98 @@ export default async function DashboardPage() {
   const now = new Date();
   const range = resolveRange({ from: dayKey(now), to: dayKey(now) });
 
-  const census = getCensus(range);
-  const opd = getOpdActivity(range);
-  const newRegistrations = getNewRegistrations(range);
+  const census = await getCensus(range);
+  const opd = await getOpdActivity(range);
+  const newRegistrations = await getNewRegistrations(range);
 
   const statusCount = (s: EncounterStatus) => opd.statuses.find((x) => x.status === s)?.count ?? 0;
   const waiting = statusCount("waiting") + statusCount("vitals_done");
   const inConsultation = statusCount("in_consultation");
 
   // Appointments booked into today's clinic slots.
-  const appts = db
-    .select({ status: appointment.status, n: sql<number>`count(*)` })
-    .from(appointment)
-    .where(and(gte(appointment.slotAt, range.from), lt(appointment.slotAt, range.end)))
-    .groupBy(appointment.status)
-    .all();
+  const appts = await db
+      .select({ status: appointment.status, n: sql<number>`count(*)::int` })
+      .from(appointment)
+      .where(and(gte(appointment.slotAt, range.from), lt(appointment.slotAt, range.end)))
+      .groupBy(appointment.status);
   const apptBy = (s: string) => appts.find((a) => a.status === s)?.n ?? 0;
   // A cancelled booking no longer counts as one of today's appointments.
   const apptTotal = appts.reduce((n, a) => n + a.n, 0) - apptBy("cancelled");
 
   // Still to arrive today; late in the day, the first bookings of tomorrow.
-  const bookedBetween = (from: Date, to: Date) =>
-    db
-      .select({
-      id: appointment.id,
-      slotAt: appointment.slotAt,
-      department: appointment.department,
-      reason: appointment.reason,
-      patientName: patient.name,
-      uhid: patient.uhid,
-      consultantName: consultant.name,
-    })
-    .from(appointment)
-    .innerJoin(patient, eq(patient.id, appointment.patientId))
-    .innerJoin(consultant, eq(consultant.id, appointment.consultantId))
-      .where(
-        and(
-          inArray(appointment.status, ["booked", "confirmed"]),
-          gte(appointment.slotAt, from),
-          lt(appointment.slotAt, to)
-        )
-      )
-      .orderBy(asc(appointment.slotAt))
-      .limit(6)
-      .all();
-  const upcomingToday = bookedBetween(now, range.end);
+  const bookedBetween = async (from: Date, to: Date) =>
+    await db
+            .select({
+            id: appointment.id,
+            slotAt: appointment.slotAt,
+            department: appointment.department,
+            reason: appointment.reason,
+            patientName: patient.name,
+            uhid: patient.uhid,
+            consultantName: consultant.name,
+          })
+          .from(appointment)
+          .innerJoin(patient, eq(patient.id, appointment.patientId))
+          .innerJoin(consultant, eq(consultant.id, appointment.consultantId))
+            .where(
+              and(
+                inArray(appointment.status, ["booked", "confirmed"]),
+                gte(appointment.slotAt, from),
+                lt(appointment.slotAt, to)
+              )
+            )
+            .orderBy(asc(appointment.slotAt))
+            .limit(6);
+  const upcomingToday = await bookedBetween(now, range.end);
   const upcomingIsTomorrow = upcomingToday.length === 0;
   const upcoming = upcomingIsTomorrow
-    ? bookedBetween(range.end, new Date(range.end.getTime() + 86_400_000))
+    ? (await bookedBetween(range.end, new Date(range.end.getTime() + 86_400_000)))
     : upcomingToday;
 
   // The front of today's OPD queue, in booking order.
-  const queue = db
-    .select({
-      id: encounter.id,
-      status: encounter.status,
-      startedAt: encounter.startedAt,
-      department: encounter.department,
-      patientId: patient.id,
-      patientName: patient.name,
-      uhid: patient.uhid,
-      age: patient.age,
-      sex: patient.sex,
-      consultantName: consultant.name,
-    })
-    .from(encounter)
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .where(
-      and(
-        eq(encounter.type, "opd"),
-        inArray(encounter.status, ["waiting", "vitals_done", "in_consultation"]),
-        gte(encounter.startedAt, range.from),
-        lt(encounter.startedAt, range.end)
+  const queue = await db
+      .select({
+        id: encounter.id,
+        status: encounter.status,
+        startedAt: encounter.startedAt,
+        department: encounter.department,
+        patientId: patient.id,
+        patientName: patient.name,
+        uhid: patient.uhid,
+        age: patient.age,
+        sex: patient.sex,
+        consultantName: consultant.name,
+      })
+      .from(encounter)
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .where(
+        and(
+          eq(encounter.type, "opd"),
+          inArray(encounter.status, ["waiting", "vitals_done", "in_consultation"]),
+          gte(encounter.startedAt, range.from),
+          lt(encounter.startedAt, range.end)
+        )
       )
-    )
-    .orderBy(asc(encounter.startedAt))
-    .limit(6)
-    .all();
+      .orderBy(asc(encounter.startedAt))
+      .limit(6);
 
   const admissionRequests =
-    db
-      .select({ n: sql<number>`count(*)` })
-      .from(encounter)
-      .where(eq(encounter.status, "admission_advised"))
-      .all()[0]?.n ?? 0;
+    (await db
+            .select({ n: sql<number>`count(*)::int` })
+            .from(encounter)
+            .where(eq(encounter.status, "admission_advised")))[0]?.n ?? 0;
 
   // Work queues, counted exactly as each module's own screen counts them.
-  const lab = labRows();
+  const lab = await labRows();
   const labToCollect = lab.filter((r) => r.stage === "ordered" && !r.encounter.endedAt).length;
   const labToResult = lab.filter((r) => r.stage === "collected").length;
   const labToValidate = lab.filter((r) => r.stage === "resulted").length;
-  const rad = radiologyRows();
+  const rad = await radiologyRows();
   const radToPerform = rad.filter((r) => r.order.status === "ordered").length;
   const radToReport = rad.filter((r) => r.order.status === "performed").length;
-  const toBill = getBillableEncounters().length;
-  const toCode = getCodingWorklist(now).length;
+  const toBill = (await getBillableEncounters()).length;
+  const toCode = (await getCodingWorklist(now)).length;
 
   const pending: { label: string; count: number; href: string; icon: LucideIcon }[] = [
     { label: "Admission requests", count: admissionRequests, href: "/admissions", icon: LogIn },

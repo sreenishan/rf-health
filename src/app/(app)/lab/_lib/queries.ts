@@ -65,27 +65,26 @@ type Agg = {
 };
 
 /** One grouped pass over `lab_result`, keyed by order. */
-function resultAggregates(): Map<number, Agg> {
-  const rows = db
-    .select({
-      labOrderId: labResult.labOrderId,
-      n: sql<number>`count(*)`,
-      abnormal: sql<number>`sum(case when ${labResult.flag} <> 'normal' then 1 else 0 end)`,
-      validated: sql<number>`sum(case when ${labResult.validatedAt} is not null then 1 else 0 end)`,
-      enteredAt: sql<number | null>`max(${labResult.enteredAt})`,
-      validatedAt: sql<number | null>`max(${labResult.validatedAt})`,
-      validatedBy: sql<number | null>`max(${labResult.validatedBy})`,
-    })
-    .from(labResult)
-    .groupBy(labResult.labOrderId)
-    .all();
+async function resultAggregates(): Promise<Map<number, Agg>> {
+  const rows = await db
+      .select({
+        labOrderId: labResult.labOrderId,
+        n: sql<number>`count(*)::int`,
+        abnormal: sql<number>`sum(case when ${labResult.flag} <> 'normal' then 1 else 0 end)::int`,
+        validated: sql<number>`sum(case when ${labResult.validatedAt} is not null then 1 else 0 end)::int`,
+        enteredAt: sql<number | null>`max(${labResult.enteredAt})`,
+        validatedAt: sql<number | null>`max(${labResult.validatedAt})`,
+        validatedBy: sql<number | null>`max(${labResult.validatedBy})`,
+      })
+      .from(labResult)
+      .groupBy(labResult.labOrderId);
 
   return new Map(rows.map((r) => [r.labOrderId, r as Agg]));
 }
 
 /** The cosmetic logins, by id — who collected, who released. */
-function userNames(): Map<number, string> {
-  const rows = db.select({ id: appUser.id, name: appUser.name }).from(appUser).all();
+async function userNames(): Promise<Map<number, string>> {
+  const rows = await db.select({ id: appUser.id, name: appUser.name }).from(appUser);
   return new Map(rows.map((u) => [u.id, u.name]));
 }
 
@@ -110,13 +109,12 @@ function baseSelect() {
  * investigations raised from a consultation are excluded: they carry no
  * specimen and are performed and reported by Radiology.
  */
-export function labRows(): LabRow[] {
-  const agg = resultAggregates();
-  const names = userNames();
+export async function labRows(): Promise<LabRow[]> {
+  const agg = await resultAggregates();
+  const names = await userNames();
 
-  return baseSelect()
-    .orderBy(asc(labOrder.orderedAt), asc(labOrder.id))
-    .all()
+  return (await baseSelect()
+      .orderBy(asc(labOrder.orderedAt), asc(labOrder.id)))
     .filter((r) => !isImaging(r.order.testName))
     .map((r) => {
       const a = agg.get(r.order.id);
@@ -134,29 +132,27 @@ export function labRows(): LabRow[] {
 }
 
 /** How many imaging investigations were raised from a consultation. */
-export function imagingOrderCount(): number {
-  return db
-    .select({ testName: labOrder.testName })
-    .from(labOrder)
-    .all()
+export async function imagingOrderCount(): Promise<number> {
+  return (await db
+      .select({ testName: labOrder.testName })
+      .from(labOrder))
     .filter((r) => isImaging(r.testName)).length;
 }
 
 export type LabContext = LabRow & { results: LabResult[]; validatedById: number | null };
 
 /** Everything one order's screens and its printed report need. */
-export function labContext(labOrderId: number): LabContext | null {
-  const [row] = baseSelect().where(eq(labOrder.id, labOrderId)).limit(1).all();
+export async function labContext(labOrderId: number): Promise<LabContext | null> {
+  const [row] = await baseSelect().where(eq(labOrder.id, labOrderId)).limit(1);
   if (!row) return null;
 
-  const results = db
-    .select()
-    .from(labResult)
-    .where(eq(labResult.labOrderId, labOrderId))
-    .orderBy(asc(labResult.id))
-    .all();
+  const results = await db
+      .select()
+      .from(labResult)
+      .where(eq(labResult.labOrderId, labOrderId))
+      .orderBy(asc(labResult.id));
 
-  const names = userNames();
+  const names = await userNames();
   const validated = results.find((r) => r.validatedAt);
 
   return {
@@ -184,28 +180,27 @@ export function labContext(labOrderId: number): LabContext | null {
  * a printed signature block wants. Returns whichever of the two exists, so the
  * report never invents credentials nobody in the database has.
  */
-export function signatory(
+export async function signatory(
   userId: number | null | undefined
-): { name: string; consultant: Consultant | null } | null {
+): Promise<{ name: string; consultant: Consultant | null } | null> {
   if (!userId) return null;
-  const [u] = db.select().from(appUser).where(eq(appUser.id, userId)).limit(1).all();
+  const [u] = await db.select().from(appUser).where(eq(appUser.id, userId)).limit(1);
   if (!u) return null;
 
   let c: Consultant | null = null;
   if (u.consultantId) {
-    const [row] = db
-      .select()
-      .from(consultant)
-      .where(eq(consultant.id, u.consultantId))
-      .limit(1)
-      .all();
+    const [row] = await db
+          .select()
+          .from(consultant)
+          .where(eq(consultant.id, u.consultantId))
+          .limit(1);
     c = row ?? null;
   }
   return { name: u.name, consultant: c };
 }
 
 /** The next tube sticker number. */
-export function nextSampleSerial(): number {
-  const [row] = db.select({ n: sql<number>`count(*)` }).from(labSample).all();
+export async function nextSampleSerial(): Promise<number> {
+  const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(labSample);
   return (row?.n ?? 0) + 1;
 }

@@ -33,7 +33,7 @@ export default async function StockPage() {
   await ensureSeeded();
 
   const now = new Date();
-  const rows = loadStock(now);
+  const rows = await loadStock(now);
   const totals = stockTotals(rows);
 
   const attention = rows.filter(

@@ -1,4 +1,4 @@
-import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
+import { pgTable, integer, text, boolean, jsonb, serial, timestamp } from "drizzle-orm/pg-core";
 
 /**
  * MONEY CONVENTION — read before touching any billing code.
@@ -7,11 +7,11 @@ import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
  * (₹20000.00000001) with zero formatting ceremony. Use `round2`-free integer
  * math and the helpers in `@/lib/money` for any share/percentage split.
  *
- * TIME CONVENTION — every timestamp is an integer unix epoch in MILLISECONDS,
- * surfaced through Drizzle as a JS `Date`.
+ * TIME CONVENTION — every timestamp is a Postgres `timestamptz`, surfaced
+ * through Drizzle as a JS `Date`.
  */
 
-const ts = (name: string) => integer(name, { mode: "timestamp_ms" });
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 
 /* ────────────────────────────────────────────────────────────────────────────
  * THE FIVE CORE TABLES (§4)
@@ -19,8 +19,8 @@ const ts = (name: string) => integer(name, { mode: "timestamp_ms" });
  * rename, or remove columns here without asking first.
  * ──────────────────────────────────────────────────────────────────────────── */
 
-export const patient = sqliteTable("patient", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const patient = pgTable("patient", {
+  id: serial("id").primaryKey(),
   uhid: text("uhid").notNull().unique(),
   name: text("name").notNull(),
   age: integer("age").notNull(),
@@ -32,8 +32,8 @@ export const patient = sqliteTable("patient", {
   createdAt: ts("created_at").notNull(),
 });
 
-export const encounter = sqliteTable("encounter", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const encounter = pgTable("encounter", {
+  id: serial("id").primaryKey(),
   patientId: integer("patient_id")
     .notNull()
     .references(() => patient.id),
@@ -53,8 +53,8 @@ export const encounter = sqliteTable("encounter", {
   status: text("status").notNull(),
 });
 
-export const admission = sqliteTable("admission", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const admission = pgTable("admission", {
+  id: serial("id").primaryKey(),
   encounterId: integer("encounter_id")
     .notNull()
     .references(() => encounter.id),
@@ -67,8 +67,8 @@ export const admission = sqliteTable("admission", {
   advanceAmount: integer("advance_amount").notNull().default(0),
 });
 
-export const bedOccupancy = sqliteTable("bed_occupancy", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const bedOccupancy = pgTable("bed_occupancy", {
+  id: serial("id").primaryKey(),
   admissionId: integer("admission_id")
     .notNull()
     .references(() => admission.id),
@@ -79,8 +79,8 @@ export const bedOccupancy = sqliteTable("bed_occupancy", {
   toTs: ts("to_ts"),
 });
 
-export const billLine = sqliteTable("bill_line", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const billLine = pgTable("bill_line", {
+  id: serial("id").primaryKey(),
   encounterId: integer("encounter_id")
     .notNull()
     .references(() => encounter.id),
@@ -98,8 +98,8 @@ export const billLine = sqliteTable("bill_line", {
  * SUPPORTING TABLES (§4) — disposable, build simply, no ceremony.
  * ──────────────────────────────────────────────────────────────────────────── */
 
-export const consultant = sqliteTable("consultant", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const consultant = pgTable("consultant", {
+  id: serial("id").primaryKey(),
   name: text("name").notNull(),
   qualification: text("qualification").notNull(),
   regNo: text("reg_no").notNull(),
@@ -107,15 +107,15 @@ export const consultant = sqliteTable("consultant", {
   photoUrl: text("photo_url"),
 });
 
-export const ward = sqliteTable("ward", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const ward = pgTable("ward", {
+  id: serial("id").primaryKey(),
   name: text("name").notNull(),
   roomType: text("room_type").notNull(),
   dailyRate: integer("daily_rate").notNull(),
 });
 
-export const bed = sqliteTable("bed", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const bed = pgTable("bed", {
+  id: serial("id").primaryKey(),
   wardId: integer("ward_id")
     .notNull()
     .references(() => ward.id),
@@ -135,35 +135,35 @@ export const bed = sqliteTable("bed", {
   reservedEncounterId: integer("reserved_encounter_id").references(() => encounter.id),
 });
 
-export const service = sqliteTable("service", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const service = pgTable("service", {
+  id: serial("id").primaryKey(),
   name: text("name").notNull(),
   category: text("category").notNull(),
   rate: integer("rate").notNull(),
 });
 
-export const payer = sqliteTable("payer", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const payer = pgTable("payer", {
+  id: serial("id").primaryKey(),
   name: text("name").notNull(),
   type: text("type", { enum: ["cash", "tpa", "corporate"] }).notNull(),
   copayPercent: integer("copay_percent").notNull().default(0),
   coveredRoomRate: integer("covered_room_rate").notNull().default(0),
 });
 
-export const clinicalNote = sqliteTable("clinical_note", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const clinicalNote = pgTable("clinical_note", {
+  id: serial("id").primaryKey(),
   encounterId: integer("encounter_id")
     .notNull()
     .references(() => encounter.id),
   templateKey: text("template_key").notNull(),
-  payload: text("payload", { mode: "json" }).notNull().$type<Record<string, string>>(),
+  payload: jsonb("payload").notNull().$type<Record<string, string>>(),
   authoredBy: integer("authored_by").references(() => appUser.id),
   createdAt: ts("created_at").notNull(),
-  signed: integer("signed", { mode: "boolean" }).notNull().default(false),
+  signed: boolean("signed").notNull().default(false),
 });
 
-export const labOrder = sqliteTable("lab_order", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const labOrder = pgTable("lab_order", {
+  id: serial("id").primaryKey(),
   encounterId: integer("encounter_id")
     .notNull()
     .references(() => encounter.id),
@@ -172,8 +172,8 @@ export const labOrder = sqliteTable("lab_order", {
   orderedAt: ts("ordered_at").notNull(),
 });
 
-export const prescription = sqliteTable("prescription", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const prescription = pgTable("prescription", {
+  id: serial("id").primaryKey(),
   encounterId: integer("encounter_id")
     .notNull()
     .references(() => encounter.id),
@@ -185,8 +185,8 @@ export const prescription = sqliteTable("prescription", {
   orderedAt: ts("ordered_at").notNull(),
 });
 
-export const vitals = sqliteTable("vitals", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const vitals = pgTable("vitals", {
+  id: serial("id").primaryKey(),
   encounterId: integer("encounter_id")
     .notNull()
     .references(() => encounter.id),
@@ -198,8 +198,8 @@ export const vitals = sqliteTable("vitals", {
   recordedAt: ts("recorded_at").notNull(),
 });
 
-export const nursingNote = sqliteTable("nursing_note", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const nursingNote = pgTable("nursing_note", {
+  id: serial("id").primaryKey(),
   admissionId: integer("admission_id")
     .notNull()
     .references(() => admission.id),
@@ -208,8 +208,8 @@ export const nursingNote = sqliteTable("nursing_note", {
   recordedAt: ts("recorded_at").notNull(),
 });
 
-export const hospitalProfile = sqliteTable("hospital_profile", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const hospitalProfile = pgTable("hospital_profile", {
+  id: serial("id").primaryKey(),
   name: text("name").notNull(),
   address: text("address").notNull(),
   phone: text("phone").notNull(),
@@ -221,7 +221,7 @@ export const hospitalProfile = sqliteTable("hospital_profile", {
    * Demo mode: one-click profiles on the login page and the header role
    * switcher. Off means every sign-in needs a username and password.
    */
-  demoMode: integer("demo_mode", { mode: "boolean" }).notNull().default(true),
+  demoMode: boolean("demo_mode").notNull().default(true),
 });
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -230,8 +230,8 @@ export const hospitalProfile = sqliteTable("hospital_profile", {
  * ──────────────────────────────────────────────────────────────────────────── */
 
 /** Cosmetic auth. Clicking a row on /login sets a cookie holding this id. */
-export const appUser = sqliteTable("app_user", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const appUser = pgTable("app_user", {
+  id: serial("id").primaryKey(),
   name: text("name").notNull(),
   role: text("role", {
     enum: [
@@ -256,7 +256,7 @@ export const appUser = sqliteTable("app_user", {
 });
 
 /** A signed-in browser. The cookie holds the random id; nothing else. */
-export const session = sqliteTable("session", {
+export const session = pgTable("session", {
   id: text("id").primaryKey(),
   userId: integer("user_id")
     .notNull()
@@ -269,8 +269,8 @@ export const session = sqliteTable("session", {
  * Which payer is footing an encounter. Lives outside `encounter` so the five
  * core tables keep exactly the shape §4 specifies.
  */
-export const encounterPayer = sqliteTable("encounter_payer", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const encounterPayer = pgTable("encounter_payer", {
+  id: serial("id").primaryKey(),
   encounterId: integer("encounter_id")
     .notNull()
     .references(() => encounter.id),
@@ -287,8 +287,8 @@ export const encounterPayer = sqliteTable("encounter_payer", {
  * sourceKind: 'consultation' | 'lab' | 'bed_day' ; sourceId is that row's id
  * (for bed_day, the bed_occupancy id encoded with the day index).
  */
-export const billPosting = sqliteTable("bill_posting", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const billPosting = pgTable("bill_posting", {
+  id: serial("id").primaryKey(),
   encounterId: integer("encounter_id")
     .notNull()
     .references(() => encounter.id),
@@ -312,8 +312,8 @@ export const billPosting = sqliteTable("bill_posting", {
  * booked, the patient arrives, and arrival creates the encounter that the OPD
  * queue then carries. `encounterId` is the link back once that has happened.
  */
-export const appointment = sqliteTable("appointment", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const appointment = pgTable("appointment", {
+  id: serial("id").primaryKey(),
   patientId: integer("patient_id").notNull().references(() => patient.id),
   consultantId: integer("consultant_id").notNull().references(() => consultant.id),
   department: text("department").notNull(),
@@ -334,8 +334,8 @@ export const appointment = sqliteTable("appointment", {
 
 /** Casualty triage. An emergency arrival is still an encounter; this is the
  *  acuity assessment recorded against it at the door. */
-export const triage = sqliteTable("triage", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const triage = pgTable("triage", {
+  id: serial("id").primaryKey(),
   encounterId: integer("encounter_id").notNull().references(() => encounter.id),
   /** red = immediate, amber = urgent, green = standard. */
   level: text("level", { enum: ["red", "amber", "green"] }).notNull(),
@@ -348,8 +348,8 @@ export const triage = sqliteTable("triage", {
 /* ── Laboratory ──────────────────────────────────────────────────────────── */
 
 /** Sample collection — the step between a doctor ordering and a lab resulting. */
-export const labSample = sqliteTable("lab_sample", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const labSample = pgTable("lab_sample", {
+  id: serial("id").primaryKey(),
   labOrderId: integer("lab_order_id").notNull().references(() => labOrder.id),
   sampleNo: text("sample_no").notNull(),
   specimen: text("specimen").notNull(),
@@ -362,8 +362,8 @@ export const labSample = sqliteTable("lab_sample", {
  * `flag` is derived at entry against the reference range and stored, so the
  * printed report and the screen can never disagree about what was abnormal.
  */
-export const labResult = sqliteTable("lab_result", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const labResult = pgTable("lab_result", {
+  id: serial("id").primaryKey(),
   labOrderId: integer("lab_order_id").notNull().references(() => labOrder.id),
   analyte: text("analyte").notNull(),
   value: text("value").notNull(),
@@ -379,8 +379,8 @@ export const labResult = sqliteTable("lab_result", {
 
 /* ── Radiology ───────────────────────────────────────────────────────────── */
 
-export const radiologyOrder = sqliteTable("radiology_order", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const radiologyOrder = pgTable("radiology_order", {
+  id: serial("id").primaryKey(),
   encounterId: integer("encounter_id").notNull().references(() => encounter.id),
   studyName: text("study_name").notNull(),
   modality: text("modality").notNull(),
@@ -392,8 +392,8 @@ export const radiologyOrder = sqliteTable("radiology_order", {
   performedAt: ts("performed_at"),
 });
 
-export const radiologyReport = sqliteTable("radiology_report", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const radiologyReport = pgTable("radiology_report", {
+  id: serial("id").primaryKey(),
   radiologyOrderId: integer("radiology_order_id").notNull().references(() => radiologyOrder.id),
   technique: text("technique"),
   findings: text("findings").notNull(),
@@ -404,8 +404,8 @@ export const radiologyReport = sqliteTable("radiology_report", {
 
 /* ── Pharmacy and stores ─────────────────────────────────────────────────── */
 
-export const drug = sqliteTable("drug", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const drug = pgTable("drug", {
+  id: serial("id").primaryKey(),
   name: text("name").notNull(),
   form: text("form").notNull(),
   strength: text("strength"),
@@ -415,8 +415,8 @@ export const drug = sqliteTable("drug", {
   scheduleClass: text("schedule_class"),
 });
 
-export const drugBatch = sqliteTable("drug_batch", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const drugBatch = pgTable("drug_batch", {
+  id: serial("id").primaryKey(),
   drugId: integer("drug_id").notNull().references(() => drug.id),
   batchNo: text("batch_no").notNull(),
   expiryAt: ts("expiry_at").notNull(),
@@ -424,8 +424,8 @@ export const drugBatch = sqliteTable("drug_batch", {
 });
 
 /** A pharmacy issue against a prescription. Billed as a Pharmacy bill line. */
-export const dispense = sqliteTable("dispense", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const dispense = pgTable("dispense", {
+  id: serial("id").primaryKey(),
   encounterId: integer("encounter_id").notNull().references(() => encounter.id),
   prescriptionId: integer("prescription_id").references(() => prescription.id),
   drugId: integer("drug_id").notNull().references(() => drug.id),
@@ -438,8 +438,8 @@ export const dispense = sqliteTable("dispense", {
 });
 
 /** Ward stock request. requested → issued. */
-export const wardIndent = sqliteTable("ward_indent", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const wardIndent = pgTable("ward_indent", {
+  id: serial("id").primaryKey(),
   wardId: integer("ward_id").notNull().references(() => ward.id),
   drugId: integer("drug_id").notNull().references(() => drug.id),
   qtyRequested: integer("qty_requested").notNull(),
@@ -452,8 +452,8 @@ export const wardIndent = sqliteTable("ward_indent", {
 /* ── Insurance ───────────────────────────────────────────────────────────── */
 
 /** Pre-authorisation sought from a payer before or during an admission. */
-export const preauth = sqliteTable("preauth", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const preauth = pgTable("preauth", {
+  id: serial("id").primaryKey(),
   encounterId: integer("encounter_id").notNull().references(() => encounter.id),
   payerId: integer("payer_id").notNull().references(() => payer.id),
   requestNo: text("request_no").notNull(),
@@ -468,8 +468,8 @@ export const preauth = sqliteTable("preauth", {
 });
 
 /** The claim raised against the payer once the bill is final. */
-export const claim = sqliteTable("claim", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const claim = pgTable("claim", {
+  id: serial("id").primaryKey(),
   encounterId: integer("encounter_id").notNull().references(() => encounter.id),
   payerId: integer("payer_id").notNull().references(() => payer.id),
   claimNo: text("claim_no").notNull(),
@@ -485,16 +485,16 @@ export const claim = sqliteTable("claim", {
 
 /* ── Medical records ─────────────────────────────────────────────────────── */
 
-export const icdCode = sqliteTable("icd_code", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const icdCode = pgTable("icd_code", {
+  id: serial("id").primaryKey(),
   code: text("code").notNull().unique(),
   title: text("title").notNull(),
   chapter: text("chapter").notNull(),
 });
 
 /** ICD-10 coding of a finished encounter, done by medical records. */
-export const encounterDiagnosis = sqliteTable("encounter_diagnosis", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const encounterDiagnosis = pgTable("encounter_diagnosis", {
+  id: serial("id").primaryKey(),
   encounterId: integer("encounter_id").notNull().references(() => encounter.id),
   icdCodeId: integer("icd_code_id").notNull().references(() => icdCode.id),
   diagnosisType: text("diagnosis_type", { enum: ["primary", "secondary"] })
@@ -545,8 +545,8 @@ export type BillPosting = typeof billPosting.$inferSelect;
  * audit row with who, when, what changed (old → new) and why.
  * ──────────────────────────────────────────────────────────────────────────── */
 
-export const auditLog = sqliteTable("audit_log", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const auditLog = pgTable("audit_log", {
+  id: serial("id").primaryKey(),
   at: ts("at").notNull(),
   userId: integer("user_id").references(() => appUser.id),
   /** patient | appointment | clinical_note | bill */
@@ -557,15 +557,15 @@ export const auditLog = sqliteTable("audit_log", {
   /** updated | rescheduled | addendum | voided */
   action: text("action").notNull(),
   summary: text("summary").notNull(),
-  changes: text("changes", { mode: "json" })
+  changes: jsonb("changes")
     .$type<{ field: string; from: string | null; to: string | null }[]>()
     .notNull(),
   reason: text("reason"),
 });
 
 /** A signed correction appended to a signed clinical note. The note itself never changes. */
-export const noteAddendum = sqliteTable("note_addendum", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const noteAddendum = pgTable("note_addendum", {
+  id: serial("id").primaryKey(),
   noteId: integer("note_id")
     .notNull()
     .references(() => clinicalNote.id),
@@ -575,8 +575,8 @@ export const noteAddendum = sqliteTable("note_addendum", {
 });
 
 /** A final bill that was voided. The encounter reopens and a revised bill follows. */
-export const billVoid = sqliteTable("bill_void", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const billVoid = pgTable("bill_void", {
+  id: serial("id").primaryKey(),
   encounterId: integer("encounter_id")
     .notNull()
     .references(() => encounter.id),

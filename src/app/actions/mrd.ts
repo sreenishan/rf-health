@@ -27,7 +27,7 @@ export async function codeEncounter(formData: FormData): Promise<void> {
 
   // An encounter already carrying a code is never coded a second time — that
   // is what "forward-only" means for a coding worklist.
-  if (encounterId && primaryId && getAssignedCodes(encounterId).length === 0) {
+  if (encounterId && primaryId && (await getAssignedCodes(encounterId)).length === 0) {
     const now = new Date();
     const rows = [
       { encounterId, icdCodeId: primaryId, diagnosisType: "primary" as const, codedAt: now, codedBy },
@@ -41,7 +41,7 @@ export async function codeEncounter(formData: FormData): Promise<void> {
           codedBy,
         })),
     ];
-    db.insert(encounterDiagnosis).values(rows).run();
+    await db.insert(encounterDiagnosis).values(rows);
   }
 
   revalidatePath("/mrd");

@@ -115,33 +115,31 @@ export default async function AppointmentsPage({
 
   // Columns follow the canonical department order, then the consultant's name,
   // so the same doctor sits in the same column every day of the week.
-  const doctors = db
-    .select()
-    .from(consultant)
-    .orderBy(asc(consultant.name))
-    .all()
+  const doctors = (await db
+      .select()
+      .from(consultant)
+      .orderBy(asc(consultant.name)))
     .sort(
       (a, b) =>
         deptRank(a.department) - deptRank(b.department) || a.name.localeCompare(b.name)
     );
 
-  const rows = db
-    .select({
-      id: appointment.id,
-      consultantId: appointment.consultantId,
-      slotAt: appointment.slotAt,
-      status: appointment.status,
-      reason: appointment.reason,
-      cancelReason: appointment.cancelReason,
-      patientId: appointment.patientId,
-      patientName: patient.name,
-      uhid: patient.uhid,
-    })
-    .from(appointment)
-    .innerJoin(patient, eq(appointment.patientId, patient.id))
-    .where(and(gte(appointment.slotAt, start), lt(appointment.slotAt, end)))
-    .orderBy(asc(appointment.slotAt))
-    .all();
+  const rows = await db
+      .select({
+        id: appointment.id,
+        consultantId: appointment.consultantId,
+        slotAt: appointment.slotAt,
+        status: appointment.status,
+        reason: appointment.reason,
+        cancelReason: appointment.cancelReason,
+        patientId: appointment.patientId,
+        patientName: patient.name,
+        uhid: patient.uhid,
+      })
+      .from(appointment)
+      .innerJoin(patient, eq(appointment.patientId, patient.id))
+      .where(and(gte(appointment.slotAt, start), lt(appointment.slotAt, end)))
+      .orderBy(asc(appointment.slotAt));
 
   // Cancelled bookings give their cell back; they are listed below the grid.
   const holding = rows.filter((r) => HOLDS_SLOT.includes(r.status as AppointmentStatus));
@@ -570,18 +568,16 @@ async function WeekView({ date }: { date?: string }) {
   const start = days[0];
   const end = addDays(first, 7);
 
-  const doctors = db
-    .select()
-    .from(consultant)
-    .orderBy(asc(consultant.name))
-    .all()
+  const doctors = (await db
+      .select()
+      .from(consultant)
+      .orderBy(asc(consultant.name)))
     .sort((a, b) => deptRank(a.department) - deptRank(b.department) || a.name.localeCompare(b.name));
 
-  const rows = db
-    .select({ consultantId: appointment.consultantId, slotAt: appointment.slotAt, status: appointment.status })
-    .from(appointment)
-    .where(and(gte(appointment.slotAt, start), lt(appointment.slotAt, end)))
-    .all();
+  const rows = await db
+      .select({ consultantId: appointment.consultantId, slotAt: appointment.slotAt, status: appointment.status })
+      .from(appointment)
+      .where(and(gte(appointment.slotAt, start), lt(appointment.slotAt, end)));
 
   const empty = (): WeekCell => ({ total: 0, confirmed: 0, arrived: 0, seen: 0, noShow: 0 });
   const grid = new Map<string, WeekCell>();

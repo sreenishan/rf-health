@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { eq, sql } from "drizzle-orm";
-import { db, patient, encounter, encounterPayer, type Patient } from "@/lib/db";
+import { db, patient, encounter, encounterPayer, type Patient, first, one } from "@/lib/db";
 import {
   ENCOUNTER_STATUS_ORDER,
   UHID_PREFIX,
@@ -56,37 +56,36 @@ export async function registerPatient(formData: FormData) {
   const bloodGroup = field(formData, "bloodGroup") || null;
   const allergies = field(formData, "allergies") || null;
 
-  const id = db.transaction((tx) => {
-    const top = tx.select({ maxId: sql<number | null>`max(${patient.id})` }).from(patient).get();
-    let serial = (top?.maxId ?? 0) + 1;
+  const id = await db.transaction(async (tx) => {
+      const top = await tx.select({ maxId: sql<number | null>`max(${patient.id})` }).from(patient).then(first);
+      let serial = (top?.maxId ?? 0) + 1;
 
-    // Ids are never reused — nothing in this application deletes a patient — so
-    // max + 1 is already free. The walk is belt-and-braces against a demo seed
-    // that numbers its UHIDs on some other basis.
-    while (
-      tx.select({ id: patient.id }).from(patient).where(eq(patient.uhid, formatUhid(serial))).get()
-    ) {
-      serial += 1;
-    }
+      // Ids are never reused — nothing in this application deletes a patient — so
+      // max + 1 is already free. The walk is belt-and-braces against a demo seed
+      // that numbers its UHIDs on some other basis.
+      while (
+        (await tx.select({ id: patient.id }).from(patient).where(eq(patient.uhid, formatUhid(serial))).then(first))
+      ) {
+        serial += 1;
+      }
 
-    const created = tx
-      .insert(patient)
-      .values({
-        uhid: formatUhid(serial),
-        name,
-        age,
-        sex,
-        phone,
-        address,
-        bloodGroup,
-        allergies,
-        createdAt: new Date(),
-      })
-      .returning({ id: patient.id })
-      .get();
+      const created = await tx
+            .insert(patient)
+            .values({
+              uhid: formatUhid(serial),
+              name,
+              age,
+              sex,
+              phone,
+              address,
+              bloodGroup,
+              allergies,
+              createdAt: new Date(),
+            })
+            .returning({ id: patient.id }).then(one);
 
-    return created.id;
-  });
+      return created.id;
+    });
 
   revalidatePath("/patients");
   await flash("Patient registered successfully.");
@@ -107,22 +106,21 @@ export async function bookOpdVisit(formData: FormData) {
   const consultantId = Number(field(formData, "consultantId"));
   const payerId = Number(field(formData, "payerId"));
 
-  db.transaction((tx) => {
-    const created = tx
-      .insert(encounter)
-      .values({
-        patientId,
-        type: "opd",
-        department,
-        consultantId,
-        startedAt: new Date(),
-        status: INITIAL_STATUS,
-      })
-      .returning({ id: encounter.id })
-      .get();
+  await db.transaction(async (tx) => {
+        const created = await tx
+              .insert(encounter)
+              .values({
+                patientId,
+                type: "opd",
+                department,
+                consultantId,
+                startedAt: new Date(),
+                status: INITIAL_STATUS,
+              })
+              .returning({ id: encounter.id }).then(one);
 
-    tx.insert(encounterPayer).values({ encounterId: created.id, payerId }).run();
-  });
+        await tx.insert(encounterPayer).values({ encounterId: created.id, payerId });
+      });
 
   revalidatePath("/opd");
   revalidatePath("/patients");
@@ -149,7 +147,7 @@ const PATIENT_FIELDS: Record<string, string> = {
 export async function updatePatient(formData: FormData) {
   await authorize(["front_desk"]);
   const id = Number(field(formData, "id"));
-  const before = db.select().from(patient).where(eq(patient.id, id)).get();
+  const before = await db.select().from(patient).where(eq(patient.id, id)).then(first);
   if (!before) redirect("/patients");
   const back = `/patients/${id}/edit`;
 
@@ -190,7 +188,7 @@ export async function updatePatient(formData: FormData) {
     redirect(`/patients/${id}`);
   }
 
-  db.update(patient).set(after).where(eq(patient.id, id)).run();
+  await db.update(patient).set(after).where(eq(patient.id, id));
   await recordAudit({
     entity: "patient",
     entityId: id,

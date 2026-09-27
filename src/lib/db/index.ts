@@ -1,38 +1,44 @@
-import Database from "better-sqlite3";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import fs from "node:fs";
-import path from "node:path";
+import "server-only";
+import postgres from "postgres";
+import { drizzle } from "drizzle-orm/postgres-js";
 import * as schema from "./schema";
 
 /**
- * Locally the demo database is a file in the repo, which is the whole point —
- * the demo runs from a laptop with no network. On a serverless host the bundle
- * is read-only and /tmp is the only writable path, so the database is created
- * there on first request instead. HMS_DB_PATH overrides both.
- *
- * Note what that costs on serverless: /tmp belongs to one instance, so each
- * instance seeds its own copy and data written on one is invisible to another.
- * Fine for clicking around a preview, wrong for presenting to a client — for
- * that, run it locally.
+ * Supabase Postgres. `DATABASE_URL` is the Supabase transaction-pooler
+ * connection string; it lives only in server environment variables
+ * (`.env.local` locally, Vercel's encrypted settings in production) and is
+ * never sent to the browser. Prepared statements are off because the
+ * transaction pooler does not support them.
  */
-const DB_PATH =
-  process.env.HMS_DB_PATH ??
-  (process.env.VERCEL ? "/tmp/hms-demo.db" : path.join(process.cwd(), "data", "demo.db"));
-const DB_DIR = path.dirname(DB_PATH);
-
 function open() {
-  fs.mkdirSync(DB_DIR, { recursive: true });
-  const sqlite = new Database(DB_PATH);
-  sqlite.pragma("journal_mode = WAL");
-  sqlite.pragma("foreign_keys = ON");
-  return drizzle(sqlite, { schema });
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is not set. See README, 'Database'.");
+  const client = postgres(url, { prepare: false, max: process.env.VERCEL ? 1 : 5 });
+  return drizzle(client, { schema });
 }
 
-// Next dev recompiles modules per request; without this the process would leak
-// a new SQLite handle on every hot reload.
-const g = globalThis as unknown as { __hmsDb?: ReturnType<typeof open> };
-export const db = g.__hmsDb ?? open();
-if (process.env.NODE_ENV !== "production") g.__hmsDb = db;
+/** The first row of a query result, or undefined: `await q.then(first)`. */
+export const first = <T>(rows: T[]): T | undefined => rows[0];
 
+/** The row an INSERT ... RETURNING produced. An insert that succeeded always returns one. */
+export const one = <T>(rows: T[]): T => {
+  if (rows.length === 0) throw new Error("Expected a returned row");
+  return rows[0];
+};
+
+/**
+ * Opened on first use, not at import: `next build` imports every page, and a
+ * build machine has no reason to hold the database URL.
+ */
+const g = globalThis as unknown as { __hmsDb?: ReturnType<typeof open> };
+export const db = new Proxy({} as ReturnType<typeof open>, {
+  get(_target, prop) {
+    g.__hmsDb ??= open();
+    const value = Reflect.get(g.__hmsDb, prop);
+    return typeof value === "function" ? value.bind(g.__hmsDb) : value;
+  },
+});
+
+export type Db = typeof db;
 export { schema };
 export * from "./schema";

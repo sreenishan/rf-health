@@ -25,41 +25,39 @@ function elapsed(from: Date, now: Date): string {
 }
 
 export default async function AdmissionsPage() {
-  const rows = db
-    .select({
-      encounterId: encounter.id,
-      status: encounter.status,
-      department: encounter.department,
-      startedAt: encounter.startedAt,
-      endedAt: encounter.endedAt,
-      patientId: patient.id,
-      patientName: patient.name,
-      uhid: patient.uhid,
-      age: patient.age,
-      sex: patient.sex,
-      consultantName: consultant.name,
-    })
-    .from(encounter)
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .where(eq(encounter.status, ADVISED))
-    .all();
+  const rows = await db
+      .select({
+        encounterId: encounter.id,
+        status: encounter.status,
+        department: encounter.department,
+        startedAt: encounter.startedAt,
+        endedAt: encounter.endedAt,
+        patientId: patient.id,
+        patientName: patient.name,
+        uhid: patient.uhid,
+        age: patient.age,
+        sex: patient.sex,
+        consultantName: consultant.name,
+      })
+      .from(encounter)
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .where(eq(encounter.status, ADVISED));
 
   // Admission is advised at the moment the consultant signs the note, so the
   // latest note on the encounter is the truthful "advised at" time. Encounters
   // that somehow carry no note fall back to their own timestamps.
   const advisedAt = new Map<number, Date>();
   if (rows.length > 0) {
-    const notes = db
-      .select({ encounterId: clinicalNote.encounterId, createdAt: clinicalNote.createdAt })
-      .from(clinicalNote)
-      .where(
-        inArray(
-          clinicalNote.encounterId,
-          rows.map((r) => r.encounterId)
-        )
-      )
-      .all();
+    const notes = await db
+          .select({ encounterId: clinicalNote.encounterId, createdAt: clinicalNote.createdAt })
+          .from(clinicalNote)
+          .where(
+            inArray(
+              clinicalNote.encounterId,
+              rows.map((r) => r.encounterId)
+            )
+          );
     for (const n of notes) {
       const seen = advisedAt.get(n.encounterId);
       if (!seen || n.createdAt > seen) advisedAt.set(n.encounterId, n.createdAt);
@@ -71,7 +69,7 @@ export default async function AdmissionsPage() {
     .map((r) => ({ ...r, advisedAt: advisedAt.get(r.encounterId) ?? r.endedAt ?? r.startedAt }))
     .sort((a, b) => a.advisedAt.getTime() - b.advisedAt.getTime());
 
-  const board = loadBedBoard();
+  const board = await loadBedBoard();
   const totals = boardTotals(board);
   // Beds already held for a request, so the desk sees which are ready to admit.
   const heldBed = new Map<number, string>();

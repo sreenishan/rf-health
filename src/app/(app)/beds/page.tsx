@@ -27,7 +27,7 @@ export default async function BedBoardPage({
   const { admitted } = await searchParams;
   const admittedBedId = Number(admitted);
 
-  const board = loadBedBoard();
+  const board = await loadBedBoard();
   const totals = boardTotals(board);
   const pendingTotal = board.reduce((n, w) => n + countPending(w.beds), 0);
 

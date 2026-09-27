@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { db, admission, encounter, nursingNote, vitals } from "@/lib/db";
+import { db, admission, encounter, nursingNote, vitals, first } from "@/lib/db";
 import type { EncounterStatus } from "@/lib/constants";
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
@@ -52,12 +52,11 @@ export async function recordOpdVitals(formData: FormData) {
   await authorize(["nurse"]);
   const encounterId = Number(formData.get("encounterId"));
 
-  db.insert(vitals).values(vitalsRow(formData, encounterId)).run();
+  await db.insert(vitals).values(vitalsRow(formData, encounterId));
 
-  db.update(encounter)
-    .set({ status: VITALS_DONE })
-    .where(and(eq(encounter.id, encounterId), eq(encounter.status, WAITING)))
-    .run();
+  await db.update(encounter)
+        .set({ status: VITALS_DONE })
+        .where(and(eq(encounter.id, encounterId), eq(encounter.status, WAITING)));
 
   revalidatePath("/nurse");
   revalidatePath(`/nurse/vitals/${encounterId}`);
@@ -72,9 +71,8 @@ export async function addNursingNote(formData: FormData) {
   const note = String(formData.get("note") ?? "").trim();
   const shift = String(formData.get("shift") ?? "");
 
-  db.insert(nursingNote)
-    .values({ admissionId, note, shift, recordedAt: new Date() })
-    .run();
+  await db.insert(nursingNote)
+        .values({ admissionId, note, shift, recordedAt: new Date() });
 
   const chart = `/nurse/inpatients/${admissionId}`;
   revalidatePath(chart);
@@ -95,15 +93,14 @@ export async function addWardVitals(formData: FormData) {
   await authorize(["nurse"]);
   const admissionId = Number(formData.get("admissionId"));
 
-  const row = db
-    .select({ encounterId: admission.encounterId })
-    .from(admission)
-    .where(eq(admission.id, admissionId))
-    .get();
+  const row = await db
+      .select({ encounterId: admission.encounterId })
+      .from(admission)
+      .where(eq(admission.id, admissionId)).then(first);
 
   if (!row) redirect("/nurse/inpatients");
 
-  db.insert(vitals).values(vitalsRow(formData, row.encounterId)).run();
+  await db.insert(vitals).values(vitalsRow(formData, row.encounterId));
 
   const chart = `/nurse/inpatients/${admissionId}`;
   revalidatePath(chart);

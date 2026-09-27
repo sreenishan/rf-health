@@ -20,19 +20,18 @@ export async function recordAudit(entry: {
   reason?: string | null;
 }): Promise<void> {
   const user = await getCurrentUser();
-  db.insert(auditLog)
-    .values({
-      at: new Date(),
-      userId: user?.id ?? null,
-      entity: entry.entity,
-      entityId: entry.entityId,
-      patientId: entry.patientId,
-      action: entry.action,
-      summary: entry.summary,
-      changes: entry.changes ?? [],
-      reason: entry.reason ?? null,
-    })
-    .run();
+  await db.insert(auditLog)
+        .values({
+          at: new Date(),
+          userId: user?.id ?? null,
+          entity: entry.entity,
+          entityId: entry.entityId,
+          patientId: entry.patientId,
+          action: entry.action,
+          summary: entry.summary,
+          changes: entry.changes ?? [],
+          reason: entry.reason ?? null,
+        });
 }
 
 /** Field-by-field differences between two versions, labelled for people. */
@@ -75,28 +74,27 @@ export type AuditEntry = {
 };
 
 /** Audit rows, newest first, for one patient or one record. */
-export function auditEntries(filter: { patientId?: number; entity?: string; entityId?: number }): AuditEntry[] {
+export async function auditEntries(filter: { patientId?: number; entity?: string; entityId?: number }): Promise<AuditEntry[]> {
   const conds = [
     filter.patientId !== undefined ? eq(auditLog.patientId, filter.patientId) : undefined,
     filter.entity !== undefined ? eq(auditLog.entity, filter.entity) : undefined,
     filter.entityId !== undefined ? eq(auditLog.entityId, filter.entityId) : undefined,
   ].filter(Boolean);
-  return db
-    .select({
-      id: auditLog.id,
-      at: auditLog.at,
-      entity: auditLog.entity,
-      entityId: auditLog.entityId,
-      patientId: auditLog.patientId,
-      action: auditLog.action,
-      summary: auditLog.summary,
-      changes: auditLog.changes,
-      reason: auditLog.reason,
-      userName: appUser.name,
-    })
-    .from(auditLog)
-    .leftJoin(appUser, eq(appUser.id, auditLog.userId))
-    .where(conds.length ? and(...(conds as NonNullable<(typeof conds)[number]>[])) : undefined)
-    .orderBy(desc(auditLog.at), desc(auditLog.id))
-    .all();
+  return await db
+      .select({
+        id: auditLog.id,
+        at: auditLog.at,
+        entity: auditLog.entity,
+        entityId: auditLog.entityId,
+        patientId: auditLog.patientId,
+        action: auditLog.action,
+        summary: auditLog.summary,
+        changes: auditLog.changes,
+        reason: auditLog.reason,
+        userName: appUser.name,
+      })
+      .from(auditLog)
+      .leftJoin(appUser, eq(appUser.id, auditLog.userId))
+      .where(conds.length ? and(...(conds as NonNullable<(typeof conds)[number]>[])) : undefined)
+      .orderBy(desc(auditLog.at), desc(auditLog.id));
 }

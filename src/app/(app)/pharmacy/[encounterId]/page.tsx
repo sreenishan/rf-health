@@ -46,11 +46,11 @@ export default async function DispensePage({
   const encounterId = Number(raw);
   if (!Number.isInteger(encounterId)) notFound();
 
-  const ctx = getBillingContext(encounterId);
+  const ctx = await getBillingContext(encounterId);
   if (!ctx) notFound();
 
   const { encounter: enc, patient, consultant, payer } = ctx;
-  const sheet = getEncounterDispensing(encounterId);
+  const sheet = await getEncounterDispensing(encounterId);
   const isBilled = enc.status === STATUS_BILLED;
   const done = sheet.qtyOutstanding === 0;
 

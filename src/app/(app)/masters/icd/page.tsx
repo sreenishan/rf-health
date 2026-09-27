@@ -1,4 +1,4 @@
-import { asc, like, or } from "drizzle-orm";
+import { asc, ilike, or } from "drizzle-orm";
 import { db, icdCode } from "@/lib/db";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
@@ -16,13 +16,12 @@ export default async function MastersIcdPage({
 }) {
   const { edit, q = "", clash } = await searchParams;
 
-  const rows = db
-    .select()
-    .from(icdCode)
-    .where(q ? or(like(icdCode.code, `${q}%`), like(icdCode.title, `%${q}%`)) : undefined)
-    .orderBy(asc(icdCode.code))
-    .limit(80)
-    .all();
+  const rows = await db
+      .select()
+      .from(icdCode)
+      .where(q ? or(ilike(icdCode.code, `${q}%`), ilike(icdCode.title, `%${q}%`)) : undefined)
+      .orderBy(asc(icdCode.code))
+      .limit(80);
   const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
 
   return (

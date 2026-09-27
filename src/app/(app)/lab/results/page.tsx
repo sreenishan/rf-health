@@ -45,7 +45,7 @@ function PatientCell({ row }: { row: LabRow }) {
 }
 
 export default async function ResultEntryPage() {
-  const rows = labRows();
+  const rows = await labRows();
   const now = new Date();
 
   const toEnter = rows.filter((r) => r.stage === "collected");

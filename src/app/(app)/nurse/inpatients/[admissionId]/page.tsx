@@ -12,8 +12,7 @@ import {
   nursingNote,
   patient,
   vitals,
-  ward,
-} from "@/lib/db";
+  ward, first } from "@/lib/db";
 import { SHIFTS } from "@/lib/constants";
 import { dayOfStay } from "@/lib/money";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
@@ -53,41 +52,37 @@ export default async function WardChartPage({
   const id = Number(admissionId);
   if (!Number.isFinite(id)) notFound();
 
-  const row = db
-    .select({ adm: admission, enc: encounter, pat: patient, doc: consultant })
-    .from(admission)
-    .innerJoin(encounter, eq(encounter.id, admission.encounterId))
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .where(eq(admission.id, id))
-    .get();
+  const row = await db
+      .select({ adm: admission, enc: encounter, pat: patient, doc: consultant })
+      .from(admission)
+      .innerJoin(encounter, eq(encounter.id, admission.encounterId))
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .where(eq(admission.id, id)).then(first);
 
   if (!row) notFound();
 
   // Where the patient physically is right now — the open occupancy row.
-  const place = db
-    .select({ bedNumber: bed.bedNumber, wardName: ward.name, roomType: ward.roomType })
-    .from(bedOccupancy)
-    .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
-    .innerJoin(ward, eq(ward.id, bed.wardId))
-    .where(and(eq(bedOccupancy.admissionId, id), isNull(bedOccupancy.toTs)))
-    .get();
+  const place = await db
+      .select({ bedNumber: bed.bedNumber, wardName: ward.name, roomType: ward.roomType })
+      .from(bedOccupancy)
+      .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
+      .innerJoin(ward, eq(ward.id, bed.wardId))
+      .where(and(eq(bedOccupancy.admissionId, id), isNull(bedOccupancy.toTs))).then(first);
 
-  const notes = db
-    .select()
-    .from(nursingNote)
-    .where(eq(nursingNote.admissionId, id))
-    .orderBy(desc(nursingNote.recordedAt))
-    .all();
+  const notes = await db
+      .select()
+      .from(nursingNote)
+      .where(eq(nursingNote.admissionId, id))
+      .orderBy(desc(nursingNote.recordedAt));
 
   // Vitals key on the encounter, so the ward chart and the OPD triage reading
   // that started this visit are the same running chart.
-  const readings = db
-    .select()
-    .from(vitals)
-    .where(eq(vitals.encounterId, row.enc.id))
-    .orderBy(desc(vitals.recordedAt))
-    .all();
+  const readings = await db
+      .select()
+      .from(vitals)
+      .where(eq(vitals.encounterId, row.enc.id))
+      .orderBy(desc(vitals.recordedAt));
 
   const day = dayOfStay(row.adm.admittedAt);
   const bedLabel = place ? `${place.bedNumber} · ${place.wardName}` : "Bed not allotted";

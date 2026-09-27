@@ -29,12 +29,12 @@ export default async function CodeEncounterPage({
 }) {
   const { encounterId } = await params;
   const id = Number(encounterId);
-  const ctx = id ? getCodingContext(id) : null;
+  const ctx = id ? (await getCodingContext(id)) : null;
   if (!ctx) notFound();
 
   const { q = "" } = await searchParams;
-  const results = searchIcd(q);
-  const excerpts = noteExcerpts(id);
+  const results = await searchIcd(q);
+  const excerpts = await noteExcerpts(id);
   const user = await getCurrentUser();
   const alreadyCoded = ctx.codes.length > 0;
 

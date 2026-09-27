@@ -10,8 +10,7 @@ import {
   encounter,
   labOrder,
   patient,
-  ward,
-} from "@/lib/db";
+  ward, first } from "@/lib/db";
 import { bedDays } from "@/lib/money";
 import { ageSex, fmtDate, fmtDateTime } from "@/lib/utils";
 import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-layout";
@@ -29,51 +28,46 @@ export default async function DischargeSummaryDocument({
   const { encounterId } = await params;
   const id = Number(encounterId);
 
-  const row = db
-    .select()
-    .from(encounter)
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .where(eq(encounter.id, id))
-    .get();
+  const row = await db
+      .select()
+      .from(encounter)
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .where(eq(encounter.id, id)).then(first);
   if (!row) notFound();
 
   const enc = row.encounter;
   const pt = row.patient;
   const doc = row.consultant;
 
-  const adm = db
-    .select()
-    .from(admission)
-    .where(eq(admission.encounterId, id))
-    .orderBy(desc(admission.admittedAt))
-    .get();
+  const adm = await db
+      .select()
+      .from(admission)
+      .where(eq(admission.encounterId, id))
+      .orderBy(desc(admission.admittedAt)).then(first);
   if (!adm) notFound();
 
-  const place = db
-    .select({ bedNumber: bed.bedNumber, wardName: ward.name })
-    .from(bedOccupancy)
-    .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
-    .innerJoin(ward, eq(ward.id, bed.wardId))
-    .where(eq(bedOccupancy.admissionId, adm.id))
-    .orderBy(desc(bedOccupancy.fromTs))
-    .get();
+  const place = await db
+      .select({ bedNumber: bed.bedNumber, wardName: ward.name })
+      .from(bedOccupancy)
+      .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
+      .innerJoin(ward, eq(ward.id, bed.wardId))
+      .where(eq(bedOccupancy.admissionId, adm.id))
+      .orderBy(desc(bedOccupancy.fromTs)).then(first);
 
-  const summaries = db
-    .select()
-    .from(clinicalNote)
-    .where(eq(clinicalNote.encounterId, id))
-    .orderBy(desc(clinicalNote.createdAt))
-    .all()
+  const summaries = (await db
+      .select()
+      .from(clinicalNote)
+      .where(eq(clinicalNote.encounterId, id))
+      .orderBy(desc(clinicalNote.createdAt)))
     .filter((n) => n.templateKey === DISCHARGE_TEMPLATE_KEY);
   const summary = summaries[0];
 
-  const labs = db
-    .select()
-    .from(labOrder)
-    .where(eq(labOrder.encounterId, id))
-    .orderBy(asc(labOrder.orderedAt))
-    .all();
+  const labs = await db
+      .select()
+      .from(labOrder)
+      .where(eq(labOrder.encounterId, id))
+      .orderBy(asc(labOrder.orderedAt));
 
   const dischargedAt = adm.dischargedAt ?? new Date();
   const stay = bedDays(adm.admittedAt, dischargedAt);

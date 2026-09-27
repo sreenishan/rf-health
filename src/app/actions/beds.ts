@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq, isNull } from "drizzle-orm";
-import { bed, bedOccupancy, db, encounter } from "@/lib/db";
+import { bed, bedOccupancy, db, encounter, first } from "@/lib/db";
 import { MAINTENANCE_REASONS } from "@/lib/constants";
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
@@ -23,27 +23,25 @@ function num(fd: FormData, key: string): number {
   return Number.isInteger(n) && n > 0 ? n : 0;
 }
 
-function hasOccupant(bedId: number): boolean {
-  return !!db
-    .select({ id: bedOccupancy.id })
-    .from(bedOccupancy)
-    .where(and(eq(bedOccupancy.bedId, bedId), isNull(bedOccupancy.toTs)))
-    .get();
+async function hasOccupant(bedId: number): Promise<boolean> {
+  return !!(await db
+      .select({ id: bedOccupancy.id })
+      .from(bedOccupancy)
+      .where(and(eq(bedOccupancy.bedId, bedId), isNull(bedOccupancy.toTs))).then(first));
 }
 
 /** Move a free bed from one status to another; returns whether it changed. */
-function move(
+async function move(
   bedId: number,
   from: (typeof bed.$inferSelect)["status"],
   to: Partial<typeof bed.$inferInsert>
-): boolean {
-  if (hasOccupant(bedId)) return false;
+): Promise<boolean> {
+  if ((await hasOccupant(bedId))) return false;
   return (
-    db
-      .update(bed)
-      .set({ statusSince: new Date(), ...to })
-      .where(and(eq(bed.id, bedId), eq(bed.status, from)))
-      .run().changes > 0
+    (await db
+            .update(bed)
+            .set({ statusSince: new Date(), ...to })
+            .where(and(eq(bed.id, bedId), eq(bed.status, from)))).count > 0
   );
 }
 
@@ -69,23 +67,21 @@ export async function reserveBed(formData: FormData) {
     redirect(encounterId ? `/admissions/${encounterId}/admit?bed=missing` : back);
   }
 
-  const request = db.select().from(encounter).where(eq(encounter.id, encounterId)).get();
+  const request = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
   if (!request || request.status !== "admission_advised") redirect(back);
 
-  const reserved = db.transaction((tx) => {
-    tx.update(bed)
-      .set({ status: "vacant", reservedEncounterId: null, statusNote: null, statusSince: new Date() })
-      .where(and(eq(bed.reservedEncounterId, encounterId), eq(bed.status, "reserved")))
-      .run();
-    if (hasOccupant(bedId)) return false;
-    return (
-      tx
-        .update(bed)
-        .set({ status: "reserved", reservedEncounterId: encounterId, statusNote: null, statusSince: new Date() })
-        .where(and(eq(bed.id, bedId), eq(bed.status, "vacant")))
-        .run().changes > 0
-    );
-  });
+  const reserved = await db.transaction(async (tx) => {
+      await tx.update(bed)
+              .set({ status: "vacant", reservedEncounterId: null, statusNote: null, statusSince: new Date() })
+              .where(and(eq(bed.reservedEncounterId, encounterId), eq(bed.status, "reserved")));
+      if ((await hasOccupant(bedId))) return false;
+      return (
+        (await tx
+                  .update(bed)
+                  .set({ status: "reserved", reservedEncounterId: encounterId, statusNote: null, statusSince: new Date() })
+                  .where(and(eq(bed.id, bedId), eq(bed.status, "vacant")))).count > 0
+      );
+    });
 
   refresh(bedId);
   if (reserved) await flash("Bed reserved for this admission.");
@@ -98,7 +94,7 @@ export async function releaseBed(formData: FormData) {
   await authorize(["front_desk", "nurse"]);
   const bedId = num(formData, "bedId");
   if (!bedId) redirect("/beds");
-  const changed = move(bedId, "reserved", { status: "vacant", reservedEncounterId: null, statusNote: null });
+  const changed = await move(bedId, "reserved", { status: "vacant", reservedEncounterId: null, statusNote: null });
   refresh(bedId);
   if (changed) await flash("Reservation released. The bed is vacant.");
   redirect(`/beds/${bedId}`);
@@ -109,7 +105,7 @@ export async function markBedClean(formData: FormData) {
   await authorize(["front_desk", "nurse"]);
   const bedId = num(formData, "bedId");
   if (!bedId) redirect("/beds");
-  const changed = move(bedId, "cleaning", { status: "vacant", statusNote: null });
+  const changed = await move(bedId, "cleaning", { status: "vacant", statusNote: null });
   refresh(bedId);
   if (changed) await flash("Bed cleaned and ready for the next admission.");
   redirect(`/beds/${bedId}`);
@@ -122,7 +118,7 @@ export async function sendBedToMaintenance(formData: FormData) {
   const reason = String(formData.get("reason") ?? "").trim();
   if (!bedId) redirect("/beds");
   if (!(MAINTENANCE_REASONS as readonly string[]).includes(reason)) redirect(`/beds/${bedId}`);
-  const changed = move(bedId, "vacant", { status: "maintenance", statusNote: reason });
+  const changed = await move(bedId, "vacant", { status: "maintenance", statusNote: reason });
   refresh(bedId);
   if (changed) await flash("Bed taken out of service for maintenance.", "info");
   redirect(`/beds/${bedId}`);
@@ -133,7 +129,7 @@ export async function returnBedToService(formData: FormData) {
   await authorize(["front_desk", "nurse"]);
   const bedId = num(formData, "bedId");
   if (!bedId) redirect("/beds");
-  const changed = move(bedId, "maintenance", { status: "vacant", statusNote: null });
+  const changed = await move(bedId, "maintenance", { status: "vacant", statusNote: null });
   refresh(bedId);
   if (changed) await flash("Bed returned to service.");
   redirect(`/beds/${bedId}`);

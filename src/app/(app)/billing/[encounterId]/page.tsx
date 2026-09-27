@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Ban, CheckCircle2, Plus } from "lucide-react";
 import { desc, eq } from "drizzle-orm";
-import { appUser, billVoid, claim, db } from "@/lib/db";
+import { appUser, billVoid, claim, db, first } from "@/lib/db";
 import { auditEntries } from "@/lib/audit";
 import { AuditTrail } from "@/components/audit-trail";
 import {
@@ -52,25 +52,24 @@ export default async function PostChargesPage({
   const encounterId = Number(raw);
   if (!Number.isInteger(encounterId)) notFound();
 
-  const ctx = getBillingContext(encounterId);
+  const ctx = await getBillingContext(encounterId);
   if (!ctx) notFound();
 
   const { encounter: enc, patient, consultant, payer, admission, ward } = ctx;
-  const unbilled = getUnbilledItems(encounterId);
-  const summary = getBillSummary(encounterId);
+  const unbilled = await getUnbilledItems(encounterId);
+  const summary = await getBillSummary(encounterId);
   const groups = groupLinesByCategory(summary.lines);
-  const prescriptions = getEncounterPrescriptions(encounterId);
+  const prescriptions = await getEncounterPrescriptions(encounterId);
   const isBilled = enc.status === STATUS_BILLED;
   // Earlier versions of this bill that were voided, newest first.
-  const voids = db
-    .select({ id: billVoid.id, billNo: billVoid.billNo, gross: billVoid.gross, reason: billVoid.reason, voidedAt: billVoid.voidedAt, by: appUser.name })
-    .from(billVoid)
-    .leftJoin(appUser, eq(appUser.id, billVoid.voidedBy))
-    .where(eq(billVoid.encounterId, encounterId))
-    .orderBy(desc(billVoid.voidedAt))
-    .all();
-  const claimFiled = !!db.select({ id: claim.id }).from(claim).where(eq(claim.encounterId, encounterId)).get();
-  const billHistory = auditEntries({ entity: "bill", entityId: encounterId });
+  const voids = await db
+      .select({ id: billVoid.id, billNo: billVoid.billNo, gross: billVoid.gross, reason: billVoid.reason, voidedAt: billVoid.voidedAt, by: appUser.name })
+      .from(billVoid)
+      .leftJoin(appUser, eq(appUser.id, billVoid.voidedBy))
+      .where(eq(billVoid.encounterId, encounterId))
+      .orderBy(desc(billVoid.voidedAt));
+  const claimFiled = !!(await db.select({ id: claim.id }).from(claim).where(eq(claim.encounterId, encounterId)).then(first));
+  const billHistory = await auditEntries({ entity: "bill", entityId: encounterId });
   const hasLines = summary.lines.length > 0;
 
   const unbilledTotal = unbilled.reduce((n, i) => n + i.amount, 0);

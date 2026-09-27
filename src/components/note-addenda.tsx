@@ -13,13 +13,12 @@ import { Textarea } from "@/components/ui/field";
  * is never edited.
  */
 export async function NoteAddenda({ noteId, returnTo }: { noteId: number; returnTo: string }) {
-  const rows = db
-    .select({ id: noteAddendum.id, text: noteAddendum.text, createdAt: noteAddendum.createdAt, author: appUser.name })
-    .from(noteAddendum)
-    .leftJoin(appUser, eq(appUser.id, noteAddendum.authoredBy))
-    .where(eq(noteAddendum.noteId, noteId))
-    .orderBy(asc(noteAddendum.createdAt))
-    .all();
+  const rows = await db
+      .select({ id: noteAddendum.id, text: noteAddendum.text, createdAt: noteAddendum.createdAt, author: appUser.name })
+      .from(noteAddendum)
+      .leftJoin(appUser, eq(appUser.id, noteAddendum.authoredBy))
+      .where(eq(noteAddendum.noteId, noteId))
+      .orderBy(asc(noteAddendum.createdAt));
   const me = await getCurrentUser();
   const canAdd = !!me && (me.role === "doctor" || me.role === "admin");
   if (rows.length === 0 && !canAdd) return null;

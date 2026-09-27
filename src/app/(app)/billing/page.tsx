@@ -21,10 +21,10 @@ export const dynamic = "force-dynamic";
 export default async function BillingQueuePage() {
   await ensureSeeded();
 
-  const rows = getBillableEncounters().map((r) => {
-    const items = getUnbilledItems(r.encounterId);
-    return { ...r, unbilledAmount: items.reduce((n, i) => n + i.amount, 0) };
-  });
+  const rows = await Promise.all((await getBillableEncounters()).map(async (r) => {
+      const items = await getUnbilledItems(r.encounterId);
+      return { ...r, unbilledAmount: items.reduce((n, i) => n + i.amount, 0) };
+    }));
 
   const pendingItems = rows.reduce((n, r) => n + r.unbilledCount, 0);
   const pendingValue = rows.reduce((n, r) => n + r.unbilledAmount, 0);

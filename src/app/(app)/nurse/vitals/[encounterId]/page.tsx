@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Activity } from "lucide-react";
 import { desc, eq } from "drizzle-orm";
-import { db, consultant, encounter, patient, vitals } from "@/lib/db";
+import { db, consultant, encounter, patient, vitals, first } from "@/lib/db";
 import { fmtTime } from "@/lib/utils";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { StatusBadge } from "@/components/ui/badge";
@@ -29,24 +29,22 @@ export default async function RecordVitalsPage({
   const id = Number(encounterId);
   if (!Number.isFinite(id)) notFound();
 
-  const row = db
-    .select({ enc: encounter, pat: patient, doc: consultant })
-    .from(encounter)
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .where(eq(encounter.id, id))
-    .get();
+  const row = await db
+      .select({ enc: encounter, pat: patient, doc: consultant })
+      .from(encounter)
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .where(eq(encounter.id, id)).then(first);
 
   if (!row) notFound();
 
   // Earlier readings for this visit stay on screen — a repeat BP after fifteen
   // minutes only means something next to the one before it.
-  const earlier = db
-    .select()
-    .from(vitals)
-    .where(eq(vitals.encounterId, id))
-    .orderBy(desc(vitals.recordedAt))
-    .all();
+  const earlier = await db
+      .select()
+      .from(vitals)
+      .where(eq(vitals.encounterId, id))
+      .orderBy(desc(vitals.recordedAt));
   const last = earlier[0];
 
   return (

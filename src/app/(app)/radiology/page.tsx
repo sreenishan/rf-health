@@ -40,15 +40,15 @@ function Figure({ label, value }: { label: string; value: number }) {
 
 export default async function RadiologyWorklistPage() {
   const now = new Date();
-  const rows = radiologyRows();
+  const rows = await radiologyRows();
   const toPerform = rows.filter((r) => r.order.status === "ordered");
   const toReport = rows.filter((r) => r.order.status === "performed");
   const reportedToday = rows.filter(
     (r) => r.report && sameDay(r.report.reportedAt, now)
   ).length;
 
-  const encounters = openEncounters();
-  const studies = studyOptions();
+  const encounters = await openEncounters();
+  const studies = await studyOptions();
   const modalities = [...new Set(studies.map((s) => s.modality))];
 
   return (

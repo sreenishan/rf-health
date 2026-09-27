@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { AlertTriangle, CalendarPlus, ChevronLeft, ChevronRight } from "lucide-react";
 import { and, asc, eq, gte, lt } from "drizzle-orm";
-import { appointment, consultant, db, patient } from "@/lib/db";
+import { appointment, consultant, db, patient, first } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { bookAppointment } from "@/app/actions/scheduling";
 import { DEPARTMENTS, SLOT_TIMES, type Department } from "@/lib/constants";
@@ -63,7 +63,7 @@ export default async function BookAppointmentPage({
   const q = (sp.q ?? "").trim();
   const reason = (sp.reason ?? "").trim();
 
-  const doctors = db.select().from(consultant).orderBy(asc(consultant.name)).all();
+  const doctors = await db.select().from(consultant).orderBy(asc(consultant.name));
 
   // Consultant first, department second: a chosen consultant already names the
   // clinic, and picking a department resets to its first consultant.
@@ -74,31 +74,29 @@ export default async function BookAppointmentPage({
   const inDept = doctors.filter((c) => c.department === dept);
   const chosen = byId ?? inDept[0];
 
-  const selectedPatient = db
-    .select()
-    .from(patient)
-    .where(eq(patient.id, Number(sp.patientId ?? 0)))
-    .get();
+  const selectedPatient = await db
+      .select()
+      .from(patient)
+      .where(eq(patient.id, Number(sp.patientId ?? 0))).then(first);
 
   // That consultant's day, so the picker never offers a slot the grid has
   // already filled. The server action re-reads it anyway — this is the
   // courtesy, not the guarantee.
-  const dayRows = db
-    .select({
-      slotAt: appointment.slotAt,
-      patientName: patient.name,
-      status: appointment.status,
-    })
-    .from(appointment)
-    .innerJoin(patient, eq(appointment.patientId, patient.id))
-    .where(
-      and(
-        eq(appointment.consultantId, chosen.id),
-        gte(appointment.slotAt, start),
-        lt(appointment.slotAt, end)
-      )
-    )
-    .all();
+  const dayRows = await db
+      .select({
+        slotAt: appointment.slotAt,
+        patientName: patient.name,
+        status: appointment.status,
+      })
+      .from(appointment)
+      .innerJoin(patient, eq(appointment.patientId, patient.id))
+      .where(
+        and(
+          eq(appointment.consultantId, chosen.id),
+          gte(appointment.slotAt, start),
+          lt(appointment.slotAt, end)
+        )
+      );
 
   const taken = new Map<string, string>();
   for (const r of dayRows) taken.set(slotKey(r.slotAt), r.patientName);

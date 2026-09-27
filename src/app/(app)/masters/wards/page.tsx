@@ -16,12 +16,11 @@ export default async function MastersWardsPage({
   searchParams: Promise<{ edit?: string }>;
 }) {
   const { edit } = await searchParams;
-  const rows = db.select().from(ward).orderBy(asc(ward.dailyRate)).all();
-  const bedCounts = db
-    .select({ wardId: bed.wardId, n: sql<number>`count(*)` })
-    .from(bed)
-    .groupBy(bed.wardId)
-    .all();
+  const rows = await db.select().from(ward).orderBy(asc(ward.dailyRate));
+  const bedCounts = await db
+      .select({ wardId: bed.wardId, n: sql<number>`count(*)::int` })
+      .from(bed)
+      .groupBy(bed.wardId);
   const counts = new Map(bedCounts.map((r) => [r.wardId, r.n]));
   const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
 

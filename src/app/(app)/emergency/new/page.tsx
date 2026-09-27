@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Siren } from "lucide-react";
 import { asc, eq } from "drizzle-orm";
-import { consultant, db, patient, payer } from "@/lib/db";
+import { consultant, db, patient, payer, first } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { registerCasualtyArrival } from "@/app/actions/scheduling";
 import {
@@ -83,7 +83,7 @@ export default async function CasualtyIntakePage({
   const q = (sp.q ?? "").trim();
   const complaint = (sp.complaint ?? "").trim();
 
-  const doctors = db.select().from(consultant).orderBy(asc(consultant.name)).all();
+  const doctors = await db.select().from(consultant).orderBy(asc(consultant.name));
   const byId = doctors.find((c) => String(c.id) === (sp.consultantId ?? ""));
   const dept: Department = byId
     ? (byId.department as Department)
@@ -91,15 +91,14 @@ export default async function CasualtyIntakePage({
   const inDept = doctors.filter((c) => c.department === dept);
   const chosen = byId ?? inDept[0];
 
-  const selectedPatient = db
-    .select()
-    .from(patient)
-    .where(eq(patient.id, Number(sp.patientId ?? 0)))
-    .get();
+  const selectedPatient = await db
+      .select()
+      .from(patient)
+      .where(eq(patient.id, Number(sp.patientId ?? 0))).then(first);
 
   const level = TRIAGE_LEVELS.find((l) => l.value === sp.level)?.value;
 
-  const payers = db.select().from(payer).orderBy(asc(payer.id)).all();
+  const payers = await db.select().from(payer).orderBy(asc(payer.id));
   const defaultPayer = payers.find((p) => p.type === "cash") ?? payers[0];
 
   const carry = {

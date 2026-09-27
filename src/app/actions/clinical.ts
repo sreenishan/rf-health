@@ -13,8 +13,7 @@ import {
   encounter,
   labOrder,
   prescription,
-  service,
-} from "@/lib/db";
+  service, first } from "@/lib/db";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { getTemplateForDepartment } from "@/lib/templates";
 import { authorize, getCurrentUser } from "@/lib/auth";
@@ -51,10 +50,10 @@ function advance(current: string, to: EncounterStatus): EncounterStatus | null {
   return next > from ? to : null;
 }
 
-function setStatus(encounterId: number, current: string, to: EncounterStatus): void {
+async function setStatus(encounterId: number, current: string, to: EncounterStatus): Promise<void> {
   const next = advance(current, to);
   if (next) {
-    db.update(encounter).set({ status: next }).where(eq(encounter.id, encounterId)).run();
+    await db.update(encounter).set({ status: next }).where(eq(encounter.id, encounterId));
   }
 }
 
@@ -64,8 +63,8 @@ function setStatus(encounterId: number, current: string, to: EncounterStatus): v
 export async function openConsultation(fd: FormData) {
   await authorize(["doctor"]);
   const encounterId = num(fd, "encounterId");
-  const enc = db.select().from(encounter).where(eq(encounter.id, encounterId)).get();
-  if (enc) setStatus(encounterId, enc.status, "in_consultation");
+  const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
+  if (enc) await setStatus(encounterId, enc.status, "in_consultation");
 
   revalidatePath("/doctor");
   redirect(`/doctor/consult/${encounterId}`);
@@ -92,39 +91,37 @@ export async function adviseAdmission(fd: FormData) {
 
 async function finishConsultation(fd: FormData, intent: "sign" | "advise") {
   const encounterId = num(fd, "encounterId");
-  const enc = db.select().from(encounter).where(eq(encounter.id, encounterId)).get();
+  const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
   if (!enc) redirect("/doctor");
 
   const template = getTemplateForDepartment(enc.department);
   const payload = collectTemplatePayload(fd);
 
-  const alreadySigned = db
-    .select({ id: clinicalNote.id })
-    .from(clinicalNote)
-    .where(
-      and(
-        eq(clinicalNote.encounterId, encounterId),
-        eq(clinicalNote.templateKey, template.key)
-      )
-    )
-    .all();
+  const alreadySigned = await db
+      .select({ id: clinicalNote.id })
+      .from(clinicalNote)
+      .where(
+        and(
+          eq(clinicalNote.encounterId, encounterId),
+          eq(clinicalNote.templateKey, template.key)
+        )
+      );
 
   // Signed once. A second submission advances the status without re-writing it.
   if (alreadySigned.length === 0 && Object.keys(payload).length > 0) {
     const user = await getCurrentUser();
-    db.insert(clinicalNote)
-      .values({
-        encounterId,
-        templateKey: template.key,
-        payload,
-        authoredBy: user?.id ?? null,
-        createdAt: new Date(),
-        signed: true,
-      })
-      .run();
+    await db.insert(clinicalNote)
+            .values({
+              encounterId,
+              templateKey: template.key,
+              payload,
+              authoredBy: user?.id ?? null,
+              createdAt: new Date(),
+              signed: true,
+            });
   }
 
-  setStatus(encounterId, enc.status, intent === "advise" ? "admission_advised" : "consulted");
+  await setStatus(encounterId, enc.status, intent === "advise" ? "admission_advised" : "consulted");
 
   revalidatePath("/", "layout");
   await flash(
@@ -145,17 +142,16 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise") {
 export async function addLabOrder(fd: FormData) {
   await authorize(["doctor"]);
   const encounterId = num(fd, "encounterId");
-  const svc = db.select().from(service).where(eq(service.id, num(fd, "serviceId"))).get();
+  const svc = await db.select().from(service).where(eq(service.id, num(fd, "serviceId"))).then(first);
 
   if (svc) {
-    db.insert(labOrder)
-      .values({
-        encounterId,
-        testName: svc.name,
-        rate: svc.rate,
-        orderedAt: new Date(),
-      })
-      .run();
+    await db.insert(labOrder)
+            .values({
+              encounterId,
+              testName: svc.name,
+              rate: svc.rate,
+              orderedAt: new Date(),
+            });
   }
 
   const to = backTo(fd, `/doctor/consult/${encounterId}`);
@@ -171,17 +167,16 @@ export async function addPrescription(fd: FormData) {
   const drugName = str(fd, "drugName");
 
   if (drugName) {
-    db.insert(prescription)
-      .values({
-        encounterId,
-        drugName,
-        dose: str(fd, "dose"),
-        frequency: str(fd, "frequency"),
-        duration: str(fd, "duration"),
-        quantity: Math.max(1, num(fd, "quantity") || 1),
-        orderedAt: new Date(),
-      })
-      .run();
+    await db.insert(prescription)
+            .values({
+              encounterId,
+              drugName,
+              dose: str(fd, "dose"),
+              frequency: str(fd, "frequency"),
+              duration: str(fd, "duration"),
+              quantity: Math.max(1, num(fd, "quantity") || 1),
+              orderedAt: new Date(),
+            });
   }
 
   const to = backTo(fd, `/doctor/consult/${encounterId}`);
@@ -196,25 +191,24 @@ export async function addPrescription(fd: FormData) {
 export async function saveRoundNote(fd: FormData) {
   await authorize(["doctor"]);
   const admissionId = num(fd, "admissionId");
-  const adm = db.select().from(admission).where(eq(admission.id, admissionId)).get();
+  const adm = await db.select().from(admission).where(eq(admission.id, admissionId)).then(first);
   if (!adm) redirect("/doctor/inpatients");
 
-  const enc = db.select().from(encounter).where(eq(encounter.id, adm.encounterId)).get();
+  const enc = await db.select().from(encounter).where(eq(encounter.id, adm.encounterId)).then(first);
   if (!enc) redirect("/doctor/inpatients");
 
   const payload = collectTemplatePayload(fd);
   if (Object.keys(payload).length > 0) {
     const user = await getCurrentUser();
-    db.insert(clinicalNote)
-      .values({
-        encounterId: enc.id,
-        templateKey: getTemplateForDepartment(enc.department).key,
-        payload,
-        authoredBy: user?.id ?? null,
-        createdAt: new Date(),
-        signed: true,
-      })
-      .run();
+    await db.insert(clinicalNote)
+            .values({
+              encounterId: enc.id,
+              templateKey: getTemplateForDepartment(enc.department).key,
+              payload,
+              authoredBy: user?.id ?? null,
+              createdAt: new Date(),
+              signed: true,
+            });
   }
 
   revalidatePath(`/doctor/inpatients/${admissionId}`);
@@ -229,7 +223,7 @@ export async function saveRoundNote(fd: FormData) {
 export async function dischargePatient(fd: FormData) {
   await authorize(["doctor"]);
   const admissionId = num(fd, "admissionId");
-  const adm = db.select().from(admission).where(eq(admission.id, admissionId)).get();
+  const adm = await db.select().from(admission).where(eq(admission.id, admissionId)).then(first);
   if (!adm) redirect("/doctor/inpatients");
 
   const encounterId = adm.encounterId;
@@ -239,43 +233,39 @@ export async function dischargePatient(fd: FormData) {
     const now = new Date();
     const user = await getCurrentUser();
 
-    db.insert(clinicalNote)
-      .values({
-        encounterId,
-        templateKey: DISCHARGE_TEMPLATE_KEY,
-        payload: collectTemplatePayload(fd),
-        authoredBy: user?.id ?? null,
-        createdAt: now,
-        signed: true,
-      })
-      .run();
+    await db.insert(clinicalNote)
+            .values({
+              encounterId,
+              templateKey: DISCHARGE_TEMPLATE_KEY,
+              payload: collectTemplatePayload(fd),
+              authoredBy: user?.id ?? null,
+              createdAt: now,
+              signed: true,
+            });
 
-    db.update(admission)
-      .set({ dischargedAt: now, dischargeType: str(fd, "dischargeType") || "Routine Discharge" })
-      .where(eq(admission.id, admissionId))
-      .run();
+    await db.update(admission)
+            .set({ dischargedAt: now, dischargeType: str(fd, "dischargeType") || "Routine Discharge" })
+            .where(eq(admission.id, admissionId));
 
     // Release the bed: close the occupancy row, then hand the bed to housekeeping.
-    const open = db
-      .select()
-      .from(bedOccupancy)
-      .where(and(eq(bedOccupancy.admissionId, admissionId), isNull(bedOccupancy.toTs)))
-      .all();
+    const open = await db
+          .select()
+          .from(bedOccupancy)
+          .where(and(eq(bedOccupancy.admissionId, admissionId), isNull(bedOccupancy.toTs)));
 
     for (const occ of open) {
-      db.update(bedOccupancy).set({ toTs: now }).where(eq(bedOccupancy.id, occ.id)).run();
+      await db.update(bedOccupancy).set({ toTs: now }).where(eq(bedOccupancy.id, occ.id));
       // Housekeeping turns the bed round before the next patient.
-      db.update(bed)
-        .set({ status: "cleaning", statusNote: null, statusSince: now })
-        .where(eq(bed.id, occ.bedId))
-        .run();
+      await db.update(bed)
+                .set({ status: "cleaning", statusNote: null, statusSince: now })
+                .where(eq(bed.id, occ.bedId));
     }
 
-    const enc = db.select().from(encounter).where(eq(encounter.id, encounterId)).get();
+    const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
     if (enc) {
-      setStatus(encounterId, enc.status, "discharged");
+      await setStatus(encounterId, enc.status, "discharged");
       if (!enc.endedAt) {
-        db.update(encounter).set({ endedAt: now }).where(eq(encounter.id, encounterId)).run();
+        await db.update(encounter).set({ endedAt: now }).where(eq(encounter.id, encounterId));
       }
     }
   }
@@ -295,19 +285,18 @@ export async function addNoteAddendum(fd: FormData) {
   const text = String(fd.get("text") ?? "").trim();
   const to = backTo(fd, "/doctor");
 
-  const note = db
-    .select({ id: clinicalNote.id, signed: clinicalNote.signed, encounterId: clinicalNote.encounterId, patientId: encounter.patientId })
-    .from(clinicalNote)
-    .innerJoin(encounter, eq(encounter.id, clinicalNote.encounterId))
-    .where(eq(clinicalNote.id, noteId))
-    .get();
+  const note = await db
+      .select({ id: clinicalNote.id, signed: clinicalNote.signed, encounterId: clinicalNote.encounterId, patientId: encounter.patientId })
+      .from(clinicalNote)
+      .innerJoin(encounter, eq(encounter.id, clinicalNote.encounterId))
+      .where(eq(clinicalNote.id, noteId)).then(first);
   if (!note || !note.signed) redirect(to);
   if (text.length < 10) {
     await flash("Write at least a sentence for the addendum.", "error");
     redirect(to);
   }
 
-  db.insert(noteAddendum).values({ noteId, text, authoredBy: user.id, createdAt: new Date() }).run();
+  await db.insert(noteAddendum).values({ noteId, text, authoredBy: user.id, createdAt: new Date() });
   await recordAudit({
     entity: "clinical_note",
     entityId: noteId,

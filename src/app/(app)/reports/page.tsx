@@ -46,12 +46,12 @@ export default async function ReportsPage({
 
   const range = resolveRange(await searchParams);
 
-  const census = getCensus(range);
-  const opd = getOpdActivity(range);
-  const revenue = getRevenue(range);
-  const diagnostics = getDiagnostics(range);
-  const mix = getClinicalMix(range);
-  const registrations = getNewRegistrations(range);
+  const census = await getCensus(range);
+  const opd = await getOpdActivity(range);
+  const revenue = await getRevenue(range);
+  const diagnostics = await getDiagnostics(range);
+  const mix = await getClinicalMix(range);
+  const registrations = await getNewRegistrations(range);
 
   const now = new Date();
 

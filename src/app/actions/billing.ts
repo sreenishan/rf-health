@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
-import { db, admission, billLine, billPosting, billVoid, claim, encounter } from "@/lib/db";
+import { db, admission, billLine, billPosting, billVoid, claim, encounter, first } from "@/lib/db";
 import { VOID_REASONS } from "@/lib/constants";
 import { recordAudit } from "@/lib/audit";
 import { inr } from "@/lib/money";
@@ -41,47 +41,44 @@ function refresh(encounterId: number) {
 }
 
 /** Inserts the bill line and its ledger entry. Returns false if already posted. */
-function post(encounterId: number, item: UnbilledItem, payer: Payer): boolean {
-  const [already] = db
-    .select({ id: billPosting.id })
-    .from(billPosting)
-    .where(
-      and(
-        eq(billPosting.encounterId, encounterId),
-        eq(billPosting.sourceKind, item.sourceKind),
-        eq(billPosting.sourceId, item.sourceId)
+async function post(encounterId: number, item: UnbilledItem, payer: Payer): Promise<boolean> {
+  const [already] = await db
+      .select({ id: billPosting.id })
+      .from(billPosting)
+      .where(
+        and(
+          eq(billPosting.encounterId, encounterId),
+          eq(billPosting.sourceKind, item.sourceKind),
+          eq(billPosting.sourceId, item.sourceId)
+        )
       )
-    )
-    .limit(1)
-    .all();
+      .limit(1);
   if (already) return false;
 
   const shares = computeLineShares(item.category, item.qty, item.rate, payer);
 
-  const [line] = db
-    .insert(billLine)
-    .values({
-      encounterId,
-      category: item.category,
-      description: item.description,
-      qty: item.qty,
-      rate: item.rate,
-      amount: shares.amount,
-      payerShare: shares.payerShare,
-      patientShare: shares.patientShare,
-      createdAt: new Date(),
-    })
-    .returning({ id: billLine.id })
-    .all();
+  const [line] = await db
+      .insert(billLine)
+      .values({
+        encounterId,
+        category: item.category,
+        description: item.description,
+        qty: item.qty,
+        rate: item.rate,
+        amount: shares.amount,
+        payerShare: shares.payerShare,
+        patientShare: shares.patientShare,
+        createdAt: new Date(),
+      })
+      .returning({ id: billLine.id });
 
-  db.insert(billPosting)
-    .values({
-      encounterId,
-      sourceKind: item.sourceKind,
-      sourceId: item.sourceId,
-      billLineId: line.id,
-    })
-    .run();
+  await db.insert(billPosting)
+        .values({
+          encounterId,
+          sourceKind: item.sourceKind,
+          sourceId: item.sourceId,
+          billLineId: line.id,
+        });
 
   return true;
 }
@@ -93,12 +90,12 @@ export async function postCharge(formData: FormData): Promise<void> {
   const sourceKind = String(formData.get("sourceKind") ?? "") as SourceKind;
   const sourceId = String(formData.get("sourceId") ?? "");
 
-  const ctx = getBillingContext(encounterId);
+  const ctx = await getBillingContext(encounterId);
   if (ctx) {
-    const item = getUnbilledItems(encounterId).find(
+    const item = (await getUnbilledItems(encounterId)).find(
       (i) => i.sourceKind === sourceKind && i.sourceId === sourceId
     );
-    if (item) post(encounterId, item, ctx.payer);
+    if (item) await post(encounterId, item, ctx.payer);
   }
 
   refresh(encounterId);
@@ -111,9 +108,9 @@ export async function postAllCharges(formData: FormData): Promise<void> {
   await authorize(["billing"]);
   const encounterId = Number(formData.get("encounterId"));
 
-  const ctx = getBillingContext(encounterId);
+  const ctx = await getBillingContext(encounterId);
   if (ctx) {
-    for (const item of getUnbilledItems(encounterId)) post(encounterId, item, ctx.payer);
+    for (const item of (await getUnbilledItems(encounterId))) await post(encounterId, item, ctx.payer);
   }
 
   refresh(encounterId);
@@ -133,22 +130,21 @@ export async function addManualLine(formData: FormData): Promise<void> {
   const qty = Math.max(1, Math.trunc(Number(formData.get("qty"))) || 1);
   const rate = Math.max(0, Math.round(Number(formData.get("rate"))) || 0);
 
-  const ctx = getBillingContext(encounterId);
+  const ctx = await getBillingContext(encounterId);
   if (ctx && description && category) {
     const shares = computeLineShares(category, qty, rate, ctx.payer);
-    db.insert(billLine)
-      .values({
-        encounterId,
-        category,
-        description,
-        qty,
-        rate,
-        amount: shares.amount,
-        payerShare: shares.payerShare,
-        patientShare: shares.patientShare,
-        createdAt: new Date(),
-      })
-      .run();
+    await db.insert(billLine)
+            .values({
+              encounterId,
+              category,
+              description,
+              qty,
+              rate,
+              amount: shares.amount,
+              payerShare: shares.payerShare,
+              patientShare: shares.patientShare,
+              createdAt: new Date(),
+            });
   }
 
   refresh(encounterId);
@@ -161,10 +157,9 @@ export async function generateFinalBill(formData: FormData): Promise<void> {
   await authorize(["billing"]);
   const encounterId = Number(formData.get("encounterId"));
 
-  db.update(encounter)
-    .set({ status: STATUS_BILLED })
-    .where(eq(encounter.id, encounterId))
-    .run();
+  await db.update(encounter)
+        .set({ status: STATUS_BILLED })
+        .where(eq(encounter.id, encounterId));
 
   refresh(encounterId);
   await flash("Final bill generated.");
@@ -183,28 +178,27 @@ export async function voidBill(formData: FormData): Promise<void> {
   const reason = String(formData.get("reason") ?? "");
   const back = `/billing/${encounterId}`;
 
-  const enc = db.select().from(encounter).where(eq(encounter.id, encounterId)).get();
+  const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
   if (!enc || enc.status !== STATUS_BILLED) redirect(back);
   if (!(VOID_REASONS as readonly string[]).includes(reason)) {
     await flash("Choose a reason for voiding the bill.", "error");
     redirect(back);
   }
-  if (db.select({ id: claim.id }).from(claim).where(eq(claim.encounterId, encounterId)).get()) {
+  if ((await db.select({ id: claim.id }).from(claim).where(eq(claim.encounterId, encounterId)).then(first))) {
     await flash("An insurance claim has been filed against this bill. Resolve the claim before voiding.", "error");
     redirect(back);
   }
 
-  const number = billNo(encounterId);
-  const gross = getBillSummary(encounterId).gross;
-  const stay = db.select({ id: admission.id }).from(admission).where(eq(admission.encounterId, encounterId)).get();
+  const number = await billNo(encounterId);
+  const gross = (await getBillSummary(encounterId)).gross;
+  const stay = await db.select({ id: admission.id }).from(admission).where(eq(admission.encounterId, encounterId)).then(first);
   const reopenedAs = stay ? "discharged" : "consulted";
 
-  db.transaction((tx) => {
-    tx.insert(billVoid)
-      .values({ encounterId, billNo: number, gross, reason, voidedBy: user.id, voidedAt: new Date() })
-      .run();
-    tx.update(encounter).set({ status: reopenedAs }).where(eq(encounter.id, encounterId)).run();
-  });
+  await db.transaction(async (tx) => {
+        await tx.insert(billVoid)
+                .values({ encounterId, billNo: number, gross, reason, voidedBy: user.id, voidedAt: new Date() });
+        await tx.update(encounter).set({ status: reopenedAs }).where(eq(encounter.id, encounterId));
+      });
 
   await recordAudit({
     entity: "bill",

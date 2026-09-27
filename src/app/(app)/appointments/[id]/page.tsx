@@ -19,8 +19,7 @@ import {
   encounter,
   encounterPayer,
   patient,
-  payer,
-} from "@/lib/db";
+  payer, first } from "@/lib/db";
 import {
   cancelAppointment,
   confirmAppointment,
@@ -84,40 +83,38 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
   const appointmentId = Number(id);
   if (!Number.isInteger(appointmentId)) notFound();
 
-  const row = db
-    .select({
-      appointment,
-      patient,
-      consultant,
-    })
-    .from(appointment)
-    .innerJoin(patient, eq(appointment.patientId, patient.id))
-    .innerJoin(consultant, eq(appointment.consultantId, consultant.id))
-    .where(eq(appointment.id, appointmentId))
-    .get();
+  const row = await db
+      .select({
+        appointment,
+        patient,
+        consultant,
+      })
+      .from(appointment)
+      .innerJoin(patient, eq(appointment.patientId, patient.id))
+      .innerJoin(consultant, eq(appointment.consultantId, consultant.id))
+      .where(eq(appointment.id, appointmentId)).then(first);
   if (!row) notFound();
 
   const appt = row.appointment;
   const iso = isoDate(appt.slotAt);
 
   const visit = appt.encounterId
-    ? db
-        .select({
-          encounter,
-          payerName: payer.name,
-          payerType: payer.type,
-          copayPercent: payer.copayPercent,
-        })
-        .from(encounter)
-        .leftJoin(encounterPayer, eq(encounterPayer.encounterId, encounter.id))
-        .leftJoin(payer, eq(encounterPayer.payerId, payer.id))
-        .where(eq(encounter.id, appt.encounterId))
-        .get()
+    ? (await db
+              .select({
+                encounter,
+                payerName: payer.name,
+                payerType: payer.type,
+                copayPercent: payer.copayPercent,
+              })
+              .from(encounter)
+              .leftJoin(encounterPayer, eq(encounterPayer.encounterId, encounter.id))
+              .leftJoin(payer, eq(encounterPayer.payerId, payer.id))
+              .where(eq(encounter.id, appt.encounterId)).then(first))
     : undefined;
 
-  const payers = db.select().from(payer).orderBy(asc(payer.id)).all();
-  const doctors = db.select().from(consultant).orderBy(asc(consultant.department), asc(consultant.name)).all();
-  const history = auditEntries({ entity: "appointment", entityId: appt.id });
+  const payers = await db.select().from(payer).orderBy(asc(payer.id));
+  const doctors = await db.select().from(consultant).orderBy(asc(consultant.department), asc(consultant.name));
+  const history = await auditEntries({ entity: "appointment", entityId: appt.id });
   const status = appt.status as AppointmentStatus;
   const awaiting = AWAITING.includes(status);
   const slotPassed = appt.slotAt.getTime() < Date.now();

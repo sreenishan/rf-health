@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
-import { appUser, db } from "@/lib/db";
+import { appUser, db, first } from "@/lib/db";
 import { endSession, getCurrentUser, isDemoMode, landingFor, startSession } from "@/lib/auth";
 import { hashPassword, passwordProblem, verifyPassword } from "@/lib/passwords";
 import { flash } from "@/lib/flash";
@@ -13,11 +13,11 @@ import { flash } from "@/lib/flash";
  * switcher). Refused outright when demo mode is off, whatever the page shows.
  */
 export async function loginAs(userId: number, _to?: string) {
-  if (!isDemoMode()) {
+  if (!(await isDemoMode())) {
     await flash("One-click sign-in is switched off. Sign in with your username and password.", "warning");
     redirect("/login");
   }
-  const user = db.select().from(appUser).where(eq(appUser.id, userId)).get();
+  const user = await db.select().from(appUser).where(eq(appUser.id, userId)).then(first);
   if (!user) redirect("/login");
   await endSession();
   await startSession(user.id);
@@ -32,7 +32,7 @@ export async function loginAs(userId: number, _to?: string) {
 export async function signIn(formData: FormData) {
   const username = String(formData.get("username") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
-  const user = username ? db.select().from(appUser).where(eq(appUser.username, username)).get() : undefined;
+  const user = username ? (await db.select().from(appUser).where(eq(appUser.username, username)).then(first)) : undefined;
 
   if (!user || !verifyPassword(password, user.passwordHash)) {
     redirect(`/login?error=invalid&u=${encodeURIComponent(username)}`);
@@ -72,7 +72,7 @@ export async function changePassword(formData: FormData) {
     redirect("/account");
   }
 
-  db.update(appUser).set({ passwordHash: hashPassword(next) }).where(eq(appUser.id, user.id)).run();
+  await db.update(appUser).set({ passwordHash: hashPassword(next) }).where(eq(appUser.id, user.id));
   await flash("Password changed.");
   redirect("/account");
 }

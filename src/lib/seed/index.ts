@@ -1,5 +1,5 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
-import type { db as DB } from "@/lib/db";
+import { first, type db as DB } from "@/lib/db";
 import * as s from "@/lib/db/schema";
 import { HOSPITAL, DEPARTMENTS, WARDS, PAYERS } from "@/lib/constants";
 import { hashPassword } from "@/lib/passwords";
@@ -44,87 +44,81 @@ export const WARD_BED_COUNTS: Record<string, { count: number; prefix: string }> 
 
 export async function runSeed(db: Db): Promise<void> {
   // ── Hospital profile ────────────────────────────────────────────────────
-  db.insert(s.hospitalProfile)
-    .values({
-      name: HOSPITAL.name,
-      address: HOSPITAL.address,
-      phone: HOSPITAL.phone,
-      email: HOSPITAL.email,
-      logoUrl: HOSPITAL.logoUrl,
-      regNo: HOSPITAL.regNo,
-      gstin: HOSPITAL.gstin,
-    })
-    .run();
+  await db.insert(s.hospitalProfile)
+        .values({
+          name: HOSPITAL.name,
+          address: HOSPITAL.address,
+          phone: HOSPITAL.phone,
+          email: HOSPITAL.email,
+          logoUrl: HOSPITAL.logoUrl,
+          regNo: HOSPITAL.regNo,
+          gstin: HOSPITAL.gstin,
+        });
 
   // ── Consultants ─────────────────────────────────────────────────────────
-  db.insert(s.consultant)
-    .values(
-      CONSULTANTS.map((c) => ({
-        name: c.name,
-        qualification: c.qualification,
-        regNo: c.regNo,
-        department: c.department,
-        photoUrl: c.photo,
-      }))
-    )
-    .run();
-  const consultants = db.select().from(s.consultant).all();
+  await db.insert(s.consultant)
+        .values(
+          CONSULTANTS.map((c) => ({
+            name: c.name,
+            qualification: c.qualification,
+            regNo: c.regNo,
+            department: c.department,
+            photoUrl: c.photo,
+          }))
+        );
+  const consultants = await db.select().from(s.consultant);
   const docByDept = (dept: string) => consultants.find((c) => c.department === dept)!;
 
   // ── Logins (usernames and passwords are set by ensureCredentials) ─────────
-  db.insert(s.appUser)
-    .values([
-      { name: "Sujatha Kumari", role: "front_desk", consultantId: null },
-      { name: CONSULTANTS[0].name, role: "doctor", consultantId: docByDept("General Medicine").id },
-      { name: "Sr. Mary Thomas", role: "nurse", consultantId: null },
-      { name: "Ravi Teja", role: "billing", consultantId: null },
-      { name: "Kavitha Suresh", role: "lab", consultantId: null },
-      { name: "Arjun Nair", role: "radiology", consultantId: null },
-      { name: "Deepak Hegde", role: "pharmacy", consultantId: null },
-      { name: "Meera Krishnan", role: "insurance", consultantId: null },
-      { name: "Priya Menon", role: "mrd", consultantId: null },
-      { name: "Hospital Administrator", role: "admin", consultantId: null },
-    ])
-    .run();
-  ensureCredentials(db);
+  await db.insert(s.appUser)
+        .values([
+          { name: "Sujatha Kumari", role: "front_desk", consultantId: null },
+          { name: CONSULTANTS[0].name, role: "doctor", consultantId: docByDept("General Medicine").id },
+          { name: "Sr. Mary Thomas", role: "nurse", consultantId: null },
+          { name: "Ravi Teja", role: "billing", consultantId: null },
+          { name: "Kavitha Suresh", role: "lab", consultantId: null },
+          { name: "Arjun Nair", role: "radiology", consultantId: null },
+          { name: "Deepak Hegde", role: "pharmacy", consultantId: null },
+          { name: "Meera Krishnan", role: "insurance", consultantId: null },
+          { name: "Priya Menon", role: "mrd", consultantId: null },
+          { name: "Hospital Administrator", role: "admin", consultantId: null },
+        ]);
+  await ensureCredentials(db);
 
   // ── Wards and beds ──────────────────────────────────────────────────────
-  db.insert(s.ward)
-    .values(WARDS.map((w) => ({ name: w.name, roomType: w.roomType, dailyRate: w.dailyRate })))
-    .run();
-  const wards = db.select().from(s.ward).all();
+  await db.insert(s.ward)
+        .values(WARDS.map((w) => ({ name: w.name, roomType: w.roomType, dailyRate: w.dailyRate })));
+  const wards = await db.select().from(s.ward);
 
   for (const w of wards) {
     const cfg = WARD_BED_COUNTS[w.name];
     if (!cfg) continue;
-    db.insert(s.bed)
-      .values(
-        Array.from({ length: cfg.count }, (_, i) => ({
-          wardId: w.id,
-          bedNumber: `${cfg.prefix}-${String(i + 1).padStart(2, "0")}`,
-          status: "vacant" as const,
-        }))
-      )
-      .run();
+    await db.insert(s.bed)
+            .values(
+              Array.from({ length: cfg.count }, (_, i) => ({
+                wardId: w.id,
+                bedNumber: `${cfg.prefix}-${String(i + 1).padStart(2, "0")}`,
+                status: "vacant" as const,
+              }))
+            );
   }
 
   // ── Payers ──────────────────────────────────────────────────────────────
-  db.insert(s.payer)
-    .values(
-      PAYERS.map((p) => ({
-        name: p.name,
-        type: p.type,
-        copayPercent: p.copayPercent,
-        coveredRoomRate: p.coveredRoomRate,
-      }))
-    )
-    .run();
+  await db.insert(s.payer)
+        .values(
+          PAYERS.map((p) => ({
+            name: p.name,
+            type: p.type,
+            copayPercent: p.copayPercent,
+            coveredRoomRate: p.coveredRoomRate,
+          }))
+        );
 
   // ── Volume + realism pass ───────────────────────────────────────────────
   const { seedDemoData } = await import("./demo-data");
   await seedDemoData(db);
 
-  seedBedStates(db);
+  await seedBedStates(db);
 }
 
 /**
@@ -133,55 +127,50 @@ export async function runSeed(db: Db): Promise<void> {
  * whose admission has been advised. Private beds are left alone so the
  * walkthrough always has a vacant Private bed to admit into.
  */
-function seedBedStates(db: Db): void {
+async function seedBedStates(db: Db): Promise<void> {
   const now = new Date();
   const minutesAgo = (m: number) => new Date(now.getTime() - m * 60_000);
 
-  const wards = db.select().from(s.ward).all();
+  const wards = await db.select().from(s.ward);
   const held = new Set(
-    db
-      .select({ bedId: s.bedOccupancy.bedId })
-      .from(s.bedOccupancy)
-      .where(isNull(s.bedOccupancy.toTs))
-      .all()
+    (await db
+            .select({ bedId: s.bedOccupancy.bedId })
+            .from(s.bedOccupancy)
+            .where(isNull(s.bedOccupancy.toTs)))
       .map((o) => o.bedId)
   );
-  const freeIn = (wardName: string) => {
+  const freeIn = async (wardName: string) => {
     const w = wards.find((x) => x.name === wardName);
     if (!w) return [];
-    return db
-      .select()
-      .from(s.bed)
-      .where(and(eq(s.bed.wardId, w.id), eq(s.bed.status, "vacant")))
-      .orderBy(asc(s.bed.id))
-      .all()
+    return (await db
+          .select()
+          .from(s.bed)
+          .where(and(eq(s.bed.wardId, w.id), eq(s.bed.status, "vacant")))
+          .orderBy(asc(s.bed.id)))
       .filter((b) => !held.has(b.id));
   };
 
-  const general = freeIn("General Ward");
-  const semi = freeIn("Semi-Private");
+  const general = await freeIn("General Ward");
+  const semi = await freeIn("Semi-Private");
 
   if (general[0]) {
-    db.update(s.bed).set({ status: "cleaning", statusSince: minutesAgo(35) }).where(eq(s.bed.id, general[0].id)).run();
+    await db.update(s.bed).set({ status: "cleaning", statusSince: minutesAgo(35) }).where(eq(s.bed.id, general[0].id));
   }
   if (semi[0]) {
-    db.update(s.bed)
-      .set({ status: "maintenance", statusNote: "Electrical or call-bell fault", statusSince: minutesAgo(26 * 60) })
-      .where(eq(s.bed.id, semi[0].id))
-      .run();
+    await db.update(s.bed)
+            .set({ status: "maintenance", statusNote: "Electrical or call-bell fault", statusSince: minutesAgo(26 * 60) })
+            .where(eq(s.bed.id, semi[0].id));
   }
 
-  const request = db
-    .select({ id: s.encounter.id })
-    .from(s.encounter)
-    .where(eq(s.encounter.status, "admission_advised"))
-    .orderBy(asc(s.encounter.startedAt))
-    .get();
+  const request = await db
+      .select({ id: s.encounter.id })
+      .from(s.encounter)
+      .where(eq(s.encounter.status, "admission_advised"))
+      .orderBy(asc(s.encounter.startedAt)).then(first);
   if (request && general[1]) {
-    db.update(s.bed)
-      .set({ status: "reserved", reservedEncounterId: request.id, statusSince: minutesAgo(20) })
-      .where(eq(s.bed.id, general[1].id))
-      .run();
+    await db.update(s.bed)
+            .set({ status: "reserved", reservedEncounterId: request.id, statusSince: minutesAgo(20) })
+            .where(eq(s.bed.id, general[1].id));
   }
 }
 
@@ -191,17 +180,16 @@ export { DEPARTMENTS };
  * Give every login without one a username and the demo password. Runs after
  * seeding, and on start-up for a database created before sign-in existed.
  */
-export function ensureCredentials(db: Db): void {
-  const users = db.select().from(s.appUser).all();
+export async function ensureCredentials(db: Db): Promise<void> {
+  const users = await db.select().from(s.appUser);
   const taken = new Set(users.map((u) => u.username).filter(Boolean));
   for (const u of users) {
     if (u.username && u.passwordHash) continue;
     let username = u.username ?? usernameFor(u.name, u.role);
     for (let i = 2; !u.username && taken.has(username); i += 1) username = `${usernameFor(u.name, u.role)}${i}`;
     taken.add(username);
-    db.update(s.appUser)
-      .set({ username, passwordHash: u.passwordHash ?? hashPassword(DEMO_PASSWORD) })
-      .where(eq(s.appUser.id, u.id))
-      .run();
+    await db.update(s.appUser)
+            .set({ username, passwordHash: u.passwordHash ?? hashPassword(DEMO_PASSWORD) })
+            .where(eq(s.appUser.id, u.id));
   }
 }

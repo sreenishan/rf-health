@@ -17,7 +17,7 @@ export default async function MastersConsultantsPage({
   searchParams: Promise<{ edit?: string }>;
 }) {
   const { edit } = await searchParams;
-  const rows = db.select().from(consultant).orderBy(asc(consultant.department), asc(consultant.name)).all();
+  const rows = await db.select().from(consultant).orderBy(asc(consultant.department), asc(consultant.name));
   const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
 
   return (

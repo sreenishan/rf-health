@@ -30,7 +30,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   // Read on the server so a collapsed sidebar renders collapsed on first paint.
   const collapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === "1";
   const flash = await readFlash();
-  const demoMode = isDemoMode();
+  const demoMode = await isDemoMode();
 
   // Page access: the role's own menu (plus a patient's record); the
   // administrator opens everything. A blocked page is not rendered at all.

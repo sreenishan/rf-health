@@ -39,7 +39,7 @@ export default async function LabOrderPage({
   const labOrderId = Number(raw);
   if (!Number.isInteger(labOrderId)) notFound();
 
-  const ctx = labContext(labOrderId);
+  const ctx = await labContext(labOrderId);
   if (!ctx) notFound();
 
   const { order, patient, encounter: enc, consultant, sample, results, stage } = ctx;

@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function ReportedStudiesPage() {
   const now = new Date();
-  const rows = reportedRows();
+  const rows = await reportedRows();
   const today = rows.filter((r) => r.report && sameDay(r.report.reportedAt, now)).length;
 
   const byModality = new Map<string, number>();

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { UserPlus } from "lucide-react";
 import { eq, sql } from "drizzle-orm";
-import { db, patient } from "@/lib/db";
+import { db, patient, first } from "@/lib/db";
 import { registerPatient } from "@/app/actions/patients";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { Field, FieldGrid, FormSection, Input, Select, Textarea } from "@/components/ui/field";
@@ -14,11 +14,11 @@ export const dynamic = "force-dynamic";
 
 
 /** Mirrors the allocation in `registerPatient` — read-only, for the preview. */
-function nextUhid(): string {
-  const top = db.select({ maxId: sql<number | null>`max(${patient.id})` }).from(patient).get();
+async function nextUhid(): Promise<string> {
+  const top = await db.select({ maxId: sql<number | null>`max(${patient.id})` }).from(patient).then(first);
   let serial = (top?.maxId ?? 0) + 1;
   const format = (n: number) => `${UHID_PREFIX}/${UHID_YEAR}/${String(n).padStart(5, "0")}`;
-  while (db.select({ id: patient.id }).from(patient).where(eq(patient.uhid, format(serial))).get()) {
+  while ((await db.select({ id: patient.id }).from(patient).where(eq(patient.uhid, format(serial))).then(first))) {
     serial += 1;
   }
   return format(serial);
@@ -33,7 +33,7 @@ function nextUhid(): string {
  * how to reach them, what must be flagged on every clinical screen after this.
  */
 export default async function NewPatientPage() {
-  const uhid = nextUhid();
+  const uhid = await nextUhid();
 
   return (
     <>

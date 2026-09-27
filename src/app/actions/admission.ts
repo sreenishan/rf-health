@@ -50,11 +50,10 @@ export async function admitPatient(formData: FormData) {
 
   // Already admitted from another tab? Send the presenter to the board rather
   // than opening a second stay on the same encounter.
-  const existing = db
-    .select({ id: admission.id })
-    .from(admission)
-    .where(eq(admission.encounterId, encounterId))
-    .all();
+  const existing = await db
+      .select({ id: admission.id })
+      .from(admission)
+      .where(eq(admission.encounterId, encounterId));
   if (existing.length > 0) {
     revalidatePath("/beds");
     redirect("/beds");
@@ -64,7 +63,7 @@ export async function admitPatient(formData: FormData) {
   // synchronous and there is no `await` between this read and the writes below,
   // so nothing can slip in between and double-allocate the bed.
   // A vacant bed, or the one already reserved for this very request.
-  const chosen = db.select().from(bed).where(eq(bed.id, bedId)).all()[0];
+  const chosen = (await db.select().from(bed).where(eq(bed.id, bedId)))[0];
   const allocatable =
     !!chosen &&
     (chosen.status === "vacant" ||
@@ -76,37 +75,33 @@ export async function admitPatient(formData: FormData) {
   // `admittedAt` and the occupancy's `fromTs` are deliberately the same instant:
   // bed-days on the bill count from `fromTs` and day-of-stay on the board counts
   // from `admittedAt`, and the two must never disagree.
-  db.transaction((tx) => {
-    const inserted = tx
-      .insert(admission)
-      .values({
-        encounterId,
-        admittedAt,
-        admissionType,
-        attendantName: attendantName || null,
-        attendantPhone: attendantPhone || null,
-        advanceAmount,
-      })
-      .returning({ id: admission.id })
-      .all();
-    const admissionId = inserted[0].id;
+  await db.transaction(async (tx) => {
+        const inserted = await tx
+              .insert(admission)
+              .values({
+                encounterId,
+                admittedAt,
+                admissionType,
+                attendantName: attendantName || null,
+                attendantPhone: attendantPhone || null,
+                advanceAmount,
+              })
+              .returning({ id: admission.id });
+        const admissionId = inserted[0].id;
 
-    tx.insert(bedOccupancy).values({ admissionId, bedId, fromTs: admittedAt, toTs: null }).run();
-    // Any bed this request was holding goes back to the ward (it may have been
-    // admitted into a different one), then the chosen bed is taken.
-    tx.update(bed)
-      .set({ status: "vacant", reservedEncounterId: null, statusSince: admittedAt })
-      .where(and(eq(bed.reservedEncounterId, encounterId), eq(bed.status, "reserved")))
-      .run();
-    tx.update(bed)
-      .set({ status: "occupied", reservedEncounterId: null, statusNote: null, statusSince: admittedAt })
-      .where(eq(bed.id, bedId))
-      .run();
-    tx.update(encounter)
-      .set({ type: "ipd", status: ADMITTED })
-      .where(eq(encounter.id, encounterId))
-      .run();
-  });
+        await tx.insert(bedOccupancy).values({ admissionId, bedId, fromTs: admittedAt, toTs: null });
+        // Any bed this request was holding goes back to the ward (it may have been
+        // admitted into a different one), then the chosen bed is taken.
+        await tx.update(bed)
+                .set({ status: "vacant", reservedEncounterId: null, statusSince: admittedAt })
+                .where(and(eq(bed.reservedEncounterId, encounterId), eq(bed.status, "reserved")));
+        await tx.update(bed)
+                .set({ status: "occupied", reservedEncounterId: null, statusNote: null, statusSince: admittedAt })
+                .where(eq(bed.id, bedId));
+        await tx.update(encounter)
+                .set({ type: "ipd", status: ADMITTED })
+                .where(eq(encounter.id, encounterId));
+      });
 
   revalidatePath("/admissions");
   revalidatePath("/beds");

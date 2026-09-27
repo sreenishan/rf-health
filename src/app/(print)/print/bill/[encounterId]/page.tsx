@@ -36,11 +36,11 @@ export default async function FinalBillPage({
   const encounterId = Number(raw);
   if (!Number.isInteger(encounterId)) notFound();
 
-  const ctx = getBillingContext(encounterId);
+  const ctx = await getBillingContext(encounterId);
   if (!ctx) notFound();
 
   const { encounter: enc, patient, consultant, payer, admission, ward } = ctx;
-  const summary = getBillSummary(encounterId);
+  const summary = await getBillSummary(encounterId);
   const groups = groupLinesByCategory(summary.lines);
 
   // Room-rent detail, so the differential on the totals block can be shown as
@@ -54,7 +54,7 @@ export default async function FinalBillPage({
   const balance = Math.abs(summary.balance);
 
   const meta = [
-    { label: "Bill No", value: billNo(enc.id) },
+    { label: "Bill No", value: (await billNo(enc.id)) },
     { label: "Bill Date", value: fmtDate(summary.billDate) },
     { label: "UHID", value: patient.uhid },
     ...(admission

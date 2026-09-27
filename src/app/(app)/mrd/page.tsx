@@ -15,9 +15,9 @@ export const dynamic = "force-dynamic";
  */
 export default async function MrdWorklistPage() {
   const now = new Date();
-  const worklist = getCodingWorklist(now);
-  const records = getCaseRecords(undefined, now);
-  const pos = mrdPosition(worklist, records);
+  const worklist = await getCodingWorklist(now);
+  const records = await getCaseRecords(undefined, now);
+  const pos = await mrdPosition(worklist, records);
 
   if (pos.masterSize === 0) {
     return (

@@ -148,13 +148,12 @@ export type StockDrug = {
 };
 
 /** The whole drug master with its batches, alphabetically. */
-export function loadStock(now: Date = new Date()): StockDrug[] {
-  const drugs = db.select().from(drug).orderBy(asc(drug.name)).all();
-  const batches = db
-    .select()
-    .from(drugBatch)
-    .orderBy(asc(drugBatch.expiryAt), asc(drugBatch.id))
-    .all()
+export async function loadStock(now: Date = new Date()): Promise<StockDrug[]> {
+  const drugs = await db.select().from(drug).orderBy(asc(drug.name));
+  const batches = (await db
+      .select()
+      .from(drugBatch)
+      .orderBy(asc(drugBatch.expiryAt), asc(drugBatch.id)))
     .map((b) => toStockBatch(b, now));
 
   const byDrug = new Map<number, StockBatch[]>();
@@ -197,15 +196,14 @@ function summariseDrug(d: Drug, batches: StockBatch[]): StockDrug {
 }
 
 /** One drug's shelf position — used by the dispensing and indent screens. */
-export function getDrugStock(drugId: number, now: Date = new Date()): StockDrug | null {
-  const [d] = db.select().from(drug).where(eq(drug.id, drugId)).limit(1).all();
+export async function getDrugStock(drugId: number, now: Date = new Date()): Promise<StockDrug | null> {
+  const [d] = await db.select().from(drug).where(eq(drug.id, drugId)).limit(1);
   if (!d) return null;
-  const batches = db
-    .select()
-    .from(drugBatch)
-    .where(eq(drugBatch.drugId, drugId))
-    .orderBy(asc(drugBatch.expiryAt), asc(drugBatch.id))
-    .all()
+  const batches = (await db
+      .select()
+      .from(drugBatch)
+      .where(eq(drugBatch.drugId, drugId))
+      .orderBy(asc(drugBatch.expiryAt), asc(drugBatch.id)))
     .map((b) => toStockBatch(b, now));
   return summariseDrug(d, batches);
 }
@@ -430,38 +428,36 @@ type RxJoin = {
   consultantName: string;
 };
 
-function openPrescriptions(): RxJoin[] {
-  return db
-    .select({
-      rx: prescription,
-      encounterId: encounter.id,
-      patientId: patient.id,
-      patientName: patient.name,
-      uhid: patient.uhid,
-      type: encounter.type,
-      status: encounter.status,
-      department: encounter.department,
-      consultantName: consultant.name,
-    })
-    .from(prescription)
-    .innerJoin(encounter, eq(encounter.id, prescription.encounterId))
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .where(ne(encounter.status, EXCLUDED_ENCOUNTER_STATUS))
-    .orderBy(asc(prescription.orderedAt), asc(prescription.id))
-    .all();
+async function openPrescriptions(): Promise<RxJoin[]> {
+  return await db
+      .select({
+        rx: prescription,
+        encounterId: encounter.id,
+        patientId: patient.id,
+        patientName: patient.name,
+        uhid: patient.uhid,
+        type: encounter.type,
+        status: encounter.status,
+        department: encounter.department,
+        consultantName: consultant.name,
+      })
+      .from(prescription)
+      .innerJoin(encounter, eq(encounter.id, prescription.encounterId))
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .where(ne(encounter.status, EXCLUDED_ENCOUNTER_STATUS))
+      .orderBy(asc(prescription.orderedAt), asc(prescription.id));
 }
 
 /** How much has already gone out against each prescription line. */
-function dispensedByPrescription(): Map<number, number> {
-  const rows = db
-    .select({
-      prescriptionId: dispense.prescriptionId,
-      qty: sql<number>`coalesce(sum(${dispense.qty}), 0)`,
-    })
-    .from(dispense)
-    .groupBy(dispense.prescriptionId)
-    .all();
+async function dispensedByPrescription(): Promise<Map<number, number>> {
+  const rows = await db
+      .select({
+        prescriptionId: dispense.prescriptionId,
+        qty: sql<number>`coalesce(sum(${dispense.qty}), 0)::int`,
+      })
+      .from(dispense)
+      .groupBy(dispense.prescriptionId);
   const m = new Map<number, number>();
   for (const r of rows) if (r.prescriptionId != null) m.set(r.prescriptionId, Number(r.qty));
   return m;
@@ -472,13 +468,13 @@ function dispensedByPrescription(): Map<number, number> {
  * first — the order a counter works in. An encounter drops off this list the
  * moment its last line is issued; what went out stays visible in the issue log.
  */
-export function getDispensingWorklist(now: Date = new Date()): WorklistRow[] {
-  const rows = openPrescriptions();
+export async function getDispensingWorklist(now: Date = new Date()): Promise<WorklistRow[]> {
+  const rows = await openPrescriptions();
   if (rows.length === 0) return [];
 
-  const drugs = db.select().from(drug).all();
-  const stock = new Map(loadStock(now).map((s) => [s.drug.id, s]));
-  const already = dispensedByPrescription();
+  const drugs = await db.select().from(drug);
+  const stock = new Map((await loadStock(now)).map((s) => [s.drug.id, s]));
+  const already = await dispensedByPrescription();
 
   const byEncounter = new Map<number, WorklistRow>();
 
@@ -570,20 +566,19 @@ export type EncounterDispensing = {
   issuedValue: number;
 };
 
-export function getEncounterDispensing(
+export async function getEncounterDispensing(
   encounterId: number,
   now: Date = new Date()
-): EncounterDispensing {
-  const rxRows = db
-    .select()
-    .from(prescription)
-    .where(eq(prescription.encounterId, encounterId))
-    .orderBy(asc(prescription.orderedAt), asc(prescription.id))
-    .all();
+): Promise<EncounterDispensing> {
+  const rxRows = await db
+      .select()
+      .from(prescription)
+      .where(eq(prescription.encounterId, encounterId))
+      .orderBy(asc(prescription.orderedAt), asc(prescription.id));
 
-  const issues = getEncounterIssues(encounterId);
-  const drugs = db.select().from(drug).all();
-  const stock = new Map(loadStock(now).map((s) => [s.drug.id, s]));
+  const issues = await getEncounterIssues(encounterId);
+  const drugs = await db.select().from(drug);
+  const stock = new Map((await loadStock(now)).map((s) => [s.drug.id, s]));
 
   const issuedByRx = new Map<number, IssueRecord[]>();
   for (const i of issues) {
@@ -626,26 +621,25 @@ export function getEncounterDispensing(
 }
 
 /** Everything issued against an encounter, newest first. */
-export function getEncounterIssues(encounterId: number): IssueRecord[] {
-  return db
-    .select({
-      id: dispense.id,
-      drugName: drug.name,
-      strength: drug.strength,
-      batchNo: drugBatch.batchNo,
-      expiryAt: drugBatch.expiryAt,
-      qty: dispense.qty,
-      rate: dispense.rate,
-      amount: dispense.amount,
-      dispensedAt: dispense.dispensedAt,
-      prescriptionId: dispense.prescriptionId,
-    })
-    .from(dispense)
-    .innerJoin(drug, eq(drug.id, dispense.drugId))
-    .leftJoin(drugBatch, eq(drugBatch.id, dispense.batchId))
-    .where(eq(dispense.encounterId, encounterId))
-    .orderBy(desc(dispense.dispensedAt), desc(dispense.id))
-    .all()
+export async function getEncounterIssues(encounterId: number): Promise<IssueRecord[]> {
+  return (await db
+      .select({
+        id: dispense.id,
+        drugName: drug.name,
+        strength: drug.strength,
+        batchNo: drugBatch.batchNo,
+        expiryAt: drugBatch.expiryAt,
+        qty: dispense.qty,
+        rate: dispense.rate,
+        amount: dispense.amount,
+        dispensedAt: dispense.dispensedAt,
+        prescriptionId: dispense.prescriptionId,
+      })
+      .from(dispense)
+      .innerJoin(drug, eq(drug.id, dispense.drugId))
+      .leftJoin(drugBatch, eq(drugBatch.id, dispense.batchId))
+      .where(eq(dispense.encounterId, encounterId))
+      .orderBy(desc(dispense.dispensedAt), desc(dispense.id)))
     .map((r) => ({
       id: r.id,
       drugName: drugLabel({ name: r.drugName, strength: r.strength }),
@@ -668,32 +662,31 @@ export type RecentIssue = IssueRecord & {
 };
 
 /** The issue log across the whole counter — what went out, to whom, from where. */
-export function getRecentIssues(limit = 10): RecentIssue[] {
-  return db
-    .select({
-      id: dispense.id,
-      encounterId: dispense.encounterId,
-      patientId: patient.id,
-      patientName: patient.name,
-      uhid: patient.uhid,
-      drugName: drug.name,
-      strength: drug.strength,
-      batchNo: drugBatch.batchNo,
-      expiryAt: drugBatch.expiryAt,
-      qty: dispense.qty,
-      rate: dispense.rate,
-      amount: dispense.amount,
-      dispensedAt: dispense.dispensedAt,
-      prescriptionId: dispense.prescriptionId,
-    })
-    .from(dispense)
-    .innerJoin(encounter, eq(encounter.id, dispense.encounterId))
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(drug, eq(drug.id, dispense.drugId))
-    .leftJoin(drugBatch, eq(drugBatch.id, dispense.batchId))
-    .orderBy(desc(dispense.dispensedAt), desc(dispense.id))
-    .limit(limit)
-    .all()
+export async function getRecentIssues(limit = 10): Promise<RecentIssue[]> {
+  return (await db
+      .select({
+        id: dispense.id,
+        encounterId: dispense.encounterId,
+        patientId: patient.id,
+        patientName: patient.name,
+        uhid: patient.uhid,
+        drugName: drug.name,
+        strength: drug.strength,
+        batchNo: drugBatch.batchNo,
+        expiryAt: drugBatch.expiryAt,
+        qty: dispense.qty,
+        rate: dispense.rate,
+        amount: dispense.amount,
+        dispensedAt: dispense.dispensedAt,
+        prescriptionId: dispense.prescriptionId,
+      })
+      .from(dispense)
+      .innerJoin(encounter, eq(encounter.id, dispense.encounterId))
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(drug, eq(drug.id, dispense.drugId))
+      .leftJoin(drugBatch, eq(drugBatch.id, dispense.batchId))
+      .orderBy(desc(dispense.dispensedAt), desc(dispense.id))
+      .limit(limit))
     .map((r) => ({
       id: r.id,
       encounterId: r.encounterId,
@@ -730,16 +723,15 @@ export type IndentRow = {
   suggested: { batch: StockBatch; qty: number } | null;
 };
 
-export function getIndents(now: Date = new Date()): IndentRow[] {
-  const rows = db
-    .select({ indent: wardIndent, ward, drug })
-    .from(wardIndent)
-    .innerJoin(ward, eq(ward.id, wardIndent.wardId))
-    .innerJoin(drug, eq(drug.id, wardIndent.drugId))
-    .orderBy(desc(wardIndent.requestedAt), desc(wardIndent.id))
-    .all();
+export async function getIndents(now: Date = new Date()): Promise<IndentRow[]> {
+  const rows = await db
+      .select({ indent: wardIndent, ward, drug })
+      .from(wardIndent)
+      .innerJoin(ward, eq(ward.id, wardIndent.wardId))
+      .innerJoin(drug, eq(drug.id, wardIndent.drugId))
+      .orderBy(desc(wardIndent.requestedAt), desc(wardIndent.id));
 
-  const stock = new Map(loadStock(now).map((s) => [s.drug.id, s]));
+  const stock = new Map((await loadStock(now)).map((s) => [s.drug.id, s]));
 
   return rows.map((r) => {
     const shelf = stock.get(r.drug.id) ?? null;
@@ -761,12 +753,12 @@ export function getIndents(now: Date = new Date()): IndentRow[] {
   });
 }
 
-export function listWards(): Ward[] {
-  return db.select().from(ward).orderBy(asc(ward.id)).all();
+export async function listWards(): Promise<Ward[]> {
+  return await db.select().from(ward).orderBy(asc(ward.id));
 }
 
-export function listDrugs(): Drug[] {
-  return db.select().from(drug).orderBy(asc(drug.name)).all();
+export async function listDrugs(): Promise<Drug[]> {
+  return await db.select().from(drug).orderBy(asc(drug.name));
 }
 
 /* ────────────────────────────────────────────────────────────────────────────

@@ -18,7 +18,7 @@ export default async function MastersDrugsPage({
   searchParams: Promise<{ edit?: string }>;
 }) {
   const { edit } = await searchParams;
-  const rows = db.select().from(drug).orderBy(asc(drug.name)).all();
+  const rows = await db.select().from(drug).orderBy(asc(drug.name));
   const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
 
   return (

@@ -16,8 +16,7 @@ import {
   prescription,
   service,
   vitals,
-  ward,
-} from "@/lib/db";
+  ward, first } from "@/lib/db";
 import { getTemplateForDepartment } from "@/lib/templates";
 import { dayOfStay, inr } from "@/lib/money";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
@@ -63,14 +62,13 @@ export default async function InpatientChartPage({
   const { admissionId } = await params;
   const id = Number(admissionId);
 
-  const row = db
-    .select()
-    .from(admission)
-    .innerJoin(encounter, eq(encounter.id, admission.encounterId))
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .where(eq(admission.id, id))
-    .get();
+  const row = await db
+      .select()
+      .from(admission)
+      .innerJoin(encounter, eq(encounter.id, admission.encounterId))
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .where(eq(admission.id, id)).then(first);
   if (!row) notFound();
 
   const adm = row.admission;
@@ -80,59 +78,52 @@ export default async function InpatientChartPage({
 
   // Most recent occupancy — the bed they are in now, or the one they were
   // discharged from once it has been released back to the ward.
-  const place = db
-    .select({ bedNumber: bed.bedNumber, wardName: ward.name, dailyRate: ward.dailyRate })
-    .from(bedOccupancy)
-    .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
-    .innerJoin(ward, eq(ward.id, bed.wardId))
-    .where(eq(bedOccupancy.admissionId, id))
-    .orderBy(desc(bedOccupancy.fromTs))
-    .get();
+  const place = await db
+      .select({ bedNumber: bed.bedNumber, wardName: ward.name, dailyRate: ward.dailyRate })
+      .from(bedOccupancy)
+      .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
+      .innerJoin(ward, eq(ward.id, bed.wardId))
+      .where(eq(bedOccupancy.admissionId, id))
+      .orderBy(desc(bedOccupancy.fromTs)).then(first);
 
   const template = getTemplateForDepartment(enc.department);
 
-  const notes = db
-    .select()
-    .from(clinicalNote)
-    .where(eq(clinicalNote.encounterId, enc.id))
-    .orderBy(asc(clinicalNote.createdAt))
-    .all();
+  const notes = await db
+      .select()
+      .from(clinicalNote)
+      .where(eq(clinicalNote.encounterId, enc.id))
+      .orderBy(asc(clinicalNote.createdAt));
 
-  const vitalRows = db
-    .select()
-    .from(vitals)
-    .where(eq(vitals.encounterId, enc.id))
-    .orderBy(desc(vitals.recordedAt))
-    .all();
+  const vitalRows = await db
+      .select()
+      .from(vitals)
+      .where(eq(vitals.encounterId, enc.id))
+      .orderBy(desc(vitals.recordedAt));
   const latestVitals = latestByEncounter(vitalRows).get(enc.id);
 
-  const nursing = db
-    .select()
-    .from(nursingNote)
-    .where(eq(nursingNote.admissionId, id))
-    .orderBy(desc(nursingNote.recordedAt))
-    .all();
+  const nursing = await db
+      .select()
+      .from(nursingNote)
+      .where(eq(nursingNote.admissionId, id))
+      .orderBy(desc(nursingNote.recordedAt));
 
-  const labs = db
-    .select()
-    .from(labOrder)
-    .where(eq(labOrder.encounterId, enc.id))
-    .orderBy(asc(labOrder.orderedAt))
-    .all();
+  const labs = await db
+      .select()
+      .from(labOrder)
+      .where(eq(labOrder.encounterId, enc.id))
+      .orderBy(asc(labOrder.orderedAt));
 
-  const rxs = db
-    .select()
-    .from(prescription)
-    .where(eq(prescription.encounterId, enc.id))
-    .orderBy(asc(prescription.orderedAt))
-    .all();
+  const rxs = await db
+      .select()
+      .from(prescription)
+      .where(eq(prescription.encounterId, enc.id))
+      .orderBy(asc(prescription.orderedAt));
 
-  const labServices = db
-    .select()
-    .from(service)
-    .where(eq(service.category, "Laboratory"))
-    .orderBy(asc(service.name))
-    .all();
+  const labServices = await db
+      .select()
+      .from(service)
+      .where(eq(service.category, "Laboratory"))
+      .orderBy(asc(service.name));
 
   const here = `/doctor/inpatients/${id}`;
   const discharged = adm.dischargedAt !== null;

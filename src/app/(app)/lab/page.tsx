@@ -41,7 +41,7 @@ const Divider = () => <span aria-hidden className="h-8 w-px shrink-0 bg-line" />
 const STALE_MINUTES = 240;
 
 export default async function PendingSamplesPage() {
-  const rows = labRows();
+  const rows = await labRows();
   const now = new Date();
 
   // Collection is worked off open encounters only. An order on an encounter
@@ -50,7 +50,7 @@ export default async function PendingSamplesPage() {
   const collected = rows.filter((r) => r.stage === "collected");
   const awaitingValidation = rows.filter((r) => r.stage === "resulted");
   const released = rows.filter((r) => r.stage === "validated");
-  const imaging = imagingOrderCount();
+  const imaging = await imagingOrderCount();
 
   const overdue = pending.filter(
     (r) => now.getTime() - r.order.orderedAt.getTime() > STALE_MINUTES * 60_000

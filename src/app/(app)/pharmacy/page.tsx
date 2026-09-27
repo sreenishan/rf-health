@@ -31,9 +31,9 @@ export default async function DispensingWorklistPage() {
   await ensureSeeded();
 
   const now = new Date();
-  const rows = getDispensingWorklist(now);
-  const recent = getRecentIssues(8);
-  const totals = stockTotals(loadStock(now));
+  const rows = await getDispensingWorklist(now);
+  const recent = await getRecentIssues(8);
+  const totals = stockTotals((await loadStock(now)));
 
   const linesDue = rows.reduce((n, r) => n + r.linesOutstanding, 0);
   const unitsDue = rows.reduce((n, r) => n + r.qtyOutstanding, 0);

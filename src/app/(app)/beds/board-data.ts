@@ -117,37 +117,36 @@ export type BoardWard = {
 /** Display order follows WARDS in constants — General, Semi-Private, Private, ICU. */
 const WARD_ORDER = new Map<string, number>(WARDS.map((w, i) => [w.name as string, i]));
 
-export function loadBedBoard(): BoardWard[] {
-  const wards = db.select().from(ward).all();
-  const beds = db.select().from(bed).orderBy(asc(bed.id)).all();
+export async function loadBedBoard(): Promise<BoardWard[]> {
+  const wards = await db.select().from(ward);
+  const beds = await db.select().from(bed).orderBy(asc(bed.id));
 
-  const occupancies = db
-    .select({
-      occupancyId: bedOccupancy.id,
-      bedId: bedOccupancy.bedId,
-      admissionId: admission.id,
-      encounterId: encounter.id,
-      patientId: patient.id,
-      patientName: patient.name,
-      uhid: patient.uhid,
-      admittedAt: admission.admittedAt,
-      dischargedAt: admission.dischargedAt,
-      admissionType: admission.admissionType,
-      attendantName: admission.attendantName,
-      attendantPhone: admission.attendantPhone,
-      advanceAmount: admission.advanceAmount,
-      consultantName: consultant.name,
-      consultantQualification: consultant.qualification,
-      department: encounter.department,
-      encounterStatus: encounter.status,
-    })
-    .from(bedOccupancy)
-    .innerJoin(admission, eq(admission.id, bedOccupancy.admissionId))
-    .innerJoin(encounter, eq(encounter.id, admission.encounterId))
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .where(isNull(bedOccupancy.toTs))
-    .all();
+  const occupancies = await db
+      .select({
+        occupancyId: bedOccupancy.id,
+        bedId: bedOccupancy.bedId,
+        admissionId: admission.id,
+        encounterId: encounter.id,
+        patientId: patient.id,
+        patientName: patient.name,
+        uhid: patient.uhid,
+        admittedAt: admission.admittedAt,
+        dischargedAt: admission.dischargedAt,
+        admissionType: admission.admissionType,
+        attendantName: admission.attendantName,
+        attendantPhone: admission.attendantPhone,
+        advanceAmount: admission.advanceAmount,
+        consultantName: consultant.name,
+        consultantQualification: consultant.qualification,
+        department: encounter.department,
+        encounterStatus: encounter.status,
+      })
+      .from(bedOccupancy)
+      .innerJoin(admission, eq(admission.id, bedOccupancy.admissionId))
+      .innerJoin(encounter, eq(encounter.id, admission.encounterId))
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .where(isNull(bedOccupancy.toTs));
 
   const byBed = new Map<number, Occupant>();
   for (const o of occupancies) {
@@ -157,19 +156,18 @@ export function loadBedBoard(): BoardWard[] {
 
   // Who each reserved bed is being held for.
   const reservations = new Map<number, Reservation>();
-  for (const r of db
-    .select({
-      bedId: bed.id,
-      encounterId: encounter.id,
-      patientId: patient.id,
-      patientName: patient.name,
-      uhid: patient.uhid,
-    })
-    .from(bed)
-    .innerJoin(encounter, eq(encounter.id, bed.reservedEncounterId))
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .where(isNotNull(bed.reservedEncounterId))
-    .all()) {
+  for (const r of (await db
+      .select({
+        bedId: bed.id,
+        encounterId: encounter.id,
+        patientId: patient.id,
+        patientName: patient.name,
+        uhid: patient.uhid,
+      })
+      .from(bed)
+      .innerJoin(encounter, eq(encounter.id, bed.reservedEncounterId))
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .where(isNotNull(bed.reservedEncounterId)))) {
     const { bedId, ...rest } = r;
     reservations.set(bedId, rest);
   }
@@ -238,8 +236,8 @@ export function boardTotals(board: BoardWard[]) {
 }
 
 /** One bed with its ward, read off the same board so the two screens never disagree. */
-export function findBoardBed(bedId: number): { ward: BoardWard; bed: BoardBed } | null {
-  for (const w of loadBedBoard()) {
+export async function findBoardBed(bedId: number): Promise<{ ward: BoardWard; bed: BoardBed } | null> {
+  for (const w of (await loadBedBoard())) {
     const b = w.beds.find((x) => x.id === bedId);
     if (b) return { ward: w, bed: b };
   }

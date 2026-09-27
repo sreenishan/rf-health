@@ -45,12 +45,12 @@ export default async function WardIndentsPage({
 
   const { refused, indent: refusedIndent, qty: refusedQty } = await searchParams;
   const now = new Date();
-  const rows = getIndents(now);
+  const rows = await getIndents(now);
   const open = rows.filter((r) => r.status === INDENT_REQUESTED);
   const issued = rows.filter((r) => r.status !== INDENT_REQUESTED);
 
-  const wards = listWards();
-  const drugs = listDrugs();
+  const wards = await listWards();
+  const drugs = await listDrugs();
 
   const unitsRequested = open.reduce((n, r) => n + r.qtyRequested, 0);
   const shortfall = open.filter((r) => !r.suggested || r.suggested.qty < r.qtyRequested).length;

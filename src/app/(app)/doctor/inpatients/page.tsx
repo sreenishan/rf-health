@@ -23,33 +23,32 @@ import { Figure } from "../_lib/clinical-ui";
 export const dynamic = "force-dynamic";
 
 export default async function InpatientsPage() {
-  const rows = db
-    .select({
-      admissionId: admission.id,
-      admittedAt: admission.admittedAt,
-      admissionType: admission.admissionType,
-      status: encounter.status,
-      department: encounter.department,
-      patientName: patient.name,
-      uhid: patient.uhid,
-      age: patient.age,
-      sex: patient.sex,
-      consultantName: consultant.name,
-      bedNumber: bed.bedNumber,
-      wardName: ward.name,
-    })
-    .from(admission)
-    .innerJoin(encounter, eq(encounter.id, admission.encounterId))
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .leftJoin(
-      bedOccupancy,
-      and(eq(bedOccupancy.admissionId, admission.id), isNull(bedOccupancy.toTs))
-    )
-    .leftJoin(bed, eq(bed.id, bedOccupancy.bedId))
-    .leftJoin(ward, eq(ward.id, bed.wardId))
-    .where(isNull(admission.dischargedAt))
-    .all();
+  const rows = await db
+      .select({
+        admissionId: admission.id,
+        admittedAt: admission.admittedAt,
+        admissionType: admission.admissionType,
+        status: encounter.status,
+        department: encounter.department,
+        patientName: patient.name,
+        uhid: patient.uhid,
+        age: patient.age,
+        sex: patient.sex,
+        consultantName: consultant.name,
+        bedNumber: bed.bedNumber,
+        wardName: ward.name,
+      })
+      .from(admission)
+      .innerJoin(encounter, eq(encounter.id, admission.encounterId))
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .leftJoin(
+        bedOccupancy,
+        and(eq(bedOccupancy.admissionId, admission.id), isNull(bedOccupancy.toTs))
+      )
+      .leftJoin(bed, eq(bed.id, bedOccupancy.bedId))
+      .leftJoin(ward, eq(ward.id, bed.wardId))
+      .where(isNull(admission.dischargedAt));
 
   // Ward round order: work the wards one at a time, bed by bed.
   const list = [...rows].sort(

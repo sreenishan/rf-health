@@ -85,62 +85,58 @@ export default async function AdmitPage({
   const encounterId = Number(raw);
   if (!Number.isInteger(encounterId)) notFound();
 
-  const enc = db
-    .select({
-      id: encounter.id,
-      status: encounter.status,
-      department: encounter.department,
-      startedAt: encounter.startedAt,
-      endedAt: encounter.endedAt,
-      consultantName: consultant.name,
-      consultantQualification: consultant.qualification,
-      patientId: patient.id,
-    })
-    .from(encounter)
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .where(eq(encounter.id, encounterId))
-    .all()[0];
+  const enc = (await db
+      .select({
+        id: encounter.id,
+        status: encounter.status,
+        department: encounter.department,
+        startedAt: encounter.startedAt,
+        endedAt: encounter.endedAt,
+        consultantName: consultant.name,
+        consultantQualification: consultant.qualification,
+        patientId: patient.id,
+      })
+      .from(encounter)
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .where(eq(encounter.id, encounterId)))[0];
   if (!enc) notFound();
 
   // Forward-only: an encounter that already has a stay opened against it goes to
   // the board, never back through this form.
-  const already = db
-    .select({ id: admission.id })
-    .from(admission)
-    .where(eq(admission.encounterId, encounterId))
-    .all();
+  const already = await db
+      .select({ id: admission.id })
+      .from(admission)
+      .where(eq(admission.encounterId, encounterId));
   if (already.length > 0) redirect("/beds");
 
-  const pt = db.select().from(patient).where(eq(patient.id, enc.patientId)).all()[0];
+  const pt = (await db.select().from(patient).where(eq(patient.id, enc.patientId)))[0];
   if (!pt) notFound();
 
   // The consultant signs the note at the moment they advise admission — that
   // timestamp is the honest "advised at", not the encounter's own clock.
-  const lastNote = db
-    .select({ createdAt: clinicalNote.createdAt })
-    .from(clinicalNote)
-    .where(eq(clinicalNote.encounterId, encounterId))
-    .orderBy(desc(clinicalNote.createdAt))
-    .all()[0];
+  const lastNote = (await db
+      .select({ createdAt: clinicalNote.createdAt })
+      .from(clinicalNote)
+      .where(eq(clinicalNote.encounterId, encounterId))
+      .orderBy(desc(clinicalNote.createdAt)))[0];
   const advisedAt = lastNote?.createdAt ?? enc.endedAt ?? enc.startedAt;
 
   // Who is footing this stay decides what a Private bed actually costs the
   // patient, so it belongs next to the tariff rather than three screens away.
-  const cover = db
-    .select({
-      name: payer.name,
-      type: payer.type,
-      copayPercent: payer.copayPercent,
-      coveredRoomRate: payer.coveredRoomRate,
-      policyNo: encounterPayer.policyNo,
-    })
-    .from(encounterPayer)
-    .innerJoin(payer, eq(payer.id, encounterPayer.payerId))
-    .where(eq(encounterPayer.encounterId, encounterId))
-    .all()[0];
+  const cover = (await db
+      .select({
+        name: payer.name,
+        type: payer.type,
+        copayPercent: payer.copayPercent,
+        coveredRoomRate: payer.coveredRoomRate,
+        policyNo: encounterPayer.policyNo,
+      })
+      .from(encounterPayer)
+      .innerJoin(payer, eq(payer.id, encounterPayer.payerId))
+      .where(eq(encounterPayer.encounterId, encounterId)))[0];
 
-  const board = loadBedBoard();
+  const board = await loadBedBoard();
   const vacantTotal = board.reduce((n, w) => n + w.vacant, 0);
   // A bed already held for this request is offered, and pre-selected.
   const heldBed = board.flatMap((w) => w.beds).find((b) => b.reservedFor?.encounterId === encounterId);

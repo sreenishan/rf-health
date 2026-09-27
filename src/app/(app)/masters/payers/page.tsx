@@ -23,7 +23,7 @@ export default async function MastersPayersPage({
   searchParams: Promise<{ edit?: string }>;
 }) {
   const { edit } = await searchParams;
-  const rows = db.select().from(payer).orderBy(asc(payer.type), asc(payer.name)).all();
+  const rows = await db.select().from(payer).orderBy(asc(payer.type), asc(payer.name));
   const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
 
   return (

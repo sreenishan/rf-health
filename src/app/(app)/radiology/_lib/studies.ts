@@ -48,12 +48,11 @@ export function inferModality(name: string): Modality {
  * Picks up both the imaging entries seeded under Laboratory and anything a
  * later Radiology service category adds, so the form never goes stale.
  */
-export function studyOptions(): StudyOption[] {
-  const rows = db
-    .select({ id: service.id, name: service.name, category: service.category, rate: service.rate })
-    .from(service)
-    .orderBy(asc(service.name))
-    .all();
+export async function studyOptions(): Promise<StudyOption[]> {
+  const rows = await db
+      .select({ id: service.id, name: service.name, category: service.category, rate: service.rate })
+      .from(service)
+      .orderBy(asc(service.name));
 
   return rows
     .filter((s) => s.category === "Radiology" || s.name in IMAGING_TESTS)
@@ -66,8 +65,8 @@ export function studyOptions(): StudyOption[] {
     .sort((a, b) => a.modality.localeCompare(b.modality) || a.name.localeCompare(b.name));
 }
 
-export function studyById(serviceId: number): StudyOption | null {
-  const [s] = db.select().from(service).where(eq(service.id, serviceId)).limit(1).all();
+export async function studyById(serviceId: number): Promise<StudyOption | null> {
+  const [s] = await db.select().from(service).where(eq(service.id, serviceId)).limit(1);
   if (!s) return null;
   return { serviceId: s.id, name: s.name, modality: inferModality(s.name), rate: s.rate };
 }

@@ -17,8 +17,7 @@ import {
   payer,
   radiologyOrder,
   radiologyReport,
-  ward,
-} from "@/lib/db";
+  ward, first } from "@/lib/db";
 import { BILL_CATEGORIES, ENCOUNTER_STATUS_ORDER, WARDS, type EncounterStatus } from "@/lib/constants";
 import { bedDays, dayOfStay } from "@/lib/money";
 import { addDays, dayKey, eachDay, startOfDay, type DateRange } from "./range";
@@ -121,17 +120,16 @@ export type Census = {
 /** Display order follows WARDS in constants — General, Semi-Private, Private, ICU. */
 const WARD_ORDER = new Map<string, number>(WARDS.map((w, i) => [w.name as string, i]));
 
-export function getCensus(range: DateRange): Census {
+export async function getCensus(range: DateRange): Promise<Census> {
   const today = startOfDay(new Date());
   const tomorrow = addDays(today, 1);
 
-  const stays = db
-    .select({
-      admittedAt: admission.admittedAt,
-      dischargedAt: admission.dischargedAt,
-    })
-    .from(admission)
-    .all();
+  const stays = await db
+      .select({
+        admittedAt: admission.admittedAt,
+        dischargedAt: admission.dischargedAt,
+      })
+      .from(admission);
 
   const within = (t: Date | null, from: Date, end: Date) =>
     !!t && t.getTime() >= from.getTime() && t.getTime() < end.getTime();
@@ -144,14 +142,13 @@ export function getCensus(range: DateRange): Census {
 
   // ── Beds, from the occupancy ledger rather than bed.status, so this agrees
   //    with the bed board: a bed is held until its occupancy row is closed.
-  const wards = db.select().from(ward).all();
-  const allBeds = db.select({ id: bed.id, wardId: bed.wardId, status: bed.status }).from(bed).all();
-  const openOccupancies = db
-    .select({ bedId: bedOccupancy.bedId, dischargedAt: admission.dischargedAt })
-    .from(bedOccupancy)
-    .innerJoin(admission, eq(admission.id, bedOccupancy.admissionId))
-    .where(isNull(bedOccupancy.toTs))
-    .all();
+  const wards = await db.select().from(ward);
+  const allBeds = await db.select({ id: bed.id, wardId: bed.wardId, status: bed.status }).from(bed);
+  const openOccupancies = await db
+      .select({ bedId: bedOccupancy.bedId, dischargedAt: admission.dischargedAt })
+      .from(bedOccupancy)
+      .innerJoin(admission, eq(admission.id, bedOccupancy.admissionId))
+      .where(isNull(bedOccupancy.toTs));
 
   const heldBy = new Map<number, boolean>(); // bedId → discharge pending?
   for (const o of openOccupancies) heldBy.set(o.bedId, o.dischargedAt !== null);
@@ -228,20 +225,19 @@ export type OpdActivity = {
   series: DaySeries;
 };
 
-export function getOpdActivity(range: DateRange): OpdActivity {
-  const rows = db
-    .select({
-      id: encounter.id,
-      department: encounter.department,
-      status: encounter.status,
-      startedAt: encounter.startedAt,
-      consultantName: consultant.name,
-    })
-    .from(encounter)
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .where(and(eq(encounter.type, "opd"), inPeriod(encounter.startedAt, range)))
-    .orderBy(asc(encounter.startedAt))
-    .all();
+export async function getOpdActivity(range: DateRange): Promise<OpdActivity> {
+  const rows = await db
+      .select({
+        id: encounter.id,
+        department: encounter.department,
+        status: encounter.status,
+        startedAt: encounter.startedAt,
+        consultantName: consultant.name,
+      })
+      .from(encounter)
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .where(and(eq(encounter.type, "opd"), inPeriod(encounter.startedAt, range)))
+      .orderBy(asc(encounter.startedAt));
 
   const tally = (key: (r: (typeof rows)[number]) => string) => {
     const m = new Map<string, number>();
@@ -312,34 +308,32 @@ export type Revenue = {
 /** Bill lines are grouped in the order the printed bill prints them. */
 const CATEGORY_ORDER = new Map<string, number>(BILL_CATEGORIES.map((c, i) => [c as string, i]));
 
-export function getRevenue(range: DateRange): Revenue {
-  const lines = db
-    .select({
-      encounterId: billLine.encounterId,
-      category: billLine.category,
-      amount: billLine.amount,
-      payerShare: billLine.payerShare,
-      patientShare: billLine.patientShare,
-      createdAt: billLine.createdAt,
-    })
-    .from(billLine)
-    .where(inPeriod(billLine.createdAt, range))
-    .all();
+export async function getRevenue(range: DateRange): Promise<Revenue> {
+  const lines = await db
+      .select({
+        encounterId: billLine.encounterId,
+        category: billLine.category,
+        amount: billLine.amount,
+        payerShare: billLine.payerShare,
+        patientShare: billLine.patientShare,
+        createdAt: billLine.createdAt,
+      })
+      .from(billLine)
+      .where(inPeriod(billLine.createdAt, range));
 
   const encounterIds = [...new Set(lines.map((l) => l.encounterId))];
 
   // Payer per encounter, read through encounter_payer exactly as billing does.
   const payerRows = encounterIds.length
-    ? db
-        .select({
-          encounterId: encounterPayer.encounterId,
-          name: payer.name,
-          type: payer.type,
-        })
-        .from(encounterPayer)
-        .innerJoin(payer, eq(payer.id, encounterPayer.payerId))
-        .where(inArray(encounterPayer.encounterId, encounterIds))
-        .all()
+    ? (await db
+              .select({
+                encounterId: encounterPayer.encounterId,
+                name: payer.name,
+                type: payer.type,
+              })
+              .from(encounterPayer)
+              .innerJoin(payer, eq(payer.id, encounterPayer.payerId))
+              .where(inArray(encounterPayer.encounterId, encounterIds)))
     : [];
   const payerOf = new Map(payerRows.map((r) => [r.encounterId, r]));
 
@@ -378,11 +372,10 @@ export function getRevenue(range: DateRange): Revenue {
   //    encounter — an over-paid advance is not a debt the hospital can chase,
   //    and letting it net off another patient's balance would flatter the total.
   const advanceRows = encounterIds.length
-    ? db
-        .select({ encounterId: admission.encounterId, advance: admission.advanceAmount })
-        .from(admission)
-        .where(inArray(admission.encounterId, encounterIds))
-        .all()
+    ? (await db
+              .select({ encounterId: admission.encounterId, advance: admission.advanceAmount })
+              .from(admission)
+              .where(inArray(admission.encounterId, encounterIds)))
     : [];
   const advanceOf = new Map<number, number>();
   for (const a of advanceRows) advanceOf.set(a.encounterId, (advanceOf.get(a.encounterId) ?? 0) + a.advance);
@@ -458,33 +451,30 @@ export type RadiologyStats = {
 
 export type Diagnostics = { lab: LabStats; radiology: RadiologyStats };
 
-export function getDiagnostics(range: DateRange): Diagnostics {
+export async function getDiagnostics(range: DateRange): Promise<Diagnostics> {
   /* ── Laboratory ───────────────────────────────────────────────────────── */
-  const orders = db
-    .select({ id: labOrder.id, testName: labOrder.testName, orderedAt: labOrder.orderedAt })
-    .from(labOrder)
-    .where(inPeriod(labOrder.orderedAt, range))
-    .all();
+  const orders = await db
+      .select({ id: labOrder.id, testName: labOrder.testName, orderedAt: labOrder.orderedAt })
+      .from(labOrder)
+      .where(inPeriod(labOrder.orderedAt, range));
 
   const orderIds = orders.map((o) => o.id);
 
   const sampled = new Set(
     orderIds.length
-      ? db
-          .select({ labOrderId: labSample.labOrderId })
-          .from(labSample)
-          .where(inArray(labSample.labOrderId, orderIds))
-          .all()
+      ? (await db
+                    .select({ labOrderId: labSample.labOrderId })
+                    .from(labSample)
+                    .where(inArray(labSample.labOrderId, orderIds)))
           .map((r) => r.labOrderId)
       : []
   );
 
   const resultRows = orderIds.length
-    ? db
-        .select({ labOrderId: labResult.labOrderId, validatedAt: labResult.validatedAt })
-        .from(labResult)
-        .where(inArray(labResult.labOrderId, orderIds))
-        .all()
+    ? (await db
+              .select({ labOrderId: labResult.labOrderId, validatedAt: labResult.validatedAt })
+              .from(labResult)
+              .where(inArray(labResult.labOrderId, orderIds)))
     : [];
   const resulted = new Set(resultRows.map((r) => r.labOrderId));
   const validated = new Set(resultRows.filter((r) => r.validatedAt !== null).map((r) => r.labOrderId));
@@ -515,26 +505,24 @@ export function getDiagnostics(range: DateRange): Diagnostics {
   };
 
   /* ── Radiology ────────────────────────────────────────────────────────── */
-  const studies = db
-    .select({
-      id: radiologyOrder.id,
-      studyName: radiologyOrder.studyName,
-      modality: radiologyOrder.modality,
-      orderedAt: radiologyOrder.orderedAt,
-      performedAt: radiologyOrder.performedAt,
-    })
-    .from(radiologyOrder)
-    .where(inPeriod(radiologyOrder.orderedAt, range))
-    .all();
+  const studies = await db
+      .select({
+        id: radiologyOrder.id,
+        studyName: radiologyOrder.studyName,
+        modality: radiologyOrder.modality,
+        orderedAt: radiologyOrder.orderedAt,
+        performedAt: radiologyOrder.performedAt,
+      })
+      .from(radiologyOrder)
+      .where(inPeriod(radiologyOrder.orderedAt, range));
 
   const studyIds = studies.map((s) => s.id);
   const reportedIds = new Set(
     studyIds.length
-      ? db
-          .select({ radiologyOrderId: radiologyReport.radiologyOrderId })
-          .from(radiologyReport)
-          .where(inArray(radiologyReport.radiologyOrderId, studyIds))
-          .all()
+      ? (await db
+                    .select({ radiologyOrderId: radiologyReport.radiologyOrderId })
+                    .from(radiologyReport)
+                    .where(inArray(radiologyReport.radiologyOrderId, studyIds)))
           .map((r) => r.radiologyOrderId)
       : []
   );
@@ -590,33 +578,31 @@ export type ClinicalMix = {
 /** An encounter can be coded once the clinical record is closed. */
 const CLOSED_STATUSES: EncounterStatus[] = ["discharged", "billed", "consulted"];
 
-export function getClinicalMix(range: DateRange): ClinicalMix {
+export async function getClinicalMix(range: DateRange): Promise<ClinicalMix> {
   const codeMasterSize =
-    db.select({ n: sql<number>`count(*)` }).from(icdCode).get()?.n ?? 0;
+    (await db.select({ n: sql<number>`count(*)::int` }).from(icdCode).then(first))!?.n ?? 0;
 
-  const periodEncounters = db
-    .select({ id: encounter.id, status: encounter.status })
-    .from(encounter)
-    .where(inPeriod(encounter.startedAt, range))
-    .all();
+  const periodEncounters = await db
+      .select({ id: encounter.id, status: encounter.status })
+      .from(encounter)
+      .where(inPeriod(encounter.startedAt, range));
 
   const codeable = periodEncounters.filter((e) =>
     CLOSED_STATUSES.includes(e.status as EncounterStatus)
   ).length;
 
-  const rows = db
-    .select({
-      encounterId: encounterDiagnosis.encounterId,
-      diagnosisType: encounterDiagnosis.diagnosisType,
-      code: icdCode.code,
-      title: icdCode.title,
-      chapter: icdCode.chapter,
-    })
-    .from(encounterDiagnosis)
-    .innerJoin(icdCode, eq(icdCode.id, encounterDiagnosis.icdCodeId))
-    .innerJoin(encounter, eq(encounter.id, encounterDiagnosis.encounterId))
-    .where(inPeriod(encounter.startedAt, range))
-    .all();
+  const rows = await db
+      .select({
+        encounterId: encounterDiagnosis.encounterId,
+        diagnosisType: encounterDiagnosis.diagnosisType,
+        code: icdCode.code,
+        title: icdCode.title,
+        chapter: icdCode.chapter,
+      })
+      .from(encounterDiagnosis)
+      .innerJoin(icdCode, eq(icdCode.id, encounterDiagnosis.icdCodeId))
+      .innerJoin(encounter, eq(encounter.id, encounterDiagnosis.encounterId))
+      .where(inPeriod(encounter.startedAt, range));
 
   const byCode = new Map<string, DiagnosisRow>();
   const byChapter = new Map<string, number>();
@@ -649,12 +635,11 @@ export function getClinicalMix(range: DateRange): ClinicalMix {
  * REGISTRATIONS — the one footfall figure that is not an encounter
  * ════════════════════════════════════════════════════════════════════════════ */
 
-export function getNewRegistrations(range: DateRange): number {
+export async function getNewRegistrations(range: DateRange): Promise<number> {
   return (
-    db
-      .select({ n: sql<number>`count(*)` })
-      .from(patient)
-      .where(inPeriod(patient.createdAt, range))
-      .get()?.n ?? 0
+    (await db
+            .select({ n: sql<number>`count(*)::int` })
+            .from(patient)
+            .where(inPeriod(patient.createdAt, range)).then(first))!?.n ?? 0
   );
 }

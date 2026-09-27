@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 /** Sign-in settings: demo mode, and the rules every sign-in follows. */
 export default async function SecurityPage() {
   await ensureSeeded();
-  const demoMode = isDemoMode();
+  const demoMode = await isDemoMode();
 
   const option = (value: "on" | "off", title: string, body: string) => (
     <label className="flex cursor-pointer gap-[12px] rounded-[10px] border border-line bg-white p-[16px] has-[:checked]:border-accent has-[:checked]:bg-accent-soft">

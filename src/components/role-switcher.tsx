@@ -96,8 +96,8 @@ export function RoleSwitcher({
                     aria-selected={selected}
                     onClick={() => {
                       setOpen(false);
-                      start(() => {
-                        void loginAs(u.id, landingFor(u.role));
+                      start(async () => {
+                        void (await loginAs(u.id, landingFor(u.role)));
                       });
                     }}
                     className={cn(

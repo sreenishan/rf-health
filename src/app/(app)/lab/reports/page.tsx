@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function ReleasedReportsPage() {
   const now = new Date();
-  const released = labRows()
+  const released = (await labRows())
     .filter((r) => r.stage === "validated")
     .sort((a, b) => (b.validatedAt?.getTime() ?? 0) - (a.validatedAt?.getTime() ?? 0));
 

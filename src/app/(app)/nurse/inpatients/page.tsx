@@ -28,32 +28,31 @@ export const dynamic = "force-dynamic";
  * the next, so this list follows them without any extra bookkeeping.
  */
 export default async function WardPatientsPage() {
-  const rows = db
-    .select({
-      admissionId: admission.id,
-      admittedAt: admission.admittedAt,
-      bedNumber: bed.bedNumber,
-      wardName: ward.name,
-      name: patient.name,
-      uhid: patient.uhid,
-      age: patient.age,
-      sex: patient.sex,
-      department: encounter.department,
-      consultantName: consultant.name,
-    })
-    .from(admission)
-    .innerJoin(
-      bedOccupancy,
-      and(eq(bedOccupancy.admissionId, admission.id), isNull(bedOccupancy.toTs))
-    )
-    .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
-    .innerJoin(ward, eq(ward.id, bed.wardId))
-    .innerJoin(encounter, eq(encounter.id, admission.encounterId))
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .where(isNull(admission.dischargedAt))
-    .orderBy(asc(ward.id), asc(bed.bedNumber))
-    .all();
+  const rows = await db
+      .select({
+        admissionId: admission.id,
+        admittedAt: admission.admittedAt,
+        bedNumber: bed.bedNumber,
+        wardName: ward.name,
+        name: patient.name,
+        uhid: patient.uhid,
+        age: patient.age,
+        sex: patient.sex,
+        department: encounter.department,
+        consultantName: consultant.name,
+      })
+      .from(admission)
+      .innerJoin(
+        bedOccupancy,
+        and(eq(bedOccupancy.admissionId, admission.id), isNull(bedOccupancy.toTs))
+      )
+      .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
+      .innerJoin(ward, eq(ward.id, bed.wardId))
+      .innerJoin(encounter, eq(encounter.id, admission.encounterId))
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .where(isNull(admission.dischargedAt))
+      .orderBy(asc(ward.id), asc(bed.bedNumber));
 
   const wardNames = [...new Set(rows.map((r) => r.wardName))];
   const perWard = (name: string) => rows.filter((r) => r.wardName === name).length;

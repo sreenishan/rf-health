@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Search, UserPlus, UserRoundSearch } from "lucide-react";
-import { asc, desc, like, or, sql } from "drizzle-orm";
+import { asc, desc, ilike, or, sql } from "drizzle-orm";
 import { db, patient, type Patient } from "@/lib/db";
 import { APPOINTMENT_STATUS } from "@/lib/constants";
 import { ageSex, cn, fmtDate } from "@/lib/utils";
@@ -127,25 +127,24 @@ const RESULT_LIMIT = 8;
  * A blank search returns the most recent registrations instead of nothing, so
  * the clerk who just registered a walk-in finds them without typing.
  */
-export function searchPatients(q: string): Patient[] {
+export async function searchPatients(q: string): Promise<Patient[]> {
   const term = q.trim();
   if (!term) {
-    return db.select().from(patient).orderBy(desc(patient.id)).limit(RESULT_LIMIT).all();
+    return await db.select().from(patient).orderBy(desc(patient.id)).limit(RESULT_LIMIT);
   }
   const wildcard = `%${term.replace(/[%_]/g, "")}%`;
-  return db
-    .select()
-    .from(patient)
-    .where(
-      or(
-        like(sql`lower(${patient.name})`, wildcard.toLowerCase()),
-        like(patient.uhid, wildcard),
-        like(patient.phone, wildcard)
+  return await db
+      .select()
+      .from(patient)
+      .where(
+        or(
+          ilike(sql`lower(${patient.name})`, wildcard.toLowerCase()),
+          ilike(patient.uhid, wildcard),
+          ilike(patient.phone, wildcard)
+        )
       )
-    )
-    .orderBy(asc(patient.name))
-    .limit(RESULT_LIMIT)
-    .all();
+      .orderBy(asc(patient.name))
+      .limit(RESULT_LIMIT);
 }
 
 /**
@@ -153,7 +152,7 @@ export function searchPatients(q: string): Patient[] {
  * collapses to the standard identity strip, so the rest of the form is filled
  * in with the patient's allergies and blood group already on screen.
  */
-export function PatientPicker({
+export async function PatientPicker({
   step,
   path,
   carry,
@@ -190,7 +189,7 @@ export function PatientPicker({
     );
   }
 
-  const results = searchPatients(q);
+  const results = await searchPatients(q);
 
   return (
     <Panel

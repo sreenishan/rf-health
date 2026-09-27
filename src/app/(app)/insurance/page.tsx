@@ -28,7 +28,7 @@ export const dynamic = "force-dynamic";
 export default async function PreauthWorklistPage() {
   await ensureSeeded();
 
-  const rows = getPreauthWorklist();
+  const rows = await getPreauthWorklist();
   const pos = preauthPosition(rows);
 
   return (

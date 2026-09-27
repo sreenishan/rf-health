@@ -1,33 +1,19 @@
 {
   "version": "7",
-  "dialect": "sqlite",
+  "dialect": "postgresql",
   "entries": [
     {
       "idx": 0,
-      "version": "6",
-      "when": 1786368858873,
-      "tag": "0000_spooky_the_spike",
+      "version": "7",
+      "when": 1790531153662,
+      "tag": "0000_baseline",
       "breakpoints": true
     },
     {
       "idx": 1,
-      "version": "6",
-      "when": 1790269803271,
-      "tag": "0001_damp_madripoor",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "6",
-      "when": 1790519239798,
-      "tag": "0002_appointment_and_bed_states",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "6",
-      "when": 1790525844355,
-      "tag": "0003_auth_and_audit",
+      "version": "7",
+      "when": 1790531173233,
+      "tag": "0001_rls_and_indexes",
       "breakpoints": true
     }
   ]

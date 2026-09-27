@@ -52,16 +52,16 @@ export default async function ClaimRecordPage({
   const encounterId = Number(raw);
   if (!Number.isInteger(encounterId)) notFound();
 
-  const ctx = getBillingContext(encounterId);
+  const ctx = await getBillingContext(encounterId);
   if (!ctx) notFound();
 
   const { encounter: enc, patient, consultant, payer, admission } = ctx;
   if (payer.type === "cash") notFound();
 
-  const summary = getBillSummary(encounterId);
+  const summary = await getBillSummary(encounterId);
   const groups = groupLinesByCategory(summary.lines);
-  const cl = getClaim(encounterId);
-  const pa = getPreauth(encounterId);
+  const cl = await getClaim(encounterId);
+  const pa = await getPreauth(encounterId);
   const rec = recovery(cl);
 
   /** What a claim would be raised for: the payer's share of the posted bill. */

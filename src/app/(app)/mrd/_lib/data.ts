@@ -11,7 +11,7 @@
  * the master has not been loaded yet rather than rendering a broken search.
  */
 
-import { asc, desc, eq, inArray, like, or, sql } from "drizzle-orm";
+import { asc, desc, eq, inArray, ilike, or, sql } from "drizzle-orm";
 import {
   db,
   admission,
@@ -47,8 +47,8 @@ const PRIMARY: DiagnosisType = "primary";
  * The ICD-10 master
  * ──────────────────────────────────────────────────────────────────────────── */
 
-export function icdMasterSize(): number {
-  return db.select({ n: sql<number>`count(*)` }).from(icdCode).all()[0].n;
+export async function icdMasterSize(): Promise<number> {
+  return (await db.select({ n: sql<number>`count(*)::int` }).from(icdCode))[0].n;
 }
 
 /**
@@ -58,25 +58,23 @@ export function icdMasterSize(): number {
  * search is done. An empty query returns the head of the master so the panel
  * always shows the coder what they are searching.
  */
-export function searchIcd(query: string, limit = 40): IcdCode[] {
+export async function searchIcd(query: string, limit = 40): Promise<IcdCode[]> {
   const q = query.trim();
-  return db
-    .select()
-    .from(icdCode)
-    .where(q ? or(like(icdCode.code, `${q}%`), like(icdCode.title, `%${q}%`)) : undefined)
-    .orderBy(asc(icdCode.code))
-    .limit(limit)
-    .all();
+  return await db
+      .select()
+      .from(icdCode)
+      .where(q ? or(ilike(icdCode.code, `${q}%`), ilike(icdCode.title, `%${q}%`)) : undefined)
+      .orderBy(asc(icdCode.code))
+      .limit(limit);
 }
 
 /** Every chapter in the master, with how many codes sit in it. */
-export function icdChapters(): { chapter: string; codes: number }[] {
-  return db
-    .select({ chapter: icdCode.chapter, codes: sql<number>`count(*)` })
-    .from(icdCode)
-    .groupBy(icdCode.chapter)
-    .orderBy(asc(icdCode.chapter))
-    .all();
+export async function icdChapters(): Promise<{ chapter: string; codes: number }[]> {
+  return await db
+      .select({ chapter: icdCode.chapter, codes: sql<number>`count(*)::int` })
+      .from(icdCode)
+      .groupBy(icdCode.chapter)
+      .orderBy(asc(icdCode.chapter));
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -95,28 +93,27 @@ export type AssignedCode = {
   codedBy: string | null;
 };
 
-function assignedFor(encounterIds: number[]): Map<number, AssignedCode[]> {
+async function assignedFor(encounterIds: number[]): Promise<Map<number, AssignedCode[]>> {
   const out = new Map<number, AssignedCode[]>();
   if (encounterIds.length === 0) return out;
 
-  const rows = db
-    .select({
-      id: encounterDiagnosis.id,
-      encounterId: encounterDiagnosis.encounterId,
-      type: encounterDiagnosis.diagnosisType,
-      codeId: icdCode.id,
-      code: icdCode.code,
-      title: icdCode.title,
-      chapter: icdCode.chapter,
-      codedAt: encounterDiagnosis.codedAt,
-      codedBy: appUser.name,
-    })
-    .from(encounterDiagnosis)
-    .innerJoin(icdCode, eq(icdCode.id, encounterDiagnosis.icdCodeId))
-    .leftJoin(appUser, eq(appUser.id, encounterDiagnosis.codedBy))
-    .where(inArray(encounterDiagnosis.encounterId, encounterIds))
-    .orderBy(asc(encounterDiagnosis.id))
-    .all();
+  const rows = await db
+      .select({
+        id: encounterDiagnosis.id,
+        encounterId: encounterDiagnosis.encounterId,
+        type: encounterDiagnosis.diagnosisType,
+        codeId: icdCode.id,
+        code: icdCode.code,
+        title: icdCode.title,
+        chapter: icdCode.chapter,
+        codedAt: encounterDiagnosis.codedAt,
+        codedBy: appUser.name,
+      })
+      .from(encounterDiagnosis)
+      .innerJoin(icdCode, eq(icdCode.id, encounterDiagnosis.icdCodeId))
+      .leftJoin(appUser, eq(appUser.id, encounterDiagnosis.codedBy))
+      .where(inArray(encounterDiagnosis.encounterId, encounterIds))
+      .orderBy(asc(encounterDiagnosis.id));
 
   for (const r of rows) {
     // Primary first, then secondaries in the order they were coded.
@@ -130,17 +127,16 @@ function assignedFor(encounterIds: number[]): Map<number, AssignedCode[]> {
   return out;
 }
 
-export function getAssignedCodes(encounterId: number): AssignedCode[] {
-  return assignedFor([encounterId]).get(encounterId) ?? [];
+export async function getAssignedCodes(encounterId: number): Promise<AssignedCode[]> {
+  return (await assignedFor([encounterId])).get(encounterId) ?? [];
 }
 
 /** Encounter ids that already carry at least one code. */
-function codedEncounterIds(): Set<number> {
+async function codedEncounterIds(): Promise<Set<number>> {
   return new Set(
-    db
-      .selectDistinct({ id: encounterDiagnosis.encounterId })
-      .from(encounterDiagnosis)
-      .all()
+    (await db
+            .selectDistinct({ id: encounterDiagnosis.encounterId })
+            .from(encounterDiagnosis))
       .map((r) => r.id)
   );
 }
@@ -199,13 +195,12 @@ function fieldLabel(templateKey: string, key: string): string {
  * summary's final diagnosis leads, the consultation note that preceded it
  * follows. This is what the coding screen shows beside the code search.
  */
-export function noteExcerpts(encounterId: number): NoteExcerpt[] {
-  const notes = db
-    .select()
-    .from(clinicalNote)
-    .where(eq(clinicalNote.encounterId, encounterId))
-    .orderBy(desc(clinicalNote.id))
-    .all();
+export async function noteExcerpts(encounterId: number): Promise<NoteExcerpt[]> {
+  const notes = await db
+      .select()
+      .from(clinicalNote)
+      .where(eq(clinicalNote.encounterId, encounterId))
+      .orderBy(desc(clinicalNote.id));
 
   return notes
     .map((n) => ({
@@ -255,19 +250,18 @@ export type CaseSheet = {
 
 type NoteFacts = { signed: boolean; summary: boolean };
 
-function noteFactsFor(encounterIds: number[]): Map<number, NoteFacts> {
+async function noteFactsFor(encounterIds: number[]): Promise<Map<number, NoteFacts>> {
   const out = new Map<number, NoteFacts>();
   if (encounterIds.length === 0) return out;
 
-  for (const n of db
-    .select({
-      encounterId: clinicalNote.encounterId,
-      templateKey: clinicalNote.templateKey,
-      signed: clinicalNote.signed,
-    })
-    .from(clinicalNote)
-    .where(inArray(clinicalNote.encounterId, encounterIds))
-    .all()) {
+  for (const n of (await db
+      .select({
+        encounterId: clinicalNote.encounterId,
+        templateKey: clinicalNote.templateKey,
+        signed: clinicalNote.signed,
+      })
+      .from(clinicalNote)
+      .where(inArray(clinicalNote.encounterId, encounterIds)))) {
     const f = out.get(n.encounterId) ?? { signed: false, summary: false };
     if (n.signed) f.signed = true;
     if (n.templateKey === DISCHARGE_TEMPLATE_KEY) f.summary = true;
@@ -323,51 +317,49 @@ export type MrdRow = {
   sheet: CaseSheet;
 };
 
-function baseRows() {
-  return db
-    .select({
-      encounterId: encounter.id,
-      patientId: patient.id,
-      patientName: patient.name,
-      uhid: patient.uhid,
-      age: patient.age,
-      sex: patient.sex,
-      encounterType: encounter.type,
-      encounterStatus: encounter.status,
-      department: encounter.department,
-      startedAt: encounter.startedAt,
-      consultantName: consultant.name,
-      admittedAt: admission.admittedAt,
-      dischargedAt: admission.dischargedAt,
-    })
-    .from(encounter)
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .leftJoin(admission, eq(admission.encounterId, encounter.id))
-    .where(inArray(encounter.status, CODEABLE))
-    .all();
+async function baseRows() {
+  return await db
+      .select({
+        encounterId: encounter.id,
+        patientId: patient.id,
+        patientName: patient.name,
+        uhid: patient.uhid,
+        age: patient.age,
+        sex: patient.sex,
+        encounterType: encounter.type,
+        encounterStatus: encounter.status,
+        department: encounter.department,
+        startedAt: encounter.startedAt,
+        consultantName: consultant.name,
+        admittedAt: admission.admittedAt,
+        dischargedAt: admission.dischargedAt,
+      })
+      .from(encounter)
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .leftJoin(admission, eq(admission.encounterId, encounter.id))
+      .where(inArray(encounter.status, CODEABLE));
 }
 
-function build(
-  rows: ReturnType<typeof baseRows>,
+async function build(
+  rows: Awaited<ReturnType<typeof baseRows>>,
   now: Date
-): MrdRow[] {
+): Promise<MrdRow[]> {
   const ids = rows.map((r) => r.encounterId);
-  const codes = assignedFor(ids);
-  const facts = noteFactsFor(ids);
+  const codes = await assignedFor(ids);
+  const facts = await noteFactsFor(ids);
 
   const payloads = new Map<number, { templateKey: string; payload: Record<string, string> }[]>();
   if (ids.length > 0) {
-    for (const n of db
-      .select({
-        encounterId: clinicalNote.encounterId,
-        templateKey: clinicalNote.templateKey,
-        payload: clinicalNote.payload,
-      })
-      .from(clinicalNote)
-      .where(inArray(clinicalNote.encounterId, ids))
-      .orderBy(desc(clinicalNote.id))
-      .all()) {
+    for (const n of (await db
+          .select({
+            encounterId: clinicalNote.encounterId,
+            templateKey: clinicalNote.templateKey,
+            payload: clinicalNote.payload,
+          })
+          .from(clinicalNote)
+          .where(inArray(clinicalNote.encounterId, ids))
+          .orderBy(desc(clinicalNote.id)))) {
       const bucket = payloads.get(n.encounterId) ?? [];
       bucket.push({ templateKey: n.templateKey, payload: n.payload });
       payloads.set(n.encounterId, bucket);
@@ -402,18 +394,18 @@ function build(
 }
 
 /** Finished episodes with no ICD-10 code against them — the coding backlog. */
-export function getCodingWorklist(now: Date = new Date()): MrdRow[] {
-  const coded = codedEncounterIds();
-  const rows = baseRows().filter((r) => !coded.has(r.encounterId));
+export async function getCodingWorklist(now: Date = new Date()): Promise<MrdRow[]> {
+  const coded = await codedEncounterIds();
+  const rows = (await baseRows()).filter((r) => !coded.has(r.encounterId));
   // Oldest discharge first: the backlog is worked from the far end.
-  return build(rows, now).sort((a, b) => a.closedAt.getTime() - b.closedAt.getTime());
+  return (await build(rows, now)).sort((a, b) => a.closedAt.getTime() - b.closedAt.getTime());
 }
 
 /** Coded episodes — the case-record register, newest coding first. */
-export function getCaseRecords(chapter?: string, now: Date = new Date()): MrdRow[] {
-  const coded = codedEncounterIds();
-  const rows = baseRows().filter((r) => coded.has(r.encounterId));
-  const built = build(rows, now).filter(
+export async function getCaseRecords(chapter?: string, now: Date = new Date()): Promise<MrdRow[]> {
+  const coded = await codedEncounterIds();
+  const rows = (await baseRows()).filter((r) => coded.has(r.encounterId));
+  const built = (await build(rows, now)).filter(
     (r) => !chapter || r.codes.some((c) => c.chapter === chapter)
   );
   return built.sort((a, b) => {
@@ -453,30 +445,28 @@ export type CodingContext = {
   secondaries: AssignedCode[];
 };
 
-export function getCodingContext(
+export async function getCodingContext(
   encounterId: number,
   now: Date = new Date()
-): CodingContext | null {
-  const [row] = db
-    .select({ encounter, patient, consultant })
-    .from(encounter)
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .where(eq(encounter.id, encounterId))
-    .limit(1)
-    .all();
+): Promise<CodingContext | null> {
+  const [row] = await db
+      .select({ encounter, patient, consultant })
+      .from(encounter)
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .where(eq(encounter.id, encounterId))
+      .limit(1);
   if (!row) return null;
 
-  const [adm] = db
-    .select()
-    .from(admission)
-    .where(eq(admission.encounterId, encounterId))
-    .orderBy(desc(admission.admittedAt))
-    .limit(1)
-    .all();
+  const [adm] = await db
+      .select()
+      .from(admission)
+      .where(eq(admission.encounterId, encounterId))
+      .orderBy(desc(admission.admittedAt))
+      .limit(1);
 
-  const codes = getAssignedCodes(encounterId);
-  const facts = noteFactsFor([encounterId]).get(encounterId);
+  const codes = await getAssignedCodes(encounterId);
+  const facts = (await noteFactsFor([encounterId])).get(encounterId);
 
   return {
     encounter: row.encounter,
@@ -503,11 +493,11 @@ export type MrdPosition = {
   masterSize: number;
 };
 
-export function mrdPosition(worklist: MrdRow[], records: MrdRow[]): MrdPosition {
+export async function mrdPosition(worklist: MrdRow[], records: MrdRow[]): Promise<MrdPosition> {
   return {
     toCode: worklist.length,
     incompleteSheets: [...worklist, ...records].filter((r) => !r.sheet.complete).length,
     codedRecords: records.length,
-    masterSize: icdMasterSize(),
+    masterSize: (await icdMasterSize()),
   };
 }

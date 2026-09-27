@@ -10,8 +10,7 @@ import {
   encounter,
   encounterPayer,
   patient,
-  triage,
-} from "@/lib/db";
+  triage, first, one } from "@/lib/db";
 import { authorize, getCurrentUser } from "@/lib/auth";
 import {
   ARRIVAL_MODES,
@@ -76,24 +75,23 @@ function id(fd: FormData, key: string): number {
  * Everything that opens an encounter in this module goes through here, so the
  * billing contract is stated once and cannot be half-kept.
  */
-function openEncounter(
+async function openEncounter(
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
   input: { patientId: number; department: string; consultantId: number; payerId: number; startedAt: Date }
-): number {
-  const created = tx
-    .insert(encounter)
-    .values({
-      patientId: input.patientId,
-      type: "opd",
-      department: input.department,
-      consultantId: input.consultantId,
-      startedAt: input.startedAt,
-      status: INITIAL_STATUS,
-    })
-    .returning({ id: encounter.id })
-    .get();
+): Promise<number> {
+  const created = await tx
+      .insert(encounter)
+      .values({
+        patientId: input.patientId,
+        type: "opd",
+        department: input.department,
+        consultantId: input.consultantId,
+        startedAt: input.startedAt,
+        status: INITIAL_STATUS,
+      })
+      .returning({ id: encounter.id }).then(one);
 
-  tx.insert(encounterPayer).values({ encounterId: created.id, payerId: input.payerId }).run();
+  await tx.insert(encounterPayer).values({ encounterId: created.id, payerId: input.payerId });
 
   return created.id;
 }
@@ -132,42 +130,40 @@ export async function bookAppointment(formData: FormData) {
 
   // The consultant's own department is what the appointment is filed under —
   // a posted department could name a clinic this doctor does not hold.
-  const doctor = db.select().from(consultant).where(eq(consultant.id, consultantId)).get();
-  const person = db.select({ id: patient.id }).from(patient).where(eq(patient.id, patientId)).get();
+  const doctor = await db.select().from(consultant).where(eq(consultant.id, consultantId)).then(first);
+  const person = await db.select({ id: patient.id }).from(patient).where(eq(patient.id, patientId)).then(first);
   if (!doctor || !person) redirect(back({}));
 
   const at = slotAt(day, slot);
 
-  const outcome = db.transaction((tx) => {
-    const taken = tx
-      .select({ id: appointment.id })
-      .from(appointment)
-      .where(
-        and(
-          eq(appointment.consultantId, consultantId),
-          eq(appointment.slotAt, at),
-          inArray(appointment.status, HOLDS_SLOT)
-        )
-      )
-      .get();
-    if (taken) return { booked: 0 };
+  const outcome = await db.transaction(async (tx) => {
+      const taken = await tx
+            .select({ id: appointment.id })
+            .from(appointment)
+            .where(
+              and(
+                eq(appointment.consultantId, consultantId),
+                eq(appointment.slotAt, at),
+                inArray(appointment.status, HOLDS_SLOT)
+              )
+            ).then(first);
+      if (taken) return { booked: 0 };
 
-    const created = tx
-      .insert(appointment)
-      .values({
-        patientId,
-        consultantId,
-        department: doctor.department,
-        slotAt: at,
-        status: BOOKED,
-        reason: reason || null,
-        createdAt: new Date(),
-      })
-      .returning({ id: appointment.id })
-      .get();
+      const created = await tx
+            .insert(appointment)
+            .values({
+              patientId,
+              consultantId,
+              department: doctor.department,
+              slotAt: at,
+              status: BOOKED,
+              reason: reason || null,
+              createdAt: new Date(),
+            })
+            .returning({ id: appointment.id }).then(one);
 
-    return { booked: created.id };
-  });
+      return { booked: created.id };
+    });
 
   revalidatePath("/appointments");
 
@@ -193,29 +189,27 @@ export async function markArrived(formData: FormData) {
   if (!appointmentId) redirect("/appointments");
   if (!payerId) redirect(`/appointments/${appointmentId}`);
 
-  const created = db.transaction((tx) => {
-    const appt = tx
-      .select()
-      .from(appointment)
-      .where(and(eq(appointment.id, appointmentId), inArray(appointment.status, AWAITING)))
-      .get();
-    if (!appt) return 0;
+  const created = await db.transaction(async (tx) => {
+      const appt = await tx
+            .select()
+            .from(appointment)
+            .where(and(eq(appointment.id, appointmentId), inArray(appointment.status, AWAITING))).then(first);
+      if (!appt) return 0;
 
-    const encounterId = openEncounter(tx, {
-      patientId: appt.patientId,
-      department: appt.department,
-      consultantId: appt.consultantId,
-      payerId,
-      startedAt: new Date(),
+      const encounterId = await openEncounter(tx, {
+              patientId: appt.patientId,
+              department: appt.department,
+              consultantId: appt.consultantId,
+              payerId,
+              startedAt: new Date(),
+            });
+
+      await tx.update(appointment)
+              .set({ status: ARRIVED, encounterId, statusAt: new Date() })
+              .where(and(eq(appointment.id, appointmentId), inArray(appointment.status, AWAITING)));
+
+      return encounterId;
     });
-
-    tx.update(appointment)
-      .set({ status: ARRIVED, encounterId, statusAt: new Date() })
-      .where(and(eq(appointment.id, appointmentId), inArray(appointment.status, AWAITING)))
-      .run();
-
-    return encounterId;
-  });
 
   if (created) {
     revalidatePath("/opd");
@@ -238,10 +232,9 @@ export async function markSeen(formData: FormData) {
   const appointmentId = id(formData, "appointmentId");
   if (!appointmentId) redirect("/appointments");
 
-  db.update(appointment)
-    .set({ status: SEEN, statusAt: new Date() })
-    .where(and(eq(appointment.id, appointmentId), eq(appointment.status, ARRIVED)))
-    .run();
+  await db.update(appointment)
+        .set({ status: SEEN, statusAt: new Date() })
+        .where(and(eq(appointment.id, appointmentId), eq(appointment.status, ARRIVED)));
 
   revalidatePath("/appointments");
   revalidatePath(`/appointments/${appointmentId}`);
@@ -258,10 +251,9 @@ export async function confirmAppointment(formData: FormData) {
   const appointmentId = id(formData, "appointmentId");
   if (!appointmentId) redirect("/appointments");
 
-  db.update(appointment)
-    .set({ status: CONFIRMED, statusAt: new Date() })
-    .where(and(eq(appointment.id, appointmentId), eq(appointment.status, BOOKED)))
-    .run();
+  await db.update(appointment)
+        .set({ status: CONFIRMED, statusAt: new Date() })
+        .where(and(eq(appointment.id, appointmentId), eq(appointment.status, BOOKED)));
 
   revalidatePath("/appointments");
   revalidatePath(`/appointments/${appointmentId}`);
@@ -280,11 +272,10 @@ export async function cancelAppointment(formData: FormData) {
   if (!appointmentId) redirect("/appointments");
   if (!(CANCEL_REASONS as readonly string[]).includes(reason)) redirect(`/appointments/${appointmentId}`);
 
-  const changed = db
-    .update(appointment)
-    .set({ status: CANCELLED, cancelReason: reason, statusAt: new Date() })
-    .where(and(eq(appointment.id, appointmentId), inArray(appointment.status, AWAITING)))
-    .run().changes;
+  const changed = (await db
+      .update(appointment)
+      .set({ status: CANCELLED, cancelReason: reason, statusAt: new Date() })
+      .where(and(eq(appointment.id, appointmentId), inArray(appointment.status, AWAITING)))).count;
 
   revalidatePath("/appointments");
   revalidatePath(`/appointments/${appointmentId}`);
@@ -302,17 +293,16 @@ export async function markNoShow(formData: FormData) {
   const appointmentId = id(formData, "appointmentId");
   if (!appointmentId) redirect("/appointments");
 
-  const changed = db
-    .update(appointment)
-    .set({ status: NO_SHOW, statusAt: new Date() })
-    .where(
-      and(
-        eq(appointment.id, appointmentId),
-        inArray(appointment.status, AWAITING),
-        lt(appointment.slotAt, new Date())
-      )
-    )
-    .run().changes;
+  const changed = (await db
+      .update(appointment)
+      .set({ status: NO_SHOW, statusAt: new Date() })
+      .where(
+        and(
+          eq(appointment.id, appointmentId),
+          inArray(appointment.status, AWAITING),
+          lt(appointment.slotAt, new Date())
+        )
+      )).count;
 
   revalidatePath("/appointments");
   revalidatePath(`/appointments/${appointmentId}`);
@@ -336,7 +326,7 @@ export async function rescheduleAppointment(formData: FormData) {
   const back = `/appointments/${appointmentId}`;
   if (!appointmentId) redirect("/appointments");
 
-  const appt = db.select().from(appointment).where(eq(appointment.id, appointmentId)).get();
+  const appt = await db.select().from(appointment).where(eq(appointment.id, appointmentId)).then(first);
   if (!appt || !AWAITING.includes(appt.status as (typeof AWAITING)[number])) redirect(back);
   if (!isSlot(slot) || !consultantId || !(RESCHEDULE_REASONS as readonly string[]).includes(reason)) {
     await flash("Choose a date, consultant, time and reason to reschedule.", "error");
@@ -348,33 +338,31 @@ export async function rescheduleAppointment(formData: FormData) {
     await flash("Choose a time later than now.", "error");
     redirect(back);
   }
-  const from = db.select().from(consultant).where(eq(consultant.id, appt.consultantId)).get();
-  const to = db.select().from(consultant).where(eq(consultant.id, consultantId)).get();
+  const from = await db.select().from(consultant).where(eq(consultant.id, appt.consultantId)).then(first);
+  const to = await db.select().from(consultant).where(eq(consultant.id, consultantId)).then(first);
   if (!to) redirect(back);
   if (at.getTime() === appt.slotAt.getTime() && consultantId === appt.consultantId) {
     await flash("That is the slot it is already booked in.", "info");
     redirect(back);
   }
 
-  const moved = db.transaction((tx) => {
-    const taken = tx
-      .select({ id: appointment.id })
-      .from(appointment)
-      .where(
-        and(
-          eq(appointment.consultantId, consultantId),
-          eq(appointment.slotAt, at),
-          inArray(appointment.status, HOLDS_SLOT)
-        )
-      )
-      .get();
-    if (taken) return false;
-    tx.update(appointment)
-      .set({ slotAt: at, consultantId, department: to.department, status: BOOKED, statusAt: new Date() })
-      .where(eq(appointment.id, appointmentId))
-      .run();
-    return true;
-  });
+  const moved = await db.transaction(async (tx) => {
+      const taken = await tx
+            .select({ id: appointment.id })
+            .from(appointment)
+            .where(
+              and(
+                eq(appointment.consultantId, consultantId),
+                eq(appointment.slotAt, at),
+                inArray(appointment.status, HOLDS_SLOT)
+              )
+            ).then(first);
+      if (taken) return false;
+      await tx.update(appointment)
+              .set({ slotAt: at, consultantId, department: to.department, status: BOOKED, statusAt: new Date() })
+              .where(eq(appointment.id, appointmentId));
+      return true;
+    });
 
   if (!moved) {
     await flash(`${to.name} already has an appointment at ${fmtDateTime(at)}. Choose another time.`, "error");
@@ -424,7 +412,7 @@ export async function registerCasualtyArrival(formData: FormData) {
   if (!patientId || !consultantId || !payerId) redirect(back);
   if (!LEVEL_VALUES.includes(level) || !complaint) redirect(back);
 
-  const doctor = db.select().from(consultant).where(eq(consultant.id, consultantId)).get();
+  const doctor = await db.select().from(consultant).where(eq(consultant.id, consultantId)).then(first);
   if (!doctor) redirect(back);
 
   const arrivalMode =
@@ -432,30 +420,29 @@ export async function registerCasualtyArrival(formData: FormData) {
   const arrivedAt = new Date();
   const user = await getCurrentUser();
 
-  const triageId = db.transaction((tx) => {
-    const encounterId = openEncounter(tx, {
-      patientId,
-      department: doctor.department,
-      consultantId,
-      payerId,
-      startedAt: arrivedAt,
+  const triageId = await db.transaction(async (tx) => {
+      const encounterId = await openEncounter(tx, {
+              patientId,
+              department: doctor.department,
+              consultantId,
+              payerId,
+              startedAt: arrivedAt,
+            });
+
+      const row = await tx
+            .insert(triage)
+            .values({
+              encounterId,
+              level: level as TriageLevel,
+              complaint,
+              arrivalMode,
+              arrivedAt,
+              triagedBy: user?.id ?? null,
+            })
+            .returning({ id: triage.id }).then(one);
+
+      return row.id;
     });
-
-    const row = tx
-      .insert(triage)
-      .values({
-        encounterId,
-        level: level as TriageLevel,
-        complaint,
-        arrivalMode,
-        arrivedAt,
-        triagedBy: user?.id ?? null,
-      })
-      .returning({ id: triage.id })
-      .get();
-
-    return row.id;
-  });
 
   revalidatePath("/emergency");
   revalidatePath("/opd");

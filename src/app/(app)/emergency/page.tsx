@@ -64,28 +64,27 @@ export default async function CasualtyPage({
   const now = new Date();
   const { start, end } = dayBounds(now);
 
-  const rows = db
-    .select({
-      id: triage.id,
-      level: triage.level,
-      complaint: triage.complaint,
-      arrivalMode: triage.arrivalMode,
-      arrivedAt: triage.arrivedAt,
-      encounterId: triage.encounterId,
-      encounterStatus: encounter.status,
-      patientId: patient.id,
-      patientName: patient.name,
-      uhid: patient.uhid,
-      age: patient.age,
-      sex: patient.sex,
-      consultantName: consultant.name,
-    })
-    .from(triage)
-    .innerJoin(encounter, eq(triage.encounterId, encounter.id))
-    .innerJoin(patient, eq(encounter.patientId, patient.id))
-    .innerJoin(consultant, eq(encounter.consultantId, consultant.id))
-    .where(and(gte(triage.arrivedAt, start), lt(triage.arrivedAt, end)))
-    .all();
+  const rows = await db
+      .select({
+        id: triage.id,
+        level: triage.level,
+        complaint: triage.complaint,
+        arrivalMode: triage.arrivalMode,
+        arrivedAt: triage.arrivedAt,
+        encounterId: triage.encounterId,
+        encounterStatus: encounter.status,
+        patientId: patient.id,
+        patientName: patient.name,
+        uhid: patient.uhid,
+        age: patient.age,
+        sex: patient.sex,
+        consultantName: consultant.name,
+      })
+      .from(triage)
+      .innerJoin(encounter, eq(triage.encounterId, encounter.id))
+      .innerJoin(patient, eq(encounter.patientId, patient.id))
+      .innerJoin(consultant, eq(encounter.consultantId, consultant.id))
+      .where(and(gte(triage.arrivedAt, start), lt(triage.arrivedAt, end)));
 
   // Acuity first, arrival time second. The whole board hangs off this line.
   const board = rows

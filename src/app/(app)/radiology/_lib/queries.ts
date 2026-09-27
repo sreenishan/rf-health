@@ -1,5 +1,5 @@
 import { asc, desc, eq, isNull } from "drizzle-orm";
-import { alias } from "drizzle-orm/sqlite-core";
+import { alias } from "drizzle-orm/pg-core";
 import {
   db,
   consultant,
@@ -53,20 +53,19 @@ function selectRows() {
 }
 
 /** Oldest first — the worklist is worked from the top. */
-export function radiologyRows(): RadiologyRow[] {
-  return selectRows().orderBy(asc(radiologyOrder.orderedAt), asc(radiologyOrder.id)).all();
+export async function radiologyRows(): Promise<RadiologyRow[]> {
+  return await selectRows().orderBy(asc(radiologyOrder.orderedAt), asc(radiologyOrder.id));
 }
 
 /** Newest first — a reported study is looked up, not worked through. */
-export function reportedRows(): RadiologyRow[] {
-  return selectRows()
-    .where(eq(radiologyOrder.status, "reported" satisfies RadiologyStage))
-    .orderBy(desc(radiologyReport.reportedAt))
-    .all();
+export async function reportedRows(): Promise<RadiologyRow[]> {
+  return await selectRows()
+      .where(eq(radiologyOrder.status, "reported" satisfies RadiologyStage))
+      .orderBy(desc(radiologyReport.reportedAt));
 }
 
-export function radiologyContext(orderId: number): RadiologyRow | null {
-  const [row] = selectRows().where(eq(radiologyOrder.id, orderId)).limit(1).all();
+export async function radiologyContext(orderId: number): Promise<RadiologyRow | null> {
+  const [row] = await selectRows().where(eq(radiologyOrder.id, orderId)).limit(1);
   return row ?? null;
 }
 
@@ -88,34 +87,33 @@ export type OpenEncounter = {
  * study against. A closed encounter has been billed and its charges are final,
  * so nothing new may be ordered on it.
  */
-export function openEncounters(): OpenEncounter[] {
-  return db
-    .select({
-      id: encounter.id,
-      type: encounter.type,
-      department: encounter.department,
-      status: encounter.status,
-      startedAt: encounter.startedAt,
-      patientName: patient.name,
-      uhid: patient.uhid,
-      age: patient.age,
-      sex: patient.sex,
-      consultantName: consultant.name,
-    })
-    .from(encounter)
-    .innerJoin(patient, eq(encounter.patientId, patient.id))
-    .innerJoin(consultant, eq(encounter.consultantId, consultant.id))
-    .where(isNull(encounter.endedAt))
-    .orderBy(desc(encounter.startedAt), desc(encounter.id))
-    .all();
+export async function openEncounters(): Promise<OpenEncounter[]> {
+  return await db
+      .select({
+        id: encounter.id,
+        type: encounter.type,
+        department: encounter.department,
+        status: encounter.status,
+        startedAt: encounter.startedAt,
+        patientName: patient.name,
+        uhid: patient.uhid,
+        age: patient.age,
+        sex: patient.sex,
+        consultantName: consultant.name,
+      })
+      .from(encounter)
+      .innerJoin(patient, eq(encounter.patientId, patient.id))
+      .innerJoin(consultant, eq(encounter.consultantId, consultant.id))
+      .where(isNull(encounter.endedAt))
+      .orderBy(desc(encounter.startedAt), desc(encounter.id));
 }
 
 /**
  * Who may sign a report. Radiology consultants first where the roster has any;
  * otherwise the whole consultant list, so the field is never empty.
  */
-export function reportingConsultants(): Consultant[] {
-  const all = db.select().from(consultant).orderBy(asc(consultant.name)).all();
+export async function reportingConsultants(): Promise<Consultant[]> {
+  const all = await db.select().from(consultant).orderBy(asc(consultant.name));
   const radiologists = all.filter((c) => /radio/i.test(c.department));
   return radiologists.length ? radiologists : all;
 }

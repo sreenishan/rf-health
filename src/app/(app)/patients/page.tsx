@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Search, UserPlus, Users, X } from "lucide-react";
-import { desc, like, or, sql } from "drizzle-orm";
+import { desc, ilike, or, sql } from "drizzle-orm";
 import { db, patient, encounter } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
@@ -47,35 +47,33 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
   const sort: SortKey = sp.sort && sp.sort in SORTS ? (sp.sort as SortKey) : "newest";
   const dir: "asc" | "desc" = sp.dir === "asc" ? "asc" : sp.dir === "desc" ? "desc" : sort === "name" ? "asc" : "desc";
 
-  const total = db.select({ n: sql<number>`count(*)` }).from(patient).all()[0].n;
+  const total = (await db.select({ n: sql<number>`count(*)::int` }).from(patient))[0].n;
 
-  const matched = db
-    .select()
-    .from(patient)
-    .where(
-      query
-        ? or(
-            like(patient.name, `%${query}%`),
-            like(patient.uhid, `%${query}%`),
-            like(patient.phone, `%${query}%`)
-          )
-        : undefined
-    )
-    // Newest first by default: the patient the presenter just registered is row one.
-    .orderBy(desc(patient.id))
-    .all();
+  const matched = await db
+      .select()
+      .from(patient)
+      .where(
+        query
+          ? or(
+              ilike(patient.name, `%${query}%`),
+              ilike(patient.uhid, `%${query}%`),
+              ilike(patient.phone, `%${query}%`)
+            )
+          : undefined
+      )
+      // Newest first by default: the patient the presenter just registered is row one.
+      .orderBy(desc(patient.id));
 
   // One grouped read rather than a query per row.
   const visits = new Map<number, { n: number; last: Date }>();
-  for (const v of db
-    .select({
-      patientId: encounter.patientId,
-      n: sql<number>`count(*)`,
-      last: sql<number>`max(${encounter.startedAt})`,
-    })
-    .from(encounter)
-    .groupBy(encounter.patientId)
-    .all()) {
+  for (const v of (await db
+      .select({
+        patientId: encounter.patientId,
+        n: sql<number>`count(*)::int`,
+        last: sql<number>`max(${encounter.startedAt})`,
+      })
+      .from(encounter)
+      .groupBy(encounter.patientId))) {
     visits.set(v.patientId, { n: v.n, last: new Date(v.last) });
   }
 

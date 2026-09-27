@@ -8,8 +8,7 @@ import {
   labOrder,
   patient,
   prescription,
-  vitals,
-} from "@/lib/db";
+  vitals, first } from "@/lib/db";
 import { getTemplateForDepartment } from "@/lib/templates";
 import { ageSex, fmtDate, fmtDateTime } from "@/lib/utils";
 import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-layout";
@@ -28,13 +27,12 @@ export default async function PrescriptionDocument({
   const { encounterId } = await params;
   const id = Number(encounterId);
 
-  const row = db
-    .select()
-    .from(encounter)
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .where(eq(encounter.id, id))
-    .get();
+  const row = await db
+      .select()
+      .from(encounter)
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .where(eq(encounter.id, id)).then(first);
   if (!row) notFound();
 
   const enc = row.encounter;
@@ -43,12 +41,11 @@ export default async function PrescriptionDocument({
 
   const template = getTemplateForDepartment(enc.department);
 
-  const notes = db
-    .select()
-    .from(clinicalNote)
-    .where(eq(clinicalNote.encounterId, id))
-    .orderBy(asc(clinicalNote.createdAt))
-    .all();
+  const notes = await db
+      .select()
+      .from(clinicalNote)
+      .where(eq(clinicalNote.encounterId, id))
+      .orderBy(asc(clinicalNote.createdAt));
   const note =
     notes.find((n) => n.templateKey === template.key && noteMode(template, n.payload) === "consult") ??
     notes.find((n) => n.templateKey === template.key);
@@ -60,22 +57,20 @@ export default async function PrescriptionDocument({
     ? findNoteField(template, note.payload, noteMode(template, note.payload), /plan|advice/)
     : null;
 
-  const rxs = db
-    .select()
-    .from(prescription)
-    .where(eq(prescription.encounterId, id))
-    .orderBy(asc(prescription.orderedAt))
-    .all();
+  const rxs = await db
+      .select()
+      .from(prescription)
+      .where(eq(prescription.encounterId, id))
+      .orderBy(asc(prescription.orderedAt));
 
-  const labs = db
-    .select()
-    .from(labOrder)
-    .where(eq(labOrder.encounterId, id))
-    .orderBy(asc(labOrder.orderedAt))
-    .all();
+  const labs = await db
+      .select()
+      .from(labOrder)
+      .where(eq(labOrder.encounterId, id))
+      .orderBy(asc(labOrder.orderedAt));
 
   const latestVitals = latestByEncounter(
-    db.select().from(vitals).where(eq(vitals.encounterId, id)).all()
+    (await db.select().from(vitals).where(eq(vitals.encounterId, id)))
   ).get(id);
 
   const allergies = pt.allergies?.trim();

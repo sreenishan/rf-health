@@ -23,34 +23,33 @@ export default async function DoctorQueuePage() {
   const dayEnd = new Date(dayStart);
   dayEnd.setDate(dayEnd.getDate() + 1);
 
-  const rows = db
-    .select({
-      id: encounter.id,
-      startedAt: encounter.startedAt,
-      status: encounter.status,
-      department: encounter.department,
-      patientId: patient.id,
-      name: patient.name,
-      uhid: patient.uhid,
-      age: patient.age,
-      sex: patient.sex,
-      consultantName: consultant.name,
-    })
-    .from(encounter)
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .where(
-      and(
-        eq(encounter.type, "opd"),
-        gte(encounter.startedAt, dayStart),
-        lt(encounter.startedAt, dayEnd)
-      )
-    )
-    .all();
+  const rows = await db
+      .select({
+        id: encounter.id,
+        startedAt: encounter.startedAt,
+        status: encounter.status,
+        department: encounter.department,
+        patientId: patient.id,
+        name: patient.name,
+        uhid: patient.uhid,
+        age: patient.age,
+        sex: patient.sex,
+        consultantName: consultant.name,
+      })
+      .from(encounter)
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .where(
+        and(
+          eq(encounter.type, "opd"),
+          gte(encounter.startedAt, dayStart),
+          lt(encounter.startedAt, dayEnd)
+        )
+      );
 
   const ids = rows.map((r) => r.id);
   const latestVitals = latestByEncounter(
-    ids.length ? db.select().from(vitals).where(inArray(vitals.encounterId, ids)).all() : []
+    ids.length ? (await db.select().from(vitals).where(inArray(vitals.encounterId, ids))) : []
   );
 
   // Waiting first, then by the time the visit was booked — the order a doctor

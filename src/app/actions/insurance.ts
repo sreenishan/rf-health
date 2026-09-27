@@ -40,14 +40,13 @@ function text(value: FormDataEntryValue | null): string {
 }
 
 /** The payer carrying this encounter, read on the server rather than posted. */
-function payerFor(encounterId: number): { id: number; type: string } | null {
-  const [row] = db
-    .select({ id: payer.id, type: payer.type })
-    .from(encounterPayer)
-    .innerJoin(payer, eq(payer.id, encounterPayer.payerId))
-    .where(eq(encounterPayer.encounterId, encounterId))
-    .limit(1)
-    .all();
+async function payerFor(encounterId: number): Promise<{ id: number; type: string } | null> {
+  const [row] = await db
+      .select({ id: payer.id, type: payer.type })
+      .from(encounterPayer)
+      .innerJoin(payer, eq(payer.id, encounterPayer.payerId))
+      .where(eq(encounterPayer.encounterId, encounterId))
+      .limit(1);
   return row ?? null;
 }
 
@@ -66,21 +65,20 @@ export async function raisePreauth(formData: FormData): Promise<void> {
   const diagnosis = text(formData.get("diagnosis"));
   const estimatedAmount = rupees(formData.get("estimatedAmount"));
 
-  const p = payerFor(encounterId);
+  const p = await payerFor(encounterId);
   // A cash patient has nobody to seek authorisation from, and a request already
   // raised is never raised twice.
-  if (p && p.type !== "cash" && diagnosis && !getPreauth(encounterId)) {
-    db.insert(preauth)
-      .values({
-        encounterId,
-        payerId: p.id,
-        requestNo: preauthNo(encounterId),
-        diagnosis,
-        estimatedAmount,
-        status: "requested",
-        requestedAt: new Date(),
-      })
-      .run();
+  if (p && p.type !== "cash" && diagnosis && !(await getPreauth(encounterId))) {
+    await db.insert(preauth)
+            .values({
+              encounterId,
+              payerId: p.id,
+              requestNo: preauthNo(encounterId),
+              diagnosis,
+              estimatedAmount,
+              status: "requested",
+              requestedAt: new Date(),
+            });
   }
 
   refresh(encounterId);
@@ -104,7 +102,7 @@ export async function decidePreauth(formData: FormData): Promise<void> {
   const decision = text(formData.get("decision"));
   const remarks = text(formData.get("remarks"));
 
-  const existing = getPreauth(encounterId);
+  const existing = await getPreauth(encounterId);
   if (existing && existing.status === "requested") {
     const approvedAmount =
       decision === "approved"
@@ -114,15 +112,14 @@ export async function decidePreauth(formData: FormData): Promise<void> {
           : null;
 
     if (decision === "approved" || decision === "partially_approved" || decision === "rejected") {
-      db.update(preauth)
-        .set({
-          status: decision,
-          approvedAmount,
-          decidedAt: new Date(),
-          remarks: remarks || null,
-        })
-        .where(and(eq(preauth.id, existing.id), eq(preauth.status, "requested")))
-        .run();
+      await db.update(preauth)
+                .set({
+                  status: decision,
+                  approvedAmount,
+                  decidedAt: new Date(),
+                  remarks: remarks || null,
+                })
+                .where(and(eq(preauth.id, existing.id), eq(preauth.status, "requested")));
     }
   }
 
@@ -148,26 +145,24 @@ export async function submitClaim(formData: FormData): Promise<void> {
   await authorize(["insurance", "billing"]);
   const encounterId = Number(formData.get("encounterId"));
 
-  const [enc] = db
-    .select({ status: encounter.status })
-    .from(encounter)
-    .where(eq(encounter.id, encounterId))
-    .limit(1)
-    .all();
-  const p = payerFor(encounterId);
-  const claimedAmount = getBillSummary(encounterId).payerTotal;
+  const [enc] = await db
+      .select({ status: encounter.status })
+      .from(encounter)
+      .where(eq(encounter.id, encounterId))
+      .limit(1);
+  const p = await payerFor(encounterId);
+  const claimedAmount = (await getBillSummary(encounterId)).payerTotal;
 
-  if (enc && p && p.type !== "cash" && claimedAmount > 0 && !getClaim(encounterId)) {
-    db.insert(claim)
-      .values({
-        encounterId,
-        payerId: p.id,
-        claimNo: claimNo(encounterId),
-        claimedAmount,
-        status: "submitted",
-        submittedAt: new Date(),
-      })
-      .run();
+  if (enc && p && p.type !== "cash" && claimedAmount > 0 && !(await getClaim(encounterId))) {
+    await db.insert(claim)
+            .values({
+              encounterId,
+              payerId: p.id,
+              claimNo: claimNo(encounterId),
+              claimedAmount,
+              status: "submitted",
+              submittedAt: new Date(),
+            });
   }
 
   refresh(encounterId);
@@ -196,42 +191,39 @@ export async function recordClaimOutcome(formData: FormData): Promise<void> {
   const outcome = text(formData.get("outcome"));
   const remarks = text(formData.get("remarks"));
 
-  const existing = getClaim(encounterId);
+  const existing = await getClaim(encounterId);
   const open = existing && (existing.status === "submitted" || existing.status === "queried");
 
   if (existing && open) {
     if (outcome === "queried" && existing.status === "submitted") {
-      db.update(claim)
-        .set({ status: "queried", remarks: remarks || null })
-        .where(and(eq(claim.id, existing.id), eq(claim.status, "submitted")))
-        .run();
+      await db.update(claim)
+                .set({ status: "queried", remarks: remarks || null })
+                .where(and(eq(claim.id, existing.id), eq(claim.status, "submitted")));
     } else if (outcome === "settled") {
       const settledAmount = rupees(formData.get("settledAmount"), existing.claimedAmount);
       const disallowedAmount = rupees(
         formData.get("disallowedAmount"),
         existing.claimedAmount - settledAmount
       );
-      db.update(claim)
-        .set({
-          status: "settled",
-          settledAmount,
-          disallowedAmount,
-          settledAt: new Date(),
-          remarks: remarks || null,
-        })
-        .where(eq(claim.id, existing.id))
-        .run();
+      await db.update(claim)
+                .set({
+                  status: "settled",
+                  settledAmount,
+                  disallowedAmount,
+                  settledAt: new Date(),
+                  remarks: remarks || null,
+                })
+                .where(eq(claim.id, existing.id));
     } else if (outcome === "rejected") {
-      db.update(claim)
-        .set({
-          status: "rejected",
-          settledAmount: 0,
-          disallowedAmount: existing.claimedAmount,
-          settledAt: new Date(),
-          remarks: remarks || null,
-        })
-        .where(eq(claim.id, existing.id))
-        .run();
+      await db.update(claim)
+                .set({
+                  status: "rejected",
+                  settledAmount: 0,
+                  disallowedAmount: existing.claimedAmount,
+                  settledAt: new Date(),
+                  remarks: remarks || null,
+                })
+                .where(eq(claim.id, existing.id));
     }
   }
 

@@ -19,8 +19,8 @@ export default async function MastersUsersPage({
   searchParams: Promise<{ edit?: string }>;
 }) {
   const { edit } = await searchParams;
-  const rows = db.select().from(appUser).orderBy(asc(appUser.role), asc(appUser.name)).all();
-  const consultants = db.select().from(consultant).orderBy(asc(consultant.name)).all();
+  const rows = await db.select().from(appUser).orderBy(asc(appUser.role), asc(appUser.name));
+  const consultants = await db.select().from(consultant).orderBy(asc(consultant.name));
   const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
   const consultantName = new Map(consultants.map((c) => [c.id, c.name]));
 

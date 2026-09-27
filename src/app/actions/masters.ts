@@ -15,8 +15,7 @@ import {
   service,
   ward,
   type AppUser,
-  type Payer,
-} from "@/lib/db";
+  type Payer, first, one } from "@/lib/db";
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
 import { hashPassword, passwordProblem } from "@/lib/passwords";
@@ -92,11 +91,11 @@ export async function saveHospitalProfile(formData: FormData): Promise<void> {
     gstin: str(formData, "gstin"),
   };
 
-  const existing = db.select({ id: hospitalProfile.id }).from(hospitalProfile).get();
+  const existing = await db.select({ id: hospitalProfile.id }).from(hospitalProfile).then(first);
   if (existing) {
-    db.update(hospitalProfile).set(values).where(eq(hospitalProfile.id, existing.id)).run();
+    await db.update(hospitalProfile).set(values).where(eq(hospitalProfile.id, existing.id));
   } else {
-    db.insert(hospitalProfile).values(values).run();
+    await db.insert(hospitalProfile).values(values);
   }
 
   // The letterhead is on every printed page in the application.
@@ -125,8 +124,8 @@ export async function saveService(formData: FormData): Promise<void> {
   if (!values.name || !values.category) done("/masters/services", null);
 
   const savedId = id
-    ? (db.update(service).set(values).where(eq(service.id, id)).run(), id)
-    : (db.insert(service).values(values).returning({ id: service.id }).get()?.id ?? null);
+    ? ((await db.update(service).set(values).where(eq(service.id, id))), id)
+    : ((await db.insert(service).values(values).returning({ id: service.id }).then(one))!?.id ?? null);
 
   revalidatePath("/billing");
   await flash("Service saved.");
@@ -153,8 +152,8 @@ export async function saveWard(formData: FormData): Promise<void> {
   if (!values.name || !values.roomType) done("/masters/wards", null);
 
   const savedId = id
-    ? (db.update(ward).set(values).where(eq(ward.id, id)).run(), id)
-    : (db.insert(ward).values(values).returning({ id: ward.id }).get()?.id ?? null);
+    ? ((await db.update(ward).set(values).where(eq(ward.id, id))), id)
+    : ((await db.insert(ward).values(values).returning({ id: ward.id }).then(one))!?.id ?? null);
 
   revalidatePath("/beds");
   revalidatePath("/masters/beds");
@@ -180,13 +179,12 @@ export async function saveBed(formData: FormData): Promise<void> {
 
   let savedId: number | null = null;
   if (id) {
-    db.update(bed)
-      .set(hasWard ? { bedNumber, wardId } : { bedNumber })
-      .where(eq(bed.id, id))
-      .run();
+    await db.update(bed)
+            .set(hasWard ? { bedNumber, wardId } : { bedNumber })
+            .where(eq(bed.id, id));
     savedId = id;
   } else if (hasWard) {
-    savedId = db.insert(bed).values({ bedNumber, wardId, status: "vacant" }).returning({ id: bed.id }).get()?.id ?? null;
+    savedId = (await db.insert(bed).values({ bedNumber, wardId, status: "vacant" }).returning({ id: bed.id }).then(one))!?.id ?? null;
   }
 
   revalidatePath("/beds");
@@ -217,8 +215,8 @@ export async function saveConsultant(formData: FormData): Promise<void> {
   if (!values.name || !values.department) done("/masters/consultants", null);
 
   const savedId = id
-    ? (db.update(consultant).set(values).where(eq(consultant.id, id)).run(), id)
-    : (db.insert(consultant).values(values).returning({ id: consultant.id }).get()?.id ?? null);
+    ? ((await db.update(consultant).set(values).where(eq(consultant.id, id))), id)
+    : ((await db.insert(consultant).values(values).returning({ id: consultant.id }).then(one))!?.id ?? null);
 
   revalidatePath("/opd");
   revalidatePath("/appointments");
@@ -244,8 +242,8 @@ export async function saveDrug(formData: FormData): Promise<void> {
   if (!values.name || !values.form) done("/masters/drugs", null);
 
   const savedId = id
-    ? (db.update(drug).set(values).where(eq(drug.id, id)).run(), id)
-    : (db.insert(drug).values(values).returning({ id: drug.id }).get()?.id ?? null);
+    ? ((await db.update(drug).set(values).where(eq(drug.id, id))), id)
+    : ((await db.insert(drug).values(values).returning({ id: drug.id }).then(one))!?.id ?? null);
 
   revalidatePath("/pharmacy");
   revalidatePath("/pharmacy/stock");
@@ -281,8 +279,8 @@ export async function savePayer(formData: FormData): Promise<void> {
   if (!values.name) done("/masters/payers", null);
 
   const savedId = id
-    ? (db.update(payer).set(values).where(eq(payer.id, id)).run(), id)
-    : (db.insert(payer).values(values).returning({ id: payer.id }).get()?.id ?? null);
+    ? ((await db.update(payer).set(values).where(eq(payer.id, id))), id)
+    : ((await db.insert(payer).values(values).returning({ id: payer.id }).then(one))!?.id ?? null);
 
   revalidatePath("/billing");
   revalidatePath("/insurance");
@@ -312,8 +310,8 @@ export async function saveIcdCode(formData: FormData): Promise<void> {
   let savedId: number | null = null;
   try {
     savedId = id
-      ? (db.update(icdCode).set(values).where(eq(icdCode.id, id)).run(), id)
-      : (db.insert(icdCode).values(values).returning({ id: icdCode.id }).get()?.id ?? null);
+      ? ((await db.update(icdCode).set(values).where(eq(icdCode.id, id))), id)
+      : ((await db.insert(icdCode).values(values).returning({ id: icdCode.id }).then(one))!?.id ?? null);
   } catch {
     revalidatePath("/masters/icd");
     redirect(`/masters/icd?clash=${encodeURIComponent(values.code)}`);
@@ -368,7 +366,7 @@ export async function saveUser(formData: FormData): Promise<void> {
     await flash("Username: 3 to 32 characters, lower-case letters, numbers, dot, dash or underscore.", "error");
     redirect(back);
   }
-  const clash = db.select({ id: appUser.id }).from(appUser).where(eq(appUser.username, username)).get();
+  const clash = await db.select({ id: appUser.id }).from(appUser).where(eq(appUser.username, username)).then(first);
   if (clash && clash.id !== id) {
     await flash(`The username "${username}" is already taken.`, "error");
     redirect(back);
@@ -383,8 +381,8 @@ export async function saveUser(formData: FormData): Promise<void> {
   const withPassword = password ? { ...values, passwordHash: hashPassword(password) } : values;
 
   const savedId = id
-    ? (db.update(appUser).set(withPassword).where(eq(appUser.id, id)).run(), id)
-    : (db.insert(appUser).values(withPassword).returning({ id: appUser.id }).get()?.id ?? null);
+    ? ((await db.update(appUser).set(withPassword).where(eq(appUser.id, id))), id)
+    : ((await db.insert(appUser).values(withPassword).returning({ id: appUser.id }).then(one))!?.id ?? null);
 
   // The role switcher in the header lists every user.
   revalidatePath("/", "layout");
@@ -400,7 +398,7 @@ export async function saveUser(formData: FormData): Promise<void> {
 export async function saveSecurity(formData: FormData): Promise<void> {
   await authorize(["admin"]);
   const demoMode = String(formData.get("demoMode")) === "on";
-  db.update(hospitalProfile).set({ demoMode }).run();
+  await db.update(hospitalProfile).set({ demoMode });
   revalidatePath("/", "layout");
   await flash(
     demoMode ? "Demo mode is on: one-click sign-in is available." : "Demo mode is off: passwords are required to sign in.",

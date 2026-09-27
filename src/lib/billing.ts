@@ -35,8 +35,7 @@ import {
   type Payer,
   type Prescription,
   type Ward,
-  billVoid,
-} from "@/lib/db";
+  billVoid, first } from "@/lib/db";
 import {
   BILL_CATEGORIES,
   UHID_PREFIX,
@@ -100,44 +99,40 @@ export type BillingContext = {
  * ──────────────────────────────────────────────────────────────────────────── */
 
 /** Everything a billing screen needs about who is being billed and by whom. */
-export function getBillingContext(encounterId: number): BillingContext | null {
-  const [row] = db
-    .select({ encounter, patient, consultant })
-    .from(encounter)
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .where(eq(encounter.id, encounterId))
-    .limit(1)
-    .all();
+export async function getBillingContext(encounterId: number): Promise<BillingContext | null> {
+  const [row] = await db
+      .select({ encounter, patient, consultant })
+      .from(encounter)
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .where(eq(encounter.id, encounterId))
+      .limit(1);
   if (!row) return null;
 
-  const [ep] = db
-    .select({ payer, policyNo: encounterPayer.policyNo })
-    .from(encounterPayer)
-    .innerJoin(payer, eq(payer.id, encounterPayer.payerId))
-    .where(eq(encounterPayer.encounterId, encounterId))
-    .limit(1)
-    .all();
+  const [ep] = await db
+      .select({ payer, policyNo: encounterPayer.policyNo })
+      .from(encounterPayer)
+      .innerJoin(payer, eq(payer.id, encounterPayer.payerId))
+      .where(eq(encounterPayer.encounterId, encounterId))
+      .limit(1);
 
-  const [adm] = db
-    .select()
-    .from(admission)
-    .where(eq(admission.encounterId, encounterId))
-    .orderBy(desc(admission.admittedAt))
-    .limit(1)
-    .all();
+  const [adm] = await db
+      .select()
+      .from(admission)
+      .where(eq(admission.encounterId, encounterId))
+      .orderBy(desc(admission.admittedAt))
+      .limit(1);
 
   // The bed the patient currently holds (or held last) — for the identity strip.
   const [stay] = adm
-    ? db
-        .select({ ward, bedNumber: bed.bedNumber })
-        .from(bedOccupancy)
-        .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
-        .innerJoin(ward, eq(ward.id, bed.wardId))
-        .where(eq(bedOccupancy.admissionId, adm.id))
-        .orderBy(desc(bedOccupancy.fromTs))
-        .limit(1)
-        .all()
+    ? (await db
+              .select({ ward, bedNumber: bed.bedNumber })
+              .from(bedOccupancy)
+              .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
+              .innerJoin(ward, eq(ward.id, bed.wardId))
+              .where(eq(bedOccupancy.admissionId, adm.id))
+              .orderBy(desc(bedOccupancy.fromTs))
+              .limit(1))
     : [];
 
   return {
@@ -168,18 +163,17 @@ export function wardLabel(w: Pick<Ward, "name" | "roomType">): string {
  * `bill_posting` keyed by (sourceKind, sourceId), so an item disappears from
  * this list the moment it is posted and a clerk cannot post it twice.
  */
-export function getUnbilledItems(encounterId: number, now: Date = new Date()): UnbilledItem[] {
+export async function getUnbilledItems(encounterId: number, now: Date = new Date()): Promise<UnbilledItem[]> {
   const posted = new Set(
-    db
-      .select({ k: billPosting.sourceKind, id: billPosting.sourceId })
-      .from(billPosting)
-      .where(eq(billPosting.encounterId, encounterId))
-      .all()
+    (await db
+            .select({ k: billPosting.sourceKind, id: billPosting.sourceId })
+            .from(billPosting)
+            .where(eq(billPosting.encounterId, encounterId)))
       .map((p) => `${p.k}:${p.id}`)
   );
   const isPosted = (kind: SourceKind, id: string) => posted.has(`${kind}:${id}`);
 
-  const [enc] = db.select().from(encounter).where(eq(encounter.id, encounterId)).limit(1).all();
+  const [enc] = await db.select().from(encounter).where(eq(encounter.id, encounterId)).limit(1);
   if (!enc) return [];
 
   const items: UnbilledItem[] = [];
@@ -188,7 +182,7 @@ export function getUnbilledItems(encounterId: number, now: Date = new Date()): U
   // One per encounter, priced from the service master row for its department.
   const consultationSourceId = String(enc.id);
   if (!isPosted("consultation", consultationSourceId)) {
-    const svc = findConsultationService(enc.department);
+    const svc = await findConsultationService(enc.department);
     if (svc) {
       items.push({
         sourceKind: "consultation",
@@ -203,12 +197,11 @@ export function getUnbilledItems(encounterId: number, now: Date = new Date()): U
   }
 
   // ── Lab orders ──────────────────────────────────────────────────────────
-  const labs = db
-    .select()
-    .from(labOrder)
-    .where(eq(labOrder.encounterId, encounterId))
-    .orderBy(asc(labOrder.id))
-    .all();
+  const labs = await db
+      .select()
+      .from(labOrder)
+      .where(eq(labOrder.encounterId, encounterId))
+      .orderBy(asc(labOrder.id));
   for (const l of labs) {
     if (isPosted("lab", String(l.id))) continue;
     items.push({
@@ -225,7 +218,7 @@ export function getUnbilledItems(encounterId: number, now: Date = new Date()): U
   // ── Bed days ────────────────────────────────────────────────────────────
   // One line per day of every occupancy, so a stay that moved wards is billed
   // at each ward's own tariff and the days post independently.
-  for (const stay of getStays(encounterId)) {
+  for (const stay of (await getStays(encounterId))) {
     const days = bedDays(stay.fromTs, stay.toTs ?? stay.dischargedAt ?? now);
     for (let i = 0; i < days; i++) {
       const sourceId = `${stay.occupancyId}:${i}`;
@@ -255,32 +248,30 @@ type Stay = {
 };
 
 /** Every bed occupancy on this encounter, oldest first, with its ward tariff. */
-function getStays(encounterId: number): Stay[] {
-  return db
-    .select({
-      occupancyId: bedOccupancy.id,
-      fromTs: bedOccupancy.fromTs,
-      toTs: bedOccupancy.toTs,
-      dischargedAt: admission.dischargedAt,
-      bedNumber: bed.bedNumber,
-      ward,
-    })
-    .from(bedOccupancy)
-    .innerJoin(admission, eq(admission.id, bedOccupancy.admissionId))
-    .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
-    .innerJoin(ward, eq(ward.id, bed.wardId))
-    .where(eq(admission.encounterId, encounterId))
-    .orderBy(asc(bedOccupancy.fromTs), asc(bedOccupancy.id))
-    .all();
+async function getStays(encounterId: number): Promise<Stay[]> {
+  return await db
+      .select({
+        occupancyId: bedOccupancy.id,
+        fromTs: bedOccupancy.fromTs,
+        toTs: bedOccupancy.toTs,
+        dischargedAt: admission.dischargedAt,
+        bedNumber: bed.bedNumber,
+        ward,
+      })
+      .from(bedOccupancy)
+      .innerJoin(admission, eq(admission.id, bedOccupancy.admissionId))
+      .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
+      .innerJoin(ward, eq(ward.id, bed.wardId))
+      .where(eq(admission.encounterId, encounterId))
+      .orderBy(asc(bedOccupancy.fromTs), asc(bedOccupancy.id));
 }
 
 /** Service-master row for a department's consultation, e.g. "Orthopaedics — Consultation". */
-function findConsultationService(department: string): { name: string; rate: number } | null {
-  const rows = db
-    .select({ name: service.name, rate: service.rate })
-    .from(service)
-    .where(eq(service.category, "Consultation"))
-    .all();
+async function findConsultationService(department: string): Promise<{ name: string; rate: number } | null> {
+  const rows = await db
+      .select({ name: service.name, rate: service.rate })
+      .from(service)
+      .where(eq(service.category, "Consultation"));
   return (
     rows.find((r) => r.name === `${department} Consultation`) ??
     rows.find((r) => r.name.startsWith(department)) ??
@@ -348,13 +339,12 @@ export function roomDifferentialPerDay(
  * Posted lines and bill summary
  * ──────────────────────────────────────────────────────────────────────────── */
 
-export function getPostedLines(encounterId: number): BillLine[] {
-  return db
-    .select()
-    .from(billLine)
-    .where(eq(billLine.encounterId, encounterId))
-    .orderBy(asc(billLine.id))
-    .all();
+export async function getPostedLines(encounterId: number): Promise<BillLine[]> {
+  return await db
+      .select()
+      .from(billLine)
+      .where(eq(billLine.encounterId, encounterId))
+      .orderBy(asc(billLine.id));
 }
 
 export type BillSummary = {
@@ -375,9 +365,9 @@ export type BillSummary = {
   billDate: Date;
 };
 
-export function getBillSummary(encounterId: number): BillSummary {
-  const lines = getPostedLines(encounterId);
-  const ctx = getBillingContext(encounterId);
+export async function getBillSummary(encounterId: number): Promise<BillSummary> {
+  const lines = await getPostedLines(encounterId);
+  const ctx = await getBillingContext(encounterId);
   const p = ctx?.payer ?? SELF_PAY;
 
   let gross = 0;
@@ -443,13 +433,12 @@ export function groupLinesByCategory(lines: BillLine[]): BillGroup[] {
  * read-only clinical reference — pharmacy is dispensed and charged separately,
  * never billed off this list.
  */
-export function getEncounterPrescriptions(encounterId: number): Prescription[] {
-  return db
-    .select()
-    .from(prescription)
-    .where(eq(prescription.encounterId, encounterId))
-    .orderBy(asc(prescription.id))
-    .all();
+export async function getEncounterPrescriptions(encounterId: number): Promise<Prescription[]> {
+  return await db
+      .select()
+      .from(prescription)
+      .where(eq(prescription.encounterId, encounterId))
+      .orderBy(asc(prescription.id));
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -473,52 +462,51 @@ export type BillableEncounter = {
 };
 
 /** Encounters ready to bill: discharged inpatients and consulted outpatients. */
-export function getBillableEncounters(): BillableEncounter[] {
-  const rows = db
-    .select({
-      encounterId: encounter.id,
-      patientId: patient.id,
-      patientName: patient.name,
-      uhid: patient.uhid,
-      type: encounter.type,
-      status: encounter.status,
-      department: encounter.department,
-      startedAt: encounter.startedAt,
-      consultantName: consultant.name,
-      payerName: payer.name,
-      dischargedAt: admission.dischargedAt,
-    })
-    .from(encounter)
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .leftJoin(encounterPayer, eq(encounterPayer.encounterId, encounter.id))
-    .leftJoin(payer, eq(payer.id, encounterPayer.payerId))
-    .leftJoin(admission, eq(admission.encounterId, encounter.id))
-    .where(
-      or(
-        and(eq(encounter.type, "ipd"), eq(encounter.status, STATUS_DISCHARGED)),
-        and(eq(encounter.type, "opd"), eq(encounter.status, STATUS_CONSULTED))
+export async function getBillableEncounters(): Promise<BillableEncounter[]> {
+  const rows = await db
+      .select({
+        encounterId: encounter.id,
+        patientId: patient.id,
+        patientName: patient.name,
+        uhid: patient.uhid,
+        type: encounter.type,
+        status: encounter.status,
+        department: encounter.department,
+        startedAt: encounter.startedAt,
+        consultantName: consultant.name,
+        payerName: payer.name,
+        dischargedAt: admission.dischargedAt,
+      })
+      .from(encounter)
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .leftJoin(encounterPayer, eq(encounterPayer.encounterId, encounter.id))
+      .leftJoin(payer, eq(payer.id, encounterPayer.payerId))
+      .leftJoin(admission, eq(admission.encounterId, encounter.id))
+      .where(
+        or(
+          and(eq(encounter.type, "ipd"), eq(encounter.status, STATUS_DISCHARGED)),
+          and(eq(encounter.type, "opd"), eq(encounter.status, STATUS_CONSULTED))
+        )
       )
-    )
-    .orderBy(desc(encounter.startedAt))
-    .all();
+      .orderBy(desc(encounter.startedAt));
 
-  const totals = postedTotals();
+  const totals = await postedTotals();
 
-  return rows.map((r) => ({
-    encounterId: r.encounterId,
-    patientId: r.patientId,
-    patientName: r.patientName,
-    uhid: r.uhid,
-    type: r.type,
-    status: r.status,
-    department: r.department,
-    consultantName: r.consultantName,
-    closedAt: r.dischargedAt ?? r.startedAt,
-    payerName: r.payerName ?? SELF_PAY.name,
-    unbilledCount: getUnbilledItems(r.encounterId).length,
-    postedTotal: totals.get(r.encounterId) ?? 0,
-  }));
+  return await Promise.all(rows.map(async (r) => ({
+      encounterId: r.encounterId,
+      patientId: r.patientId,
+      patientName: r.patientName,
+      uhid: r.uhid,
+      type: r.type,
+      status: r.status,
+      department: r.department,
+      consultantName: r.consultantName,
+      closedAt: r.dischargedAt ?? r.startedAt,
+      payerName: r.payerName ?? SELF_PAY.name,
+      unbilledCount: (await getUnbilledItems(r.encounterId)).length,
+      postedTotal: totals.get(r.encounterId) ?? 0,
+    })));
 }
 
 export type BilledEncounter = {
@@ -535,48 +523,46 @@ export type BilledEncounter = {
 };
 
 /** Every encounter that has reached `billed` — the browsable bill history. */
-export function getBilledEncounters(): BilledEncounter[] {
-  const rows = db
-    .select({
-      encounterId: encounter.id,
-      patientId: patient.id,
-      patientName: patient.name,
-      uhid: patient.uhid,
-      type: encounter.type,
-      startedAt: encounter.startedAt,
-    })
-    .from(encounter)
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .where(eq(encounter.status, STATUS_BILLED))
-    .orderBy(desc(encounter.startedAt))
-    .all();
+export async function getBilledEncounters(): Promise<BilledEncounter[]> {
+  const rows = await db
+      .select({
+        encounterId: encounter.id,
+        patientId: patient.id,
+        patientName: patient.name,
+        uhid: patient.uhid,
+        type: encounter.type,
+        startedAt: encounter.startedAt,
+      })
+      .from(encounter)
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .where(eq(encounter.status, STATUS_BILLED))
+      .orderBy(desc(encounter.startedAt));
 
-  return rows.map((r) => {
-    const s = getBillSummary(r.encounterId);
-    return {
-      encounterId: r.encounterId,
-      patientId: r.patientId,
-      patientName: r.patientName,
-      uhid: r.uhid,
-      type: r.type,
-      billDate: s.billDate,
-      payerName: s.payer.name,
-      gross: s.gross,
-      patientShare: s.patientTotal,
-      balance: s.balance,
-    };
-  });
+  return await Promise.all(rows.map(async (r) => {
+      const s = await getBillSummary(r.encounterId);
+      return {
+        encounterId: r.encounterId,
+        patientId: r.patientId,
+        patientName: r.patientName,
+        uhid: r.uhid,
+        type: r.type,
+        billDate: s.billDate,
+        payerName: s.payer.name,
+        gross: s.gross,
+        patientShare: s.patientTotal,
+        balance: s.balance,
+      };
+    }));
 }
 
-function postedTotals(): Map<number, number> {
-  const rows = db
-    .select({
-      encounterId: billLine.encounterId,
-      total: sql<number>`coalesce(sum(${billLine.amount}), 0)`,
-    })
-    .from(billLine)
-    .groupBy(billLine.encounterId)
-    .all();
+async function postedTotals(): Promise<Map<number, number>> {
+  const rows = await db
+      .select({
+        encounterId: billLine.encounterId,
+        total: sql<number>`coalesce(sum(${billLine.amount}), 0)::int`,
+      })
+      .from(billLine)
+      .groupBy(billLine.encounterId);
   return new Map(rows.map((r) => [r.encounterId, Number(r.total)]));
 }
 
@@ -588,13 +574,12 @@ function postedTotals(): Map<number, number> {
  * RFH/B/2026/00042 — mirrors the UHID pattern so the two read as one series.
  * A bill reissued after a void carries its revision: RFH/B/2026/00042-R1.
  */
-export function billNo(encounterId: number): string {
+export async function billNo(encounterId: number): Promise<string> {
   const base = `${UHID_PREFIX}/B/${UHID_YEAR}/${String(encounterId).padStart(5, "0")}`;
-  const voids = db
-    .select({ n: sql<number>`count(*)` })
-    .from(billVoid)
-    .where(eq(billVoid.encounterId, encounterId))
-    .get()?.n ?? 0;
+  const voids = (await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(billVoid)
+      .where(eq(billVoid.encounterId, encounterId)).then(first))!?.n ?? 0;
   return voids > 0 ? `${base}-R${voids}` : base;
 }
 

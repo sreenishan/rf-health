@@ -27,42 +27,40 @@ export default async function NurseQueuePage() {
   const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const dayEnd = new Date(dayStart.getTime() + 86_400_000);
 
-  const rows = db
-    .select({
-      encounterId: encounter.id,
-      status: encounter.status,
-      department: encounter.department,
-      startedAt: encounter.startedAt,
-      patientId: patient.id,
-      name: patient.name,
-      uhid: patient.uhid,
-      age: patient.age,
-      sex: patient.sex,
-      consultantName: consultant.name,
-    })
-    .from(encounter)
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .where(
-      and(
-        eq(encounter.type, "opd"),
-        gte(encounter.startedAt, dayStart),
-        lt(encounter.startedAt, dayEnd)
+  const rows = await db
+      .select({
+        encounterId: encounter.id,
+        status: encounter.status,
+        department: encounter.department,
+        startedAt: encounter.startedAt,
+        patientId: patient.id,
+        name: patient.name,
+        uhid: patient.uhid,
+        age: patient.age,
+        sex: patient.sex,
+        consultantName: consultant.name,
+      })
+      .from(encounter)
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .where(
+        and(
+          eq(encounter.type, "opd"),
+          gte(encounter.startedAt, dayStart),
+          lt(encounter.startedAt, dayEnd)
+        )
       )
-    )
-    .orderBy(asc(encounter.startedAt))
-    .all();
+      .orderBy(asc(encounter.startedAt));
 
   // Latest reading per encounter, so a row that has moved past triage shows what
   // was recorded rather than an action the nurse has already completed.
   const ids = rows.map((r) => r.encounterId);
   const readings = ids.length
-    ? db
-        .select()
-        .from(vitals)
-        .where(inArray(vitals.encounterId, ids))
-        .orderBy(asc(vitals.recordedAt))
-        .all()
+    ? (await db
+              .select()
+              .from(vitals)
+              .where(inArray(vitals.encounterId, ids))
+              .orderBy(asc(vitals.recordedAt)))
     : [];
   const latest = new Map<number, Vitals>();
   for (const v of readings) latest.set(v.encounterId, v);

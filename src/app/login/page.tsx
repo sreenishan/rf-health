@@ -124,7 +124,7 @@ export default async function LoginPage({
   await ensureSeeded();
   const { error, u: lastUsername } = await searchParams;
   const users = await db.select().from(appUser);
-  const demoMode = isDemoMode();
+  const demoMode = await isDemoMode();
   const flash = await readFlash();
 
   const profiles = users.map((u) => ({

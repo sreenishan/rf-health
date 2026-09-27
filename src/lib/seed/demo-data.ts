@@ -9,6 +9,7 @@ import {
   type Department,
 } from "@/lib/constants";
 import { splitRoomRent, splitShare } from "@/lib/money";
+import { first, one } from "@/lib/db";
 
 /**
  * Volume + realism pass for the demo (§6). Runs after the structural seed in
@@ -1530,29 +1531,27 @@ export async function seedDemoData(db: Db): Promise<void> {
   const now = new Date();
 
   /* ── Service master ────────────────────────────────────────────────────── */
-  db.insert(s.service)
-    .values(SERVICES.map((x) => ({ name: x.name, category: x.category, rate: x.rate })))
-    .run();
+  await db.insert(s.service)
+        .values(SERVICES.map((x) => ({ name: x.name, category: x.category, rate: x.rate })));
 
   /* ── Patients ──────────────────────────────────────────────────────────── */
-  db.insert(s.patient)
-    .values(
-      PATIENTS.map((p, i) => ({
-        uhid: `${UHID_PREFIX}/${UHID_YEAR}/${String(i + 1).padStart(5, "0")}`,
-        name: p.name,
-        age: p.age,
-        sex: p.sex,
-        phone: p.phone,
-        address: p.address,
-        bloodGroup: p.bloodGroup,
-        allergies: p.allergies,
-        createdAt: registeredAt(now, i),
-      }))
-    )
-    .run();
+  await db.insert(s.patient)
+        .values(
+          PATIENTS.map((p, i) => ({
+            uhid: `${UHID_PREFIX}/${UHID_YEAR}/${String(i + 1).padStart(5, "0")}`,
+            name: p.name,
+            age: p.age,
+            sex: p.sex,
+            phone: p.phone,
+            address: p.address,
+            bloodGroup: p.bloodGroup,
+            allergies: p.allergies,
+            createdAt: registeredAt(now, i),
+          }))
+        );
 
   /* ── Reference rows created by the structural seed ─────────────────────── */
-  const patientRows = db.select().from(s.patient).all();
+  const patientRows = await db.select().from(s.patient);
   const patientIdByName = new Map(patientRows.map((p) => [p.name, p.id]));
   const pid = (name: string): number => {
     const id = patientIdByName.get(name);
@@ -1560,14 +1559,14 @@ export async function seedDemoData(db: Db): Promise<void> {
     return id;
   };
 
-  const consultantRows = db.select().from(s.consultant).all();
+  const consultantRows = await db.select().from(s.consultant);
   const doctorFor = (department: Department, slot: number) => {
     const list = consultantRows.filter((c) => c.department === department);
     if (list.length === 0) throw new Error(`demo seed: no consultant in "${department}"`);
     return list[slot % list.length];
   };
 
-  const wardRows = db.select().from(s.ward).all();
+  const wardRows = await db.select().from(s.ward);
   const wardByName = new Map(wardRows.map((w) => [w.name, w]));
   const wardOf = (name: string) => {
     const w = wardByName.get(name);
@@ -1575,7 +1574,7 @@ export async function seedDemoData(db: Db): Promise<void> {
     return w;
   };
 
-  const bedRows = db.select().from(s.bed).all();
+  const bedRows = await db.select().from(s.bed);
   const bedByNumber = new Map(bedRows.map((b) => [b.bedNumber, b]));
   const bedOf = (bedNumber: string) => {
     const b = bedByNumber.get(bedNumber);
@@ -1583,7 +1582,7 @@ export async function seedDemoData(db: Db): Promise<void> {
     return b;
   };
 
-  const payerRows = db.select().from(s.payer).all();
+  const payerRows = await db.select().from(s.payer);
   const payerByName = new Map(payerRows.map((p) => [p.name, p]));
   const payerOf = (name: string) => {
     const p = payerByName.get(name);
@@ -1591,7 +1590,7 @@ export async function seedDemoData(db: Db): Promise<void> {
     return p;
   };
 
-  const userRows = db.select().from(s.appUser).all();
+  const userRows = await db.select().from(s.appUser);
   const doctorUserId = userRows.find((u) => u.role === "doctor")?.id ?? null;
 
   /* ── 24 inpatients ─────────────────────────────────────────────────────── */
@@ -1618,61 +1617,56 @@ export async function seedDemoData(db: Db): Promise<void> {
     return new Date(Math.floor(pulledBack / (5 * MIN)) * (5 * MIN));
   };
 
-  ADMISSIONS.forEach((a, idx) => {
+  ADMISSIONS.forEach(async (a, idx) => {
     const doctor = doctorFor(a.department, a.doctorSlot);
     const bed = bedOf(a.bed);
     const admittedAt = admissionTimestamp(a.dayOfStay, idx);
 
-    const enc = db
-      .insert(s.encounter)
-      .values({
-        patientId: pid(a.patient),
-        type: "ipd",
-        department: a.department,
-        consultantId: doctor.id,
-        startedAt: admittedAt,
-        endedAt: null,
-        status: "admitted",
-      })
-      .returning()
-      .get();
+    const enc = await db
+          .insert(s.encounter)
+          .values({
+            patientId: pid(a.patient),
+            type: "ipd",
+            department: a.department,
+            consultantId: doctor.id,
+            startedAt: admittedAt,
+            endedAt: null,
+            status: "admitted",
+          })
+          .returning().then(one);
 
-    db.insert(s.encounterPayer)
-      .values({ encounterId: enc.id, payerId: payerOf(a.payer).id, policyNo: a.policyNo })
-      .run();
+    await db.insert(s.encounterPayer)
+            .values({ encounterId: enc.id, payerId: payerOf(a.payer).id, policyNo: a.policyNo });
 
-    const adm = db
-      .insert(s.admission)
-      .values({
-        encounterId: enc.id,
-        admittedAt,
-        dischargedAt: null,
-        admissionType: a.admissionType,
-        attendantName: a.attendantName,
-        attendantPhone: a.attendantPhone,
-        dischargeType: null,
-        advanceAmount: a.advance,
-      })
-      .returning()
-      .get();
+    const adm = await db
+          .insert(s.admission)
+          .values({
+            encounterId: enc.id,
+            admittedAt,
+            dischargedAt: null,
+            admissionType: a.admissionType,
+            attendantName: a.attendantName,
+            attendantPhone: a.attendantPhone,
+            dischargeType: null,
+            advanceAmount: a.advance,
+          })
+          .returning().then(one);
 
-    db.insert(s.bedOccupancy)
-      .values({ admissionId: adm.id, bedId: bed.id, fromTs: admittedAt, toTs: null })
-      .run();
+    await db.insert(s.bedOccupancy)
+            .values({ admissionId: adm.id, bedId: bed.id, fromTs: admittedAt, toTs: null });
 
-    db.update(s.bed).set({ status: "occupied" }).where(eq(s.bed.id, bed.id)).run();
+    await db.update(s.bed).set({ status: "occupied" }).where(eq(s.bed.id, bed.id));
 
     // Signed admission note.
-    db.insert(s.clinicalNote)
-      .values({
-        encounterId: enc.id,
-        templateKey: DEPARTMENT_TEMPLATE[a.department],
-        payload: notePayload(a.department, a.note),
-        authoredBy: doctorUserId,
-        createdAt: clampPast(addMinutes(admittedAt, 45), now),
-        signed: true,
-      })
-      .run();
+    await db.insert(s.clinicalNote)
+            .values({
+              encounterId: enc.id,
+              templateKey: DEPARTMENT_TEMPLATE[a.department],
+              payload: notePayload(a.department, a.note),
+              authoredBy: doctorUserId,
+              createdAt: clampPast(addMinutes(admittedAt, 45), now),
+              signed: true,
+            });
 
     // Vitals: one set on admission, one from this morning's round.
     const vitalRows: { at: Date; v: VitalsSeed }[] = [];
@@ -1693,44 +1687,41 @@ export async function seedDemoData(db: Db): Promise<void> {
       });
     }
     for (const row of vitalRows) {
-      db.insert(s.vitals)
-        .values({
-          encounterId: enc.id,
-          bp: row.v.bp,
-          pulse: `${row.v.pulse}`,
-          temp: row.v.temp.toFixed(1),
-          spo2: `${row.v.spo2}`,
-          weight: `${row.v.weight}`,
-          recordedAt: row.at,
-        })
-        .run();
+      await db.insert(s.vitals)
+                .values({
+                  encounterId: enc.id,
+                  bp: row.v.bp,
+                  pulse: `${row.v.pulse}`,
+                  temp: row.v.temp.toFixed(1),
+                  spo2: `${row.v.spo2}`,
+                  weight: `${row.v.weight}`,
+                  recordedAt: row.at,
+                });
     }
 
     // Lab orders and prescriptions raised on admission.
-    a.labs.forEach((test, i) => {
-      db.insert(s.labOrder)
-        .values({
-          encounterId: enc.id,
-          testName: test,
-          rate: rateOf(test),
-          orderedAt: clampPast(addMinutes(admittedAt, 60 + i * 5), now),
-        })
-        .run();
+    a.labs.forEach(async (test, i) => {
+      await db.insert(s.labOrder)
+                .values({
+                  encounterId: enc.id,
+                  testName: test,
+                  rate: rateOf(test),
+                  orderedAt: clampPast(addMinutes(admittedAt, 60 + i * 5), now),
+                });
     });
 
-    a.drugs.forEach((drug, i) => {
+    a.drugs.forEach(async (drug, i) => {
       const r = rxOf(drug);
-      db.insert(s.prescription)
-        .values({
-          encounterId: enc.id,
-          drugName: drug,
-          dose: r.dose,
-          frequency: r.frequency,
-          duration: r.duration,
-          quantity: r.quantity,
-          orderedAt: clampPast(addMinutes(admittedAt, 90 + i * 4), now),
-        })
-        .run();
+      await db.insert(s.prescription)
+                .values({
+                  encounterId: enc.id,
+                  drugName: drug,
+                  dose: r.dose,
+                  frequency: r.frequency,
+                  duration: r.duration,
+                  quantity: r.quantity,
+                  orderedAt: clampPast(addMinutes(admittedAt, 90 + i * 4), now),
+                });
     });
 
     // Nursing notes: this morning, then last night, then yesterday evening.
@@ -1740,21 +1731,19 @@ export async function seedDemoData(db: Db): Promise<void> {
       { at: dayAt(now, 1, 16, 40), shift: SHIFTS[1] },
     ];
     let written = 0;
-    a.nursing.forEach((text, i) => {
+    a.nursing.forEach(async (text, i) => {
       const slot = noteSlots[i % noteSlots.length];
       if (slot.at.getTime() < admittedAt.getTime() || slot.at.getTime() > now.getTime()) return;
-      db.insert(s.nursingNote)
-        .values({ admissionId: adm.id, note: text, shift: slot.shift, recordedAt: slot.at })
-        .run();
+      await db.insert(s.nursingNote)
+                .values({ admissionId: adm.id, note: text, shift: slot.shift, recordedAt: slot.at });
       written += 1;
     });
     if (written === 0 && a.nursing.length > 0) {
       // Admitted within the last few hours — log the first note against admission.
       const at = clampPast(addMinutes(admittedAt, 70), now);
       if (at.getTime() >= admittedAt.getTime()) {
-        db.insert(s.nursingNote)
-          .values({ admissionId: adm.id, note: a.nursing[0], shift: SHIFTS[0], recordedAt: at })
-          .run();
+        await db.insert(s.nursingNote)
+                    .values({ admissionId: adm.id, note: a.nursing[0], shift: SHIFTS[0], recordedAt: at });
       }
     }
   });
@@ -1762,79 +1751,73 @@ export async function seedDemoData(db: Db): Promise<void> {
   /* ── Today's OPD queue ─────────────────────────────────────────────────── */
   const arrivals = opdArrivalTimes(now, OPD_QUEUE.length);
 
-  OPD_QUEUE.forEach((q, i) => {
+  OPD_QUEUE.forEach(async (q, i) => {
     const doctor = doctorFor(q.department, q.doctorSlot);
     const startedAt = arrivals[i];
 
-    const enc = db
-      .insert(s.encounter)
-      .values({
-        patientId: pid(q.patient),
-        type: "opd",
-        department: q.department,
-        consultantId: doctor.id,
-        startedAt,
-        endedAt: null,
-        status: q.status,
-      })
-      .returning()
-      .get();
+    const enc = await db
+          .insert(s.encounter)
+          .values({
+            patientId: pid(q.patient),
+            type: "opd",
+            department: q.department,
+            consultantId: doctor.id,
+            startedAt,
+            endedAt: null,
+            status: q.status,
+          })
+          .returning().then(one);
 
-    db.insert(s.encounterPayer)
-      .values({ encounterId: enc.id, payerId: payerOf(q.payer).id, policyNo: q.policyNo })
-      .run();
+    await db.insert(s.encounterPayer)
+            .values({ encounterId: enc.id, payerId: payerOf(q.payer).id, policyNo: q.policyNo });
 
     if (q.vitals) {
-      db.insert(s.vitals)
-        .values({
-          encounterId: enc.id,
-          bp: q.vitals.bp,
-          pulse: `${q.vitals.pulse}`,
-          temp: q.vitals.temp.toFixed(1),
-          spo2: `${q.vitals.spo2}`,
-          weight: `${q.vitals.weight}`,
-          recordedAt: clampPast(addMinutes(startedAt, 8), now),
-        })
-        .run();
+      await db.insert(s.vitals)
+                .values({
+                  encounterId: enc.id,
+                  bp: q.vitals.bp,
+                  pulse: `${q.vitals.pulse}`,
+                  temp: q.vitals.temp.toFixed(1),
+                  spo2: `${q.vitals.spo2}`,
+                  weight: `${q.vitals.weight}`,
+                  recordedAt: clampPast(addMinutes(startedAt, 8), now),
+                });
     }
 
     if (q.note) {
-      db.insert(s.clinicalNote)
-        .values({
-          encounterId: enc.id,
-          templateKey: DEPARTMENT_TEMPLATE[q.department],
-          payload: notePayload(q.department, q.note),
-          authoredBy: doctorUserId,
-          createdAt: clampPast(addMinutes(startedAt, 25), now),
-          signed: true,
-        })
-        .run();
+      await db.insert(s.clinicalNote)
+                .values({
+                  encounterId: enc.id,
+                  templateKey: DEPARTMENT_TEMPLATE[q.department],
+                  payload: notePayload(q.department, q.note),
+                  authoredBy: doctorUserId,
+                  createdAt: clampPast(addMinutes(startedAt, 25), now),
+                  signed: true,
+                });
     }
 
-    (q.labs ?? []).forEach((test, k) => {
-      db.insert(s.labOrder)
-        .values({
-          encounterId: enc.id,
-          testName: test,
-          rate: rateOf(test),
-          orderedAt: clampPast(addMinutes(startedAt, 30 + k * 3), now),
-        })
-        .run();
+    (q.labs ?? []).forEach(async (test, k) => {
+      await db.insert(s.labOrder)
+                .values({
+                  encounterId: enc.id,
+                  testName: test,
+                  rate: rateOf(test),
+                  orderedAt: clampPast(addMinutes(startedAt, 30 + k * 3), now),
+                });
     });
 
-    (q.drugs ?? []).forEach((drug, k) => {
+    (q.drugs ?? []).forEach(async (drug, k) => {
       const r = rxOf(drug);
-      db.insert(s.prescription)
-        .values({
-          encounterId: enc.id,
-          drugName: drug,
-          dose: r.dose,
-          frequency: r.frequency,
-          duration: r.duration,
-          quantity: r.quantity,
-          orderedAt: clampPast(addMinutes(startedAt, 35 + k * 3), now),
-        })
-        .run();
+      await db.insert(s.prescription)
+                .values({
+                  encounterId: enc.id,
+                  drugName: drug,
+                  dose: r.dose,
+                  frequency: r.frequency,
+                  duration: r.duration,
+                  quantity: r.quantity,
+                  orderedAt: clampPast(addMinutes(startedAt, 35 + k * 3), now),
+                });
     });
   });
 
@@ -1850,186 +1833,172 @@ export async function seedDemoData(db: Db): Promise<void> {
     const dischargedAt = dayAt(now, d.dischargedDaysAgo, 11, 40);
     const admittedAt = addHours(dischargedAt, -(d.days * 24 - 7));
 
-    const enc = db
-      .insert(s.encounter)
-      .values({
-        patientId: pid(d.patient),
-        type: "ipd",
-        department: d.department,
-        consultantId: doctor.id,
-        startedAt: admittedAt,
-        endedAt: dischargedAt,
-        status: "billed",
-      })
-      .returning()
-      .get();
+    const enc = await db
+          .insert(s.encounter)
+          .values({
+            patientId: pid(d.patient),
+            type: "ipd",
+            department: d.department,
+            consultantId: doctor.id,
+            startedAt: admittedAt,
+            endedAt: dischargedAt,
+            status: "billed",
+          })
+          .returning().then(one);
 
-    db.insert(s.encounterPayer)
-      .values({ encounterId: enc.id, payerId: payer.id, policyNo: d.policyNo })
-      .run();
+    await db.insert(s.encounterPayer)
+            .values({ encounterId: enc.id, payerId: payer.id, policyNo: d.policyNo });
 
-    const adm = db
-      .insert(s.admission)
-      .values({
-        encounterId: enc.id,
-        admittedAt,
-        dischargedAt,
-        admissionType: d.admissionType,
-        attendantName: d.attendantName,
-        attendantPhone: d.attendantPhone,
-        dischargeType: d.dischargeType,
-        advanceAmount: d.advance,
-      })
-      .returning()
-      .get();
+    const adm = await db
+          .insert(s.admission)
+          .values({
+            encounterId: enc.id,
+            admittedAt,
+            dischargedAt,
+            admissionType: d.admissionType,
+            attendantName: d.attendantName,
+            attendantPhone: d.attendantPhone,
+            dischargeType: d.dischargeType,
+            advanceAmount: d.advance,
+          })
+          .returning().then(one);
 
     // Closed occupancy — the bed went back to the pool and stays vacant.
-    db.insert(s.bedOccupancy)
-      .values({ admissionId: adm.id, bedId: bed.id, fromTs: admittedAt, toTs: dischargedAt })
-      .run();
+    await db.insert(s.bedOccupancy)
+            .values({ admissionId: adm.id, bedId: bed.id, fromTs: admittedAt, toTs: dischargedAt });
 
-    db.insert(s.clinicalNote)
-      .values({
-        encounterId: enc.id,
-        templateKey: DEPARTMENT_TEMPLATE[d.department],
-        payload: notePayload(d.department, d.note),
-        authoredBy: doctorUserId,
-        createdAt: addMinutes(admittedAt, 50),
-        signed: true,
-      })
-      .run();
+    await db.insert(s.clinicalNote)
+            .values({
+              encounterId: enc.id,
+              templateKey: DEPARTMENT_TEMPLATE[d.department],
+              payload: notePayload(d.department, d.note),
+              authoredBy: doctorUserId,
+              createdAt: addMinutes(admittedAt, 50),
+              signed: true,
+            });
 
-    db.insert(s.clinicalNote)
-      .values({
-        encounterId: enc.id,
-        templateKey: "discharge-summary",
-        payload: { ...d.summary },
-        authoredBy: doctorUserId,
-        createdAt: addMinutes(dischargedAt, -60),
-        signed: true,
-      })
-      .run();
+    await db.insert(s.clinicalNote)
+            .values({
+              encounterId: enc.id,
+              templateKey: "discharge-summary",
+              payload: { ...d.summary },
+              authoredBy: doctorUserId,
+              createdAt: addMinutes(dischargedAt, -60),
+              signed: true,
+            });
 
-    d.drugs.forEach((drug, i) => {
+    d.drugs.forEach(async (drug, i) => {
       const r = rxOf(drug);
-      db.insert(s.prescription)
-        .values({
-          encounterId: enc.id,
-          drugName: drug,
-          dose: r.dose,
-          frequency: r.frequency,
-          duration: r.duration,
-          quantity: r.quantity,
-          orderedAt: addMinutes(admittedAt, 100 + i * 5),
-        })
-        .run();
+      await db.insert(s.prescription)
+                .values({
+                  encounterId: enc.id,
+                  drugName: drug,
+                  dose: r.dose,
+                  frequency: r.frequency,
+                  duration: r.duration,
+                  quantity: r.quantity,
+                  orderedAt: addMinutes(admittedAt, 100 + i * 5),
+                });
     });
 
     /* Billing. Shares are computed inline with the money helpers so the
      * printed bill always re-adds exactly: payerShare + patientShare = amount. */
     const billedAt = addHours(dischargedAt, 1);
 
-    const addLine = (
+    const addLine = async (
       category: string,
       description: string,
       qty: number,
       rate: number
-    ): number => {
+    ): Promise<number> => {
       const amount = qty * rate;
       const { payerShare, patientShare } = splitShare(amount, payer.copayPercent);
-      const line = db
-        .insert(s.billLine)
-        .values({
-          encounterId: enc.id,
-          category,
-          description,
-          qty,
-          rate,
-          amount,
-          payerShare,
-          patientShare,
-          createdAt: billedAt,
-        })
-        .returning()
-        .get();
+      const line = await db
+              .insert(s.billLine)
+              .values({
+                encounterId: enc.id,
+                category,
+                description,
+                qty,
+                rate,
+                amount,
+                payerShare,
+                patientShare,
+                createdAt: billedAt,
+              })
+              .returning().then(one);
       return line.id;
     };
 
     // Consultation — one line, billed per day of stay.
     const consultName = `${d.department} Consultation`;
-    const consultLineId = addLine("Consultation", `${consultName} (${doctor.name})`, d.days, rateOf(consultName));
-    db.insert(s.billPosting)
-      .values({
-        encounterId: enc.id,
-        sourceKind: "consultation",
-        sourceId: String(enc.id),
-        billLineId: consultLineId,
-      })
-      .run();
+    const consultLineId = await addLine("Consultation", `${consultName} (${doctor.name})`, d.days, rateOf(consultName));
+    await db.insert(s.billPosting)
+            .values({
+              encounterId: enc.id,
+              sourceKind: "consultation",
+              sourceId: String(enc.id),
+              billLineId: consultLineId,
+            });
 
     // Room rent — per-day split so a payer's room-rate cap shows as a
     // patient-borne differential (Private bed on a TPA that covers Semi-Private).
     const perDay = splitRoomRent(ward.dailyRate, payer.copayPercent, payer.coveredRoomRate);
-    const roomLine = db
-      .insert(s.billLine)
-      .values({
-        encounterId: enc.id,
-        category: "Room Rent",
-        description: `${ward.name} · Bed ${bed.bedNumber}`,
-        qty: d.days,
-        rate: ward.dailyRate,
-        amount: ward.dailyRate * d.days,
-        payerShare: perDay.payerShare * d.days,
-        patientShare: perDay.patientShare * d.days,
-        createdAt: billedAt,
-      })
-      .returning()
-      .get();
+    const roomLine = await db
+          .insert(s.billLine)
+          .values({
+            encounterId: enc.id,
+            category: "Room Rent",
+            description: `${ward.name} · Bed ${bed.bedNumber}`,
+            qty: d.days,
+            rate: ward.dailyRate,
+            amount: ward.dailyRate * d.days,
+            payerShare: perDay.payerShare * d.days,
+            patientShare: perDay.patientShare * d.days,
+            createdAt: billedAt,
+          })
+          .returning().then(one);
 
-    const occupancy = db
-      .select()
-      .from(s.bedOccupancy)
-      .where(eq(s.bedOccupancy.admissionId, adm.id))
-      .all()[0];
+    const occupancy = (await db
+          .select()
+          .from(s.bedOccupancy)
+          .where(eq(s.bedOccupancy.admissionId, adm.id)))[0];
 
     for (let day = 1; day <= d.days; day += 1) {
-      db.insert(s.billPosting)
-        .values({
-          encounterId: enc.id,
-          sourceKind: "bed_day",
-          sourceId: `${occupancy.id}:${day}`,
-          billLineId: roomLine.id,
-        })
-        .run();
+      await db.insert(s.billPosting)
+                .values({
+                  encounterId: enc.id,
+                  sourceKind: "bed_day",
+                  sourceId: `${occupancy.id}:${day}`,
+                  billLineId: roomLine.id,
+                });
     }
 
     // Laboratory — one order, one line, one posting each.
-    d.labs.forEach((test, i) => {
-      const order = db
-        .insert(s.labOrder)
-        .values({
-          encounterId: enc.id,
-          testName: test,
-          rate: rateOf(test),
-          orderedAt: addMinutes(admittedAt, 60 + i * 90),
-        })
-        .returning()
-        .get();
-      const lineId = addLine("Laboratory", test, 1, order.rate);
-      db.insert(s.billPosting)
-        .values({
-          encounterId: enc.id,
-          sourceKind: "lab",
-          sourceId: String(order.id),
-          billLineId: lineId,
-        })
-        .run();
+    d.labs.forEach(async (test, i) => {
+      const order = await db
+              .insert(s.labOrder)
+              .values({
+                encounterId: enc.id,
+                testName: test,
+                rate: rateOf(test),
+                orderedAt: addMinutes(admittedAt, 60 + i * 90),
+              })
+              .returning().then(one);
+      const lineId = await addLine("Laboratory", test, 1, order.rate);
+      await db.insert(s.billPosting)
+                .values({
+                  encounterId: enc.id,
+                  sourceKind: "lab",
+                  sourceId: String(order.id),
+                  billLineId: lineId,
+                });
     });
 
-    for (const p of d.procedures) addLine("Procedure", p.name, p.qty, rateOf(p.name));
-    for (const p of d.pharmacy) addLine("Pharmacy", p.name, p.qty, rateOf(p.name));
-    for (const n of d.nursing) addLine("Nursing", n.name, n.qty, rateOf(n.name));
-    for (const o of d.other) addLine("Other", o.name, o.qty, rateOf(o.name));
+    for (const p of d.procedures) await addLine("Procedure", p.name, p.qty, rateOf(p.name));
+    for (const p of d.pharmacy) await addLine("Pharmacy", p.name, p.qty, rateOf(p.name));
+    for (const n of d.nursing) await addLine("Nursing", n.name, n.qty, rateOf(n.name));
+    for (const o of d.other) await addLine("Other", o.name, o.qty, rateOf(o.name));
   }
 
   /* ── Everything past registration-through-billing: scheduling, casualty,

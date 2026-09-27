@@ -38,7 +38,7 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
   const bedId = Number(raw);
   if (!Number.isInteger(bedId)) notFound();
 
-  const found = findBoardBed(bedId);
+  const found = await findBoardBed(bedId);
   if (!found) notFound();
 
   const { ward, bed } = found;
@@ -48,20 +48,19 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
   if (!o) {
     const requests =
       bed.state === "vacant"
-        ? db
-            .select({
-              encounterId: encounter.id,
-              patientName: patient.name,
-              uhid: patient.uhid,
-              department: encounter.department,
-              consultantName: consultant.name,
-            })
-            .from(encounter)
-            .innerJoin(patient, eq(patient.id, encounter.patientId))
-            .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-            .where(eq(encounter.status, "admission_advised"))
-            .orderBy(asc(encounter.startedAt))
-            .all()
+        ? (await db
+                        .select({
+                          encounterId: encounter.id,
+                          patientName: patient.name,
+                          uhid: patient.uhid,
+                          department: encounter.department,
+                          consultantName: consultant.name,
+                        })
+                        .from(encounter)
+                        .innerJoin(patient, eq(patient.id, encounter.patientId))
+                        .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+                        .where(eq(encounter.status, "admission_advised"))
+                        .orderBy(asc(encounter.startedAt)))
         : [];
     const since = bed.since ? fmtDateTime(bed.since) : null;
 
@@ -247,36 +246,33 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
   }
 
   // ── Occupied bed ───────────────────────────────────────────────────────
-  const pt = db.select().from(patient).where(eq(patient.id, o.patientId)).all()[0];
+  const pt = (await db.select().from(patient).where(eq(patient.id, o.patientId)))[0];
   if (!pt) notFound();
 
-  const notes = db
-    .select({
-      id: clinicalNote.id,
-      templateKey: clinicalNote.templateKey,
-      createdAt: clinicalNote.createdAt,
-      signed: clinicalNote.signed,
-      authorName: appUser.name,
-    })
-    .from(clinicalNote)
-    .leftJoin(appUser, eq(appUser.id, clinicalNote.authoredBy))
-    .where(eq(clinicalNote.encounterId, o.encounterId))
-    .orderBy(desc(clinicalNote.createdAt))
-    .all();
+  const notes = await db
+      .select({
+        id: clinicalNote.id,
+        templateKey: clinicalNote.templateKey,
+        createdAt: clinicalNote.createdAt,
+        signed: clinicalNote.signed,
+        authorName: appUser.name,
+      })
+      .from(clinicalNote)
+      .leftJoin(appUser, eq(appUser.id, clinicalNote.authoredBy))
+      .where(eq(clinicalNote.encounterId, o.encounterId))
+      .orderBy(desc(clinicalNote.createdAt));
 
-  const vitalRows = db
-    .select()
-    .from(vitals)
-    .where(eq(vitals.encounterId, o.encounterId))
-    .orderBy(desc(vitals.recordedAt))
-    .all();
+  const vitalRows = await db
+      .select()
+      .from(vitals)
+      .where(eq(vitals.encounterId, o.encounterId))
+      .orderBy(desc(vitals.recordedAt));
 
-  const nursingRows = db
-    .select()
-    .from(nursingNote)
-    .where(eq(nursingNote.admissionId, o.admissionId))
-    .orderBy(desc(nursingNote.recordedAt))
-    .all();
+  const nursingRows = await db
+      .select()
+      .from(nursingNote)
+      .where(eq(nursingNote.admissionId, o.admissionId))
+      .orderBy(desc(nursingNote.recordedAt));
 
   const day = dayOfStay(o.admittedAt);
 

@@ -35,11 +35,11 @@ export default async function RadiologyReportPage({
   const orderId = Number(raw);
   if (!Number.isInteger(orderId)) notFound();
 
-  const ctx = radiologyContext(orderId);
+  const ctx = await radiologyContext(orderId);
   if (!ctx) notFound();
 
   const { order, patient, encounter: enc, orderedBy, report, reportedBy } = ctx;
-  const consultants = reportingConsultants();
+  const consultants = await reportingConsultants();
   const user = await getCurrentUser();
   const defaultRadiologist =
     consultants.find((c) => c.id === user?.consultantId)?.id ?? consultants[0]?.id;

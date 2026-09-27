@@ -1,6 +1,6 @@
 import path from "node:path";
-import { sql } from "drizzle-orm";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
+import { getTableName, sql } from "drizzle-orm";
+import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { db } from "./index";
 import * as s from "./schema";
 import { ensureCredentials, runSeed } from "@/lib/seed";
@@ -13,12 +13,16 @@ import { ensureCredentials, runSeed } from "@/lib/seed";
 const g = globalThis as unknown as { __hmsSeeding?: Promise<void> };
 
 /**
- * Idempotent and cheap — drizzle no-ops once the migration is recorded. Run on
- * every call rather than caching a flag, so deleting data/demo.db while the dev
- * server is running recreates the schema instead of failing every request.
+ * Schema changes are applied by `npm run db:migrate` (version-controlled SQL in
+ * ./drizzle). In local development they are also applied once per server
+ * process, so a fresh checkout just works. On Vercel they are never run from a
+ * request: production schema changes are a deliberate, reviewed step.
  */
-function migrateOnce() {
-  migrate(db, { migrationsFolder: path.join(process.cwd(), "drizzle") });
+const gm = globalThis as unknown as { __hmsMigrated?: Promise<void> };
+async function migrateOnce() {
+  if (process.env.VERCEL) return;
+  gm.__hmsMigrated ??= migrate(db, { migrationsFolder: path.join(process.cwd(), "drizzle") });
+  await gm.__hmsMigrated;
 }
 
 /**
@@ -72,10 +76,11 @@ const WIPE_ORDER = [
   s.hospitalProfile,
 ] as const;
 
-function wipe() {
-  for (const t of WIPE_ORDER) db.delete(t).run();
-  // Restart UHIDs, bill numbers and every other id from 1 on a fresh demo.
-  db.run(sql`DELETE FROM sqlite_sequence`);
+async function wipe() {
+  // One statement: every demo table emptied and every id restarted at 1, so
+  // UHIDs and bill numbers begin again on a fresh demo.
+  const names = WIPE_ORDER.map((t) => `"${getTableName(t)}"`).join(", ");
+  await db.execute(sql.raw(`TRUNCATE ${names} RESTART IDENTITY CASCADE`));
 }
 
 /**
@@ -83,22 +88,22 @@ function wipe() {
  * writes exactly once — `hospital_profile` qualifies, `patient` does not,
  * because the structural seed inserts no patients.
  */
-function seededRowCount(): number {
-  return db.select({ n: sql<number>`count(*)` }).from(s.hospitalProfile).all()[0].n;
+async function seededRowCount(): Promise<number> {
+  return (await db.select({ n: sql<number>`count(*)::int` }).from(s.hospitalProfile))[0].n;
 }
 
 /** Ensures the schema exists and there is data to demo. Safe to call per request. */
 export async function ensureSeeded(): Promise<void> {
-  migrateOnce();
-  if (seededRowCount() > 0) {
-    backfillCredentials();
+  await migrateOnce();
+  if ((await seededRowCount()) > 0) {
+    await backfillCredentials();
     return;
   }
 
   // Concurrent first requests must not both seed.
   if (!g.__hmsSeeding) {
     g.__hmsSeeding = (async () => {
-      if (seededRowCount() === 0) await runSeed(db);
+      if ((await seededRowCount()) === 0) await runSeed(db);
     })().finally(() => {
       g.__hmsSeeding = undefined;
     });
@@ -108,15 +113,15 @@ export async function ensureSeeded(): Promise<void> {
 
 /** §6 reset: wipe everything and re-seed in one click. */
 export async function reseed(): Promise<void> {
-  migrateOnce();
-  wipe();
+  await migrateOnce();
+  await wipe();
   await runSeed(db);
 }
 
 /** Once per process: a database seeded before sign-in existed gets usernames. */
-function backfillCredentials() {
+async function backfillCredentials() {
   const g2 = globalThis as unknown as { __hmsCredentialsChecked?: boolean };
   if (g2.__hmsCredentialsChecked) return;
-  ensureCredentials(db);
+  await ensureCredentials(db);
   g2.__hmsCredentialsChecked = true;
 }

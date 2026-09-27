@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { and, eq, gt } from "drizzle-orm";
-import { db, appUser, hospitalProfile, session, type AppUser } from "@/lib/db";
+import { db, appUser, hospitalProfile, session, type AppUser, first } from "@/lib/db";
 import { flash } from "@/lib/flash";
 import { NAV_BY_ROLE, canAccess, landingFor, type Role } from "@/lib/access";
 
@@ -26,12 +26,11 @@ const SESSION_HOURS = 12;
 export async function getCurrentUser(): Promise<AppUser | null> {
   const id = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!id) return null;
-  const row = db
-    .select({ user: appUser })
-    .from(session)
-    .innerJoin(appUser, eq(appUser.id, session.userId))
-    .where(and(eq(session.id, id), gt(session.expiresAt, new Date())))
-    .get();
+  const row = await db
+      .select({ user: appUser })
+      .from(session)
+      .innerJoin(appUser, eq(appUser.id, session.userId))
+      .where(and(eq(session.id, id), gt(session.expiresAt, new Date()))).then(first);
   return row?.user ?? null;
 }
 
@@ -40,7 +39,7 @@ export async function startSession(userId: number): Promise<void> {
   const id = randomBytes(32).toString("base64url");
   const now = new Date();
   const expiresAt = new Date(now.getTime() + SESSION_HOURS * 3_600_000);
-  db.insert(session).values({ id, userId, createdAt: now, expiresAt }).run();
+  await db.insert(session).values({ id, userId, createdAt: now, expiresAt });
   (await cookies()).set(SESSION_COOKIE, id, {
     path: "/",
     httpOnly: true,
@@ -54,13 +53,13 @@ export async function startSession(userId: number): Promise<void> {
 export async function endSession(): Promise<void> {
   const jar = await cookies();
   const id = jar.get(SESSION_COOKIE)?.value;
-  if (id) db.delete(session).where(eq(session.id, id)).run();
+  if (id) await db.delete(session).where(eq(session.id, id));
   jar.delete(SESSION_COOKIE);
 }
 
 /** Demo mode: one-click profiles and the role switcher. On unless switched off. */
-export function isDemoMode(): boolean {
-  const row = db.select({ demoMode: hospitalProfile.demoMode }).from(hospitalProfile).get();
+export async function isDemoMode(): Promise<boolean> {
+  const row = await db.select({ demoMode: hospitalProfile.demoMode }).from(hospitalProfile).then(first);
   return row?.demoMode ?? true;
 }
 

@@ -84,9 +84,9 @@ export type RunningBill = {
  * @/lib/billing — posted lines from the bill summary, the rest from the same
  * unbilled diff the billing desk works from.
  */
-export function getRunningBill(encounterId: number): RunningBill {
-  const summary = getBillSummary(encounterId);
-  const items = getUnbilledItems(encounterId);
+export async function getRunningBill(encounterId: number): Promise<RunningBill> {
+  const summary = await getBillSummary(encounterId);
+  const items = await getUnbilledItems(encounterId);
   const accrued = items.reduce((n, i) => n + i.amount, 0);
   return {
     posted: summary.gross,
@@ -159,39 +159,37 @@ export function recovery(c: Claim | null): Recovery {
  * ──────────────────────────────────────────────────────────────────────────── */
 
 /** One pre-auth per encounter — the newest wins if a demo ever produced two. */
-export function getPreauth(encounterId: number): Preauth | null {
-  const [row] = db
-    .select()
-    .from(preauth)
-    .where(eq(preauth.encounterId, encounterId))
-    .orderBy(desc(preauth.id))
-    .limit(1)
-    .all();
+export async function getPreauth(encounterId: number): Promise<Preauth | null> {
+  const [row] = await db
+      .select()
+      .from(preauth)
+      .where(eq(preauth.encounterId, encounterId))
+      .orderBy(desc(preauth.id))
+      .limit(1);
   return row ?? null;
 }
 
-export function getClaim(encounterId: number): Claim | null {
-  const [row] = db
-    .select()
-    .from(claim)
-    .where(eq(claim.encounterId, encounterId))
-    .orderBy(desc(claim.id))
-    .limit(1)
-    .all();
+export async function getClaim(encounterId: number): Promise<Claim | null> {
+  const [row] = await db
+      .select()
+      .from(claim)
+      .where(eq(claim.encounterId, encounterId))
+      .orderBy(desc(claim.id))
+      .limit(1);
   return row ?? null;
 }
 
-function preauthByEncounter(): Map<number, Preauth> {
+async function preauthByEncounter(): Promise<Map<number, Preauth>> {
   const m = new Map<number, Preauth>();
-  for (const p of db.select().from(preauth).orderBy(asc(preauth.id)).all()) {
+  for (const p of (await db.select().from(preauth).orderBy(asc(preauth.id)))) {
     m.set(p.encounterId, p);
   }
   return m;
 }
 
-function claimByEncounter(): Map<number, Claim> {
+async function claimByEncounter(): Promise<Map<number, Claim>> {
   const m = new Map<number, Claim>();
-  for (const c of db.select().from(claim).orderBy(asc(claim.id)).all()) {
+  for (const c of (await db.select().from(claim).orderBy(asc(claim.id)))) {
     m.set(c.encounterId, c);
   }
   return m;
@@ -217,21 +215,20 @@ function pickDiagnosis(payload: Record<string, string>): string | null {
  * summary's final diagnosis always wins; otherwise the latest consultation
  * note's provisional diagnosis. One grouped read rather than a query per row.
  */
-export function noteDiagnoses(encounterIds: number[]): Map<number, string> {
+export async function noteDiagnoses(encounterIds: number[]): Promise<Map<number, string>> {
   const out = new Map<number, string>();
   if (encounterIds.length === 0) return out;
 
   const fromSummary = new Set<number>();
-  const notes = db
-    .select({
-      encounterId: clinicalNote.encounterId,
-      templateKey: clinicalNote.templateKey,
-      payload: clinicalNote.payload,
-    })
-    .from(clinicalNote)
-    .where(inArray(clinicalNote.encounterId, encounterIds))
-    .orderBy(asc(clinicalNote.id))
-    .all();
+  const notes = await db
+      .select({
+        encounterId: clinicalNote.encounterId,
+        templateKey: clinicalNote.templateKey,
+        payload: clinicalNote.payload,
+      })
+      .from(clinicalNote)
+      .where(inArray(clinicalNote.encounterId, encounterIds))
+      .orderBy(asc(clinicalNote.id));
 
   for (const n of notes) {
     const text = pickDiagnosis(n.payload);
@@ -246,8 +243,8 @@ export function noteDiagnoses(encounterIds: number[]): Map<number, string> {
   return out;
 }
 
-export function noteDiagnosis(encounterId: number): string | null {
-  return noteDiagnoses([encounterId]).get(encounterId) ?? null;
+export async function noteDiagnosis(encounterId: number): Promise<string | null> {
+  return (await noteDiagnoses([encounterId])).get(encounterId) ?? null;
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -286,66 +283,65 @@ export type PreauthWorkRow = {
  * sanction first, then one admitted with no request raised at all, then one
  * waiting on the payer, then the settled remainder.
  */
-export function getPreauthWorklist(now: Date = new Date()): PreauthWorkRow[] {
-  const rows = db
-    .select({
-      encounterId: encounter.id,
-      patientId: patient.id,
-      patientName: patient.name,
-      uhid: patient.uhid,
-      encounterType: encounter.type,
-      encounterStatus: encounter.status,
-      department: encounter.department,
-      startedAt: encounter.startedAt,
-      consultantName: consultant.name,
-      payerId: payer.id,
-      payerName: payer.name,
-      payerType: payer.type,
-      policyNo: encounterPayer.policyNo,
-      admittedAt: admission.admittedAt,
-      dischargedAt: admission.dischargedAt,
-    })
-    .from(encounter)
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .innerJoin(encounterPayer, eq(encounterPayer.encounterId, encounter.id))
-    .innerJoin(payer, eq(payer.id, encounterPayer.payerId))
-    .leftJoin(admission, eq(admission.encounterId, encounter.id))
-    .where(ne(payer.type, "cash"))
-    .orderBy(asc(encounter.id))
-    .all();
+export async function getPreauthWorklist(now: Date = new Date()): Promise<PreauthWorkRow[]> {
+  const rows = await db
+      .select({
+        encounterId: encounter.id,
+        patientId: patient.id,
+        patientName: patient.name,
+        uhid: patient.uhid,
+        encounterType: encounter.type,
+        encounterStatus: encounter.status,
+        department: encounter.department,
+        startedAt: encounter.startedAt,
+        consultantName: consultant.name,
+        payerId: payer.id,
+        payerName: payer.name,
+        payerType: payer.type,
+        policyNo: encounterPayer.policyNo,
+        admittedAt: admission.admittedAt,
+        dischargedAt: admission.dischargedAt,
+      })
+      .from(encounter)
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .innerJoin(encounterPayer, eq(encounterPayer.encounterId, encounter.id))
+      .innerJoin(payer, eq(payer.id, encounterPayer.payerId))
+      .leftJoin(admission, eq(admission.encounterId, encounter.id))
+      .where(ne(payer.type, "cash"))
+      .orderBy(asc(encounter.id));
 
-  const preauths = preauthByEncounter();
+  const preauths = await preauthByEncounter();
   const live = rows.filter(
     (r) => r.encounterStatus === STATUS_ADMITTED || preauths.has(r.encounterId)
   );
-  const diagnoses = noteDiagnoses(live.map((r) => r.encounterId));
+  const diagnoses = await noteDiagnoses(live.map((r) => r.encounterId));
 
-  const out: PreauthWorkRow[] = live.map((r) => {
-    const pa = preauths.get(r.encounterId) ?? null;
-    const bill = getRunningBill(r.encounterId);
-    return {
-      encounterId: r.encounterId,
-      patientId: r.patientId,
-      patientName: r.patientName,
-      uhid: r.uhid,
-      encounterType: r.encounterType,
-      encounterStatus: r.encounterStatus,
-      department: r.department,
-      consultantName: r.consultantName,
-      payerId: r.payerId,
-      payerName: r.payerName,
-      payerType: r.payerType,
-      policyNo: r.policyNo,
-      admittedAt: r.admittedAt,
-      dischargedAt: r.dischargedAt,
-      stayDays: r.admittedAt ? bedDays(r.admittedAt, r.dischargedAt ?? now) : 0,
-      diagnosis: pa?.diagnosis ?? diagnoses.get(r.encounterId) ?? null,
-      preauth: pa,
-      bill,
-      cover: coverage(pa?.approvedAmount ?? null, bill.total),
-    };
-  });
+  const out: PreauthWorkRow[] = await Promise.all(live.map(async (r) => {
+      const pa = preauths.get(r.encounterId) ?? null;
+      const bill = await getRunningBill(r.encounterId);
+      return {
+        encounterId: r.encounterId,
+        patientId: r.patientId,
+        patientName: r.patientName,
+        uhid: r.uhid,
+        encounterType: r.encounterType,
+        encounterStatus: r.encounterStatus,
+        department: r.department,
+        consultantName: r.consultantName,
+        payerId: r.payerId,
+        payerName: r.payerName,
+        payerType: r.payerType,
+        policyNo: r.policyNo,
+        admittedAt: r.admittedAt,
+        dischargedAt: r.dischargedAt,
+        stayDays: r.admittedAt ? bedDays(r.admittedAt, r.dischargedAt ?? now) : 0,
+        diagnosis: pa?.diagnosis ?? diagnoses.get(r.encounterId) ?? null,
+        preauth: pa,
+        bill,
+        cover: coverage(pa?.approvedAmount ?? null, bill.total),
+      };
+    }));
 
   return out.sort((a, b) => rank(a) - rank(b) || b.bill.total - a.bill.total);
 }
@@ -390,52 +386,51 @@ export type ClaimWorkRow = {
  * claim already raised and those still to raise one. Unclaimed bills sort to
  * the top, then claims still owed money, then the fully recovered.
  */
-export function getClaimWorklist(): ClaimWorkRow[] {
-  const rows = db
-    .select({
-      encounterId: encounter.id,
-      patientId: patient.id,
-      patientName: patient.name,
-      uhid: patient.uhid,
-      department: encounter.department,
-      payerId: payer.id,
-      payerName: payer.name,
-      payerType: payer.type,
-      policyNo: encounterPayer.policyNo,
-    })
-    .from(encounter)
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(encounterPayer, eq(encounterPayer.encounterId, encounter.id))
-    .innerJoin(payer, eq(payer.id, encounterPayer.payerId))
-    .where(eq(encounter.status, STATUS_BILLED))
-    .orderBy(desc(encounter.id))
-    .all();
+export async function getClaimWorklist(): Promise<ClaimWorkRow[]> {
+  const rows = await db
+      .select({
+        encounterId: encounter.id,
+        patientId: patient.id,
+        patientName: patient.name,
+        uhid: patient.uhid,
+        department: encounter.department,
+        payerId: payer.id,
+        payerName: payer.name,
+        payerType: payer.type,
+        policyNo: encounterPayer.policyNo,
+      })
+      .from(encounter)
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(encounterPayer, eq(encounterPayer.encounterId, encounter.id))
+      .innerJoin(payer, eq(payer.id, encounterPayer.payerId))
+      .where(eq(encounter.status, STATUS_BILLED))
+      .orderBy(desc(encounter.id));
 
-  const claims = claimByEncounter();
+  const claims = await claimByEncounter();
 
-  const out: ClaimWorkRow[] = rows
-    .filter((r) => r.payerType !== "cash")
-    .map((r) => {
-      const summary = getBillSummary(r.encounterId);
-      const c = claims.get(r.encounterId) ?? null;
-      return {
-        encounterId: r.encounterId,
-        patientId: r.patientId,
-        patientName: r.patientName,
-        uhid: r.uhid,
-        department: r.department,
-        payerId: r.payerId,
-        payerName: r.payerName,
-        payerType: r.payerType,
-        policyNo: r.policyNo,
-        billDate: summary.billDate,
-        gross: summary.gross,
-        claimable: summary.payerTotal,
-        patientShare: summary.patientTotal,
-        claim: c,
-        recovery: recovery(c),
-      };
-    });
+  const out: ClaimWorkRow[] = await Promise.all(rows
+      .filter((r) => r.payerType !== "cash")
+      .map(async (r) => {
+        const summary = await getBillSummary(r.encounterId);
+        const c = claims.get(r.encounterId) ?? null;
+        return {
+          encounterId: r.encounterId,
+          patientId: r.patientId,
+          patientName: r.patientName,
+          uhid: r.uhid,
+          department: r.department,
+          payerId: r.payerId,
+          payerName: r.payerName,
+          payerType: r.payerType,
+          policyNo: r.policyNo,
+          billDate: summary.billDate,
+          gross: summary.gross,
+          claimable: summary.payerTotal,
+          patientShare: summary.patientTotal,
+          claim: c,
+          recovery: recovery(c),
+        };
+      }));
 
   return out.sort(
     (a, b) => claimRank(a) - claimRank(b) || b.recovery.outstanding - a.recovery.outstanding

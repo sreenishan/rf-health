@@ -18,7 +18,7 @@ export default async function CaseRecordsPage({
   searchParams: Promise<{ chapter?: string }>;
 }) {
   const { chapter } = await searchParams;
-  const all = getCaseRecords();
+  const all = await getCaseRecords();
   const chapters = recordChapters(all);
   const rows = chapter ? all.filter((r) => r.codes.some((c) => c.chapter === chapter)) : all;
   const incomplete = all.filter((r) => !r.sheet.complete).length;

@@ -25,8 +25,7 @@ import {
   encounter,
   patient,
   prescription,
-  ward,
-} from "@/lib/db";
+  ward, first } from "@/lib/db";
 import { LAB_ORDER_STATUS, RADIOLOGY_STATUS } from "@/lib/constants";
 import { canAccess, getCurrentUser } from "@/lib/auth";
 import { auditEntries } from "@/lib/audit";
@@ -111,58 +110,55 @@ export default async function PatientProfilePage({
   if (!Number.isInteger(patientId)) notFound();
   const tab: TabKey = TABS.some((t) => t.key === rawTab) ? (rawTab as TabKey) : "overview";
 
-  const p = db.select().from(patient).where(eq(patient.id, patientId)).get();
+  const p = await db.select().from(patient).where(eq(patient.id, patientId)).then(first);
   if (!p) notFound();
 
   // ── Everything the tabs need, read once ─────────────────────────────────
-  const encounters = db
-    .select({
-      id: encounter.id,
-      type: encounter.type,
-      department: encounter.department,
-      startedAt: encounter.startedAt,
-      endedAt: encounter.endedAt,
-      status: encounter.status,
-      consultantName: consultant.name,
-    })
-    .from(encounter)
-    .innerJoin(consultant, eq(encounter.consultantId, consultant.id))
-    .where(eq(encounter.patientId, p.id))
-    .orderBy(desc(encounter.startedAt), desc(encounter.id))
-    .all();
+  const encounters = await db
+      .select({
+        id: encounter.id,
+        type: encounter.type,
+        department: encounter.department,
+        startedAt: encounter.startedAt,
+        endedAt: encounter.endedAt,
+        status: encounter.status,
+        consultantName: consultant.name,
+      })
+      .from(encounter)
+      .innerJoin(consultant, eq(encounter.consultantId, consultant.id))
+      .where(eq(encounter.patientId, p.id))
+      .orderBy(desc(encounter.startedAt), desc(encounter.id));
   const encIds = encounters.map((e) => e.id);
   const encById = new Map(encounters.map((e) => [e.id, e]));
 
   const stays = encIds.length
-    ? db.select().from(admission).where(inArray(admission.encounterId, encIds)).all()
+    ? (await db.select().from(admission).where(inArray(admission.encounterId, encIds)))
     : [];
   const stayByEnc = new Map(stays.map((a) => [a.encounterId, a]));
 
   // Where an admitted patient is lying right now.
   const openStay = stays.find((a) => !a.dischargedAt);
   const currentBed = openStay
-    ? db
-        .select({ bedId: bed.id, bedNumber: bed.bedNumber, wardName: ward.name })
-        .from(bedOccupancy)
-        .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
-        .innerJoin(ward, eq(ward.id, bed.wardId))
-        .where(and(eq(bedOccupancy.admissionId, openStay.id), isNull(bedOccupancy.toTs)))
-        .get()
+    ? (await db
+              .select({ bedId: bed.id, bedNumber: bed.bedNumber, wardName: ward.name })
+              .from(bedOccupancy)
+              .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
+              .innerJoin(ward, eq(ward.id, bed.wardId))
+              .where(and(eq(bedOccupancy.admissionId, openStay.id), isNull(bedOccupancy.toTs))).then(first))
     : undefined;
 
   const rx = encIds.length
-    ? db
-        .select()
-        .from(prescription)
-        .where(inArray(prescription.encounterId, encIds))
-        .orderBy(desc(prescription.orderedAt))
-        .all()
+    ? (await db
+              .select()
+              .from(prescription)
+              .where(inArray(prescription.encounterId, encIds))
+              .orderBy(desc(prescription.orderedAt)))
     : [];
 
-  const labs = labRows()
+  const labs = (await labRows())
     .filter((r) => r.patient.id === p.id)
     .sort((a, b) => b.order.orderedAt.getTime() - a.order.orderedAt.getTime());
-  const imaging = radiologyRows()
+  const imaging = (await radiologyRows())
     .filter((r) => r.patient.id === p.id)
     .sort((a, b) => b.order.orderedAt.getTime() - a.order.orderedAt.getTime());
 
@@ -190,7 +186,7 @@ export default async function PatientProfilePage({
   }
   docs.sort((a, b) => b.at.getTime() - a.at.getTime());
 
-  const history = auditEntries({ patientId: p.id });
+  const history = await auditEntries({ patientId: p.id });
   const me = await getCurrentUser();
   const canEdit = !!me && canAccess(me.role, `/patients/${p.id}/edit`);
 

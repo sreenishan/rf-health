@@ -14,6 +14,7 @@ import { getBillSummary } from "@/lib/billing";
 import { dayAt, addMinutes, addHours, addDays, between, expiryEndOfMonth } from "./clock";
 import { PANELS, CLINICAL_PROFILES, resultsFor } from "./lab-panels";
 import { IMAGING_TESTS, isImaging } from "@/app/(app)/lab/_lib/analytes";
+import { first, one } from "@/lib/db";
 
 /**
  * Volume for every module layered on top of the original registration →
@@ -55,29 +56,29 @@ export async function seedHmisModules(db: Db, rawNow: Date): Promise<void> {
     0
   );
 
-  const consultants = db.select().from(s.consultant).orderBy(asc(s.consultant.id)).all();
-  const patients = db.select().from(s.patient).orderBy(asc(s.patient.id)).all();
-  const payers = db.select().from(s.payer).orderBy(asc(s.payer.id)).all();
-  const wards = db.select().from(s.ward).orderBy(asc(s.ward.dailyRate)).all();
-  const services = db.select().from(s.service).all();
+  const consultants = await db.select().from(s.consultant).orderBy(asc(s.consultant.id));
+  const patients = await db.select().from(s.patient).orderBy(asc(s.patient.id));
+  const payers = await db.select().from(s.payer).orderBy(asc(s.payer.id));
+  const wards = await db.select().from(s.ward).orderBy(asc(s.ward.dailyRate));
+  const services = await db.select().from(s.service);
   const rateByName = new Map(services.map((x) => [x.name, x.rate]));
   const cashPayer = payers.find((p) => p.type === "cash")!;
   const nonCashPayers = payers.filter((p) => p.type !== "cash");
 
-  const users = db.select().from(s.appUser).all();
+  const users = await db.select().from(s.appUser);
   const userByRole = (role: string) => users.find((u) => u.role === role) ?? null;
   const labUser = userByRole("lab");
   const radUser = userByRole("radiology");
   const insUser = userByRole("insurance");
   const mrdUser = userByRole("mrd");
 
-  seedAppointmentsAndArrivals(db, now, consultants, patients, payers, cashPayer);
+  await seedAppointmentsAndArrivals(db, now, consultants, patients, payers, cashPayer);
   seedCasualty(db, now, consultants, patients, cashPayer);
-  seedLaboratory(db, now, labUser);
-  seedRadiology(db, now, rateByName, consultants, radUser);
-  const drugIds = seedPharmacy(db, now, wards);
-  seedInsurance(db, now, nonCashPayers, insUser);
-  seedMedicalRecords(db, now, mrdUser);
+  await seedLaboratory(db, now, labUser);
+  await seedRadiology(db, now, rateByName, consultants, radUser);
+  const drugIds = await seedPharmacy(db, now, wards);
+  await seedInsurance(db, now, nonCashPayers, insUser);
+  await seedMedicalRecords(db, now, mrdUser);
 
   void drugIds;
 }
@@ -91,22 +92,21 @@ export async function seedHmisModules(db: Db, rawNow: Date): Promise<void> {
  * appointment book would show as having turned up.
  * ══════════════════════════════════════════════════════════════════════════ */
 
-function seedAppointmentsAndArrivals(
+async function seedAppointmentsAndArrivals(
   db: Db,
   now: Date,
   consultants: (typeof s.consultant.$inferSelect)[],
   patients: (typeof s.patient.$inferSelect)[],
   payers: (typeof s.payer.$inferSelect)[],
   cashPayer: typeof s.payer.$inferSelect
-): void {
+): Promise<void> {
   // Link a subset of today's already-seeded OPD encounters to a booked slot,
   // so the appointment book and the OPD queue agree about who turned up.
-  const todaysOpd = db
-    .select()
-    .from(s.encounter)
-    .where(and(eq(s.encounter.type, "opd")))
-    .orderBy(asc(s.encounter.startedAt))
-    .all()
+  const todaysOpd = (await db
+      .select()
+      .from(s.encounter)
+      .where(and(eq(s.encounter.type, "opd")))
+      .orderBy(asc(s.encounter.startedAt)))
     .filter((e) => sameDay(e.startedAt, now));
 
   let apptIdx = 0;
@@ -119,18 +119,17 @@ function seedAppointmentsAndArrivals(
     }
     const slot = pick(SLOT_TIMES, apptIdx);
     const seen = enc.status === "consulted" || enc.status === "admission_advised";
-    db.insert(s.appointment)
-      .values({
-        patientId: enc.patientId,
-        consultantId: enc.consultantId,
-        department: enc.department,
-        slotAt: snapToSlot(enc.startedAt, slot),
-        status: seen ? "seen" : "arrived",
-        reason: null,
-        encounterId: enc.id,
-        createdAt: addMinutes(enc.startedAt, -20),
-      })
-      .run();
+    await db.insert(s.appointment)
+            .values({
+              patientId: enc.patientId,
+              consultantId: enc.consultantId,
+              department: enc.department,
+              slotAt: snapToSlot(enc.startedAt, slot),
+              status: seen ? "seen" : "arrived",
+              reason: null,
+              encounterId: enc.id,
+              createdAt: addMinutes(enc.startedAt, -20),
+            });
     apptIdx += 1;
   }
 
@@ -156,7 +155,7 @@ function seedAppointmentsAndArrivals(
 
   let n = 0;
   for (let dayOffset = 0; dayOffset <= 6; dayOffset += 1) {
-    consultants.forEach((c, ci) => {
+    consultants.forEach(async (c, ci) => {
       // A handful of slots per consultant per day — a full grid would leave
       // nothing free to book live on stage.
       // The book thins out further ahead, as a real one does.
@@ -189,24 +188,23 @@ function seedAppointmentsAndArrivals(
 
         const patient = pick(patients, n * 7 + ci * 3);
         const payer = pick(payers, n + ci) ?? cashPayer;
-        db.insert(s.appointment)
-          .values({
-            patientId: patient.id,
-            consultantId: c.id,
-            department: c.department,
-            slotAt: at,
-            status,
-            reason: pick(REASONS, n + ci),
-            cancelReason: status === "cancelled" ? pick(CANCEL_REASONS, n) : null,
-            statusAt: status === "booked" ? null : status === "no_show" ? addMinutes(at, 30) : addHours(now, -(n % 20)),
-            encounterId: null,
-            // Anchored to `now`, never to the slot itself — a slot two days
-            // out is legitimately in the future (that is the whole point of
-            // booking ahead), but the booking record of when the clerk made
-            // it never is.
-            createdAt: addHours(now, -(1 + (n % 72))),
-          })
-          .run();
+        await db.insert(s.appointment)
+                    .values({
+                      patientId: patient.id,
+                      consultantId: c.id,
+                      department: c.department,
+                      slotAt: at,
+                      status,
+                      reason: pick(REASONS, n + ci),
+                      cancelReason: status === "cancelled" ? pick(CANCEL_REASONS, n) : null,
+                      statusAt: status === "booked" ? null : status === "no_show" ? addMinutes(at, 30) : addHours(now, -(n % 20)),
+                      encounterId: null,
+                      // Anchored to `now`, never to the slot itself — a slot two days
+                      // out is legitimately in the future (that is the whole point of
+                      // booking ahead), but the booking record of when the clerk made
+                      // it never is.
+                      createdAt: addHours(now, -(1 + (n % 72))),
+                    });
         n += 1;
       }
     });
@@ -257,7 +255,7 @@ function seedCasualty(
   const genMed = consultants.find((c) => c.department === "General Medicine") ?? consultants[0];
   const ortho = consultants.find((c) => c.department === "Orthopaedics") ?? consultants[0];
 
-  CASUALTY_CASES.forEach((c, i) => {
+  CASUALTY_CASES.forEach(async (c, i) => {
     const doctor = /fracture|forearm|ankle/i.test(c.complaint) ? ortho : genMed;
     // Spread arrivals across the last few hours, oldest first, newest last —
     // the last case (index 6, green) arrived most recently. Anchored as an
@@ -269,35 +267,33 @@ function seedCasualty(
       i * 5
     );
 
-    const encId = db
-      .insert(s.encounter)
-      .values({
-        patientId: patient.id,
-        type: "opd",
-        department: doctor.department,
-        consultantId: doctor.id,
-        startedAt: arrivedAt,
-        // Every case in the demo's story has been triaged but the department
-        // has not yet worked all the way down the board — the worst case
-        // (index 0, red) is deliberately left at "waiting" so a red patient is
-        // visibly still sitting there when the casualty board is opened.
-        status: i === 0 ? INITIAL_STATUS : i % 3 === 0 ? "vitals_done" : "waiting",
-      })
-      .returning({ id: s.encounter.id })
-      .get().id;
+    const encId = (await db
+          .insert(s.encounter)
+          .values({
+            patientId: patient.id,
+            type: "opd",
+            department: doctor.department,
+            consultantId: doctor.id,
+            startedAt: arrivedAt,
+            // Every case in the demo's story has been triaged but the department
+            // has not yet worked all the way down the board — the worst case
+            // (index 0, red) is deliberately left at "waiting" so a red patient is
+            // visibly still sitting there when the casualty board is opened.
+            status: i === 0 ? INITIAL_STATUS : i % 3 === 0 ? "vitals_done" : "waiting",
+          })
+          .returning({ id: s.encounter.id }).then(one))!.id;
 
-    db.insert(s.encounterPayer).values({ encounterId: encId, payerId: cashPayer.id }).run();
+    await db.insert(s.encounterPayer).values({ encounterId: encId, payerId: cashPayer.id });
 
-    db.insert(s.triage)
-      .values({
-        encounterId: encId,
-        level: c.level,
-        complaint: c.complaint,
-        arrivalMode: c.mode,
-        arrivedAt,
-        triagedBy: null,
-      })
-      .run();
+    await db.insert(s.triage)
+            .values({
+              encounterId: encId,
+              level: c.level,
+              complaint: c.complaint,
+              arrivalMode: c.mode,
+              arrivedAt,
+              triagedBy: null,
+            });
   });
   void ARRIVAL_MODES;
 }
@@ -312,32 +308,30 @@ function seedCasualty(
  * released-reports register always has real reports to show.
  * ══════════════════════════════════════════════════════════════════════════ */
 
-function seedLaboratory(db: Db, now: Date, labUser: typeof s.appUser.$inferSelect | null): void {
-  const rows = db
-    .select({ order: s.labOrder, encounter: s.encounter, patient: s.patient })
-    .from(s.labOrder)
-    .innerJoin(s.encounter, eq(s.labOrder.encounterId, s.encounter.id))
-    .innerJoin(s.patient, eq(s.encounter.patientId, s.patient.id))
-    .orderBy(asc(s.labOrder.id))
-    .all()
+async function seedLaboratory(db: Db, now: Date, labUser: typeof s.appUser.$inferSelect | null): Promise<void> {
+  const rows = (await db
+      .select({ order: s.labOrder, encounter: s.encounter, patient: s.patient })
+      .from(s.labOrder)
+      .innerJoin(s.encounter, eq(s.labOrder.encounterId, s.encounter.id))
+      .innerJoin(s.patient, eq(s.encounter.patientId, s.patient.id))
+      .orderBy(asc(s.labOrder.id)))
     .filter((r) => !isImaging(r.order.testName) && r.order.testName in PANELS);
 
-  rows.forEach((r, i) => {
+  rows.forEach(async (r, i) => {
     const stage = r.encounter.status === "billed" ? 3 : i % 4;
     if (stage === 0) return; // ordered only — nothing further to record
 
     const collectedAt = between(addMinutes(r.order.orderedAt, 25), r.order.orderedAt, now);
-    const sampleId = db
-      .insert(s.labSample)
-      .values({
-        labOrderId: r.order.id,
-        sampleNo: `LAB/${collectedAt.getFullYear()}/${String(r.order.id).padStart(5, "0")}`,
-        specimen: PANELS[r.order.testName].specimen,
-        collectedAt,
-        collectedBy: labUser?.id ?? null,
-      })
-      .returning({ id: s.labSample.id })
-      .get().id;
+    const sampleId = (await db
+          .insert(s.labSample)
+          .values({
+            labOrderId: r.order.id,
+            sampleNo: `LAB/${collectedAt.getFullYear()}/${String(r.order.id).padStart(5, "0")}`,
+            specimen: PANELS[r.order.testName].specimen,
+            collectedAt,
+            collectedBy: labUser?.id ?? null,
+          })
+          .returning({ id: s.labSample.id }).then(one))!.id;
     void sampleId;
     if (stage === 1) return; // collected, not yet resulted
 
@@ -348,22 +342,21 @@ function seedLaboratory(db: Db, now: Date, labUser: typeof s.appUser.$inferSelec
     const enteredAt = between(addMinutes(collectedAt, 90), collectedAt, now);
     const validatedAt = stage === 3 ? between(addMinutes(enteredAt, 40), enteredAt, now) : null;
 
-    db.insert(s.labResult)
-      .values(
-        results.map((res) => ({
-          labOrderId: r.order.id,
-          analyte: res.analyte,
-          value: res.value,
-          unit: res.unit,
-          refRange: res.refRange,
-          flag: res.flag,
-          enteredAt,
-          enteredBy: labUser?.id ?? null,
-          validatedAt,
-          validatedBy: validatedAt ? (labUser?.id ?? null) : null,
-        }))
-      )
-      .run();
+    await db.insert(s.labResult)
+            .values(
+              results.map((res) => ({
+                labOrderId: r.order.id,
+                analyte: res.analyte,
+                value: res.value,
+                unit: res.unit,
+                refRange: res.refRange,
+                flag: res.flag,
+                enteredAt,
+                enteredBy: labUser?.id ?? null,
+                validatedAt,
+                validatedBy: validatedAt ? (labUser?.id ?? null) : null,
+              }))
+            );
   });
 }
 
@@ -414,44 +407,42 @@ const FINDINGS_ABNORMAL: Record<string, { findings: string; impression: string }
   },
 };
 
-function seedRadiology(
+async function seedRadiology(
   db: Db,
   now: Date,
   rateByName: Map<string, number>,
   consultants: (typeof s.consultant.$inferSelect)[],
   radUser: typeof s.appUser.$inferSelect | null
-): void {
-  const rows = db
-    .select({ order: s.labOrder, encounter: s.encounter, patient: s.patient })
-    .from(s.labOrder)
-    .innerJoin(s.encounter, eq(s.labOrder.encounterId, s.encounter.id))
-    .innerJoin(s.patient, eq(s.encounter.patientId, s.patient.id))
-    .orderBy(asc(s.labOrder.id))
-    .all()
+): Promise<void> {
+  const rows = (await db
+      .select({ order: s.labOrder, encounter: s.encounter, patient: s.patient })
+      .from(s.labOrder)
+      .innerJoin(s.encounter, eq(s.labOrder.encounterId, s.encounter.id))
+      .innerJoin(s.patient, eq(s.encounter.patientId, s.patient.id))
+      .orderBy(asc(s.labOrder.id)))
     .filter((r) => isImaging(r.order.testName));
 
   const radiologists = consultants.filter((c) => /radio/i.test(c.department));
   const signer = (i: number) => (radiologists.length ? pick(radiologists, i) : pick(consultants, i));
 
-  rows.forEach((r, i) => {
+  rows.forEach(async (r, i) => {
     const modality = IMAGING_TESTS[r.order.testName] as keyof typeof TECHNIQUE;
     const rate = rateByName.get(r.order.testName) ?? r.order.rate;
     const stage = r.encounter.status === "billed" ? 2 : i % 3; // 0 ordered, 1 performed, 2 reported
 
-    const orderId = db
-      .insert(s.radiologyOrder)
-      .values({
-        encounterId: r.encounter.id,
-        studyName: r.order.testName,
-        modality,
-        rate,
-        clinicalHistory: `${r.encounter.department} referral; see clinical notes.`,
-        orderedAt: r.order.orderedAt,
-        status: stage === 0 ? "ordered" : stage === 1 ? "performed" : "reported",
-        performedAt: stage >= 1 ? between(addMinutes(r.order.orderedAt, 45), r.order.orderedAt, now) : null,
-      })
-      .returning({ id: s.radiologyOrder.id })
-      .get().id;
+    const orderId = (await db
+          .insert(s.radiologyOrder)
+          .values({
+            encounterId: r.encounter.id,
+            studyName: r.order.testName,
+            modality,
+            rate,
+            clinicalHistory: `${r.encounter.department} referral; see clinical notes.`,
+            orderedAt: r.order.orderedAt,
+            status: stage === 0 ? "ordered" : stage === 1 ? "performed" : "reported",
+            performedAt: stage >= 1 ? between(addMinutes(r.order.orderedAt, 45), r.order.orderedAt, now) : null,
+          })
+          .returning({ id: s.radiologyOrder.id }).then(one))!.id;
 
     if (stage < 2) return;
 
@@ -460,16 +451,15 @@ function seedRadiology(
     // Every fourth reported study carries a genuinely abnormal finding.
     const abnormal = i % 4 === 0 ? FINDINGS_ABNORMAL[modality] : undefined;
 
-    db.insert(s.radiologyReport)
-      .values({
-        radiologyOrderId: orderId,
-        technique: TECHNIQUE[modality] ?? null,
-        findings: abnormal?.findings ?? FINDINGS_NORMAL[modality] ?? "No significant abnormality detected.",
-        impression: abnormal?.impression ?? "No significant abnormality detected.",
-        reportedAt,
-        reportedBy: signer(i).id,
-      })
-      .run();
+    await db.insert(s.radiologyReport)
+            .values({
+              radiologyOrderId: orderId,
+              technique: TECHNIQUE[modality] ?? null,
+              findings: abnormal?.findings ?? FINDINGS_NORMAL[modality] ?? "No significant abnormality detected.",
+              impression: abnormal?.impression ?? "No significant abnormality detected.",
+              reportedAt,
+              reportedBy: signer(i).id,
+            });
   });
 }
 
@@ -522,56 +512,53 @@ const DRUGS: DrugSeed[] = [
   { name: "Cap. Rabeprazole + Domperidone", form: "Capsule", strength: "20mg", rate: 6, reorder: 80 },
 ];
 
-function seedPharmacy(db: Db, now: Date, wards: (typeof s.ward.$inferSelect)[]): number[] {
-  const drugIds = DRUGS.map((d, i) => {
-    const id = db
-      .insert(s.drug)
-      .values({
-        name: d.name,
-        form: d.form,
-        strength: d.strength,
-        unitRate: d.rate,
-        reorderLevel: d.reorder,
-        scheduleClass: /Inj\.|Injection/i.test(d.form) ? "H1" : null,
-      })
-      .returning({ id: s.drug.id })
-      .get().id;
+async function seedPharmacy(db: Db, now: Date, wards: (typeof s.ward.$inferSelect)[]): Promise<number[]> {
+  const drugIds = await Promise.all(DRUGS.map(async (d, i) => {
+      const id = (await db
+            .insert(s.drug)
+            .values({
+              name: d.name,
+              form: d.form,
+              strength: d.strength,
+              unitRate: d.rate,
+              reorderLevel: d.reorder,
+              scheduleClass: /Inj\.|Injection/i.test(d.form) ? "H1" : null,
+            })
+            .returning({ id: s.drug.id }).then(one))!.id;
 
-    // Batches, nearest-expiry first: most drugs get two healthy batches, a
-    // rotating few get one expiring soon, and drug #3 always carries one
-    // already-expired batch so the stock screen's expired state is real.
-    const batches: { months: number; qty: number }[] =
-      i === 2
-        ? [{ months: -1, qty: 40 }, { months: 8, qty: 220 }]
-        : i % 6 === 0
-          ? [{ months: 2, qty: 60 }, { months: 10, qty: 180 }]
-          : [{ months: 6, qty: 300 }, { months: 14, qty: 260 }];
+      // Batches, nearest-expiry first: most drugs get two healthy batches, a
+      // rotating few get one expiring soon, and drug #3 always carries one
+      // already-expired batch so the stock screen's expired state is real.
+      const batches: { months: number; qty: number }[] =
+        i === 2
+          ? [{ months: -1, qty: 40 }, { months: 8, qty: 220 }]
+          : i % 6 === 0
+            ? [{ months: 2, qty: 60 }, { months: 10, qty: 180 }]
+            : [{ months: 6, qty: 300 }, { months: 14, qty: 260 }];
 
-    let firstBatchId = 0;
-    batches.forEach((b, bi) => {
-      const batchId = db
-        .insert(s.drugBatch)
-        .values({
-          drugId: id,
-          batchNo: `B${String(id).padStart(3, "0")}${bi === 0 ? "A" : "B"}`,
-          expiryAt: expiryEndOfMonth(now, b.months),
-          qtyOnHand: b.qty,
-        })
-        .returning({ id: s.drugBatch.id })
-        .get().id;
-      if (bi === 0) firstBatchId = batchId;
-    });
+      let firstBatchId = 0;
+      batches.forEach(async (b, bi) => {
+        const batchId = (await db
+                .insert(s.drugBatch)
+                .values({
+                  drugId: id,
+                  batchNo: `B${String(id).padStart(3, "0")}${bi === 0 ? "A" : "B"}`,
+                  expiryAt: expiryEndOfMonth(now, b.months),
+                  qtyOnHand: b.qty,
+                })
+                .returning({ id: s.drugBatch.id }).then(one))!.id;
+        if (bi === 0) firstBatchId = batchId;
+      });
 
-    // One drug is deliberately run down to just below its own reorder level.
-    if (i === 4) {
-      db.update(s.drugBatch)
-        .set({ qtyOnHand: Math.max(0, DRUGS[i].reorder - 15) })
-        .where(eq(s.drugBatch.id, firstBatchId))
-        .run();
-    }
+      // One drug is deliberately run down to just below its own reorder level.
+      if (i === 4) {
+        await db.update(s.drugBatch)
+                  .set({ qtyOnHand: Math.max(0, DRUGS[i].reorder - 15) })
+                  .where(eq(s.drugBatch.id, firstBatchId));
+      }
 
-    return id;
-  });
+      return id;
+    }));
 
   // Keyed by the drug's bare name (no dosage-form prefix), pointing at both the
   // inserted row's id and its own seed record — avoids re-deriving one from
@@ -586,13 +573,12 @@ function seedPharmacy(db: Db, now: Date, wards: (typeof s.ward.$inferSelect)[]):
   // Dispense against a handful of currently-admitted patients' prescriptions
   // — never against an already-billed encounter, whose final bill is already
   // printed and must not silently change total after the fact.
-  const openPrescriptions = db
-    .select({ rx: s.prescription, encounter: s.encounter })
-    .from(s.prescription)
-    .innerJoin(s.encounter, eq(s.prescription.encounterId, s.encounter.id))
-    .where(eq(s.encounter.status, "admitted"))
-    .orderBy(asc(s.prescription.id))
-    .all()
+  const openPrescriptions = (await db
+      .select({ rx: s.prescription, encounter: s.encounter })
+      .from(s.prescription)
+      .innerJoin(s.encounter, eq(s.prescription.encounterId, s.encounter.id))
+      .where(eq(s.encounter.status, "admitted"))
+      .orderBy(asc(s.prescription.id)))
     .slice(0, 10);
 
   for (const { rx, encounter } of openPrescriptions) {
@@ -600,79 +586,73 @@ function seedPharmacy(db: Db, now: Date, wards: (typeof s.ward.$inferSelect)[]):
     const match = drugByName.get(key);
     if (!match) continue;
     const { id: drugId, seed: drugRow } = match;
-    const batch = db
-      .select()
-      .from(s.drugBatch)
-      .where(eq(s.drugBatch.drugId, drugId))
-      .orderBy(asc(s.drugBatch.expiryAt))
-      .limit(1)
-      .all()[0];
+    const batch = (await db
+          .select()
+          .from(s.drugBatch)
+          .where(eq(s.drugBatch.drugId, drugId))
+          .orderBy(asc(s.drugBatch.expiryAt))
+          .limit(1))[0];
     if (!batch) continue;
 
     const qty = Math.min(rx.quantity, batch.qtyOnHand);
     if (qty < 1) continue;
     const dispensedAt = between(addHours(rx.orderedAt, 1), rx.orderedAt, now);
 
-    const [payer] = db
-      .select({ payer: s.payer })
-      .from(s.encounterPayer)
-      .innerJoin(s.payer, eq(s.payer.id, s.encounterPayer.payerId))
-      .where(eq(s.encounterPayer.encounterId, encounter.id))
-      .all();
+    const [payer] = await db
+          .select({ payer: s.payer })
+          .from(s.encounterPayer)
+          .innerJoin(s.payer, eq(s.payer.id, s.encounterPayer.payerId))
+          .where(eq(s.encounterPayer.encounterId, encounter.id));
     const amount = qty * drugRow.rate;
     const shares = splitShare(amount, payer?.payer.copayPercent ?? 100);
 
-    db.update(s.drugBatch)
-      .set({ qtyOnHand: batch.qtyOnHand - qty })
-      .where(eq(s.drugBatch.id, batch.id))
-      .run();
+    await db.update(s.drugBatch)
+            .set({ qtyOnHand: batch.qtyOnHand - qty })
+            .where(eq(s.drugBatch.id, batch.id));
 
-    db.insert(s.dispense)
-      .values({
-        encounterId: encounter.id,
-        prescriptionId: rx.id,
-        drugId,
-        batchId: batch.id,
-        qty,
-        rate: drugRow.rate,
-        amount,
-        dispensedAt,
-        dispensedBy: null,
-      })
-      .run();
+    await db.insert(s.dispense)
+            .values({
+              encounterId: encounter.id,
+              prescriptionId: rx.id,
+              drugId,
+              batchId: batch.id,
+              qty,
+              rate: drugRow.rate,
+              amount,
+              dispensedAt,
+              dispensedBy: null,
+            });
 
-    db.insert(s.billLine)
-      .values({
-        encounterId: encounter.id,
-        category: "Pharmacy",
-        description: rx.drugName,
-        qty,
-        rate: drugRow.rate,
-        amount,
-        payerShare: shares.payerShare,
-        patientShare: shares.patientShare,
-        createdAt: dispensedAt,
-      })
-      .run();
+    await db.insert(s.billLine)
+            .values({
+              encounterId: encounter.id,
+              category: "Pharmacy",
+              description: rx.drugName,
+              qty,
+              rate: drugRow.rate,
+              amount,
+              payerShare: shares.payerShare,
+              patientShare: shares.patientShare,
+              createdAt: dispensedAt,
+            });
   }
 
   // Ward indents — a mix of still-requested and already-issued.
   const indentDrugs = [drugIds[0], drugIds[14], drugIds[16], drugIds[19], drugIds[34]];
   wards.forEach((w, wi) => {
-    indentDrugs.forEach((drugId, di) => {
+    indentDrugs.forEach(async (drugId, di) => {
       const requestedAt = between(addHours(now, -(6 + wi + di)), dayAt(now, 1, 8, 0), now);
       const issued = (wi + di) % 2 === 0;
-      db.insert(s.wardIndent)
-        .values({
-          wardId: w.id,
-          drugId,
-          qtyRequested: 20 + di * 5,
-          qtyIssued: issued ? 20 + di * 5 : null,
-          status: issued ? "issued" : "requested",
-          requestedAt,
-          issuedAt: issued ? between(addHours(requestedAt, 2), requestedAt, now) : null,
-        })
-        .run();
+      await db.insert(s.wardIndent)
+                .values({
+                  wardId: w.id,
+                  drugId,
+                  qtyRequested: 20 + di * 5,
+                  qtyIssued: issued ? 20 + di * 5 : null,
+                  status: issued ? "issued" : "requested",
+                  requestedAt,
+                  issuedAt: issued ? between(addHours(requestedAt, 2), requestedAt, now) : null,
+                });
     });
   });
 
@@ -694,44 +674,42 @@ function claimNo(encounterId: number): string {
   return `${UHID_PREFIX}/CL/${UHID_YEAR}/${String(encounterId).padStart(5, "0")}`;
 }
 
-function seedInsurance(
+async function seedInsurance(
   db: Db,
   now: Date,
   nonCashPayers: (typeof s.payer.$inferSelect)[],
   insUser: typeof s.appUser.$inferSelect | null
-): void {
+): Promise<void> {
   const nonCashIds = new Set(nonCashPayers.map((p) => p.id));
 
   // Pre-authorisation — every currently admitted encounter under a TPA or
   // corporate payer.
-  const admittedNonCash = db
-    .select({ encounter: s.encounter, admission: s.admission, payerId: s.encounterPayer.payerId })
-    .from(s.encounter)
-    .innerJoin(s.admission, eq(s.admission.encounterId, s.encounter.id))
-    .innerJoin(s.encounterPayer, eq(s.encounterPayer.encounterId, s.encounter.id))
-    .where(eq(s.encounter.status, "admitted"))
-    .all()
+  const admittedNonCash = (await db
+      .select({ encounter: s.encounter, admission: s.admission, payerId: s.encounterPayer.payerId })
+      .from(s.encounter)
+      .innerJoin(s.admission, eq(s.admission.encounterId, s.encounter.id))
+      .innerJoin(s.encounterPayer, eq(s.encounterPayer.encounterId, s.encounter.id))
+      .where(eq(s.encounter.status, "admitted")))
     .filter((r) => nonCashIds.has(r.payerId));
 
-  admittedNonCash.forEach((r, i) => {
+  admittedNonCash.forEach(async (r, i) => {
     const requestedAt = addHours(r.admission.admittedAt, 3);
     const estimatedAmount = 25_000 + (i % 4) * 15_000;
-    const preauthId = db
-      .insert(s.preauth)
-      .values({
-        encounterId: r.encounter.id,
-        payerId: r.payerId,
-        requestNo: preauthNo(r.encounter.id),
-        diagnosis: `${r.encounter.department} admission, inpatient management`,
-        estimatedAmount,
-        approvedAmount: null,
-        status: "requested",
-        requestedAt,
-        decidedAt: null,
-        remarks: null,
-      })
-      .returning({ id: s.preauth.id })
-      .get().id;
+    const preauthId = (await db
+          .insert(s.preauth)
+          .values({
+            encounterId: r.encounter.id,
+            payerId: r.payerId,
+            requestNo: preauthNo(r.encounter.id),
+            diagnosis: `${r.encounter.department} admission, inpatient management`,
+            estimatedAmount,
+            approvedAmount: null,
+            status: "requested",
+            requestedAt,
+            decidedAt: null,
+            remarks: null,
+          })
+          .returning({ id: s.preauth.id }).then(one))!.id;
 
     // Every third request stays undecided — a real desk never clears its
     // whole queue. Of the rest: most approve in full, one is deliberately
@@ -739,81 +717,74 @@ function seedInsurance(
     // the screen has something real to point at.
     if (i % 3 === 0) return;
     const decidedAt = between(addHours(requestedAt, 20), requestedAt, now);
-    const runningBill = getBillSummary(r.encounter.id).patientTotal + getBillSummary(r.encounter.id).payerTotal;
+    const runningBill = (await getBillSummary(r.encounter.id)).patientTotal + (await getBillSummary(r.encounter.id)).payerTotal;
 
     if (i % 5 === 1) {
       // Partially approved.
       const approvedAmount = Math.round(estimatedAmount * 0.6);
-      db.update(s.preauth)
-        .set({ status: "partially_approved", approvedAmount, decidedAt, remarks: "Approved at package rate." })
-        .where(eq(s.preauth.id, preauthId))
-        .run();
+      await db.update(s.preauth)
+                .set({ status: "partially_approved", approvedAmount, decidedAt, remarks: "Approved at package rate." })
+                .where(eq(s.preauth.id, preauthId));
     } else if (i % 5 === 2) {
       // Approved below what has actually been run up — an over-approval case.
       const approvedAmount = Math.max(5_000, Math.round(runningBill * 0.5));
-      db.update(s.preauth)
-        .set({ status: "approved", approvedAmount, decidedAt, remarks: null })
-        .where(eq(s.preauth.id, preauthId))
-        .run();
+      await db.update(s.preauth)
+                .set({ status: "approved", approvedAmount, decidedAt, remarks: null })
+                .where(eq(s.preauth.id, preauthId));
     } else {
-      db.update(s.preauth)
-        .set({ status: "approved", approvedAmount: estimatedAmount, decidedAt, remarks: null })
-        .where(eq(s.preauth.id, preauthId))
-        .run();
+      await db.update(s.preauth)
+                .set({ status: "approved", approvedAmount: estimatedAmount, decidedAt, remarks: null })
+                .where(eq(s.preauth.id, preauthId));
     }
   });
 
   // Claims — every billed encounter under a TPA or corporate payer.
-  const billedNonCash = db
-    .select({ encounter: s.encounter, payerId: s.encounterPayer.payerId })
-    .from(s.encounter)
-    .innerJoin(s.encounterPayer, eq(s.encounterPayer.encounterId, s.encounter.id))
-    .where(eq(s.encounter.status, "billed"))
-    .all()
+  const billedNonCash = (await db
+      .select({ encounter: s.encounter, payerId: s.encounterPayer.payerId })
+      .from(s.encounter)
+      .innerJoin(s.encounterPayer, eq(s.encounterPayer.encounterId, s.encounter.id))
+      .where(eq(s.encounter.status, "billed")))
     .filter((r) => nonCashIds.has(r.payerId));
 
-  billedNonCash.forEach((r, i) => {
-    const claimedAmount = getBillSummary(r.encounter.id).payerTotal;
+  billedNonCash.forEach(async (r, i) => {
+    const claimedAmount = (await getBillSummary(r.encounter.id)).payerTotal;
     if (claimedAmount <= 0) return;
 
     const submittedAt = addDays(r.encounter.endedAt ?? now, 1);
-    const claimId = db
-      .insert(s.claim)
-      .values({
-        encounterId: r.encounter.id,
-        payerId: r.payerId,
-        claimNo: claimNo(r.encounter.id),
-        claimedAmount,
-        settledAmount: null,
-        disallowedAmount: null,
-        status: "submitted",
-        submittedAt,
-        settledAt: null,
-        remarks: null,
-      })
-      .returning({ id: s.claim.id })
-      .get().id;
+    const claimId = (await db
+          .insert(s.claim)
+          .values({
+            encounterId: r.encounter.id,
+            payerId: r.payerId,
+            claimNo: claimNo(r.encounter.id),
+            claimedAmount,
+            settledAmount: null,
+            disallowedAmount: null,
+            status: "submitted",
+            submittedAt,
+            settledAt: null,
+            remarks: null,
+          })
+          .returning({ id: s.claim.id }).then(one))!.id;
 
     if (i % 3 === 1) {
       // Settled with a genuine disallowance, so the recovery position screen
       // has real money to reconcile rather than a clean round figure.
       const disallowedAmount = Math.round(claimedAmount * 0.08);
       const settledAmount = claimedAmount - disallowedAmount;
-      db.update(s.claim)
-        .set({
-          status: "settled",
-          settledAmount,
-          disallowedAmount,
-          settledAt: between(addDays(submittedAt, 14), submittedAt, now),
-          remarks: "Room rent differential disallowed as per policy cap.",
-        })
-        .where(eq(s.claim.id, claimId))
-        .run();
+      await db.update(s.claim)
+                .set({
+                  status: "settled",
+                  settledAmount,
+                  disallowedAmount,
+                  settledAt: between(addDays(submittedAt, 14), submittedAt, now),
+                  remarks: "Room rent differential disallowed as per policy cap.",
+                })
+                .where(eq(s.claim.id, claimId));
     } else if (i % 3 === 2) {
-      db.update(s.claim)
-        .set({ status: "queried", remarks: "Discharge summary requested." })
-        .where(eq(s.claim.id, claimId))
-        .run();
+      await db.update(s.claim)
+                .set({ status: "queried", remarks: "Discharge summary requested." })
+                .where(eq(s.claim.id, claimId));
     }
     // else: left "submitted" — a live claim still in flight.
   });
@@ -918,15 +889,14 @@ const ICD_CODES: { code: string; title: string; chapter: string }[] = [
   { code: "Z96.641", title: "Presence of right artificial hip joint", chapter: "Factors influencing health status" },
 ];
 
-function seedMedicalRecords(db: Db, now: Date, mrdUser: typeof s.appUser.$inferSelect | null): void {
-  const codeIds = ICD_CODES.map(
-    (c) =>
-      db
-        .insert(s.icdCode)
-        .values({ code: c.code, title: c.title, chapter: c.chapter })
-        .returning({ id: s.icdCode.id })
-        .get().id
-  );
+async function seedMedicalRecords(db: Db, now: Date, mrdUser: typeof s.appUser.$inferSelect | null): Promise<void> {
+  const codeIds = await Promise.all(ICD_CODES.map(
+      async (c) =>
+        (await db
+                    .insert(s.icdCode)
+                    .values({ code: c.code, title: c.title, chapter: c.chapter })
+                    .returning({ id: s.icdCode.id }).then(one))!.id
+    ));
   const codeByTitleWord = (word: RegExp) => {
     const i = ICD_CODES.findIndex((c) => word.test(c.title));
     return i >= 0 ? codeIds[i] : codeIds[0];
@@ -935,12 +905,11 @@ function seedMedicalRecords(db: Db, now: Date, mrdUser: typeof s.appUser.$inferS
   // Code the finished episodes — discharged and billed — with a diagnosis
   // matched to the encounter's own department wherever a sensible match
   // exists, falling back to a general-medicine symptom code otherwise.
-  const closed = db
-    .select({ encounter: s.encounter })
-    .from(s.encounter)
-    .where(inArray(s.encounter.status, ["discharged", "billed"]))
-    .orderBy(asc(s.encounter.endedAt))
-    .all();
+  const closed = await db
+      .select({ encounter: s.encounter })
+      .from(s.encounter)
+      .where(inArray(s.encounter.status, ["discharged", "billed"]))
+      .orderBy(asc(s.encounter.endedAt));
 
   const DEPT_CODE: Record<string, RegExp> = {
     Orthopaedics: /fracture|osteoarthritis|low back/i,
@@ -955,13 +924,13 @@ function seedMedicalRecords(db: Db, now: Date, mrdUser: typeof s.appUser.$inferS
     codeByTitleWord(/urinary tract infection/i),
   ];
 
-  closed.forEach((r, i) => {
+  closed.forEach(async (r, i) => {
     // The most recently closed episode is left uncoded, so the coding
     // worklist always has at least one live row to demonstrate rather than
     // only ever showing its empty state.
     if (i === closed.length - 1) return;
 
-    const primaryId = codeByTitleWord(DEPT_CODE[r.encounter.department] ?? /fever, unspecified/i);
+    const primaryId = await codeByTitleWord(DEPT_CODE[r.encounter.department] ?? /fever, unspecified/i);
     const codedAt = addHours(r.encounter.endedAt ?? now, 6);
 
     const rows: { encounterId: number; icdCodeId: number; diagnosisType: "primary" | "secondary"; codedAt: Date; codedBy: number | null }[] = [
@@ -970,12 +939,12 @@ function seedMedicalRecords(db: Db, now: Date, mrdUser: typeof s.appUser.$inferS
     if (i % 2 === 0) {
       rows.push({
         encounterId: r.encounter.id,
-        icdCodeId: pick(SECONDARY_POOL, i),
+        icdCodeId: (await pick(SECONDARY_POOL, i)),
         diagnosisType: "secondary" as const,
         codedAt,
         codedBy: mrdUser?.id ?? null,
       });
     }
-    db.insert(s.encounterDiagnosis).values(rows).run();
+    await db.insert(s.encounterDiagnosis).values(rows);
   });
 }

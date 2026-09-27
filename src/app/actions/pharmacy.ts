@@ -99,19 +99,18 @@ export async function dispenseLine(formData: FormData): Promise<void> {
   const qty = qtyFrom(formData);
   const back = `/pharmacy/${encounterId}`;
 
-  const [rx] = db
-    .select()
-    .from(prescription)
-    .where(eq(prescription.id, prescriptionId))
-    .limit(1)
-    .all();
-  const [batch] = db.select().from(drugBatch).where(eq(drugBatch.id, batchId)).limit(1).all();
+  const [rx] = await db
+      .select()
+      .from(prescription)
+      .where(eq(prescription.id, prescriptionId))
+      .limit(1);
+  const [batch] = await db.select().from(drugBatch).where(eq(drugBatch.id, batchId)).limit(1);
   if (!rx || !batch || qty < 1) {
     refreshEncounter(encounterId);
     redirect(back);
   }
 
-  const [d] = db.select().from(drug).where(eq(drug.id, batch.drugId)).limit(1).all();
+  const [d] = await db.select().from(drug).where(eq(drug.id, batch.drugId)).limit(1);
   if (!d) {
     refreshEncounter(encounterId);
     redirect(back);
@@ -132,7 +131,7 @@ export async function dispenseLine(formData: FormData): Promise<void> {
     redirect(refusal(back, "stock", where));
   }
 
-  const ctx = getBillingContext(encounterId);
+  const ctx = await getBillingContext(encounterId);
   if (!ctx) {
     refreshEncounter(encounterId);
     redirect(back);
@@ -143,60 +142,56 @@ export async function dispenseLine(formData: FormData): Promise<void> {
   const shares = computeLineShares(PHARMACY, qty, rate, ctx.payer);
 
   try {
-    db.transaction((tx) => {
-      // Optimistic decrement: the WHERE pins the quantity we validated against,
-      // so a batch drawn down elsewhere in the meantime changes nothing.
-      const moved = tx
-        .update(drugBatch)
-        .set({ qtyOnHand: batch.qtyOnHand - qty })
-        .where(and(eq(drugBatch.id, batch.id), eq(drugBatch.qtyOnHand, batch.qtyOnHand)))
-        .run();
-      if (moved.changes !== 1) throw new BatchMoved();
+    await db.transaction(async (tx) => {
+            // Optimistic decrement: the WHERE pins the quantity we validated against,
+            // so a batch drawn down elsewhere in the meantime changes nothing.
+            const moved = await tx
+                    .update(drugBatch)
+                    .set({ qtyOnHand: batch.qtyOnHand - qty })
+                    .where(and(eq(drugBatch.id, batch.id), eq(drugBatch.qtyOnHand, batch.qtyOnHand)));
+            if (moved.count !== 1) throw new BatchMoved();
 
-      const [issued] = tx
-        .insert(dispense)
-        .values({
-          encounterId,
-          prescriptionId,
-          drugId: d.id,
-          batchId: batch.id,
-          qty,
-          rate,
-          amount: shares.amount,
-          dispensedAt: now,
-          dispensedBy: user?.id ?? null,
-        })
-        .returning({ id: dispense.id })
-        .all();
+            const [issued] = await tx
+                    .insert(dispense)
+                    .values({
+                      encounterId,
+                      prescriptionId,
+                      drugId: d.id,
+                      batchId: batch.id,
+                      qty,
+                      rate,
+                      amount: shares.amount,
+                      dispensedAt: now,
+                      dispensedBy: user?.id ?? null,
+                    })
+                    .returning({ id: dispense.id });
 
-      // The issue is the charge. A Pharmacy line lands on the bill the moment
-      // the medicine leaves the counter, split by the payer's co-pay exactly as
-      // the billing desk splits a consultation or a bed-day.
-      const [line] = tx
-        .insert(billLine)
-        .values({
-          encounterId,
-          category: PHARMACY,
-          description: `${drugLabel(d)} · Batch ${batch.batchNo}`,
-          qty,
-          rate,
-          amount: shares.amount,
-          payerShare: shares.payerShare,
-          patientShare: shares.patientShare,
-          createdAt: now,
-        })
-        .returning({ id: billLine.id })
-        .all();
+            // The issue is the charge. A Pharmacy line lands on the bill the moment
+            // the medicine leaves the counter, split by the payer's co-pay exactly as
+            // the billing desk splits a consultation or a bed-day.
+            const [line] = await tx
+                    .insert(billLine)
+                    .values({
+                      encounterId,
+                      category: PHARMACY,
+                      description: `${drugLabel(d)} · Batch ${batch.batchNo}`,
+                      qty,
+                      rate,
+                      amount: shares.amount,
+                      payerShare: shares.payerShare,
+                      patientShare: shares.patientShare,
+                      createdAt: now,
+                    })
+                    .returning({ id: billLine.id });
 
-      tx.insert(billPosting)
-        .values({
-          encounterId,
-          sourceKind: "dispense",
-          sourceId: String(issued.id),
-          billLineId: line.id,
-        })
-        .run();
-    });
+            await tx.insert(billPosting)
+                      .values({
+                        encounterId,
+                        sourceKind: "dispense",
+                        sourceId: String(issued.id),
+                        billLineId: line.id,
+                      });
+          });
   } catch (e) {
     if (e instanceof BatchMoved) {
       refreshStock();
@@ -228,11 +223,11 @@ export async function receiveBatch(formData: FormData): Promise<void> {
   const expiry = String(formData.get("expiryAt") ?? "").trim();
   const qty = qtyFrom(formData);
 
-  const [d] = db.select().from(drug).where(eq(drug.id, drugId)).limit(1).all();
+  const [d] = await db.select().from(drug).where(eq(drug.id, drugId)).limit(1);
   const expiryAt = parseExpiry(expiry);
 
   if (d && batchNo && expiryAt && qty > 0) {
-    db.insert(drugBatch).values({ drugId, batchNo, expiryAt, qtyOnHand: qty }).run();
+    await db.insert(drugBatch).values({ drugId, batchNo, expiryAt, qtyOnHand: qty });
   }
 
   refreshStock();
@@ -266,15 +261,14 @@ export async function raiseIndent(formData: FormData): Promise<void> {
   const qty = qtyFrom(formData, "qtyRequested");
 
   if (wardId && drugId && qty > 0) {
-    db.insert(wardIndent)
-      .values({
-        wardId,
-        drugId,
-        qtyRequested: qty,
-        status: INDENT_REQUESTED,
-        requestedAt: new Date(),
-      })
-      .run();
+    await db.insert(wardIndent)
+            .values({
+              wardId,
+              drugId,
+              qtyRequested: qty,
+              status: INDENT_REQUESTED,
+              requestedAt: new Date(),
+            });
   }
 
   refreshStock();
@@ -298,13 +292,13 @@ export async function issueIndent(formData: FormData): Promise<void> {
   const qty = qtyFrom(formData);
   const back = "/pharmacy/indents";
 
-  const [indent] = db.select().from(wardIndent).where(eq(wardIndent.id, indentId)).limit(1).all();
+  const [indent] = await db.select().from(wardIndent).where(eq(wardIndent.id, indentId)).limit(1);
   if (!indent || indent.status !== INDENT_REQUESTED || qty < 1) {
     refreshStock();
     redirect(back);
   }
 
-  const shelf = getDrugStock(indent.drugId);
+  const shelf = await getDrugStock(indent.drugId);
   const chosen = shelf ? pickBatch(shelf.batches, qty) : null;
   if (!chosen) {
     refreshStock();
@@ -320,21 +314,19 @@ export async function issueIndent(formData: FormData): Promise<void> {
   const now = new Date();
 
   try {
-    db.transaction((tx) => {
-      const moved = tx
-        .update(drugBatch)
-        .set({ qtyOnHand: batch.qtyOnHand - qty })
-        .where(and(eq(drugBatch.id, batch.id), eq(drugBatch.qtyOnHand, batch.qtyOnHand)))
-        .run();
-      if (moved.changes !== 1) throw new BatchMoved();
+    await db.transaction(async (tx) => {
+            const moved = await tx
+                    .update(drugBatch)
+                    .set({ qtyOnHand: batch.qtyOnHand - qty })
+                    .where(and(eq(drugBatch.id, batch.id), eq(drugBatch.qtyOnHand, batch.qtyOnHand)));
+            if (moved.count !== 1) throw new BatchMoved();
 
-      const closed = tx
-        .update(wardIndent)
-        .set({ status: INDENT_ISSUED, qtyIssued: qty, issuedAt: now })
-        .where(and(eq(wardIndent.id, indent.id), eq(wardIndent.status, INDENT_REQUESTED)))
-        .run();
-      if (closed.changes !== 1) throw new BatchMoved();
-    });
+            const closed = await tx
+                    .update(wardIndent)
+                    .set({ status: INDENT_ISSUED, qtyIssued: qty, issuedAt: now })
+                    .where(and(eq(wardIndent.id, indent.id), eq(wardIndent.status, INDENT_REQUESTED)));
+            if (closed.count !== 1) throw new BatchMoved();
+          });
   } catch (e) {
     if (e instanceof BatchMoved) {
       refreshStock();

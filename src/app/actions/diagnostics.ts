@@ -12,8 +12,7 @@ import {
   patient,
   radiologyOrder,
   radiologyReport,
-  service,
-} from "@/lib/db";
+  service, first } from "@/lib/db";
 import { authorize, getCurrentUser } from "@/lib/auth";
 import { RADIOLOGY_STATUS, SPECIMENS } from "@/lib/constants";
 import {
@@ -55,14 +54,13 @@ function backTo(fd: FormData, fallback: string): string {
 export async function collectSample(fd: FormData) {
   await authorize(["lab"]);
   const labOrderId = num(fd, "labOrderId");
-  const order = db.select().from(labOrder).where(eq(labOrder.id, labOrderId)).get();
+  const order = await db.select().from(labOrder).where(eq(labOrder.id, labOrderId)).then(first);
 
   if (order) {
-    const existing = db
-      .select({ id: labSample.id })
-      .from(labSample)
-      .where(eq(labSample.labOrderId, labOrderId))
-      .get();
+    const existing = await db
+          .select({ id: labSample.id })
+          .from(labSample)
+          .where(eq(labSample.labOrderId, labOrderId)).then(first);
 
     if (!existing) {
       const picked = str(fd, "specimen");
@@ -73,15 +71,14 @@ export async function collectSample(fd: FormData) {
       const user = await getCurrentUser();
       const now = new Date();
 
-      db.insert(labSample)
-        .values({
-          labOrderId,
-          sampleNo: sampleNo(nextSampleSerial(), now),
-          specimen,
-          collectedAt: now,
-          collectedBy: user?.id ?? null,
-        })
-        .run();
+      await db.insert(labSample)
+                .values({
+                  labOrderId,
+                  sampleNo: sampleNo((await nextSampleSerial()), now),
+                  specimen,
+                  collectedAt: now,
+                  collectedBy: user?.id ?? null,
+                });
     }
   }
 
@@ -103,27 +100,25 @@ export async function collectSample(fd: FormData) {
 export async function enterResults(fd: FormData) {
   await authorize(["lab"]);
   const labOrderId = num(fd, "labOrderId");
-  const order = db.select().from(labOrder).where(eq(labOrder.id, labOrderId)).get();
+  const order = await db.select().from(labOrder).where(eq(labOrder.id, labOrderId)).then(first);
   if (!order) redirect("/lab/results");
 
-  const sample = db
-    .select({ id: labSample.id })
-    .from(labSample)
-    .where(eq(labSample.labOrderId, labOrderId))
-    .get();
+  const sample = await db
+      .select({ id: labSample.id })
+      .from(labSample)
+      .where(eq(labSample.labOrderId, labOrderId)).then(first);
 
-  const already = db
-    .select({ id: labResult.id })
-    .from(labResult)
-    .where(eq(labResult.labOrderId, labOrderId))
-    .get();
+  const already = await db
+      .select({ id: labResult.id })
+      .from(labResult)
+      .where(eq(labResult.labOrderId, labOrderId)).then(first);
 
   if (sample && !already) {
     // Several reference intervals differ by sex — haemoglobin, creatinine, HDL.
     // The flag is derived against the range that applies to this patient.
-    const enc = db.select().from(encounter).where(eq(encounter.id, order.encounterId)).get();
+    const enc = await db.select().from(encounter).where(eq(encounter.id, order.encounterId)).then(first);
     const subject = enc
-      ? db.select({ sex: patient.sex }).from(patient).where(eq(patient.id, enc.patientId)).get()
+      ? (await db.select({ sex: patient.sex }).from(patient).where(eq(patient.id, enc.patientId)).then(first))
       : undefined;
     const sex = subject?.sex ?? "M";
 
@@ -145,7 +140,7 @@ export async function enterResults(fd: FormData) {
         enteredBy: user?.id ?? null,
       }));
 
-    if (rows.length) db.insert(labResult).values(rows).run();
+    if (rows.length) await db.insert(labResult).values(rows);
   }
 
   revalidatePath("/lab/results");
@@ -166,18 +161,16 @@ export async function releaseLabReport(fd: FormData) {
   await authorize(["lab"]);
   const labOrderId = num(fd, "labOrderId");
 
-  const entered = db
-    .select({ id: labResult.id })
-    .from(labResult)
-    .where(eq(labResult.labOrderId, labOrderId))
-    .all();
+  const entered = await db
+      .select({ id: labResult.id })
+      .from(labResult)
+      .where(eq(labResult.labOrderId, labOrderId));
 
   if (entered.length > 0) {
     const user = await getCurrentUser();
-    db.update(labResult)
-      .set({ validatedAt: new Date(), validatedBy: user?.id ?? null })
-      .where(and(eq(labResult.labOrderId, labOrderId), isNull(labResult.validatedAt)))
-      .run();
+    await db.update(labResult)
+            .set({ validatedAt: new Date(), validatedBy: user?.id ?? null })
+            .where(and(eq(labResult.labOrderId, labOrderId), isNull(labResult.validatedAt)));
   }
 
   revalidatePath("/lab/results");
@@ -209,22 +202,21 @@ function advance(current: string, to: RadiologyStage): RadiologyStage | null {
 export async function raiseRadiologyOrder(fd: FormData) {
   await authorize(["radiology"]);
   const encounterId = num(fd, "encounterId");
-  const enc = db.select().from(encounter).where(eq(encounter.id, encounterId)).get();
-  const svc = db.select().from(service).where(eq(service.id, num(fd, "serviceId"))).get();
+  const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
+  const svc = await db.select().from(service).where(eq(service.id, num(fd, "serviceId"))).then(first);
 
   // A closed encounter has been billed — nothing further may be ordered on it.
   if (enc && !enc.endedAt && svc) {
-    db.insert(radiologyOrder)
-      .values({
-        encounterId,
-        studyName: svc.name,
-        modality: inferModality(svc.name),
-        rate: svc.rate,
-        clinicalHistory: str(fd, "clinicalHistory") || null,
-        orderedAt: new Date(),
-        status: "ordered",
-      })
-      .run();
+    await db.insert(radiologyOrder)
+            .values({
+              encounterId,
+              studyName: svc.name,
+              modality: inferModality(svc.name),
+              rate: svc.rate,
+              clinicalHistory: str(fd, "clinicalHistory") || null,
+              orderedAt: new Date(),
+              status: "ordered",
+            });
   }
 
   revalidatePath("/radiology");
@@ -236,13 +228,12 @@ export async function raiseRadiologyOrder(fd: FormData) {
 export async function markStudyPerformed(fd: FormData) {
   await authorize(["radiology"]);
   const orderId = num(fd, "orderId");
-  const order = db.select().from(radiologyOrder).where(eq(radiologyOrder.id, orderId)).get();
+  const order = await db.select().from(radiologyOrder).where(eq(radiologyOrder.id, orderId)).then(first);
 
   if (order && advance(order.status, "performed")) {
-    db.update(radiologyOrder)
-      .set({ status: "performed", performedAt: new Date() })
-      .where(eq(radiologyOrder.id, orderId))
-      .run();
+    await db.update(radiologyOrder)
+            .set({ status: "performed", performedAt: new Date() })
+            .where(eq(radiologyOrder.id, orderId));
   }
 
   const to = backTo(fd, "/radiology");
@@ -259,35 +250,32 @@ export async function markStudyPerformed(fd: FormData) {
 export async function saveRadiologyReport(fd: FormData) {
   await authorize(["radiology"]);
   const orderId = num(fd, "orderId");
-  const order = db.select().from(radiologyOrder).where(eq(radiologyOrder.id, orderId)).get();
+  const order = await db.select().from(radiologyOrder).where(eq(radiologyOrder.id, orderId)).then(first);
   if (!order) redirect("/radiology");
 
-  const existing = db
-    .select({ id: radiologyReport.id })
-    .from(radiologyReport)
-    .where(eq(radiologyReport.radiologyOrderId, orderId))
-    .get();
+  const existing = await db
+      .select({ id: radiologyReport.id })
+      .from(radiologyReport)
+      .where(eq(radiologyReport.radiologyOrderId, orderId)).then(first);
 
   const findings = str(fd, "findings");
   const impression = str(fd, "impression");
 
   if (!existing && findings && impression && advance(order.status, "reported")) {
     const reportedBy = num(fd, "reportedBy");
-    db.insert(radiologyReport)
-      .values({
-        radiologyOrderId: orderId,
-        technique: str(fd, "technique") || null,
-        findings,
-        impression,
-        reportedAt: new Date(),
-        reportedBy: Number.isInteger(reportedBy) && reportedBy > 0 ? reportedBy : null,
-      })
-      .run();
+    await db.insert(radiologyReport)
+            .values({
+              radiologyOrderId: orderId,
+              technique: str(fd, "technique") || null,
+              findings,
+              impression,
+              reportedAt: new Date(),
+              reportedBy: Number.isInteger(reportedBy) && reportedBy > 0 ? reportedBy : null,
+            });
 
-    db.update(radiologyOrder)
-      .set({ status: "reported" })
-      .where(eq(radiologyOrder.id, orderId))
-      .run();
+    await db.update(radiologyOrder)
+            .set({ status: "reported" })
+            .where(eq(radiologyOrder.id, orderId));
   }
 
   revalidatePath("/radiology");

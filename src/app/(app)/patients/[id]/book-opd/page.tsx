@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarPlus } from "lucide-react";
 import { and, asc, eq, gte, lt, sql } from "drizzle-orm";
-import { db, patient, consultant, encounter, payer } from "@/lib/db";
+import { db, patient, consultant, encounter, payer, first } from "@/lib/db";
 import { bookOpdVisit } from "@/app/actions/patients";
 import { PatientHeader } from "@/components/patient-header";
 import { PageHeader, Panel } from "@/components/ui/panel";
@@ -63,31 +63,29 @@ export default async function BookOpdPage({
   const patientId = Number(id);
   if (!Number.isInteger(patientId)) notFound();
 
-  const p = db.select().from(patient).where(eq(patient.id, patientId)).get();
+  const p = await db.select().from(patient).where(eq(patient.id, patientId)).then(first);
   if (!p) notFound();
 
   const selected: Department =
     DEPARTMENTS.find((d) => d === department) ?? DEPARTMENTS[0];
 
-  const doctors = db
-    .select()
-    .from(consultant)
-    .where(eq(consultant.department, selected))
-    .orderBy(asc(consultant.name))
-    .all();
+  const doctors = await db
+      .select()
+      .from(consultant)
+      .where(eq(consultant.department, selected))
+      .orderBy(asc(consultant.name));
 
   // How many consultants sit behind each department tab, so the clerk can see
   // the choice is real before spending a click on it.
   const perDept = new Map<string, number>();
-  for (const r of db
-    .select({ department: consultant.department, n: sql<number>`count(*)` })
-    .from(consultant)
-    .groupBy(consultant.department)
-    .all()) {
+  for (const r of (await db
+      .select({ department: consultant.department, n: sql<number>`count(*)::int` })
+      .from(consultant)
+      .groupBy(consultant.department))) {
     perDept.set(r.department, r.n);
   }
 
-  const payers = db.select().from(payer).orderBy(asc(payer.id)).all();
+  const payers = await db.select().from(payer).orderBy(asc(payer.id));
   // Cash is the default: most walk-ins at the counter pay themselves.
   const defaultPayer = payers.find((x) => x.type === "cash") ?? payers[0];
 
@@ -98,18 +96,17 @@ export default async function BookOpdPage({
   const dayEnd = new Date(dayStart.getTime() + 86_400_000);
 
   const loadToday = new Map<number, number>();
-  for (const r of db
-    .select({ consultantId: encounter.consultantId, n: sql<number>`count(*)` })
-    .from(encounter)
-    .where(
-      and(
-        eq(encounter.type, "opd"),
-        gte(encounter.startedAt, dayStart),
-        lt(encounter.startedAt, dayEnd)
+  for (const r of (await db
+      .select({ consultantId: encounter.consultantId, n: sql<number>`count(*)::int` })
+      .from(encounter)
+      .where(
+        and(
+          eq(encounter.type, "opd"),
+          gte(encounter.startedAt, dayStart),
+          lt(encounter.startedAt, dayEnd)
+        )
       )
-    )
-    .groupBy(encounter.consultantId)
-    .all()) {
+      .groupBy(encounter.consultantId))) {
     loadToday.set(r.consultantId, r.n);
   }
 

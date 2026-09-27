@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 /** Every bill this hospital has raised, newest first, each one re-printable. */
 export default async function BillHistoryPage() {
   await ensureSeeded();
-  const rows = getBilledEncounters();
+  const rows = await getBilledEncounters();
 
   const gross = rows.reduce((n, r) => n + r.gross, 0);
   const patientShare = rows.reduce((n, r) => n + r.patientShare, 0);

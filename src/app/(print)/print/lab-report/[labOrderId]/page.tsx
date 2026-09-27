@@ -21,11 +21,11 @@ export default async function LabReportDocument({
 }) {
   const { labOrderId } = await params;
   const id = Number(labOrderId);
-  const ctx = id ? labContext(id) : null;
+  const ctx = id ? (await labContext(id)) : null;
   if (!ctx || ctx.stage !== "validated") notFound();
 
   const { order, patient, encounter, consultant, sample, results } = ctx;
-  const released = signatory(ctx.validatedById);
+  const released = await signatory(ctx.validatedById);
 
   return (
     <PrintLayout

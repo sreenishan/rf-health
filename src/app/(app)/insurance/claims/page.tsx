@@ -29,7 +29,7 @@ export const dynamic = "force-dynamic";
 export default async function ClaimsPage() {
   await ensureSeeded();
 
-  const rows = getClaimWorklist();
+  const rows = await getClaimWorklist();
   const pos = recoveryPosition(rows);
 
   return (

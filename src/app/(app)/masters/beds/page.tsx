@@ -32,13 +32,12 @@ export default async function MastersBedsPage({
   searchParams: Promise<{ edit?: string }>;
 }) {
   const { edit } = await searchParams;
-  const wards = db.select().from(ward).orderBy(asc(ward.dailyRate)).all();
-  const rows = db
-    .select({ bed, wardName: ward.name })
-    .from(bed)
-    .innerJoin(ward, eq(ward.id, bed.wardId))
-    .orderBy(asc(ward.dailyRate), asc(bed.bedNumber))
-    .all();
+  const wards = await db.select().from(ward).orderBy(asc(ward.dailyRate));
+  const rows = await db
+      .select({ bed, wardName: ward.name })
+      .from(bed)
+      .innerJoin(ward, eq(ward.id, bed.wardId))
+      .orderBy(asc(ward.dailyRate), asc(bed.bedNumber));
   const editing = edit ? rows.find((r) => r.bed.id === Number(edit))?.bed : undefined;
 
   return (

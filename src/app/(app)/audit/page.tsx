@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, History } from "lucide-react";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
-import { appUser, auditLog, db, patient } from "@/lib/db";
+import { appUser, auditLog, db, patient, first } from "@/lib/db";
 import { ACTION_LABEL, ENTITY_LABEL, type Change } from "@/lib/audit";
 import { cn, fmtDateTime } from "@/lib/utils";
 import { Badge, type Tone } from "@/components/ui/badge";
@@ -33,34 +33,33 @@ export default async function AuditLogPage({
     userId ? eq(auditLog.userId, userId) : undefined,
     entity ? eq(auditLog.entity, entity) : undefined
   );
-  const total = db.select({ n: sql<number>`count(*)` }).from(auditLog).where(where).get()?.n ?? 0;
+  const total = (await db.select({ n: sql<number>`count(*)::int` }).from(auditLog).where(where).then(first))!?.n ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(pages, Math.max(1, Number(sp.page) || 1));
 
-  const rows = db
-    .select({
-      id: auditLog.id,
-      at: auditLog.at,
-      entity: auditLog.entity,
-      action: auditLog.action,
-      summary: auditLog.summary,
-      changes: auditLog.changes,
-      reason: auditLog.reason,
-      userName: appUser.name,
-      patientId: patient.id,
-      patientName: patient.name,
-      uhid: patient.uhid,
-    })
-    .from(auditLog)
-    .leftJoin(appUser, eq(appUser.id, auditLog.userId))
-    .leftJoin(patient, eq(patient.id, auditLog.patientId))
-    .where(where)
-    .orderBy(desc(auditLog.at), desc(auditLog.id))
-    .limit(PAGE_SIZE)
-    .offset((page - 1) * PAGE_SIZE)
-    .all();
+  const rows = await db
+      .select({
+        id: auditLog.id,
+        at: auditLog.at,
+        entity: auditLog.entity,
+        action: auditLog.action,
+        summary: auditLog.summary,
+        changes: auditLog.changes,
+        reason: auditLog.reason,
+        userName: appUser.name,
+        patientId: patient.id,
+        patientName: patient.name,
+        uhid: patient.uhid,
+      })
+      .from(auditLog)
+      .leftJoin(appUser, eq(appUser.id, auditLog.userId))
+      .leftJoin(patient, eq(patient.id, auditLog.patientId))
+      .where(where)
+      .orderBy(desc(auditLog.at), desc(auditLog.id))
+      .limit(PAGE_SIZE)
+      .offset((page - 1) * PAGE_SIZE);
 
-  const users = db.select({ id: appUser.id, name: appUser.name }).from(appUser).orderBy(asc(appUser.name)).all();
+  const users = await db.select({ id: appUser.id, name: appUser.name }).from(appUser).orderBy(asc(appUser.name));
   const href = (p: number) => {
     const u = new URLSearchParams();
     if (userId) u.set("user", String(userId));

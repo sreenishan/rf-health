@@ -11,8 +11,7 @@ import {
   patient,
   prescription,
   service,
-  vitals,
-} from "@/lib/db";
+  vitals, first } from "@/lib/db";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { getTemplateForDepartment } from "@/lib/templates";
 import { inr } from "@/lib/money";
@@ -62,13 +61,12 @@ export default async function ConsultationPage({
   const { encounterId } = await params;
   const id = Number(encounterId);
 
-  const row = db
-    .select()
-    .from(encounter)
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-    .where(eq(encounter.id, id))
-    .get();
+  const row = await db
+      .select()
+      .from(encounter)
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .where(eq(encounter.id, id)).then(first);
   if (!row) notFound();
 
   const enc = row.encounter;
@@ -77,45 +75,40 @@ export default async function ConsultationPage({
 
   const template = getTemplateForDepartment(enc.department);
 
-  const notes = db
-    .select()
-    .from(clinicalNote)
-    .where(eq(clinicalNote.encounterId, id))
-    .orderBy(asc(clinicalNote.createdAt))
-    .all();
+  const notes = await db
+      .select()
+      .from(clinicalNote)
+      .where(eq(clinicalNote.encounterId, id))
+      .orderBy(asc(clinicalNote.createdAt));
   const signedNote = notes.find(
     (n) => n.templateKey === template.key && noteMode(template, n.payload) === "consult"
   );
 
-  const labs = db
-    .select()
-    .from(labOrder)
-    .where(eq(labOrder.encounterId, id))
-    .orderBy(asc(labOrder.orderedAt))
-    .all();
-  const rxs = db
-    .select()
-    .from(prescription)
-    .where(eq(prescription.encounterId, id))
-    .orderBy(asc(prescription.orderedAt))
-    .all();
+  const labs = await db
+      .select()
+      .from(labOrder)
+      .where(eq(labOrder.encounterId, id))
+      .orderBy(asc(labOrder.orderedAt));
+  const rxs = await db
+      .select()
+      .from(prescription)
+      .where(eq(prescription.encounterId, id))
+      .orderBy(asc(prescription.orderedAt));
 
-  const labServices = db
-    .select()
-    .from(service)
-    .where(eq(service.category, "Laboratory"))
-    .orderBy(asc(service.name))
-    .all();
-  const pharmacy = db
-    .select()
-    .from(service)
-    .where(eq(service.category, "Pharmacy"))
-    .orderBy(asc(service.name))
-    .all();
+  const labServices = await db
+      .select()
+      .from(service)
+      .where(eq(service.category, "Laboratory"))
+      .orderBy(asc(service.name));
+  const pharmacy = await db
+      .select()
+      .from(service)
+      .where(eq(service.category, "Pharmacy"))
+      .orderBy(asc(service.name));
   const drugOptions = pharmacy.length ? pharmacy.map((p) => p.name) : [...DRUG_SUGGESTIONS];
 
   const latestVitals = latestByEncounter(
-    db.select().from(vitals).where(eq(vitals.encounterId, id)).all()
+    (await db.select().from(vitals).where(eq(vitals.encounterId, id)))
   ).get(id);
 
   const here = `/doctor/consult/${id}`;

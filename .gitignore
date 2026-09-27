@@ -14,3 +14,8 @@ next-env.d.ts
 tests/.artifacts/
 test-results/
 playwright-report/
+.supabase-dbpass
+supabase/.temp/
+.vercel
+
+.vercel
