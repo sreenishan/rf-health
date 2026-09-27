@@ -61,13 +61,11 @@ the other.
 
 ## 4. Chromium for Playwright
 
-`playwright.config.ts` defaults to a Linux path that does not exist here. The
-full Chromium in `%LOCALAPPDATA%\ms-playwright\chromium-1234` is broken ("side-by-side
-configuration is incorrect"); the **headless shell** works. Always set:
-
-```powershell
-$env:PW_CHROMIUM_PATH = "$env:LOCALAPPDATA\ms-playwright\chromium_headless_shell-1234\chrome-headless-shell-win64\chrome-headless-shell.exe"
-```
+Nothing to set. `playwright.config.ts` finds a browser on its own: the newest
+**headless shell** in `%LOCALAPPDATA%\ms-playwright` (here
+`chromium_headless_shell-1234`). The full Chromium in `chromium-1234` is broken
+on this machine ("side-by-side configuration is incorrect"), which is why the
+headless shell is preferred. `PW_CHROMIUM_PATH` still overrides it if ever needed.
 
 Never run `npx playwright install`; the config forbids downloading browsers.
 

@@ -1,18 +1,60 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { defineConfig } from "@playwright/test";
 
 /**
  * End-to-end harness for the RF Hospital HMS demo.
  *
- * Chromium is PRE-INSTALLED on this machine and its build (1194 / Chromium 141)
- * is older than the revision `@playwright/test` would download for itself, so
- * `launchOptions.executablePath` pins the binary that is actually on disk.
- * Nothing here ever downloads a browser — `npx playwright install` is neither
- * needed nor permitted.
+ * Nothing here ever downloads a browser; `npx playwright install` is neither
+ * needed nor permitted. The config uses a Chromium that is already on disk,
+ * found in this order:
  *
- * Override with PW_CHROMIUM_PATH if the image ever ships a different build.
+ *   1. PW_CHROMIUM_PATH, if set (explicit override).
+ *   2. The pre-installed build in the Linux container this harness was written
+ *      in (1194 / Chromium 141, older than @playwright/test would fetch).
+ *   3. The newest Playwright *headless shell* in the local browser store
+ *      (%LOCALAPPDATA%\ms-playwright on Windows, ~/.cache/ms-playwright on
+ *      Linux, ~/Library/Caches/ms-playwright on macOS, or
+ *      PLAYWRIGHT_BROWSERS_PATH). The headless shell is preferred because the
+ *      full Chromium build in the store has been seen broken on Windows
+ *      ("side-by-side configuration is incorrect").
+ *
+ * If none exists, executablePath is left unset and Playwright reports its usual
+ * "browser not installed" error.
  */
-const CHROMIUM_PATH =
-  process.env.PW_CHROMIUM_PATH ?? "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
+function findChromium(): string | undefined {
+  if (process.env.PW_CHROMIUM_PATH) return process.env.PW_CHROMIUM_PATH;
+
+  const candidates = ["/opt/pw-browsers/chromium-1194/chrome-linux/chrome"];
+
+  const store =
+    process.env.PLAYWRIGHT_BROWSERS_PATH ??
+    (process.platform === "win32"
+      ? path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local"), "ms-playwright")
+      : process.platform === "darwin"
+        ? path.join(os.homedir(), "Library", "Caches", "ms-playwright")
+        : path.join(os.homedir(), ".cache", "ms-playwright"));
+
+  const shellBinary =
+    process.platform === "win32"
+      ? path.join("chrome-headless-shell-win64", "chrome-headless-shell.exe")
+      : process.platform === "darwin"
+        ? path.join("chrome-mac", "headless_shell")
+        : path.join("chrome-linux", "headless_shell");
+
+  if (fs.existsSync(store)) {
+    const shells = fs
+      .readdirSync(store)
+      .filter((d) => /^chromium_headless_shell-\d+$/.test(d))
+      .sort((a, b) => Number(b.split("-")[1]) - Number(a.split("-")[1]));
+    for (const dir of shells) candidates.push(path.join(store, dir, shellBinary));
+  }
+
+  return candidates.find((p) => fs.existsSync(p));
+}
+
+const CHROMIUM_PATH = findChromium();
 
 export default defineConfig({
   testDir: "./tests",
