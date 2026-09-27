@@ -1,0 +1,203 @@
+import { and, desc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
+import {
+  admission,
+  appointment,
+  bed,
+  bedOccupancy,
+  db,
+  encounter,
+  labOrder,
+  labResult,
+  patient,
+  vitals,
+  ward,
+} from "@/lib/db";
+import { dayKey } from "../../reports/_lib/range";
+
+/**
+ * The dashboard's trend lines and alerts. Trends are counted per calendar day
+ * in hospital time (the server runs on IST), bucketed with the same `dayKey`
+ * the Reports screens use, so a sparkline's last point always equals the
+ * card's "today" figure.
+ */
+
+const DAY_MS = 86_400_000;
+export const TREND_DAYS = 7;
+
+export type Trends = { opd: number[]; appointments: number[]; admissions: number[]; discharges: number[] };
+
+export async function getTrends(todayStart: Date): Promise<Trends> {
+  const from = new Date(todayStart.getTime() - (TREND_DAYS - 1) * DAY_MS);
+  const end = new Date(todayStart.getTime() + DAY_MS);
+  const keys = Array.from({ length: TREND_DAYS }, (_, i) => dayKey(new Date(from.getTime() + i * DAY_MS)));
+  const bucket = (dates: (Date | null)[]) => {
+    const counts = new Map(keys.map((k) => [k, 0]));
+    for (const d of dates) if (d && counts.has(dayKey(d))) counts.set(dayKey(d), counts.get(dayKey(d))! + 1);
+    return keys.map((k) => counts.get(k)!);
+  };
+
+  const opd = await db
+    .select({ at: encounter.startedAt })
+    .from(encounter)
+    .where(and(eq(encounter.type, "opd"), gte(encounter.startedAt, from), lt(encounter.startedAt, end)));
+  const appts = await db
+    .select({ at: appointment.slotAt })
+    .from(appointment)
+    .where(and(ne(appointment.status, "cancelled"), gte(appointment.slotAt, from), lt(appointment.slotAt, end)));
+  const admits = await db
+    .select({ at: admission.admittedAt })
+    .from(admission)
+    .where(and(gte(admission.admittedAt, from), lt(admission.admittedAt, end)));
+  const discharges = await db
+    .select({ at: admission.dischargedAt })
+    .from(admission)
+    .where(and(gte(admission.dischargedAt, from), lt(admission.dischargedAt, end)));
+
+  return {
+    opd: bucket(opd.map((r) => r.at)),
+    appointments: bucket(appts.map((r) => r.at)),
+    admissions: bucket(admits.map((r) => r.at)),
+    discharges: bucket(discharges.map((r) => r.at)),
+  };
+}
+
+/** Today's OPD arrivals per clock hour, 0 to 23. */
+export async function getArrivalsByHour(todayStart: Date): Promise<number[]> {
+  const rows = await db
+    .select({ at: encounter.startedAt })
+    .from(encounter)
+    .where(
+      and(eq(encounter.type, "opd"), gte(encounter.startedAt, todayStart), lt(encounter.startedAt, new Date(todayStart.getTime() + DAY_MS)))
+    );
+  const hours = Array.from({ length: 24 }, () => 0);
+  for (const r of rows) hours[r.at.getHours()]++;
+  return hours;
+}
+
+export type Alert = {
+  key: string;
+  severity: "critical" | "warn";
+  title: string;
+  detail: string;
+  href: string;
+  at?: Date;
+};
+
+const VITALS_DUE_MS = 8 * 3_600_000;
+const CLEANING_DUE_MS = 2 * 3_600_000;
+
+/**
+ * What needs someone now, most serious first: critical lab values from the
+ * last 48 hours, full wards, inpatients whose vitals are overdue, and beds
+ * stuck in cleaning.
+ */
+export async function getAlerts(now: Date, wards: { name: string; vacant: number; total: number }[]): Promise<Alert[]> {
+  const alerts: Alert[] = [];
+
+  const critical = await db
+    .select({
+      id: labResult.id,
+      analyte: labResult.analyte,
+      value: labResult.value,
+      unit: labResult.unit,
+      at: labResult.enteredAt,
+      orderId: labOrder.id,
+      patientName: patient.name,
+      uhid: patient.uhid,
+    })
+    .from(labResult)
+    .innerJoin(labOrder, eq(labOrder.id, labResult.labOrderId))
+    .innerJoin(encounter, eq(encounter.id, labOrder.encounterId))
+    .innerJoin(patient, eq(patient.id, encounter.patientId))
+    .where(and(eq(labResult.flag, "critical"), gte(labResult.enteredAt, new Date(now.getTime() - 48 * 3_600_000))))
+    .orderBy(desc(labResult.enteredAt))
+    .limit(5);
+  for (const c of critical) {
+    alerts.push({
+      key: `lab-${c.id}`,
+      severity: "critical",
+      title: `Critical ${c.analyte}: ${c.value}${c.unit ? ` ${c.unit}` : ""}`,
+      detail: `${c.patientName} · ${c.uhid}`,
+      href: `/lab/results/${c.orderId}`,
+      at: c.at,
+    });
+  }
+
+  for (const w of wards) {
+    if (w.total > 0 && w.vacant === 0) {
+      alerts.push({
+        key: `ward-${w.name}`,
+        severity: "critical",
+        title: `${w.name} is full`,
+        detail: `All ${w.total} beds occupied or unavailable`,
+        href: "/beds",
+      });
+    }
+  }
+
+  // Inpatients in a bed now, with the time of their latest vitals.
+  const inpatients = await db
+    .select({
+      admissionId: admission.id,
+      admittedAt: admission.admittedAt,
+      patientName: patient.name,
+      bedNumber: bed.bedNumber,
+      wardName: ward.name,
+      lastVitals: sql<Date | null>`(select max(${vitals.recordedAt}) from ${vitals} where ${vitals.encounterId} = ${encounter.id})`,
+    })
+    .from(admission)
+    .innerJoin(encounter, eq(encounter.id, admission.encounterId))
+    .innerJoin(patient, eq(patient.id, encounter.patientId))
+    .innerJoin(bedOccupancy, and(eq(bedOccupancy.admissionId, admission.id), isNull(bedOccupancy.toTs)))
+    .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
+    .innerJoin(ward, eq(ward.id, bed.wardId))
+    .where(isNull(admission.dischargedAt));
+  const overdue = inpatients
+    .map((p) => ({ ...p, since: p.lastVitals ? new Date(p.lastVitals) : p.admittedAt }))
+    .filter((p) => now.getTime() - p.since.getTime() > VITALS_DUE_MS)
+    .sort((a, b) => a.since.getTime() - b.since.getTime());
+  for (const p of overdue.slice(0, 3)) {
+    alerts.push({
+      key: `vitals-${p.admissionId}`,
+      severity: "warn",
+      title: `Vitals overdue · ${p.patientName}`,
+      detail: `${p.wardName} ${p.bedNumber} · ${p.lastVitals ? "last recorded" : "none since admission"} ${hoursAgo(now, p.since)}`,
+      href: `/doctor/inpatients/${p.admissionId}`,
+      at: p.since,
+    });
+  }
+  if (overdue.length > 3) {
+    alerts.push({
+      key: "vitals-more",
+      severity: "warn",
+      title: `${overdue.length - 3} more inpatients with vitals overdue`,
+      detail: "Over 8 hours since the last recording",
+      href: "/nurse",
+    });
+  }
+
+  const cleaning = await db
+    .select({ id: bed.id, bedNumber: bed.bedNumber, since: bed.statusSince, wardName: ward.name })
+    .from(bed)
+    .innerJoin(ward, eq(ward.id, bed.wardId))
+    .where(and(inArray(bed.status, ["cleaning"]), lt(bed.statusSince, new Date(now.getTime() - CLEANING_DUE_MS))));
+  if (cleaning.length > 0) {
+    alerts.push({
+      key: "cleaning",
+      severity: "warn",
+      title: `${cleaning.length} ${cleaning.length === 1 ? "bed" : "beds"} waiting on housekeeping`,
+      detail: cleaning
+        .slice(0, 4)
+        .map((b) => `${b.wardName} ${b.bedNumber}`)
+        .join(", "),
+      href: "/beds",
+    });
+  }
+
+  return alerts;
+}
+
+function hoursAgo(now: Date, then: Date) {
+  const h = Math.floor((now.getTime() - then.getTime()) / 3_600_000);
+  return h >= 48 ? `${Math.floor(h / 24)} days ago` : `${h} h ago`;
+}

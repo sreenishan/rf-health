@@ -10,6 +10,7 @@ import { ResetButton } from "@/components/reset-button";
 import { cn } from "@/lib/utils";
 import { SIDEBAR_COOKIE } from "@/lib/shell";
 import { Toaster } from "@/components/toaster";
+import { CommandPalette, OPEN_PALETTE_EVENT } from "@/components/command-palette";
 import type { Flash } from "@/lib/flash";
 
 type U = { id: number; name: string; role: string };
@@ -189,39 +190,26 @@ export function ShellFrame({
               </ol>
             </nav>
 
-            {/* Global patient search: posts to the register's own ?q= filter. */}
-            <form
-              action="/patients"
-              method="get"
-              role="search"
-              className="mx-auto hidden w-full max-w-[420px] lg:block"
+            {/* Global search: opens the command palette (also Ctrl+K anywhere). */}
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
+              className="mx-auto hidden h-[38px] w-full max-w-[420px] items-center gap-[10px] rounded-[8px] border border-line bg-surface-3 px-[12px] text-left text-[13px] text-ink-3 hover:border-line-2 hover:bg-white lg:flex"
             >
-              <label className="relative block">
-                <span className="sr-only">Search patients by name, UHID or phone</span>
-                <Search
-                  size={16}
-                  strokeWidth={2}
-                  aria-hidden
-                  className="pointer-events-none absolute left-[12px] top-1/2 -translate-y-1/2 text-ink-3"
-                />
-                <input
-                  type="search"
-                  name="q"
-                  autoComplete="off"
-                  placeholder="Search patients, UHID or phone"
-                  className="h-[38px] w-full rounded-[8px] border border-line bg-surface-3 pl-[38px] pr-[12px] text-[13px] text-ink placeholder:text-ink-3 hover:border-line-2 focus:border-accent focus:bg-white focus:outline-none focus:ring-[3px] focus:ring-accent/15"
-                />
-              </label>
-            </form>
+              <Search size={16} strokeWidth={2} aria-hidden />
+              <span className="flex-1">Search patients, UHID or phone</span>
+              <kbd className="rounded-[5px] border border-line bg-white px-[6px] py-[1px] font-sans text-[11px] text-ink-3">Ctrl K</kbd>
+            </button>
 
             <div className="ml-auto flex shrink-0 items-center gap-[8px] lg:ml-0">
-              <Link
-                href="/patients"
-                aria-label="Search patients"
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
+                aria-label="Search patients and screens"
                 className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-ink-2 hover:bg-surface-2 hover:text-ink lg:hidden"
               >
                 <Search size={18} strokeWidth={1.75} />
-              </Link>
+              </button>
               {role === "admin" && canReset && <ResetButton />}
               <RoleSwitcher users={users} current={user} demoMode={demoMode} />
             </div>
@@ -234,6 +222,7 @@ export function ShellFrame({
       </div>
 
       <Toaster flash={flash} />
+      <CommandPalette nav={nav} />
     </div>
   );
 }

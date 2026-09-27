@@ -1,7 +1,49 @@
 import Link from "next/link";
-import { AlertTriangle, CalendarDays, MapPin, Phone } from "lucide-react";
-import type { Patient } from "@/lib/db";
-import { ageSex, fmtDate } from "@/lib/utils";
+import { AlertTriangle, BedDouble, CalendarDays, MapPin, Phone, Stethoscope } from "lucide-react";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { admission, bed, bedOccupancy, db, encounter, first, ward, type Patient } from "@/lib/db";
+import { ENCOUNTER_STATUS, type EncounterStatus } from "@/lib/constants";
+import { dayOfStay } from "@/lib/money";
+import { ageSex, cn, fmtDate } from "@/lib/utils";
+
+type Location =
+  | { kind: "ipd"; ward: string; bed: string; day: number }
+  | { kind: "opd"; department: string; status: string }
+  | null;
+
+/** Where the patient is right now: an open admission's bed, else an open OPD visit. */
+async function currentLocation(patientId: number): Promise<Location> {
+  const stay = await db
+    .select({ ward: ward.name, bed: bed.bedNumber, admittedAt: admission.admittedAt })
+    .from(admission)
+    .innerJoin(encounter, eq(encounter.id, admission.encounterId))
+    .innerJoin(bedOccupancy, and(eq(bedOccupancy.admissionId, admission.id), isNull(bedOccupancy.toTs)))
+    .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
+    .innerJoin(ward, eq(ward.id, bed.wardId))
+    .where(and(eq(encounter.patientId, patientId), isNull(admission.dischargedAt)))
+    .orderBy(desc(admission.admittedAt))
+    .limit(1)
+    .then(first);
+  if (stay) {
+    return { kind: "ipd", ward: stay.ward, bed: stay.bed, day: dayOfStay(stay.admittedAt) };
+  }
+  const visit = await db
+    .select({ department: encounter.department, status: encounter.status })
+    .from(encounter)
+    .where(
+      and(
+        eq(encounter.patientId, patientId),
+        eq(encounter.type, "opd"),
+        isNull(encounter.endedAt),
+        inArray(encounter.status, ["waiting", "vitals_done", "in_consultation", "consulted", "admission_advised"])
+      )
+    )
+    .orderBy(desc(encounter.startedAt))
+    .limit(1)
+    .then(first);
+  if (visit) return { kind: "opd", department: visit.department, status: ENCOUNTER_STATUS[visit.status as EncounterStatus] ?? visit.status };
+  return null;
+}
 
 /**
  * The identity banner at the top of every patient-context screen: profile,
@@ -10,8 +52,12 @@ import { ageSex, fmtDate } from "@/lib/utils";
  *
  * Allergies are rendered in the critical tone: it is the one clinical fact on
  * this bar that changes what a doctor is allowed to do.
+ *
+ * On desktop the banner stays pinned under the app header while the page
+ * scrolls, with the patient's current location (bed, or OPD desk) beside the
+ * name, so nobody charts against the wrong patient.
  */
-export function PatientHeader({
+export async function PatientHeader({
   patient,
   right,
   linkToProfile = true,
@@ -28,6 +74,7 @@ export function PatientHeader({
     patient.name
   );
 
+  const location = await currentLocation(patient.id);
   const allergies = patient.allergies?.trim();
   const hasAllergy = !!allergies && !/^(nil|none|nkda|no known)/i.test(allergies);
   const initials = patient.name
@@ -38,7 +85,10 @@ export function PatientHeader({
     .toUpperCase();
 
   return (
-    <div className="mb-[20px] overflow-hidden rounded-[12px] border border-line bg-white shadow-[var(--shadow-card)]">
+    <div
+      data-patient-banner
+      className="mb-[20px] overflow-hidden rounded-[12px] border border-line bg-white/95 shadow-[0_1px_2px_rgb(15_29_43/0.04),0_8px_24px_-12px_rgb(15_29_43/0.12)] backdrop-blur-[6px] lg:sticky lg:top-[64px] lg:z-10"
+    >
       <div className="flex flex-col gap-[16px] px-[20px] py-[16px] md:flex-row md:items-center md:justify-between">
         <div className="flex min-w-0 items-center gap-[14px]">
           <span
@@ -55,6 +105,28 @@ export function PatientHeader({
               <span className="rounded-[6px] border border-line bg-surface-3 px-[7px] py-[2px] font-mono text-[12px] text-ink-2 tnum">
                 {patient.uhid}
               </span>
+              {location && (
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-[5px] rounded-full border px-[9px] py-[2px] text-[12px] font-medium",
+                    location.kind === "ipd"
+                      ? "border-info-border bg-info-soft text-info"
+                      : "border-warn-border bg-warn-soft text-warn"
+                  )}
+                >
+                  {location.kind === "ipd" ? (
+                    <>
+                      <BedDouble size={13} strokeWidth={2} aria-hidden />
+                      {location.ward} · {location.bed} · Day {location.day}
+                    </>
+                  ) : (
+                    <>
+                      <Stethoscope size={13} strokeWidth={2} aria-hidden />
+                      OPD · {location.department} · {location.status}
+                    </>
+                  )}
+                </span>
+              )}
             </div>
             <dl className="mt-[6px] flex flex-wrap items-center gap-x-[16px] gap-y-[4px] text-[12.5px] text-ink-3">
               <div className="flex items-center gap-[6px]">

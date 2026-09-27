@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { and, asc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import {
+  AlertOctagon,
+  AlertTriangle,
   ArrowRight,
+  CheckCircle2,
   BedDouble,
   CalendarDays,
   ClipboardList,
@@ -26,6 +29,8 @@ import { PageHeader, Panel } from "@/components/ui/panel";
 import { StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { HourBars, Sparkline } from "@/components/ui/charts";
+import { getAlerts, getArrivalsByHour, getTrends, TREND_DAYS, type Alert } from "./_lib/insights";
 import { dayKey, resolveRange } from "../reports/_lib/range";
 import { getCensus, getNewRegistrations, getOpdActivity } from "../reports/_lib/report-data";
 import { labRows } from "../lab/_lib/queries";
@@ -165,6 +170,10 @@ export default async function DashboardPage() {
     { label: "Records to code", count: toCode, href: "/mrd", icon: FileSearch },
   ];
 
+  const trends = await getTrends(range.from);
+  const arrivals = await getArrivalsByHour(range.from);
+  const alerts = await getAlerts(now, census.wards);
+
   const stages = opd.statuses.filter((s) => s.count > 0);
   const firstName = user?.name ?? "";
 
@@ -191,6 +200,8 @@ export default async function DashboardPage() {
         }
       />
 
+      <AlertsPanel alerts={alerts} now={now} />
+
       {/* ── Today in figures ─────────────────────────────────────────────── */}
       <section aria-label="Today in figures" className="mb-[20px] grid grid-cols-2 gap-[12px] md:grid-cols-3 2xl:grid-cols-6">
         <StatCard
@@ -199,6 +210,7 @@ export default async function DashboardPage() {
           value={opd.total}
           context={`${newRegistrations} new ${newRegistrations === 1 ? "registration" : "registrations"}`}
           href="/opd"
+          trend={trends.opd}
         />
         <StatCard
           icon={CalendarDays}
@@ -206,6 +218,7 @@ export default async function DashboardPage() {
           value={apptTotal}
           context={`${apptBy("arrived") + apptBy("seen")} arrived · ${apptBy("booked") + apptBy("confirmed")} to come${apptBy("no_show") ? ` · ${apptBy("no_show")} no-show` : ""}`}
           href="/appointments"
+          trend={trends.appointments}
         />
         <StatCard
           icon={ClipboardList}
@@ -221,6 +234,7 @@ export default async function DashboardPage() {
           value={census.admissionsToday}
           context={`${admissionRequests} ${admissionRequests === 1 ? "request" : "requests"} pending`}
           href="/admissions"
+          trend={trends.admissions}
         />
         <StatCard
           icon={DoorOpen}
@@ -228,6 +242,7 @@ export default async function DashboardPage() {
           value={census.dischargesToday}
           context={`${census.inpatientsNow} inpatients now`}
           href="/beds"
+          trend={trends.discharges}
         />
         <StatCard
           icon={BedDouble}
@@ -267,6 +282,11 @@ export default async function DashboardPage() {
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+          {opd.total > 0 && (
+            <div className="border-b border-line px-[20px] pb-[12px] pt-[30px]">
+              <HourBars hours={arrivals} currentHour={now.getHours()} />
             </div>
           )}
           {queue.length === 0 ? (
@@ -430,6 +450,7 @@ function StatCard({
   context,
   href,
   tone,
+  trend,
 }: {
   icon: LucideIcon;
   label: string;
@@ -437,6 +458,8 @@ function StatCard({
   context: string;
   href: string;
   tone?: "ok" | "warn" | "critical";
+  /** Daily counts for the last TREND_DAYS days, today last. */
+  trend?: number[];
 }) {
   return (
     <Link
@@ -449,13 +472,20 @@ function StatCard({
           <Icon size={15} strokeWidth={1.75} />
         </span>
       </div>
-      <div
-        className={cn(
-          "mt-[6px] text-[26px] font-semibold leading-none tracking-[-0.02em] tnum",
-          tone === "critical" ? "text-critical" : tone === "ok" ? "text-ok" : "text-ink"
+      <div className="mt-[6px] flex items-end justify-between gap-[10px]">
+        <div
+          className={cn(
+            "text-[26px] font-semibold leading-none tracking-[-0.02em] tnum",
+            tone === "critical" ? "text-critical" : tone === "ok" ? "text-ok" : "text-ink"
+          )}
+        >
+          {value}
+        </div>
+        {trend && (
+          <div className="w-[76px] shrink-0 text-accent/80" title={`Last ${TREND_DAYS} days`}>
+            <Sparkline values={trend} label={`${label}, last ${TREND_DAYS} days`} />
+          </div>
         )}
-      >
-        {value}
       </div>
       <p className="mt-[8px] truncate text-[12.5px] text-ink-3">{context}</p>
     </Link>
@@ -485,4 +515,74 @@ function PanelLink({ href, children }: { href: string; children: React.ReactNode
 
 function Quiet({ children }: { children: React.ReactNode }) {
   return <p className="px-[20px] py-[28px] text-center text-[13px] text-ink-3">{children}</p>;
+}
+
+/**
+ * What needs someone now. Critical items first, each linking to the screen
+ * where it is resolved. With nothing to flag, a single calm line says so.
+ */
+function AlertsPanel({ alerts, now }: { alerts: Alert[]; now: Date }) {
+  if (alerts.length === 0) {
+    return (
+      <p className="mb-[20px] flex items-center gap-[10px] rounded-[12px] border border-ok-border bg-ok-soft px-[16px] py-[11px] text-[13px] text-ok">
+        <CheckCircle2 size={16} strokeWidth={2} aria-hidden />
+        <span className="font-semibold">All clear.</span>
+        <span className="text-ink-2">No critical results, overdue vitals, full wards or beds waiting on housekeeping.</span>
+      </p>
+    );
+  }
+  const critical = alerts.filter((a) => a.severity === "critical").length;
+  return (
+    <section aria-labelledby="alerts-title" className="mb-[20px] overflow-hidden rounded-[12px] border border-line bg-white shadow-[var(--shadow-card)]">
+      <header className="flex items-center gap-[10px] border-b border-line px-[20px] py-[12px]">
+        <span className="relative flex h-[10px] w-[10px]" aria-hidden>
+          <span className={cn("absolute inline-flex h-full w-full animate-ping rounded-full opacity-60 motion-reduce:hidden", critical ? "bg-critical" : "bg-warn")} />
+          <span className={cn("relative inline-flex h-[10px] w-[10px] rounded-full", critical ? "bg-critical" : "bg-warn")} />
+        </span>
+        <h2 id="alerts-title" className="text-[14px] font-semibold tracking-[-0.01em] text-ink">
+          Needs Attention
+        </h2>
+        <span className="text-[12.5px] text-ink-3">
+          {critical > 0 && <span className="font-semibold text-critical">{critical} critical</span>}
+          {critical > 0 && alerts.length > critical && " · "}
+          {alerts.length > critical && `${alerts.length - critical} to follow up`}
+        </span>
+      </header>
+      <ul className="grid md:grid-cols-2">
+        {alerts.map((a, i) => {
+          const Icon = a.severity === "critical" ? AlertOctagon : AlertTriangle;
+          return (
+            <li key={a.key} className={cn("border-line", i > 0 && "border-t", i === 1 && "md:border-t-0", i % 2 === 1 && "md:border-l")}>
+              <Link href={a.href} className="group flex items-start gap-[12px] px-[20px] py-[12px] hover:bg-surface-3">
+                <span
+                  className={cn(
+                    "mt-[1px] flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[8px] border",
+                    a.severity === "critical" ? "border-critical-border bg-critical-soft text-critical" : "border-warn-border bg-warn-soft text-warn"
+                  )}
+                >
+                  <Icon size={15} strokeWidth={2} aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13.5px] font-semibold text-ink">
+                    <span className="sr-only">{a.severity === "critical" ? "Critical: " : "Follow up: "}</span>
+                    {a.title}
+                  </span>
+                  <span className="block truncate text-[12.5px] text-ink-3">{a.detail}</span>
+                </span>
+                {a.at && <span className="shrink-0 pt-[2px] text-[12px] text-ink-3 tnum">{ago(now, a.at)}</span>}
+                <ArrowRight size={14} strokeWidth={2} className="mt-[4px] shrink-0 text-line-2 group-hover:text-accent" />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function ago(now: Date, then: Date) {
+  const m = Math.max(0, Math.round((now.getTime() - then.getTime()) / 60_000));
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  return h < 48 ? `${h}h ago` : `${Math.floor(h / 24)}d ago`;
 }
