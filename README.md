@@ -10,8 +10,11 @@ This is **not production software.** It is a sales demo and will be rebuilt.
 
 ```bash
 npm install
+# put DATABASE_URL in .env.local first (see Database below)
 npm run dev          # development, http://localhost:3000
 ```
+
+Live deployment: https://rf-health.vercel.app
 
 **For a live presentation, use the production build instead:**
 
@@ -25,11 +28,46 @@ serves every screen in well under half a second. Stop any running `npm run dev`
 first: both use port 3000 and the `.next` folder. After a build,
 `npm start` restarts the server without rebuilding.
 
-That is the whole setup. The database is a single SQLite file at
-`./data/demo.db`; the schema is created and seeded automatically on first
-request. There are no external services, no API keys and **no internet
-dependency at runtime** — it runs from a laptop in a conference room with no
-wifi.
+## Database
+
+The database is **Supabase Postgres** (project `rf-health`, Mumbai), accessed
+through Drizzle and the Supabase transaction pooler. The app now **needs an
+internet connection** at runtime; it no longer runs offline.
+
+| Variable | Where | Purpose |
+|---|---|---|
+| `DATABASE_URL` | `.env.local` locally; Vercel Production (sensitive) | Supabase transaction-pooler connection string (port 6543). Server only. |
+| `HMS_SECURE_COOKIES` | Vercel Production, value `1` | Marks the session cookie `Secure` (HTTPS only). |
+
+Never commit `.env.local`; it is git-ignored. Get the connection string from
+the Supabase dashboard (Connect, Transaction pooler).
+
+```bash
+npm run db:migrate   # applies the SQL in ./drizzle (schema, RLS, indexes)
+npm run db:seed      # seeds demo data; refuses to run on a non-empty database
+```
+
+In local development, migrations also apply automatically on the first
+request and an empty database is seeded. On Vercel, migrations never run from
+a request: run `npm run db:migrate` deliberately.
+
+Row Level Security is on for every table with no policies, and the public
+`anon`/`authenticated` roles have no grants, so the Supabase REST API exposes
+nothing. Only the server, through `DATABASE_URL`, reads the data.
+
+**Local and production share one database.** Reset Demo, and the tests that
+write data, change what the live site shows.
+
+## Deploying
+
+Vercel project `rapdfly-private-limiteds-projects/rf-health`, region `bom1`.
+
+```bash
+npx vercel deploy --prod --scope rapdfly-private-limiteds-projects
+```
+
+Server times are pinned to India Standard Time in `src/instrumentation.ts`,
+because Vercel runs on UTC.
 
 ## Before the demo
 
@@ -40,7 +78,7 @@ wifi.
    beside "Powered by RAPDFLY"); the browser tab icon is `src/app/icon.png`.
 2. Hospital name, address, phone, registration number and GSTIN live in
    `src/lib/constants.ts` (`HOSPITAL`) and are seeded into `hospital_profile`.
-   Edit them, delete `data/demo.db`, and restart to re-seed.
+   Edit them, then run **Reset Demo** to re-seed.
 3. Log in as **Hospital Administrator** (it opens on the **Dashboard**, a
    live overview of today) to get the **Reset Demo** button in the
    header. It wipes and re-seeds in one click — run it between stakeholder
@@ -59,8 +97,8 @@ password, and each role can only open its own screens.
 - Every seeded login starts with the demo password defined in
   `src/lib/seed/credentials.ts`. Change it there before seeding, per user in
   Masters, or from **Change password** in the header menu.
-- Locked out with demo mode off? Stop the server, delete `data/demo.db`, and
-  start again: the demo re-seeds with demo mode on.
+- Locked out with demo mode off? In the Supabase SQL editor run
+  `update hospital_profile set demo_mode = true;` and reload the login page.
 
 ## The walkthrough
 
@@ -91,7 +129,7 @@ Two choices inside that flow decide whether the closing bill lands as designed:
   advance. Leave the date at *now* and it honestly prices a single bed-day.
 
 Ward tariffs are seeded into the database, so run **Reset Demo** once if
-`data/demo.db` predates a change to them.
+the data predates a change to them.
 
 ## Printing
 
@@ -105,13 +143,14 @@ wanted; the document's own running footer carries the hospital identity.
 
 ## Scope
 
-Deliberately not built, per the brief: audit logging, permission checks,
-duplicate detection, concurrency locking, pre-authorisation, CSV import, roster
-management, reports and dashboards, lab result entry, refunds and credit notes,
-validation beyond required fields, mobile layouts.
+Built since the original brief: sign-in with role-restricted screens, a
+dashboard, mobile layouts, and corrections with an audit trail (patient
+details, appointment reschedules, note addenda, bill void and reissue), shown
+per record and in the administrator's **Audit Log**.
 
-The application is **forward-only** — there is no edit, cancel, reverse, void or
-delete anywhere. If a walkthrough goes wrong, reset the database.
+Still not built: duplicate detection, CSV import, roster management, refunds
+and credit notes, validation beyond required fields. Nothing is ever hard
+deleted; if a walkthrough goes wrong, run **Reset Demo**.
 
 ## Notes for the rebuild
 

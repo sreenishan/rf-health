@@ -1,6 +1,6 @@
 ---
 name: run-hms
-description: Launch, sign in to, drive and test the RF Health HMS demo (Next.js + SQLite) on this Windows machine. Use when asked to run, start, screenshot, demo or verify the app, run its Playwright tests, or reset its demo data.
+description: Launch, sign in to, drive and test the RF Health HMS demo (Next.js + Supabase Postgres, deployed on Vercel) on this Windows machine. Use when asked to run, start, screenshot, demo or verify the app, run its Playwright tests, or reset its demo data.
 ---
 
 # Run the RF Health HMS demo
@@ -14,12 +14,15 @@ worked on this machine; follow it as written.
 npm install
 ```
 
-- `better-sqlite3` must be **^12** (already pinned in `package.json`). v11 has no
-  prebuilt binary for Node 24 and there is no Visual Studio to compile one, so
-  `npm install` fails with `gyp ERR! Could not find any Visual Studio`.
-- npm prints `allow-scripts ... not yet covered` warnings. Harmless: the
-  better-sqlite3 binary still lands in `node_modules/better-sqlite3/build/Release/`.
-- No `.env`, API keys or internet needed at runtime. Inter is self-hosted.
+- The database is Supabase Postgres (`postgres` driver, transaction pooler,
+  `prepare: false`). `.env.local` must hold `DATABASE_URL`; it is git-ignored.
+  **Never print, echo or commit it**; redact `postgres://...` in any output.
+- Internet is required at runtime. Inter is still self-hosted.
+- **Local and production share one database.** Anything that writes (journey
+  and corrections tests, Reset Demo) changes the live site. Ask the user first.
+- Schema: `npm run db:migrate` (SQL in `./drizzle`). Seed an empty database:
+  `npm run db:seed` (refuses a non-empty one). Locally, `npm run dev` also
+  migrates once per process; on Vercel migrations never run from a request.
 
 ## 2. Start the server (pick one, never both)
 
@@ -38,7 +41,13 @@ the other.
   (it bundles the whole icon set into every route); use `src/components/nav-icons.ts`.
 - **Production** serves every page in about 100 to 300 ms. It does **not** pick
   up code changes; rebuild after editing.
-- The SQLite file `data/demo.db` is created and seeded on first request.
+- An empty database is seeded on the first request.
+- **Production:** https://rf-health.vercel.app. Redeploy with
+  `npx vercel deploy --prod --scope rapdfly-private-limiteds-projects`. Env vars
+  there: `DATABASE_URL` (sensitive) and `HMS_SECURE_COOKIES=1`. Server time is
+  pinned to IST in `src/instrumentation.ts`. Keep the Postgres pool at `max: 5`;
+  `max: 1` on Vercel hung sign-in for 60 s. Logs:
+  `npx vercel logs https://rf-health.vercel.app --json` (redact before showing).
 
 ## 3. Sign in and drive it
 
@@ -51,7 +60,8 @@ the other.
   "No access to this screen") and actions outside its role are refused with a
   toast. Sign in as **Administrator** to reach everything. Demo mode is
   switched under Masters, Security; if it gets switched off and you are locked
-  out, delete `data/demo.db*` and restart.
+  out, set `hospital_profile.demo_mode = true` (section 7 script or the
+  Supabase SQL editor).
 - Landing screens: Front Desk `/opd`, Doctor `/doctor`, Nurse `/nurse`, Billing
   `/billing`, Administrator `/dashboard`, everyone else `/` (then `/patients`).
 - Switch role from the header user menu
@@ -63,7 +73,9 @@ the other.
   node .claude/skills/run-hms/drive.cjs shots 390x844 "Front Desk" /opd
   ```
 
-  Run it from **PowerShell** (Git Bash rewrites `/patients` into a Windows path).
+  Run it from **PowerShell** (Git Bash rewrites `/patients` into a Windows path;
+  in Git Bash, `export MSYS_NO_PATHCONV=1` first). Set `HMS_URL` to drive
+  another host, e.g. `HMS_URL=https://rf-health.vercel.app`.
   It prints status, `OVERFLOW` if the page scrolls sideways, and console errors.
   Look at the screenshots; a blank frame means the page did not load.
 
@@ -99,19 +111,22 @@ npx playwright test tests/corrections.spec.ts  # edits, reschedule, addendum, vo
 
 - UI: sign in as Administrator, header **Reset Demo**, then **Yes, reset**. A
   toast confirms. This is the normal way.
-- Offline alternative: stop the server, delete `data/demo.db*`, start again.
+- It truncates every table in the **shared Supabase database** and reseeds
+  (about 25 s). Confirm with the user before running it.
 - After seed data changes (anything in `src/lib/seed/`), a reset is required for
   the database to reflect them.
 
 ## 7. Inspect the database
 
-Use a script file (not `node -e`: the shell mangles quotes), resolving the
-module from the repo:
+Use a script file in the repo root (not `node -e`: the shell mangles quotes),
+run with `node --env-file=.env.local check.tmp.mjs`, and delete it afterwards:
 
 ```js
-const D = require(require.resolve("better-sqlite3", { paths: [process.cwd()] }));
-const db = new D("data/demo.db", { readonly: true });
-console.log(db.prepare("select status, count(*) n from encounter group by status").all());
+import postgres from "postgres";
+const sql = postgres(process.env.DATABASE_URL, { prepare: false, max: 1 });
+console.log(await sql`select status, count(*)::int n from encounter group by status`);
+await sql.end();
 ```
 
-Timestamps are epoch milliseconds, local time (IST).
+Read-only queries only, unless the user approved a change. Timestamps are
+`timestamptz`. Stuck requests: check `pg_stat_activity` for long `active` rows.
