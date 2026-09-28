@@ -168,7 +168,7 @@ export default async function PreauthRecordPage({
                 <Fact label="Payer" value={payer.name} />
                 <Fact label="Raised on" value={fmtDateTime(pa.requestedAt)} />
                 <Fact label="Estimated amount" value={inr(pa.estimatedAmount)} />
-                <div className="col-span-12 md:col-span-4">
+                <div className="col-span-2 md:col-span-4">
                   <div className="microlabel">Diagnosis authorised for</div>
                   <p className="mt-1 text-[13px] leading-relaxed text-ink">{pa.diagnosis}</p>
                 </div>
@@ -207,7 +207,7 @@ export default async function PreauthRecordPage({
                         : "warn"
                     }
                   />
-                  <div className="col-span-12 md:col-span-4">
+                  <div className="col-span-2 md:col-span-4">
                     <div className="microlabel">Payer remarks</div>
                     <p className="mt-1 text-[12.5px] leading-relaxed text-ink-2">
                       {pa.remarks ?? "No remarks recorded."}

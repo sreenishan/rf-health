@@ -202,9 +202,9 @@ export default async function AdmitPage({
           bodyClassName="bg-surface-2 p-[16px]"
           title="Select a Bed"
           actions={
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <PickerLegend />
-              <span className="tnum text-[11px] text-ink-3">
+              <span className="tnum whitespace-nowrap text-[11px] text-ink-3">
                 {vacantTotal} of {bedTotal} vacant
               </span>
             </div>
@@ -541,7 +541,7 @@ function WardPicker({
 /** The states that matter when choosing, drawn the way the tiles are drawn. */
 function PickerLegend() {
   return (
-    <span className="flex items-center gap-3 text-[10.5px] text-ink-3">
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-ink-3">
       <span className="flex items-center gap-1.5">
         <span className="block h-3 w-[18px] rounded-[2px] border border-l-[3px] border-line-2 border-l-ok bg-white" />
         Vacant

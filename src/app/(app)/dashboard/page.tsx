@@ -569,8 +569,8 @@ function AlertsPanel({ alerts, now }: { alerts: Alert[]; now: Date }) {
                   </span>
                   <span className="block truncate text-[12.5px] text-ink-3">{a.detail}</span>
                 </span>
-                {a.at && <span className="shrink-0 pt-[2px] text-[12px] text-ink-3 tnum">{ago(now, a.at)}</span>}
-                <ArrowRight size={14} strokeWidth={2} className="mt-[4px] shrink-0 text-line-2 group-hover:text-accent" />
+                {a.at && <span className="hidden shrink-0 pt-[2px] text-[12px] text-ink-3 tnum sm:block">{ago(now, a.at)}</span>}
+                <ArrowRight size={14} strokeWidth={2} className="mt-[4px] hidden shrink-0 text-line-2 group-hover:text-accent sm:block" />
               </Link>
             </li>
           );

@@ -25,6 +25,12 @@ export function Table({
         className={cn(
           "group/table w-full border-collapse",
           density === "compact" ? "text-[13px]" : "text-[13.5px]",
+          // On phones a table keeps each cell on one line and scrolls sideways
+          // (with the edge shadow), like a mobile data grid, instead of
+          // squeezing names to one word per line. Tables that set their own
+          // min-width (long prose such as the audit log) keep their wrapping.
+          !className?.includes("min-w-") &&
+            "max-sm:[&_td]:whitespace-nowrap max-sm:[&_th]:whitespace-nowrap",
           className
         )}
         {...p}

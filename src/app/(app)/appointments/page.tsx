@@ -243,7 +243,10 @@ export default async function AppointmentsPage({
           </span>
         }
       >
-        <table className="w-full table-fixed border-collapse">
+        {/* Eight consultant columns need room: below that width the grid
+            scrolls sideways inside the panel rather than crushing the slots. */}
+        <div className="table-scroll overflow-x-auto">
+        <table className="w-full min-w-[940px] table-fixed border-collapse">
           <colgroup>
             <col className="w-[62px]" />
             {doctors.map((c) => (
@@ -337,6 +340,7 @@ export default async function AppointmentsPage({
             ))}
           </tbody>
         </table>
+        </div>
       </Panel>
 
       {cancelled.length > 0 && (
