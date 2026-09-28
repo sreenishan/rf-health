@@ -1,13 +1,12 @@
 import { db, appUser } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { HOSPITAL, ROLE_LABEL } from "@/lib/constants";
-import { Activity, Building2, FileText, KeyRound, LogIn, ShieldCheck, Users } from "lucide-react";
+import { Activity, Building2, FileText, KeyRound, Lock, LogIn, ShieldCheck, Users } from "lucide-react";
 import { UserPicker } from "./user-picker";
 import { signIn } from "@/app/actions/session";
 import { isDemoMode, landingFor } from "@/lib/auth";
 import { readFlash } from "@/lib/flash";
 import { Toaster } from "@/components/toaster";
-import { DEMO_ROLE_ORDER } from "@/lib/demo-roles";
 
 export const dynamic = "force-dynamic";
 
@@ -15,11 +14,23 @@ export const dynamic = "force-dynamic";
  * Sign-in. The RF Health platform's front door: brand and product story on a
  * navy panel, the profile picker on the lit white surface beside it.
  *
- * In demo mode the right side is Demo Access: one card per role, each posting
- * the `loginAs` action that signs in and opens that role's landing screen.
- * Username and password sit behind a quiet toggle. With demo mode off, the
- * password form is the whole right side.
+ * Still a one-click profile picker. No password field; selecting a card posts
+ * the same `loginAs` action to the same landing route as before.
  */
+
+/** What each login can actually do, in the fewest words that stay accurate. */
+const ROLE_SCOPE: Record<string, string> = {
+  front_desk: "Registration, OPD booking, admission and bed allotment",
+  doctor: "Consultations, clinical notes, orders and discharge",
+  nurse: "Vitals, nursing notes and ward observations",
+  billing: "Charge posting, payer split and final billing",
+  lab: "Pending samples, result entry and released reports",
+  radiology: "Imaging worklist and reported studies",
+  pharmacy: "Dispensing, stock and ward indents",
+  insurance: "Pre-authorisation and claims",
+  mrd: "Coding worklist and case records",
+  admin: "Every screen, plus demo reset",
+};
 
 const FEATURES = [
   { icon: Users, label: "Patient Management" },
@@ -116,23 +127,19 @@ export default async function LoginPage({
   const demoMode = await isDemoMode();
   const flash = await readFlash();
 
-  const rank = (role: string) => (DEMO_ROLE_ORDER.indexOf(role) + 1 || 99);
-  const profiles = users
-    .map((u) => ({
-      id: u.id,
-      name: u.name,
-      role: u.role,
-      roleLabel: ROLE_LABEL[u.role] ?? u.role,
-      landing: landingFor(u.role),
-    }))
-    .sort((a, b) => rank(a.role) - rank(b.role));
+  const profiles = users.map((u) => ({
+    id: u.id,
+    name: u.name,
+    roleLabel: ROLE_LABEL[u.role] ?? u.role,
+    scope: ROLE_SCOPE[u.role] ?? "",
+    landing: landingFor(u.role),
+  }));
 
   return (
-    <div className="flex min-h-dvh flex-col bg-brand-canvas font-[family-name:var(--font-brand)] text-brand-ink">
-      {/* Capped at 1560px and centred both ways, so large screens get a
-          balanced window rather than a stretched panel. The page scrolls
-          naturally when a screen is short; nothing inside it does. */}
-      <div className="mx-auto flex w-full max-w-[1560px] flex-1 flex-col justify-center px-[16px] sm:px-[32px] lg:px-[48px]">
+    <div className="min-h-dvh bg-brand-canvas font-[family-name:var(--font-brand)] text-brand-ink lg:flex lg:h-dvh lg:items-center lg:overflow-hidden">
+      {/* Capped at 1440 x 1180 and centred, so a 4K screen gets a balanced
+          window rather than a stretched one. */}
+      <div className="mx-auto flex min-h-dvh w-full max-w-[1440px] flex-col px-[16px] sm:px-[32px] lg:h-full lg:max-h-[1180px] lg:min-h-0 lg:px-[40px]">
         {/* ── Header ─────────────────────────────────────────────────────── */}
         <header className="flex h-[64px] shrink-0 items-center justify-between gap-[16px] lg:h-[72px]">
           <div className="flex items-center gap-[12px]">
@@ -152,10 +159,10 @@ export default async function LoginPage({
         </header>
 
         {/* ── Application shell ──────────────────────────────────────────── */}
-        <main className="flex pb-[16px] sm:pb-[32px] lg:pb-[48px]">
-          <div className="flex w-full overflow-hidden rounded-[16px] border border-brand-line bg-white shadow-[0_1px_2px_rgb(15_29_43/0.04),0_8px_24px_-12px_rgb(15_29_43/0.12)]">
+        <main className="flex min-h-0 flex-1 pb-[16px] sm:pb-[32px] lg:pb-[40px]">
+          <div className="flex min-h-0 w-full overflow-hidden rounded-[16px] border border-brand-line bg-white shadow-[0_1px_2px_rgb(15_29_43/0.04),0_8px_24px_-12px_rgb(15_29_43/0.12)]">
             {/* Brand panel — desktop only; phones get straight to the picker. */}
-            <aside className="relative hidden w-[42%] max-w-[620px] shrink-0 flex-col bg-brand-navy px-[40px] py-[48px] text-brand-navy-ink lg:flex xl:px-[48px] [@media(max-height:860px)]:py-[28px]">
+            <aside className="relative hidden w-[40%] shrink-0 flex-col overflow-y-auto bg-brand-navy px-[40px] py-[48px] text-brand-navy-ink lg:flex xl:px-[48px] [@media(max-height:860px)]:py-[28px]">
               <div>
                 <p className="flex items-center gap-[8px] text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-navy-ink-2">
                   <Activity size={14} strokeWidth={2} aria-hidden className="text-[#7fb0e8]" />
@@ -183,10 +190,8 @@ export default async function LoginPage({
                 </ul>
               </div>
 
-              <div className="pt-[40px] [@media(max-height:860px)]:pt-[24px]">
+              <div className="mt-auto pt-[40px] [@media(max-height:860px)]:pt-[24px]">
                 <HospitalWorkspace tone="dark" />
-              </div>
-              <div className="mt-auto">
                 <div className="mt-[32px] flex items-end justify-between gap-[16px] border-t border-brand-navy-line pt-[24px] [@media(max-height:860px)]:mt-[24px] [@media(max-height:860px)]:pt-[16px]">
                   <div>
                     <p className="text-[13px] font-bold tracking-[0.06em] text-white">RF HEALTH</p>
@@ -206,16 +211,21 @@ export default async function LoginPage({
             </aside>
 
             {/* Profile picker */}
-            <section className="flex min-w-0 flex-1 flex-col px-[20px] py-[28px] sm:px-[40px] sm:py-[40px] xl:px-[56px] xl:py-[48px]">
-              <div className="mx-auto flex w-full max-w-[760px] flex-1 flex-col justify-center">
-                <p className="text-[13px] font-medium text-brand-blue">Welcome to RF HEALTH</p>
+            <section className="flex min-h-0 min-w-0 flex-1 flex-col px-[20px] py-[28px] sm:px-[40px] sm:py-[40px] xl:px-[64px] xl:py-[48px]">
+              <div className="mx-auto flex min-h-0 w-full max-w-[680px] flex-1 flex-col">
+                <p className="text-[13px] font-medium text-brand-blue">Welcome back</p>
                 <h2 className="mt-[4px] text-[26px] font-semibold leading-[1.2] tracking-[-0.02em] text-brand-ink sm:text-[30px]">
-                  {demoMode ? "Demo Access" : "Sign in"}
+                  {demoMode ? "Select your workspace" : "Sign in"}
                 </h2>
-                <p className="mt-[8px] max-w-[560px] text-[14px] leading-[22px] text-brand-ink-2">
-                  {demoMode
-                    ? "Select a role to explore the RF HEALTH healthcare management platform. You go straight to that role's workspace."
-                    : "Use your RF Health username and password."}
+                <p className="mt-[8px] text-[14px] leading-[22px] text-brand-ink-2">
+                  {demoMode ? (
+                    <>
+                      Choose a profile to continue to RF Health.
+                      <span className="text-brand-ink-3"> {profiles.length} profiles available.</span>
+                    </>
+                  ) : (
+                    "Use your RF Health username and password."
+                  )}
                 </p>
 
                 {error === "invalid" && (
@@ -229,13 +239,13 @@ export default async function LoginPage({
 
                 {demoMode ? (
                   <>
-                    <div className="mt-[24px]">
+                    <div className="mt-[24px] flex min-h-0 flex-1 flex-col">
                       <UserPicker users={profiles} />
                     </div>
-                    <details className="group mt-[20px] border-t border-brand-line pt-[16px]" open={error === "invalid"}>
-                      <summary className="login-focus inline-flex cursor-pointer list-none items-center gap-[6px] rounded-[6px] text-[13px] font-medium text-brand-ink-2 hover:text-brand-blue">
+                    <details className="group mt-[16px] shrink-0" open={error === "invalid"}>
+                      <summary className="login-focus inline-flex cursor-pointer list-none items-center gap-[6px] rounded-[6px] text-[13px] font-medium text-brand-blue hover:underline">
                         <KeyRound size={14} strokeWidth={2} aria-hidden />
-                        Use username and password
+                        Sign in with a username and password
                       </summary>
                       <PasswordForm username={lastUsername} compact />
                     </details>
@@ -250,9 +260,15 @@ export default async function LoginPage({
                   <HospitalWorkspace tone="light" />
                 </div>
 
-                <p className="mt-[20px] text-[12px] text-brand-ink-3">
-                  {demoMode ? "Demo environment with sample hospital data" : "Sessions end after 12 hours"}
-                </p>
+                <footer className="mt-[20px] flex shrink-0 flex-col gap-[8px] border-t border-brand-line pt-[16px] sm:flex-row sm:items-center sm:justify-between">
+                  <p className="flex items-center gap-[8px] text-[13px] text-brand-ink-2">
+                    <Lock size={14} strokeWidth={2} aria-hidden className="text-brand-ink-3" />
+                    Secure access to your healthcare workspace
+                  </p>
+                  <p className="text-[12px] text-brand-ink-3">
+                    {demoMode ? "Demo environment • One-click sign-in is on" : "Sessions end after 12 hours"}
+                  </p>
+                </footer>
               </div>
             </section>
           </div>

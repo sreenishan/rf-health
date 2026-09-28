@@ -23,4 +23,3 @@ shots/
 .supabase-dbpass-dev
 backups/
 .vercel-rapdfly
-.credentials*
