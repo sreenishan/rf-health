@@ -72,3 +72,31 @@ test("an admitted patient's banner shows their bed and stays pinned", async ({ p
   await page.mouse.wheel(0, 1500);
   await expect(banner).toBeInViewport();
 });
+
+test("header notifications list items without patient names", async ({ page }) => {
+  await signInAsAdmin(page);
+  await page.goto("/patients");
+  await page.getByRole("button", { name: /^Notifications/ }).click();
+  const panel = page.getByRole("dialog", { name: "Notifications" });
+  await expect(panel).toBeVisible();
+  // Either a list or the up-to-date line; items carry UHIDs or beds, not names.
+  await expect(panel.getByRole("link").first().or(panel.getByText("Nothing needs your attention"))).toBeVisible();
+  const res = await page.request.get("/api/alerts");
+  const { alerts } = (await res.json()) as { alerts: { text: string }[] };
+  const names = await page.request.get("/api/search?q=a").then((r) => r.json());
+  for (const a of alerts) for (const p of names.patients as { name: string }[]) expect(a.text).not.toContain(p.name);
+});
+
+test("the alerts API returns nothing to anyone not signed in", async ({ request }) => {
+  const res = await request.get("/api/alerts", { headers: { cookie: "" } });
+  expect(res.status()).toBe(200);
+  expect((await res.json()).alerts).toEqual([]);
+});
+
+test("help menu opens the command palette", async ({ page }) => {
+  await signInAsAdmin(page);
+  await page.goto("/dashboard");
+  await page.getByRole("button", { name: "Help" }).click();
+  await page.getByRole("button", { name: /Search patients and screens/ }).click();
+  await expect(page.getByRole("dialog", { name: "Search patients and screens" })).toBeVisible();
+});

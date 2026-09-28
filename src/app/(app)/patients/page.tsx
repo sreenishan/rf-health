@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Search, UserPlus, Users, X } from "lucide-react";
-import { desc, ilike, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, isNotNull, or, sql, type SQL } from "drizzle-orm";
 import { db, patient, encounter } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
@@ -49,75 +49,66 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
 
   const total = (await db.select({ n: sql<number>`count(*)::int` }).from(patient))[0].n;
 
-  const matched = await db
-      .select()
-      .from(patient)
-      .where(
-        query
-          ? or(
-              ilike(patient.name, `%${query}%`),
-              ilike(patient.uhid, `%${query}%`),
-              ilike(patient.phone, `%${query}%`)
-            )
-          : undefined
-      )
-      // Newest first by default: the patient the presenter just registered is row one.
-      .orderBy(desc(patient.id));
+  // Everything below runs in the database: search, filter counts, sort and
+  // one page of rows. The browser never receives more than PAGE_SIZE patients.
+  const v = db
+    .select({
+      patientId: encounter.patientId,
+      n: sql<number>`count(*)::int`.as("n"),
+      last: sql<Date>`max(${encounter.startedAt})`.as("last"),
+    })
+    .from(encounter)
+    .groupBy(encounter.patientId)
+    .as("v");
 
-  // One grouped read rather than a query per row.
-  const visits = new Map<number, { n: number; last: Date }>();
-  for (const v of (await db
+  const like = `%${query.replace(/[%_\\]/g, "\\$&")}%`;
+  const search = query ? or(ilike(patient.name, like), ilike(patient.uhid, like), ilike(patient.phone, like)) : undefined;
+  const since = new Date(Date.now() - 30 * DAY);
+  const FILTER_SQL: Record<FilterKey, SQL | undefined> = {
+    all: undefined,
+    recent: gte(patient.createdAt, since),
+    active: gte(v.last, since),
+    visits: isNotNull(v.n),
+  };
+
+  const countRow = (
+    await db
       .select({
-        patientId: encounter.patientId,
-        n: sql<number>`count(*)::int`,
-        last: sql<number>`max(${encounter.startedAt})`,
+        all: sql<number>`count(*)::int`,
+        recent: sql<number>`(count(*) filter (where ${FILTER_SQL.recent}))::int`,
+        active: sql<number>`(count(*) filter (where ${FILTER_SQL.active}))::int`,
+        visits: sql<number>`(count(*) filter (where ${FILTER_SQL.visits}))::int`,
       })
-      .from(encounter)
-      .groupBy(encounter.patientId))) {
-    visits.set(v.patientId, { n: v.n, last: new Date(v.last) });
-  }
+      .from(patient)
+      .leftJoin(v, eq(v.patientId, patient.id))
+      .where(search)
+  )[0];
+  const counts = countRow as Record<FilterKey, number>;
+  const matchedCount = counts[filter];
 
-  const now = Date.now();
-  const test: Record<FilterKey, (p: (typeof matched)[number]) => boolean> = {
-    all: () => true,
-    recent: (p) => now - p.createdAt.getTime() <= 30 * DAY,
-    active: (p) => {
-      const v = visits.get(p.id);
-      return !!v && now - v.last.getTime() <= 30 * DAY;
-    },
-    visits: (p) => visits.has(p.id),
+  const orderKey: Record<SortKey, SQL> = {
+    newest: sql`${patient.id}`,
+    name: sql`lower(${patient.name})`,
+    registered: sql`${patient.createdAt}`,
+    visits: sql`coalesce(${v.n}, 0)`,
+    last: sql`coalesce(${v.last}, 'epoch'::timestamptz)`,
   };
-  const counts = Object.fromEntries(
-    (Object.keys(FILTERS) as FilterKey[]).map((k) => [k, matched.filter(test[k]).length])
-  ) as Record<FilterKey, number>;
+  const order = dir === "asc" ? asc(orderKey[sort]) : desc(orderKey[sort]);
 
-  const filtered = matched.filter(test[filter]);
-
-  const key = (p: (typeof matched)[number]): number | string => {
-    const v = visits.get(p.id);
-    switch (sort) {
-      case "name":
-        return p.name.toLowerCase();
-      case "registered":
-        return p.createdAt.getTime();
-      case "visits":
-        return v?.n ?? 0;
-      case "last":
-        return v?.last.getTime() ?? 0;
-      default:
-        return p.id;
-    }
-  };
-  const sorted = [...filtered].sort((a, b) => {
-    const ka = key(a);
-    const kb = key(b);
-    const c = ka < kb ? -1 : ka > kb ? 1 : b.id - a.id;
-    return dir === "asc" ? c : -c;
-  });
-
-  const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(matchedCount / PAGE_SIZE));
   const page = Math.min(pageCount, Math.max(1, Number(sp.page) || 1));
-  const rows = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pageRows = await db
+    .select({ p: patient, n: v.n, last: v.last })
+    .from(patient)
+    .leftJoin(v, eq(v.patientId, patient.id))
+    .where(and(search, FILTER_SQL[filter]))
+    .orderBy(order, desc(patient.id))
+    .limit(PAGE_SIZE)
+    .offset((page - 1) * PAGE_SIZE);
+  const rows = pageRows.map((r) => r.p);
+  const visits = new Map(
+    pageRows.filter((r) => r.n != null).map((r) => [r.p.id, { n: r.n!, last: new Date(r.last!) }])
+  );
 
   /** Build a register URL, keeping whatever is not overridden. */
   const href = (over: Partial<Params>) => {
@@ -164,8 +155,8 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
   );
 
   const narrowed = query !== "" || filter !== "all";
-  const first = sorted.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
-  const last = Math.min(page * PAGE_SIZE, sorted.length);
+  const first = matchedCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const last = Math.min(page * PAGE_SIZE, matchedCount);
 
   return (
     <>
@@ -236,7 +227,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
             {narrowed ? (
               <>
                 <span>
-                  <span className="font-semibold text-ink tnum">{sorted.length}</span> of{" "}
+                  <span className="font-semibold text-ink tnum">{matchedCount}</span> of{" "}
                   <span className="tnum">{total}</span> patients
                   {query && (
                     <>
@@ -338,7 +329,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
                       <TD className="whitespace-nowrap text-[13px] tnum text-ink-2">{fmtDate(p.createdAt)}</TD>
                       <TD>
                         {v ? (
-                          <span className="inline-flex items-center gap-[6px] rounded-[6px] border border-accent-border/70 bg-accent-soft px-[8px] py-[2px] text-[12px] font-medium text-accent tnum">
+                          <span className="inline-flex items-center gap-[6px] whitespace-nowrap rounded-[6px] border border-accent-border/70 bg-accent-soft px-[8px] py-[2px] text-[12px] font-medium text-accent tnum">
                             {v.n} {v.n === 1 ? "visit" : "visits"}
                           </span>
                         ) : (
@@ -359,7 +350,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
               <p className="text-[13px] text-ink-3">
                 Showing <span className="font-medium text-ink tnum">{first}</span>–
                 <span className="font-medium text-ink tnum">{last}</span> of{" "}
-                <span className="font-medium text-ink tnum">{sorted.length}</span>
+                <span className="font-medium text-ink tnum">{matchedCount}</span>
                 {sort !== "newest" && <> · sorted by {SORTS[sort].toLowerCase()}</>}
               </p>
               {pageCount > 1 && (

@@ -13,7 +13,7 @@ export default function Loading() {
       <span className="sr-only">Loading</span>
       <div className="mb-[24px] flex items-end justify-between gap-[16px]">
         <div className="space-y-[10px]">
-          <Bone className="h-[26px] w-[220px]" />
+          <Bone className="h-[30px] w-[240px]" />
           <Bone className="h-[14px] w-[320px] max-w-[70vw]" />
         </div>
         <Bone className="hidden h-[36px] w-[150px] sm:block" />

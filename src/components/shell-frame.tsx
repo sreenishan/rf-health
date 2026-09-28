@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { SIDEBAR_COOKIE } from "@/lib/shell";
 import { Toaster } from "@/components/toaster";
 import { CommandPalette, OPEN_PALETTE_EVENT } from "@/components/command-palette";
+import { HelpMenu, NotificationsMenu } from "@/components/header-menus";
 import type { Flash } from "@/lib/flash";
 
 type U = { id: number; name: string; role: string };
@@ -190,6 +191,10 @@ export function ShellFrame({
               >
                 <Search size={18} strokeWidth={1.75} />
               </button>
+              <NotificationsMenu />
+              <span className="hidden sm:block">
+                <HelpMenu />
+              </span>
               {role === "admin" && canReset && <ResetButton />}
               <RoleSwitcher users={users} current={user} demoMode={demoMode} />
             </div>

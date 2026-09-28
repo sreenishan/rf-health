@@ -128,7 +128,10 @@ export function useRailTooltip(enabled: boolean) {
   const show = (label: string) => (e: React.SyntheticEvent<HTMLElement>) => {
     if (!enabled) return;
     const r = e.currentTarget.getBoundingClientRect();
-    setTip({ label, top: r.top + r.height / 2, left: r.right + 10 });
+    // At 2560px and up the page is CSS-zoomed (globals.css); fixed offsets are
+    // zoomed too, so convert the measured rectangle back to layout pixels.
+    const z = (document.documentElement as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom ?? 1;
+    setTip({ label, top: (r.top + r.height / 2) / z, left: (r.right + 10) / z });
   };
   const hide = () => setTip(null);
   return {

@@ -44,12 +44,12 @@ export function RangeControl({ range }: { range: DateRange }) {
             name="from"
             defaultValue={range.fromKey}
             max={range.toKey}
-            className="w-[132px] tnum"
+            className="w-[150px] tnum"
           />
         </label>
         <label className="block">
           <span className="microlabel mb-1 block">To</span>
-          <Input type="date" name="to" defaultValue={range.toKey} className="w-[132px] tnum" />
+          <Input type="date" name="to" defaultValue={range.toKey} className="w-[150px] tnum" />
         </label>
         <Button type="submit" variant="secondary">
           Apply

@@ -28,7 +28,7 @@ export function Panel({
       {(title || actions) && (
         <header className="flex min-h-[52px] flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line px-[20px] py-[10px]">
           {typeof title === "string" ? (
-            <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-ink">{title}</h2>
+            <h2 className="text-[15px] font-semibold tracking-[-0.012em] text-ink">{title}</h2>
           ) : (
             title
           )}
@@ -60,11 +60,11 @@ export function PageHeader({
       {breadcrumb && <div className="mb-[8px] text-[12.5px] text-ink-3">{breadcrumb}</div>}
       <div className="flex flex-col gap-[16px] sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-[24px] font-semibold leading-[1.2] tracking-[-0.022em] text-ink lg:text-[26px]">
+          <h1 className="text-[26px] font-semibold leading-[1.15] tracking-[-0.025em] text-ink lg:text-[30px]">
             {title}
           </h1>
           {subtitle && (
-            <div className="mt-[6px] text-[13.5px] leading-[20px] text-ink-3">{subtitle}</div>
+            <div className="mt-[6px] text-[14px] leading-[21px] text-ink-3">{subtitle}</div>
           )}
         </div>
         {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}

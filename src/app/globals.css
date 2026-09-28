@@ -120,6 +120,21 @@ body {
   }
 }
 
+/* Large displays. Sizes here are in px, so on QHD and 4K screens at 100%
+   scaling the whole interface is zoomed as one, keeping proportions and the
+   content column at the same share of the screen instead of shrinking into
+   the middle of a huge canvas. */
+@media (min-width: 2400px) {
+  html {
+    zoom: 1.2;
+  }
+}
+@media (min-width: 3200px) {
+  html {
+    zoom: 1.6;
+  }
+}
+
 /* Navigation drawer (below 1024px): slide in from the left over a fading scrim. */
 @keyframes drawer-in {
   from {

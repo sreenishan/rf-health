@@ -69,7 +69,7 @@ test("with demo mode off, one-click sign-in is gone and refused", async ({ page,
     await signInWithPassword(other, "ravi", DEMO_PASSWORD);
     await other.waitForURL(/\/billing$/);
     // No role switcher list outside demo mode.
-    await other.locator("[data-app-header] button[aria-haspopup]").click();
+    await other.locator('[data-app-header] button[aria-haspopup="listbox"]').click();
     await expect(other.getByRole("option")).toHaveCount(0);
     await expect(other.getByRole("button", { name: "Sign out" })).toBeVisible();
   } finally {

@@ -81,6 +81,10 @@ export type Alert = {
   detail: string;
   href: string;
   at?: Date;
+  /** Header notification text: no patient names, only UHIDs or locations. */
+  brief: string;
+  /** Who acts on it: "lab", "ward" (doctors, nurses), "beds" (front desk, nurses). */
+  audience: "lab" | "ward" | "beds";
 };
 
 const VITALS_DUE_MS = 8 * 3_600_000;
@@ -120,6 +124,8 @@ export async function getAlerts(now: Date, wards: { name: string; vacant: number
       detail: `${c.patientName} · ${c.uhid}`,
       href: `/lab/results/${c.orderId}`,
       at: c.at,
+      brief: `Critical ${c.analyte} · ${c.uhid}`,
+      audience: "lab",
     });
   }
 
@@ -131,6 +137,8 @@ export async function getAlerts(now: Date, wards: { name: string; vacant: number
         title: `${w.name} is full`,
         detail: `All ${w.total} beds occupied or unavailable`,
         href: "/beds",
+        brief: `${w.name} is full`,
+        audience: "beds",
       });
     }
   }
@@ -164,6 +172,8 @@ export async function getAlerts(now: Date, wards: { name: string; vacant: number
       detail: `${p.wardName} ${p.bedNumber} · ${p.lastVitals ? "last recorded" : "none since admission"} ${hoursAgo(now, p.since)}`,
       href: `/doctor/inpatients/${p.admissionId}`,
       at: p.since,
+      brief: `Vitals overdue · ${p.wardName} ${p.bedNumber}`,
+      audience: "ward",
     });
   }
   if (overdue.length > 3) {
@@ -173,6 +183,8 @@ export async function getAlerts(now: Date, wards: { name: string; vacant: number
       title: `${overdue.length - 3} more inpatients with vitals overdue`,
       detail: "Over 8 hours since the last recording",
       href: "/nurse",
+      brief: `${overdue.length - 3} more inpatients with vitals overdue`,
+      audience: "ward",
     });
   }
 
@@ -191,6 +203,8 @@ export async function getAlerts(now: Date, wards: { name: string; vacant: number
         .map((b) => `${b.wardName} ${b.bedNumber}`)
         .join(", "),
       href: "/beds",
+      brief: `${cleaning.length} ${cleaning.length === 1 ? "bed" : "beds"} waiting on housekeeping`,
+      audience: "beds",
     });
   }
 
