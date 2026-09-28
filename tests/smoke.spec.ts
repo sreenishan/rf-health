@@ -11,7 +11,7 @@ import { expect, test } from "@playwright/test";
 test("harness: /login lists the ten seeded users", async ({ page }) => {
   await page.goto("/login");
 
-  await expect(page.getByRole("heading", { name: "Select your workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Demo Access" })).toBeVisible();
 
   // One clickable sign-in per seeded app_user row.
   const users = page.getByRole("listitem").getByRole("button");

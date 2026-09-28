@@ -1,160 +1,110 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronRight, Loader2, Search, X } from "lucide-react";
+import { ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
 import { loginAs } from "@/app/actions/session";
+import { DEMO_ROLES } from "@/lib/demo-roles";
 import { cn } from "@/lib/utils";
 
 export type PickerUser = {
   id: number;
   name: string;
+  role: string;
   roleLabel: string;
-  scope: string;
   /** Where this login lands. Resolved on the server, passed through as-is. */
   landing: string;
 };
 
 /**
- * The profile list with a type-to-filter search. Each card is still its own
- * form posting to the same `loginAs` server action the page always used; this
- * component only adds filtering and a "signing in" state on the clicked card.
+ * Demo access: one card per seeded login. Each card is its own form posting
+ * the existing `loginAs` server action, which signs in and opens that role's
+ * own landing screen. While one card is signing in it shows as selected with a
+ * spinner, the confirmation is announced, and the other cards are disabled.
  */
 export function UserPicker({ users }: { users: PickerUser[] }) {
-  const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
-
-  const q = query.trim().toLowerCase();
-  const visible = q
-    ? users.filter((u) => `${u.name} ${u.roleLabel} ${u.scope}`.toLowerCase().includes(q))
-    : users;
+  const selected = users.find((u) => u.id === selectedId);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="relative">
-        <Search
-          size={16}
-          strokeWidth={2}
-          aria-hidden
-          className="pointer-events-none absolute left-[14px] top-1/2 -translate-y-1/2 text-brand-ink-3"
-        />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search users or roles..."
-          aria-label="Search users or roles"
-          aria-controls="login-profiles"
-          className="login-focus h-[44px] w-full rounded-[10px] border border-brand-line bg-white pl-[40px] pr-[40px] text-[14px] text-brand-ink placeholder:text-brand-ink-3 hover:border-[#cfd7e0] focus:border-brand-blue focus:outline-none [&::-webkit-search-cancel-button]:hidden"
-        />
-        {query && (
-          <button
-            type="button"
-            onClick={() => setQuery("")}
-            aria-label="Clear search"
-            className="login-focus absolute right-[6px] top-1/2 flex h-[32px] w-[32px] -translate-y-1/2 items-center justify-center rounded-[8px] text-brand-ink-3 hover:bg-brand-canvas hover:text-brand-ink"
-          >
-            <X size={15} strokeWidth={2} />
-          </button>
-        )}
-      </div>
-
-      <p className="sr-only" aria-live="polite">
-        {q ? `${visible.length} of ${users.length} profiles shown` : ""}
-      </p>
-
-      {/* The only region that scrolls on desktop, and only when the viewport is
-          too short for all ten cards. */}
-      <div className="-mx-[4px] mt-[16px] min-h-0 flex-1 overflow-y-auto px-[4px] pb-[4px] pt-[2px]">
-        {visible.length === 0 ? (
-          <div className="rounded-[12px] border border-dashed border-brand-line px-[20px] py-[32px] text-center">
-            <p className="text-[14px] font-medium text-brand-ink">No profiles match “{query.trim()}”</p>
-            <button
-              type="button"
-              onClick={() => setQuery("")}
-              className="login-focus mt-[8px] text-[13px] font-medium text-brand-blue hover:underline"
-            >
-              Show all profiles
-            </button>
-          </div>
-        ) : (
-          <ul id="login-profiles" className="flex flex-col gap-[8px]">
-            {visible.map((u) => {
-              const selected = selectedId === u.id;
-              return (
-                <li key={u.id}>
-                  <form
-                    action={loginAs.bind(null, u.id, u.landing)}
-                    onSubmit={() => setSelectedId(u.id)}
+    <div>
+      <ul id="login-profiles" className="grid gap-[10px] sm:grid-cols-2">
+        {users.map((u) => {
+          const role = DEMO_ROLES[u.role];
+          const Icon = role?.icon;
+          const isSelected = selectedId === u.id;
+          const busy = selectedId !== null;
+          return (
+            <li key={u.id}>
+              <form action={loginAs.bind(null, u.id, u.landing)} onSubmit={() => setSelectedId(u.id)} className="h-full">
+                <button
+                  type="submit"
+                  aria-label={`${u.name}, ${u.roleLabel}`}
+                  aria-busy={isSelected || undefined}
+                  disabled={busy && !isSelected}
+                  className={cn(
+                    "login-focus group flex h-full min-h-[76px] w-full items-center gap-[14px] rounded-[14px] border bg-white px-[16px] py-[14px] text-left",
+                    "transition-[border-color,box-shadow,background-color] duration-150 ease-out",
+                    isSelected
+                      ? "border-brand-blue bg-brand-blue-soft shadow-[0_0_0_1px_var(--color-brand-blue)]"
+                      : "border-brand-line hover:border-brand-blue-border hover:shadow-[0_6px_16px_-8px_rgb(15_29_43/0.18)]",
+                    busy && !isSelected && "opacity-50"
+                  )}
+                >
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-[10px] border transition-colors duration-150",
+                      isSelected
+                        ? "border-brand-blue bg-brand-blue text-white"
+                        : "border-brand-line bg-brand-canvas text-brand-navy-2 group-hover:border-brand-blue-border group-hover:bg-brand-blue-soft group-hover:text-brand-blue"
+                    )}
                   >
-                    <button
-                      type="submit"
-                      aria-label={`${u.name}, ${u.roleLabel}`}
-                      aria-busy={selected || undefined}
-                      className={cn(
-                        "login-focus group flex min-h-[64px] w-full items-center gap-[14px] rounded-[12px] border bg-white px-[16px] py-[12px] text-left",
-                        "hover:border-brand-blue-border hover:bg-brand-blue-soft",
-                        selected
-                          ? "border-brand-blue-border bg-brand-blue-soft shadow-[inset_3px_0_0_var(--color-brand-blue)]"
-                          : "border-brand-line",
-                      )}
-                    >
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full text-[14px] font-semibold",
-                          selected
-                            ? "bg-brand-blue text-white"
-                            : "bg-brand-canvas text-brand-navy-2 ring-1 ring-brand-line group-hover:bg-white group-hover:ring-brand-blue-border",
-                        )}
-                      >
-                        {u.name.replace(/^Dr\.\s+|^Sr\.\s+/, "").charAt(0)}
-                      </span>
+                    {Icon && <Icon size={19} strokeWidth={1.75} />}
+                  </span>
 
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-semibold leading-[20px] tracking-[-0.01em] text-brand-ink">
-                          {u.name}
-                        </span>
-                        <span className="mt-[2px] line-clamp-2 text-[13px] leading-[18px] text-brand-ink-2 sm:block sm:truncate">
-                          {u.scope}
-                        </span>
-                        <span
-                          aria-hidden
-                          className="mt-[4px] block text-[11px] font-semibold uppercase leading-[16px] tracking-[0.06em] text-[#3f5870] sm:hidden"
-                        >
-                          {u.roleLabel}
-                        </span>
-                      </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14.5px] font-semibold leading-[19px] tracking-[-0.01em] text-brand-ink">
+                      {role?.title ?? u.roleLabel}
+                    </span>
+                    {u.name !== role?.title && (
+                      <span className="mt-[2px] block truncate text-[12.5px] leading-[17px] text-brand-ink-2">{u.name}</span>
+                    )}
+                    {role && (
+                      <span className="mt-[2px] line-clamp-2 text-[12px] leading-[16px] text-brand-ink-3">{role.summary}</span>
+                    )}
+                  </span>
 
-                      <span
-                        aria-hidden
-                        className="hidden shrink-0 rounded-[6px] border border-[#dde5ee] bg-[#f5f8fb] px-[8px] py-[3px] text-[11px] font-semibold uppercase leading-[16px] tracking-[0.06em] text-[#3f5870] sm:inline-block"
-                      >
-                        {u.roleLabel}
-                      </span>
+                  {isSelected ? (
+                    <Loader2 size={17} strokeWidth={2} aria-hidden className="shrink-0 animate-spin text-brand-blue" />
+                  ) : (
+                    <ArrowRight
+                      size={16}
+                      strokeWidth={2}
+                      aria-hidden
+                      className="shrink-0 text-[#a3b1bf] transition-transform duration-150 ease-out group-hover:translate-x-[3px] group-hover:text-brand-blue"
+                    />
+                  )}
+                </button>
+              </form>
+            </li>
+          );
+        })}
+      </ul>
 
-                      {selected ? (
-                        <Loader2
-                          size={16}
-                          strokeWidth={2}
-                          aria-hidden
-                          className="shrink-0 animate-spin text-brand-blue"
-                        />
-                      ) : (
-                        <ChevronRight
-                          size={16}
-                          strokeWidth={2}
-                          aria-hidden
-                          className="shrink-0 text-[#a3b1bf] transition-transform duration-150 ease-out group-hover:translate-x-[2px] group-hover:text-brand-blue"
-                        />
-                      )}
-                    </button>
-                  </form>
-                </li>
-              );
-            })}
-          </ul>
+      <p
+        aria-live="polite"
+        className={cn(
+          "mt-[12px] flex items-center gap-[8px] text-[13px] font-medium text-brand-blue",
+          !selected && "sr-only"
         )}
-      </div>
+      >
+        {selected && (
+          <>
+            <CheckCircle2 size={15} strokeWidth={2} aria-hidden />
+            {DEMO_ROLES[selected.role]?.title ?? selected.roleLabel} demo selected. Opening the workspace…
+          </>
+        )}
+      </p>
     </div>
   );
 }

@@ -179,7 +179,7 @@ export function rowFor(page: Page, uniqueText: string): Locator {
 /** Sign in from /login by clicking a user, the way a presenter does. */
 export async function loginAs(page: Page, roleLabel: RegExp, landsOn: RegExp) {
   await page.goto("/login");
-  await expect(page.getByRole("heading", { name: "Select your workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Demo Access" })).toBeVisible();
   await page.getByRole("button", { name: roleLabel }).click();
   await page.waitForURL(landsOn);
 }

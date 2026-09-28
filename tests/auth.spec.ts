@@ -10,7 +10,7 @@ import { DEMO_PASSWORD } from "../src/lib/seed/credentials";
 
 async function signInWithPassword(page: Page, username: string, password: string) {
   await page.goto("/login");
-  const summary = page.getByText("Sign in with a username and password");
+  const summary = page.getByText("Use username and password");
   if (await summary.isVisible()) await summary.click();
   await page.getByLabel("Username").fill(username);
   await page.getByLabel("Password").fill(password);
