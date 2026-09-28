@@ -35,7 +35,7 @@ export default async function MastersIcdPage({
       )}
 
       <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-12 xl:col-span-8">
+        <div className="col-span-12 2xl:col-span-8">
           <Panel
             title="ICD-10 Master"
             actions={
@@ -90,7 +90,7 @@ export default async function MastersIcdPage({
           </Panel>
         </div>
 
-        <div className="col-span-12 xl:col-span-4">
+        <div className="col-span-12 max-w-[720px] 2xl:col-span-4 2xl:max-w-none">
           <Panel title={editing ? `Edit ${editing.code}` : "Add ICD-10 Code"}>
             <form action={saveIcdCode} key={editing?.id ?? "new"}>
               {editing && <input type="hidden" name="id" value={editing.id} />}

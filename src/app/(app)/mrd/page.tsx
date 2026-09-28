@@ -2,7 +2,7 @@ import Link from "next/link";
 import { FileSearch } from "lucide-react";
 import { fmtDate } from "@/lib/utils";
 import { PageHeader, Panel, EmptyState, StatStrip, Stat } from "@/components/ui/panel";
-import { Table, THead, TBody, TR, TH, TD, TDCode } from "@/components/ui/table";
+import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { getCodingWorklist, getCaseRecords, mrdPosition } from "./_lib/data";
 import { CaseSheetMark } from "./_lib/ui";
@@ -75,7 +75,6 @@ export default async function MrdWorklistPage() {
               <TR>
                 <TH>Patient</TH>
                 <TH>Type</TH>
-                <TH>Department</TH>
                 <TH>Consultant</TH>
                 <TH>Closed</TH>
                 <TH numeric>Stay</TH>
@@ -90,12 +89,14 @@ export default async function MrdWorklistPage() {
                   <TD>
                     <span className="font-medium text-ink">{r.patientName}</span>
                     <span className="ml-1.5 text-ink-3">{r.age}/{r.sex}</span>
+                    <span className="block font-mono text-[11.5px] font-normal tnum text-ink-3">{r.uhid}</span>
                   </TD>
-                  <TDCode>{r.uhid}</TDCode>
                   <TD className="uppercase text-ink-3">{r.encounterType}</TD>
-                  <TD>{r.department}</TD>
-                  <TD>{r.consultantName}</TD>
-                  <TD>{fmtDate(r.closedAt)}</TD>
+                  <TD className="whitespace-nowrap">
+                    {r.consultantName}
+                    <span className="block text-[12px] text-ink-3">{r.department}</span>
+                  </TD>
+                  <TD className="whitespace-nowrap tnum">{fmtDate(r.closedAt)}</TD>
                   <TD numeric>{r.stayDays > 0 ? `${r.stayDays} d` : "–"}</TD>
                   <TD className="max-w-[220px] truncate text-ink-2">{r.diagnosis ?? "–"}</TD>
                   <TD>

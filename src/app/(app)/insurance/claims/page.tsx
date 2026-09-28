@@ -95,21 +95,21 @@ export default async function ClaimsPage() {
             <THead>
               <TR>
                 <TH>Patient / UHID</TH>
-                <TH className="w-[170px]">Payer</TH>
-                <TH className="w-[168px]">Bill</TH>
-                <TH numeric className="w-[104px]">
+                <TH className="w-[150px]">Payer</TH>
+                <TH className="w-[150px]">Bill</TH>
+                <TH numeric className="w-[96px]">
                   Bill Gross
                 </TH>
-                <TH numeric className="w-[110px]">
+                <TH numeric className="w-[98px]">
                   Claimed
                 </TH>
-                <TH numeric className="w-[104px]">
+                <TH numeric className="w-[96px]">
                   Settled
                 </TH>
-                <TH numeric className="w-[106px]">
+                <TH numeric className="w-[96px]">
                   Disallowed
                 </TH>
-                <TH numeric className="w-[110px]">
+                <TH numeric className="w-[98px]">
                   Outstanding
                 </TH>
                 <TH className="w-[120px]">Status</TH>

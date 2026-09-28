@@ -83,7 +83,6 @@ export default async function BillHistoryPage() {
               <TR>
                 <TH className="w-[136px]">Bill No.</TH>
                 <TH>Patient / UHID</TH>
-                <TH className="w-[54px]">Type</TH>
                 <TH className="w-[90px]">Bill Date</TH>
                 <TH className="w-[158px]">Payer</TH>
                 <TH numeric className="w-[100px]">
@@ -106,6 +105,9 @@ export default async function BillHistoryPage() {
                   <TR key={r.encounterId}>
                     <TDCode className="whitespace-nowrap font-medium text-ink">
                       {billNo(r.encounterId)}
+                      <span className="mt-[3px] block">
+                        <Badge tone="neutral">{r.type.toUpperCase()}</Badge>
+                      </span>
                     </TDCode>
                     <TD className="whitespace-nowrap">
                       <Link
@@ -117,9 +119,6 @@ export default async function BillHistoryPage() {
                       <span className="tnum block text-[11px] leading-tight text-ink-3">
                         {r.uhid}
                       </span>
-                    </TD>
-                    <TD>
-                      <Badge tone="neutral">{r.type.toUpperCase()}</Badge>
                     </TD>
                     <TD className="tnum whitespace-nowrap text-[12px] text-ink-2">
                       {fmtDate(r.billDate)}
@@ -181,7 +180,7 @@ export default async function BillHistoryPage() {
             <tfoot className="border-t-2 border-ink">
               <TR className="hover:bg-transparent">
                 <TD
-                  colSpan={5}
+                  colSpan={4}
                   className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink"
                 >
                   Total across {rows.length} bill{rows.length === 1 ? "" : "s"}

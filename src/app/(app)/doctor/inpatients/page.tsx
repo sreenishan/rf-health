@@ -115,15 +115,15 @@ export default async function InpatientsPage() {
           <Table>
             <THead>
               <TR>
-                <TH className="w-[76px]">Bed</TH>
+                <TH className="w-[72px]">Bed</TH>
                 <TH className="w-[230px]">Patient</TH>
                 <TH className="w-[64px]">Age/Sex</TH>
-                <TH className="w-[176px]">Department</TH>
-                <TH className="w-[164px]">Consultant</TH>
+                <TH className="w-[150px]">Department</TH>
+                <TH className="w-[150px]">Consultant</TH>
                 <TH className="w-[124px]">Admitted</TH>
-                <TH className="w-[110px]">Admission</TH>
+                <TH className="hidden w-[110px] 2xl:table-cell">Admission</TH>
                 <TH className="w-[64px]">Stay</TH>
-                <TH className="w-[128px]">Status</TH>
+                <TH className="w-[112px]">Status</TH>
                 <TH className="w-[112px]" />
               </TR>
             </THead>
@@ -146,7 +146,7 @@ export default async function InpatientsPage() {
                       </tr>
                     )}
                     <TR>
-                      <TD className="tnum font-medium">{r.bedNumber ?? "–"}</TD>
+                      <TD className="tnum whitespace-nowrap font-medium">{r.bedNumber ?? "–"}</TD>
                       <TD>
                         <Link
                           href={`/doctor/inpatients/${r.admissionId}`}
@@ -154,7 +154,7 @@ export default async function InpatientsPage() {
                         >
                           {r.patientName}
                         </Link>
-                        <span className="ml-2 text-[11px] tnum text-ink-3">{r.uhid}</span>
+                        <span className="block font-mono text-[11.5px] tnum text-ink-3">{r.uhid}</span>
                       </TD>
                       <TD className="tnum whitespace-nowrap text-ink-2">{ageSex(r.age, r.sex)}</TD>
                       <TD className="text-ink-2">{r.department}</TD>
@@ -162,7 +162,7 @@ export default async function InpatientsPage() {
                       <TD className="tnum whitespace-nowrap text-ink-2">
                         {fmtDate(r.admittedAt)}
                       </TD>
-                      <TD className="text-ink-2">{r.admissionType}</TD>
+                      <TD className="hidden text-ink-2 2xl:table-cell">{r.admissionType}</TD>
                       <TD className="tnum whitespace-nowrap font-medium">
                         Day {dayOfStay(r.admittedAt)}
                       </TD>

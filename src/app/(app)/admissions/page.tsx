@@ -163,9 +163,9 @@ export default async function AdmissionsPage() {
                       >
                         {r.patientName}
                       </Link>
-                      <span className="tnum ml-2 text-[11px] text-ink-3">{r.uhid}</span>
+                      <span className="block font-mono text-[11.5px] tnum text-ink-3">{r.uhid}</span>
                     </TD>
-                    <TD className="tnum">{ageSex(r.age, r.sex)}</TD>
+                    <TD className="tnum whitespace-nowrap">{ageSex(r.age, r.sex)}</TD>
                     <TD>{r.department}</TD>
                     <TD>{r.consultantName}</TD>
                     <TD className="tnum whitespace-nowrap text-ink-2">

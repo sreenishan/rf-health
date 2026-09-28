@@ -32,7 +32,7 @@ export default async function MastersPayersPage({
       <MastersNav active="/masters/payers" />
 
       <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-12 xl:col-span-8">
+        <div className="col-span-12 2xl:col-span-8">
           <Panel title={`Payers (${rows.length})`} bodyClassName="p-0">
             {rows.length === 0 ? (
               <EmptyState title="No payers" message="Add the first payer on the right." />
@@ -74,7 +74,7 @@ export default async function MastersPayersPage({
           </Panel>
         </div>
 
-        <div className="col-span-12 xl:col-span-4">
+        <div className="col-span-12 max-w-[720px] 2xl:col-span-4 2xl:max-w-none">
           <Panel title={editing ? `Edit ${editing.name}` : "Add Payer"}>
             <form action={savePayer} key={editing?.id ?? "new"}>
               {editing && <input type="hidden" name="id" value={editing.id} />}

@@ -120,6 +120,17 @@ body {
   }
 }
 
+/* Horizontal scroll affordance for wide tables: a soft shadow on each edge
+   that still has content beyond it. Pure CSS (background-attachment trick),
+   so it follows the scroll position with no script. */
+.table-scroll {
+  background:
+    linear-gradient(to right, #fff 30%, rgb(255 255 255 / 0)) left / 32px 100% no-repeat local,
+    linear-gradient(to left, #fff 30%, rgb(255 255 255 / 0)) right / 32px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgb(15 29 43 / 0.14), transparent) left / 12px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgb(15 29 43 / 0.14), transparent) right / 12px 100% no-repeat scroll;
+}
+
 /* Large displays. Sizes here are in px, so on QHD and 4K screens at 100%
    scaling the whole interface is zoomed as one, keeping proportions and the
    content column at the same share of the screen instead of shrinking into

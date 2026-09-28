@@ -27,7 +27,7 @@ export default async function MastersServicesPage({
       <MastersNav active="/masters/services" />
 
       <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-12 xl:col-span-8">
+        <div className="col-span-12 2xl:col-span-8">
           <Panel title={`Service Master (${rows.length} items)`} bodyClassName="p-0">
             {rows.length === 0 ? (
               <EmptyState title="No services" message="Add the first chargeable service on the right." />
@@ -65,7 +65,7 @@ export default async function MastersServicesPage({
           </Panel>
         </div>
 
-        <div className="col-span-12 xl:col-span-4">
+        <div className="col-span-12 max-w-[720px] 2xl:col-span-4 2xl:max-w-none">
           <Panel title={editing ? `Edit ${editing.name}` : "Add Service"}>
             <form action={saveService} key={editing?.id ?? "new"}>
               {editing && <input type="hidden" name="id" value={editing.id} />}

@@ -678,9 +678,16 @@ async function WeekView({ date }: { date?: string }) {
                       <span className="block text-[13px] font-semibold text-ink">
                         {d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
                       </span>
-                      <span className="block text-[11.5px] font-normal text-ink-3 tnum">
-                        {t.total} booked{t.cancelled ? ` · ${t.cancelled} cancelled` : ""}
+                      {/* Two short lines, not one long one: header cells never wrap, so a
+                          single line would run into the next day at 1440px. */}
+                      <span className="block text-[11.5px] font-normal normal-case tracking-normal text-ink-3 tnum">
+                        {t.total} booked
                       </span>
+                      {t.cancelled > 0 && (
+                        <span className="block text-[11.5px] font-normal normal-case tracking-normal text-ink-3 tnum">
+                          {t.cancelled} cancelled
+                        </span>
+                      )}
                     </Link>
                   </TH>
                 );

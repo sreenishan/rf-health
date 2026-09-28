@@ -118,8 +118,7 @@ export default async function DispensingWorklistPage() {
               <TR>
                 <TH>Patient / UHID</TH>
                 <TH className="w-[54px]">Type</TH>
-                <TH className="w-[150px]">Department</TH>
-                <TH className="w-[128px]">Consultant</TH>
+                <TH className="w-[168px]">Consultant</TH>
                 <TH className="w-[104px]">Prescribed</TH>
                 <TH numeric className="w-[74px]">
                   Lines
@@ -151,8 +150,10 @@ export default async function DispensingWorklistPage() {
                   <TD>
                     <Badge tone="neutral">{r.type.toUpperCase()}</Badge>
                   </TD>
-                  <TD className="whitespace-nowrap text-[12px] text-ink-2">{r.department}</TD>
-                  <TD className="whitespace-nowrap text-[12px] text-ink-2">{r.consultantName}</TD>
+                  <TD className="whitespace-nowrap text-[12.5px] text-ink-2">
+                    {r.consultantName}
+                    <span className="block text-[11.5px] text-ink-3">{r.department}</span>
+                  </TD>
                   <TD className="tnum whitespace-nowrap text-[12px] text-ink-2">
                     {fmtDate(r.waitingSince)}
                   </TD>
@@ -191,7 +192,7 @@ export default async function DispensingWorklistPage() {
             <tfoot className="border-t-2 border-ink">
               <TR className="hover:bg-transparent">
                 <TD
-                  colSpan={5}
+                  colSpan={4}
                   className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink"
                 >
                   Outstanding across {rows.length} encounter{rows.length === 1 ? "" : "s"}

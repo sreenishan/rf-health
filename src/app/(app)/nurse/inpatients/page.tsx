@@ -138,7 +138,7 @@ export default async function WardPatientsPage() {
                       </tr>
                     )}
                     <TR>
-                      <TD className="tnum font-medium">{r.bedNumber}</TD>
+                      <TD className="tnum whitespace-nowrap font-medium">{r.bedNumber}</TD>
                       <TD>
                         <Link
                           href={`/nurse/inpatients/${r.admissionId}`}
@@ -146,7 +146,7 @@ export default async function WardPatientsPage() {
                         >
                           {r.name}
                         </Link>
-                        <span className="ml-1.5 text-[11px] tnum text-ink-3">{r.uhid}</span>
+                        <span className="block font-mono text-[11.5px] tnum text-ink-3">{r.uhid}</span>
                       </TD>
                       <TD className="tnum whitespace-nowrap">{ageSex(r.age, r.sex)}</TD>
                       <TD className="text-ink-2">{r.department}</TD>

@@ -26,7 +26,7 @@ export default async function MastersConsultantsPage({
       <MastersNav active="/masters/consultants" />
 
       <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-12 xl:col-span-8">
+        <div className="col-span-12 2xl:col-span-8">
           <Panel title={`Consultants (${rows.length})`} bodyClassName="p-0">
             {rows.length === 0 ? (
               <EmptyState title="No consultants" message="Add the first consultant on the right." />
@@ -66,7 +66,7 @@ export default async function MastersConsultantsPage({
           </Panel>
         </div>
 
-        <div className="col-span-12 xl:col-span-4">
+        <div className="col-span-12 max-w-[720px] 2xl:col-span-4 2xl:max-w-none">
           <Panel title={editing ? `Edit ${editing.name}` : "Add Consultant"}>
             <form action={saveConsultant} key={editing?.id ?? "new"}>
               {editing && <input type="hidden" name="id" value={editing.id} />}

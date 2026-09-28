@@ -17,7 +17,9 @@ export function Table({
   return (
     // `relative` keeps absolutely positioned descendants (sr-only labels,
     // stretched row links) inside the scroller instead of widening the page.
-    <div className="relative overflow-x-auto">
+    // `table-scroll` (globals.css) shades whichever edge has more columns
+    // beyond it, so a table wider than its panel never looks cut off.
+    <div className="table-scroll relative overflow-x-auto">
       <table
         data-density={density}
         className={cn(
@@ -68,7 +70,7 @@ export function TH({
     <th
       scope="col"
       className={cn(
-        "h-[40px] border-b border-line px-[14px] text-left align-middle text-[11px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap text-ink-3 first:pl-[20px] last:pr-[20px]",
+        "h-[40px] border-b border-line px-[12px] text-left align-middle text-[11px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap text-ink-3 first:pl-[20px] last:pr-[20px]",
         CELL_COMPACT,
         "group-data-[density=compact]/table:h-[32px]",
         numeric && "text-right",
@@ -87,7 +89,7 @@ export function TD({
   return (
     <td
       className={cn(
-        "h-[48px] px-[14px] align-middle text-ink first:pl-[20px] last:pr-[20px]",
+        "h-[48px] px-[12px] align-middle text-ink first:pl-[20px] last:pr-[20px]",
         CELL_COMPACT,
         numeric && "text-right tnum tabular-nums",
         className
@@ -106,7 +108,7 @@ export function TDCode({
   return (
     <td
       className={cn(
-        "h-[48px] px-[14px] align-middle font-mono text-[12.5px] whitespace-nowrap tnum text-ink-2 first:pl-[20px] last:pr-[20px]",
+        "h-[48px] px-[12px] align-middle font-mono text-[12.5px] whitespace-nowrap tnum text-ink-2 first:pl-[20px] last:pr-[20px]",
         CELL_COMPACT,
         className
       )}

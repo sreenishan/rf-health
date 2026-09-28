@@ -421,26 +421,20 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                 No nursing notes yet. They are entered shift by shift from the ward chart.
               </RowNote>
             ) : (
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Recorded</TH>
-                    <TH>Shift</TH>
-                    <TH>Note</TH>
-                  </TR>
-                </THead>
-                <TBody>
-                  {nursingRows.map((n) => (
-                    <TR key={n.id}>
-                      <TD className="tnum whitespace-nowrap text-ink-2">
-                        {fmtDateTime(n.recordedAt)}
-                      </TD>
-                      <TD className="whitespace-nowrap">{n.shift}</TD>
-                      <TD className="leading-snug">{n.note}</TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </Table>
+              // A narrow side column: shift and time on one line, the note below
+              // it, the way the ward chart reads (a table squeezed notes to one
+              // word per line).
+              <ul className="divide-y divide-line">
+                {nursingRows.map((n) => (
+                  <li key={n.id} className="px-[20px] py-[12px]">
+                    <p className="flex flex-wrap items-baseline justify-between gap-x-[12px] text-[11.5px]">
+                      <span className="font-semibold uppercase tracking-[0.05em] text-ink-2">{n.shift}</span>
+                      <span className="tnum text-ink-3">{fmtDateTime(n.recordedAt)}</span>
+                    </p>
+                    <p className="mt-[4px] text-[13px] leading-[19px] text-ink">{n.note}</p>
+                  </li>
+                ))}
+              </ul>
             )}
           </Panel>
         </div>

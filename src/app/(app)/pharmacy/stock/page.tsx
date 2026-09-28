@@ -84,7 +84,7 @@ export default async function StockPage() {
         </StatStrip>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px] items-start gap-4">
+      <div className="grid grid-cols-1 items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_360px]">
         {/* ── The ledger ───────────────────────────────────────────────────── */}
         <Panel
           className="min-w-0"

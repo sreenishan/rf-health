@@ -62,7 +62,6 @@ export default async function ReleasedReportsPage() {
             <THead>
               <TR>
                 <TH>Patient</TH>
-                <TH className="w-[132px]">UHID</TH>
                 <TH className="w-[252px]">Investigation</TH>
                 <TH className="w-[136px]">Sample No.</TH>
                 <TH className="w-[164px]">Released</TH>
@@ -81,11 +80,11 @@ export default async function ReleasedReportsPage() {
                     >
                       {r.patient.name}
                     </Link>
+                    <span className="block font-mono text-[11.5px] font-normal tnum text-ink-3">{r.patient.uhid}</span>
                   </TD>
-                  <TDCode>{r.patient.uhid}</TDCode>
                   <TD className="text-ink">{r.order.testName}</TD>
                   <TDCode>{r.sample?.sampleNo ?? "–"}</TDCode>
-                  <TD className="tnum text-[12px] text-ink-2">{fmtDateTime(r.validatedAt)}</TD>
+                  <TD className="tnum whitespace-nowrap text-[12px] text-ink-2">{fmtDateTime(r.validatedAt)}</TD>
                   <TD className="text-[12px] text-ink-2">{r.validatedByName ?? "–"}</TD>
                   <TD>
                     {r.abnormalCount > 0 ? (

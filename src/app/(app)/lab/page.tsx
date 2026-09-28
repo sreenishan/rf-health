@@ -6,7 +6,7 @@ import { ageSex, fmtDate, fmtTime } from "@/lib/utils";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
-import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { templateFor, waitedFor } from "./_lib/analytes";
 import { imagingOrderCount, labRows } from "./_lib/queries";
 
@@ -116,7 +116,6 @@ export default async function PendingSamplesPage() {
             <THead>
               <TR>
                 <TH>Patient</TH>
-                <TH className="w-[132px]">UHID</TH>
                 <TH className="w-[68px] whitespace-nowrap">Age / Sex</TH>
                 <TH className="w-[264px]">Investigation</TH>
                 <TH className="w-[168px]">Ordered By</TH>
@@ -140,8 +139,8 @@ export default async function PendingSamplesPage() {
                       >
                         {r.patient.name}
                       </Link>
+                      <span className="block font-mono text-[11.5px] font-normal tnum text-ink-3">{r.patient.uhid}</span>
                     </TD>
-                    <TDCode>{r.patient.uhid}</TDCode>
                     <TD className="tnum text-[12px] text-ink-2">
                       {ageSex(r.patient.age, r.patient.sex)}
                     </TD>
