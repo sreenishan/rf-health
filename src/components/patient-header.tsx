@@ -6,13 +6,13 @@ import { ENCOUNTER_STATUS, type EncounterStatus } from "@/lib/constants";
 import { dayOfStay } from "@/lib/money";
 import { ageSex, cn, fmtDate } from "@/lib/utils";
 
-type Location =
+export type Location =
   | { kind: "ipd"; ward: string; bed: string; day: number }
   | { kind: "opd"; department: string; status: string }
   | null;
 
 /** Where the patient is right now: an open admission's bed, else an open OPD visit. */
-async function currentLocation(patientId: number): Promise<Location> {
+export async function currentLocation(patientId: number): Promise<Location> {
   const stay = await db
     .select({ ward: ward.name, bed: bed.bedNumber, admittedAt: admission.admittedAt })
     .from(admission)

@@ -13,6 +13,7 @@ import {
   type EncounterStatus,
 } from "@/lib/constants";
 import { ageSex, fmtDate, fmtTime } from "@/lib/utils";
+import { QuickViewButton } from "@/components/patient-quick-view";
 
 export const dynamic = "force-dynamic";
 
@@ -172,6 +173,9 @@ export default async function OpdQueuePage() {
                     >
                       {r.name}
                     </Link>
+                    <span className="relative z-[1] ml-[4px] inline-flex align-middle">
+                      <QuickViewButton patientId={r.patientId} name={r.name} />
+                    </span>
                   </TD>
                   <TDCode>{r.uhid}</TDCode>
                   <TD className="tnum text-ink-2">{ageSex(r.age, r.sex)}</TD>

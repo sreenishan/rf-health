@@ -7,6 +7,7 @@ import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { buttonVariants } from "@/components/ui/button";
 import { ageSex, cn, fmtDate } from "@/lib/utils";
+import { QuickViewButton } from "@/components/patient-quick-view";
 
 export const dynamic = "force-dynamic";
 
@@ -302,13 +303,21 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
                     // target without shipping a client component.
                     <TR key={p.id} clickable className="relative">
                       <TD className="py-[8px]">
-                        <Link
-                          href={`/patients/${p.id}`}
-                          className="block whitespace-nowrap font-semibold tracking-[-0.01em] text-ink after:absolute after:inset-0 hover:text-accent"
-                        >
-                          {p.name}
-                        </Link>
-                        <span className="mt-[2px] block font-mono text-[12px] text-ink-3 tnum">{p.uhid}</span>
+                        <span className="flex items-center gap-[6px]">
+                          <span className="min-w-0">
+                            <Link
+                              href={`/patients/${p.id}`}
+                              className="block whitespace-nowrap font-semibold tracking-[-0.01em] text-ink after:absolute after:inset-0 hover:text-accent"
+                            >
+                              {p.name}
+                            </Link>
+                            <span className="mt-[2px] block font-mono text-[12px] text-ink-3 tnum">{p.uhid}</span>
+                          </span>
+                          {/* Above the stretched row link, so it opens the drawer instead. */}
+                          <span className="relative z-[1]">
+                            <QuickViewButton patientId={p.id} name={p.name} />
+                          </span>
+                        </span>
                       </TD>
                       <TD className="tnum text-ink-2">{ageSex(p.age, p.sex)}</TD>
                       <TD className="whitespace-nowrap tnum text-ink-2">{p.phone}</TD>

@@ -25,6 +25,8 @@ const LIST_ROUTES = [
   "/patients/new",
   "/appointments",
   "/appointments?view=week",
+  "/appointments?view=list",
+  "/appointments?view=list&range=next7",
   "/appointments/new",
   "/emergency",
   "/emergency/new",

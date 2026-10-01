@@ -30,6 +30,7 @@ import {
   type AppointmentStatus,
 } from "./_lib/scheduling";
 import { AppointmentBadge, Figure, FigureRule, FillMeter } from "./_lib/scheduling-ui";
+import { ListView } from "./_lib/list-view";
 
 export const dynamic = "force-dynamic";
 
@@ -101,11 +102,15 @@ type Booking = {
 export default async function AppointmentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ date?: string; booked?: string; view?: string }>;
+  searchParams: Promise<{ date?: string; booked?: string; view?: string; range?: string; status?: string }>;
 }) {
   await ensureSeeded();
-  const { date, booked, view } = await searchParams;
+  const { date, booked, view, range, status } = await searchParams;
   if (view === "week") return <WeekView date={date} />;
+  if (view === "list") {
+    await ensureSeeded();
+    return <ListView date={date} range={range} status={status} toggle={<ViewToggle view="list" iso={date ?? isoDate(new Date())} />} />;
+  }
 
   const today = new Date();
   const day = parseIsoDate(date, today);
@@ -530,12 +535,12 @@ function GridLegend({ className }: { className?: string }) {
   );
 }
 
-/* ── Day / week switch ──────────────────────────────────────────────────── */
+/* ── Day / week / list switch ──────────────────────────────────────────────────── */
 
-function ViewToggle({ view, iso }: { view: "day" | "week"; iso: string }) {
-  const item = (v: "day" | "week", label: string) => (
+function ViewToggle({ view, iso }: { view: "day" | "week" | "list"; iso: string }) {
+  const item = (v: "day" | "week" | "list", label: string) => (
     <Link
-      href={withParams("/appointments", { date: iso, view: v === "week" ? "week" : undefined })}
+      href={withParams("/appointments", { date: iso, view: v === "day" ? undefined : v })}
       aria-current={view === v ? "page" : undefined}
       className={cn(
         "flex h-[30px] items-center rounded-[6px] px-[12px] text-[13px]",
@@ -551,6 +556,7 @@ function ViewToggle({ view, iso }: { view: "day" | "week"; iso: string }) {
     <nav aria-label="Schedule view" className="flex rounded-[8px] border border-line bg-surface-3 p-[3px]">
       {item("day", "Day")}
       {item("week", "Week")}
+      {item("list", "List")}
     </nav>
   );
 }

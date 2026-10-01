@@ -12,6 +12,7 @@ import { SIDEBAR_COOKIE } from "@/lib/shell";
 import { Toaster } from "@/components/toaster";
 import { CommandPalette, OPEN_PALETTE_EVENT } from "@/components/command-palette";
 import { HelpMenu, NotificationsMenu } from "@/components/header-menus";
+import { PatientQuickView } from "@/components/patient-quick-view";
 import type { Flash } from "@/lib/flash";
 
 type U = { id: number; name: string; role: string };
@@ -208,6 +209,7 @@ export function ShellFrame({
 
       <Toaster flash={flash} />
       <CommandPalette nav={nav} />
+      <PatientQuickView />
     </div>
   );
 }

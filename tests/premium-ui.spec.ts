@@ -100,3 +100,39 @@ test("help menu opens the command palette", async ({ page }) => {
   await page.getByRole("button", { name: /Search patients and screens/ }).click();
   await expect(page.getByRole("dialog", { name: "Search patients and screens" })).toBeVisible();
 });
+
+test("patient quick view opens from the register and links to the full record", async ({ page }) => {
+  await signInAsAdmin(page);
+  await page.goto("/patients");
+  await page.getByRole("button", { name: /^Quick view: / }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Patient quick view" });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByText(/RFH\/\d{4}\/\d+/)).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Recent visits" })).toBeVisible();
+  // Still on the register: the drawer did not navigate.
+  await expect(page).toHaveURL(/\/patients$/);
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+
+  await page.getByRole("button", { name: /^Quick view: / }).first().click();
+  await drawer.getByRole("link", { name: "Open full record" }).click();
+  await page.waitForURL(/\/patients\/\d+$/);
+});
+
+test("the patient summary API refuses anyone not signed in", async ({ request }) => {
+  expect((await request.get("/api/patients/1/summary", { headers: { cookie: "" } })).status()).toBe(401);
+});
+
+test("appointments list view filters by range and status", async ({ page }) => {
+  await signInAsAdmin(page);
+  await page.goto("/appointments");
+  await page.getByRole("navigation", { name: "Schedule view" }).getByRole("link", { name: "List" }).click();
+  await expect(page).toHaveURL(/view=list/);
+  await page.getByRole("navigation", { name: "Range" }).getByRole("link", { name: "Next 7 days" }).click();
+  await expect(page).toHaveURL(/range=next7/);
+  await page.getByRole("navigation", { name: "Status" }).getByRole("link", { name: /^Cancelled/ }).click();
+  await expect(page).toHaveURL(/status=cancelled/);
+  // Every listed row is cancelled, or the empty state explains why there are none.
+  const badges = page.locator("tbody").getByText(/^(Booked|Confirmed|Arrived|Seen|No-show)$/);
+  await expect(badges).toHaveCount(0);
+});
