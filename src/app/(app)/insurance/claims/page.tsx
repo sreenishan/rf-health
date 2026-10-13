@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { FileSpreadsheet } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
-import { billNo } from "@/lib/billing";
 import { inr } from "@/lib/money";
 import { fmtDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -157,7 +156,7 @@ export default async function ClaimsPage() {
                       href={`/print/bill/${r.encounterId}`}
                       className="tnum text-[12px] text-ink-2 hover:text-accent hover:underline"
                     >
-                      {billNo(r.encounterId)}
+                      {r.billNo}
                     </Link>
                     <span className="tnum block text-[11px] leading-tight text-ink-3">
                       {r.claim ? r.claim.claimNo : fmtDate(r.billDate)}

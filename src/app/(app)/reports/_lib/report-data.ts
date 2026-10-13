@@ -21,6 +21,7 @@ import {
 import { BILL_CATEGORIES, ENCOUNTER_STATUS_ORDER, WARDS, type EncounterStatus } from "@/lib/constants";
 import { bedDays, dayOfStay } from "@/lib/money";
 import { addDays, dayKey, eachDay, startOfDay, type DateRange } from "./range";
+import { getBillTotals, STATUS_BILLED } from "@/lib/billing";
 
 /**
  * Every figure the management screen shows, derived from the database and
@@ -213,6 +214,26 @@ export async function getCensus(range: DateRange): Promise<Census> {
  * OPD ACTIVITY
  * ════════════════════════════════════════════════════════════════════════════ */
 
+/**
+ * The encounters that count as OPD visits: every one that began as an
+ * outpatient visit, including those admitted since.
+ *
+ * Every encounter is opened as type "opd" (an OPD booking, an appointment
+ * arrival, a casualty arrival: see actions/patients.ts and
+ * actions/scheduling.ts). The only write that changes the type is
+ * `admitPatient`, which turns it to "ipd", and only from `admission_advised`,
+ * the status an OPD consultation leaves. So an "ipd" encounter is an OPD visit
+ * that was later admitted, and its `startedAt` is still the visit's arrival.
+ * Filtering on type "opd" alone dropped a visit from the day's figures the
+ * moment its patient was admitted.
+ *
+ * Casualty arrivals open the same kind of OPD encounter and were already
+ * counted this way; this neither adds nor removes them.
+ */
+export function beganAsOpdVisit() {
+  return inArray(encounter.type, ["opd", "ipd"]);
+}
+
 export type OpdSlice = { label: string; sub?: string; count: number };
 
 export type OpdActivity = {
@@ -236,7 +257,7 @@ export async function getOpdActivity(range: DateRange): Promise<OpdActivity> {
       })
       .from(encounter)
       .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-      .where(and(eq(encounter.type, "opd"), inPeriod(encounter.startedAt, range)))
+      .where(and(beganAsOpdVisit(), inPeriod(encounter.startedAt, range)))
       .orderBy(asc(encounter.startedAt));
 
   const tally = (key: (r: (typeof rows)[number]) => string) => {
@@ -296,9 +317,12 @@ export type Revenue = {
   patientShare: number;
   lineCount: number;
   encounters: number;
-  /** Patient share still to collect, net of advances held. Never negative. */
+  /**
+   * Patient share still to collect on the encounters whose final bill falls in
+   * this period, net of the advance held against each. Never negative.
+   */
   outstanding: number;
-  /** Advances held against the encounters billed in this period. */
+  /** Advances held against the encounters whose final bill falls in this period. */
   advances: number;
   categories: RevenueSlice[];
   payers: RevenueSlice[];
@@ -371,28 +395,32 @@ export async function getRevenue(range: DateRange): Promise<Revenue> {
   //    period, less the advance already held against it. Clamped at zero per
   //    encounter — an over-paid advance is not a debt the hospital can chase,
   //    and letting it net off another patient's balance would flatter the total.
-  const advanceRows = encounterIds.length
-    ? (await db
-              .select({ encounterId: admission.encounterId, advance: admission.advanceAmount })
-              .from(admission)
-              .where(inArray(admission.encounterId, encounterIds)))
-    : [];
-  const advanceOf = new Map<number, number>();
-  for (const a of advanceRows) advanceOf.set(a.encounterId, (advanceOf.get(a.encounterId) ?? 0) + a.advance);
+  //
+  //    "Billed in this period" means the final bill is: the encounter is at
+  //    `billed` and its bill date falls in the period. The bill date is the one
+  //    the printed bill and Bill History show (`getBillSummary`: the last
+  //    posted line's `created_at`). Each of those bills is taken whole, every
+  //    line whenever it was posted, against its whole advance, exactly as the
+  //    bill's own balance is worked out (`getBillTotals`). A visit not yet
+  //    billed owes nothing final yet and holds its advance against a bill not
+  //    yet raised, so it is in neither figure.
+  const billDate = sql`(array_agg(${billLine.createdAt} order by ${billLine.id} desc))[1]`;
+  const billedInPeriod = (
+    await db
+      .select({ encounterId: billLine.encounterId })
+      .from(billLine)
+      .innerJoin(encounter, eq(encounter.id, billLine.encounterId))
+      .where(eq(encounter.status, STATUS_BILLED))
+      .groupBy(billLine.encounterId)
+      .having(and(gte(billDate, range.from), lt(billDate, range.end)))
+  ).map((r) => r.encounterId);
+  const bills = await getBillTotals(billedInPeriod);
 
-  const patientByEncounter = new Map<number, number>();
-  for (const l of lines) {
-    patientByEncounter.set(
-      l.encounterId,
-      (patientByEncounter.get(l.encounterId) ?? 0) + l.patientShare
-    );
-  }
   let outstanding = 0;
   let advances = 0;
-  for (const [encId, share] of patientByEncounter) {
-    const adv = advanceOf.get(encId) ?? 0;
-    advances += adv;
-    outstanding += Math.max(0, share - adv);
+  for (const b of bills.values()) {
+    advances += b.advance;
+    outstanding += Math.max(0, b.balance);
   }
 
   const sortSlices = (xs: RevenueSlice[]) => xs.sort((a, b) => b.gross - a.gross);

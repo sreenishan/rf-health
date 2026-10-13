@@ -14,6 +14,7 @@ import {
 } from "@/lib/db";
 import { canAccess, landingFor } from "@/lib/access";
 import { dayKey } from "../../reports/_lib/range";
+import { beganAsOpdVisit } from "../../reports/_lib/report-data";
 
 /**
  * The dashboard's trend lines and alerts. Trends are counted per calendar day
@@ -40,7 +41,7 @@ export async function getTrends(todayStart: Date): Promise<Trends> {
   const opd = await db
     .select({ at: encounter.startedAt })
     .from(encounter)
-    .where(and(eq(encounter.type, "opd"), gte(encounter.startedAt, from), lt(encounter.startedAt, end)));
+    .where(and(beganAsOpdVisit(), gte(encounter.startedAt, from), lt(encounter.startedAt, end)));
   const appts = await db
     .select({ at: appointment.slotAt })
     .from(appointment)
@@ -62,13 +63,13 @@ export async function getTrends(todayStart: Date): Promise<Trends> {
   };
 }
 
-/** Today's OPD arrivals per clock hour, 0 to 23. */
+/** Today's OPD arrivals per clock hour, 0 to 23, counted as `getOpdActivity` counts them. */
 export async function getArrivalsByHour(todayStart: Date): Promise<number[]> {
   const rows = await db
     .select({ at: encounter.startedAt })
     .from(encounter)
     .where(
-      and(eq(encounter.type, "opd"), gte(encounter.startedAt, todayStart), lt(encounter.startedAt, new Date(todayStart.getTime() + DAY_MS)))
+      and(beganAsOpdVisit(), gte(encounter.startedAt, todayStart), lt(encounter.startedAt, new Date(todayStart.getTime() + DAY_MS)))
     );
   const hours = Array.from({ length: 24 }, () => 0);
   for (const r of rows) hours[r.at.getHours()]++;
