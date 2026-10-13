@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq, isNull, ne, notExists, or } from "drizzle-orm";
+import { and, eq, isNull, ne, notExists, or, sql } from "drizzle-orm";
 import {
   bed,
   bedOccupancy,
@@ -377,9 +377,13 @@ const ROLES = [
  * A login: name, role (which also decides what the user may open), username,
  * and for a doctor the consultant their consultations are attributed to. A new
  * password is set only when one is typed; leaving it blank keeps the current one.
+ *
+ * Disabling a login (status "disabled") keeps the row, since records point at
+ * it, but it can no longer sign in and its open sessions are deleted. You cannot
+ * disable your own account, nor the last active administrator.
  */
 export async function saveUser(formData: FormData): Promise<void> {
-  await authorize(["admin"]);
+  const me = await authorize(["admin"]);
   const id = idOf(formData);
   const rawRole = str(formData, "role");
   const role = (ROLES as readonly string[]).includes(rawRole)
@@ -394,7 +398,10 @@ export async function saveUser(formData: FormData): Promise<void> {
   const password = String(formData.get("password") ?? "");
   const back = id ? `/masters/users?edit=${id}` : "/masters/users";
 
-  const values = { name: str(formData, "name"), role, consultantId, username };
+  // Anything but an explicit "disabled" keeps the login enabled.
+  const active = str(formData, "active") !== "disabled";
+
+  const values = { name: str(formData, "name"), role, consultantId, username, active };
   if (!values.name) done("/masters/users", null);
   if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
     await flash("Username: 3 to 32 characters, lower-case letters, numbers, dot, dash or underscore.", "error");
@@ -412,6 +419,22 @@ export async function saveUser(formData: FormData): Promise<void> {
       redirect(back);
     }
   }
+  if (id && !active) {
+    if (id === me.id) {
+      await flash("You cannot disable your own account.", "error");
+      redirect(back);
+    }
+    const otherAdmins = await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(appUser)
+        .where(and(eq(appUser.role, "admin"), eq(appUser.active, true), ne(appUser.id, id)))
+        .then(first);
+    const target = await db.select({ role: appUser.role }).from(appUser).where(eq(appUser.id, id)).then(first);
+    if (target?.role === "admin" && (otherAdmins?.n ?? 0) === 0) {
+      await flash("This is the last active administrator, so it cannot be disabled. Enable or add another administrator first.", "error");
+      redirect(back);
+    }
+  }
   const withPassword = password ? { ...values, passwordHash: await hashPassword(password) } : values;
 
   const savedId = id
@@ -425,10 +448,13 @@ export async function saveUser(formData: FormData): Promise<void> {
     const current = (await cookies()).get(SESSION_COOKIE)?.value ?? "";
     await db.delete(session).where(and(eq(session.userId, id), ne(session.id, current)));
   }
+  // A disabled login is signed out everywhere (getCurrentUser already refuses
+  // its sessions; this removes them). Never the current admin: refused above.
+  if (id && !active) await db.delete(session).where(eq(session.userId, id));
 
-  // The role switcher in the header lists every user.
+  // The role switcher in the header lists every active user.
   revalidatePath("/", "layout");
-  await flash("User saved.");
+  await flash(active ? "User saved." : "User saved. The account is disabled and signed out everywhere.");
   done("/masters/users", savedId);
 }
 

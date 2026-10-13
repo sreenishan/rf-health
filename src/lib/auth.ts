@@ -36,7 +36,8 @@ export const getCurrentUser = cache(async (): Promise<AppUser | null> => {
       .select({ user: appUser })
       .from(session)
       .innerJoin(appUser, eq(appUser.id, session.userId))
-      .where(and(eq(session.id, id), gt(session.expiresAt, new Date()))).then(first);
+      // A disabled account's sessions stop working on the next request.
+      .where(and(eq(session.id, id), gt(session.expiresAt, new Date()), eq(appUser.active, true))).then(first);
   return row?.user ?? null;
 });
 

@@ -253,6 +253,8 @@ export const appUser = pgTable("app_user", {
   username: text("username").unique(),
   /** scrypt$<salt>$<hash>, never the password itself. Null = cannot sign in with a password. */
   passwordHash: text("password_hash"),
+  /** False = disabled by an administrator: no sign-in, and any open session stops working. */
+  active: boolean("active").default(true).notNull(),
 });
 
 /** A signed-in browser. The cookie holds the random id; nothing else. */

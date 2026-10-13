@@ -1,5 +1,6 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { eq } from "drizzle-orm";
 import { db, appUser } from "@/lib/db";
 import { resetAllowed } from "@/lib/db/bootstrap";
 import { canAccess, getCurrentUser, landingFor, NAV_BY_ROLE, oneClickAllowed } from "@/lib/auth";
@@ -35,10 +36,14 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   // The role switcher's one-click targets. Only sent to the browser in demo
   // mode (otherwise it would hand every client the staff directory), and never
   // the administrator on the live site, where that account needs its password.
+  // Disabled accounts are left out (loginAs refuses them anyway).
   const users = demoMode
-    ? (await db.select({ id: appUser.id, name: appUser.name, role: appUser.role }).from(appUser)).filter((u) =>
-        oneClickAllowed(u.role)
-      )
+    ? (
+        await db
+          .select({ id: appUser.id, name: appUser.name, role: appUser.role })
+          .from(appUser)
+          .where(eq(appUser.active, true))
+      ).filter((u) => oneClickAllowed(u.role))
     : [];
 
   // Page access: the role's own menu (plus a patient's record); the

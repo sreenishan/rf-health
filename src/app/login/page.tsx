@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { db, appUser } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { HOSPITAL, ROLE_LABEL } from "@/lib/constants";
@@ -134,7 +135,8 @@ export default async function LoginPage({
 }) {
   await ensureSeeded();
   const { error, u: lastUsername } = await searchParams;
-  const users = await db.select().from(appUser);
+  // Disabled accounts get no card (loginAs refuses them anyway).
+  const users = await db.select().from(appUser).where(eq(appUser.active, true));
   const demoMode = await isDemoMode();
   const flash = await readFlash();
 

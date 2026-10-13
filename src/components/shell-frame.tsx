@@ -89,7 +89,7 @@ export function ShellFrame({
       {/* Keyboard users skip the sidebar and header straight to the page. */}
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-[16px] focus:top-[10px] focus:z-[70] focus:rounded-[8px] focus:border focus:border-line focus:bg-white focus:px-[14px] focus:py-[10px] focus:text-[13px] focus:font-semibold focus:text-accent focus:shadow-[var(--shadow-pop)]"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-1/2 focus:top-[64px] focus:-translate-x-1/2 focus:z-[70] focus:rounded-[8px] focus:border focus:border-line focus:bg-white focus:px-[14px] focus:py-[10px] focus:text-[13px] focus:font-semibold focus:text-accent focus:shadow-[var(--shadow-pop)]"
       >
         Skip to content
       </a>

@@ -28,6 +28,10 @@ export async function loginAs(userId: number, _to?: string) {
   }
   const user = await db.select().from(appUser).where(eq(appUser.id, userId)).then(first);
   if (!user) redirect("/login");
+  if (!user.active) {
+    await flash("This account is disabled. Ask the administrator to enable it.", "error");
+    redirect("/login");
+  }
   if (!oneClickAllowed(user.role)) {
     await flash("On the live site the administrator signs in with a username and password.", "warning");
     redirect("/login");
@@ -59,7 +63,9 @@ export async function signIn(formData: FormData) {
   // An unknown username still pays for one scrypt (verifyPassword compares a
   // dummy hash), so response time does not reveal which usernames exist.
   const ok = await verifyPassword(password, user?.passwordHash);
-  if (!user || !ok) {
+  // A disabled account fails exactly like a wrong password (same message, same
+  // timing, counts towards throttling), so it cannot be probed for.
+  if (!user || !ok || !user.active) {
     if (username) await recordFailure(username, now);
     redirect(`/login?error=invalid&u=${encodeURIComponent(username)}`);
   }
