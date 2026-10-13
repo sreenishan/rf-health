@@ -96,6 +96,8 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     await fillField(form, /^Address/, PATIENT.address);
     await selectField(form, /^Blood Group/, PATIENT.bloodGroup);
     await fillField(form, /^Known Allergies/, PATIENT.allergies);
+    // Required and never pre-ticked: the clerk confirms the patient's consent.
+    await form.getByRole("checkbox", { name: /I confirm that the patient has provided consent/ }).check();
 
     await page.getByRole("button", { name: "Register Patient" }).click();
 
@@ -112,8 +114,9 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     // Lands on the profile, with a UHID allocated on save.
     await page.waitForURL(/\/patients\/\d+$/);
     await expect(page.getByRole("heading", { name: PATIENT.name })).toBeVisible();
+    await expect(page.locator("[data-consent-status]")).toContainText("Consent recorded:");
 
-    uhid = (await page.getByText(/^RFH\/\d{4}\/\d{5}$/).first().innerText()).trim();
+    uhid =(await page.getByText(/^RFH\/\d{4}\/\d{5}$/).first().innerText()).trim();
     expect(uhid, "UHID allocated on registration").toMatch(/^RFH\/2026\/\d{5}$/);
   });
 

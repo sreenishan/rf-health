@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq, getTableName, sql } from "drizzle-orm";
-import { db, auditLog, patient, encounter, encounterPayer, type Patient, first, one } from "@/lib/db";
+import { db, auditLog, patient, patientConsent, encounter, encounterPayer, type Patient, first, one } from "@/lib/db";
 import {
   ENCOUNTER_STATUS_ORDER,
   UHID_PREFIX,
@@ -14,6 +14,7 @@ import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
 import { diffFields } from "@/lib/audit";
 import { clearRegistrationDraft, saveRegistrationDraft } from "@/lib/registration-draft";
+import { REGISTRATION_CONSENT } from "@/lib/consent";
 import { BLOOD_GROUPS, EDIT_REASONS, SEXES } from "@/lib/constants";
 
 /**
@@ -51,9 +52,15 @@ function field(fd: FormData, key: string): string {
  * different serials; reading max(id) + 1 instead would give both the same one,
  * even inside a transaction, because Postgres runs READ COMMITTED and neither
  * sees the other's uncommitted row.
+ *
+ * Consent: refused unless the clerk ticked the consent box. When ticked, the
+ * consent row (wording, version, who, when) is written in the same transaction
+ * as the patient. This is the only place the application creates a patient
+ * (scheduling and casualty pick an existing one), so it is the only place
+ * consent is taken.
  */
 export async function registerPatient(formData: FormData) {
-  await authorize(["front_desk"]);
+  const user = await authorize(["front_desk"]);
   const name = field(formData, "name");
   const age = Number(field(formData, "age"));
   const sex = field(formData, "sex") as Patient["sex"];
@@ -62,21 +69,38 @@ export async function registerPatient(formData: FormData) {
   const bloodGroup = field(formData, "bloodGroup") || null;
   const allergies = field(formData, "allergies") || null;
 
+  // The consent box carries the version id of the wording it showed. Anything
+  // else (unticked, a form from before consent was asked, another wording) is
+  // no consent, and no patient is written without it.
+  const consentGiven = formData.get("consent") === REGISTRATION_CONSENT.version;
+  const draft = (consent: boolean) => ({
+    name,
+    age: field(formData, "age"),
+    sex: field(formData, "sex"),
+    phone,
+    address,
+    bloodGroup: bloodGroup ?? "",
+    allergies: allergies ?? "",
+    consent,
+  });
+
+  // The browser's `required` stops an unticked submit; this is the server's own
+  // refusal for anything that gets past it. What was typed comes back with the
+  // form (cookie, never the URL); the box stays unticked for the clerk to tick.
+  if (!consentGiven) {
+    await saveRegistrationDraft(draft(false));
+    redirect("/patients/new?consent=required");
+  }
+
   // Likely the same person already registered (same name, same mobile number)?
   // Ask before creating a second record. Nothing is blocked or merged: the
   // clerk sees the match and either opens it or confirms a new registration.
   if (formData.get("confirmDuplicate") !== "1") {
     const match = await findLikelyDuplicate(name, phone);
     if (match) {
-      await saveRegistrationDraft({
-        name,
-        age: field(formData, "age"),
-        sex: field(formData, "sex"),
-        phone,
-        address,
-        bloodGroup: bloodGroup ?? "",
-        allergies: allergies ?? "",
-      });
+      // The clerk did tick consent on this submission; the form puts their
+      // tick back so "Register as a new patient" submits what they confirmed.
+      await saveRegistrationDraft(draft(true));
       redirect(`/patients/new?duplicate=${match.id}`);
     }
   }
@@ -100,6 +124,7 @@ export async function registerPatient(formData: FormData) {
         if (!taken) break;
       }
 
+      const now = new Date();
       const created = await tx
             .insert(patient)
             .values({
@@ -112,9 +137,21 @@ export async function registerPatient(formData: FormData) {
               address,
               bloodGroup,
               allergies,
-              createdAt: new Date(),
+              createdAt: now,
             })
             .returning({ id: patient.id }).then(one);
+
+      // The consent the clerk just confirmed, in the same transaction: the
+      // patient and their consent commit together or not at all.
+      await tx.insert(patientConsent).values({
+        patientId: created.id,
+        purpose: REGISTRATION_CONSENT.purpose,
+        textVersion: REGISTRATION_CONSENT.version,
+        consentText: REGISTRATION_CONSENT.text,
+        given: true,
+        recordedAt: now,
+        recordedBy: user.id,
+      });
 
       return created.id;
     });

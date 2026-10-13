@@ -30,6 +30,7 @@ import { LAB_ORDER_STATUS, RADIOLOGY_STATUS } from "@/lib/constants";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { auditEntries } from "@/lib/audit";
+import { registrationConsent, type ConsentOnRecord } from "@/lib/consent";
 import { AuditTrail } from "@/components/audit-trail";
 import { PatientHeader } from "@/components/patient-header";
 import { EmptyState, Panel, Stat } from "@/components/ui/panel";
@@ -189,6 +190,7 @@ export default async function PatientProfilePage({
   docs.sort((a, b) => b.at.getTime() - a.at.getTime());
 
   const history = await auditEntries({ patientId: p.id });
+  const consent = tab === "overview" ? await registrationConsent(p.id) : null;
   // Every role reaches this record, so each control is offered only to the
   // roles that can open its screen or run its action.
   const canEdit = canAccess(me.role, `/patients/${p.id}/edit`);
@@ -293,6 +295,7 @@ export default async function PatientProfilePage({
           bookOpd={bookOpd}
           canConsult={canConsult}
           canOpenBeds={canOpenBeds}
+          consent={consent}
         />
       )}
 
@@ -594,6 +597,7 @@ function Overview({
   bookOpd,
   canConsult,
   canOpenBeds,
+  consent,
 }: {
   p: typeof patient.$inferSelect;
   encounters: EncounterRow[];
@@ -602,6 +606,8 @@ function Overview({
   bookOpd: React.ReactNode;
   canConsult: boolean;
   canOpenBeds: boolean;
+  /** Registration consent on record, or null: shown as "Consent not recorded". */
+  consent: ConsentOnRecord | null;
 }) {
   const opdCount = encounters.filter((e) => e.type === "opd").length;
   const ipdCount = encounters.length - opdCount;
@@ -690,6 +696,20 @@ function Overview({
             <div className="py-[8px]">
               <div className="microlabel">Address</div>
               <p className="mt-[4px] text-[13px] leading-snug text-ink">{p.address}</p>
+            </div>
+            {/* What the clerk confirmed at registration. No row (seeded
+                patients, registrations before consent was asked) is shown as
+                exactly that, never as consent. */}
+            <div className="py-[8px]" data-consent-status>
+              <div className="microlabel">Consent</div>
+              {consent ? (
+                <p className="mt-[4px] text-[13px] leading-snug text-ink">
+                  Consent recorded: {fmtDateTime(consent.recordedAt)}, by {consent.recordedByName ?? "an unknown user"},
+                  version {consent.version}
+                </p>
+              ) : (
+                <p className="mt-[4px] text-[13px] leading-snug text-ink-3">Consent not recorded</p>
+              )}
             </div>
           </div>
         </Panel>
