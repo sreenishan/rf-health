@@ -4,7 +4,7 @@ import { HOSPITAL, ROLE_LABEL } from "@/lib/constants";
 import { Activity, Building2, FileText, KeyRound, Lock, LogIn, ShieldCheck, Users } from "lucide-react";
 import { UserPicker } from "./user-picker";
 import { signIn } from "@/app/actions/session";
-import { isDemoMode, landingFor } from "@/lib/auth";
+import { isDemoMode, landingFor, oneClickAllowed } from "@/lib/auth";
 import { readFlash } from "@/lib/flash";
 import { Toaster } from "@/components/toaster";
 
@@ -138,7 +138,8 @@ export default async function LoginPage({
   const demoMode = await isDemoMode();
   const flash = await readFlash();
 
-  const profiles = users.map((u) => ({
+  // On the live site the administrator signs in with a password, so no card.
+  const profiles = users.filter((u) => oneClickAllowed(u.role)).map((u) => ({
     id: u.id,
     name: u.name,
     roleLabel: ROLE_LABEL[u.role] ?? u.role,
