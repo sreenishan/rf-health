@@ -25,6 +25,13 @@ import { WIPE_ORDER } from "@/lib/db/bootstrap";
 const EPHEMERAL = new Set(["session", "sign_in_failure"]);
 const TABLES = WIPE_ORDER.map((t) => getTableName(t)).filter((t) => !EPHEMERAL.has(t));
 
+/**
+ * Tables a migration fills with default rows (0009 adds the shipped
+ * specialties), so they are not empty in a freshly migrated database. Restore
+ * replaces those rows with the backup's.
+ */
+const MIGRATION_FILLED = new Set(["specialty"]);
+
 async function backup(label: string) {
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const dir = path.join("backups", `${label}-${stamp}`);
@@ -44,7 +51,11 @@ async function backup(label: string) {
 
 async function restore(dir: string) {
   if (!dir || !fs.existsSync(path.join(dir, "manifest.json"))) throw new Error("Give a backup folder, e.g. npm run db:restore -- backups/prod-2026-...");
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, "manifest.json"), "utf8")) as { counts?: Record<string, number> };
+  // A backup taken before a table existed has no rows for it; that table is left as migrated.
+  const inBackup = (t: string) => Object.prototype.hasOwnProperty.call(manifest.counts ?? {}, t);
   for (const t of TABLES) {
+    if (MIGRATION_FILLED.has(t)) continue;
     const [{ n }] = (await db.execute(sql.raw(`select count(*)::int as n from "${t}"`))).rows as { n: number }[];
     if (n > 0) throw new Error(`Refusing to restore: table ${t} already has data. Restore only into a freshly migrated, empty database.`);
   }
@@ -52,6 +63,8 @@ async function restore(dir: string) {
     await tx.execute(sql`set local statement_timeout = '300s'`);
     // Parents first: the reverse of the wipe order.
     for (const t of [...TABLES].reverse()) {
+      if (!inBackup(t)) continue;
+      if (MIGRATION_FILLED.has(t)) await tx.execute(sql`delete from ${sql.identifier(t)}`);
       const json = fs.readFileSync(path.join(dir, `${t}.json`), "utf8");
       await tx.execute(sql`insert into ${sql.identifier(t)} select * from json_populate_recordset(null::${sql.identifier(t)}, ${json}::json)`);
     }

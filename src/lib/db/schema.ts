@@ -98,6 +98,27 @@ export const billLine = pgTable("bill_line", {
  * SUPPORTING TABLES (§4) — disposable, build simply, no ceremony.
  * ──────────────────────────────────────────────────────────────────────────── */
 
+/**
+ * Specialties master (Masters, Specialties; migration 0009). Consultants,
+ * encounters and appointments keep `department` as text holding the specialty's
+ * name, with no foreign key, so existing rows and history stay untouched; for
+ * the same reason a name never changes after it is created. Names are unique
+ * ignoring case (a unique index on lower(name) in the migration).
+ *
+ * The only specialty-specific behaviour lives here: which note template the
+ * specialty's consultations use, and whether it performs surgery. An inactive
+ * specialty is no longer offered when booking or adding consultants.
+ */
+export const specialty = pgTable("specialty", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  /** A key registered in @/lib/templates; the generic consultation note by default. */
+  templateKey: text("template_key").notNull().default("general-consultation"),
+  performsSurgery: boolean("performs_surgery").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
 export const consultant = pgTable("consultant", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
@@ -538,6 +559,7 @@ export type Admission = typeof admission.$inferSelect;
 export type BedOccupancy = typeof bedOccupancy.$inferSelect;
 export type BillLine = typeof billLine.$inferSelect;
 export type Consultant = typeof consultant.$inferSelect;
+export type Specialty = typeof specialty.$inferSelect;
 export type Ward = typeof ward.$inferSelect;
 export type Bed = typeof bed.$inferSelect;
 export type Service = typeof service.$inferSelect;

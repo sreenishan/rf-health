@@ -10,12 +10,8 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Field, FieldGrid, Select } from "@/components/ui/field";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { canAct } from "@/lib/action-roles";
-import {
-  DEPARTMENTS,
-  ENCOUNTER_STATUS,
-  ENCOUNTER_STATUS_ORDER,
-  type Department,
-} from "@/lib/constants";
+import { ENCOUNTER_STATUS, ENCOUNTER_STATUS_ORDER } from "@/lib/constants";
+import { bookableSpecialties } from "@/lib/specialties";
 import { cn, fmtDate } from "@/lib/utils";
 import { requirePageAccess } from "@/lib/auth";
 
@@ -108,15 +104,6 @@ export default async function BookOpdPage({
     );
   }
 
-  const selected: Department =
-    DEPARTMENTS.find((d) => d === department) ?? DEPARTMENTS[0];
-
-  const doctors = await db
-      .select()
-      .from(consultant)
-      .where(eq(consultant.department, selected))
-      .orderBy(asc(consultant.name));
-
   // How many consultants sit behind each department tab, so the clerk can see
   // the choice is real before spending a click on it.
   const perDept = new Map<string, number>();
@@ -126,6 +113,36 @@ export default async function BookOpdPage({
       .groupBy(consultant.department))) {
     perDept.set(r.department, r.n);
   }
+  // Active specialties with at least one consultant, in master order.
+  const departments = await bookableSpecialties([...perDept.keys()].map((d) => ({ department: d })));
+
+  const selected = departments.find((d) => d === department) ?? departments[0];
+  if (!selected) {
+    return (
+      <>
+        <PageHeader title="Book OPD Visit" />
+        <PatientHeader patient={p} />
+        <Panel>
+          <EmptyState
+            icon={<CalendarPlus strokeWidth={1.5} />}
+            title="No consultant to book with"
+            message="No active specialty has a consultant yet. An administrator adds them in Masters, under Specialties and Consultants."
+            action={
+              <Link href={`/patients/${p.id}`} className={buttonVariants({ variant: "secondary" })}>
+                Back to patient record
+              </Link>
+            }
+          />
+        </Panel>
+      </>
+    );
+  }
+
+  const doctors = await db
+      .select()
+      .from(consultant)
+      .where(eq(consultant.department, selected))
+      .orderBy(asc(consultant.name));
 
   const payers = await db.select().from(payer).orderBy(asc(payer.id));
   // Cash is the default: most walk-ins at the counter pay themselves.
@@ -186,7 +203,7 @@ export default async function BookOpdPage({
         bodyClassName="p-[16px]"
       >
         <div className="flex flex-wrap gap-1.5">
-          {DEPARTMENTS.map((d) => {
+          {departments.map((d) => {
             const active = d === selected;
             return (
               <Link

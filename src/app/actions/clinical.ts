@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import {
   db,
   admission,
@@ -15,7 +15,8 @@ import {
   prescription,
   service, first } from "@/lib/db";
 import { BILL_CATEGORIES, ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
-import { getTemplateForDepartment } from "@/lib/templates";
+import { encounterNoteTemplate } from "@/lib/specialties";
+import { getTemplate, isNoteTemplateKey, type ClinicalTemplate } from "@/lib/templates";
 import { authorize, getCurrentUser } from "@/lib/auth";
 import {
   DISCHARGE_TEMPLATE_KEY,
@@ -62,6 +63,21 @@ async function setStatus(
           .where(and(eq(encounter.id, encounterId), inArray(encounter.status, behind)));
 }
 
+/**
+ * The template a submitted note was written in: the one its form rendered,
+ * posted as `templateKey`, when that is a note template; otherwise the
+ * encounter's (see `encounterNoteTemplate`). So the saved payload always
+ * matches its template, even if the specialty's template was changed in the
+ * master while the form was open.
+ */
+async function submittedTemplate(
+  fd: FormData,
+  enc: { id: number; department: string }
+): Promise<ClinicalTemplate> {
+  const posted = str(fd, "templateKey");
+  return isNoteTemplateKey(posted) ? getTemplate(posted) : await encounterNoteTemplate(enc);
+}
+
 /* ── Consultation ────────────────────────────────────────────────────────── */
 
 /** Queue → consultation screen. Marks the patient as being seen right now. */
@@ -98,16 +114,17 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise") {
   const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
   if (!enc) redirect("/doctor");
 
-  const template = getTemplateForDepartment(enc.department);
+  const template = await submittedTemplate(fd, enc);
   const payload = collectTemplatePayload(fd);
 
+  // Any consultation or round note on the visit (everything but a discharge summary).
   const alreadySigned = await db
       .select({ id: clinicalNote.id })
       .from(clinicalNote)
       .where(
         and(
           eq(clinicalNote.encounterId, encounterId),
-          eq(clinicalNote.templateKey, template.key)
+          ne(clinicalNote.templateKey, DISCHARGE_TEMPLATE_KEY)
         )
       );
 
@@ -226,10 +243,12 @@ export async function saveRoundNote(fd: FormData) {
   const payload = collectTemplatePayload(fd);
   if (Object.keys(payload).length > 0) {
     const user = await getCurrentUser();
+    // The template the round form rendered: the stay's earlier notes' template.
+    const template = await submittedTemplate(fd, enc);
     await db.insert(clinicalNote)
             .values({
               encounterId: enc.id,
-              templateKey: getTemplateForDepartment(enc.department).key,
+              templateKey: template.key,
               payload,
               authoredBy: user?.id ?? null,
               createdAt: new Date(),

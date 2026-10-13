@@ -75,6 +75,8 @@ export const WIPE_ORDER = [
   s.drug,
   s.icdCode,
   s.hospitalProfile,
+  // Nothing references a specialty by key (records hold its name), so it is last.
+  s.specialty,
 ] as const;
 
 async function wipe() {

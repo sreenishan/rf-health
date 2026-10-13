@@ -13,7 +13,7 @@ import {
   service,
   vitals, first } from "@/lib/db";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
-import { getTemplateForDepartment } from "@/lib/templates";
+import { encounterNoteTemplate } from "@/lib/specialties";
 import { inr } from "@/lib/money";
 import { fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
@@ -75,13 +75,14 @@ export default async function ConsultationPage({
   const pt = row.patient;
   const doc = row.consultant;
 
-  const template = getTemplateForDepartment(enc.department);
-
   const notes = await db
       .select()
       .from(clinicalNote)
       .where(eq(clinicalNote.encounterId, id))
       .orderBy(asc(clinicalNote.createdAt));
+
+  // The specialty's template, or the one this visit's first note was written in.
+  const template = await encounterNoteTemplate(enc, notes);
   const signedNote = notes.find(
     (n) => n.templateKey === template.key && noteMode(template, n.payload) === "consult"
   );
@@ -211,6 +212,7 @@ export default async function ConsultationPage({
                  raising an order can never carry the unsaved note with it. */
               <form action={saveConsultationNote}>
                 <input type="hidden" name="encounterId" value={enc.id} />
+                <input type="hidden" name="templateKey" value={template.key} />
                 {/* Raising a lab order or prescription redirects back to this
                     screen, which would otherwise blank the uncontrolled note. */}
                 <NoteDraftKeeper draftKey={`note-draft-${enc.id}`} />

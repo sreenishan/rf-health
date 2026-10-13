@@ -9,7 +9,7 @@ import {
   patient,
   prescription,
   vitals, first } from "@/lib/db";
-import { getTemplateForDepartment } from "@/lib/templates";
+import { encounterNoteTemplate } from "@/lib/specialties";
 import { ageSex, fmtDate, fmtDateTime } from "@/lib/utils";
 import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-layout";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -41,13 +41,13 @@ export default async function PrescriptionDocument({
   const pt = row.patient;
   const doc = row.consultant;
 
-  const template = getTemplateForDepartment(enc.department);
-
   const notes = await db
       .select()
       .from(clinicalNote)
       .where(eq(clinicalNote.encounterId, id))
       .orderBy(asc(clinicalNote.createdAt));
+  // The template the visit's notes were written in.
+  const template = await encounterNoteTemplate(enc, notes);
   const note =
     notes.find((n) => n.templateKey === template.key && noteMode(template, n.payload) === "consult") ??
     notes.find((n) => n.templateKey === template.key);

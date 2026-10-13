@@ -1,9 +1,10 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { first, type db as DB } from "@/lib/db";
 import * as s from "@/lib/db/schema";
-import { HOSPITAL, DEPARTMENTS, WARDS, PAYERS } from "@/lib/constants";
+import { HOSPITAL, WARDS, PAYERS } from "@/lib/constants";
 import { hashPassword } from "@/lib/passwords";
 import { DEMO_PASSWORD, usernameFor } from "./credentials";
+import { SEED_SPECIALTIES } from "./specialties";
 
 /**
  * Deterministic demo seed. No randomness — the presenter must see the same
@@ -54,6 +55,17 @@ export async function runSeed(db: Db): Promise<void> {
           regNo: HOSPITAL.regNo,
           gstin: HOSPITAL.gstin,
         });
+
+  // ── Specialties (the master every department name refers to) ─────────────
+  await db.insert(s.specialty)
+        .values(
+          SEED_SPECIALTIES.map((sp) => ({
+            name: sp.name,
+            templateKey: sp.templateKey,
+            performsSurgery: sp.performsSurgery,
+          }))
+        )
+        .onConflictDoNothing();
 
   // ── Consultants ─────────────────────────────────────────────────────────
   await db.insert(s.consultant)
@@ -173,8 +185,6 @@ async function seedBedStates(db: Db): Promise<void> {
             .where(eq(s.bed.id, general[1].id));
   }
 }
-
-export { DEPARTMENTS };
 
 /**
  * Give every login without one a username and the demo password. Runs after

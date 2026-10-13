@@ -79,8 +79,10 @@ npm run db:restore -- backups/<folder> # into the dev database
 A backup is one JSON file per table plus a manifest, kept in `./backups`
 (git-ignored; copy it somewhere safe). The schema itself lives in `./drizzle`.
 Restore only runs into an empty, freshly migrated database and refuses
-otherwise, so it can never overwrite data. Take a production backup before
-every production migration and before any Reset Demo on the live site.
+otherwise, so it can never overwrite data. (The one exception is the default
+specialties migration 0009 inserts: restore replaces them with the backup's.)
+Take a production backup before every production migration and before any
+Reset Demo on the live site.
 
 ## Deploying
 
@@ -188,8 +190,11 @@ The five core tables — `patient`, `encounter`, `admission`, `bed_occupancy`,
 is disposable. Two additive side tables (`encounter_payer`, `bill_posting`) exist
 so those five keep exactly their specified shape.
 
-All money is stored as **integer rupees**. Clinical note templates are four JSON
+All money is stored as **integer rupees**. Clinical note templates are JSON
 files in `src/lib/templates/` read by one generic renderer — there is no template
-engine, versioning or admin editor behind them.
+engine, versioning or template editor behind them. Specialties are a database
+master (Masters, Specialties): each names the template its notes use (the
+specialty-neutral `general-consultation` unless it has its own) and whether it
+performs surgery. A signed note always reads in the template it was written with.
 
 See `docs/CONVENTIONS.md` for the code conventions used throughout.

@@ -16,12 +16,15 @@ import {
   payer,
   service,
   session,
+  specialty,
   ward,
   type AppUser,
   type Payer, first, one } from "@/lib/db";
 import { flash } from "@/lib/flash";
 import { authorize, SESSION_COOKIE } from "@/lib/auth";
 import { hashPassword, passwordProblem } from "@/lib/passwords";
+import { getSpecialty } from "@/lib/specialties";
+import { isNoteTemplateKey } from "@/lib/templates";
 
 /**
  * Masters & administration — the one module in this application that edits.
@@ -248,14 +251,123 @@ export async function saveConsultant(formData: FormData): Promise<void> {
   };
   if (!values.name || !values.department) done("/masters/consultants", null);
 
+  // The department is a specialty from the master. An active one, unless an
+  // edit keeps the consultant where they already are.
+  const current = id
+    ? await db.select({ department: consultant.department }).from(consultant).where(eq(consultant.id, id)).then(first)
+    : undefined;
+  if (current?.department !== values.department && !(await getSpecialty(values.department))?.active) {
+    await flash("Choose an active specialty for this consultant.", "error");
+    redirect(id ? `/masters/consultants?edit=${id}` : "/masters/consultants");
+  }
+
   const savedId = id
     ? ((await db.update(consultant).set(values).where(eq(consultant.id, id))), id)
     : ((await db.insert(consultant).values(values).returning({ id: consultant.id }).then(one))!?.id ?? null);
 
   revalidatePath("/opd");
   revalidatePath("/appointments");
+  revalidatePath("/masters/specialties");
   await flash("Consultant saved.");
   done("/masters/consultants", savedId);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * SPECIALTIES
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+/** Postgres refused a duplicate value in a unique column or index (SQLSTATE 23505). */
+function isUniqueViolation(e: unknown): boolean {
+  const err = e as { code?: string; cause?: { code?: string } } | null;
+  return err?.code === "23505" || err?.cause?.code === "23505";
+}
+
+/**
+ * A specialty: which note template its consultations use, whether it performs
+ * surgery, and whether it is offered for booking and for new consultants.
+ *
+ * The name is set once, on creation, and never changes: consultants, visits
+ * and appointments are filed under it by name. It is unique ignoring case,
+ * checked here and enforced by a unique index on lower(name).
+ *
+ * Deactivating a specialty that still has consultants is allowed; the
+ * administrator is told how many are still filed under it.
+ */
+export async function saveSpecialty(formData: FormData): Promise<void> {
+  await authorize(["admin"]);
+  const id = idOf(formData);
+  const back = id ? `/masters/specialties?edit=${id}` : "/masters/specialties";
+  const templateKey = str(formData, "templateKey");
+  const performsSurgery = str(formData, "performsSurgery") === "on";
+  // Anything but an explicit "inactive" keeps the specialty active.
+  const active = str(formData, "active") !== "inactive";
+
+  if (!isNoteTemplateKey(templateKey)) {
+    await flash("Choose a note template from the list.", "error");
+    redirect(back);
+  }
+
+  let name: string;
+  let savedId: number | null;
+  if (id) {
+    const updated = await db
+        .update(specialty)
+        .set({ templateKey, performsSurgery, active })
+        .where(eq(specialty.id, id))
+        .returning({ name: specialty.name });
+    if (updated.length === 0) done("/masters/specialties", null);
+    name = updated[0].name;
+    savedId = id;
+  } else {
+    name = str(formData, "name").replace(/\s+/g, " ");
+    if (!name) done("/masters/specialties", null);
+
+    const clash = await db
+        .select({ name: specialty.name })
+        .from(specialty)
+        .where(sql`lower(${specialty.name}) = lower(${name})`)
+        .then(first);
+    let duplicate = !!clash;
+    savedId = null;
+    if (!duplicate) {
+      try {
+        savedId = (await db
+            .insert(specialty)
+            .values({ name, templateKey, performsSurgery, active })
+            .returning({ id: specialty.id })
+            .then(one)).id;
+      } catch (e) {
+        // Added by someone else between the check and the insert.
+        if (!isUniqueViolation(e)) throw e;
+        duplicate = true;
+      }
+    }
+    if (duplicate) {
+      await flash(`A specialty named "${clash?.name ?? name}" already exists.`, "error");
+      redirect(back);
+    }
+  }
+
+  revalidatePath("/masters/consultants");
+  revalidatePath("/appointments");
+  revalidatePath("/opd");
+
+  const filed = active
+    ? 0
+    : ((await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(consultant)
+        .where(eq(consultant.department, name))
+        .then(first))?.n ?? 0);
+  if (filed > 0) {
+    await flash(
+      `${name} saved as inactive. ${filed} ${filed === 1 ? "consultant is" : "consultants are"} still filed under it; it is no longer offered for booking.`,
+      "warning"
+    );
+  } else {
+    await flash("Specialty saved.");
+  }
+  done("/masters/specialties", savedId);
 }
 
 /* ════════════════════════════════════════════════════════════════════════════

@@ -1,7 +1,9 @@
 /**
- * Hardcoded clinical templates (§3). Four JSON files, one per specialty, each
- * describing sections and fields. One generic renderer reads them — there is
- * no versioning, no admin editor, and no schema builder.
+ * Clinical note templates (§3). JSON files describing sections and fields: one
+ * specialty-neutral consultation template plus the templates some specialties
+ * have of their own. Which template a specialty writes its notes in is set in
+ * Masters, Specialties. One generic renderer reads them all; there is no
+ * versioning, no template editor, and no schema builder.
  */
 
 export type FieldType = "text" | "textarea" | "select" | "number";
@@ -27,7 +29,10 @@ export interface TemplateSection {
 
 export interface ClinicalTemplate {
   key: string;
-  /** Department this template belongs to — must match DEPARTMENTS exactly. */
+  /**
+   * The specialty the template was written for, or "All" for a specialty-neutral
+   * one. Informational only: the Specialties master decides who uses it.
+   */
   department: string;
   /** Shown as the form's heading, e.g. "General Medicine — Consultation Note". */
   title: string;

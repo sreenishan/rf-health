@@ -6,7 +6,7 @@ import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field
 
 /**
  * The one generic renderer that reads a template's sections and fields (§3).
- * All four specialties render through this — there is no per-specialty form
+ * Every specialty renders through this — there is no per-specialty form
  * component anywhere in the app.
  *
  * Fields post as plain form inputs named `f_<key>`; the server action collects

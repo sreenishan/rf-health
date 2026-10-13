@@ -58,7 +58,8 @@ workstreams produce one coherent application rather than seven dialects.
 | Template JSON loader | `@/lib/templates` |
 | Money formatting + payer split maths | `@/lib/money` |
 | Dates, `cn`, age/sex | `@/lib/utils` |
-| Statuses, departments, wards, payers | `@/lib/constants` |
+| Statuses, wards, payers | `@/lib/constants` |
+| Specialties (departments): list, note template, performs surgery | `@/lib/specialties` (a database master; never list specialty names in code) |
 
 `src/lib/constants.ts`, `src/lib/db/schema.ts`, `src/lib/money.ts` and
 `src/components/ui/*` are **frozen**. If your screen genuinely needs a change

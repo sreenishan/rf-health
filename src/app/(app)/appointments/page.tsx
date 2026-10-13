@@ -4,7 +4,8 @@ import { CalendarDays, CalendarPlus, CheckCircle2, ChevronLeft, ChevronRight, Pl
 import { and, asc, eq, gte, lt } from "drizzle-orm";
 import { appointment, consultant, db, patient } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
-import { APPOINTMENT_STATUS, DEPARTMENTS, SLOT_TIMES, type Department } from "@/lib/constants";
+import { APPOINTMENT_STATUS, SLOT_TIMES } from "@/lib/constants";
+import { specialtyRank } from "@/lib/specialties";
 import { cn, fmtDate, fmtTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
@@ -123,8 +124,9 @@ export default async function AppointmentsPage({
   const { start, end } = dayBounds(day);
   const justBookedId = Number(booked);
 
-  // Columns follow the canonical department order, then the consultant's name,
+  // Columns follow the specialty master's order, then the consultant's name,
   // so the same doctor sits in the same column every day of the week.
+  const deptRank = await specialtyRank();
   const doctors = (await db
       .select()
       .from(consultant)
@@ -397,11 +399,6 @@ export default async function AppointmentsPage({
   );
 }
 
-function deptRank(department: string): number {
-  const i = DEPARTMENTS.indexOf(department as Department);
-  return i === -1 ? DEPARTMENTS.length : i;
-}
-
 /**
  * A cell is either an open slot or a booked one. Both are links — an open slot
  * carries the consultant, the day and the time straight into the booking form,
@@ -609,6 +606,7 @@ async function WeekView({ date, canBook }: { date?: string; canBook: boolean }) 
   const start = days[0];
   const end = addDays(first, 7);
 
+  const deptRank = await specialtyRank();
   const doctors = (await db
       .select()
       .from(consultant)
