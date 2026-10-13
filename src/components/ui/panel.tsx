@@ -21,14 +21,17 @@ export function Panel({
   return (
     <section
       className={cn(
-        "overflow-hidden rounded-[12px] border border-line bg-white shadow-[var(--shadow-card)]",
+        // overflow-clip, not overflow-hidden: it still clips to the rounded
+        // corners but does not make the panel a scroll container, so sticky
+        // elements inside (a note's Sign & Save bar, section bands) still stick.
+        "overflow-clip rounded-[12px] border border-line bg-white shadow-[var(--shadow-card)]",
         className
       )}
     >
       {(title || actions) && (
         <header className="flex min-h-[52px] flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line px-[20px] py-[10px]">
           {typeof title === "string" ? (
-            <h2 className="text-[15px] font-semibold tracking-[-0.012em] text-ink">{title}</h2>
+            <h2 className="text-[14px] font-semibold tracking-[-0.012em] text-ink">{title}</h2>
           ) : (
             title
           )}
@@ -60,11 +63,11 @@ export function PageHeader({
       {breadcrumb && <div className="mb-[8px] text-[12.5px] text-ink-3">{breadcrumb}</div>}
       <div className="flex flex-col gap-[16px] sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-[26px] font-semibold leading-[1.15] tracking-[-0.025em] text-ink lg:text-[30px]">
+          <h1 className="text-[26px] font-semibold leading-[1.15] tracking-[-0.025em] text-ink">
             {title}
           </h1>
           {subtitle && (
-            <div className="mt-[6px] text-[14px] leading-[21px] text-ink-3">{subtitle}</div>
+            <div className="mt-[6px] text-[13.5px] leading-[20px] text-ink-3">{subtitle}</div>
           )}
         </div>
         {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
@@ -95,7 +98,7 @@ export function EmptyState({
           {icon}
         </div>
       )}
-      <h3 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">{title}</h3>
+      <h3 className="text-[14px] font-semibold tracking-[-0.01em] text-ink">{title}</h3>
       <p className="mt-[6px] max-w-[440px] text-[13px] leading-[20px] text-ink-3">{message}</p>
       {action && <div className="mt-[20px]">{action}</div>}
     </div>

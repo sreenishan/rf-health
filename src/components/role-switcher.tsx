@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useTransition, useRef, useEffect } from "react";
+import { useState, useTransition, useRef, useEffect, useId } from "react";
 import Link from "next/link";
-import { ChevronDown, Check, KeyRound, LogOut } from "lucide-react";
+import { ChevronDown, Check, CircleHelp, KeyRound, LogOut } from "lucide-react";
+import { OPEN_HELP_EVENT } from "@/components/header-menus";
 import { loginAs, logout } from "@/app/actions/session";
 import { ROLE_LABEL } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -20,6 +21,10 @@ function initial(name: string) {
  * mode it also lists every login for one-click switching, which is what keeps
  * a six-role walkthrough moving; outside demo mode that list is not offered
  * (and the server refuses it anyway).
+ *
+ * The user list is a listbox: each entry is a role="option" button (its <li>
+ * is role="none"), Up/Down/Home/End move between them, and the current user is
+ * aria-selected. Tests and the run-hms skill rely on this listbox + option shape.
  */
 export function RoleSwitcher({
   users,
@@ -33,6 +38,7 @@ export function RoleSwitcher({
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const ref = useRef<HTMLDivElement>(null);
+  const listId = useId();
 
   useEffect(() => {
     if (!open) return;
@@ -55,10 +61,11 @@ export function RoleSwitcher({
         disabled={pending}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={open && demoMode ? listId : undefined}
         aria-label={`${current.name}, ${ROLE_LABEL[current.role]}. Account menu`}
         className="flex h-[44px] items-center gap-[10px] rounded-[10px] py-[4px] pl-[4px] pr-[8px] text-left hover:bg-surface-2 disabled:opacity-60 sm:pr-[10px]"
       >
-        <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-rail text-[13px] font-semibold text-white">
+        <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-ink text-[13px] font-semibold text-white">
           {initial(current.name)}
         </span>
         <span className="hidden leading-none sm:block">
@@ -70,6 +77,7 @@ export function RoleSwitcher({
         <ChevronDown
           size={15}
           strokeWidth={2}
+          aria-hidden
           className={cn("text-ink-3 transition-transform duration-150", open && "rotate-180")}
         />
       </button>
@@ -81,17 +89,36 @@ export function RoleSwitcher({
             <p className="mt-[2px] text-[12px] text-ink-3">{ROLE_LABEL[current.role]}</p>
           </div>
           {demoMode && (
-          <p className="px-[14px] pb-[4px] pt-[10px] text-[10.5px] font-semibold uppercase tracking-[0.08em] text-ink-3">
+          <p id={`${listId}-label`} className="microlabel px-[14px] pb-[4px] pt-[10px]">
             Switch user
           </p>
           )}
           {demoMode && (
-          <ul role="listbox" aria-label="Switch user" className="max-h-[min(420px,60vh)] overflow-y-auto px-[6px] pb-[6px]">
+          <ul
+            id={listId}
+            role="listbox"
+            aria-labelledby={`${listId}-label`}
+            onKeyDown={(e) => {
+              const options = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="option"]'));
+              const at = options.indexOf(document.activeElement as HTMLElement);
+              const next =
+                e.key === "ArrowDown" ? Math.min(options.length - 1, at + 1)
+                : e.key === "ArrowUp" ? Math.max(0, at - 1)
+                : e.key === "Home" ? 0
+                : e.key === "End" ? options.length - 1
+                : null;
+              if (next === null) return;
+              e.preventDefault();
+              options[next]?.focus();
+            }}
+            className="max-h-[min(420px,60vh)] overflow-y-auto px-[6px] pb-[6px]"
+          >
             {users.map((u) => {
               const selected = u.id === current.id;
               return (
-                <li key={u.id}>
+                <li key={u.id} role="none">
                   <button
+                    type="button"
                     role="option"
                     aria-selected={selected}
                     onClick={() => {
@@ -112,7 +139,7 @@ export function RoleSwitcher({
                       <span className="block truncate text-[13px] font-medium text-ink">{u.name}</span>
                       <span className="block text-[11.5px] text-ink-3">{ROLE_LABEL[u.role]}</span>
                     </span>
-                    {selected && <Check size={15} strokeWidth={2.25} className="shrink-0 text-accent" />}
+                    {selected && <Check size={15} strokeWidth={2.25} aria-hidden className="shrink-0 text-accent" />}
                   </button>
                 </li>
               );
@@ -120,12 +147,24 @@ export function RoleSwitcher({
           </ul>
           )}
           <div className="border-t border-line p-[6px]">
+            {/* Phones: the header has no room for the Help button, so it lives here. */}
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                window.dispatchEvent(new Event(OPEN_HELP_EVENT));
+              }}
+              className="flex w-full items-center gap-[10px] rounded-[8px] px-[10px] py-[9px] text-left text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink sm:hidden"
+            >
+              <CircleHelp size={15} strokeWidth={1.75} aria-hidden />
+              Help
+            </button>
             <Link
               href="/account"
               onClick={() => setOpen(false)}
               className="flex w-full items-center gap-[10px] rounded-[8px] px-[10px] py-[9px] text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink"
             >
-              <KeyRound size={15} strokeWidth={1.75} />
+              <KeyRound size={15} strokeWidth={1.75} aria-hidden />
               Change password
             </Link>
           </div>
@@ -134,7 +173,7 @@ export function RoleSwitcher({
               type="submit"
               className="flex w-full items-center gap-[10px] rounded-[8px] px-[10px] py-[9px] text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink"
             >
-              <LogOut size={15} strokeWidth={1.75} />
+              <LogOut size={15} strokeWidth={1.75} aria-hidden />
               Sign out
             </button>
           </form>
