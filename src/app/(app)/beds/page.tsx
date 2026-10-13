@@ -16,7 +16,7 @@ import {
   TILE_WELL,
   TileRail,
 } from "./board-ui";
-import { requirePageAccess } from "@/lib/auth";
+import { canAccess, requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -25,8 +25,10 @@ export default async function BedBoardPage({
 }: {
   searchParams: Promise<{ admitted?: string }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const { admitted } = await searchParams;
+  // Doctors and nurses read the board too; only some roles work admissions.
+  const canOpenAdmissions = canAccess(user.role, "/admissions");
   const admittedBedId = Number(admitted);
 
   const board = await loadBedBoard();
@@ -45,12 +47,14 @@ export default async function BedBoardPage({
         title="Bed Board"
         subtitle={`${totals.occupied} of ${totals.total} beds occupied · ${totals.vacant} ready for admission across ${board.length} wards`}
         actions={
-          <Link
-            href="/admissions"
-            className={buttonVariants({ variant: "secondary", size: "md" })}
-          >
-            Admission Requests
-          </Link>
+          canOpenAdmissions ? (
+            <Link
+              href="/admissions"
+              className={buttonVariants({ variant: "secondary", size: "md" })}
+            >
+              Admission Requests
+            </Link>
+          ) : undefined
         }
       />
 
