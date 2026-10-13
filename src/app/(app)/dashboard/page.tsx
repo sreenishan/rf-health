@@ -68,25 +68,7 @@ export default async function DashboardPage() {
   const now = new Date();
   const range = resolveRange({ from: dayKey(now), to: dayKey(now) });
 
-  const census = await getCensus(range);
-  const opd = await getOpdActivity(range);
-  const newRegistrations = await getNewRegistrations(range);
-
-  const statusCount = (s: EncounterStatus) => opd.statuses.find((x) => x.status === s)?.count ?? 0;
-  const waiting = statusCount("waiting") + statusCount("vitals_done");
-  const inConsultation = statusCount("in_consultation");
-
-  // Appointments booked into today's clinic slots.
-  const appts = await db
-      .select({ status: appointment.status, n: sql<number>`count(*)::int` })
-      .from(appointment)
-      .where(and(gte(appointment.slotAt, range.from), lt(appointment.slotAt, range.end)))
-      .groupBy(appointment.status);
-  const apptBy = (s: string) => appts.find((a) => a.status === s)?.n ?? 0;
-  // A cancelled booking no longer counts as one of today's appointments.
-  const apptTotal = appts.reduce((n, a) => n + a.n, 0) - apptBy("cancelled");
-
-  // Still to arrive today; late in the day, the first bookings of tomorrow.
+  // Still to arrive in a window: today from now, or tomorrow when today is done.
   const bookedBetween = async (from: Date, to: Date) =>
     await db
             .select({
@@ -110,14 +92,39 @@ export default async function DashboardPage() {
             )
             .orderBy(asc(appointment.slotAt))
             .limit(6);
-  const upcomingToday = await bookedBetween(now, range.end);
-  const upcomingIsTomorrow = upcomingToday.length === 0;
-  const upcoming = upcomingIsTomorrow
-    ? (await bookedBetween(range.end, new Date(range.end.getTime() + 86_400_000)))
-    : upcomingToday;
 
-  // The front of today's OPD queue, in booking order.
-  const queue = await db
+  // Every panel reads independently of the others, so the reads run together
+  // rather than one round trip after another (only the alerts need the census).
+  const [
+    census,
+    opd,
+    newRegistrations,
+    appts,
+    upcomingToday,
+    upcomingTomorrow,
+    queue,
+    admissionRequestRows,
+    lab,
+    rad,
+    billable,
+    coding,
+    trends,
+    arrivals,
+    hospital,
+  ] = await Promise.all([
+    getCensus(range),
+    getOpdActivity(range),
+    getNewRegistrations(range),
+    // Appointments booked into today's clinic slots.
+    db
+      .select({ status: appointment.status, n: sql<number>`count(*)::int` })
+      .from(appointment)
+      .where(and(gte(appointment.slotAt, range.from), lt(appointment.slotAt, range.end)))
+      .groupBy(appointment.status),
+    bookedBetween(now, range.end),
+    bookedBetween(range.end, new Date(range.end.getTime() + 86_400_000)),
+    // The front of today's OPD queue, in booking order.
+    db
       .select({
         id: encounter.id,
         status: encounter.status,
@@ -142,24 +149,40 @@ export default async function DashboardPage() {
         )
       )
       .orderBy(asc(encounter.startedAt))
-      .limit(6);
+      .limit(6),
+    db.select({ n: sql<number>`count(*)::int` }).from(encounter).where(eq(encounter.status, "admission_advised")),
+    // Work queues, counted exactly as each module's own screen counts them.
+    labRows(),
+    radiologyRows(),
+    getBillableEncounters(),
+    getCodingWorklist(now),
+    getTrends(range.from),
+    getArrivalsByHour(range.from),
+    getHospitalBrand(),
+  ]);
+  const alerts = await getAlerts(now, census.wards);
 
-  const admissionRequests =
-    (await db
-            .select({ n: sql<number>`count(*)::int` })
-            .from(encounter)
-            .where(eq(encounter.status, "admission_advised")))[0]?.n ?? 0;
+  const statusCount = (s: EncounterStatus) => opd.statuses.find((x) => x.status === s)?.count ?? 0;
+  const waiting = statusCount("waiting") + statusCount("vitals_done");
+  const inConsultation = statusCount("in_consultation");
 
-  // Work queues, counted exactly as each module's own screen counts them.
-  const lab = await labRows();
+  const apptBy = (s: string) => appts.find((a) => a.status === s)?.n ?? 0;
+  // A cancelled booking no longer counts as one of today's appointments.
+  const apptTotal = appts.reduce((n, a) => n + a.n, 0) - apptBy("cancelled");
+
+  // Still to arrive today; late in the day, the first bookings of tomorrow.
+  const upcomingIsTomorrow = upcomingToday.length === 0;
+  const upcoming = upcomingIsTomorrow ? upcomingTomorrow : upcomingToday;
+
+  const admissionRequests = admissionRequestRows[0]?.n ?? 0;
+
   const labToCollect = lab.filter((r) => r.stage === "ordered" && !r.encounter.endedAt).length;
   const labToResult = lab.filter((r) => r.stage === "collected").length;
   const labToValidate = lab.filter((r) => r.stage === "resulted").length;
-  const rad = await radiologyRows();
   const radToPerform = rad.filter((r) => r.order.status === "ordered").length;
   const radToReport = rad.filter((r) => r.order.status === "performed").length;
-  const toBill = (await getBillableEncounters()).length;
-  const toCode = (await getCodingWorklist(now)).length;
+  const toBill = billable.length;
+  const toCode = coding.length;
 
   const pending: { label: string; count: number; href: string; icon: LucideIcon }[] = [
     { label: "Admission requests", count: admissionRequests, href: "/admissions", icon: LogIn },
@@ -172,10 +195,6 @@ export default async function DashboardPage() {
     { label: "Records to code", count: toCode, href: "/mrd", icon: FileSearch },
   ];
 
-  const trends = await getTrends(range.from);
-  const arrivals = await getArrivalsByHour(range.from);
-  const alerts = await getAlerts(now, census.wards);
-  const hospital = await getHospitalBrand();
 
   const stages = opd.statuses.filter((s) => s.count > 0);
   const firstName = user?.name ?? "";
