@@ -10,11 +10,14 @@ import {
   db,
   encounter,
   encounterPayer,
+  followUp,
   patient,
   triage, first, one } from "@/lib/db";
 import { authorize, getCurrentUser } from "@/lib/auth";
 import { keepBookingReason } from "@/lib/booking-draft";
+import { ATTENDED, FU_BOOKED, LAPSED_APPOINTMENT, RECOMMENDED } from "@/lib/follow-up";
 import {
+  APPOINTMENT_STATUS,
   ARRIVAL_MODES,
   CANCEL_REASONS,
   RESCHEDULE_REASONS,
@@ -136,6 +139,75 @@ async function slotTaken(tx: Tx, consultantId: number, at: Date): Promise<boolea
   return !!row;
 }
 
+/* ── Follow-ups ───────────────────────────────────────────────────────────── */
+
+/** Thrown inside a booking transaction to roll the appointment back with it. */
+class FollowUpUnavailable extends Error {}
+
+/**
+ * Point a follow-up at the appointment just booked for it, inside the booking's
+ * own transaction. Returns false (and the caller rolls the booking back) unless
+ * the follow-up belongs to this patient and is either still recommended, or
+ * booked for an appointment that was since cancelled or missed (booking again).
+ *
+ * The write is conditional on the follow-up being exactly as it was read, so of
+ * two clerks booking the same follow-up at once only one links it; the other's
+ * update matches no row. The partial unique index on `appointment_id` backs it.
+ * Booking again replaces the link to the lapsed appointment, so that change is
+ * recorded on the audit trail in the same transaction.
+ */
+async function linkFollowUp(
+  tx: Tx,
+  input: { followUpId: number; patientId: number; appointmentId: number; at: Date; userId: number; now: Date }
+): Promise<boolean> {
+  const fu = await tx
+      .select({ status: followUp.status, appointmentId: followUp.appointmentId, patientId: followUp.patientId })
+      .from(followUp)
+      .where(eq(followUp.id, input.followUpId)).then(first);
+  if (!fu || fu.patientId !== input.patientId) return false;
+
+  let lapsed: { slotAt: Date; status: string } | undefined;
+  if (fu.status === FU_BOOKED && fu.appointmentId) {
+    lapsed = await tx
+        .select({ slotAt: appointment.slotAt, status: appointment.status })
+        .from(appointment)
+        .where(eq(appointment.id, fu.appointmentId)).then(first);
+    if (!lapsed || !(LAPSED_APPOINTMENT as string[]).includes(lapsed.status)) return false;
+  } else if (fu.status !== RECOMMENDED) {
+    return false;
+  }
+
+  const linked = await tx
+      .update(followUp)
+      .set({ status: FU_BOOKED, appointmentId: input.appointmentId, statusAt: input.now })
+      .where(
+        and(
+          eq(followUp.id, input.followUpId),
+          eq(followUp.patientId, input.patientId),
+          eq(followUp.status, fu.status),
+          fu.appointmentId === null ? isNull(followUp.appointmentId) : eq(followUp.appointmentId, fu.appointmentId)
+        )
+      )
+      .returning({ id: followUp.id }).then(first);
+  if (!linked) return false;
+
+  if (lapsed) {
+    const was = APPOINTMENT_STATUS[lapsed.status as keyof typeof APPOINTMENT_STATUS] ?? lapsed.status;
+    await tx.insert(auditLog).values({
+      at: input.now,
+      userId: input.userId,
+      entity: "follow_up",
+      entityId: input.followUpId,
+      patientId: input.patientId,
+      action: "rebooked",
+      summary: `Follow-up booked again for ${fmtDateTime(input.at)}`,
+      changes: [{ field: "Appointment", from: `${fmtDateTime(lapsed.slotAt)} (${was})`, to: fmtDateTime(input.at) }],
+      reason: lapsed.status === CANCELLED ? "Previous appointment cancelled" : "Patient did not attend the previous appointment",
+    });
+  }
+  return true;
+}
+
 /* ── Booking ──────────────────────────────────────────────────────────────── */
 
 /**
@@ -146,24 +218,31 @@ async function slotTaken(tx: Tx, consultantId: number, at: Date): Promise<boolea
  * slot re-read inside the transaction that would fill it (see `claimDiary`).
  * The second clerk's booking is refused and they are returned to the form with
  * the slot marked taken, rather than double-booking the consultant.
+ *
+ * Booked from a follow-up (`followUpId`), the follow-up is linked to the new
+ * appointment in the same transaction (see `linkFollowUp`). If it is no longer
+ * open for booking, the appointment is rolled back with it and nothing is
+ * booked, so a follow-up never ends up with two appointments.
  */
 export async function bookAppointment(formData: FormData) {
-  await authorize(["front_desk"]);
+  const user = await authorize(["front_desk"]);
   const patientId = id(formData, "patientId");
   const consultantId = id(formData, "consultantId");
   const slot = field(formData, "slot");
   const date = field(formData, "date");
   const reason = field(formData, "reason");
+  const followUpId = id(formData, "followUpId");
 
   const day = parseIsoDate(date);
   // Back to the form after a refusal. The typed reason travels in a cookie,
   // not the URL (see keepBookingReason).
-  const back = async (extra: Record<string, string | number>) => {
+  const back = async (extra: Record<string, string | number | undefined>) => {
     await keepBookingReason(reason);
     return withParams("/appointments/new", {
       date,
       consultantId,
       patientId,
+      followUpId: followUpId || undefined,
       ...extra,
     });
   };
@@ -176,12 +255,25 @@ export async function bookAppointment(formData: FormData) {
   const person = await db.select({ id: patient.id }).from(patient).where(eq(patient.id, patientId)).then(first);
   if (!doctor || !person) redirect(await back({}));
 
+  // A follow-up is only ever booked for its own patient. Checked again, and
+  // enforced, inside the transaction; this read only picks the message.
+  if (followUpId) {
+    const fu = await db.select({ patientId: followUp.patientId }).from(followUp).where(eq(followUp.id, followUpId)).then(first);
+    if (!fu || fu.patientId !== patientId) {
+      await flash("That follow-up belongs to another patient. Nothing was booked; book it from the follow-up list.", "error");
+      redirect(await back({ followUpId: undefined }));
+    }
+  }
+
   const at = slotAt(day, slot);
 
-  const outcome = await db.transaction(async (tx) => {
+  let outcome: { booked: number; followUpGone?: boolean };
+  try {
+    outcome = await db.transaction(async (tx) => {
       if (!(await claimDiary(tx, consultantId))) return { booked: 0 };
       if (await slotTaken(tx, consultantId, at)) return { booked: 0 };
 
+      const now = new Date();
       const created = await tx
             .insert(appointment)
             .values({
@@ -191,17 +283,37 @@ export async function bookAppointment(formData: FormData) {
               slotAt: at,
               status: BOOKED,
               reason: reason || null,
-              createdAt: new Date(),
+              createdAt: now,
             })
             .returning({ id: appointment.id }).then(one);
 
+      if (followUpId) {
+        const linked = await linkFollowUp(tx, { followUpId, patientId, appointmentId: created.id, at, userId: user.id, now });
+        // Throwing rolls the appointment back with the refused link.
+        if (!linked) throw new FollowUpUnavailable();
+      }
+
       return { booked: created.id };
     });
+  } catch (e) {
+    if (!(e instanceof FollowUpUnavailable)) throw e;
+    outcome = { booked: 0, followUpGone: true };
+  }
 
   revalidatePath("/appointments");
 
+  if (outcome.followUpGone) {
+    revalidatePath("/follow-ups");
+    await flash("This follow-up is already booked or cancelled. Nothing was booked.", "error");
+    redirect(await back({}));
+  }
   if (!outcome.booked) redirect(await back({ taken: slot }));
   await keepBookingReason("");
+  if (followUpId) {
+    revalidatePath("/follow-ups");
+    revalidatePath(`/patients/${patientId}`);
+    await flash(`Follow-up booked for ${fmtDateTime(at)} with ${doctor.name}.`);
+  }
   redirect(withParams("/appointments", { date, booked: outcome.booked }));
 }
 
@@ -252,10 +364,17 @@ export async function markArrived(formData: FormData) {
       // undo the arrival and the encounter rather than leave them unlinked.
       if (!linked) throw new Error(`Appointment ${appointmentId} changed while its arrival was being recorded`);
 
+      // The follow-up this appointment was booked for, if any, has now been kept.
+      await tx
+            .update(followUp)
+            .set({ status: ATTENDED, statusAt: now })
+            .where(and(eq(followUp.appointmentId, appointmentId), eq(followUp.status, FU_BOOKED)));
+
       return encounterId;
     });
 
   if (created) {
+    revalidatePath("/follow-ups");
     revalidatePath("/opd");
     revalidatePath("/nurse");
     revalidatePath("/doctor");

@@ -54,6 +54,7 @@ export const WIPE_ORDER = [
   s.nursingNote,
   s.wardIndent,
   s.triage,
+  s.followUp,
   s.appointment,
   s.admission,
   s.vitals,

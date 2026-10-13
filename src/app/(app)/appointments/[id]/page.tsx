@@ -59,6 +59,8 @@ import {
 import { AppointmentBadge, StepTitle } from "../_lib/scheduling-ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
+import { followUpBookHref, followUpFlags, followUpForAppointment } from "@/lib/follow-up";
+import { FollowUpBadges } from "../../follow-ups/_lib/follow-up-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -121,12 +123,19 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
   const status = appt.status as AppointmentStatus;
   const awaiting = AWAITING.includes(status);
   const slotPassed = appt.slotAt.getTime() < Date.now();
-  const bookAgain = withParams("/appointments/new", {
-    date: isoDate(new Date()),
-    consultantId: row.consultant.id,
-    patientId: row.patient.id,
-    reason: appt.reason ?? undefined,
-  });
+  // Booked for a follow-up: say which, and book it again from here if this
+  // appointment was cancelled or missed, so the follow-up moves with it.
+  const linkedFollowUp = await followUpForAppointment(appt.id);
+  const followUpLapsed = !!linkedFollowUp && followUpFlags(linkedFollowUp).lapsed;
+  const bookAgain =
+    linkedFollowUp && followUpLapsed
+      ? followUpBookHref(linkedFollowUp)
+      : withParams("/appointments/new", {
+          date: isoDate(new Date()),
+          consultantId: row.consultant.id,
+          patientId: row.patient.id,
+          reason: appt.reason ?? undefined,
+        });
   const defaultPayer = payers.find((p) => p.type === "cash") ?? payers[0];
 
   // Doctors read appointments too; the desk work is the front desk's. Each
@@ -191,6 +200,26 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
           <AppointmentBadge status={appt.status} />
         </span>
       </StatStrip>
+
+      {linkedFollowUp && (
+        <Panel className="mb-4" bodyClassName="px-[20px] py-[14px]" title="Follow-up">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[13px] text-ink-2">
+              Booked for the follow-up {linkedFollowUp.consultantName} recommended on{" "}
+              {fmtDate(linkedFollowUp.createdAt)}, due{" "}
+              <span className="font-semibold text-ink">{fmtDate(linkedFollowUp.dueOn)}</span>.
+            </p>
+            <span className="flex flex-wrap items-center gap-3">
+              <FollowUpBadges f={linkedFollowUp} />
+              {canAccess(role, `/follow-ups/${linkedFollowUp.id}`) && (
+                <Link href={`/follow-ups/${linkedFollowUp.id}`} className="text-[12.5px] font-medium text-accent hover:underline">
+                  Open follow-up
+                </Link>
+              )}
+            </span>
+          </div>
+        </Panel>
+      )}
 
       {/* ── The visit this appointment opened ───────────────────────────────
           Shown the moment arrival is recorded: the encounter is the thing every
