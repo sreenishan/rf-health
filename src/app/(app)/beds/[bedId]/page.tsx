@@ -410,7 +410,8 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                         {fmtDateTime(n.createdAt)}
                       </TD>
                       <TD>{noteTitle(n.templateKey, o.department)}</TD>
-                      <TD className="text-ink-2">{n.authorName ?? o.consultantName}</TD>
+                      {/* The note's own author. Never the consultant of record standing in. */}
+                      <TD className="text-ink-2">{n.authorName ?? "Not recorded"}</TD>
                       <TD>
                         {n.signed ? (
                           <Badge tone="ok">Signed</Badge>

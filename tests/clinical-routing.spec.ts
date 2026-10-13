@@ -1,0 +1,186 @@
+import { expect, test, type Page } from "@playwright/test";
+import { fillField, fillRemainingRequired, loginAs, panel, rx, selectField, switchRole } from "./support/ui";
+
+/**
+ * Clinical routing and attribution.
+ *
+ * 1. An imaging study ordered from a consultation becomes a radiology order: it
+ *    is on the Radiology worklist, not the laboratory worklist, on the patient's
+ *    investigations and the printed prescription, and on the bill exactly once.
+ *    The signed note names the login that signed it, with that login's
+ *    registration number, and the consultant of record separately.
+ * 2. A doctor prescribes from the inpatient chart.
+ *
+ * WRITES DATA, like the demo journey: one OPD visit with an imaging order and a
+ * signed note, and one prescription line on a seeded admission, per run. Reset
+ * the demo afterwards for a clean demo.
+ */
+
+test.describe.configure({ mode: "serial" });
+
+/** A seeded patient; any registered patient will do. */
+const PATIENT_ID = 3;
+
+/** The doctor login's own name, read off its sign-in card ("<name>, Doctor"). */
+async function doctorLoginName(page: Page): Promise<string> {
+  await page.goto("/login");
+  const label = await page.getByRole("button", { name: /, Doctor$/ }).first().getAttribute("aria-label");
+  const name = label?.replace(/, Doctor$/, "").trim() ?? "";
+  expect(name, "the doctor login's name on its sign-in card").not.toBe("");
+  return name;
+}
+
+test("an imaging order goes to Radiology, not the lab, is billed once, and the note names its signer", async ({ page }) => {
+  const doctorName = await doctorLoginName(page);
+  let uhid = "";
+  let consultantName = "";
+  let encounterId = "";
+  let study = "";
+  let history = "";
+
+  await test.step("front desk books an OPD visit, with a consultant other than the doctor login where there is one", async () => {
+    await loginAs(page, /, Front Desk$/, /\/opd$/);
+    await page.goto(`/patients/${PATIENT_ID}/book-opd`);
+    uhid = (await page.locator("body").innerText()).match(/RFH\/\d{4}\/\d+/)?.[0] ?? "";
+    expect(uhid, "the patient's UHID on the booking form").not.toBe("");
+
+    const rows = page.getByRole("row").filter({ has: page.locator('input[name="consultantId"]') });
+    const n = await rows.count();
+    expect(n, "consultants to book with").toBeGreaterThan(0);
+    let chosen = rows.first();
+    for (let i = 0; i < n; i++) {
+      const name = (await rows.nth(i).locator("label").first().innerText()).trim();
+      if (name !== doctorName) {
+        chosen = rows.nth(i);
+        break;
+      }
+    }
+    consultantName = (await chosen.locator("label").first().innerText()).trim();
+    await chosen.getByRole("radio").check();
+    await page.getByRole("button", { name: "Book OPD Visit" }).click();
+    await page.waitForURL(/\/opd$/);
+  });
+
+  await test.step("doctor orders an imaging study from the consultation", async () => {
+    await switchRole(page, /Doctor/, /\/doctor$/);
+    const row = page
+      .getByRole("row")
+      .filter({ hasText: uhid })
+      .filter({ hasText: consultantName })
+      .filter({ has: page.getByText("Waiting", { exact: true }) })
+      .last();
+    await row.getByRole("button", { name: "Open Consultation" }).click();
+    await page.waitForURL(/\/doctor\/consult\/\d+$/);
+    encounterId = page.url().match(/\/doctor\/consult\/(\d+)/)![1];
+
+    const investigations = panel(page, /^Investigations$/);
+    const select = investigations.getByRole("combobox", { name: "Investigation" });
+    // The first imaging study on the service master, whatever it is.
+    const option = select.locator('optgroup[label^="Imaging"] option').first();
+    await expect(option, "an imaging study on the service master").toHaveCount(1);
+    const value = (await option.getAttribute("value")) ?? "";
+    study = ((await option.textContent()) ?? "").replace(/\s*·\s*₹[\d,]+\s*$/, "").trim();
+    expect(study).not.toBe("");
+    history = `Fever with productive cough for five days, right basal crepitations. OP visit ${encounterId}.`;
+
+    await select.selectOption(value);
+    await fillField(investigations, /^Clinical history for imaging/, history);
+    await investigations.getByRole("button", { name: "Add", exact: true }).click();
+
+    await expect(page.getByText("Imaging study ordered. It is on the Radiology worklist.")).toBeVisible();
+    await expect(investigations).toContainText("1 raised");
+    const raised = investigations.getByRole("listitem").filter({ hasText: study });
+    await expect(raised).toHaveCount(1);
+    await expect(raised).toContainText("Ordered");
+  });
+
+  await test.step("the signed note names the signer and the consultant separately", async () => {
+    // The consultation note is the one form carrying its template key.
+    const form = page.locator('form:has(input[name="templateKey"])');
+    await fillRemainingRequired(form, "Fever with productive cough for five days.");
+    await page.getByRole("button", { name: /Sign & Save Note/ }).click();
+
+    const signed = page.getByText(/^Signed by /);
+    await expect(signed).toBeVisible();
+    // The doctor login is linked to a consultant, so its registration number follows.
+    await expect(signed).toHaveText(new RegExp(`^Signed by ${rx(doctorName)} · Reg\\. No\\. \\S+`));
+    if (consultantName !== doctorName) {
+      await expect(signed).not.toContainText(consultantName);
+    }
+    await expect(page.getByText(`Consultant ${consultantName}`, { exact: false }).first()).toBeVisible();
+  });
+
+  await test.step("the printed prescription carries the study, the signer and the consultant", async () => {
+    await page.goto(`/print/prescription/${encounterId}`);
+    await expect(page.getByText("Investigations Advised")).toBeVisible();
+    await expect(page.getByText(study, { exact: true }).first()).toBeVisible();
+    await expect(page.locator('[data-signature="signer"]')).toContainText(
+      `Consultation note signed by ${doctorName}`
+    );
+    await expect(page.locator('[data-signature="consultant"]')).toContainText(consultantName);
+    await expect(page.locator('[data-signature="consultant"]')).toContainText("Consultant");
+    await page.goto("/doctor");
+  });
+
+  await test.step("it is on the Radiology worklist", async () => {
+    await switchRole(page, /Radiology/, /\/radiology$/);
+    const row = page.getByRole("row").filter({ hasText: uhid }).filter({ hasText: history });
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText(study);
+  });
+
+  await test.step("it is not on the laboratory worklist", async () => {
+    await switchRole(page, /Laboratory/, /\/lab$/);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("row").filter({ hasText: uhid }).filter({ hasText: study })).toHaveCount(0);
+  });
+
+  await test.step("it is on the bill exactly once", async () => {
+    await switchRole(page, /Billing/, /\/billing$/);
+    await page.goto(`/billing/${encounterId}`);
+    const unbilled = panel(page, "Unbilled Items");
+    await expect(unbilled).toBeVisible();
+    await expect(unbilled.getByRole("row").filter({ hasText: study })).toHaveCount(1);
+  });
+
+  await test.step("it is on the patient's investigations, under Imaging", async () => {
+    await page.goto(`/patients/${PATIENT_ID}?tab=investigations`);
+    const imaging = panel(page, /^Imaging$/);
+    // Newest first: the study just ordered heads the table.
+    const newest = imaging.getByRole("row").nth(1);
+    await expect(newest).toContainText(study);
+    await expect(newest).toContainText("Ordered");
+  });
+});
+
+test("a doctor prescribes from the inpatient chart, and its notes name their signer", async ({ page }) => {
+  const doctorName = await doctorLoginName(page);
+  await loginAs(page, /, Doctor$/, /\/doctor$/);
+  await page.goto("/doctor/inpatients");
+  const chart = page.locator('a[href^="/doctor/inpatients/"]').first();
+  await expect(chart, "an admitted patient on the doctor's list").toBeVisible();
+  await chart.click();
+  await page.waitForURL(/\/doctor\/inpatients\/\d+$/);
+  const chartUrl = page.url();
+
+  const rxPanel = panel(page, /^Prescriptions$/);
+  const before = Number((await rxPanel.locator("header").innerText()).match(/(\d+) drugs?/)?.[1] ?? "0");
+
+  await fillField(rxPanel, /^Drug/, "Tab. Pantoprazole 40 mg");
+  await selectField(rxPanel, /^Dose/, "1 tab");
+  await selectField(rxPanel, /^Frequency/, "1-0-0 · once daily, morning");
+  await selectField(rxPanel, /^Duration/, "7 days");
+  await fillField(rxPanel, /^Quantity/, "7");
+  await rxPanel.getByRole("button", { name: "Add to pad" }).click();
+
+  await expect(page.getByText("Added to the prescription.")).toBeVisible();
+  expect(page.url(), "returns to the inpatient chart").toBe(chartUrl);
+  await expect(rxPanel.locator("header")).toContainText(`${before + 1} drug${before + 1 === 1 ? "" : "s"}`);
+  await expect(rxPanel.getByRole("listitem").filter({ hasText: "Tab. Pantoprazole 40 mg" }).last()).toContainText(
+    "1-0-0"
+  );
+
+  // Seeded notes on the chart were signed by the doctor login.
+  const notes = panel(page, /^Clinical Notes$/);
+  await expect(notes.getByText(new RegExp(`^Signed by ${rx(doctorName)}`)).first()).toBeVisible();
+});

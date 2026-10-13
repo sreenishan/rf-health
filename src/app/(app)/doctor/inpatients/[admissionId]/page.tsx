@@ -10,14 +10,14 @@ import {
   clinicalNote,
   consultant,
   encounter,
-  labOrder,
   nursingNote,
   patient,
   prescription,
-  service,
   vitals,
   ward, first } from "@/lib/db";
 import { encounterNoteTemplate } from "@/lib/specialties";
+import { signedByText, signerOf, signersById } from "@/lib/signers";
+import { canAct } from "@/lib/action-roles";
 import { findTemplate } from "@/lib/templates";
 import { dayOfStay, inr } from "@/lib/money";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
@@ -30,7 +30,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldGrid, Select } from "@/components/ui/field";
 import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { addLabOrder, dischargePatient, saveRoundNote } from "@/app/actions/clinical";
+import { dischargePatient, saveRoundNote } from "@/app/actions/clinical";
 import {
   DISCHARGE_TEMPLATE,
   DISCHARGE_TEMPLATE_KEY,
@@ -47,11 +47,9 @@ import {
   NoteBands,
   NoteReadBands,
   PadEmpty,
-  PadList,
-  PadRow,
-  RaiseBlock,
-  SigToken,
 } from "../../_lib/clinical-ui";
+import { encounterInvestigations } from "../../_lib/investigations";
+import { InvestigationsPanel, PrescriptionPanel, investigationsTotal } from "../../_lib/order-pad";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -61,7 +59,7 @@ export default async function InpatientChartPage({
 }: {
   params: Promise<{ admissionId: string }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const { admissionId } = await params;
   const id = Number(admissionId);
 
@@ -98,6 +96,8 @@ export default async function InpatientChartPage({
   // The template this stay's notes are written in: the one its first note used,
   // else the specialty's current one. New round notes follow it.
   const template = await encounterNoteTemplate(enc, notes);
+  // Who signed each note: the login on the note, never the consultant of record.
+  const signers = await signersById(notes.map((n) => n.authoredBy));
 
   const vitalRows = await db
       .select()
@@ -112,28 +112,22 @@ export default async function InpatientChartPage({
       .where(eq(nursingNote.admissionId, id))
       .orderBy(desc(nursingNote.recordedAt));
 
-  const labs = await db
-      .select()
-      .from(labOrder)
-      .where(eq(labOrder.encounterId, enc.id))
-      .orderBy(asc(labOrder.orderedAt));
+  const investigations = await encounterInvestigations(enc.id);
 
   const rxs = await db
       .select()
       .from(prescription)
       .where(eq(prescription.encounterId, enc.id))
-      .orderBy(asc(prescription.orderedAt));
-
-  const labServices = await db
-      .select()
-      .from(service)
-      .where(eq(service.category, "Laboratory"))
-      .orderBy(asc(service.name));
+      .orderBy(asc(prescription.orderedAt), asc(prescription.id));
 
   const here = `/doctor/inpatients/${id}`;
   const discharged = adm.dischargedAt !== null;
+  // Orders and prescriptions are taken until the stay ends; the server refuses
+  // them on a billed or ended encounter in any case.
+  const chartOpen = !discharged && enc.status !== "billed" && !enc.endedAt;
+  const closedNote = "This stay has ended, so nothing more can be added to it.";
   const stay = dayOfStay(adm.admittedAt, adm.dischargedAt ?? new Date());
-  const labTotal = labs.reduce((s, l) => s + l.rate, 0);
+  const labTotal = investigationsTotal(investigations);
 
   // Carry what is already on the chart into the discharge summary rather than
   // asking the consultant to retype it.
@@ -192,8 +186,8 @@ export default async function InpatientChartPage({
         <Figure label="Notes signed" value={notes.length} hint="on this encounter" />
         <Figure
           label="Investigations"
-          value={labs.length}
-          hint={labs.length ? inr(labTotal) : "none raised"}
+          value={investigations.length}
+          hint={investigations.length ? inr(labTotal) : "none raised"}
         />
         <FigureDivider />
         <Stat label="Admitted" value={fmtDateTime(adm.admittedAt)} />
@@ -246,9 +240,16 @@ export default async function InpatientChartPage({
                 return (
                   <article key={n.id} className="border-t border-line first:border-t-0">
                     <header className="flex flex-wrap items-baseline justify-between gap-2 px-3.5 py-2">
-                      <h3 className="text-[13px] font-semibold tracking-[-0.005em] text-ink">
-                        {heading}
-                      </h3>
+                      <div className="min-w-0">
+                        <h3 className="text-[13px] font-semibold tracking-[-0.005em] text-ink">
+                          {heading}
+                        </h3>
+                        {n.signed && (
+                          <p className="mt-0.5 text-[11.5px] text-ink-2">
+                            {signedByText(signerOf(signers, n.authoredBy))}
+                          </p>
+                        )}
+                      </div>
                       <span className="flex items-center gap-2 text-[11px] tnum text-ink-3">
                         {fmtDateTime(n.createdAt)}
                         {n.signed && (
@@ -355,8 +356,8 @@ export default async function InpatientChartPage({
                 <Figure label="Notes on chart" value={notes.length} hint="all signed" />
                 <Figure
                   label="Investigations"
-                  value={labs.length}
-                  hint={labs.length ? inr(labTotal) : "none raised"}
+                  value={investigations.length}
+                  hint={investigations.length ? inr(labTotal) : "none raised"}
                 />
                 <Stat label="Discharge type" value={adm.dischargeType ?? "–"} />
               </div>
@@ -456,99 +457,25 @@ export default async function InpatientChartPage({
             )}
           </Panel>
 
-          <Panel
-            title="Lab Orders"
-            actions={
-              labs.length > 0 && (
-                <span className="text-[11px] tnum text-ink-3">
-                  {labs.length} raised · {inr(labTotal)}
-                </span>
-              )
-            }
-            bodyClassName="p-0"
-          >
-            {labs.length > 0 ? (
-              <PadList>
-                {labs.map((l, i) => (
-                  <PadRow key={l.id} index={i + 1}>
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-[12.5px] font-medium leading-snug text-ink">
-                        {l.testName}
-                      </span>
-                      <span className="shrink-0 text-[12.5px] tnum text-ink">{inr(l.rate)}</span>
-                    </div>
-                    <p className="mt-0.5 text-[11px] tnum text-ink-3">
-                      Raised {fmtDate(l.orderedAt)}
-                    </p>
-                  </PadRow>
-                ))}
-              </PadList>
-            ) : (
-              <PadEmpty>No investigations raised on this admission yet.</PadEmpty>
-            )}
+          <InvestigationsPanel
+            encounterId={enc.id}
+            returnTo={here}
+            rows={investigations}
+            canOrder={chartOpen && canAct(user.role, "addLabOrder")}
+            closedNote={chartOpen ? undefined : closedNote}
+            empty="No investigations raised on this admission yet."
+            raised="datetime"
+          />
 
-            {!discharged && (
-              <form key={`lab-${labs.length}`} action={addLabOrder}>
-                <input type="hidden" name="encounterId" value={enc.id} />
-                <input type="hidden" name="returnTo" value={here} />
-                <RaiseBlock title="Raise an investigation">
-                  <div className="flex items-end gap-2">
-                    <div className="min-w-0 flex-1">
-                      <Select name="serviceId" defaultValue="" required aria-label="Investigation">
-                        <option value="" disabled>
-                          Select a test…
-                        </option>
-                        {labServices.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name} · {inr(s.rate)}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                    <Button type="submit" variant="secondary">
-                      Add
-                    </Button>
-                  </div>
-                </RaiseBlock>
-              </form>
-            )}
-          </Panel>
-
-          <Panel
-            title="Current Medication"
-            actions={
-              rxs.length > 0 && (
-                <span className="text-[11px] tnum text-ink-3">
-                  {rxs.length} drug{rxs.length === 1 ? "" : "s"}
-                </span>
-              )
-            }
-            bodyClassName="p-0"
-          >
-            {rxs.length > 0 ? (
-              <PadList>
-                {rxs.map((r, i) => (
-                  <PadRow key={r.id} index={i + 1}>
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-[12.5px] font-medium leading-snug text-ink">
-                        {r.drugName}
-                      </span>
-                      <span className="microlabel shrink-0 tnum">Qty {r.quantity}</span>
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px] text-ink-2">
-                      <span className="tnum">{r.dose}</span>
-                      <SigToken>{r.frequency}</SigToken>
-                      <span className="text-ink-3">for {r.duration}</span>
-                    </div>
-                  </PadRow>
-                ))}
-              </PadList>
-            ) : (
-              <PadEmpty>
-                Nothing prescribed on this encounter. Prescribe from the consultation screen.
-              </PadEmpty>
-            )}
-          </Panel>
+          <PrescriptionPanel
+            title="Prescriptions"
+            encounterId={enc.id}
+            returnTo={here}
+            rxs={rxs}
+            canPrescribe={chartOpen && canAct(user.role, "addPrescription")}
+            closedNote={chartOpen ? undefined : closedNote}
+            empty="Nothing prescribed on this encounter yet."
+          />
         </div>
       </div>
     </>

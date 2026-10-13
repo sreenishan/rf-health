@@ -150,6 +150,7 @@ export default async function CodeEncounterPage({
                       )}
                       <span className="text-[10.5px] text-ink-3">{fmtDateTime(n.createdAt)}</span>
                     </div>
+                    {n.signed && <p className="mb-1 text-[11px] text-ink-2">{n.signedBy}</p>}
                     <dl className="space-y-1">
                       {n.fields.map((f) => (
                         <div key={f.key}>

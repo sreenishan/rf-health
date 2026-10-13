@@ -343,12 +343,14 @@ function unbilledItemsOf(
   // Imaging sits under Laboratory in the service master, so it is billed under
   // the same category.
   //
-  // A consultant can also order imaging from the consultation screen, where it
-  // becomes a lab order and is billed above; the radiology desk then registers
-  // that same study as a radiology order to perform and report it (the demo
-  // data carries such a pair for every imaging lab order). So per study name,
-  // the lab orders already charge for that many studies, and only radiology
-  // orders beyond them are charged here, less any already posted:
+  // A consultant's imaging order (consultation screen or inpatient chart) is a
+  // radiology order and nothing else, so it is charged here, once. Imaging
+  // ordered by a consultant before that became a lab order, billed above, and
+  // the radiology desk registered the same study as a radiology order to
+  // perform and report it (the demo data carries such a pair for every imaging
+  // lab order). So per study name, the lab orders already charge for that many
+  // studies, and only radiology orders beyond them are charged here, less any
+  // already posted:
   //   still to charge = radiology orders − lab orders − radiology already posted.
   const labCount = new Map<string, number>();
   for (const l of labs) labCount.set(l.testName, (labCount.get(l.testName) ?? 0) + 1);

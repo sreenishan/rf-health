@@ -377,7 +377,7 @@ export default async function PatientProfilePage({
                   <tr>
                     <TH>Test</TH>
                     <TH>Ordered</TH>
-                    <TH>Ordered By</TH>
+                    <TH>Consultant</TH>
                     <TH>Stage</TH>
                     <TH>Findings</TH>
                     <TH className="text-right">Report</TH>

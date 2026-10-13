@@ -103,17 +103,31 @@ export async function PrintLayout({
   );
 }
 
-/** Consultant attestation for the prescription and discharge summary (§7). */
+/**
+ * Consultant attestation for the prescription and discharge summary (§7).
+ *
+ * `signedBy` is the electronic signature of the document's clinical note: who
+ * actually signed it (the login on the note, with a registration number when
+ * that login is a consultant's), which need not be the consultant of record.
+ * It prints beside the consultant's block, never in place of it.
+ */
 export function SignatureBlock({
   consultant,
   caption = "Consultant",
+  signedBy,
 }: {
   consultant: Pick<Consultant, "name" | "qualification" | "regNo" | "department">;
   caption?: string;
+  signedBy?: string;
 }) {
   return (
-    <div className="sig-block avoid-break mt-10 flex justify-end">
-      <div className="w-[62mm] text-right">
+    <div className="sig-block avoid-break mt-10 flex items-end justify-end gap-6">
+      {signedBy && (
+        <p data-signature="signer" className="min-w-0 flex-1 text-[10px] leading-snug text-ink-2">
+          {signedBy}
+        </p>
+      )}
+      <div data-signature="consultant" className="w-[62mm] shrink-0 text-right">
         <div className="h-[16mm]" />
         <div className="border-t border-ink pt-1">
           <p className="text-[11px] font-semibold leading-tight">{consultant.name}</p>

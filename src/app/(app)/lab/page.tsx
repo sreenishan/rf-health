@@ -121,7 +121,7 @@ export default async function PendingSamplesPage() {
                 <TH>Patient</TH>
                 <TH className="w-[68px] whitespace-nowrap">Age / Sex</TH>
                 <TH className="w-[264px]">Investigation</TH>
-                <TH className="w-[168px]">Ordered By</TH>
+                <TH className="w-[168px]">Consultant</TH>
                 <TH className="w-[78px]">Ordered</TH>
                 <TH className="w-[92px]">Waiting</TH>
                 <TH className="w-[300px]">Collect Sample</TH>

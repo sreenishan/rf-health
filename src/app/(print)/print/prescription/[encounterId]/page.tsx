@@ -5,16 +5,17 @@ import {
   clinicalNote,
   consultant,
   encounter,
-  labOrder,
   patient,
   prescription,
   vitals, first } from "@/lib/db";
 import { encounterNoteTemplate } from "@/lib/specialties";
+import { documentSignedByText, signerOf, signersById } from "@/lib/signers";
 import { ageSex, fmtDate, fmtDateTime } from "@/lib/utils";
 import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-layout";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { findNoteDiagnosis, findNoteField, noteMode, opNo } from "@/app/(app)/doctor/_lib/notes";
 import { DocBlock } from "@/app/(app)/doctor/_lib/doc-block";
+import { encounterInvestigations } from "@/app/(app)/doctor/_lib/investigations";
 import { latestByEncounter, vitalsParts } from "@/app/(app)/doctor/_lib/vitals";
 import { requireSignedIn } from "@/lib/auth";
 
@@ -59,17 +60,25 @@ export default async function PrescriptionDocument({
     ? findNoteField(template, note.payload, noteMode(template, note.payload), /plan|advice/)
     : null;
 
+  // The note this document quotes (diagnosis, advice) was signed by the login
+  // on it. The medicines record no prescriber, so the document names none for
+  // them beyond the consultant of record.
+  const noteSignedBy = note
+    ? documentSignedByText(
+        noteMode(template, note.payload) === "round" ? "Ward round note" : "Consultation note",
+        signerOf(await signersById([note.authoredBy]), note.authoredBy),
+        note.createdAt
+      )
+    : undefined;
+
   const rxs = await db
       .select()
       .from(prescription)
       .where(eq(prescription.encounterId, id))
-      .orderBy(asc(prescription.orderedAt));
+      .orderBy(asc(prescription.orderedAt), asc(prescription.id));
 
-  const labs = await db
-      .select()
-      .from(labOrder)
-      .where(eq(labOrder.encounterId, id))
-      .orderBy(asc(labOrder.orderedAt));
+  // Laboratory tests and imaging studies, each study once.
+  const labs = await encounterInvestigations(id);
 
   const latestVitals = latestByEncounter(
     (await db.select().from(vitals).where(eq(vitals.encounterId, id)))
@@ -130,6 +139,12 @@ export default async function PrescriptionDocument({
           </h3>
         </div>
 
+        {rxs.length > 0 && (
+          <p className="mb-1 text-[9.5px] leading-snug text-ink-3">
+            Medicines on this visit, issued under the consultant of record. The prescribing
+            doctor is not recorded for each medicine.
+          </p>
+        )}
         {rxs.length > 0 ? (
           <Table>
             <THead>
@@ -168,7 +183,7 @@ export default async function PrescriptionDocument({
         <DocBlock title="Investigations Advised">
           <ol className="list-inside list-decimal">
             {labs.map((l) => (
-              <li key={l.id}>{l.testName}</li>
+              <li key={l.key}>{l.name}</li>
             ))}
           </ol>
         </DocBlock>
@@ -180,7 +195,7 @@ export default async function PrescriptionDocument({
         </DocBlock>
       )}
 
-      <SignatureBlock consultant={doc} />
+      <SignatureBlock consultant={doc} signedBy={noteSignedBy} />
     </PrintLayout>
   );
 }

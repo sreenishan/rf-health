@@ -2,7 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import { db, service } from "@/lib/db";
 import { MODALITIES, RADIOLOGY_STATUS } from "@/lib/constants";
 import type { Tone } from "@/components/ui/badge";
-import { IMAGING_TESTS } from "@/app/(app)/lab/_lib/analytes";
+import { IMAGING_TESTS, isImaging } from "@/app/(app)/lab/_lib/analytes";
 
 /**
  * The imaging catalogue.
@@ -44,6 +44,19 @@ export function inferModality(name: string): Modality {
 }
 
 /**
+ * Is this service master entry an imaging study, performed and reported by
+ * Radiology rather than the laboratory bench? The service master has no imaging
+ * category of its own: the seeded studies sit under Laboratory and are known by
+ * name (`IMAGING_TESTS`), and a later Radiology category counts too. One rule
+ * for both the radiology desk's study list and the consultant's order routing
+ * (`addLabOrder`), so a study can never be offered in one place and routed to
+ * the laboratory in the other.
+ */
+export function isImagingService(s: { name: string; category: string }): boolean {
+  return s.category === "Radiology" || isImaging(s.name);
+}
+
+/**
  * Everything the department can perform, cheapest first within a modality.
  * Picks up both the imaging entries seeded under Laboratory and anything a
  * later Radiology service category adds, so the form never goes stale.
@@ -55,7 +68,7 @@ export async function studyOptions(): Promise<StudyOption[]> {
       .orderBy(asc(service.name));
 
   return rows
-    .filter((s) => s.category === "Radiology" || s.name in IMAGING_TESTS)
+    .filter(isImagingService)
     .map((s) => ({
       serviceId: s.id,
       name: s.name,

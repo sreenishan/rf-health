@@ -261,7 +261,7 @@ export default async function RadiologyReportPage({
               <RailRow label="Modality" value={<ModalityTag modality={order.modality} />} />
               <RailRow label="Rate" value={inr(order.rate)} />
               <RailRow label="Ordered" value={fmtDateTime(order.orderedAt)} />
-              <RailRow label="Ordered by" value={orderedBy.name} />
+              <RailRow label="Consultant" value={orderedBy.name} />
               <RailRow
                 label="Performed"
                 value={order.performedAt ? fmtDateTime(order.performedAt) : "–"}
