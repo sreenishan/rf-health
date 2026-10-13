@@ -69,6 +69,9 @@ export const WIPE_ORDER = [
   // A reserved bed points at the encounter it is held for, so beds clear first.
   s.bed,
   s.encounter,
+  // Points at both the patient and the user who recorded it, so it clears
+  // before either (a restore inserts in the reverse order, users first).
+  s.patientConsent,
   s.appUser,
   s.patient,
   s.ward,

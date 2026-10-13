@@ -32,6 +32,29 @@ export const patient = pgTable("patient", {
   createdAt: ts("created_at").notNull(),
 });
 
+/**
+ * The patient's consent, as confirmed by the clerk who recorded it. Additive:
+ * not one of the five core tables, which keep their shape. Written in the same
+ * transaction as the patient at registration (see registerPatient), and only
+ * ever inserted. `textVersion` names the wording shown on the form and
+ * `consentText` keeps that wording verbatim, so a later change of wording never
+ * rewrites what an earlier patient agreed to. A patient with no row (every
+ * seeded patient, and anyone registered before this existed) has no consent on
+ * record; nothing is backfilled.
+ */
+export const patientConsent = pgTable("patient_consent", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id")
+    .notNull()
+    .references(() => patient.id),
+  purpose: text("purpose").notNull().default("registration"),
+  textVersion: text("text_version").notNull(),
+  consentText: text("consent_text").notNull(),
+  given: boolean("given").notNull(),
+  recordedAt: ts("recorded_at").notNull(),
+  recordedBy: integer("recorded_by").references(() => appUser.id),
+});
+
 export const encounter = pgTable("encounter", {
   id: serial("id").primaryKey(),
   patientId: integer("patient_id")

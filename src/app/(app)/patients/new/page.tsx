@@ -9,6 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { BLOOD_GROUPS, SEXES, UHID_PREFIX, UHID_YEAR } from "@/lib/constants";
 import { SEX_LABEL, ageSex } from "@/lib/utils";
 import { readRegistrationDraft } from "@/lib/registration-draft";
+import { REGISTRATION_CONSENT } from "@/lib/consent";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -44,14 +45,15 @@ async function nextUhid(): Promise<string> {
 export default async function NewPatientPage({
   searchParams,
 }: {
-  searchParams: Promise<{ duplicate?: string }>;
+  searchParams: Promise<{ duplicate?: string; consent?: string }>;
 }) {
   await requirePageAccess();
   const uhid = await nextUhid();
+  const sp = await searchParams;
 
   // Back from a save that stopped on a likely duplicate: show the match and put
   // what the clerk typed back into the form.
-  const duplicateId = Number((await searchParams).duplicate);
+  const duplicateId = Number(sp.duplicate);
   const match = Number.isInteger(duplicateId)
     ? await db
         .select({ id: patient.id, uhid: patient.uhid, name: patient.name, age: patient.age, sex: patient.sex, phone: patient.phone })
@@ -59,7 +61,14 @@ export default async function NewPatientPage({
         .where(eq(patient.id, duplicateId))
         .then(first)
     : undefined;
-  const draft = match ? await readRegistrationDraft() : null;
+  // Back from a save refused because the consent box was not ticked: the same
+  // values come back, the box stays unticked, and the reason is shown by it.
+  const consentRefused = !match && sp.consent === "required";
+  const draft = match || consentRefused ? await readRegistrationDraft() : null;
+  // The box is never ticked for the clerk. The one exception is their own tick
+  // on the submission the duplicate warning held back, which is put back so
+  // "Register as a new patient" sends what they confirmed.
+  const consentTicked = !!match && draft?.consent === true;
 
   return (
     <>
@@ -114,7 +123,7 @@ export default async function NewPatientPage({
                     <Input
                       name="name"
                       required
-                      autoFocus
+                      autoFocus={!consentRefused}
                       defaultValue={draft?.name}
                       autoComplete="off"
                       placeholder="e.g. Lakshmi Narayana Reddy"
@@ -204,6 +213,42 @@ export default async function NewPatientPage({
                 </FieldGrid>
               </FormSection>
 
+              {/* Required and never pre-ticked: the clerk confirms it for each
+                  registration. The value is the wording's version id, which
+                  the server records with the wording itself. */}
+              <FormSection title="Consent">
+                {consentRefused && (
+                  <p
+                    id="consent-error"
+                    role="alert"
+                    className="mb-[12px] flex items-start gap-[8px] rounded-[8px] border border-critical-border bg-critical-soft px-[12px] py-[10px] text-[13px] leading-[19px] text-critical"
+                  >
+                    <AlertTriangle size={15} strokeWidth={2} aria-hidden className="mt-[2px] shrink-0" />
+                    The patient was not registered. Confirm the patient&rsquo;s consent by ticking the box below, then
+                    register again.
+                  </p>
+                )}
+                <label className="flex cursor-pointer items-start gap-[12px] rounded-[10px] border border-control-border bg-white p-[16px] hover:border-control-border-hover has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
+                  <input
+                    type="checkbox"
+                    name="consent"
+                    value={REGISTRATION_CONSENT.version}
+                    required
+                    defaultChecked={consentTicked}
+                    autoFocus={consentRefused}
+                    aria-invalid={consentRefused || undefined}
+                    aria-describedby={consentRefused ? "consent-error" : undefined}
+                    className="mt-[2px] h-[16px] w-[16px] shrink-0 accent-[var(--color-accent)]"
+                  />
+                  <span className="text-[13.5px] leading-[20px] text-ink">
+                    {REGISTRATION_CONSENT.text}
+                    <span className="ml-0.5 text-critical" aria-hidden>
+                      *
+                    </span>
+                  </span>
+                </label>
+              </FormSection>
+
               <div className="mt-5 flex items-center justify-between gap-4 border-t border-line pt-3.5">
                 <p className="text-[11px] text-ink-3">
                   <span className="text-critical">*</span> Required. Blood group and allergies are
@@ -237,7 +282,7 @@ export default async function NewPatientPage({
             <Panel title="After Saving" bodyClassName="p-[20px]">
               <ol className="flex flex-col gap-2.5">
                 {[
-                  "The patient's record opens, with the new UHID on it.",
+                  "The patient's record opens, with the new UHID and the consent you confirmed on it.",
                   "Book an OPD visit from that record: department, consultant, payer.",
                   "The visit joins today's OPD queue as Waiting.",
                 ].map((step, i) => (
