@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { and, eq, or, sql } from "drizzle-orm";
 import { authorize } from "@/lib/auth";
 import { admission, bed, bedOccupancy, db, encounter, first } from "@/lib/db";
+import { isDeadlock } from "@/lib/db/errors";
 import type { EncounterStatus } from "@/lib/constants";
 import { flash } from "@/lib/flash";
 
@@ -162,6 +163,8 @@ export async function admitPatient(formData: FormData) {
           await tx.insert(bedOccupancy).values({ admissionId, bedId, fromTs: admittedAt, toTs: null });
         });
   } catch (e) {
+    // Crossed with another clerk's bed change and lost: nothing was written.
+    if (isDeadlock(e)) redirect(`${form}?bed=taken`);
     if (!(e instanceof AdmissionRefused)) throw e;
     revalidatePath("/admissions");
     revalidatePath("/beds");

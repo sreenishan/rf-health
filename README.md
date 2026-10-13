@@ -152,6 +152,10 @@ Two choices inside that flow decide whether the closing bill lands as designed:
   period begun, so the stay prices **three bed-days** (the bed board reads Day 3)
   instead of one, and the bill closes near **₹4,200 payable** after the ₹20,000
   advance. Leave the date at *now* and it honestly prices a single bed-day.
+  A stay may not start before the bed's previous patient left, and may not be
+  back-dated more than seven days. So run **Reset Demo** before repeating the
+  walkthrough, or pick a Private bed nobody left in the last two days; the
+  admit screen says when a bed was last freed if the date is refused.
 
 Ward tariffs are seeded into the database, so run **Reset Demo** once if
 the data predates a change to them.

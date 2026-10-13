@@ -42,7 +42,6 @@ import {
   UHID_PREFIX,
   UHID_YEAR,
   type EncounterStatus,
-  type RADIOLOGY_STATUS,
 } from "@/lib/constants";
 import { bedDays, splitRoomRent, splitShare } from "@/lib/money";
 
@@ -52,12 +51,6 @@ import { bedDays, splitRoomRent, splitShare } from "@/lib/money";
 const STATUS_CONSULTED: EncounterStatus = "consulted";
 const STATUS_DISCHARGED: EncounterStatus = "discharged";
 export const STATUS_BILLED: EncounterStatus = "billed";
-
-/**
- * A study becomes chargeable once it has been performed: an imaging order that
- * was raised but never acquired is not a service the patient received.
- */
-const RADIOLOGY_DONE: (keyof typeof RADIOLOGY_STATUS)[] = ["performed", "reported"];
 
 export type BillCategory = (typeof BILL_CATEGORIES)[number];
 
@@ -281,41 +274,43 @@ export async function getUnbilledItems(encounterId: number, now: Date = new Date
   }
 
   // ── Radiology studies ───────────────────────────────────────────────────
-  // Billed at the rate copied onto the order when it was raised, once the study
-  // has been performed. Imaging sits under Laboratory in the service master, so
-  // it is billed under the same category.
+  // Billed from the moment they are ordered, as lab orders are, at the rate
+  // copied onto the order when it was raised. (Billing only once performed let
+  // a study ordered before the final bill and performed after it go unbilled.)
+  // Imaging sits under Laboratory in the service master, so it is billed under
+  // the same category.
   //
   // A consultant can also order imaging from the consultation screen, where it
   // becomes a lab order and is billed above; the radiology desk then registers
   // that same study as a radiology order to perform and report it (the demo
-  // data carries such a pair for every imaging lab order). Each lab order covers one
-  // radiology order of the same study on this encounter, oldest first, so a
-  // study is never charged twice. Orders beyond the cover (a repeat film, or a
-  // study raised only at the desk) are billed here.
-  const cover = new Map<string, number>();
-  for (const l of labs) cover.set(l.testName, (cover.get(l.testName) ?? 0) + 1);
+  // data carries such a pair for every imaging lab order). So per study name,
+  // the lab orders already charge for that many studies, and only radiology
+  // orders beyond them are charged here, less any already posted:
+  //   still to charge = radiology orders − lab orders − radiology already posted.
   const studies = await db
       .select()
       .from(radiologyOrder)
       .where(eq(radiologyOrder.encounterId, encounterId))
       .orderBy(asc(radiologyOrder.id));
-  for (const r of studies) {
-    const covered = cover.get(r.studyName) ?? 0;
-    if (covered > 0) {
-      cover.set(r.studyName, covered - 1);
-      continue;
+  const labCount = new Map<string, number>();
+  for (const l of labs) labCount.set(l.testName, (labCount.get(l.testName) ?? 0) + 1);
+  const byStudy = new Map<string, typeof studies>();
+  for (const r of studies) byStudy.set(r.studyName, [...(byStudy.get(r.studyName) ?? []), r]);
+  for (const [study, orders] of byStudy) {
+    const unposted = orders.filter((r) => !isPosted("radiology", String(r.id)));
+    const posted = orders.length - unposted.length;
+    const toCharge = Math.max(0, orders.length - (labCount.get(study) ?? 0) - posted);
+    for (const r of unposted.slice(0, toCharge)) {
+      items.push({
+        sourceKind: "radiology",
+        sourceId: String(r.id),
+        description: r.studyName,
+        category: "Laboratory",
+        qty: 1,
+        rate: r.rate,
+        amount: r.rate,
+      });
     }
-    if (!RADIOLOGY_DONE.includes(r.status as keyof typeof RADIOLOGY_STATUS)) continue;
-    if (isPosted("radiology", String(r.id))) continue;
-    items.push({
-      sourceKind: "radiology",
-      sourceId: String(r.id),
-      description: r.studyName,
-      category: "Laboratory",
-      qty: 1,
-      rate: r.rate,
-      amount: r.rate,
-    });
   }
 
   // ── Bed days ────────────────────────────────────────────────────────────

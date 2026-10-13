@@ -23,6 +23,7 @@ import {
 } from "@/app/(app)/doctor/_lib/notes";
 import { flash } from "@/lib/flash";
 import { recordAudit } from "@/lib/audit";
+import { lockUnbilledEncounter } from "@/lib/billing";
 
 /**
  * Every clinical mutation the doctor makes (§5.5, §5.9). Forward-only: a note
@@ -162,13 +163,23 @@ export async function addLabOrder(fd: FormData) {
     redirect(to);
   }
 
-  await db.insert(labOrder)
-          .values({
-            encounterId,
-            testName: svc.name,
-            rate: svc.rate,
-            orderedAt: new Date(),
-          });
+  // A lab order is a charge, so it takes the same encounter lock as posting
+  // and the final bill: it either lands before the bill closes or is refused.
+  const placed = await db.transaction(async (tx) => {
+        if (!(await lockUnbilledEncounter(tx, encounterId))) return false;
+        await tx.insert(labOrder)
+                .values({
+                  encounterId,
+                  testName: svc.name,
+                  rate: svc.rate,
+                  orderedAt: new Date(),
+                });
+        return true;
+      });
+  if (!placed) {
+    await flash("This visit is closed. No further investigations can be ordered on it.", "error");
+    redirect(to);
+  }
 
   revalidatePath(to);
   await flash("Investigation ordered.");

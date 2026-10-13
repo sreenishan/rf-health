@@ -74,6 +74,12 @@ export default async function NewPatientPage({
       />
 
       <form action={registerPatient}>
+        {/* Pressing Enter submits the form's first submit button. Keep that the
+            plain save (which asks again about a likely duplicate), never the
+            "Register as a new patient" confirmation in the warning below. */}
+        <button type="submit" tabIndex={-1} aria-hidden="true" className="sr-only">
+          Register Patient
+        </button>
         {match && (
           <div
             role="alert"

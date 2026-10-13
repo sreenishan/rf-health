@@ -14,6 +14,7 @@ import {
   radiologyReport,
   service, first } from "@/lib/db";
 import { authorize } from "@/lib/auth";
+import { lockUnbilledEncounter } from "@/lib/billing";
 import { SPECIMENS } from "@/lib/constants";
 import {
   deriveFlag,
@@ -260,22 +261,31 @@ export async function raiseRadiologyOrder(fd: FormData) {
   const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
   const svc = await db.select().from(service).where(eq(service.id, num(fd, "serviceId"))).then(first);
 
-  // A closed encounter has been billed — nothing further may be ordered on it.
-  if (enc && !enc.endedAt && svc) {
-    await db.insert(radiologyOrder)
-            .values({
-              encounterId,
-              studyName: svc.name,
-              modality: inferModality(svc.name),
-              rate: svc.rate,
-              clinicalHistory: str(fd, "clinicalHistory") || null,
-              orderedAt: new Date(),
-              status: ORDERED,
-            });
-  }
+  // A closed encounter has been billed: nothing further may be ordered on it.
+  // The order is a charge, so it takes the same encounter lock as posting and
+  // the final bill: it either lands before the bill closes or is refused.
+  const placed =
+    !!enc &&
+    !enc.endedAt &&
+    !!svc &&
+    (await db.transaction(async (tx) => {
+      if (!(await lockUnbilledEncounter(tx, encounterId))) return false;
+      await tx.insert(radiologyOrder)
+              .values({
+                encounterId,
+                studyName: svc.name,
+                modality: inferModality(svc.name),
+                rate: svc.rate,
+                clinicalHistory: str(fd, "clinicalHistory") || null,
+                orderedAt: new Date(),
+                status: ORDERED,
+              });
+      return true;
+    }));
 
   revalidatePath("/radiology");
-  await flash("Imaging study ordered.");
+  if (placed) await flash("Imaging study ordered.");
+  else await flash("No study was ordered: this visit is closed, or the study was not found.", "error");
   redirect("/radiology");
 }
 
