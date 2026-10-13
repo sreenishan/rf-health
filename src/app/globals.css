@@ -45,13 +45,15 @@
   --color-ok-soft: #f0f9f3;
   --color-ok-border: #bfe5cc;
 
-  /* Info is the brand's own navy (the rail family), not a blue and not the
-     teal: an occupied bed or a patient in consultation is a live state, not a
-     control. Darker than done's slate, so the two still separate; label first,
-     colour second. 11.18:1 on white, 9.72:1 on info-soft. */
-  --color-info: #173f55; /* occupied, in progress, arrived, admitted */
-  --color-info-soft: #eaf0f4;
-  --color-info-border: #bfd0dc;
+  /* Info is the brand's own deep navy (the rail family), not a bright blue
+     and not the teal: an occupied bed or a patient in consultation is a live
+     state, not a control. Info and done touch as unlabelled segments in the
+     OPD stage bars, so info sits deep and done is a neutral graphite: 1.67:1
+     between them (OKLab 0.15), info 2.54:1 from the accent and 2.77:1 from ok.
+     Label first, colour second. 13.89:1 on white, 11.91:1 on info-soft. */
+  --color-info: #042e50; /* occupied, in progress, arrived, admitted */
+  --color-info-soft: #e9eef5;
+  --color-info-border: #bdcbdc;
 
   --color-warn: #a45309; /* pending, waiting, reserved */
   --color-warn-soft: #fdf8ec;
@@ -68,10 +70,12 @@
   --color-clean-soft: #ecfbfe;
   --color-clean-border: #a5e8f5;
 
-  /* Closed-out records (billed, archived): settled, not alarming. */
-  --color-done: #334a63;
-  --color-done-soft: #f0f3f7;
-  --color-done-border: #d3dbe5;
+  /* Closed-out records (billed, archived): settled, not alarming. A neutral
+     graphite rather than a slate, so it parts from info's navy above and from
+     the ink-3 neutral dot (1.50:1). 8.31:1 on white, 7.48:1 on done-soft. */
+  --color-done: #4d4e52;
+  --color-done-soft: #f2f3f5;
+  --color-done-border: #d6d8dd;
 
   /* Neutrals: cool blue-grey, so white surfaces separate cleanly from the
      canvas and text reads as navy-charcoal rather than pure black. */

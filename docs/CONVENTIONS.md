@@ -90,7 +90,7 @@ on-brand by default.
   (`accent`) is for primary actions, links, focus and selection, and is never a
   status. White, gray and slate are structural. Status colours carry meaning
   and nothing else: **ok green, info navy, warn amber, critical red, done
-  slate**, plus housekeeping cyan (`clean`) on the bed board only
+  graphite**, plus housekeeping cyan (`clean`) on the bed board only
   (`<Badge tone>` / `<StatusBadge>`). No other blue anywhere: use a token.
 - **Type.** Inter (self-hosted, works offline). Page title 26px, panel title
   14px, body/table 13.5px, labels 12.5px, micro-labels 11px uppercase. The root
