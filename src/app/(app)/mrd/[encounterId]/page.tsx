@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getCurrentUser, requirePageAccess } from "@/lib/auth";
+import { requirePageAccess } from "@/lib/auth";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
@@ -36,7 +36,6 @@ export default async function CodeEncounterPage({
   const { q = "" } = await searchParams;
   const results = await searchIcd(q);
   const excerpts = await noteExcerpts(id);
-  const user = await getCurrentUser();
   const alreadyCoded = ctx.codes.length > 0;
 
   return (
@@ -93,7 +92,6 @@ export default async function CodeEncounterPage({
               ) : (
                 <form action={codeEncounter}>
                   <input type="hidden" name="encounterId" value={ctx.encounter.id} />
-                  <input type="hidden" name="codedBy" value={user?.id ?? ""} />
                   <ul className="max-h-[420px] overflow-y-auto divide-y divide-line">
                     {results.map((c) => (
                       <li key={c.id} className="flex items-center gap-3 py-2">

@@ -2,9 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray, lt } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import {
   appointment,
+  auditLog,
   consultant,
   db,
   encounter,
@@ -37,7 +38,7 @@ import {
   type TriageLevel,
 } from "@/app/(app)/appointments/_lib/scheduling";
 import { flash } from "@/lib/flash";
-import { recordAudit, type Change } from "@/lib/audit";
+import type { Change } from "@/lib/audit";
 import { fmtDateTime } from "@/lib/utils";
 
 /**
@@ -61,6 +62,8 @@ import { fmtDateTime } from "@/lib/utils";
 /** The head of the encounter lifecycle, read from the canonical ordering. */
 const INITIAL_STATUS: EncounterStatus = ENCOUNTER_STATUS_ORDER[0];
 
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 function field(fd: FormData, key: string): string {
   return String(fd.get(key) ?? "").trim();
 }
@@ -76,7 +79,7 @@ function id(fd: FormData, key: string): number {
  * billing contract is stated once and cannot be half-kept.
  */
 async function openEncounter(
-  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  tx: Tx,
   input: { patientId: number; department: string; consultantId: number; payerId: number; startedAt: Date }
 ): Promise<number> {
   const created = await tx
@@ -96,17 +99,52 @@ async function openEncounter(
   return created.id;
 }
 
+/**
+ * Take one consultant's diary for the rest of this transaction, so the slot
+ * check that follows cannot be overtaken by another booking for the same
+ * consultant.
+ *
+ * Postgres runs READ COMMITTED, so "is the slot free?" read in one statement
+ * says nothing about the next: two clerks could both see the cell free and both
+ * insert. The claim is a write that changes nothing on the consultant's row. A
+ * second booking for the same consultant waits on it until the first commits,
+ * and its own slot check (a fresh statement) then sees the first booking.
+ * Returns false if there is no such consultant.
+ */
+async function claimDiary(tx: Tx, consultantId: number): Promise<boolean> {
+  const row = await tx
+      .update(consultant)
+      .set({ name: sql`${consultant.name}` })
+      .where(eq(consultant.id, consultantId))
+      .returning({ id: consultant.id }).then(first);
+  return !!row;
+}
+
+/** Is this consultant's slot held by a live appointment? */
+async function slotTaken(tx: Tx, consultantId: number, at: Date): Promise<boolean> {
+  const row = await tx
+      .select({ id: appointment.id })
+      .from(appointment)
+      .where(
+        and(
+          eq(appointment.consultantId, consultantId),
+          eq(appointment.slotAt, at),
+          inArray(appointment.status, HOLDS_SLOT)
+        )
+      ).then(first);
+  return !!row;
+}
+
 /* ── Booking ──────────────────────────────────────────────────────────────── */
 
 /**
  * Book one slot of one consultant's day.
  *
  * The grid only offers free cells, but two clerks on two screens can both be
- * looking at the same free cell — so the slot is re-read here, inside the
- * transaction that would fill it. better-sqlite3 is synchronous and a
- * transaction is exclusive, so nothing can interleave between that read and the
- * insert: the second clerk's booking is refused and they are returned to the
- * form with the slot marked taken, rather than double-booking the consultant.
+ * looking at the same free cell — so the consultant's diary is claimed and the
+ * slot re-read inside the transaction that would fill it (see `claimDiary`).
+ * The second clerk's booking is refused and they are returned to the form with
+ * the slot marked taken, rather than double-booking the consultant.
  */
 export async function bookAppointment(formData: FormData) {
   await authorize(["front_desk"]);
@@ -137,17 +175,8 @@ export async function bookAppointment(formData: FormData) {
   const at = slotAt(day, slot);
 
   const outcome = await db.transaction(async (tx) => {
-      const taken = await tx
-            .select({ id: appointment.id })
-            .from(appointment)
-            .where(
-              and(
-                eq(appointment.consultantId, consultantId),
-                eq(appointment.slotAt, at),
-                inArray(appointment.status, HOLDS_SLOT)
-              )
-            ).then(first);
-      if (taken) return { booked: 0 };
+      if (!(await claimDiary(tx, consultantId))) return { booked: 0 };
+      if (await slotTaken(tx, consultantId, at)) return { booked: 0 };
 
       const created = await tx
             .insert(appointment)
@@ -181,6 +210,9 @@ export async function bookAppointment(formData: FormData) {
  *
  * Guarded on booked/confirmed: a second click, or the same appointment marked
  * arrived from another screen, must not open a second encounter for one visit.
+ * So the appointment is moved to arrived first, conditional on it still
+ * awaiting; only the submission that makes that move opens the encounter, and
+ * all of it commits together or not at all.
  */
 export async function markArrived(formData: FormData) {
   await authorize(["front_desk"]);
@@ -190,10 +222,12 @@ export async function markArrived(formData: FormData) {
   if (!payerId) redirect(`/appointments/${appointmentId}`);
 
   const created = await db.transaction(async (tx) => {
+      const now = new Date();
       const appt = await tx
-            .select()
-            .from(appointment)
-            .where(and(eq(appointment.id, appointmentId), inArray(appointment.status, AWAITING))).then(first);
+            .update(appointment)
+            .set({ status: ARRIVED, statusAt: now })
+            .where(and(eq(appointment.id, appointmentId), inArray(appointment.status, AWAITING)))
+            .returning().then(first);
       if (!appt) return 0;
 
       const encounterId = await openEncounter(tx, {
@@ -201,12 +235,17 @@ export async function markArrived(formData: FormData) {
               department: appt.department,
               consultantId: appt.consultantId,
               payerId,
-              startedAt: new Date(),
+              startedAt: now,
             });
 
-      await tx.update(appointment)
-              .set({ status: ARRIVED, encounterId, statusAt: new Date() })
-              .where(and(eq(appointment.id, appointmentId), inArray(appointment.status, AWAITING)));
+      const linked = await tx
+            .update(appointment)
+            .set({ encounterId })
+            .where(and(eq(appointment.id, appointmentId), eq(appointment.status, ARRIVED), isNull(appointment.encounterId)))
+            .returning({ id: appointment.id }).then(first);
+      // Unreachable while this transaction holds the row; if it ever happens,
+      // undo the arrival and the encounter rather than leave them unlinked.
+      if (!linked) throw new Error(`Appointment ${appointmentId} changed while its arrival was being recorded`);
 
       return encounterId;
     });
@@ -219,7 +258,8 @@ export async function markArrived(formData: FormData) {
   }
   revalidatePath("/appointments");
   revalidatePath(`/appointments/${appointmentId}`);
-  await flash("Arrival recorded. The patient has joined today's OPD queue.");
+  if (created) await flash("Arrival recorded. The patient has joined today's OPD queue.");
+  else await flash("Already recorded. This appointment is no longer awaiting arrival.", "info");
   redirect(`/appointments/${appointmentId}`);
 }
 
@@ -315,10 +355,15 @@ export async function markNoShow(formData: FormData) {
  * Move a waiting appointment to another free slot (and optionally another
  * consultant). The new slot is re-checked inside the transaction, as booking
  * does. A confirmed appointment goes back to booked: the patient confirmed the
- * old time, not the new one. Recorded on the audit trail with the reason.
+ * old time, not the new one. Recorded on the audit trail with the reason, in
+ * the same transaction as the move.
+ *
+ * The move is conditional on the appointment still being exactly as it was
+ * read (same status, slot and consultant), so it cannot revive an appointment
+ * cancelled or arrived in the meantime, and the audit's "from" is true.
  */
 export async function rescheduleAppointment(formData: FormData) {
-  await authorize(["front_desk"]);
+  const user = await authorize(["front_desk"]);
   const appointmentId = id(formData, "appointmentId");
   const consultantId = id(formData, "consultantId");
   const slot = field(formData, "slot");
@@ -346,41 +391,55 @@ export async function rescheduleAppointment(formData: FormData) {
     redirect(back);
   }
 
-  const moved = await db.transaction(async (tx) => {
-      const taken = await tx
-            .select({ id: appointment.id })
-            .from(appointment)
-            .where(
-              and(
-                eq(appointment.consultantId, consultantId),
-                eq(appointment.slotAt, at),
-                inArray(appointment.status, HOLDS_SLOT)
-              )
-            ).then(first);
-      if (taken) return false;
-      await tx.update(appointment)
-              .set({ slotAt: at, consultantId, department: to.department, status: BOOKED, statusAt: new Date() })
-              .where(eq(appointment.id, appointmentId));
-      return true;
-    });
-
-  if (!moved) {
-    await flash(`${to.name} already has an appointment at ${fmtDateTime(at)}. Choose another time.`, "error");
-    redirect(back);
-  }
-
   const changes: Change[] = [{ field: "Slot", from: fmtDateTime(appt.slotAt), to: fmtDateTime(at) }];
   if (consultantId !== appt.consultantId) changes.push({ field: "Consultant", from: from?.name ?? null, to: to.name });
   if (appt.status !== BOOKED) changes.push({ field: "Status", from: "Confirmed", to: "Booked" });
-  await recordAudit({
-    entity: "appointment",
-    entityId: appointmentId,
-    patientId: appt.patientId,
-    action: "rescheduled",
-    summary: `Appointment moved to ${fmtDateTime(at)} with ${to.name}`,
-    changes,
-    reason,
-  });
+
+  const outcome = await db.transaction(async (tx) => {
+      if (!(await claimDiary(tx, consultantId))) return "taken" as const;
+      if (await slotTaken(tx, consultantId, at)) return "taken" as const;
+
+      const now = new Date();
+      const updated = await tx
+            .update(appointment)
+            .set({ slotAt: at, consultantId, department: to.department, status: BOOKED, statusAt: now })
+            .where(
+              and(
+                eq(appointment.id, appointmentId),
+                eq(appointment.status, appt.status),
+                eq(appointment.slotAt, appt.slotAt),
+                eq(appointment.consultantId, appt.consultantId)
+              )
+            )
+            .returning({ id: appointment.id }).then(first);
+      if (!updated) return "stale" as const;
+
+      // The audit row is written on this transaction, not through recordAudit()
+      // (which writes on its own connection), so the move and its history
+      // commit together. Same row recordAudit() would write.
+      await tx.insert(auditLog).values({
+        at: now,
+        userId: user.id,
+        entity: "appointment",
+        entityId: appointmentId,
+        patientId: appt.patientId,
+        action: "rescheduled",
+        summary: `Appointment moved to ${fmtDateTime(at)} with ${to.name}`,
+        changes,
+        reason,
+      });
+      return "moved" as const;
+    });
+
+  if (outcome === "taken") {
+    await flash(`${to.name} already has an appointment at ${fmtDateTime(at)}. Choose another time.`, "error");
+    redirect(back);
+  }
+  if (outcome === "stale") {
+    revalidatePath(back);
+    await flash("This appointment changed after you opened it. Reload the page and try again.", "error");
+    redirect(back);
+  }
 
   revalidatePath("/appointments");
   revalidatePath(back);
