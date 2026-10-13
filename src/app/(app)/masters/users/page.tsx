@@ -27,6 +27,16 @@ export default async function MastersUsersPage({
   const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
   const consultantName = new Map(consultants.map((c) => [c.id, c.name]));
   const disabledCount = rows.filter((r) => !r.active).length;
+  // The hospital always keeps an active administrator (saveUser enforces it).
+  const activeAdmins = rows.filter((r) => r.role === "admin" && r.active).length;
+  const editingActiveAdmin = !!editing && editing.role === "admin" && editing.active;
+  const roleHint = !editingActiveAdmin
+    ? undefined
+    : activeAdmins <= 1
+      ? "The only active administrator: this login stays an active Administrator until another administrator is added."
+      : editing.id === me.id
+        ? "This is your own account, so its role stays Administrator. Another administrator can change it."
+        : "At least one active administrator must always remain.";
 
   return (
     <>
@@ -119,7 +129,7 @@ export default async function MastersUsersPage({
                 >
                   <Input name="password" type="password" autoComplete="new-password" required={!editing} minLength={8} />
                 </Field>
-                <Field label="Role" required span={12}>
+                <Field label="Role" required span={12} hint={roleHint}>
                   <Select name="role" defaultValue={editing?.role ?? "front_desk"} required>
                     {ROLES.map((r) => (
                       <option key={r} value={r}>
@@ -135,7 +145,9 @@ export default async function MastersUsersPage({
                   hint={
                     editing?.id === me.id
                       ? "This is your own account, so it cannot be disabled here."
-                      : "A disabled login cannot sign in, and is signed out everywhere when saved."
+                      : editingActiveAdmin && activeAdmins <= 1
+                        ? "The only active administrator cannot be disabled."
+                        : "A disabled login cannot sign in, and is signed out everywhere when saved."
                   }
                 >
                   <Select name="active" defaultValue={editing && !editing.active ? "disabled" : "active"} required>

@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "./index";
 import * as s from "@/lib/db/schema";
-import { SHIFTS, UHID_PREFIX, UHID_YEAR } from "@/lib/constants";
+import { SHIFTS } from "@/lib/constants";
+import { formatUhid } from "@/lib/numbering";
 import { SEED_TEMPLATE, type SeedSpecialty as Department } from "./specialties";
 import { splitRoomRent, splitShare } from "@/lib/money";
 import { first, one } from "@/lib/db";
@@ -167,9 +168,10 @@ function rateOf(name: string): number {
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
- * 2. PATIENTS — 60 registered, UHID RFH/2026/00001 … 00060
+ * 2. PATIENTS — 60 registered, UHID serials 00001 … 00060
  * Registration dates fan out over roughly the last 18 months (index 0 oldest,
- * the last few registered this week).
+ * the last few registered this week). Each UHID carries its own registration
+ * year (IST), so a patient registered in an earlier year carries that year.
  * ══════════════════════════════════════════════════════════════════════════ */
 
 type PatientSeed = {
@@ -1532,17 +1534,22 @@ export async function seedDemoData(db: Db): Promise<void> {
   /* ── Patients ──────────────────────────────────────────────────────────── */
   await db.insert(s.patient)
         .values(
-          PATIENTS.map((p, i) => ({
-            uhid: `${UHID_PREFIX}/${UHID_YEAR}/${String(i + 1).padStart(5, "0")}`,
-            name: p.name,
-            age: p.age,
-            sex: p.sex,
-            phone: p.phone,
-            address: p.address,
-            bloodGroup: p.bloodGroup,
-            allergies: p.allergies,
-            createdAt: registeredAt(now, i),
-          }))
+          PATIENTS.map((p, i) => {
+            const createdAt = registeredAt(now, i);
+            return {
+              // Numbered as the front desk numbers a registration: the year is
+              // the IST year of the registration itself (formatUhid).
+              uhid: formatUhid(i + 1, createdAt),
+              name: p.name,
+              age: p.age,
+              sex: p.sex,
+              phone: p.phone,
+              address: p.address,
+              bloodGroup: p.bloodGroup,
+              allergies: p.allergies,
+              createdAt,
+            };
+          })
         );
 
   /* ── Reference rows created by the structural seed ─────────────────────── */

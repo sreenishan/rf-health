@@ -6,7 +6,8 @@ import { registerPatient } from "@/app/actions/patients";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { Field, FieldGrid, FormSection, Input, Select, Textarea } from "@/components/ui/field";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { BLOOD_GROUPS, SEXES, UHID_PREFIX, UHID_YEAR } from "@/lib/constants";
+import { BLOOD_GROUPS, SEXES } from "@/lib/constants";
+import { formatUhid } from "@/lib/numbering";
 import { SEX_LABEL, ageSex } from "@/lib/utils";
 import { readRegistrationDraft } from "@/lib/registration-draft";
 import { REGISTRATION_CONSENT } from "@/lib/consent";
@@ -20,14 +21,17 @@ export const dynamic = "force-dynamic";
  * The number `registerPatient` will most likely allocate, read without taking
  * it: the patient id sequence's next value, skipping any UHID already in use
  * (as the action does). Another counter saving first can still take it, which
- * is why the panel calls it the expected number, not a reserved one.
+ * is why the panel calls it the expected number, not a reserved one. The year
+ * is this year in India time, as the action takes it from the moment of saving
+ * (a save after midnight on 31 December carries the new year).
  */
 async function nextUhid(): Promise<string> {
   const { rows } = await db.execute<{ n: number }>(
     sql`select coalesce(pg_sequence_last_value(pg_get_serial_sequence('patient', 'id')::regclass), 0)::int + 1 as n`
   );
   let serial = Number(rows[0]?.n) || 1;
-  const format = (n: number) => `${UHID_PREFIX}/${UHID_YEAR}/${String(n).padStart(5, "0")}`;
+  const now = new Date();
+  const format = (n: number) => formatUhid(n, now);
   while ((await db.select({ id: patient.id }).from(patient).where(eq(patient.uhid, format(serial))).then(first))) {
     serial += 1;
   }
@@ -278,7 +282,7 @@ export default async function NewPatientPage({
               <p className="mt-2.5 text-[11.5px] leading-snug text-ink-3">
                 Allocated on save, inside the same transaction that writes the record, so two
                 counters can never be handed the same number. If another counter saves first, this
-                patient gets the next one.
+                patient gets the next one. The year in the number is the year of registration.
               </p>
             </Panel>
 

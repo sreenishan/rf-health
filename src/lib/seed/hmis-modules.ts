@@ -5,10 +5,9 @@ import {
   ARRIVAL_MODES,
   ENCOUNTER_STATUS_ORDER,
   SLOT_TIMES,
-  UHID_PREFIX,
-  UHID_YEAR,
   type EncounterStatus,
 } from "@/lib/constants";
+import { formatClaimNo, formatPreauthNo } from "@/lib/numbering";
 import { splitShare } from "@/lib/money";
 import { getBillSummary } from "@/lib/billing";
 import { dayAt, addMinutes, addHours, addDays, between, expiryEndOfMonth } from "./clock";
@@ -667,12 +666,8 @@ async function seedPharmacy(db: Db, now: Date, wards: (typeof s.ward.$inferSelec
  * is raised on.
  * ══════════════════════════════════════════════════════════════════════════ */
 
-function preauthNo(encounterId: number): string {
-  return `${UHID_PREFIX}/PA/${UHID_YEAR}/${String(encounterId).padStart(5, "0")}`;
-}
-function claimNo(encounterId: number): string {
-  return `${UHID_PREFIX}/CL/${UHID_YEAR}/${String(encounterId).padStart(5, "0")}`;
-}
+// Numbered as the insurance desk numbers them (@/lib/numbering): the year is
+// the IST year of the row's own date, requested_at or submitted_at.
 
 async function seedInsurance(
   db: Db,
@@ -700,7 +695,7 @@ async function seedInsurance(
           .values({
             encounterId: r.encounter.id,
             payerId: r.payerId,
-            requestNo: preauthNo(r.encounter.id),
+            requestNo: formatPreauthNo(r.encounter.id, requestedAt),
             diagnosis: `${r.encounter.department} admission, inpatient management`,
             estimatedAmount,
             approvedAmount: null,
@@ -756,7 +751,7 @@ async function seedInsurance(
           .values({
             encounterId: r.encounter.id,
             payerId: r.payerId,
-            claimNo: claimNo(r.encounter.id),
+            claimNo: formatClaimNo(r.encounter.id, submittedAt),
             claimedAmount,
             settledAmount: null,
             disallowedAmount: null,

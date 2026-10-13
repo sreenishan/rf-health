@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import {
   admission,
   appointment,
@@ -6,8 +6,6 @@ import {
   bedOccupancy,
   db,
   encounter,
-  labOrder,
-  labResult,
   patient,
   vitals,
   ward,
@@ -15,6 +13,7 @@ import {
 import { canAccess, landingFor } from "@/lib/access";
 import { dayKey } from "../../reports/_lib/range";
 import { beganAsOpdVisit } from "../../reports/_lib/report-data";
+import { CRITICAL_WINDOW_HOURS, criticalOrders, criticalValueText } from "../../lab/_lib/queries";
 
 /**
  * The dashboard's trend lines and alerts. Trends are counted per calendar day
@@ -94,45 +93,56 @@ export type Alert = {
 
 const VITALS_DUE_MS = 8 * 3_600_000;
 const CLEANING_DUE_MS = 2 * 3_600_000;
+/** Lab orders with critical values shown one by one; the rest are counted in one closing alert. */
+const CRITICAL_ORDERS_SHOWN = 5;
 
 /**
  * What needs someone now, most serious first: critical lab values from the
  * last 48 hours, full wards, inpatients whose vitals are overdue, and beds
  * stuck in cleaning.
+ *
+ * Critical values are grouped per lab order (one alert per patient's order,
+ * listing every critical analyte on it), newest first. Past the first few
+ * orders, one more alert says how many are left and opens the critical
+ * results list, so none is dropped without a word. Acknowledging an alert is
+ * not tracked: each stays for its 48 hours.
  */
 export async function getAlerts(now: Date, wards: { name: string; vacant: number; total: number }[]): Promise<Alert[]> {
   const alerts: Alert[] = [];
 
-  const critical = await db
-    .select({
-      id: labResult.id,
-      analyte: labResult.analyte,
-      value: labResult.value,
-      unit: labResult.unit,
-      at: labResult.enteredAt,
-      orderId: labOrder.id,
-      patientId: patient.id,
-      patientName: patient.name,
-      uhid: patient.uhid,
-    })
-    .from(labResult)
-    .innerJoin(labOrder, eq(labOrder.id, labResult.labOrderId))
-    .innerJoin(encounter, eq(encounter.id, labOrder.encounterId))
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .where(and(eq(labResult.flag, "critical"), gte(labResult.enteredAt, new Date(now.getTime() - 48 * 3_600_000))))
-    .orderBy(desc(labResult.enteredAt))
-    .limit(5);
-  for (const c of critical) {
+  const critical = await criticalOrders(new Date(now.getTime() - CRITICAL_WINDOW_HOURS * 3_600_000));
+  for (const c of critical.slice(0, CRITICAL_ORDERS_SHOWN)) {
+    const [only] = c.values;
     alerts.push({
-      key: `lab-${c.id}`,
+      key: `lab-order-${c.orderId}`,
       severity: "critical",
-      title: `Critical ${c.analyte}: ${c.value}${c.unit ? ` ${c.unit}` : ""}`,
-      detail: `${c.patientName} · ${c.uhid}`,
+      title:
+        c.values.length === 1
+          ? `Critical ${only.analyte}: ${only.value}${only.unit ? ` ${only.unit}` : ""}`
+          : `${c.values.length} critical values: ${c.values.map(criticalValueText).join(", ")}`,
+      detail: `${c.patientName} · ${c.uhid} · ${c.testName}`,
       href: `/lab/results/${c.orderId}`,
       // A doctor reads the result on the patient's record, not the lab bench.
       hrefByRole: { doctor: `/patients/${c.patientId}?tab=investigations` },
       at: c.at,
-      brief: `Critical ${c.analyte} · ${c.uhid}`,
+      brief: `Critical ${c.values.map((v) => v.analyte).join(", ")} · ${c.uhid}`,
+      audience: "lab",
+    });
+  }
+  const rest = critical.slice(CRITICAL_ORDERS_SHOWN);
+  if (rest.length > 0) {
+    const values = rest.reduce((n, c) => n + c.values.length, 0);
+    const more = `${rest.length} more critical ${rest.length === 1 ? "result" : "results"}`;
+    alerts.push({
+      key: "lab-more",
+      severity: "critical",
+      title: more,
+      detail: `${values} critical ${values === 1 ? "value" : "values"} on ${rest.length} lab ${rest.length === 1 ? "order" : "orders"} in the last ${CRITICAL_WINDOW_HOURS} hours`,
+      // The full list. A doctor cannot open the laboratory screens; alertHrefFor
+      // sends them to their own queue instead.
+      href: "/lab/results?flag=critical",
+      at: rest[0].at,
+      brief: more,
       audience: "lab",
     });
   }

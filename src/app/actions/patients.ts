@@ -4,12 +4,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq, getTableName, sql } from "drizzle-orm";
 import { db, auditLog, patient, patientConsent, encounter, encounterPayer, type Patient, first, one } from "@/lib/db";
-import {
-  ENCOUNTER_STATUS_ORDER,
-  UHID_PREFIX,
-  UHID_YEAR,
-  type EncounterStatus,
-} from "@/lib/constants";
+import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
+import { formatUhid } from "@/lib/numbering";
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
 import { diffFields } from "@/lib/audit";
@@ -27,11 +23,6 @@ import { specialtyIsActive } from "@/lib/specialties";
  * forward through its lifecycle and nowhere else.
  */
 
-/** RFH/2026/00042 — the serial is always five digits, zero padded. */
-function formatUhid(serial: number): string {
-  return `${UHID_PREFIX}/${UHID_YEAR}/${String(serial).padStart(5, "0")}`;
-}
-
 /**
  * The head of the forward-only lifecycle. Derived from the canonical ordering
  * rather than written as a string, so this file never disagrees with the badge.
@@ -47,6 +38,9 @@ function field(fd: FormData, key: string): string {
  *
  * The UHID serial follows the patient id, so the fifty-first registration is
  * RFH/2026/00051 and the number a clerk reads off a file matches the record.
+ * The year is the registration's own, in India time (formatUhid): a patient
+ * registered at 00:10 IST on 1 January is a new year's UHID. Stored once,
+ * never recomputed.
  *
  * The id is drawn first from the table's own sequence (`nextval`) and the row
  * is inserted with that id and the UHID made from it. A sequence hands every
@@ -108,6 +102,8 @@ export async function registerPatient(formData: FormData) {
   }
 
   const id = await db.transaction(async (tx) => {
+      // The registration time: the record's created_at and its UHID's year.
+      const now = new Date();
       // A sequence value is never handed out twice, so no other registration
       // can be given this serial. The UHID check passes over a number whose
       // UHID some earlier row already carries (a seed or import that numbered
@@ -122,16 +118,15 @@ export async function registerPatient(formData: FormData) {
         const taken = await tx
               .select({ id: patient.id })
               .from(patient)
-              .where(eq(patient.uhid, formatUhid(serial))).then(first);
+              .where(eq(patient.uhid, formatUhid(serial, now))).then(first);
         if (!taken) break;
       }
 
-      const now = new Date();
       const created = await tx
             .insert(patient)
             .values({
               id: serial,
-              uhid: formatUhid(serial),
+              uhid: formatUhid(serial, now),
               name,
               age,
               sex,

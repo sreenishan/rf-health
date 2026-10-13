@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq, isNull, ne, notExists, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, ne, notExists, or, sql } from "drizzle-orm";
 import {
   bed,
   bedOccupancy,
@@ -485,22 +485,37 @@ const ROLES = [
   "admin",
 ] as const;
 
+function isRole(value: string): value is AppUser["role"] {
+  return (ROLES as readonly string[]).includes(value);
+}
+
 /**
  * A login: name, role (which also decides what the user may open), username,
  * and for a doctor the consultant their consultations are attributed to. A new
  * password is set only when one is typed; leaving it blank keeps the current one.
  *
  * Disabling a login (status "disabled") keeps the row, since records point at
- * it, but it can no longer sign in and its open sessions are deleted. You cannot
- * disable your own account, nor the last active administrator.
+ * it, but it can no longer sign in and its open sessions are deleted.
+ *
+ * The hospital always keeps an active administrator. When the login being saved
+ * is an active administrator now and would not be one afterwards (its role
+ * changed, or disabled), the save is refused if it is your own account or if no
+ * other active administrator would remain. That check and the write share one
+ * transaction holding every active administrator row (SELECT ... FOR UPDATE, in
+ * id order), so two administrators demoting each other at the same moment
+ * cannot both succeed: the second waits, then sees the first's change and is
+ * refused. A role value that is not one of the roles is refused, not guessed.
  */
 export async function saveUser(formData: FormData): Promise<void> {
   const me = await authorize(["admin"]);
   const id = idOf(formData);
+  const back = id ? `/masters/users?edit=${id}` : "/masters/users";
   const rawRole = str(formData, "role");
-  const role = (ROLES as readonly string[]).includes(rawRole)
-    ? (rawRole as AppUser["role"])
-    : "front_desk";
+  if (!isRole(rawRole)) {
+    await flash("Choose a role from the list. Nothing was saved.", "error");
+    redirect(back);
+  }
+  const role = rawRole;
 
   const linked = Number(str(formData, "consultantId"));
   const consultantId =
@@ -508,7 +523,6 @@ export async function saveUser(formData: FormData): Promise<void> {
 
   const username = str(formData, "username").toLowerCase();
   const password = String(formData.get("password") ?? "");
-  const back = id ? `/masters/users?edit=${id}` : "/masters/users";
 
   // Anything but an explicit "disabled" keeps the login enabled.
   const active = str(formData, "active") !== "disabled";
@@ -531,27 +545,57 @@ export async function saveUser(formData: FormData): Promise<void> {
       redirect(back);
     }
   }
-  if (id && !active) {
-    if (id === me.id) {
-      await flash("You cannot disable your own account.", "error");
-      redirect(back);
-    }
-    const otherAdmins = await db
-        .select({ n: sql<number>`count(*)::int` })
-        .from(appUser)
-        .where(and(eq(appUser.role, "admin"), eq(appUser.active, true), ne(appUser.id, id)))
-        .then(first);
-    const target = await db.select({ role: appUser.role }).from(appUser).where(eq(appUser.id, id)).then(first);
-    if (target?.role === "admin" && (otherAdmins?.n ?? 0) === 0) {
-      await flash("This is the last active administrator, so it cannot be disabled. Enable or add another administrator first.", "error");
-      redirect(back);
-    }
+  if (id && id === me.id && !active) {
+    await flash("You cannot disable your own account.", "error");
+    redirect(back);
   }
   const withPassword = password ? { ...values, passwordHash: await hashPassword(password) } : values;
 
-  const savedId = id
-    ? ((await db.update(appUser).set(withPassword).where(eq(appUser.id, id))), id)
-    : ((await db.insert(appUser).values(withPassword).returning({ id: appUser.id }).then(one))!?.id ?? null);
+  let savedId: number | null;
+  if (id) {
+    const outcome = await db.transaction(async (tx) => {
+      // Every active administrator, locked until this save commits.
+      const admins = await tx
+          .select({ id: appUser.id })
+          .from(appUser)
+          .where(and(eq(appUser.role, "admin"), eq(appUser.active, true)))
+          .orderBy(asc(appUser.id))
+          .for("update");
+      const isAdminNow = admins.some((a) => a.id === id);
+      const staysAdmin = role === "admin" && active;
+      if (isAdminNow && !staysAdmin) {
+        const othersRemain = admins.some((a) => a.id !== id);
+        if (!othersRemain) return "last-admin" as const;
+        if (id === me.id) return "own-role" as const;
+      }
+      const updated = await tx
+          .update(appUser)
+          .set(withPassword)
+          .where(eq(appUser.id, id))
+          .returning({ id: appUser.id });
+      return updated.length === 1 ? ("saved" as const) : ("missing" as const);
+    });
+    if (outcome === "last-admin") {
+      await flash(
+        id === me.id
+          ? "You are the only active administrator, so your role cannot be changed. Add another administrator first."
+          : "This is the last active administrator, so it must stay an active Administrator. Enable or add another administrator first.",
+        "error"
+      );
+      redirect(back);
+    }
+    if (outcome === "own-role") {
+      await flash("You cannot change your own role. Another administrator can change it.", "error");
+      redirect(back);
+    }
+    if (outcome === "missing") {
+      await flash("That user no longer exists. Nothing was saved.", "error");
+      redirect("/masters/users");
+    }
+    savedId = id;
+  } else {
+    savedId = (await db.insert(appUser).values(withPassword).returning({ id: appUser.id }).then(one))!?.id ?? null;
+  }
 
   // A password reset by the administrator signs that user out everywhere (the
   // usual reason for a reset is that someone else may know the old one). The

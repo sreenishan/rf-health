@@ -176,7 +176,8 @@ export default async function DashboardPage() {
 
   const admissionRequests = admissionRequestRows[0]?.n ?? 0;
 
-  const labToCollect = lab.filter((r) => r.stage === "ordered" && !r.encounter.endedAt).length;
+  // As the bench counts it: every order not yet drawn, closed visits included.
+  const labToCollect = lab.filter((r) => r.stage === "ordered").length;
   const labToResult = lab.filter((r) => r.stage === "collected").length;
   const labToValidate = lab.filter((r) => r.stage === "resulted").length;
   const radToPerform = rad.filter((r) => r.order.status === "ordered").length;

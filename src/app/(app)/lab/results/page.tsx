@@ -1,12 +1,18 @@
 import Link from "next/link";
 import { ClipboardCheck, FlaskConical } from "lucide-react";
-import { ageSex, fmtDate, fmtTime } from "@/lib/utils";
+import { ageSex, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
-import { FlagMark } from "../_lib/ui";
+import { FlagMark, StageBadge } from "../_lib/ui";
 import { waitedFor } from "../_lib/analytes";
-import { labRows, type LabRow } from "../_lib/queries";
+import {
+  CRITICAL_WINDOW_HOURS,
+  criticalOrders,
+  criticalValueText,
+  labRows,
+  type LabRow,
+} from "../_lib/queries";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +23,10 @@ export const dynamic = "force-dynamic";
  * have numbers but no signature. The second list is the one that matters — an
  * unvalidated result is invisible to the ward and unprintable, so anything
  * sitting there is work the hospital is waiting on.
+ *
+ * `?flag=critical` turns the screen into the critical results list instead:
+ * every order with a critical value in the alert window, which is where the
+ * "N more critical results" alert leads.
  */
 
 function Figure({ label, value }: { label: string; value: number }) {
@@ -45,8 +55,13 @@ function PatientCell({ row }: { row: LabRow }) {
   );
 }
 
-export default async function ResultEntryPage() {
+export default async function ResultEntryPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ flag?: string }>;
+}) {
   await requirePageAccess();
+  if ((await searchParams).flag === "critical") return <CriticalResults />;
   const rows = await labRows();
   const now = new Date();
 
@@ -202,6 +217,105 @@ export default async function ResultEntryPage() {
                   </TD>
                   <TD className="text-right">
                     <span className={buttonVariants({ size: "sm" })}>Enter Results</span>
+                  </TD>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        )}
+      </Panel>
+    </>
+  );
+}
+
+/**
+ * Every lab order with a critical value entered in the alert window, newest
+ * first, one row per order listing its critical analytes as entered. The
+ * dashboard and header alerts show the newest few of these one by one; this is
+ * the whole list. Nothing here marks an alert as seen.
+ */
+async function CriticalResults() {
+  const now = new Date();
+  const orders = await criticalOrders(new Date(now.getTime() - CRITICAL_WINDOW_HOURS * 3_600_000));
+  const values = orders.reduce((n, o) => n + o.values.length, 0);
+
+  return (
+    <>
+      <PageHeader
+        title="Critical Results"
+        subtitle={`Laboratory · critical values entered in the last ${CRITICAL_WINDOW_HOURS} hours`}
+        breadcrumb={
+          <Link href="/lab/results" className="hover:text-accent hover:underline">
+            Result Entry
+          </Link>
+        }
+        actions={
+          <Link href="/lab/results" className={buttonVariants({ variant: "secondary" })}>
+            Show All Results
+          </Link>
+        }
+      />
+
+      <Panel
+        title={`Orders with Critical Values (${orders.length})`}
+        actions={
+          orders.length > 0 ? (
+            <span className="text-[12px] text-ink-3">
+              {values} critical {values === 1 ? "value" : "values"}, newest first
+            </span>
+          ) : undefined
+        }
+        bodyClassName="p-0"
+      >
+        {orders.length === 0 ? (
+          <EmptyState
+            icon={<FlaskConical size={26} strokeWidth={1.5} />}
+            title={`No critical value in the last ${CRITICAL_WINDOW_HOURS} hours`}
+            message="A result flagged critical at entry is listed here for two days. Results waiting to be entered or released are on the result entry screen."
+            action={
+              <Link href="/lab/results" className={buttonVariants({ size: "md" })}>
+                Go to Result Entry
+              </Link>
+            }
+          />
+        ) : (
+          <Table>
+            <THead>
+              <TR>
+                <TH>Patient</TH>
+                <TH className="w-[132px]">UHID</TH>
+                <TH className="w-[220px]">Investigation</TH>
+                <TH>Critical Values</TH>
+                <TH className="w-[150px]">Entered</TH>
+                <TH className="w-[160px]">Stage</TH>
+              </TR>
+            </THead>
+            <TBody>
+              {orders.map((o) => (
+                <TR key={o.orderId} clickable className="relative">
+                  <TD className="whitespace-nowrap">
+                    <Link
+                      href={`/lab/results/${o.orderId}`}
+                      className="font-semibold tracking-[-0.005em] text-ink after:absolute after:inset-0 hover:text-accent"
+                    >
+                      {o.patientName}
+                    </Link>
+                  </TD>
+                  <TDCode>{o.uhid}</TDCode>
+                  <TD className="text-ink">{o.testName}</TD>
+                  <TD>
+                    <ul className="flex flex-col gap-1 py-[6px]">
+                      {o.values.map((v, i) => (
+                        <li key={i} className="tnum text-[12.5px] font-medium text-critical">
+                          {criticalValueText(v)}
+                        </li>
+                      ))}
+                    </ul>
+                  </TD>
+                  <TD className="tnum whitespace-nowrap text-[12px] text-ink-2">{fmtDateTime(o.at)}</TD>
+                  <TD>
+                    {/* Results are on file, so the order is entered or released. */}
+                    <StageBadge stage={o.released ? "validated" : "resulted"} />
                   </TD>
                 </TR>
               ))}
