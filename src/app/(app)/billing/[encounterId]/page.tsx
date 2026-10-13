@@ -13,6 +13,7 @@ import {
   getEncounterPrescriptions,
   getUnbilledItems,
   groupLinesByCategory,
+  missingConsultationTariff,
   roomDifferentialPerDay,
   wardLabel,
   PHARMACY_QUICK_ADD,
@@ -75,7 +76,7 @@ export default async function PostChargesPage({
   const billHistory = await auditEntries({ entity: "bill", entityId: encounterId });
   const hasLines = summary.lines.length > 0;
   // Null when the server would accept Generate Final Bill; otherwise the reason.
-  const finalRefusal = finalBillRefusal(enc, unbilled.length, summary.lines.length);
+  const finalRefusal = finalBillRefusal(enc, unbilled.length, summary.lines.length, await missingConsultationTariff(enc));
 
   const unbilledTotal = unbilled.reduce((n, i) => n + i.amount, 0);
   const isExcess = summary.balance < 0;

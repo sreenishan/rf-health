@@ -131,7 +131,13 @@ test("front desk books OPD visits in the new specialty and in Orthopaedics", asy
     const row = consultant ? rows.filter({ hasText: consultant }) : rows.first();
     await row.getByRole("radio").check();
     await page.getByRole("button", { name: "Book OPD Visit" }).click();
-    await page.waitForURL(/\/opd$/);
+    // Owner decision: while the patient has a visit open today with another
+    // consultant, a second one is booked only once the desk confirms it.
+    await page.waitForURL(/\/opd$|\/book-opd\?.*confirmSecond=1/);
+    if (page.url().includes("confirmSecond=1")) {
+      await page.getByRole("button", { name: "Book second visit" }).click();
+      await page.waitForURL(/\/opd$/);
+    }
   };
 
   await book(SPECIALTY, CONSULTANT.name);

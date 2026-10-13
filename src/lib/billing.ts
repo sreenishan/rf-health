@@ -172,17 +172,25 @@ export function billableStatus(type: string): EncounterStatus | null {
  * Why the final bill cannot be generated yet, or null when it can. The server
  * action refuses with this sentence and the screen shows it in place of the
  * button, so the two can never disagree.
+ *
+ * `missingTariff` (from missingConsultationTariff): the visit's specialty has
+ * no consultation tariff, so its consultation cannot be charged. Refused rather
+ * than billed without it, or at another specialty's rate.
  */
 export function finalBillRefusal(
-  enc: Pick<Encounter, "type" | "status">,
+  enc: Pick<Encounter, "type" | "status" | "department">,
   unbilledCount: number,
-  lineCount: number
+  lineCount: number,
+  missingTariff: string | null = null
 ): string | null {
   if (enc.status === STATUS_BILLED) return "This visit has already been billed.";
   if (enc.status !== billableStatus(enc.type)) {
     return enc.type === "ipd"
       ? "Discharge the patient before generating the final bill."
       : "Complete the consultation before generating the final bill.";
+  }
+  if (missingTariff) {
+    return `No consultation tariff is set for ${enc.department}. An administrator adds the service "${missingTariff}" (category Consultation) in Masters, Services; then post the consultation and generate the bill.`;
   }
   if (unbilledCount > 0) return "Post every outstanding charge before generating the final bill.";
   if (lineCount === 0) return "Post at least one charge to generate the bill.";
@@ -433,16 +441,51 @@ async function getConsultationServices(): Promise<{ name: string; rate: number }
 }
 
 /**
- * Service-master row for a department's consultation, e.g. "Orthopaedics
- * Consultation". Exact name only: administrators add specialties, and a
- * prefix match would bill a new "Obstetrics" visit at the "Obstetrics &
- * Gynaecology Consultation" rate. No such row, no consultation line.
+ * The one service-master name a specialty's consultation is billed under:
+ * "<Specialty> Consultation", e.g. "Orthopaedics Consultation".
+ */
+export function consultationServiceName(department: string): string {
+  return `${department} Consultation`;
+}
+
+/**
+ * Service-master row for a department's consultation. Exact name only, never a
+ * prefix or partial match: administrators add specialties, and a prefix match
+ * would bill a new "Obstetrics" visit at the "Obstetrics & Gynaecology
+ * Consultation" rate. No such row: no consultation line is derived, and the
+ * final bill is refused until the tariff exists (see missingConsultationTariff
+ * and finalBillRefusal), so the gap is never billed silently.
  */
 function consultationServiceFor(
   rows: { name: string; rate: number }[],
   department: string
 ): { name: string; rate: number } | null {
-  return rows.find((r) => r.name === `${department} Consultation`) ?? null;
+  return rows.find((r) => r.name === consultationServiceName(department)) ?? null;
+}
+
+/**
+ * The consultation tariff this encounter needs and the service master lacks:
+ * the exact service name to add, or null when its consultation is already
+ * posted or a "<Specialty> Consultation" row exists.
+ */
+export async function missingConsultationTariff(
+  enc: Pick<Encounter, "id" | "department">
+): Promise<string | null> {
+  const posted = await db
+    .select({ id: billPosting.id })
+    .from(billPosting)
+    .where(and(eq(billPosting.encounterId, enc.id), eq(billPosting.sourceKind, "consultation")))
+    .limit(1)
+    .then(first);
+  if (posted) return null;
+  const name = consultationServiceName(enc.department);
+  const tariff = await db
+    .select({ id: service.id })
+    .from(service)
+    .where(and(eq(service.category, "Consultation"), eq(service.name, name)))
+    .limit(1)
+    .then(first);
+  return tariff ? null : name;
 }
 
 /* ────────────────────────────────────────────────────────────────────────────

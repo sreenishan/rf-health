@@ -14,6 +14,7 @@ import {
   getPostedLines,
   getUnbilledItems,
   lockUnbilledEncounter,
+  missingConsultationTariff,
   STATUS_BILLED,
   billNo,
   getBillSummary,
@@ -229,7 +230,8 @@ export async function generateFinalBill(formData: FormData): Promise<void> {
   const refusal = finalBillRefusal(
     enc,
     (await getUnbilledItems(encounterId)).length,
-    (await getPostedLines(encounterId)).length
+    (await getPostedLines(encounterId)).length,
+    await missingConsultationTariff(enc)
   );
   if (refusal || !ready) {
     await flash(refusal ?? "This visit cannot be billed.", "error");

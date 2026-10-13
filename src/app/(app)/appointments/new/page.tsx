@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AlertTriangle, CalendarCheck, CalendarPlus, ChevronLeft, ChevronRight } from "lucide-react";
-import { and, asc, eq, gte, lt } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import { appointment, consultant, db, patient, first } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { bookAppointment } from "@/app/actions/scheduling";
@@ -11,6 +11,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import {
+  HOLDS_SLOT,
   SESSIONS,
   addDays,
   dayBounds,
@@ -18,8 +19,10 @@ import {
   isSlot,
   isoDate,
   parseIsoDate,
+  slotAt,
   slotKey,
   slotLabel,
+  startOfDay,
   withParams,
 } from "../_lib/scheduling";
 import { PatientPicker, StepTitle } from "../_lib/scheduling-ui";
@@ -56,6 +59,7 @@ export default async function BookAppointmentPage({
     q?: string;
     reason?: string;
     taken?: string;
+    passed?: string;
     followUpId?: string;
   }>;
 }) {
@@ -110,7 +114,8 @@ export default async function BookAppointmentPage({
 
   // That consultant's day, so the picker never offers a slot the grid has
   // already filled. The server action re-reads it anyway — this is the
-  // courtesy, not the guarantee.
+  // courtesy, not the guarantee. Only appointments that hold their slot count:
+  // a cancelled one has given it up and the slot is free to book again.
   const dayRows = await db
       .select({
         slotAt: appointment.slotAt,
@@ -123,30 +128,44 @@ export default async function BookAppointmentPage({
         and(
           eq(appointment.consultantId, chosen.id),
           gte(appointment.slotAt, start),
-          lt(appointment.slotAt, end)
+          lt(appointment.slotAt, end),
+          inArray(appointment.status, HOLDS_SLOT)
         )
       );
 
   const taken = new Map<string, string>();
   for (const r of dayRows) taken.set(slotKey(r.slotAt), r.patientName);
 
-  const free = SLOT_TIMES.filter((s) => !taken.has(s));
-  const wanted = sp.slot && isSlot(sp.slot) && !taken.has(sp.slot) ? sp.slot : undefined;
-  const preselected = wanted ?? free[0];
+  // A slot whose time has passed (earlier today, or all of an earlier day) is
+  // shown but cannot be chosen; bookAppointment refuses it too.
+  const passed = (s: string) => slotAt(day, s).getTime() <= today.getTime();
+  const free = SLOT_TIMES.filter((s) => !taken.has(s) && !passed(s));
+  const bookedCount = SLOT_TIMES.filter((s) => taken.has(s)).length;
+
+  // Back from a refused booking: the slot that went to someone else, or whose
+  // time passed while the form was open.
+  const refused = sp.taken && isSlot(sp.taken) ? sp.taken : undefined;
+  const refusedPassed = sp.passed && isSlot(sp.passed) ? sp.passed : undefined;
+  // A slot asked for by name (a cell on the day grid) is chosen only while it
+  // is free. When it is not, the page says so and chooses no other slot in its
+  // place; nor after a refusal. Otherwise the first free slot is offered.
+  const requested = sp.slot && isSlot(sp.slot) ? sp.slot : undefined;
+  const wanted = requested && free.some((s) => s === requested) ? requested : undefined;
+  const unavailable = requested && !wanted ? requested : undefined;
+  const preselected = wanted ?? (refused || refusedPassed || unavailable ? undefined : free[0]);
 
   /** Everything chosen so far, carried through every link on this page. */
   const carry = {
     date: iso,
     consultantId: chosen.id,
-    slot: wanted,
+    // The slot as asked for, so a "not available" notice survives picking the patient.
+    slot: requested,
     patientId: selectedPatient?.id,
     reason: typedReason,
     followUpId: forFollowUp?.id,
   };
   /** The patient picker drops the follow-up: another patient is a plain booking. */
   const pickerCarry = { ...carry, followUpId: undefined };
-
-  const refused = sp.taken && isSlot(sp.taken) ? sp.taken : undefined;
 
   return (
     <>
@@ -182,6 +201,31 @@ export default async function BookAppointmentPage({
             <span className="font-semibold">{slotLabel(refused)} was taken</span> while this form
             was open. {chosen.name} now has {taken.get(refused) ?? "another patient"} in that
             slot. Nothing has been booked. Pick another time below.
+          </span>
+        </div>
+      )}
+      {refusedPassed && (
+        <div className="mb-4 flex items-start gap-2 rounded border border-critical-border bg-critical-soft px-3 py-2 text-[12px] text-critical">
+          <AlertTriangle size={14} strokeWidth={2.5} className="mt-px shrink-0" />
+          <span>
+            <span className="font-semibold">
+              {slotLabel(refusedPassed)} on {fmtDate(day)} has passed.
+            </span>{" "}
+            Nothing has been booked. Pick a later time below.
+          </span>
+        </div>
+      )}
+      {/* Asked for a slot (a cell on the day grid) that is not free any more:
+          say so rather than quietly choosing another one. */}
+      {unavailable && (
+        <div className="mb-4 flex items-start gap-2 rounded border border-warn-border bg-warn-soft px-3 py-2 text-[12px] text-warn">
+          <AlertTriangle size={14} strokeWidth={2.5} className="mt-px shrink-0" />
+          <span>
+            <span className="font-semibold">{slotLabel(unavailable)} is not available.</span>{" "}
+            {taken.has(unavailable)
+              ? `${chosen.name} already has ${taken.get(unavailable)} in that slot.`
+              : `That time on ${fmtDate(day)} has passed.`}{" "}
+            Pick another time below.
           </span>
         </div>
       )}
@@ -258,7 +302,7 @@ export default async function BookAppointmentPage({
             title={<StepTitle n={2} label="Consultant" />}
             actions={
               <span className="text-[11px] text-ink-3">
-                {SLOT_TIMES.length - free.length} of {SLOT_TIMES.length} slots booked with{" "}
+                {bookedCount} of {SLOT_TIMES.length} slots booked with{" "}
                 {chosen.name} on {fmtDate(day)}
               </span>
             }
@@ -338,6 +382,7 @@ export default async function BookAppointmentPage({
                 <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
                   {session.slots.map((slot) => {
                     const holder = taken.get(slot);
+                    const gone = !holder && passed(slot);
                     return (
                       <label key={slot} className="min-w-0">
                         <input
@@ -345,14 +390,14 @@ export default async function BookAppointmentPage({
                           name="slot"
                           value={slot}
                           required
-                          disabled={!!holder}
+                          disabled={!!holder || gone}
                           defaultChecked={slot === preselected}
                           className="peer sr-only"
                         />
                         <span
                           className={cn(
                             CHIP,
-                            holder
+                            holder || gone
                               ? "cursor-not-allowed border-line bg-surface-2 text-ink-3"
                               : "cursor-pointer border-line-2 bg-white text-ink shadow-[var(--shadow-card)] hover:border-accent-border hover:bg-accent-soft",
                             "peer-checked:border-accent peer-checked:bg-accent-soft peer-checked:text-accent",
@@ -361,7 +406,7 @@ export default async function BookAppointmentPage({
                         >
                           <span className="tnum text-[12px] font-semibold">{slotLabel(slot)}</span>
                           <span className="mt-[3px] w-full truncate text-center text-[10px] text-ink-3">
-                            {holder ?? "Free"}
+                            {holder ?? (gone ? "Passed" : "Free")}
                           </span>
                         </span>
                       </label>
@@ -372,8 +417,11 @@ export default async function BookAppointmentPage({
             ))}
             {free.length === 0 && (
               <p className="mt-1 text-[11.5px] text-warn">
-                {chosen.name} is fully booked on {fmtDate(day)}. Move to the next day, or pick
-                another consultant in {dept}.
+                {day.getTime() < startOfDay(today).getTime()
+                  ? `${fmtDate(day)} has passed. Move to today or a later day.`
+                  : bookedCount === SLOT_TIMES.length
+                    ? `${chosen.name} is fully booked on ${fmtDate(day)}. Move to the next day, or pick another consultant in ${dept}.`
+                    : `${chosen.name} has no free slot left on ${fmtDate(day)}. Move to the next day, or pick another consultant in ${dept}.`}
               </p>
             )}
           </Panel>

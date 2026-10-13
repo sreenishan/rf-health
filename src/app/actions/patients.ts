@@ -18,6 +18,8 @@ import { REGISTRATION_CONSENT } from "@/lib/consent";
 import { BLOOD_GROUPS, EDIT_REASONS, SEXES } from "@/lib/constants";
 import { consultant } from "@/lib/db";
 import { specialtyIsActive } from "@/lib/specialties";
+import { lockPatient, openVisitsToday } from "@/lib/open-visits";
+import { withParams } from "@/app/(app)/appointments/_lib/scheduling";
 
 /**
  * Registration (§ step 2) and OPD booking (§ step 3).
@@ -193,12 +195,22 @@ async function findLikelyDuplicate(name: string, phone: string) {
  * The `encounter_payer` row is written in the same transaction as the encounter:
  * billing resolves every charge through it, so an encounter without a payer is
  * an encounter that cannot be billed.
+ *
+ * Same-day visits (owner decision, see @/lib/open-visits). The patient's row is
+ * locked first, then today's open visits are read:
+ * - one with this consultant: refused, nothing written (this is also what makes
+ *   a double click book one visit, not two: the second submission waits on the
+ *   lock and then finds the first visit open);
+ * - one with another consultant: refused back to the form with a warning naming
+ *   it, unless the form posts confirmSecondVisit=1 from that warning.
  */
 export async function bookOpdVisit(formData: FormData) {
   await authorize(["front_desk"]);
   const patientId = Number(field(formData, "patientId"));
   const consultantId = Number(field(formData, "consultantId"));
   const payerId = Number(field(formData, "payerId"));
+  const confirmedSecond = field(formData, "confirmSecondVisit") === "1";
+  if (!Number.isInteger(patientId) || patientId <= 0) redirect("/patients");
 
   // The visit is filed under the consultant's own specialty, as an appointment
   // is (bookAppointment), never the posted department: a stale page could name
@@ -215,7 +227,18 @@ export async function bookOpdVisit(formData: FormData) {
   }
   const department = doctor.department;
 
-  await db.transaction(async (tx) => {
+  // Back to the form with what was chosen (ids only, nothing clinical).
+  const back = (extra: Record<string, string | number | undefined>) =>
+    withParams(`/patients/${patientId}/book-opd`, { department, consultantId, payerId: payerId || undefined, ...extra });
+
+  const outcome = await db.transaction(async (tx) => {
+        if (!(await lockPatient(tx, patientId))) return { kind: "no_patient" as const };
+
+        const open = await openVisitsToday(patientId, tx);
+        const same = open.find((v) => v.consultantId === consultantId);
+        if (same) return { kind: "same_consultant" as const, encounterId: same.id };
+        if (open.length > 0 && !confirmedSecond) return { kind: "confirm" as const };
+
         const created = await tx
               .insert(encounter)
               .values({
@@ -229,12 +252,22 @@ export async function bookOpdVisit(formData: FormData) {
               .returning({ id: encounter.id }).then(one);
 
         await tx.insert(encounterPayer).values({ encounterId: created.id, payerId });
+        return { kind: "booked" as const, second: open.length > 0 };
       });
+
+  if (outcome.kind === "no_patient") redirect("/patients");
+  // Refusals come back to the form, which names the open visit on the page.
+  if (outcome.kind === "same_consultant") redirect(back({ openVisit: outcome.encounterId }));
+  if (outcome.kind === "confirm") redirect(back({ confirmSecond: 1 }));
 
   revalidatePath("/opd");
   revalidatePath("/patients");
   revalidatePath(`/patients/${patientId}`);
-  await flash("OPD visit booked. The patient has joined today's queue.");
+  await flash(
+    outcome.second
+      ? "Second OPD visit booked. The patient has joined today's queue for this consultant as well."
+      : "OPD visit booked. The patient has joined today's queue."
+  );
   redirect("/opd");
 }
 
