@@ -463,3 +463,17 @@ table {
 .print-page-numbers {
   display: none;
 }
+
+/*
+ * Scrollable without a visible scrollbar (track, thumb and arrow buttons):
+ * Firefox via scrollbar-width, legacy Edge via -ms-overflow-style, Chrome/Edge/
+ * Safari via the WebKit pseudo-element. Wheel, trackpad, touch and keyboard
+ * scrolling are unaffected, and no gutter is reserved, so nothing shifts.
+ */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
