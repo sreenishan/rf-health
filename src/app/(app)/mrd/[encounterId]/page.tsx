@@ -76,6 +76,7 @@ export default async function CodeEncounterPage({
               <form method="get" className="mb-3 flex gap-2">
                 <Input
                   name="q"
+                  aria-label="Search the ICD-10 master by code or title"
                   defaultValue={q}
                   placeholder="Search by code (E11…) or title (diabetes, pneumonia…)"
                   className="flex-1"
@@ -98,11 +99,22 @@ export default async function CodeEncounterPage({
                     {results.map((c) => (
                       <li key={c.id} className="flex items-center gap-3 py-2">
                         <label className="flex items-center gap-1.5 text-[11px] text-ink-3">
-                          <input type="radio" name="primaryCodeId" value={c.id} required />
+                          <input
+                            type="radio"
+                            name="primaryCodeId"
+                            value={c.id}
+                            required
+                            aria-label={`Primary: ${c.code} ${c.title}`}
+                          />
                           Primary
                         </label>
                         <label className="flex items-center gap-1.5 text-[11px] text-ink-3">
-                          <input type="checkbox" name="secondaryCodeIds" value={c.id} />
+                          <input
+                            type="checkbox"
+                            name="secondaryCodeIds"
+                            value={c.id}
+                            aria-label={`Secondary: ${c.code} ${c.title}`}
+                          />
                           Secondary
                         </label>
                         <Code>{c.code}</Code>

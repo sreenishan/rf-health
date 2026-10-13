@@ -98,7 +98,7 @@ export default async function DispensePage({
         />
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px] items-start gap-4">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px] items-start gap-4">
         {/* ── Work surface ─────────────────────────────────────────────────── */}
         <div className="min-w-0 space-y-4">
           {isBilled && (
@@ -306,7 +306,7 @@ export default async function DispensePage({
         </div>
 
         {/* ── The instrument ───────────────────────────────────────────────── */}
-        <aside className="sticky top-[68px] space-y-3">
+        <aside className="space-y-3">
           <Panel
             title={<h2 className="text-[12px] font-semibold text-ink">Counter</h2>}
             actions={

@@ -206,6 +206,15 @@ export default async function PatientProfilePage({
       Book OPD Visit
     </Link>
   );
+  // The next step from an empty tab: everything on it starts with a visit.
+  // Offered only to roles that can open the booking screen.
+  const canBook = !!me && canAccess(me.role, `/patients/${p.id}/book-opd`);
+  const emptyAction = canBook ? (
+    <Link href={`/patients/${p.id}/book-opd`} className={buttonVariants({ variant: "secondary" })}>
+      <CalendarPlus size={14} strokeWidth={2} aria-hidden />
+      Book OPD Visit
+    </Link>
+  ) : undefined;
   const headerActions = (
     <>
       {canEdit && (
@@ -298,6 +307,7 @@ export default async function PatientProfilePage({
               icon={<Pill strokeWidth={1.5} />}
               title="Nothing prescribed yet"
               message="Medicines a consultant prescribes during a visit appear here, with the visit they belong to."
+              action={emptyAction}
             />
           ) : (
             <Table className="min-w-[860px]">
@@ -339,7 +349,7 @@ export default async function PatientProfilePage({
         <div className="space-y-[20px]">
           <Panel title="Laboratory" bodyClassName="p-0" actions={<span className="text-[12.5px] text-ink-3">{labs.length} ordered</span>}>
             {labs.length === 0 ? (
-              <EmptyState icon={<FlaskConical strokeWidth={1.5} />} title="No lab tests ordered" message="Tests a consultant orders appear here as they move from sample to released report." />
+              <EmptyState icon={<FlaskConical strokeWidth={1.5} />} title="No lab tests ordered" message="Tests a consultant orders appear here as they move from sample to released report." action={emptyAction} />
             ) : (
               <Table className="min-w-[820px]">
                 <THead>
@@ -392,7 +402,7 @@ export default async function PatientProfilePage({
 
           <Panel title="Imaging" bodyClassName="p-0" actions={<span className="text-[12.5px] text-ink-3">{imaging.length} ordered</span>}>
             {imaging.length === 0 ? (
-              <EmptyState icon={<ScanLine strokeWidth={1.5} />} title="No imaging ordered" message="X-rays, ultrasound, CT, MRI, ECG and echo studies appear here with their report." />
+              <EmptyState icon={<ScanLine strokeWidth={1.5} />} title="No imaging ordered" message="X-rays, ultrasound, CT, MRI, ECG and echo studies appear here with their report." action={emptyAction} />
             ) : (
               <Table className="min-w-[820px]">
                 <THead>
@@ -457,6 +467,7 @@ export default async function PatientProfilePage({
               icon={<FileText strokeWidth={1.5} />}
               title="No documents yet"
               message="Prescriptions, lab and imaging reports, discharge summaries and final bills appear here once they exist."
+              action={emptyAction}
             />
           ) : (
             <ul className="divide-y divide-line">

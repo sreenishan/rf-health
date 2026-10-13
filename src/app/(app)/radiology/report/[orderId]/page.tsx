@@ -75,7 +75,7 @@ export default async function RadiologyReportPage({
 
       <PatientHeader patient={patient} right={<StageBadge stage={order.status} />} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px] items-start gap-4">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px] items-start gap-4">
         <div className="min-w-0 space-y-4">
           {/* ── Not acquired yet ───────────────────────────────────────────── */}
           {order.status === "ordered" && (
@@ -234,7 +234,7 @@ export default async function RadiologyReportPage({
         </div>
 
         {/* ── The rail ─────────────────────────────────────────────────────── */}
-        <aside className="sticky top-[68px] space-y-3">
+        <aside className="space-y-3">
           {report ? (
             <Panel
               title={<h2 className="text-[12px] font-semibold text-ink">Reported</h2>}

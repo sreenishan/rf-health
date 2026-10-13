@@ -4,7 +4,7 @@ import { CalendarDays, CalendarPlus, CheckCircle2, ChevronLeft, ChevronRight, Pl
 import { and, asc, eq, gte, lt } from "drizzle-orm";
 import { appointment, consultant, db, patient } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
-import { DEPARTMENTS, SLOT_TIMES, type Department } from "@/lib/constants";
+import { APPOINTMENT_STATUS, DEPARTMENTS, SLOT_TIMES, type Department } from "@/lib/constants";
 import { cn, fmtDate, fmtTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
@@ -441,10 +441,11 @@ function SlotCell({
   }
 
   const tile = STATUS_TILE[booking.status as AppointmentStatus] ?? STATUS_TILE.booked;
+  const statusLabel = APPOINTMENT_STATUS[booking.status as AppointmentStatus] ?? booking.status;
   return (
     <Link
       href={`/appointments/${booking.id}`}
-      title={`${booking.patientName} (${booking.uhid}) · ${slotLabel(slot)} · ${booking.reason ?? "No reason recorded"}`}
+      title={`${booking.patientName} (${booking.uhid}) · ${slotLabel(slot)} · ${statusLabel} · ${booking.reason ?? "No reason recorded"}`}
       className={cn(
         SLOT_TILE,
         tile.shell,
@@ -454,6 +455,10 @@ function SlotCell({
       <span aria-hidden className={cn("absolute inset-y-0 left-0 w-[3px]", tile.rail)} />
       <span className="truncate text-[11.5px] font-medium leading-[14px] tracking-[-0.01em] text-ink">
         {booking.patientName}
+        <span className="sr-only">
+          {", "}
+          {slotLabel(slot)}, {statusLabel}
+        </span>
       </span>
       <span className={cn("truncate text-[10px] leading-[12px]", tile.reason)}>
         {booking.reason ?? "Reason not recorded"}
