@@ -2,7 +2,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db, appUser } from "@/lib/db";
 import { resetAllowed } from "@/lib/db/bootstrap";
-import { canAccess, getCurrentUser, landingFor, NAV_BY_ROLE } from "@/lib/auth";
+import { canAccess, getCurrentUser, landingFor, NAV_BY_ROLE, oneClickAllowed } from "@/lib/auth";
 import { NoAccess } from "@/components/no-access";
 import { ROLE_LABEL } from "@/lib/constants";
 import { getHospitalBrand } from "@/lib/hospital";
@@ -19,9 +19,6 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const users = await db
-    .select({ id: appUser.id, name: appUser.name, role: appUser.role })
-    .from(appUser);
   const nav = NAV_BY_ROLE[user.role] ?? [];
   // Every section in the product, so the breadcrumb can name a screen even when
   // it is not in this role's own menu.
@@ -34,6 +31,15 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   // of the profile row (memoised, so the dashboard reuses it).
   const brand = await getHospitalBrand();
   const demoMode = brand.demoMode;
+
+  // The role switcher's one-click targets. Only sent to the browser in demo
+  // mode (otherwise it would hand every client the staff directory), and never
+  // the administrator on the live site, where that account needs its password.
+  const users = demoMode
+    ? (await db.select({ id: appUser.id, name: appUser.name, role: appUser.role }).from(appUser)).filter((u) =>
+        oneClickAllowed(u.role)
+      )
+    : [];
 
   // Page access: the role's own menu (plus a patient's record); the
   // administrator opens everything. What actually withholds a page's data is
