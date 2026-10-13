@@ -70,7 +70,7 @@ refractionist role, privacy policy and terms pages, CSV import, refunds and cred
 | P0-5 | Unlimited back-dating overlapped a bed's previous stay. Refused before the bed's last discharge and beyond 7 days. | [x] walkthrough (2-day back-date on fresh data) |
 | P0-6 | Discharge was six writes without a transaction. Now one transaction claiming the admission first. | [x] walkthrough |
 | P0-7 | Duplicate lab tube numbers / double collection. Sequence-based serial in a transaction; DB uniqueness. | [x] walkthrough; [~] concurrency |
-| P0-8 | Dispensing had no quantity cap or prescription-to-encounter check. Both enforced under an encounter lock. | [~] |
+| P0-8 | Dispensing had no quantity cap or prescription-to-encounter check. Both enforced under an encounter lock. | [x] issuing 31 of 30 prescribed (300 in stock) refused, nothing written |
 
 ### P1: core workflows and security hardening
 
@@ -80,11 +80,11 @@ refractionist role, privacy policy and terms pages, CSV import, refunds and cred
 | P1-2 | Charges after the bill was final. Every charge-writing action (posting, manual lines, dispensing, lab and imaging orders) takes the unbilled-encounter lock. | [x] walkthrough; [~] race not load-tested |
 | P1-3 | Radiology never billed. Now billed from order (like lab); per study, only orders beyond the visit's lab orders and those already posted are charged. | [~] [?] owner to confirm the rule |
 | P1-4 | Same item posted twice. One transaction per batch; DB uniqueness. | [x] walkthrough |
-| P1-5 | Claim on an unbilled visit; outcomes overwriting each other. Guarded. | [~] |
+| P1-5 | Claim on an unbilled visit; outcomes overwriting each other. Guarded. | [x] replayed claim on an unbilled visit refused, no row written |
 | P1-6 | Double arrival, double-booked slots, reschedule reviving a cancelled slot. Conditional writes; DB slot uniqueness. | [x] reschedule test |
 | P1-7 | Unconditional encounter status writes. Conditional on allowed previous statuses. | [x] walkthrough |
 | P1-8 | No sign-in throttling; username timing leak; blocking scrypt. 5 failures per username per 15 min; dummy-hash compare; async scrypt. | [x] new `auth.spec` test |
-| P1-9 | Sessions survived password changes. Own change signs out other sessions; admin reset signs that user out elsewhere. Account disable still missing (needs a column). | [~] revocation; [ ] disable |
+| P1-9 | Sessions survived password changes; accounts could not be disabled. Password changes revoke other sessions. `app_user.active` (migration 0005): a disabled account cannot sign in by password or one-click, its sessions end on the next request, it leaves the login cards; you cannot disable yourself or the last active administrator. | [x] new `auth.spec` test |
 | P1-10 | Void-and-reissue cannot correct an overcharge. | [?] needs a "reversal line" rule (conflicts with forward-only) |
 | P1-11 | "Who did it" from the form: MRD coder from the session; radiology reporter must be the signed-in radiologist when linked. | [~] full fix needs a `signed_by` column |
 | P1-12 | DB constraints (migration 0002: 8 unique + 12 foreign-key indexes). | [x] dev: duplicates checked, applied, Reset Demo reseeds cleanly. Production: **not applied** |
@@ -98,21 +98,21 @@ refractionist role, privacy policy and terms pages, CSV import, refunds and cred
 | P2-2 | Dashboard alerts truncated patient names on phones. | [x] 320 px screenshot |
 | P2-3 | Form labels not associated with inputs (~85 fields). | [x] `getByLabel` now works in the tests |
 | P2-4 | Contrast: secondary text 4.44:1, control borders 1.48:1, placeholders 2.75:1. Now ≥ 4.5:1 text, ≥ 3:1 borders. | [x] tokens measured |
-| P2-5 | Panel `overflow-hidden` broke sticky elements (Sign & Save bar). Now `overflow-clip`. | [~] |
-| P2-6 | Drawer, palette, quick view: no focus management; no skip link. Added. | [~] |
-| P2-7 | Notifications popover off-screen on phones; Help hidden. Fixed. | [~] |
+| P2-5 | Panel `overflow-hidden` broke sticky elements (Sign & Save bar). Now `overflow-clip`. | [x] Sign & Save visible after scrolling 870 px |
+| P2-6 | Drawer, palette, quick view: no focus management; no skip link. Added; the focused skip link covered the phone menu button and was moved below the header. | [x] drawer: focus in, 30 Tabs stay inside, Escape returns focus; skip link first in Tab order |
+| P2-7 | Notifications popover off-screen on phones; Help hidden. Fixed (Help in account menu on phones). | [x] popover at 16 to 374 px on a 390 px screen |
 | P2-8 | Layouts that did not stack; detail pages split too early. | [x] `layout` phone + desktop pass |
 | P2-9 | Status by colour only. Text labels added. | [~] |
 | P2-10 | Links and forms shown to roles that cannot use them; alerts to forbidden screens. `ACTION_ROLES` + role-aware links. | [x] review confirmed the map matches every `authorize()` |
 | P2-11 | Hospital profile did not re-brand the screens. Shell and dashboard read it. | [~] login page and browser title still use the constant |
 | P2-12 | Session cookie `Secure` depended on an env var. Now always on Vercel. | [~] |
 | P2-13 | Security-relevant changes not audited. | [?] README limits audit to four corrections |
-| P2-14 | DB TLS not verified (`rejectUnauthorized: false`). | [ ] needs the Supabase CA certificate |
+| P2-14 | DB TLS not verified. Optional `DATABASE_CA_CERT` (Supabase CA, PEM) turns on verification; unset, behaviour is unchanged. | [~] takes effect once the certificate is configured |
 | P2-15 | Backups held session tokens and password hashes. Sessions and failed sign-ins excluded; hashes still included (needed to restore logins). | [~] |
 | P2-16 | Patient edits could silently undo a concurrent edit. Refused if changed since load; audit atomic. | [x] patient-edit test |
-| P2-17 | OPD counts drop visits later admitted. | [ ] needs an original-type column |
-| P2-18 | Outstanding-revenue figure wrong across periods. | [ ] |
-| P2-19 | Performance. Dashboard 2.3 s → 0.8 s (parallel reads); billing 0.8 s → 0.6 s. Remaining N+1 in insurance worklists. | [x] measured against a `main` build side by side |
+| P2-17 | OPD counts dropped visits later admitted. Now counted as "began as an OPD visit" (types opd and ipd; admission is the only path to ipd). Casualty arrivals stay counted, as before. | [~] [?] confirm casualty belongs in OPD figures |
+| P2-18 | Outstanding revenue mixed periods. Now bills whose bill date falls in the period, whole patient share minus advance, floored like the bill. | [~] |
+| P2-19 | Performance. Dashboard 2.3 s → 0.8 s; billing worklist 0.8 s → 0.33 s; claims 0.7 s → 0.29 s; reports 0.8 s → 0.6 s (grouped queries, parallel reads). | [x] measured; all 24 billing and insurance pages compared with the previous build: identical figures |
 | P2-20 | "My Queue" shows every consultant's patients. | owner decision: keep |
 | P2-21 | Duplicate patients. Owner decision: soft warning (same name + mobile), values kept, explicit "Register as a new patient"; Enter never confirms. | [x] walkthrough exercises it |
 
@@ -123,7 +123,7 @@ safe `returnTo`/`backTo` redirects; alert polling paused in background tabs; MRD
 masters Edit links with context; disabled pagination not focusable; empty states with a next
 action; success toasts only when something was written; branded 404 and print error pages;
 title template; navy avatars replaced; deadlocks between crossing bed actions handled.
-Open: type scale (25 sizes) and radii tokens; rem steps on a 13 px root (a `--spacing` token was
+Also done: the booking reason no longer travels in redirect URLs. Open: an administrator's role can be changed away from admin with no last-admin guard (a role change, not a disable); bill, claim and pre-auth numbers use the fixed `UHID_YEAR` at render time, so the year must first come from each record's own date; type scale (25 sizes) and radii tokens; rem steps on a 13 px root (a `--spacing` token was
 deliberately not added: it would rescale ~700 utilities at once); username and visit reason in
 URLs; full CSP (needs nonces); scrypt parameters; `UHID_YEAR` hard-coded to 2026; seeded
 `DEMO_PASSWORD` committed in the repo.
@@ -169,34 +169,38 @@ rows during the loading skeleton; the test now waits).
 | Decision | Answer |
 |---|---|
 | Live-site access | Keep demo mode; block one-click Administrator and Reset Demo there (done) |
-| Database migrations | Dev now (0002-0004 applied); production by the owner after a backup |
+| Database migrations | Dev now (0002-0005 applied); production by the owner after a backup |
 | Doctor queue filtering | Keep showing everyone |
 | Duplicate patients | Soft warning (done) |
 | Dev Reset Demo for tests | Approved and run |
-| Still open | Radiology billing rule (P1-3); bill reversal lines (P1-10); auditing security changes (P2-13); clinical thresholds (8 h overdue vitals, 2 h housekeeping, critical lab limits have no cited source) |
+| Still open | Radiology billing rule (P1-3); bill reversal lines (P1-10); auditing security changes (P2-13); whether casualty arrivals belong in OPD figures (P2-17); clinical thresholds (8 h overdue vitals, 2 h housekeeping, critical lab limits have no cited source) |
 
 ## 7. Known limitations and blockers
 
-- **Production database**: migrations 0002-0004 are not applied. Order: deploy-independent;
-  run `npm run db:backup:prod`, then `npm run db:migrate:prod`. 0002's unique indexes fail if
-  production already holds duplicates (dev had none); 0004 only touches seed-made postings.
-  Until 0003 is applied, sign-in throttling silently does nothing (sign-in keeps working).
+- **Production database**: migrations 0002-0005 are not applied. Run `npm run db:backup:prod`,
+  then `npm run db:migrate:prod`. 0002's unique indexes fail if production already holds
+  duplicates (dev had none); 0004 only touches seed-made postings. Until 0003 is applied,
+  sign-in throttling silently does nothing. **0005 must be applied before or together with
+  the deploy**: the new code reads `app_user.active`, so without it sign-in and every page
+  that loads the signed-in user fail.
 - **Live administrator password** is the committed demo password; change it in Masters → Users.
 - **Concurrency** guarantees are by construction (conditional writes, row locks, unique indexes)
   and by review, not by a load test.
 - **Disk**: drive C: filled up during parallel agent installs; 2.4 GB free afterwards.
 - **No compliance claim** (HIPAA, GDPR, DPDP or other). Present: server-side role checks on every
   action and page, hashed passwords with throttling, http-only Secure sessions, RLS closing the
-  Supabase REST API, audited corrections, integrity constraints, security headers. Gaps: account
-  disable, P2-13 to P2-15, no retention/deletion policy, no privacy policy page.
+  Supabase REST API, audited corrections, integrity constraints, security headers, account
+  disable. Gaps: P2-13, P2-14 until the CA is configured, P2-15, no retention/deletion policy,
+  no privacy policy page.
 
 ## 8. Next recommended actions
 
 1. Review and merge `claude/audit-redesign` (pull request), then back up and migrate production.
 2. Change the live administrator password.
 3. Decide P1-3, P1-10, P2-13 and the clinical thresholds.
-4. Next batch: account disable (P1-9), DB TLS (P2-14), OPD count (P2-17), revenue (P2-18),
-   insurance N+1, type/radius tokens, ESLint.
+4. Configure `DATABASE_CA_CERT` (Supabase CA) on Vercel to turn on verified TLS (P2-14).
+5. Next batch: last-administrator guard on role changes; bill/claim/pre-auth year from the
+   record's own date; type and radius tokens; ESLint.
 
 ## 9. Lint
 
