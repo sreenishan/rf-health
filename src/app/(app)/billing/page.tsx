@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Receipt } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
-import { getBillableEncounters, getUnbilledItems } from "@/lib/billing";
+import { getBillableEncounters } from "@/lib/billing";
 import { inr } from "@/lib/money";
 import { fmtDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -23,10 +23,7 @@ export default async function BillingQueuePage() {
   await requirePageAccess();
   await ensureSeeded();
 
-  const rows = await Promise.all((await getBillableEncounters()).map(async (r) => {
-      const items = await getUnbilledItems(r.encounterId);
-      return { ...r, unbilledAmount: items.reduce((n, i) => n + i.amount, 0) };
-    }));
+  const rows = await getBillableEncounters();
 
   const pendingItems = rows.reduce((n, r) => n + r.unbilledCount, 0);
   const pendingValue = rows.reduce((n, r) => n + r.unbilledAmount, 0);
