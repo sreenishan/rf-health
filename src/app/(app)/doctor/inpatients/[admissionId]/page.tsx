@@ -17,7 +17,8 @@ import {
   service,
   vitals,
   ward, first } from "@/lib/db";
-import { getTemplateForDepartment } from "@/lib/templates";
+import { encounterNoteTemplate } from "@/lib/specialties";
+import { findTemplate } from "@/lib/templates";
 import { dayOfStay, inr } from "@/lib/money";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
@@ -34,7 +35,7 @@ import {
   DISCHARGE_TEMPLATE,
   DISCHARGE_TEMPLATE_KEY,
   DISCHARGE_TYPES,
-  findNoteField,
+  findNoteDiagnosis,
   noteMode,
   rxLine,
 } from "../../_lib/notes";
@@ -88,13 +89,15 @@ export default async function InpatientChartPage({
       .where(eq(bedOccupancy.admissionId, id))
       .orderBy(desc(bedOccupancy.fromTs)).then(first);
 
-  const template = getTemplateForDepartment(enc.department);
-
   const notes = await db
       .select()
       .from(clinicalNote)
       .where(eq(clinicalNote.encounterId, enc.id))
       .orderBy(asc(clinicalNote.createdAt));
+
+  // The template this stay's notes are written in: the one its first note used,
+  // else the specialty's current one. New round notes follow it.
+  const template = await encounterNoteTemplate(enc, notes);
 
   const vitalRows = await db
       .select()
@@ -138,7 +141,7 @@ export default async function InpatientChartPage({
     (n) => n.templateKey === template.key && noteMode(template, n.payload) === "consult"
   );
   const dx = consultNote
-    ? findNoteField(template, consultNote.payload, "consult", /diagnos/)
+    ? findNoteDiagnosis(template, consultNote.payload, "consult")
     : null;
   const dischargeInitial: Record<string, string> = {};
   if (dx) dischargeInitial.diagnosis = dx.value;
@@ -232,7 +235,8 @@ export default async function InpatientChartPage({
             ) : (
               notes.map((n) => {
                 const isDischarge = n.templateKey === DISCHARGE_TEMPLATE_KEY;
-                const t = isDischarge ? DISCHARGE_TEMPLATE : template;
+                // Every saved note reads in the template it was written with.
+                const t = isDischarge ? DISCHARGE_TEMPLATE : (findTemplate(n.templateKey) ?? template);
                 const mode = isDischarge ? "consult" : noteMode(t, n.payload);
                 const heading = isDischarge
                   ? "Discharge Summary"
@@ -277,6 +281,7 @@ export default async function InpatientChartPage({
               >
                 <form action={saveRoundNote}>
                   <input type="hidden" name="admissionId" value={adm.id} />
+                  <input type="hidden" name="templateKey" value={template.key} />
                   <NoteBands>
                     <TemplateForm template={template} mode="round" />
                   </NoteBands>

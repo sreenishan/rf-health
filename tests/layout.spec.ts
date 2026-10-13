@@ -56,6 +56,7 @@ const LIST_ROUTES = [
   "/masters/services",
   "/masters/wards",
   "/masters/beds",
+  "/masters/specialties",
   "/masters/consultants",
   "/masters/drugs",
   "/masters/payers",

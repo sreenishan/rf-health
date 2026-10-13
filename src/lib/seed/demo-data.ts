@@ -1,13 +1,8 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "./index";
 import * as s from "@/lib/db/schema";
-import {
-  DEPARTMENT_TEMPLATE,
-  SHIFTS,
-  UHID_PREFIX,
-  UHID_YEAR,
-  type Department,
-} from "@/lib/constants";
+import { SHIFTS, UHID_PREFIX, UHID_YEAR } from "@/lib/constants";
+import { SEED_TEMPLATE, type SeedSpecialty as Department } from "./specialties";
 import { splitRoomRent, splitShare } from "@/lib/money";
 import { first, one } from "@/lib/db";
 
@@ -1661,7 +1656,7 @@ export async function seedDemoData(db: Db): Promise<void> {
     await db.insert(s.clinicalNote)
             .values({
               encounterId: enc.id,
-              templateKey: DEPARTMENT_TEMPLATE[a.department],
+              templateKey: SEED_TEMPLATE[a.department],
               payload: notePayload(a.department, a.note),
               authoredBy: doctorUserId,
               createdAt: clampPast(addMinutes(admittedAt, 45), now),
@@ -1788,7 +1783,7 @@ export async function seedDemoData(db: Db): Promise<void> {
       await db.insert(s.clinicalNote)
                 .values({
                   encounterId: enc.id,
-                  templateKey: DEPARTMENT_TEMPLATE[q.department],
+                  templateKey: SEED_TEMPLATE[q.department],
                   payload: notePayload(q.department, q.note),
                   authoredBy: doctorUserId,
                   createdAt: clampPast(addMinutes(startedAt, 25), now),
@@ -1870,7 +1865,7 @@ export async function seedDemoData(db: Db): Promise<void> {
     await db.insert(s.clinicalNote)
             .values({
               encounterId: enc.id,
-              templateKey: DEPARTMENT_TEMPLATE[d.department],
+              templateKey: SEED_TEMPLATE[d.department],
               payload: notePayload(d.department, d.note),
               authoredBy: doctorUserId,
               createdAt: addMinutes(admittedAt, 50),

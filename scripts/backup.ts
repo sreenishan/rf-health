@@ -7,8 +7,9 @@
  *   npm run db:restore -- <dir>    restore a backup into the dev database
  *
  * A backup is a folder in ./backups (git-ignored) with one JSON file per
- * table and a manifest. Restore refuses any database that already has data,
- * so it can never overwrite anything: migrate a fresh database, then restore.
+ * table and a manifest. Restore refuses any database that already has data
+ * (beyond the default rows a migration ships, see MIGRATION_FILLED), so it can
+ * never overwrite anything: migrate a fresh database, then restore.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -56,6 +57,13 @@ async function backup(label: string) {
   console.log(`Backed up ${total} rows from ${present.length} tables to ${dir}`);
 }
 
+/**
+ * Tables a migration fills with default rows (0009 adds the shipped
+ * specialties), so they are not empty in a freshly migrated database. Restore
+ * replaces those rows with the backup's when the backup has the table.
+ */
+const MIGRATION_FILLED = new Set(["specialty"]);
+
 async function restore(dir: string) {
   if (!dir || !fs.existsSync(path.join(dir, "manifest.json"))) throw new Error("Give a backup folder, e.g. npm run db:restore -- backups/prod-2026-...");
   const { present } = await existingTables();
@@ -64,13 +72,14 @@ async function restore(dir: string) {
   const restorable = present.filter((t) => fs.existsSync(path.join(dir, `${t}.json`)));
   for (const t of restorable) {
     const [{ n }] = (await db.execute(sql.raw(`select count(*)::int as n from "${t}"`))).rows as { n: number }[];
-    if (n > 0) throw new Error(`Refusing to restore: table ${t} already has data. Restore only into a freshly migrated, empty database.`);
+    if (n > 0 && !MIGRATION_FILLED.has(t)) throw new Error(`Refusing to restore: table ${t} already has data. Restore only into a freshly migrated, empty database.`);
   }
   await db.transaction(async (tx) => {
     await tx.execute(sql`set local statement_timeout = '300s'`);
     // Parents first: the reverse of the wipe order.
     for (const t of [...restorable].reverse()) {
       const json = fs.readFileSync(path.join(dir, `${t}.json`), "utf8");
+      if (MIGRATION_FILLED.has(t)) await tx.execute(sql`delete from ${sql.identifier(t)}`);
       await tx.execute(sql`insert into ${sql.identifier(t)} select * from json_populate_recordset(null::${sql.identifier(t)}, ${json}::json)`);
     }
     // Serial ids continue after the restored rows (tables with text ids have no sequence).

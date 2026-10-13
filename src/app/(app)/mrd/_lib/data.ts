@@ -152,6 +152,7 @@ async function codedEncounterIds(): Promise<Set<number>> {
  */
 const CODING_KEYS = [
   "diagnosis",
+  "final_diagnosis",
   "provisional_diagnosis",
   "procedures",
   "chief_complaint",
@@ -224,7 +225,8 @@ function diagnosisLine(payloads: { templateKey: string; payload: Record<string, 
   const summary = payloads.find((p) => p.templateKey === DISCHARGE_TEMPLATE_KEY);
   const ordered = summary ? [summary, ...payloads.filter((p) => p !== summary)] : payloads;
   for (const p of ordered) {
-    for (const k of ["diagnosis", "provisional_diagnosis"]) {
+    // A confirmed (final) diagnosis before the provisional one.
+    for (const k of ["diagnosis", "final_diagnosis", "provisional_diagnosis"]) {
       const v = p.payload?.[k];
       if (typeof v === "string" && v.trim()) return v.trim();
     }

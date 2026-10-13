@@ -11,6 +11,7 @@ export const TABS = [
   { href: "/masters/services", label: "Services & Tariffs", icon: "ReceiptText" },
   { href: "/masters/wards", label: "Wards", icon: "Hotel" },
   { href: "/masters/beds", label: "Beds", icon: "BedDouble" },
+  { href: "/masters/specialties", label: "Specialties", icon: "Layers" },
   { href: "/masters/consultants", label: "Consultants", icon: "Stethoscope" },
   { href: "/masters/drugs", label: "Drug Formulary", icon: "Pill" },
   { href: "/masters/payers", label: "Payers", icon: "Landmark" },

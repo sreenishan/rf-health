@@ -10,7 +10,7 @@ import type { ClinicalTemplate } from "./types";
  * bill history both render note titles by looking a key up in the registry.
  *
  * Kept as TypeScript rather than JSON because it applies to every department,
- * whereas the four specialty files are per-department data.
+ * whereas the note templates are per-specialty data.
  */
 
 export const DISCHARGE_TEMPLATE_KEY = "discharge-summary";

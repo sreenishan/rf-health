@@ -432,16 +432,17 @@ async function getConsultationServices(): Promise<{ name: string; rate: number }
       .where(eq(service.category, "Consultation"));
 }
 
-/** Service-master row for a department's consultation, e.g. "Orthopaedics — Consultation". */
+/**
+ * Service-master row for a department's consultation, e.g. "Orthopaedics
+ * Consultation". Exact name only: administrators add specialties, and a
+ * prefix match would bill a new "Obstetrics" visit at the "Obstetrics &
+ * Gynaecology Consultation" rate. No such row, no consultation line.
+ */
 function consultationServiceFor(
   rows: { name: string; rate: number }[],
   department: string
 ): { name: string; rate: number } | null {
-  return (
-    rows.find((r) => r.name === `${department} Consultation`) ??
-    rows.find((r) => r.name.startsWith(department)) ??
-    null
-  );
+  return rows.find((r) => r.name === `${department} Consultation`) ?? null;
 }
 
 /* ────────────────────────────────────────────────────────────────────────────

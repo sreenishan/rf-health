@@ -4,11 +4,12 @@ import { and, asc, eq, gte, lt } from "drizzle-orm";
 import { appointment, consultant, db, patient, first } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { bookAppointment } from "@/app/actions/scheduling";
-import { DEPARTMENTS, SLOT_TIMES, type Department } from "@/lib/constants";
+import { SLOT_TIMES } from "@/lib/constants";
+import { bookableSpecialties } from "@/lib/specialties";
 import { cn, fmtDate } from "@/lib/utils";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
-import { PageHeader, Panel } from "@/components/ui/panel";
+import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import {
   SESSIONS,
   addDays,
@@ -72,15 +73,20 @@ export default async function BookAppointmentPage({
   const typedReason = (sp.reason ?? (await readBookingReason())).trim();
 
   const doctors = await db.select().from(consultant).orderBy(asc(consultant.name));
+  // Active specialties that have someone to book with.
+  const departments = await bookableSpecialties(doctors);
 
   // Consultant first, department second: a chosen consultant already names the
-  // clinic, and picking a department resets to its first consultant.
-  const byId = doctors.find((c) => String(c.id) === (sp.consultantId ?? ""));
-  const dept: Department = byId
-    ? (byId.department as Department)
-    : (DEPARTMENTS.find((d) => d === sp.department) ?? DEPARTMENTS[0]);
+  // clinic, and picking a department resets to its first consultant. A
+  // consultant in a deactivated specialty is not preselected (bookAppointment
+  // refuses them too).
+  const byId = doctors.find((c) => String(c.id) === (sp.consultantId ?? "") && departments.includes(c.department));
+  const dept = byId
+    ? byId.department
+    : (departments.find((d) => d === sp.department) ?? departments[0]);
   const inDept = doctors.filter((c) => c.department === dept);
   const chosen = byId ?? inDept[0];
+  if (!chosen) return <NoConsultants />;
 
   const selectedPatient = await db
       .select()
@@ -258,7 +264,7 @@ export default async function BookAppointmentPage({
             }
           >
             <div className="mb-2 flex flex-wrap gap-1.5">
-              {DEPARTMENTS.map((d) => (
+              {departments.map((d) => (
                 <Link
                   key={d}
                   href={withParams("/appointments/new", {
@@ -406,6 +412,27 @@ export default async function BookAppointmentPage({
           </div>
         </form>
       )}
+    </>
+  );
+}
+
+/** No active specialty has a consultant: nothing can be booked yet. */
+function NoConsultants() {
+  return (
+    <>
+      <PageHeader title="Book Appointment" />
+      <Panel>
+        <EmptyState
+          icon={<CalendarPlus strokeWidth={1.5} />}
+          title="No consultant to book with"
+          message="No active specialty has a consultant yet. An administrator adds them in Masters, under Specialties and Consultants."
+          action={
+            <Link href="/appointments" className={buttonVariants({ variant: "secondary" })}>
+              Back to appointments
+            </Link>
+          }
+        />
+      </Panel>
     </>
   );
 }

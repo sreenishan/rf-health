@@ -77,6 +77,19 @@ export function findNoteField(
   return null;
 }
 
+/**
+ * A note's diagnosis: the final (confirmed) diagnosis when the template has
+ * one and it is filled in, otherwise the first diagnosis field that is (the
+ * provisional diagnosis).
+ */
+export function findNoteDiagnosis(
+  template: ClinicalTemplate,
+  payload: Record<string, string>,
+  mode: "consult" | "round"
+): { label: string; value: string } | null {
+  return findNoteField(template, payload, mode, /^final_diagnosis$/) ?? findNoteField(template, payload, mode, /diagnos/);
+}
+
 /* ── Document numbering ──────────────────────────────────────────────────── */
 
 const docNo = (prefix: string, id: number, on: Date) =>
