@@ -87,7 +87,8 @@ export default async function CasualtyIntakePage({
   const doctors = await db.select().from(consultant).orderBy(asc(consultant.name));
   // Active specialties that have someone to receive the patient.
   const departments = await bookableSpecialties(doctors);
-  const byId = doctors.find((c) => String(c.id) === (sp.consultantId ?? ""));
+  // Not a consultant in a deactivated specialty (registerCasualtyArrival refuses them too).
+  const byId = doctors.find((c) => String(c.id) === (sp.consultantId ?? "") && departments.includes(c.department));
   const dept = byId
     ? byId.department
     : (departments.find((d) => d === sp.department) ?? departments[0]);

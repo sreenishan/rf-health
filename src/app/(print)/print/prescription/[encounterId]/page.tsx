@@ -13,7 +13,7 @@ import { encounterNoteTemplate } from "@/lib/specialties";
 import { ageSex, fmtDate, fmtDateTime } from "@/lib/utils";
 import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-layout";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { findNoteField, noteMode, opNo } from "@/app/(app)/doctor/_lib/notes";
+import { findNoteDiagnosis, findNoteField, noteMode, opNo } from "@/app/(app)/doctor/_lib/notes";
 import { DocBlock } from "@/app/(app)/doctor/_lib/doc-block";
 import { latestByEncounter, vitalsParts } from "@/app/(app)/doctor/_lib/vitals";
 import { requireSignedIn } from "@/lib/auth";
@@ -53,7 +53,7 @@ export default async function PrescriptionDocument({
     notes.find((n) => n.templateKey === template.key);
 
   const diagnosis = note
-    ? findNoteField(template, note.payload, noteMode(template, note.payload), /diagnos/)
+    ? findNoteDiagnosis(template, note.payload, noteMode(template, note.payload))
     : null;
   const advice = note
     ? findNoteField(template, note.payload, noteMode(template, note.payload), /plan|advice/)

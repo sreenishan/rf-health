@@ -41,6 +41,11 @@ import {
 import { flash } from "@/lib/flash";
 import type { Change } from "@/lib/audit";
 import { fmtDateTime } from "@/lib/utils";
+import { specialtyIsActive } from "@/lib/specialties";
+
+/** Refusal shown when a consultant's specialty has been deactivated in the master. */
+const notOffered = (department: string) =>
+  `${department} is inactive in the Specialties master and is not offered for booking. Choose another consultant.`;
 
 /**
  * Scheduling and casualty mutations — booking a slot (§5.2), the arrival that
@@ -175,6 +180,10 @@ export async function bookAppointment(formData: FormData) {
   const doctor = await db.select().from(consultant).where(eq(consultant.id, consultantId)).then(first);
   const person = await db.select({ id: patient.id }).from(patient).where(eq(patient.id, patientId)).then(first);
   if (!doctor || !person) redirect(await back({}));
+  if (!(await specialtyIsActive(doctor.department))) {
+    await flash(notOffered(doctor.department), "error");
+    redirect(await back({}));
+  }
 
   const at = slotAt(day, slot);
 
@@ -391,6 +400,12 @@ export async function rescheduleAppointment(formData: FormData) {
   const from = await db.select().from(consultant).where(eq(consultant.id, appt.consultantId)).then(first);
   const to = await db.select().from(consultant).where(eq(consultant.id, consultantId)).then(first);
   if (!to) redirect(back);
+  // Moving to another consultant is a new booking with them; staying with the
+  // same consultant keeps the specialty the appointment was booked under.
+  if (consultantId !== appt.consultantId && !(await specialtyIsActive(to.department))) {
+    await flash(notOffered(to.department), "error");
+    redirect(back);
+  }
   if (at.getTime() === appt.slotAt.getTime() && consultantId === appt.consultantId) {
     await flash("That is the slot it is already booked in.", "info");
     redirect(back);
@@ -478,6 +493,10 @@ export async function registerCasualtyArrival(formData: FormData) {
 
   const doctor = await db.select().from(consultant).where(eq(consultant.id, consultantId)).then(first);
   if (!doctor) redirect(back);
+  if (!(await specialtyIsActive(doctor.department))) {
+    await flash(notOffered(doctor.department), "error");
+    redirect(back);
+  }
 
   const arrivalMode =
     (ARRIVAL_MODES as readonly string[]).find((m) => m === arrivalModeRaw) ?? ARRIVAL_MODES[0];

@@ -237,8 +237,8 @@ export default async function BookOpdPage({
       </Panel>
 
       <form action={bookOpdVisit}>
+        {/* No department field: bookOpdVisit files the visit under the chosen consultant's specialty. */}
         <input type="hidden" name="patientId" value={p.id} />
-        <input type="hidden" name="department" value={selected} />
 
         {/* ── 2 · Consultant ─────────────────────────────────────────────── */}
         <Panel

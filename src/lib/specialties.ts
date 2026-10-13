@@ -37,6 +37,15 @@ export async function getSpecialty(name: string): Promise<Specialty | undefined>
 }
 
 /**
+ * Is this specialty offered for new bookings and new consultants? Only an
+ * active specialty in the master is. Records already filed under an inactive
+ * or unknown one keep it; only new ones are refused.
+ */
+export async function specialtyIsActive(department: string): Promise<boolean> {
+  return (await getSpecialty(department))?.active ?? false;
+}
+
+/**
  * What a booking screen offers: the active specialties, in master order, that
  * have at least one of these consultants (a specialty with nobody to see would
  * be a dead end).

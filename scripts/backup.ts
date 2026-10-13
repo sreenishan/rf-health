@@ -7,8 +7,9 @@
  *   npm run db:restore -- <dir>    restore a backup into the dev database
  *
  * A backup is a folder in ./backups (git-ignored) with one JSON file per
- * table and a manifest. Restore refuses any database that already has data,
- * so it can never overwrite anything: migrate a fresh database, then restore.
+ * table and a manifest. Restore refuses any database that already has data
+ * (beyond the default rows a migration ships, see MIGRATION_FILLED), so it can
+ * never overwrite anything: migrate a fresh database, then restore.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -26,18 +27,25 @@ const EPHEMERAL = new Set(["session", "sign_in_failure"]);
 const TABLES = WIPE_ORDER.map((t) => getTableName(t)).filter((t) => !EPHEMERAL.has(t));
 
 /**
- * Tables a migration fills with default rows (0009 adds the shipped
- * specialties), so they are not empty in a freshly migrated database. Restore
- * replaces those rows with the backup's.
+ * The tables in TABLES that exist in this database. Code can run ahead of the
+ * schema (a backup is taken with the new code checked out, before its
+ * migrations are applied), so tables a pending migration will create are
+ * skipped rather than failing the backup.
  */
-const MIGRATION_FILLED = new Set(["specialty"]);
+async function existingTables(): Promise<{ present: string[]; missing: string[] }> {
+  const rows = (await db.execute(sql`select table_name from information_schema.tables where table_schema = current_schema()`)).rows as { table_name: string }[];
+  const have = new Set(rows.map((r) => r.table_name));
+  return { present: TABLES.filter((t) => have.has(t)), missing: TABLES.filter((t) => !have.has(t)) };
+}
 
 async function backup(label: string) {
+  const { present, missing } = await existingTables();
+  if (missing.length) console.log(`Not in this database yet (skipped): ${missing.join(", ")}`);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const dir = path.join("backups", `${label}-${stamp}`);
   fs.mkdirSync(dir, { recursive: true });
   const counts: Record<string, number> = {};
-  for (const t of TABLES) {
+  for (const t of present) {
     const rows = await db.execute(sql.raw(`select coalesce(json_agg(x), '[]'::json) as rows from "${t}" x`));
     const data = (rows.rows[0] as { rows: unknown[] }).rows;
     fs.writeFileSync(path.join(dir, `${t}.json`), JSON.stringify(data));
@@ -46,30 +54,36 @@ async function backup(label: string) {
   const migrations = await db.execute(sql`select hash, created_at from drizzle.__drizzle_migrations order by id`);
   fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ label, at: new Date().toISOString(), counts, migrations: migrations.rows }, null, 2));
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
-  console.log(`Backed up ${total} rows from ${TABLES.length} tables to ${dir}`);
+  console.log(`Backed up ${total} rows from ${present.length} tables to ${dir}`);
 }
+
+/**
+ * Tables a migration fills with default rows (0009 adds the shipped
+ * specialties), so they are not empty in a freshly migrated database. Restore
+ * replaces those rows with the backup's when the backup has the table.
+ */
+const MIGRATION_FILLED = new Set(["specialty"]);
 
 async function restore(dir: string) {
   if (!dir || !fs.existsSync(path.join(dir, "manifest.json"))) throw new Error("Give a backup folder, e.g. npm run db:restore -- backups/prod-2026-...");
-  const manifest = JSON.parse(fs.readFileSync(path.join(dir, "manifest.json"), "utf8")) as { counts?: Record<string, number> };
-  // A backup taken before a table existed has no rows for it; that table is left as migrated.
-  const inBackup = (t: string) => Object.prototype.hasOwnProperty.call(manifest.counts ?? {}, t);
-  for (const t of TABLES) {
-    if (MIGRATION_FILLED.has(t)) continue;
+  const { present } = await existingTables();
+  // Only tables that exist here and were in the backup: an older backup has no
+  // file for a table added since; that table simply starts empty.
+  const restorable = present.filter((t) => fs.existsSync(path.join(dir, `${t}.json`)));
+  for (const t of restorable) {
     const [{ n }] = (await db.execute(sql.raw(`select count(*)::int as n from "${t}"`))).rows as { n: number }[];
-    if (n > 0) throw new Error(`Refusing to restore: table ${t} already has data. Restore only into a freshly migrated, empty database.`);
+    if (n > 0 && !MIGRATION_FILLED.has(t)) throw new Error(`Refusing to restore: table ${t} already has data. Restore only into a freshly migrated, empty database.`);
   }
   await db.transaction(async (tx) => {
     await tx.execute(sql`set local statement_timeout = '300s'`);
     // Parents first: the reverse of the wipe order.
-    for (const t of [...TABLES].reverse()) {
-      if (!inBackup(t)) continue;
-      if (MIGRATION_FILLED.has(t)) await tx.execute(sql`delete from ${sql.identifier(t)}`);
+    for (const t of [...restorable].reverse()) {
       const json = fs.readFileSync(path.join(dir, `${t}.json`), "utf8");
+      if (MIGRATION_FILLED.has(t)) await tx.execute(sql`delete from ${sql.identifier(t)}`);
       await tx.execute(sql`insert into ${sql.identifier(t)} select * from json_populate_recordset(null::${sql.identifier(t)}, ${json}::json)`);
     }
     // Serial ids continue after the restored rows (tables with text ids have no sequence).
-    for (const t of TABLES) {
+    for (const t of restorable) {
       const [{ seq }] = (await tx.execute(sql`select pg_get_serial_sequence(${`"${t}"`}, 'id') as seq`)).rows as { seq: string | null }[];
       if (seq) await tx.execute(sql.raw(`select setval('${seq}', coalesce((select max(id) from "${t}"), 0) + 1, false)`));
     }

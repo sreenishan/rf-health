@@ -35,7 +35,7 @@ import {
   DISCHARGE_TEMPLATE,
   DISCHARGE_TEMPLATE_KEY,
   DISCHARGE_TYPES,
-  findNoteField,
+  findNoteDiagnosis,
   noteMode,
   rxLine,
 } from "../../_lib/notes";
@@ -141,7 +141,7 @@ export default async function InpatientChartPage({
     (n) => n.templateKey === template.key && noteMode(template, n.payload) === "consult"
   );
   const dx = consultNote
-    ? findNoteField(template, consultNote.payload, "consult", /diagnos/)
+    ? findNoteDiagnosis(template, consultNote.payload, "consult")
     : null;
   const dischargeInitial: Record<string, string> = {};
   if (dx) dischargeInitial.diagnosis = dx.value;

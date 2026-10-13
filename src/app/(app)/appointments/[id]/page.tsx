@@ -29,6 +29,7 @@ import {
   rescheduleAppointment,
 } from "@/app/actions/scheduling";
 import { auditEntries } from "@/lib/audit";
+import { getSpecialties } from "@/lib/specialties";
 import { AuditTrail } from "@/components/audit-trail";
 import {
   CANCEL_REASONS,
@@ -117,6 +118,8 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
 
   const payers = await db.select().from(payer).orderBy(asc(payer.id));
   const doctors = await db.select().from(consultant).orderBy(asc(consultant.department), asc(consultant.name));
+  // Rescheduling may move to any consultant in an active specialty, or stay with this one.
+  const offered = new Set((await getSpecialties({ activeOnly: true })).map((s) => s.name));
   const history = await auditEntries({ entity: "appointment", entityId: appt.id });
   const status = appt.status as AppointmentStatus;
   const awaiting = AWAITING.includes(status);
@@ -383,7 +386,7 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
               </Field>
               <Field label="Consultant" required span={4}>
                 <Select name="consultantId" required defaultValue={String(appt.consultantId)}>
-                  {doctors.map((c) => (
+                  {doctors.filter((c) => c.id === appt.consultantId || offered.has(c.department)).map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} · {c.department}
                     </option>

@@ -5,7 +5,7 @@ import { and, asc, eq, gte, lt } from "drizzle-orm";
 import { appointment, consultant, db, patient } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { APPOINTMENT_STATUS, SLOT_TIMES } from "@/lib/constants";
-import { specialtyRank } from "@/lib/specialties";
+import { getSpecialties, specialtyRank } from "@/lib/specialties";
 import { cn, fmtDate, fmtTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
@@ -127,6 +127,9 @@ export default async function AppointmentsPage({
   // Columns follow the specialty master's order, then the consultant's name,
   // so the same doctor sits in the same column every day of the week.
   const deptRank = await specialtyRank();
+  // Open slots are booking links only for consultants in an active specialty;
+  // a deactivated one keeps its column and its bookings but takes no new ones.
+  const offered = new Set((await getSpecialties({ activeOnly: true })).map((s) => s.name));
   const doctors = (await db
       .select()
       .from(consultant)
@@ -343,7 +346,7 @@ export default async function AppointmentsPage({
                             consultantName={c.name}
                             slot={slot}
                             iso={iso}
-                            canBook={canBook}
+                            canBook={canBook && offered.has(c.department)}
                             highlight={cells.get(`${c.id}|${slot}`)?.id === justBookedId}
                           />
                         </td>

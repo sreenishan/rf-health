@@ -74,8 +74,10 @@ export default async function BookAppointmentPage({
   const departments = await bookableSpecialties(doctors);
 
   // Consultant first, department second: a chosen consultant already names the
-  // clinic, and picking a department resets to its first consultant.
-  const byId = doctors.find((c) => String(c.id) === (sp.consultantId ?? ""));
+  // clinic, and picking a department resets to its first consultant. A
+  // consultant in a deactivated specialty is not preselected (bookAppointment
+  // refuses them too).
+  const byId = doctors.find((c) => String(c.id) === (sp.consultantId ?? "") && departments.includes(c.department));
   const dept = byId
     ? byId.department
     : (departments.find((d) => d === sp.department) ?? departments[0]);

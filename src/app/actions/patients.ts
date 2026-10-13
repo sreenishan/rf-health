@@ -15,6 +15,8 @@ import { authorize } from "@/lib/auth";
 import { diffFields } from "@/lib/audit";
 import { clearRegistrationDraft, saveRegistrationDraft } from "@/lib/registration-draft";
 import { BLOOD_GROUPS, EDIT_REASONS, SEXES } from "@/lib/constants";
+import { consultant } from "@/lib/db";
+import { specialtyIsActive } from "@/lib/specialties";
 
 /**
  * Registration (§ step 2) and OPD booking (§ step 3).
@@ -158,9 +160,23 @@ async function findLikelyDuplicate(name: string, phone: string) {
 export async function bookOpdVisit(formData: FormData) {
   await authorize(["front_desk"]);
   const patientId = Number(field(formData, "patientId"));
-  const department = field(formData, "department");
   const consultantId = Number(field(formData, "consultantId"));
   const payerId = Number(field(formData, "payerId"));
+
+  // The visit is filed under the consultant's own specialty, as an appointment
+  // is (bookAppointment), never the posted department: a stale page could name
+  // a clinic this doctor does not hold, and the specialty decides the note
+  // template, the consultation fee and whether the visit can go to surgery.
+  const doctor = await db
+      .select({ department: consultant.department })
+      .from(consultant)
+      .where(eq(consultant.id, consultantId))
+      .then(first);
+  if (!doctor || !(await specialtyIsActive(doctor.department))) {
+    await flash("Choose a consultant in a specialty that is offered for booking.", "error");
+    redirect(`/patients/${patientId}/book-opd`);
+  }
+  const department = doctor.department;
 
   await db.transaction(async (tx) => {
         const created = await tx

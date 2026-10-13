@@ -217,8 +217,8 @@ async function claimByEncounter(): Promise<Map<number, Claim>> {
  * The working diagnosis a pre-auth is raised on
  * ──────────────────────────────────────────────────────────────────────────── */
 
-/** Payload keys that hold a diagnosis, across every clinical template. */
-const DIAGNOSIS_KEYS = ["diagnosis", "provisional_diagnosis", "final_diagnosis"];
+/** Payload keys that hold a diagnosis, across every clinical template; a confirmed (final) one before the provisional one. */
+const DIAGNOSIS_KEYS = ["diagnosis", "final_diagnosis", "provisional_diagnosis"];
 
 function pickDiagnosis(payload: Record<string, string>): string | null {
   for (const k of DIAGNOSIS_KEYS) {
@@ -231,7 +231,8 @@ function pickDiagnosis(payload: Record<string, string>): string | null {
 /**
  * The diagnosis to raise a pre-auth on, per encounter. A signed discharge
  * summary's final diagnosis always wins; otherwise the latest consultation
- * note's provisional diagnosis. One grouped read rather than a query per row.
+ * note's final diagnosis, or its provisional one when no final diagnosis is
+ * recorded. One grouped read rather than a query per row.
  */
 export async function noteDiagnoses(encounterIds: number[]): Promise<Map<number, string>> {
   const out = new Map<number, string>();
