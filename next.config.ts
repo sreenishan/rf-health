@@ -16,6 +16,27 @@ const nextConfig: NextConfig = {
   },
 
   /**
+   * Defence-in-depth headers on every response. The app never frames itself,
+   * so no other site may frame it (clickjacking); links out do not carry the
+   * full URL; browsers do not guess content types. A full Content-Security-
+   * Policy is left out on purpose: Next's inline scripts would need nonces.
+   */
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        ],
+      },
+    ];
+  },
+
+  /**
    * The demo database lives in ./data, inside the project the dev watcher
    * watches. Every page that writes a row touches demo.db and its WAL, which
    * otherwise triggers a full dev rebuild — the app rebuilt continuously while

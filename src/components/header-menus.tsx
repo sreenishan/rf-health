@@ -58,8 +58,17 @@ export function NotificationsMenu() {
   };
   useEffect(() => {
     load();
-    const t = setInterval(load, 120_000);
-    return () => clearInterval(t);
+    // A background tab does not poll (each poll is several queries); coming
+    // back to the tab refreshes at once.
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") load();
+    }, 120_000);
+    const onVisible = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
 
   const count = notes?.length ?? 0;

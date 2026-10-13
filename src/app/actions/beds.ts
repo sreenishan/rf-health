@@ -62,7 +62,9 @@ export async function reserveBed(formData: FormData) {
   await authorize(["front_desk", "nurse"]);
   const bedId = num(formData, "bedId");
   const encounterId = num(formData, "encounterId");
-  const back = String(formData.get("returnTo") ?? "") || (bedId ? `/beds/${bedId}` : "/beds");
+  // Only a path on this site: "//host" or "/\host" would leave it.
+  const returnTo = String(formData.get("returnTo") ?? "");
+  const back = /^\/(?![/\\])[^\\\x00-\x20\x7f]*$/.test(returnTo) ? returnTo : bedId ? `/beds/${bedId}` : "/beds";
   if (!bedId || !encounterId) {
     redirect(encounterId ? `/admissions/${encounterId}/admit?bed=missing` : back);
   }
