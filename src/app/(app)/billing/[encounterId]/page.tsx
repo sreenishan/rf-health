@@ -7,6 +7,7 @@ import { auditEntries } from "@/lib/audit";
 import { AuditTrail } from "@/components/audit-trail";
 import {
   billNo,
+  finalBillRefusal,
   getBillSummary,
   getBillingContext,
   getEncounterPrescriptions,
@@ -73,6 +74,8 @@ export default async function PostChargesPage({
   const claimFiled = !!(await db.select({ id: claim.id }).from(claim).where(eq(claim.encounterId, encounterId)).then(first));
   const billHistory = await auditEntries({ entity: "bill", entityId: encounterId });
   const hasLines = summary.lines.length > 0;
+  // Null when the server would accept Generate Final Bill; otherwise the reason.
+  const finalRefusal = finalBillRefusal(enc, unbilled.length, summary.lines.length);
 
   const unbilledTotal = unbilled.reduce((n, i) => n + i.amount, 0);
   const isExcess = summary.balance < 0;
@@ -193,7 +196,7 @@ export default async function PostChargesPage({
                   <EmptyState
                     icon={<CheckCircle2 size={28} strokeWidth={1.5} />}
                     title="Everything is posted"
-                    message="No consultation, lab order or bed-day is waiting to be billed. Add any pharmacy or procedure charge below, then generate the final bill."
+                    message="No consultation, lab order, imaging study or bed-day is waiting to be billed. Add any pharmacy or procedure charge below, then generate the final bill."
                   />
                 ) : (
                   <Table>
@@ -613,7 +616,7 @@ export default async function PostChargesPage({
               >
                 Open Final Bill
               </Link>
-            ) : hasLines ? (
+            ) : finalRefusal === null ? (
               <form action={generateFinalBill} className="mt-3">
                 <input type="hidden" name="encounterId" value={encounterId} />
                 <Button type="submit" className="w-full">
@@ -622,7 +625,7 @@ export default async function PostChargesPage({
               </form>
             ) : (
               <p className="mt-3 border-t border-line pt-2 text-[11px] leading-snug text-ink-3">
-                Post at least one charge to generate the bill.
+                {finalRefusal}
               </p>
             )}
           </Panel>

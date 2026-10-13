@@ -2,15 +2,18 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
-import { db, admission, billLine, billPosting, billVoid, claim, encounter, first } from "@/lib/db";
+import { and, eq, sql } from "drizzle-orm";
+import { db, admission, auditLog, billLine, billPosting, billVoid, claim, encounter, first } from "@/lib/db";
 import { VOID_REASONS } from "@/lib/constants";
-import { recordAudit } from "@/lib/audit";
 import { inr } from "@/lib/money";
 import {
+  billableStatus,
   computeLineShares,
+  finalBillRefusal,
   getBillingContext,
+  getPostedLines,
   getUnbilledItems,
+  lockUnbilledEncounter,
   STATUS_BILLED,
   billNo,
   getBillSummary,
@@ -40,82 +43,119 @@ function refresh(encounterId: number) {
   revalidatePath(`/print/bill/${encounterId}`);
 }
 
-/** Inserts the bill line and its ledger entry. Returns false if already posted. */
-async function post(encounterId: number, item: UnbilledItem, payer: Payer): Promise<boolean> {
-  const [already] = await db
-      .select({ id: billPosting.id })
-      .from(billPosting)
-      .where(
-        and(
-          eq(billPosting.encounterId, encounterId),
-          eq(billPosting.sourceKind, item.sourceKind),
-          eq(billPosting.sourceId, item.sourceId)
-        )
-      )
-      .limit(1);
-  if (already) return false;
+/** Refusal shown when a charge arrives after the final bill has been raised. */
+const BILL_IS_FINAL = "This bill is final. Void it before posting further charges.";
 
-  const shares = computeLineShares(item.category, item.qty, item.rate, payer);
+/** Thrown inside a transaction to roll it back, carrying the sentence to show. */
+class Refused extends Error {}
 
-  const [line] = await db
-      .insert(billLine)
-      .values({
-        encounterId,
-        category: item.category,
-        description: item.description,
-        qty: item.qty,
-        rate: item.rate,
-        amount: shares.amount,
-        payerShare: shares.payerShare,
-        patientShare: shares.patientShare,
-        createdAt: new Date(),
-      })
-      .returning({ id: billLine.id });
+/**
+ * Posts derived charges. Each bill line and its ledger entry are written in one
+ * transaction, so a line never lands without the posting that stops it being
+ * billed again. The encounter row is locked first (see `lockUnbilledEncounter`),
+ * which refuses a visit already billed and queues a second posting of the same
+ * item behind the first, so the ledger re-read below sees it and skips it.
+ *
+ * Returns false only when the visit has been billed; nothing is written then.
+ */
+async function post(encounterId: number, items: UnbilledItem[], payer: Payer): Promise<boolean> {
+  return await db.transaction(async (tx) => {
+        if (!(await lockUnbilledEncounter(tx, encounterId))) return false;
 
-  await db.insert(billPosting)
-        .values({
-          encounterId,
-          sourceKind: item.sourceKind,
-          sourceId: item.sourceId,
-          billLineId: line.id,
-        });
+        for (const item of items) {
+          const [already] = await tx
+                .select({ id: billPosting.id })
+                .from(billPosting)
+                .where(
+                  and(
+                    eq(billPosting.encounterId, encounterId),
+                    eq(billPosting.sourceKind, item.sourceKind),
+                    eq(billPosting.sourceId, item.sourceId)
+                  )
+                )
+                .limit(1);
+          if (already) continue;
 
-  return true;
+          const shares = computeLineShares(item.category, item.qty, item.rate, payer);
+
+          const [line] = await tx
+                .insert(billLine)
+                .values({
+                  encounterId,
+                  category: item.category,
+                  description: item.description,
+                  qty: item.qty,
+                  rate: item.rate,
+                  amount: shares.amount,
+                  payerShare: shares.payerShare,
+                  patientShare: shares.patientShare,
+                  createdAt: new Date(),
+                })
+                .returning({ id: billLine.id });
+
+          await tx.insert(billPosting)
+                .values({
+                  encounterId,
+                  sourceKind: item.sourceKind,
+                  sourceId: item.sourceId,
+                  billLineId: line.id,
+                });
+        }
+        return true;
+      });
 }
 
-/** Post one unbilled item — a consultation, a lab order, or a single bed-day. */
+/** Post one unbilled item — a consultation, a lab order, a study or a single bed-day. */
 export async function postCharge(formData: FormData): Promise<void> {
   await authorize(["billing"]);
   const encounterId = Number(formData.get("encounterId"));
   const sourceKind = String(formData.get("sourceKind") ?? "") as SourceKind;
   const sourceId = String(formData.get("sourceId") ?? "");
+  const back = `/billing/${encounterId}`;
 
   const ctx = await getBillingContext(encounterId);
   if (ctx) {
+    if (ctx.encounter.status === STATUS_BILLED) {
+      await flash(BILL_IS_FINAL, "error");
+      redirect(back);
+    }
     const item = (await getUnbilledItems(encounterId)).find(
       (i) => i.sourceKind === sourceKind && i.sourceId === sourceId
     );
-    if (item) await post(encounterId, item, ctx.payer);
+    if (item && !(await post(encounterId, [item], ctx.payer))) {
+      refresh(encounterId);
+      await flash(BILL_IS_FINAL, "error");
+      redirect(back);
+    }
   }
 
   refresh(encounterId);
   await flash("Charge posted to the bill.");
-  redirect(`/billing/${encounterId}`);
+  redirect(back);
 }
 
 /** Post every outstanding charge in one go — the walkthrough posts seven. */
 export async function postAllCharges(formData: FormData): Promise<void> {
   await authorize(["billing"]);
   const encounterId = Number(formData.get("encounterId"));
+  const back = `/billing/${encounterId}`;
 
   const ctx = await getBillingContext(encounterId);
   if (ctx) {
-    for (const item of (await getUnbilledItems(encounterId))) await post(encounterId, item, ctx.payer);
+    if (ctx.encounter.status === STATUS_BILLED) {
+      await flash(BILL_IS_FINAL, "error");
+      redirect(back);
+    }
+    if (!(await post(encounterId, await getUnbilledItems(encounterId), ctx.payer))) {
+      refresh(encounterId);
+      await flash(BILL_IS_FINAL, "error");
+      redirect(back);
+    }
   }
 
   refresh(encounterId);
   await flash("All pending charges posted to the bill.");
-  redirect(`/billing/${encounterId}`);
+  redirect(back);
 }
 
 /**
@@ -129,37 +169,83 @@ export async function addManualLine(formData: FormData): Promise<void> {
   const category = String(formData.get("category") ?? "").trim();
   const qty = Math.max(1, Math.trunc(Number(formData.get("qty"))) || 1);
   const rate = Math.max(0, Math.round(Number(formData.get("rate"))) || 0);
+  const back = `/billing/${encounterId}`;
 
   const ctx = await getBillingContext(encounterId);
+  if (ctx && ctx.encounter.status === STATUS_BILLED) {
+    await flash(BILL_IS_FINAL, "error");
+    redirect(back);
+  }
   if (ctx && description && category) {
     const shares = computeLineShares(category, qty, rate, ctx.payer);
-    await db.insert(billLine)
-            .values({
-              encounterId,
-              category,
-              description,
-              qty,
-              rate,
-              amount: shares.amount,
-              payerShare: shares.payerShare,
-              patientShare: shares.patientShare,
-              createdAt: new Date(),
-            });
+    const added = await db.transaction(async (tx) => {
+          if (!(await lockUnbilledEncounter(tx, encounterId))) return false;
+          await tx.insert(billLine)
+                .values({
+                  encounterId,
+                  category,
+                  description,
+                  qty,
+                  rate,
+                  amount: shares.amount,
+                  payerShare: shares.payerShare,
+                  patientShare: shares.patientShare,
+                  createdAt: new Date(),
+                });
+          return true;
+        });
+    if (!added) {
+      refresh(encounterId);
+      await flash(BILL_IS_FINAL, "error");
+      redirect(back);
+    }
   }
 
   refresh(encounterId);
   await flash("Charge added to the bill.");
-  redirect(`/billing/${encounterId}`);
+  redirect(back);
 }
 
-/** Closes the encounter at `billed` and hands the clerk the printed bill. */
+/**
+ * Closes the encounter at `billed` and hands the clerk the printed bill.
+ *
+ * Only a discharged inpatient or a consulted outpatient can be billed, with
+ * every derived charge posted and at least one line on the bill: the same rule
+ * the screen uses to offer the button (`finalBillRefusal`). The status change is
+ * conditional on the status read here, so a visit that moved in the meantime,
+ * or a second click, changes nothing. Posted lines are never removed, so the
+ * line check cannot go stale; a charge being posted at this moment holds the
+ * encounter row and this update waits for it, so that charge lands on the bill.
+ */
 export async function generateFinalBill(formData: FormData): Promise<void> {
   await authorize(["billing"]);
   const encounterId = Number(formData.get("encounterId"));
+  const back = `/billing/${encounterId}`;
 
-  await db.update(encounter)
-        .set({ status: STATUS_BILLED })
-        .where(eq(encounter.id, encounterId));
+  const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
+  if (!enc) redirect("/billing");
+
+  const ready = billableStatus(enc.type);
+  const refusal = finalBillRefusal(
+    enc,
+    (await getUnbilledItems(encounterId)).length,
+    (await getPostedLines(encounterId)).length
+  );
+  if (refusal || !ready) {
+    await flash(refusal ?? "This visit cannot be billed.", "error");
+    redirect(back);
+  }
+
+  const now = new Date();
+  const closed = await db
+        .update(encounter)
+        .set({ status: STATUS_BILLED, endedAt: sql`coalesce(${encounter.endedAt}, ${now})` })
+        .where(and(eq(encounter.id, encounterId), eq(encounter.status, ready)));
+  if (closed.rowCount !== 1) {
+    refresh(encounterId);
+    await flash("This visit changed while the bill was being generated. Review it and try again.", "error");
+    redirect(back);
+  }
 
   refresh(encounterId);
   await flash("Final bill generated.");
@@ -194,21 +280,54 @@ export async function voidBill(formData: FormData): Promise<void> {
   const stay = await db.select({ id: admission.id }).from(admission).where(eq(admission.encounterId, encounterId)).then(first);
   const reopenedAs = stay ? "discharged" : "consulted";
 
-  await db.transaction(async (tx) => {
-        await tx.insert(billVoid)
-                .values({ encounterId, billNo: number, gross, reason, voidedBy: user.id, voidedAt: new Date() });
-        await tx.update(encounter).set({ status: reopenedAs }).where(eq(encounter.id, encounterId));
-      });
+  // The void, the reopened visit and its audit row commit together or not at
+  // all. Reopening is conditional on the visit still being billed (a second
+  // click finds it reopened), and the claim check is repeated once that update
+  // holds the row, so a claim filed a moment ago is still seen.
+  const now = new Date();
+  try {
+    await db.transaction(async (tx) => {
+          const reopened = await tx
+                .update(encounter)
+                .set({ status: reopenedAs })
+                .where(and(eq(encounter.id, encounterId), eq(encounter.status, STATUS_BILLED)));
+          if (reopened.rowCount !== 1) throw new Refused("This bill has already been voided.");
 
-  await recordAudit({
-    entity: "bill",
-    entityId: encounterId,
-    patientId: enc.patientId,
-    action: "voided",
-    summary: `Bill ${number} (${inr(gross)}) voided; the visit is reopened for billing`,
-    changes: [{ field: "Bill status", from: "Final", to: "Voided" }],
-    reason,
-  });
+          const filed = await tx
+                .select({ id: claim.id })
+                .from(claim)
+                .where(eq(claim.encounterId, encounterId))
+                .then(first);
+          if (filed) {
+            throw new Refused("An insurance claim has been filed against this bill. Resolve the claim before voiding.");
+          }
+
+          await tx.insert(billVoid)
+                .values({ encounterId, billNo: number, gross, reason, voidedBy: user.id, voidedAt: now });
+
+          // Written here rather than through recordAudit() so the audit row is part
+          // of this transaction; the row matches what recordAudit() writes.
+          await tx.insert(auditLog)
+                .values({
+                  at: now,
+                  userId: user.id,
+                  entity: "bill",
+                  entityId: encounterId,
+                  patientId: enc.patientId,
+                  action: "voided",
+                  summary: `Bill ${number} (${inr(gross)}) voided; the visit is reopened for billing`,
+                  changes: [{ field: "Bill status", from: "Final", to: "Voided" }],
+                  reason,
+                });
+        });
+  } catch (e) {
+    if (e instanceof Refused) {
+      refresh(encounterId);
+      await flash(e.message, "error");
+      redirect(back);
+    }
+    throw e;
+  }
 
   refresh(encounterId);
   revalidatePath("/billing/history");

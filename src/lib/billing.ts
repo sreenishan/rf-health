@@ -10,7 +10,7 @@
  * payerShare + patientShare === amount exactly. Nothing here rounds on its own.
  */
 
-import { and, asc, desc, eq, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ne, or, sql } from "drizzle-orm";
 import {
   db,
   admission,
@@ -25,6 +25,7 @@ import {
   patient,
   payer,
   prescription,
+  radiologyOrder,
   service,
   ward,
   type Admission,
@@ -41,6 +42,7 @@ import {
   UHID_PREFIX,
   UHID_YEAR,
   type EncounterStatus,
+  type RADIOLOGY_STATUS,
 } from "@/lib/constants";
 import { bedDays, splitRoomRent, splitShare } from "@/lib/money";
 
@@ -51,13 +53,19 @@ const STATUS_CONSULTED: EncounterStatus = "consulted";
 const STATUS_DISCHARGED: EncounterStatus = "discharged";
 export const STATUS_BILLED: EncounterStatus = "billed";
 
+/**
+ * A study becomes chargeable once it has been performed: an imaging order that
+ * was raised but never acquired is not a service the patient received.
+ */
+const RADIOLOGY_DONE: (keyof typeof RADIOLOGY_STATUS)[] = ["performed", "reported"];
+
 export type BillCategory = (typeof BILL_CATEGORIES)[number];
 
 /** Room rent is the one category whose split obeys the payer's room-rate cap. */
 export const ROOM_RENT: BillCategory = "Room Rent";
 
-/** The three chargeable sources the posting ledger tracks (see `bill_posting`). */
-export type SourceKind = "consultation" | "lab" | "bed_day";
+/** The chargeable sources the posting ledger tracks (see `bill_posting`). */
+export type SourceKind = "consultation" | "lab" | "radiology" | "bed_day";
 
 export type UnbilledItem = {
   sourceKind: SourceKind;
@@ -153,6 +161,63 @@ export function wardLabel(w: Pick<Ward, "name" | "roomType">): string {
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
+ * Guards
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * The status a visit must have reached before its final bill can be raised:
+ * a discharged inpatient, or an outpatient whose consultation is complete —
+ * the same two states the billing worklist is built from.
+ */
+export function billableStatus(type: string): EncounterStatus | null {
+  if (type === "ipd") return STATUS_DISCHARGED;
+  if (type === "opd") return STATUS_CONSULTED;
+  return null;
+}
+
+/**
+ * Why the final bill cannot be generated yet, or null when it can. The server
+ * action refuses with this sentence and the screen shows it in place of the
+ * button, so the two can never disagree.
+ */
+export function finalBillRefusal(
+  enc: Pick<Encounter, "type" | "status">,
+  unbilledCount: number,
+  lineCount: number
+): string | null {
+  if (enc.status === STATUS_BILLED) return "This visit has already been billed.";
+  if (enc.status !== billableStatus(enc.type)) {
+    return enc.type === "ipd"
+      ? "Discharge the patient before generating the final bill."
+      : "Complete the consultation before generating the final bill.";
+  }
+  if (unbilledCount > 0) return "Post every outstanding charge before generating the final bill.";
+  if (lineCount === 0) return "Post at least one charge to generate the bill.";
+  return null;
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Inside a transaction: lock the encounter row for the rest of it, provided the
+ * visit is not yet billed. Returns false (and locks nothing) once it is billed.
+ *
+ * Every write that adds a charge takes this lock first, and generating the final
+ * bill updates the same row, so the two serialise: a charge either commits before
+ * the bill closes (and is on it) or sees `billed` and is refused. Two postings of
+ * the same item on one encounter queue behind each other the same way, so the
+ * second re-reads the ledger after the first has committed.
+ */
+export async function lockUnbilledEncounter(tx: Tx, encounterId: number): Promise<boolean> {
+  const [row] = await tx
+      .select({ id: encounter.id })
+      .from(encounter)
+      .where(and(eq(encounter.id, encounterId), ne(encounter.status, STATUS_BILLED)))
+      .for("update");
+  return !!row;
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
  * The unbilled diff
  * ──────────────────────────────────────────────────────────────────────────── */
 
@@ -212,6 +277,44 @@ export async function getUnbilledItems(encounterId: number, now: Date = new Date
       qty: 1,
       rate: l.rate,
       amount: l.rate,
+    });
+  }
+
+  // ── Radiology studies ───────────────────────────────────────────────────
+  // Billed at the rate copied onto the order when it was raised, once the study
+  // has been performed. Imaging sits under Laboratory in the service master, so
+  // it is billed under the same category.
+  //
+  // A consultant can also order imaging from the consultation screen, where it
+  // becomes a lab order and is billed above; the radiology desk then registers
+  // that same study as a radiology order to perform and report it (the demo
+  // data carries such a pair for every imaging lab order). Each lab order covers one
+  // radiology order of the same study on this encounter, oldest first, so a
+  // study is never charged twice. Orders beyond the cover (a repeat film, or a
+  // study raised only at the desk) are billed here.
+  const cover = new Map<string, number>();
+  for (const l of labs) cover.set(l.testName, (cover.get(l.testName) ?? 0) + 1);
+  const studies = await db
+      .select()
+      .from(radiologyOrder)
+      .where(eq(radiologyOrder.encounterId, encounterId))
+      .orderBy(asc(radiologyOrder.id));
+  for (const r of studies) {
+    const covered = cover.get(r.studyName) ?? 0;
+    if (covered > 0) {
+      cover.set(r.studyName, covered - 1);
+      continue;
+    }
+    if (!RADIOLOGY_DONE.includes(r.status as keyof typeof RADIOLOGY_STATUS)) continue;
+    if (isPosted("radiology", String(r.id))) continue;
+    items.push({
+      sourceKind: "radiology",
+      sourceId: String(r.id),
+      description: r.studyName,
+      category: "Laboratory",
+      qty: 1,
+      rate: r.rate,
+      amount: r.rate,
     });
   }
 
@@ -458,6 +561,8 @@ export type BillableEncounter = {
   closedAt: Date;
   payerName: string;
   unbilledCount: number;
+  /** Sum of the unbilled items' amounts. */
+  unbilledAmount: number;
   postedTotal: number;
 };
 
@@ -493,20 +598,24 @@ export async function getBillableEncounters(): Promise<BillableEncounter[]> {
 
   const totals = await postedTotals();
 
-  return await Promise.all(rows.map(async (r) => ({
-      encounterId: r.encounterId,
-      patientId: r.patientId,
-      patientName: r.patientName,
-      uhid: r.uhid,
-      type: r.type,
-      status: r.status,
-      department: r.department,
-      consultantName: r.consultantName,
-      closedAt: r.dischargedAt ?? r.startedAt,
-      payerName: r.payerName ?? SELF_PAY.name,
-      unbilledCount: (await getUnbilledItems(r.encounterId)).length,
-      postedTotal: totals.get(r.encounterId) ?? 0,
-    })));
+  return await Promise.all(rows.map(async (r) => {
+      const unbilled = await getUnbilledItems(r.encounterId);
+      return {
+        encounterId: r.encounterId,
+        patientId: r.patientId,
+        patientName: r.patientName,
+        uhid: r.uhid,
+        type: r.type,
+        status: r.status,
+        department: r.department,
+        consultantName: r.consultantName,
+        closedAt: r.dischargedAt ?? r.startedAt,
+        payerName: r.payerName ?? SELF_PAY.name,
+        unbilledCount: unbilled.length,
+        unbilledAmount: unbilled.reduce((n, i) => n + i.amount, 0),
+        postedTotal: totals.get(r.encounterId) ?? 0,
+      };
+    }));
 }
 
 export type BilledEncounter = {
