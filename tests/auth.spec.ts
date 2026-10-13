@@ -37,6 +37,20 @@ test("a wrong password is refused without saying which part was wrong", async ({
   expect(page.url()).not.toContain("not-the-password");
 });
 
+test("repeated wrong passwords for one username are throttled", async ({ page }) => {
+  // A username no account has, unique per run: failures count for unknown
+  // usernames too (so guessing cannot tell them apart), and no real login is
+  // locked out by this test.
+  const username = `nobody.${Date.now().toString(36)}`;
+  for (let i = 0; i < 5; i++) {
+    await signInWithPassword(page, username, `wrong-${i}`);
+    await page.waitForURL(/\/login\?error=invalid/);
+  }
+  await signInWithPassword(page, username, "wrong-again");
+  await expect(page.getByText("Too many unsuccessful sign-ins for this username")).toBeVisible();
+  expect(page.url()).not.toContain("error=invalid");
+});
+
 test("a role cannot open another role's screens", async ({ page }) => {
   await signInWithPassword(page, "mary", DEMO_PASSWORD);
   await page.waitForURL(/\/nurse$/);
