@@ -13,6 +13,7 @@ import {
   patient,
   triage, first, one } from "@/lib/db";
 import { authorize, getCurrentUser } from "@/lib/auth";
+import { keepBookingReason } from "@/lib/booking-draft";
 import {
   ARRIVAL_MODES,
   CANCEL_REASONS,
@@ -155,22 +156,25 @@ export async function bookAppointment(formData: FormData) {
   const reason = field(formData, "reason");
 
   const day = parseIsoDate(date);
-  const back = (extra: Record<string, string | number>) =>
-    withParams("/appointments/new", {
+  // Back to the form after a refusal. The typed reason travels in a cookie,
+  // not the URL (see keepBookingReason).
+  const back = async (extra: Record<string, string | number>) => {
+    await keepBookingReason(reason);
+    return withParams("/appointments/new", {
       date,
       consultantId,
       patientId,
-      reason,
       ...extra,
     });
+  };
 
-  if (!patientId || !consultantId || !isSlot(slot)) redirect(back({}));
+  if (!patientId || !consultantId || !isSlot(slot)) redirect(await back({}));
 
   // The consultant's own department is what the appointment is filed under —
   // a posted department could name a clinic this doctor does not hold.
   const doctor = await db.select().from(consultant).where(eq(consultant.id, consultantId)).then(first);
   const person = await db.select({ id: patient.id }).from(patient).where(eq(patient.id, patientId)).then(first);
-  if (!doctor || !person) redirect(back({}));
+  if (!doctor || !person) redirect(await back({}));
 
   const at = slotAt(day, slot);
 
@@ -196,7 +200,8 @@ export async function bookAppointment(formData: FormData) {
 
   revalidatePath("/appointments");
 
-  if (!outcome.booked) redirect(back({ taken: slot }));
+  if (!outcome.booked) redirect(await back({ taken: slot }));
+  await keepBookingReason("");
   redirect(withParams("/appointments", { date, booked: outcome.booked }));
 }
 

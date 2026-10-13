@@ -20,10 +20,22 @@ function open() {
     max: process.env.VERCEL ? 5 : 10,
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 15_000,
-    // Encrypted. Supabase's pooler certificate is not in Node's CA store.
-    ssl: { rejectUnauthorized: false },
+    ssl: tls(),
   });
   return drizzle(pool, { schema });
+}
+
+/**
+ * Always encrypted. Supabase signs its certificates with its own CA, which is
+ * not in Node's store, so the certificate is only *verified* when that CA is
+ * supplied as DATABASE_CA_CERT (the PEM text from Supabase: Database settings,
+ * SSL Configuration, Download certificate; "\n" escapes are accepted for env
+ * UIs that keep values on one line). Verified, nothing between the server and
+ * Supabase can pose as the database. Without it: encrypted, unverified, as before.
+ */
+function tls() {
+  const ca = process.env.DATABASE_CA_CERT?.replace(/\\n/g, "\n").trim();
+  return ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false };
 }
 
 /** The first row of a query result, or undefined: `await q.then(first)`. */

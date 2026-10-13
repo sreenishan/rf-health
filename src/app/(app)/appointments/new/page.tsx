@@ -23,6 +23,7 @@ import {
 } from "../_lib/scheduling";
 import { PatientPicker, StepTitle } from "../_lib/scheduling-ui";
 import { requirePageAccess } from "@/lib/auth";
+import { readBookingReason } from "@/lib/booking-draft";
 
 export const dynamic = "force-dynamic";
 
@@ -63,7 +64,9 @@ export default async function BookAppointmentPage({
   const iso = isoDate(day);
   const { start, end } = dayBounds(day);
   const q = (sp.q ?? "").trim();
-  const reason = (sp.reason ?? "").trim();
+  // Back from a refused booking: the typed reason comes from a short-lived
+  // cookie (never the URL); `?reason=` is still honoured for old links.
+  const reason = (sp.reason ?? (await readBookingReason())).trim();
 
   const doctors = await db.select().from(consultant).orderBy(asc(consultant.name));
 
