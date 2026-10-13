@@ -88,7 +88,22 @@ export async function requireSignedIn(): Promise<AppUser> {
 /** Demo mode: one-click profiles and the role switcher. On unless switched off. */
 export async function isDemoMode(): Promise<boolean> {
   const row = await db.select({ demoMode: hospitalProfile.demoMode }).from(hospitalProfile).then(first);
-  return row?.demoMode ?? true;
+  // A missing profile row means "unknown": open on a laptop, closed on the live site.
+  return row?.demoMode ?? !isLiveSite();
+}
+
+/**
+ * The public production deployment. Demo mode stays available there for
+ * presentations, but the riskiest conveniences are refused: one-click sign-in
+ * as the administrator, and Reset Demo (see resetAllowed in db/bootstrap).
+ */
+export function isLiveSite(): boolean {
+  return process.env.VERCEL_ENV === "production";
+}
+
+/** May one-click sign-in (login profiles, header role switcher) open this role? */
+export function oneClickAllowed(role: string): boolean {
+  return !(isLiveSite() && role === "admin");
 }
 
 /**

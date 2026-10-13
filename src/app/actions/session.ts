@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { appUser, db, first } from "@/lib/db";
-import { endSession, getCurrentUser, isDemoMode, landingFor, startSession } from "@/lib/auth";
+import { endSession, getCurrentUser, isDemoMode, landingFor, oneClickAllowed, startSession } from "@/lib/auth";
 import { hashPassword, passwordProblem, verifyPassword } from "@/lib/passwords";
 import { flash } from "@/lib/flash";
 
@@ -19,6 +19,10 @@ export async function loginAs(userId: number, _to?: string) {
   }
   const user = await db.select().from(appUser).where(eq(appUser.id, userId)).then(first);
   if (!user) redirect("/login");
+  if (!oneClickAllowed(user.role)) {
+    await flash("On the live site the administrator signs in with a username and password.", "warning");
+    redirect("/login");
+  }
   await endSession();
   await startSession(user.id);
   revalidatePath("/", "layout");
