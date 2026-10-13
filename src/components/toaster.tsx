@@ -65,13 +65,17 @@ export function Toaster({ flash }: { flash: Flash | null }) {
           >
             <Icon size={18} strokeWidth={2} className={cn("mt-[1px] shrink-0", tone.iconClass)} aria-hidden />
             <p className="flex-1 text-[13.5px] leading-[20px] text-ink">{t.message}</p>
+            {/* 28px tile, 36px hit area: the padding is cancelled by a negative
+                margin so the toast's layout is unchanged. */}
             <button
               type="button"
               onClick={() => dismiss(t.id)}
               aria-label="Dismiss notification"
-              className="flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[6px] text-ink-3 hover:bg-surface-2 hover:text-ink"
+              className="group/x -m-[4px] shrink-0 rounded-[8px] p-[4px] text-ink-3"
             >
-              <X size={15} strokeWidth={2} />
+              <span className="flex h-[28px] w-[28px] items-center justify-center rounded-[6px] transition-colors duration-150 group-hover/x:bg-surface-2 group-hover/x:text-ink">
+                <X size={15} strokeWidth={2} aria-hidden />
+              </span>
             </button>
           </div>
         );

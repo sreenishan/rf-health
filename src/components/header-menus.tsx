@@ -7,6 +7,9 @@ import { AlertOctagon, AlertTriangle, Bell, CheckCircle2, CircleHelp, KeyRound, 
 import { cn } from "@/lib/utils";
 import { OPEN_PALETTE_EVENT } from "@/components/command-palette";
 
+/** Fired by the account menu (phones, where the Help button is hidden) to open Help. */
+export const OPEN_HELP_EVENT = "hms:open-help";
+
 type Note = { key: string; severity: "critical" | "warn"; text: string; href: string; at: string | null };
 
 /** A header popover: closes on outside click, Escape and route change. */
@@ -31,8 +34,11 @@ function usePopover() {
 
 const ICON_BUTTON =
   "relative flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink aria-expanded:bg-surface-2 aria-expanded:text-ink";
+// Anchored under its button from 640px; on phones the button sits mid-header,
+// so the popover is pinned full width (16px insets) just below the 60px header
+// instead of running off the left edge.
 const POPOVER =
-  "absolute right-0 top-[calc(100%+8px)] z-40 w-[340px] max-w-[calc(100vw-32px)] overflow-hidden rounded-[12px] border border-line bg-white shadow-[0_16px_40px_-12px_rgb(15_29_43/0.25)]";
+  "absolute right-0 top-[calc(100%+8px)] z-40 w-[340px] max-w-[calc(100vw-32px)] overflow-hidden rounded-[12px] border border-line bg-white shadow-[0_16px_40px_-12px_rgb(15_29_43/0.25)] max-sm:fixed max-sm:inset-x-[16px] max-sm:top-[68px] max-sm:w-auto max-sm:max-w-none";
 
 /**
  * What needs this role's attention, from /api/alerts. Refreshed when opened
@@ -125,16 +131,31 @@ export function NotificationsMenu() {
   );
 }
 
-/** Shortcuts and account help, in one small menu. */
-export function HelpMenu() {
+/**
+ * Shortcuts and account help, in one small menu. `triggerClassName` can hide
+ * the header button (phones); the menu still opens on OPEN_HELP_EVENT.
+ */
+export function HelpMenu({ triggerClassName }: { triggerClassName?: string } = {}) {
   const { open, setOpen, ref } = usePopover();
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onOpen = () => {
+      setOpen(true);
+      // Opened from another menu, so take focus into this one.
+      requestAnimationFrame(() => panelRef.current?.querySelector<HTMLElement>("button, a[href]")?.focus());
+    };
+    window.addEventListener(OPEN_HELP_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_HELP_EVENT, onOpen);
+  }, [setOpen]);
+
   return (
     <div ref={ref} className="relative">
-      <button type="button" aria-label="Help" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)} className={ICON_BUTTON}>
+      <button type="button" aria-label="Help" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)} className={cn(ICON_BUTTON, triggerClassName)}>
         <CircleHelp size={18} strokeWidth={1.75} aria-hidden />
       </button>
       {open && (
-        <div role="dialog" aria-label="Help" className={cn(POPOVER, "w-[300px]")}>
+        <div ref={panelRef} role="dialog" aria-label="Help" className={cn(POPOVER, "w-[300px]")}>
           <p className="border-b border-line px-[16px] py-[12px] text-[14px] font-semibold text-ink">Help</p>
           <ul className="py-[6px] text-[13px]">
             <li>

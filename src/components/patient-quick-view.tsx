@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 import { AlertTriangle, BedDouble, CalendarDays, Eye, Phone, Stethoscope, X } from "lucide-react";
 import { APPOINTMENT_STATUS, ENCOUNTER_STATUS } from "@/lib/constants";
 import { ageSex, cn, fmtDate, fmtDateTime } from "@/lib/utils";
+import { buttonVariants } from "@/components/ui/button";
+import { useFocusTrap } from "@/components/ui/use-focus-trap";
 
 /** Fired by QuickViewButton (detail: patient id) to open the drawer. */
 export const QUICK_VIEW_EVENT = "hms:patient-quick-view";
@@ -30,7 +32,11 @@ type Summary = {
   upcoming: { id: number; slotAt: string; status: string; department: string; consultant: string }[];
 };
 
-/** A small eye button beside a patient's name. Opens the drawer without leaving the page. */
+/**
+ * A small eye button beside a patient's name. Opens the drawer without leaving
+ * the page. The icon tile stays 28px; padding (cancelled by a negative margin,
+ * so rows do not move) gives it a 36px hit area.
+ */
 export function QuickViewButton({ patientId, name }: { patientId: number; name: string }) {
   return (
     <button
@@ -42,9 +48,11 @@ export function QuickViewButton({ patientId, name }: { patientId: number; name: 
       }}
       aria-label={`Quick view: ${name}`}
       title="Quick view"
-      className="inline-flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[6px] text-ink-3 transition-colors duration-150 hover:bg-accent-soft hover:text-accent"
+      className="group/qv -m-[4px] inline-flex shrink-0 rounded-[8px] p-[4px] text-ink-3"
     >
-      <Eye size={15} strokeWidth={1.75} aria-hidden />
+      <span className="flex h-[28px] w-[28px] items-center justify-center rounded-[6px] transition-colors duration-150 group-hover/qv:bg-accent-soft group-hover/qv:text-accent">
+        <Eye size={15} strokeWidth={1.75} aria-hidden />
+      </span>
     </button>
   );
 }
@@ -59,19 +67,21 @@ export function PatientQuickView() {
   const [data, setData] = useState<Summary | null>(null);
   const [failed, setFailed] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const opener = useRef<Element | null>(null);
+  const drawerRef = useRef<HTMLElement>(null);
   const pathname = usePathname();
+
+  // Focus starts on Close, Tab stays in the drawer, and closing returns focus
+  // to the eye button that opened it (when that button is still on the page).
+  useFocusTrap(id !== null, drawerRef, { initialFocus: closeRef });
 
   const close = useCallback(() => {
     setId(null);
     setData(null);
     setFailed(false);
-    (opener.current as HTMLElement | null)?.focus?.();
   }, []);
 
   useEffect(() => {
     const onOpen = (e: Event) => {
-      opener.current = document.activeElement;
       setData(null);
       setFailed(false);
       setId((e as CustomEvent<number>).detail);
@@ -93,7 +103,6 @@ export function PatientQuickView() {
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then(setData)
       .catch(() => !ctrl.signal.aborted && setFailed(true));
-    requestAnimationFrame(() => closeRef.current?.focus());
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     document.addEventListener("keydown", onKey);
     return () => {
@@ -109,8 +118,9 @@ export function PatientQuickView() {
 
   return (
     <div className="fixed inset-0 z-50">
-      <button type="button" aria-label="Close quick view" tabIndex={-1} onClick={close} className="scrim-in absolute inset-0 bg-[rgb(7_24_34/0.35)]" />
+      <button type="button" aria-label="Close quick view" tabIndex={-1} onClick={close} className="scrim-in absolute inset-0 bg-scrim/35" />
       <aside
+        ref={drawerRef}
         role="dialog"
         aria-modal="true"
         aria-label="Patient quick view"
@@ -125,7 +135,7 @@ export function PatientQuickView() {
             aria-label="Close quick view"
             className="flex h-[36px] w-[36px] items-center justify-center rounded-[8px] text-ink-2 hover:bg-surface-2 hover:text-ink"
           >
-            <X size={18} strokeWidth={1.75} />
+            <X size={18} strokeWidth={1.75} aria-hidden />
           </button>
         </header>
 
@@ -138,7 +148,7 @@ export function PatientQuickView() {
             <div aria-busy="true" className="space-y-[12px] px-[20px] py-[20px]">
               <span className="sr-only">Loading</span>
               {[60, 40, 80, 70, 50].map((w, i) => (
-                <div key={i} className="h-[14px] animate-pulse rounded-[4px] bg-[#e6ebf1]" style={{ width: `${w}%` }} />
+                <div key={i} className="h-[14px] rounded-[4px] bg-skeleton motion-safe:animate-pulse" style={{ width: `${w}%` }} />
               ))}
             </div>
           ) : (
@@ -231,10 +241,7 @@ export function PatientQuickView() {
 
         {p && (
           <footer className="border-t border-line px-[20px] py-[14px]">
-            <Link
-              href={`/patients/${p.id}`}
-              className="flex h-[40px] w-full items-center justify-center rounded-[8px] bg-accent text-[14px] font-semibold text-white hover:bg-accent-hover"
-            >
+            <Link href={`/patients/${p.id}`} className={cn(buttonVariants({ size: "lg" }), "w-full")}>
               Open full record
             </Link>
           </footer>

@@ -6,6 +6,7 @@ import { CornerDownLeft, Search, UserRound } from "lucide-react";
 import type { NavItem } from "@/components/sidebar-nav";
 import { navIcon } from "@/components/nav-icons";
 import { ageSex, cn } from "@/lib/utils";
+import { useFocusTrap } from "@/components/ui/use-focus-trap";
 
 type PatientHit = { id: number; name: string; uhid: string; age: number; sex: string; phone: string };
 type Item =
@@ -28,6 +29,7 @@ export function CommandPalette({ nav }: { nav: NavItem[] }) {
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   const close = useCallback(() => {
     setOpen(false);
@@ -52,9 +54,9 @@ export function CommandPalette({ nav }: { nav: NavItem[] }) {
     };
   }, []);
 
-  useEffect(() => {
-    if (open) requestAnimationFrame(() => inputRef.current?.focus());
-  }, [open]);
+  // Focus the search field on open, keep Tab inside the dialog, and give focus
+  // back to whatever opened it (header search, Help item, or the page) on close.
+  useFocusTrap(open, dialogRef, { initialFocus: inputRef });
 
   // Patient lookup, debounced; stale responses are ignored.
   useEffect(() => {
@@ -128,8 +130,10 @@ export function CommandPalette({ nav }: { nav: NavItem[] }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center px-[16px] pt-[12vh]" onKeyDown={onKeyDown}>
-      <button type="button" aria-label="Close search" onClick={close} className="absolute inset-0 bg-[#0b1726]/40 backdrop-blur-[2px]" />
+      {/* Pointer-only scrim (Esc closes from the keyboard). Solid tint, no blur over data. */}
+      <button type="button" aria-label="Close search" tabIndex={-1} onClick={close} className="absolute inset-0 bg-scrim/40" />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label="Search patients and screens"
@@ -213,7 +217,7 @@ function GroupLabel({ children }: { children: React.ReactNode }) {
 function PatientRow({ p }: { p: PatientHit }) {
   return (
     <>
-      <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-full bg-rail text-white">
+      <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-full bg-ink text-white">
         <UserRound size={15} strokeWidth={2} aria-hidden />
       </span>
       <span className="min-w-0 flex-1">

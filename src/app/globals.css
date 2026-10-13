@@ -28,6 +28,10 @@
   --color-rail-ink: #f5f8fa;
   --color-rail-ink-2: #8fafc0;
   --color-rail-accent: #5fc2e6;
+  /* Rail-only surfaces: a popover raised off the rail, and the hover edge of
+     a rail control. */
+  --color-rail-pop: #0c2a39;
+  --color-rail-hover: #224a5d;
 
   /* Semantic status. Each carries meaning; none is decorative. All AA on white. */
   --color-ok: #15803d; /* vacant, signed, paid, completed */
@@ -45,6 +49,7 @@
   --color-critical: #b42323; /* allergies, cancelled, overdue */
   --color-critical-soft: #fdf3f3;
   --color-critical-border: #f3caca;
+  --color-critical-hover: #9a1d1d; /* danger button hover */
 
   /* Housekeeping: a bed being cleaned between patients. Its own hue, because
      green, blue and amber already mean vacant, occupied and pending. */
@@ -61,12 +66,24 @@
      canvas and text reads as navy-charcoal rather than pure black. */
   --color-ink: #0f1d2b;
   --color-ink-2: #44546a;
-  --color-ink-3: #637386;
+  /* ink-3 holds 4.5:1 on white, surface-2 and every soft status ground. */
+  --color-ink-3: #5a6a7d;
   --color-line: #e3e8ee;
   --color-line-2: #cdd5df;
+  /* Form-control and secondary-button edges: 3:1 on white (WCAG 1.4.11), so a
+     field is findable without relying on its placeholder. Hover darkens. */
+  --color-control-border: #8794a5;
+  --color-control-border-hover: #6b7a8d;
   --color-surface: #ffffff;
   --color-surface-2: #f3f5f8;
   --color-surface-3: #f7f9fb;
+
+  /* Loading skeleton blocks. */
+  --color-skeleton: #e6ebf1;
+  /* Modal scrim (use with an opacity: bg-scrim/50). Solid tint, never a blur. */
+  --color-scrim: rgb(7 24 34);
+  /* Small dark tooltips (rail labels, chart values). */
+  --color-tooltip: #0b1a24;
 
   /* Sign-in brand aliases (kept so the login screen shares one palette). */
   --font-brand: var(--font-sans);
@@ -173,10 +190,10 @@ body {
 }
 @media (prefers-reduced-motion: no-preference) {
   .drawer-in {
-    animation: drawer-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: drawer-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .drawer-in-right {
-    animation: drawer-in-right 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: drawer-in-right 200ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .scrim-in {
     animation: scrim-in 200ms ease-out;
@@ -215,7 +232,7 @@ table {
 /* The uppercase micro-label used for column heads, field labels and stat
    captions. Small caps at this size need the tracking or they set as noise. */
 .microlabel {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -226,6 +243,14 @@ table {
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
   border-radius: 3px;
+}
+
+/* "Skip to content" lands focus on <main> (tabindex -1) so the next Tab starts
+   in the page; the whole content column should not light up as if it were a
+   control. */
+#main-content:focus,
+#main-content:focus-visible {
+  outline: none;
 }
 
 /* Sign-in cards keep their own radius and the brand blue when focused; the
