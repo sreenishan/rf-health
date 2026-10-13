@@ -1,0 +1,21 @@
+-- Rollback for drizzle/0008_surgery.sql. RUN BY HAND ONLY (psql or the
+-- Supabase SQL editor), after a backup, and only together with a deploy of code
+-- that predates 0008: the surgery list, the surgery record, the patient
+-- record's Surgeries tab and the dashboard helpers read these tables. The
+-- migrator never runs this file (it reads only the migrations listed in
+-- drizzle/meta/_journal.json).
+--
+-- DATA LOSS: every surgery case, decision and status history recorded since
+-- 0008 was applied is deleted with the two tables. Take `npm run db:backup`
+-- (or db:backup:prod) first. Reschedules also wrote audit_log rows (entity
+-- 'surgery'); those rows stay, as every audit row does.
+--
+-- It drops only what 0008 created (the two tables, and with them their
+-- indexes, sequences, checks, foreign keys and grants). No existing table or
+-- row is touched. surgery_event goes first: it references surgery.
+--
+-- After running it, remove 0008's history row so the migrator would apply it
+-- again: DELETE FROM drizzle.__drizzle_migrations WHERE created_at = <0008's
+-- "when" in drizzle/meta/_journal.json>;
+DROP TABLE IF EXISTS "surgery_event";
+DROP TABLE IF EXISTS "surgery";

@@ -1,13 +1,21 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ClipboardPlus, Search, UserPlus, UserRoundSearch, Users } from "lucide-react";
-import { asc, desc, eq } from "drizzle-orm";
-import { consultant, db, encounter, first, patient } from "@/lib/db";
+import { ClipboardPlus, Scissors, Search, UserPlus, UserRoundSearch, Users } from "lucide-react";
+import { desc, eq } from "drizzle-orm";
+import { db, encounter, first, patient } from "@/lib/db";
 import { planSurgery } from "@/app/actions/surgery";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { ENCOUNTER_STATUS, type EncounterStatus } from "@/lib/constants";
-import { ANAESTHESIA_TYPES, NOTES_MAX, PROCEDURE_MAX } from "@/lib/surgery";
+import {
+  ANAESTHESIA_MAX,
+  ANAESTHESIA_SUGGESTIONS,
+  MAX_AHEAD_DAYS,
+  NOTES_MAX,
+  PROCEDURE_MAX,
+  THEATRES,
+  dateValue,
+} from "@/lib/surgery";
 import { ageSex, fmtDate } from "@/lib/utils";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
@@ -16,14 +24,19 @@ import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
 import { PatientHeader } from "@/components/patient-header";
 import { withParams } from "../../appointments/_lib/scheduling";
 import { searchPatients } from "../../appointments/_lib/scheduling-ui";
+import { plannableSurgeons } from "../_lib/queries";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Plan a surgery: who, what, by whom. Opened from a patient's record
- * (`?patientId=`), or from the OT list with a patient search first. The theatre
- * and time are not chosen here; the surgery is scheduled from its own record
- * once they are agreed.
+ * Plan a surgery case: who, what, by whom. Opened from a patient's record
+ * (`?patientId=`), or from the surgery list with a patient search first. The
+ * case starts tentative; a tentative date and a preferred theatre may be noted
+ * but reserve nothing. The theatre and time are booked from the case record
+ * once a doctor has found the patient fit.
+ *
+ * Only consultants in a specialty that performs surgery (Masters, Specialties)
+ * are offered as the surgeon; with none, the page says so instead of a form.
  */
 export default async function PlanSurgeryPage({
   searchParams,
@@ -42,6 +55,7 @@ export default async function PlanSurgeryPage({
       ? await db.select().from(patient).where(eq(patient.id, patientId)).then(first)
       : undefined;
   const fromRecord = !!selected && !q;
+  const surgeons = await plannableSurgeons();
 
   return (
     <>
@@ -52,7 +66,7 @@ export default async function PlanSurgeryPage({
           <>
             {canAccess(user.role, "/surgeries") ? (
               <Link href="/surgeries" className="hover:text-accent hover:underline">
-                OT List
+                Surgeries
               </Link>
             ) : (
               <span>Surgeries</span>
@@ -70,8 +84,31 @@ export default async function PlanSurgeryPage({
         }
       />
 
-      {selected ? (
-        <PlanForm patientRow={selected} doctorConsultantId={user.consultantId} q={q} />
+      {surgeons.length === 0 ? (
+        <Panel bodyClassName="p-0">
+          <EmptyState
+            icon={<Scissors strokeWidth={1.5} />}
+            title="No specialty performs surgery"
+            message="A surgery is planned with a consultant whose specialty performs surgery. None is set up that way now. An administrator turns it on for a specialty in Masters, Specialties."
+            action={
+              canAccess(user.role, "/masters/specialties") ? (
+                <Link href="/masters/specialties" className={buttonVariants({ variant: "secondary" })}>
+                  Open Specialties
+                </Link>
+              ) : selected ? (
+                <Link href={`/patients/${selected.id}`} className={buttonVariants({ variant: "secondary" })}>
+                  Back to patient record
+                </Link>
+              ) : canAccess(user.role, "/surgeries") ? (
+                <Link href="/surgeries" className={buttonVariants({ variant: "secondary" })}>
+                  Open the surgery list
+                </Link>
+              ) : undefined
+            }
+          />
+        </Panel>
+      ) : selected ? (
+        <PlanForm patientRow={selected} surgeons={surgeons} doctorConsultantId={user.consultantId} q={q} />
       ) : (
         <PatientSearch q={q} canRegister={canAccess(user.role, "/patients/new")} canOpenRegister={canAccess(user.role, "/patients")} />
       )}
@@ -81,16 +118,16 @@ export default async function PlanSurgeryPage({
 
 async function PlanForm({
   patientRow,
+  surgeons,
   doctorConsultantId,
   q,
 }: {
   patientRow: typeof patient.$inferSelect;
+  surgeons: { id: number; name: string; department: string }[];
   doctorConsultantId: number | null;
   q: string;
 }) {
-  const [surgeons, visits] = await Promise.all([
-    db.select().from(consultant).orderBy(asc(consultant.department), asc(consultant.name)),
-    db
+  const visits = await db
       .select({
         id: encounter.id,
         type: encounter.type,
@@ -102,12 +139,16 @@ async function PlanForm({
       .from(encounter)
       .where(eq(encounter.patientId, patientRow.id))
       .orderBy(desc(encounter.startedAt), desc(encounter.id))
-      .limit(20),
-  ]);
+      .limit(20);
   // The visit still open (an admission, or today's OPD visit) is the likely
   // one; it is shown preselected and can be changed or cleared.
   const open = visits.find((v) => !v.endedAt && v.status !== "billed");
-  const defaultSurgeon = surgeons.find((s) => s.id === doctorConsultantId) ?? surgeons[0];
+  // The signed-in doctor, when they are one of the surgeons offered; otherwise
+  // nobody is preselected and the surgeon is chosen deliberately.
+  const self = surgeons.find((s) => s.id === doctorConsultantId);
+  const today = new Date();
+  const minDay = dateValue(today);
+  const maxDay = dateValue(new Date(today.getFullYear(), today.getMonth(), today.getDate() + MAX_AHEAD_DAYS));
 
   return (
     <form action={planSurgery}>
@@ -130,8 +171,11 @@ async function PlanForm({
           <Field label="Procedure" required span={8} hint="As it should read on the theatre list.">
             <Input name="procedureName" required maxLength={PROCEDURE_MAX} autoComplete="off" />
           </Field>
-          <Field label="Surgeon" required span={4}>
-            <Select name="surgeonId" required defaultValue={String(defaultSurgeon?.id ?? "")}>
+          <Field label="Surgeon" required span={4} hint="Consultants in a specialty that performs surgery.">
+            <Select name="surgeonId" required defaultValue={self ? String(self.id) : ""}>
+              <option value="" disabled>
+                Choose the surgeon
+              </option>
               {surgeons.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name} · {s.department}
@@ -150,17 +194,28 @@ async function PlanForm({
               ))}
             </Select>
           </Field>
-          <Field label="Planned anaesthesia" span={6}>
-            <Select name="anaesthesia" defaultValue="">
-              <option value="">Not decided yet</option>
-              {ANAESTHESIA_TYPES.map((a) => (
-                <option key={a} value={a}>
-                  {a}
+          <Field label="Planned anaesthesia" span={6} hint="Optional, as you would write it. Suggestions appear while typing.">
+            <Input name="anaesthesia" list="anaesthesia-suggestions" maxLength={ANAESTHESIA_MAX} autoComplete="off" />
+          </Field>
+          <datalist id="anaesthesia-suggestions">
+            {ANAESTHESIA_SUGGESTIONS.map((a) => (
+              <option key={a} value={a} />
+            ))}
+          </datalist>
+          <Field label="Tentative date" span={6} hint="Optional. A plan only: no theatre is reserved until the case is scheduled.">
+            <Input type="date" name="tentativeDate" min={minDay} max={maxDay} className="tnum" />
+          </Field>
+          <Field label="Preferred theatre" span={6} hint="Optional. Offered first when the case is scheduled.">
+            <Select name="preferredTheatre" defaultValue="">
+              <option value="">No preference</option>
+              {THEATRES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
                 </option>
               ))}
             </Select>
           </Field>
-          <Field label="Notes" span={12} hint="Optional. Anything the theatre team should know when scheduling.">
+          <Field label="Notes" span={12} hint="Optional. Anything the reviewing doctor or the theatre team should know.">
             <Textarea name="notes" maxLength={NOTES_MAX} rows={3} />
           </Field>
         </FieldGrid>
@@ -168,9 +223,9 @@ async function PlanForm({
 
       <div className="flex flex-col gap-[12px] rounded-[12px] border border-line bg-white px-[20px] py-[14px] shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between">
         <p className="text-[12.5px] text-ink-3">
-          The surgery is recorded as <span className="font-semibold text-ink">Planned</span> for{" "}
-          <span className="font-semibold text-ink">{patientRow.name}</span>. Choose the theatre and time from its
-          record once they are agreed.
+          The case is recorded as <span className="font-semibold text-ink">Tentative</span> for{" "}
+          <span className="font-semibold text-ink">{patientRow.name}</span>. It goes to a doctor&rsquo;s review next;
+          a theatre is booked only once the patient is found fit.
         </p>
         <Button type="submit" size="lg">
           <ClipboardPlus size={15} strokeWidth={2} />

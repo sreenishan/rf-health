@@ -46,7 +46,7 @@ import { LAB_STAGE_TONE, labRows } from "../../lab/_lib/queries";
 import { radiologyRows } from "../../radiology/_lib/queries";
 import { followUpsForPatient } from "@/lib/follow-up";
 import { FollowUpHistoryTable } from "../../follow-ups/_lib/follow-up-ui";
-import { patientSurgeries } from "../../surgeries/_lib/queries";
+import { patientSurgeries, plannableSurgeons } from "../../surgeries/_lib/queries";
 import { PatientSurgeries } from "../../surgeries/_lib/ui";
 
 export const dynamic = "force-dynamic";
@@ -211,7 +211,10 @@ export default async function PatientProfilePage({
   const canOpenBeds = canAccess(me.role, "/beds/0");
   const canOpenRegister = canAccess(me.role, "/patients");
   const surgeries = await patientSurgeries(p.id);
-  const canPlanSurgery = canAct(me.role, "planSurgery") && canAccess(me.role, "/surgeries/new");
+  // Planning also needs a consultant in a specialty that performs surgery
+  // (Masters, Specialties); with none, nobody is offered "Plan Surgery".
+  const canPlanSurgery =
+    canAct(me.role, "planSurgery") && canAccess(me.role, "/surgeries/new") && (await plannableSurgeons()).length > 0;
   const canOpenSurgeries = canAccess(me.role, "/surgeries");
 
   const counts: Record<TabKey, number | null> = {

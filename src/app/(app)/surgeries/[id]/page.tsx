@@ -1,29 +1,67 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, CalendarCheck, CalendarClock, CheckCircle2, ClipboardPlus, XCircle } from "lucide-react";
-import { cancelSurgery, completeSurgery, rescheduleSurgery, scheduleSurgery } from "@/app/actions/surgery";
+import {
+  AlertTriangle,
+  CalendarCheck,
+  CalendarClock,
+  CheckCircle2,
+  ClipboardCheck,
+  ClipboardPlus,
+  RotateCcw,
+  Send,
+  XCircle,
+} from "lucide-react";
+import {
+  cancelSurgery,
+  completeSurgery,
+  recordSurgeryDecision,
+  rescheduleSurgery,
+  resumeSurgeryReview,
+  scheduleSurgery,
+  sendSurgeryForReview,
+} from "@/app/actions/surgery";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { auditEntries } from "@/lib/audit";
 import { ENCOUNTER_STATUS, type EncounterStatus } from "@/lib/constants";
 import {
+  CANCELLABLE,
   CANCELLED,
   COMPLETED,
+  DECISION_NOTES_MAX,
+  DEFERRED,
+  FIT,
+  INVESTIGATIONS,
+  INVESTIGATIONS_MAX,
   MAX_AHEAD_DAYS,
   MAX_BACKDATE_DAYS,
   MAX_DURATION_MINUTES,
+  MAX_LINKED_ORDERS,
   MIN_DURATION_MINUTES,
-  PLANNED,
+  NOT_FIT,
   REASON_MAX,
   SCHEDULED,
+  SURGERY_DECISION,
+  SURGERY_TONE,
+  TENTATIVE,
   THEATRES,
+  UNDER_REVIEW,
+  canRecordSurgeryDecision,
+  dateValue,
   datetimeLocalValue,
+  decisionLabel,
   durationLabel,
+  isFinal,
+  isSurgeryDecision,
   isTheatre,
+  parseDateValue,
   parseDatetimeLocal,
   parseDuration,
+  parsePositiveId,
   surgeryStatusLabel,
   timeWindowLabel,
+  type InvestigationLink,
+  type SurgeryStatus,
 } from "@/lib/surgery";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { AuditTrail } from "@/components/audit-trail";
@@ -33,24 +71,53 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { getSurgery, linkedEncounter, surgeryEvents, surgeryRow } from "../_lib/queries";
+import {
+  getSurgery,
+  linkedEncounter,
+  patientOrders,
+  plannableSurgeons,
+  specialtyPerformsSurgeryNow,
+  surgeryEvents,
+  surgeryRow,
+  type PatientOrder,
+} from "../_lib/queries";
 import { readSurgeryReason } from "../_lib/draft";
-import { SurgeryBadge } from "../_lib/ui";
+import { LinkedOrders, SurgeryBadge } from "../_lib/ui";
 
 export const dynamic = "force-dynamic";
 
 /**
- * One surgery and the moves it can still make. Planned: schedule it (start,
- * theatre, duration) or cancel it. Scheduled: record it completed once it has
- * started, reschedule it with a reason, or cancel it. Completed and cancelled
- * are final. Below, every status move with who made it, and the field-level
- * record of each reschedule from the audit trail.
+ * One surgery case and the moves it can still make, offered only for its
+ * current status and only to the roles that may make them:
  *
- * Every control is offered only to the roles its action accepts (doctors);
- * front desk and nurses read the same record without them.
+ *   Tentative       send for review, or cancel
+ *   Under review    record the decision (a user whose role is doctor; the
+ *                   administrator is not offered the form), or cancel
+ *   Deferred /      resume the review, or cancel
+ *   Investigations
+ *   Fit             schedule (while the surgeon's specialty performs surgery),
+ *                   or cancel
+ *   Scheduled       record completed once started, reschedule with a reason,
+ *                   or cancel
+ *   Not fit, Completed, Cancelled are final.
+ *
+ * Below: the decision (who, when, notes), every status move with who made it,
+ * and the field-level record of each reschedule from the audit trail.
  */
 
 const DAY_MS = 86_400_000;
+
+/**
+ * The decision options, in the order a clinician reads them. Each radio carries
+ * a marker class the conditional sections read through `group-has-*` (as on the
+ * admit form); the markers avoid "_", which Tailwind reads as a space.
+ */
+const DECISION_OPTIONS = [
+  { value: "fit", marker: "decision-opt-fit", hint: "Ready to be scheduled into a theatre." },
+  { value: "not_fit", marker: "decision-opt-notfit", hint: "Closes this case. A new case can be planned later." },
+  { value: "deferred", marker: "decision-opt-deferred", hint: "Review again on a set day. Needs the date." },
+  { value: "investigations", marker: "decision-opt-investigations", hint: "Decide once more results are in. Needs the list." },
+] as const;
 
 function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -59,6 +126,20 @@ function DetailRow({ label, children }: { label: string; children: React.ReactNo
       <div className="mt-[4px] text-[13px] leading-snug text-ink">{children}</div>
     </div>
   );
+}
+
+function PanelTitle({ icon: Icon, children }: { icon: typeof CalendarCheck; children: React.ReactNode }) {
+  return (
+    <h2 className="flex items-center gap-[8px] text-[14px] font-semibold tracking-[-0.012em] text-ink">
+      <Icon size={16} strokeWidth={1.75} className="text-ink-3" aria-hidden />
+      {children}
+    </h2>
+  );
+}
+
+/** The orders a decision linked, read against the patient's current orders. */
+function ordersFor(links: InvestigationLink[] | undefined, byKey: Map<string, PatientOrder>): PatientOrder[] {
+  return (links ?? []).map((l) => byKey.get(`${l.kind}-${l.orderId}`)).filter((o): o is PatientOrder => !!o);
 }
 
 export default async function SurgeryPage({
@@ -70,34 +151,52 @@ export default async function SurgeryPage({
 }) {
   const user = await requirePageAccess();
   const { id } = await params;
-  const surgeryId = Number(id);
-  if (!Number.isInteger(surgeryId) || surgeryId <= 0) notFound();
+  const surgeryId = parsePositiveId(id);
+  if (!surgeryId) notFound();
   const sp = await searchParams;
 
   const row = await getSurgery(surgeryId);
   if (!row) notFound();
   const s = row.surgery;
-  const status = s.status;
+  const status = s.status as SurgeryStatus;
+  const role = user.role;
 
-  const [events, history, visit] = await Promise.all([
+  // Who may do what, here and now. The decision is a doctor's alone: not canAct,
+  // which lets the administrator through.
+  const canSend = status === TENTATIVE && canAct(role, "sendSurgeryForReview");
+  const canDecide = status === UNDER_REVIEW && canAct(role, "recordSurgeryDecision") && canRecordSurgeryDecision(role);
+  const canResume = (status === DEFERRED || status === INVESTIGATIONS) && canAct(role, "resumeSurgeryReview");
+  const mayComplete = status === SCHEDULED && canAct(role, "completeSurgery");
+  const mayCancel = CANCELLABLE.includes(status) && canAct(role, "cancelSurgery");
+  const maySchedule = status === FIT && canAct(role, "scheduleSurgery");
+  const mayReschedule = status === SCHEDULED && canAct(role, "rescheduleSurgery");
+
+  const [events, history, visit, capableNow, plannable] = await Promise.all([
     surgeryEvents(s.id),
     auditEntries({ entity: "surgery", entityId: s.id }),
     linkedEncounter(s.encounterId),
+    // Scheduling reserves a theatre, so it needs the surgeon's specialty to
+    // perform surgery now; completing and cancelling never do.
+    maySchedule || mayReschedule ? specialtyPerformsSurgeryNow(row.surgeon.department) : Promise.resolve(true),
+    status === CANCELLED && canAct(role, "planSurgery") && canAccess(role, "/surgeries/new")
+      ? plannableSurgeons()
+      : Promise.resolve([]),
   ]);
-
-  const role = user.role;
-  const canSchedule = status === PLANNED && canAct(role, "scheduleSurgery");
-  const canComplete = status === SCHEDULED && canAct(role, "completeSurgery");
-  const canReschedule = status === SCHEDULED && canAct(role, "rescheduleSurgery");
-  const canCancel = (status === PLANNED || status === SCHEDULED) && canAct(role, "cancelSurgery");
-  const canPlan = canAct(role, "planSurgery") && canAccess(role, "/surgeries/new");
+  // The patient's orders: offered on the decision form, and read back for any
+  // decision that linked some (with where each order stands now).
+  const needOrders = canDecide || s.investigationOrders.length > 0 || events.some((e) => (e.detail?.orders?.length ?? 0) > 0);
+  const orders: PatientOrder[] = needOrders ? await patientOrders(row.patient.id) : [];
+  const orderByKey = new Map(orders.map((o) => [`${o.kind}-${o.orderId}`, o]));
+  const canSchedule = maySchedule && capableNow;
+  const canReschedule = mayReschedule && capableNow;
+  const canPlanAgain = plannable.length > 0;
   const canOpenList = canAccess(role, "/surgeries");
-  const open = status === PLANNED || status === SCHEDULED;
 
-  // Back from a refused scheduling: the clashing surgery, and the slot as typed.
+  // Back from a refused scheduling: the clashing case, and the slot as typed.
   const form = sp.form === "schedule" || sp.form === "reschedule" ? sp.form : undefined;
   const formLive = (form === "schedule" && canSchedule) || (form === "reschedule" && canReschedule);
-  const clash = formLive && Number(sp.clash) > 0 ? await surgeryRow(Number(sp.clash)) : undefined;
+  const clashId = formLive ? parsePositiveId(sp.clash) : null;
+  const clash = clashId ? await surgeryRow(clashId) : undefined;
   const typedAt = formLive ? parseDatetimeLocal(sp.at) : null;
   const typedTheatre = formLive && sp.theatre && isTheatre(sp.theatre) ? sp.theatre : undefined;
   const typedMinutes = formLive ? parseDuration(sp.minutes) : null;
@@ -108,8 +207,16 @@ export default async function SurgeryPage({
   const now = new Date();
   const minStart = datetimeLocalValue(new Date(now.getTime() - MAX_BACKDATE_DAYS * DAY_MS));
   const maxStart = datetimeLocalValue(new Date(now.getTime() + MAX_AHEAD_DAYS * DAY_MS));
+  const minDay = dateValue(now);
+  const maxDay = dateValue(new Date(now.getFullYear(), now.getMonth(), now.getDate() + MAX_AHEAD_DAYS));
   const started = !!s.scheduledAt && s.scheduledAt.getTime() <= now.getTime();
-  const closedBy = [...events].reverse().find((e) => e.toStatus === status && e.fromStatus !== e.toStatus);
+  const lastMoveTo = (to: string) => [...events].reverse().find((e) => e.toStatus === to && e.fromStatus !== e.toStatus);
+  const closedBy = lastMoveTo(status);
+  const resumed = status === UNDER_REVIEW && s.decision ? lastMoveTo(UNDER_REVIEW) : undefined;
+  const linked = ordersFor(s.investigationOrders, orderByKey);
+
+  const final = isFinal(status);
+  const anyAction = canSend || canDecide || canResume || maySchedule || mayComplete || mayReschedule || mayCancel;
 
   const slotFields = (defaults: { at?: Date | null; theatre?: string | null; minutes?: number | null }) => (
     <>
@@ -151,16 +258,27 @@ export default async function SurgeryPage({
     </>
   );
 
+  const notCapableNote = (what: string) => (
+    <Panel title={<PanelTitle icon={AlertTriangle}>{what}</PanelTitle>} bodyClassName="px-[20px] py-[16px]">
+      <p className="text-[13px] leading-[20px] text-ink-2">
+        {row.surgeon.department} is not currently set up to perform surgery, so this case cannot be{" "}
+        {what === "Schedule" ? "scheduled" : "moved to a new slot"} now. It can still be{" "}
+        {status === SCHEDULED ? "recorded as completed or cancelled" : "cancelled"}. An administrator can turn surgery on
+        for the specialty in Masters, Specialties.
+      </p>
+    </Panel>
+  );
+
   return (
     <>
       <PageHeader
         title={s.procedureName}
-        subtitle={`Surgery #${s.id} · ${row.surgeon.name} · ${row.surgeon.department}`}
+        subtitle={`Surgery #${s.id} · ${row.surgeon.name} · ${s.specialty}`}
         breadcrumb={
           <>
             {canOpenList ? (
               <Link href="/surgeries" className="hover:text-accent hover:underline">
-                OT List
+                Surgeries
               </Link>
             ) : (
               <span>Surgeries</span>
@@ -172,7 +290,7 @@ export default async function SurgeryPage({
         actions={
           canOpenList ? (
             <Link href="/surgeries" className={buttonVariants({ variant: "secondary", size: "md" })}>
-              Back to OT list
+              Back to surgery list
             </Link>
           ) : undefined
         }
@@ -181,14 +299,21 @@ export default async function SurgeryPage({
       <PatientHeader patient={row.patient} />
 
       <StatStrip>
-        <Stat label="Start" value={s.scheduledAt ? timeWindowLabel(s.scheduledAt, s.durationMinutes) : "Not scheduled"} />
-        <Stat label="Theatre" value={s.theatre ?? "–"} />
-        <Stat label="Duration" value={durationLabel(s.durationMinutes)} />
-        <Stat label="Surgeon" value={row.surgeon.name} />
-        <span className="flex items-center gap-2 sm:ml-auto">
+        <span className="flex items-center gap-2">
           <span className="microlabel">Status</span>
           <SurgeryBadge status={status} />
         </span>
+        <Stat label="Specialty" value={s.specialty} />
+        <Stat label="Surgeon" value={row.surgeon.name} />
+        {s.scheduledAt ? (
+          <Stat label="Start" value={timeWindowLabel(s.scheduledAt, s.durationMinutes)} />
+        ) : (
+          <Stat label="Tentative date" value={s.tentativeDate ? fmtDate(s.tentativeDate) : "None"} />
+        )}
+        <Stat
+          label={s.theatre ? "Theatre" : "Preferred theatre"}
+          value={s.theatre ?? s.preferredTheatre ?? "None"}
+        />
       </StatStrip>
 
       {clash && (
@@ -227,28 +352,184 @@ export default async function SurgeryPage({
       <div className="grid grid-cols-12 gap-[20px]">
         <div className="col-span-12 space-y-[20px] xl:col-span-8">
           {/* ── Moves still open ─────────────────────────────────────────── */}
-          {open && !canSchedule && !canComplete && !canReschedule && !canCancel && (
-            <Panel title="Theatre Team" bodyClassName="px-[20px] py-[16px]">
+          {!final && !anyAction && (
+            <Panel title="Surgery Team" bodyClassName="px-[20px] py-[16px]">
               <p className="text-[13px] leading-[20px] text-ink-3">
-                Doctors schedule, reschedule, complete or cancel surgeries. This record is shown here for reference.
+                Doctors review, schedule, complete or cancel surgery cases. This record is shown here for reference.
               </p>
             </Panel>
           )}
 
-          {canSchedule && (
-            <Panel
-              title={
-                <span className="flex items-center gap-[8px] text-[14px] font-semibold text-ink">
-                  <CalendarCheck size={16} strokeWidth={1.75} className="text-ink-3" />
-                  Schedule
-                </span>
-              }
-            >
-              <form action={scheduleSurgery}>
+          {canSend && (
+            <Panel title={<PanelTitle icon={Send}>Review</PanelTitle>} bodyClassName="px-[20px] py-[16px]">
+              <div className="flex flex-col gap-[12px] sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-[13px] leading-[20px] text-ink-3">
+                  This case is tentative. Send it for a doctor&rsquo;s review when the work-up is ready; the decision is
+                  recorded on this page.
+                </p>
+                <form action={sendSurgeryForReview} className="shrink-0">
+                  <input type="hidden" name="surgeryId" value={s.id} />
+                  <Button type="submit">
+                    <Send size={15} strokeWidth={2} />
+                    Send for Review
+                  </Button>
+                </form>
+              </div>
+            </Panel>
+          )}
+
+          {/* A role with other moves here (the administrator) is told why the decision is not offered. */}
+          {status === UNDER_REVIEW && !canDecide && anyAction && (
+            <Panel title={<PanelTitle icon={ClipboardCheck}>Fitness Decision</PanelTitle>} bodyClassName="px-[20px] py-[16px]">
+              <p className="text-[13px] leading-[20px] text-ink-3">
+                This case is under review. Only a doctor records the fitness decision for surgery, signed in as
+                themselves.
+              </p>
+            </Panel>
+          )}
+
+          {canDecide && (
+            <Panel title={<PanelTitle icon={ClipboardCheck}>Record Decision</PanelTitle>}>
+              <form action={recordSurgeryDecision} className="group">
                 <input type="hidden" name="surgeryId" value={s.id} />
-                <FieldGrid>{slotFields({ at: typedAt, theatre: typedTheatre, minutes: typedMinutes })}</FieldGrid>
+                <fieldset>
+                  <legend className="mb-[8px] block text-[12.5px] font-medium leading-[16px] text-ink-2">
+                    Decision
+                    <span className="ml-0.5 text-critical" aria-hidden>
+                      *
+                    </span>
+                  </legend>
+                  <div className="grid grid-cols-1 gap-[8px] md:grid-cols-2">
+                    {DECISION_OPTIONS.map((o) => (
+                      <label
+                        key={o.value}
+                        className="flex cursor-pointer items-start gap-[10px] rounded-[8px] border border-line bg-white p-[12px] has-[:checked]:border-accent has-[:checked]:bg-accent-soft"
+                      >
+                        <input
+                          type="radio"
+                          name="decision"
+                          value={o.value}
+                          required
+                          className={`${o.marker} mt-[2px] h-[16px] w-[16px] shrink-0 accent-[var(--color-accent)]`}
+                        />
+                        <span>
+                          <span className="block text-[13.5px] font-medium text-ink">{SURGERY_DECISION[o.value]}</span>
+                          <span className="mt-[2px] block text-[12px] leading-[16px] text-ink-3">{o.hint}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+
+                <FieldGrid className="mt-[16px]">
+                  <Field label="Decision notes" required span={12} hint="Your reasoning, as it should read on the record.">
+                    <Textarea name="decisionNotes" required maxLength={DECISION_NOTES_MAX} rows={3} />
+                  </Field>
+                </FieldGrid>
+
+                {/* Shown unless another decision is chosen (CSS only; the server checks what each decision needs). */}
+                <div className="mt-[16px] rounded-[8px] border border-line px-[14px] py-[12px] group-has-[.decision-opt-fit:checked]:hidden group-has-[.decision-opt-notfit:checked]:hidden group-has-[.decision-opt-investigations:checked]:hidden">
+                  <p className="microlabel mb-[10px]">When deferring</p>
+                  <FieldGrid>
+                    <Field label="Review on" span={6} hint="Required when deferring: the day the case is to be reviewed again.">
+                      <Input type="date" name="reviewOn" min={minDay} max={maxDay} className="tnum" />
+                    </Field>
+                  </FieldGrid>
+                </div>
+
+                <div className="mt-[16px] rounded-[8px] border border-line px-[14px] py-[12px] group-has-[.decision-opt-fit:checked]:hidden group-has-[.decision-opt-notfit:checked]:hidden group-has-[.decision-opt-deferred:checked]:hidden">
+                  <p className="microlabel mb-[10px]">When asking for additional investigations</p>
+                  <FieldGrid>
+                    <Field
+                      label="Investigations required"
+                      span={12}
+                      hint="Required when asking for investigations: what is needed before a decision, as you would write it."
+                    >
+                      <Textarea name="investigationsRequired" maxLength={INVESTIGATIONS_MAX} rows={2} />
+                    </Field>
+                  </FieldGrid>
+                  {orders.length > 0 && (
+                    <fieldset className="mt-[14px]">
+                      <legend className="mb-[6px] block text-[12.5px] font-medium leading-[16px] text-ink-2">
+                        Link existing orders (optional)
+                      </legend>
+                      <p className="mb-[8px] text-[12px] leading-[16px] text-ink-3">
+                        This patient&rsquo;s lab and radiology orders, newest first. Up to {MAX_LINKED_ORDERS}.
+                      </p>
+                      <ul className="max-h-[260px] divide-y divide-line overflow-y-auto rounded-[8px] border border-line">
+                        {orders.slice(0, 40).map((o) => (
+                          <li key={`${o.kind}-${o.orderId}`}>
+                            <label className="flex cursor-pointer items-center gap-[10px] px-[12px] py-[8px] hover:bg-surface-3">
+                              <input
+                                type="checkbox"
+                                name={o.kind === "lab" ? "labOrderIds" : "radiologyOrderIds"}
+                                value={o.orderId}
+                                className="h-[16px] w-[16px] shrink-0 accent-[var(--color-accent)]"
+                              />
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-[13px] font-medium text-ink">{o.name}</span>
+                                <span className="block text-[12px] text-ink-3">
+                                  {o.kind === "lab" ? "Laboratory" : "Radiology"} · ordered {fmtDate(o.orderedAt)}
+                                </span>
+                              </span>
+                              <Badge tone={o.tone} dot>
+                                {o.stage}
+                              </Badge>
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
+                    </fieldset>
+                  )}
+                </div>
+
                 <div className="mt-[16px] flex flex-col gap-[12px] border-t border-line pt-[14px] sm:flex-row sm:items-center sm:justify-between">
                   <p className="text-[12.5px] text-ink-3">
+                    Recorded as {user.name}, with today&rsquo;s date and time. A later decision does not erase this one: it
+                    stays in the status history.
+                  </p>
+                  <Button type="submit">
+                    <ClipboardCheck size={15} strokeWidth={2} />
+                    Record Decision
+                  </Button>
+                </div>
+              </form>
+            </Panel>
+          )}
+
+          {canResume && (
+            <Panel title={<PanelTitle icon={RotateCcw}>Resume Review</PanelTitle>} bodyClassName="px-[20px] py-[16px]">
+              <div className="flex flex-col gap-[12px] sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-[13px] leading-[20px] text-ink-3">
+                  {status === DEFERRED
+                    ? `Deferred${s.reviewOn ? ` until ${fmtDate(s.reviewOn)}` : ""}. Resume the review when the case is to be decided again.`
+                    : "Waiting on additional investigations. Resume the review when the results are available."}
+                </p>
+                <form action={resumeSurgeryReview} className="shrink-0">
+                  <input type="hidden" name="surgeryId" value={s.id} />
+                  <Button type="submit">
+                    <RotateCcw size={15} strokeWidth={2} />
+                    Resume Review
+                  </Button>
+                </form>
+              </div>
+            </Panel>
+          )}
+
+          {canSchedule && (
+            <Panel title={<PanelTitle icon={CalendarCheck}>Schedule</PanelTitle>}>
+              <form action={scheduleSurgery}>
+                <input type="hidden" name="surgeryId" value={s.id} />
+                <FieldGrid>
+                  {slotFields({
+                    at: typedAt,
+                    theatre: typedTheatre ?? (s.preferredTheatre && isTheatre(s.preferredTheatre) ? s.preferredTheatre : null),
+                    minutes: typedMinutes,
+                  })}
+                </FieldGrid>
+                <div className="mt-[16px] flex flex-col gap-[12px] border-t border-line pt-[14px] sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-[12.5px] text-ink-3">
+                    {s.tentativeDate ? `Tentative date: ${fmtDate(s.tentativeDate)}. ` : ""}
                     Refused if the theatre or {row.surgeon.name} already has a scheduled surgery overlapping that time.
                   </p>
                   <Button type="submit">
@@ -259,8 +540,9 @@ export default async function SurgeryPage({
               </form>
             </Panel>
           )}
+          {maySchedule && !capableNow && notCapableNote("Schedule")}
 
-          {canComplete && (
+          {mayComplete && (
             <Panel title="Surgery Day" bodyClassName="px-[20px] py-[16px]">
               <div className="flex flex-col gap-[12px] sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-[13px] leading-[20px] text-ink-3">
@@ -280,14 +562,7 @@ export default async function SurgeryPage({
           )}
 
           {canReschedule && (
-            <Panel
-              title={
-                <span className="flex items-center gap-[8px] text-[14px] font-semibold text-ink">
-                  <CalendarClock size={16} strokeWidth={1.75} className="text-ink-3" />
-                  Reschedule
-                </span>
-              }
-            >
+            <Panel title={<PanelTitle icon={CalendarClock}>Reschedule</PanelTitle>}>
               <form action={rescheduleSurgery}>
                 <input type="hidden" name="surgeryId" value={s.id} />
                 <FieldGrid>
@@ -312,16 +587,10 @@ export default async function SurgeryPage({
               </form>
             </Panel>
           )}
+          {mayReschedule && !capableNow && notCapableNote("Reschedule")}
 
-          {canCancel && (
-            <Panel
-              title={
-                <span className="flex items-center gap-[8px] text-[14px] font-semibold text-ink">
-                  <XCircle size={16} strokeWidth={1.75} className="text-ink-3" />
-                  Cancel
-                </span>
-              }
-            >
+          {mayCancel && (
+            <Panel title={<PanelTitle icon={XCircle}>Cancel</PanelTitle>}>
               <form action={cancelSurgery}>
                 <input type="hidden" name="surgeryId" value={s.id} />
                 <FieldGrid>
@@ -358,6 +627,15 @@ export default async function SurgeryPage({
             </Panel>
           )}
 
+          {status === NOT_FIT && (
+            <Panel title="Case Closed" bodyClassName="px-[20px] py-[16px]">
+              <p className="text-[13px] leading-[20px] text-ink-2">
+                Found not fit for surgery. This case is closed; the decision is shown below. A new case can be planned if
+                the plan changes.
+              </p>
+            </Panel>
+          )}
+
           {status === CANCELLED && (
             <Panel title="Surgery Cancelled" bodyClassName="px-[20px] py-[16px]">
               <div className="flex flex-col gap-[12px] sm:flex-row sm:items-center sm:justify-between">
@@ -369,7 +647,7 @@ export default async function SurgeryPage({
                   </p>
                   <p className="mt-[4px] text-[13px] text-ink-2">Reason: {s.statusReason ?? "not recorded"}</p>
                 </div>
-                {canPlan && (
+                {canPlanAgain && (
                   <Link
                     href={`/surgeries/new?patientId=${row.patient.id}`}
                     className={buttonVariants({ variant: "secondary", size: "md" })}
@@ -382,37 +660,101 @@ export default async function SurgeryPage({
             </Panel>
           )}
 
+          {/* ── The decision ─────────────────────────────────────────────── */}
+          {s.decision && (
+            <Panel
+              title={status === UNDER_REVIEW || status === CANCELLED ? "Last Decision" : "Fitness Decision"}
+              bodyClassName="px-[20px] py-[16px]"
+            >
+              <div className="flex flex-wrap items-center gap-[10px]">
+                <Badge tone={isSurgeryDecision(s.decision) ? SURGERY_TONE[s.decision] : "neutral"} dot>
+                  {decisionLabel(s.decision)}
+                </Badge>
+                <span className="text-[13px] text-ink-2">
+                  Recorded by <span className="font-medium text-ink">{row.decisionByName ?? "Unknown user"}</span>
+                  {s.decisionAt ? ` on ${fmtDateTime(s.decisionAt)}` : ""}
+                </span>
+              </div>
+              {resumed && (
+                <p className="mt-[8px] text-[12.5px] text-ink-3">
+                  Review resumed on {fmtDateTime(resumed.at)}
+                  {resumed.userName ? ` by ${resumed.userName}` : ""}. A new decision is awaited.
+                </p>
+              )}
+              <div className="mt-[12px]">
+                <div className="microlabel">Notes</div>
+                <p className="mt-[4px] whitespace-pre-line text-[13px] leading-[20px] text-ink">{s.decisionNotes}</p>
+              </div>
+              {s.decision === DEFERRED && s.reviewOn && (
+                <div className="mt-[12px]">
+                  <div className="microlabel">Review on</div>
+                  <p className="mt-[4px] text-[13px] text-ink tnum">{fmtDate(s.reviewOn)}</p>
+                </div>
+              )}
+              {s.decision === INVESTIGATIONS && s.investigationsRequired && (
+                <div className="mt-[12px]">
+                  <div className="microlabel">Investigations required</div>
+                  <p className="mt-[4px] whitespace-pre-line text-[13px] leading-[20px] text-ink">{s.investigationsRequired}</p>
+                  {linked.length > 0 && (
+                    <div className="mt-[10px]">
+                      <div className="microlabel mb-[6px]">Linked orders</div>
+                      <LinkedOrders orders={linked} canOpenReports />
+                    </div>
+                  )}
+                </div>
+              )}
+            </Panel>
+          )}
+
           {/* ── History ──────────────────────────────────────────────────── */}
           <Panel title="Status History" bodyClassName="p-0">
-            <Table density="compact" className="min-w-[620px]">
+            <Table density="compact" className="min-w-[680px]">
               <THead>
                 <tr>
                   <TH className="w-[170px]">When</TH>
-                  <TH className="w-[130px]">Status</TH>
-                  <TH>By</TH>
-                  <TH>Reason</TH>
+                  <TH className="w-[230px]">Status</TH>
+                  <TH className="w-[150px]">By</TH>
+                  <TH>Reason or notes</TH>
                 </tr>
               </THead>
               <TBody>
-                {events.map((e) => (
-                  <TR key={e.id}>
-                    <TD className="whitespace-nowrap tnum text-ink-2">{fmtDateTime(e.at)}</TD>
-                    <TD>
-                      {e.fromStatus === e.toStatus ? (
-                        <Badge tone="info">Rescheduled</Badge>
-                      ) : (
-                        <span className="inline-flex items-center gap-[6px]">
-                          {e.fromStatus && (
-                            <span className="text-[12px] text-ink-3">{surgeryStatusLabel(e.fromStatus)} to</span>
-                          )}
-                          <SurgeryBadge status={e.toStatus} />
-                        </span>
-                      )}
-                    </TD>
-                    <TD className="whitespace-nowrap text-ink-2">{e.userName ?? "Unknown user"}</TD>
-                    <TD className="text-[13px] text-ink-2">{e.reason ?? "–"}</TD>
-                  </TR>
-                ))}
+                {events.map((e) => {
+                  const eventOrders = ordersFor(e.detail?.orders, orderByKey);
+                  return (
+                    <TR key={e.id}>
+                      <TD className="whitespace-nowrap tnum text-ink-2">{fmtDateTime(e.at)}</TD>
+                      <TD>
+                        {e.fromStatus === e.toStatus ? (
+                          <Badge tone="info">Rescheduled</Badge>
+                        ) : (
+                          <span className="inline-flex flex-wrap items-center gap-[6px]">
+                            {e.fromStatus && (
+                              <span className="text-[12px] text-ink-3">{surgeryStatusLabel(e.fromStatus)} to</span>
+                            )}
+                            <SurgeryBadge status={e.toStatus} />
+                          </span>
+                        )}
+                      </TD>
+                      <TD className="whitespace-nowrap text-ink-2">{e.userName ?? "Unknown user"}</TD>
+                      <TD className="text-[13px] text-ink-2">
+                        <span className="whitespace-pre-line">{e.reason ?? "–"}</span>
+                        {e.detail?.reviewOn && (
+                          <span className="block text-[12px] text-ink-3">Review on {fmtDate(parseDateValue(e.detail.reviewOn))}</span>
+                        )}
+                        {e.detail?.investigationsRequired && (
+                          <span className="block whitespace-pre-line text-[12px] text-ink-3">
+                            Investigations required: {e.detail.investigationsRequired}
+                          </span>
+                        )}
+                        {eventOrders.length > 0 && (
+                          <span className="block text-[12px] text-ink-3">
+                            Linked: {eventOrders.map((o) => o.name).join(", ")}
+                          </span>
+                        )}
+                      </TD>
+                    </TR>
+                  );
+                })}
               </TBody>
             </Table>
           </Panel>
@@ -433,7 +775,17 @@ export default async function SurgeryPage({
                   {row.surgeon.qualification} · {row.surgeon.department}
                 </span>
               </DetailRow>
+              <DetailRow label="Specialty when planned">{s.specialty}</DetailRow>
               <DetailRow label="Planned anaesthesia">{s.anaesthesia ?? <span className="text-ink-3">Not decided</span>}</DetailRow>
+              <DetailRow label="Tentative date">
+                {s.tentativeDate ? fmtDate(s.tentativeDate) : <span className="text-ink-3">None</span>}
+              </DetailRow>
+              <DetailRow label="Preferred theatre">
+                {s.preferredTheatre ?? <span className="text-ink-3">No preference</span>}
+                {s.preferredTheatre && !s.theatre && (
+                  <span className="block text-[12px] text-ink-3">Not reserved until the case is scheduled.</span>
+                )}
+              </DetailRow>
               <DetailRow label="Visit or admission">
                 {visit ? (
                   <>
@@ -451,11 +803,7 @@ export default async function SurgeryPage({
                 {row.createdByName && <span className="block text-[12px] text-ink-3">by {row.createdByName}</span>}
               </DetailRow>
               <DetailRow label="Notes">
-                {s.notes ? (
-                  <span className="whitespace-pre-line">{s.notes}</span>
-                ) : (
-                  <span className="text-ink-3">None</span>
-                )}
+                {s.notes ? <span className="whitespace-pre-line">{s.notes}</span> : <span className="text-ink-3">None</span>}
               </DetailRow>
             </div>
           </Panel>

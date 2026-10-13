@@ -86,8 +86,14 @@ export const ACTION_ROLES = {
   markNoShow: ["front_desk"],
   rescheduleAppointment: ["front_desk"],
   registerCasualtyArrival: ["front_desk", "nurse"],
-  // surgery.ts (front desk and nurses read the OT list; doctors run it)
+  // surgery.ts (front desk and nurses read the surgery list; doctors run it).
+  // recordSurgeryDecision also refuses every role but doctor itself, the
+  // administrator included: pages ask canRecordSurgeryDecision in
+  // @/lib/surgery before offering the form, not canAct.
   planSurgery: ["doctor"],
+  sendSurgeryForReview: ["doctor"],
+  recordSurgeryDecision: ["doctor"],
+  resumeSurgeryReview: ["doctor"],
   scheduleSurgery: ["doctor"],
   rescheduleSurgery: ["doctor"],
   completeSurgery: ["doctor"],

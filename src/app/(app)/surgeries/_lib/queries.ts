@@ -1,23 +1,46 @@
-import { and, asc, desc, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { appUser, consultant, db, encounter, first, patient, surgery, surgeryEvent } from "@/lib/db";
-import { CANCELLED, COMPLETED, ON_THE_LIST, PLANNED, SCHEDULED } from "@/lib/surgery";
+import { LAB_ORDER_STATUS, RADIOLOGY_STATUS } from "@/lib/constants";
+import { getSpecialties, getSpecialty, specialtyRank } from "@/lib/specialties";
+import type { Tone } from "@/components/ui/badge";
+import {
+  AWAITING_REVIEW,
+  CANCELLED,
+  COMPLETED,
+  FIT,
+  NOT_FIT,
+  ON_THE_LIST,
+  PENDING_FOLLOW_UP,
+  SCHEDULED,
+  type InvestigationLink,
+  type SurgeryStatus,
+} from "@/lib/surgery";
 import { addDays, startOfDay } from "@/app/(app)/appointments/_lib/scheduling";
+import { LAB_STAGE_TONE, labRows } from "@/app/(app)/lab/_lib/queries";
+import { radiologyRows } from "@/app/(app)/radiology/_lib/queries";
 
 /**
- * Reading surgeries: the OT list, one surgery's record, a patient's surgeries,
- * and the two dashboard helpers. Every screen reads through here, so a count
- * on the dashboard always matches the list its card links to.
+ * Reading surgery cases: the surgery list, one case's record, a patient's
+ * cases, who can be planned for, and the two dashboard helpers. Every screen
+ * reads through here, so a count on the dashboard always matches the list its
+ * card links to.
  */
 
-/** One row of any surgery list: the surgery with its patient and surgeon. */
+/** One row of any surgery list: the case with its patient and surgeon. */
 const listColumns = {
   id: surgery.id,
   status: surgery.status,
   procedureName: surgery.procedureName,
+  specialty: surgery.specialty,
+  tentativeDate: surgery.tentativeDate,
+  preferredTheatre: surgery.preferredTheatre,
   theatre: surgery.theatre,
   scheduledAt: surgery.scheduledAt,
   durationMinutes: surgery.durationMinutes,
+  decision: surgery.decision,
+  decisionAt: surgery.decisionAt,
+  reviewOn: surgery.reviewOn,
   statusAt: surgery.statusAt,
   statusReason: surgery.statusReason,
   createdAt: surgery.createdAt,
@@ -28,16 +51,22 @@ const listColumns = {
   sex: patient.sex,
   surgeonId: consultant.id,
   surgeonName: consultant.name,
-  department: consultant.department,
 };
 
 export type SurgeryRow = {
   id: number;
   status: string;
   procedureName: string;
+  /** The surgeon's specialty when the case was planned. */
+  specialty: string;
+  tentativeDate: Date | null;
+  preferredTheatre: string | null;
   theatre: string | null;
   scheduledAt: Date | null;
   durationMinutes: number | null;
+  decision: string | null;
+  decisionAt: Date | null;
+  reviewOn: Date | null;
   statusAt: Date | null;
   statusReason: string | null;
   createdAt: Date;
@@ -48,7 +77,6 @@ export type SurgeryRow = {
   sex: string;
   surgeonId: number;
   surgeonName: string;
-  department: string;
 };
 
 function listQuery() {
@@ -59,20 +87,61 @@ function listQuery() {
     .innerJoin(consultant, eq(consultant.id, surgery.surgeonId));
 }
 
-/* ── The OT list ─────────────────────────────────────────────────────────── */
+/* ── The surgery list ────────────────────────────────────────────────────── */
 
 export const LIST_TABS = {
-  today: "Today",
-  upcoming: "Upcoming",
-  planned: "Planned",
-  overdue: "Not closed",
+  awaiting: "Awaiting review",
+  pending: "Decisions pending follow-up",
+  ready: "Ready to schedule",
+  scheduled: "Scheduled",
   completed: "Completed",
-  cancelled: "Cancelled",
+  closed: "Cancelled / Not fit",
 } as const;
 export type ListTab = keyof typeof LIST_TABS;
 
-/** Tabs that the date range narrows. Today is today; overdue is everything before it. */
-export const RANGED_TABS: ListTab[] = ["upcoming", "planned", "completed", "cancelled"];
+export function isListTab(value: string | undefined): value is ListTab {
+  return !!value && Object.hasOwn(LIST_TABS, value);
+}
+
+/** The statuses each tab holds. */
+export const TAB_STATUSES: Record<ListTab, SurgeryStatus[]> = {
+  awaiting: AWAITING_REVIEW,
+  pending: PENDING_FOLLOW_UP,
+  ready: [FIT],
+  scheduled: [SCHEDULED],
+  completed: [COMPLETED],
+  closed: [CANCELLED, NOT_FIT],
+};
+
+/**
+ * The date each tab's range filter and order read:
+ *   Awaiting review     when the case was planned (longest waiting first)
+ *   Pending follow-up   the review-on day of a deferral, else when the
+ *                       investigations were asked for (soonest first)
+ *   Ready to schedule   when it was found fit (longest waiting first)
+ *   Scheduled           the scheduled start (soonest first)
+ *   Completed           the scheduled start (newest first)
+ *   Cancelled / Not fit when it was closed (newest first)
+ */
+const tabDate: Record<ListTab, SQL> = {
+  awaiting: sql`${surgery.createdAt}`,
+  pending: sql`coalesce(${surgery.reviewOn}, ${surgery.decisionAt})`,
+  ready: sql`${surgery.decisionAt}`,
+  scheduled: sql`${surgery.scheduledAt}`,
+  completed: sql`${surgery.scheduledAt}`,
+  closed: sql`${surgery.statusAt}`,
+};
+
+export const TAB_RANGE_LABEL: Record<ListTab, string> = {
+  awaiting: "Range: date planned",
+  pending: "Range: review-on date, or date investigations were asked for",
+  ready: "Range: date found fit",
+  scheduled: "Range: scheduled date",
+  completed: "Range: scheduled date",
+  closed: "Range: date closed",
+};
+
+const NEWEST_FIRST: ListTab[] = ["completed", "closed"];
 
 export type ListFilter = {
   tab: ListTab;
@@ -83,92 +152,80 @@ export type ListFilter = {
   surgeonId?: number;
 };
 
-/**
- * What each tab holds.
- *   Today       scheduled or completed, starting today (the day's theatre list)
- *   Upcoming    scheduled, starting tomorrow or later
- *   Planned     planned, no theatre or time yet (range: when it was planned)
- *   Not closed  scheduled, but starting before today: done or not, it still
- *               needs recording as completed or cancelling
- *   Completed   range: the scheduled start
- *   Cancelled   range: when it was cancelled
- */
-function whereFor(filter: ListFilter, now: Date): SQL | undefined {
-  const today = startOfDay(now);
-  const tomorrow = addDays(today, 1);
-  const from = filter.from;
+function whereFor(filter: ListFilter): SQL | undefined {
+  const at = tabDate[filter.tab];
   const toEnd = filter.to ? addDays(filter.to, 1) : undefined;
-  const bySurgeon = filter.surgeonId ? eq(surgery.surgeonId, filter.surgeonId) : undefined;
-  const range = (col: typeof surgery.scheduledAt | typeof surgery.createdAt | typeof surgery.statusAt) =>
-    and(from ? gte(col, from) : undefined, toEnd ? lt(col, toEnd) : undefined);
-
-  switch (filter.tab) {
-    case "today":
-      return and(inArray(surgery.status, ON_THE_LIST), gte(surgery.scheduledAt, today), lt(surgery.scheduledAt, tomorrow), bySurgeon);
-    case "upcoming":
-      return and(
-        eq(surgery.status, SCHEDULED),
-        gte(surgery.scheduledAt, from && from > tomorrow ? from : tomorrow),
-        toEnd ? lt(surgery.scheduledAt, toEnd) : undefined,
-        bySurgeon
-      );
-    case "planned":
-      return and(eq(surgery.status, PLANNED), range(surgery.createdAt), bySurgeon);
-    case "overdue":
-      return and(eq(surgery.status, SCHEDULED), lt(surgery.scheduledAt, today), bySurgeon);
-    case "completed":
-      return and(eq(surgery.status, COMPLETED), range(surgery.scheduledAt), bySurgeon);
-    case "cancelled":
-      return and(eq(surgery.status, CANCELLED), range(surgery.statusAt), bySurgeon);
-  }
+  return and(
+    inArray(surgery.status, TAB_STATUSES[filter.tab]),
+    filter.from ? sql`${at} >= ${filter.from.toISOString()}::timestamptz` : undefined,
+    toEnd ? sql`${at} < ${toEnd.toISOString()}::timestamptz` : undefined,
+    filter.surgeonId ? eq(surgery.surgeonId, filter.surgeonId) : undefined
+  );
 }
 
 function orderFor(tab: ListTab) {
-  switch (tab) {
-    case "today":
-    case "upcoming":
-    case "overdue":
-      return [asc(surgery.scheduledAt), asc(surgery.id)];
-    case "planned":
-      // Longest waiting first.
-      return [asc(surgery.createdAt), asc(surgery.id)];
-    case "completed":
-      return [desc(surgery.scheduledAt), desc(surgery.id)];
-    case "cancelled":
-      return [desc(surgery.statusAt), desc(surgery.id)];
-  }
+  const at = tabDate[tab];
+  return NEWEST_FIRST.includes(tab) ? [sql`${at} desc nulls last`, desc(surgery.id)] : [sql`${at} asc nulls last`, asc(surgery.id)];
 }
 
 export const LIST_LIMIT = 200;
 
-export async function listSurgeries(filter: ListFilter, now: Date = new Date()): Promise<SurgeryRow[]> {
+export async function listSurgeries(filter: ListFilter): Promise<SurgeryRow[]> {
   return await listQuery()
-    .where(whereFor(filter, now))
+    .where(whereFor(filter))
     .orderBy(...orderFor(filter.tab))
     .limit(LIST_LIMIT);
 }
 
-/** How many surgeries each tab holds under the same filters. */
-export async function countSurgeries(
-  filter: Omit<ListFilter, "tab">,
-  now: Date = new Date()
-): Promise<Record<ListTab, number>> {
+/** How many cases each tab holds under the same filters. */
+export async function countSurgeries(filter: Omit<ListFilter, "tab">): Promise<Record<ListTab, number>> {
   const tabs = Object.keys(LIST_TABS) as ListTab[];
-  const counts = await Promise.all(
-    tabs.map((tab) =>
-      db
-        .select({ n: sql<number>`count(*)::int` })
-        .from(surgery)
-        .where(whereFor({ ...filter, tab }, now))
-        .then((r) => r[0]?.n ?? 0)
+  const row = await db
+    .select(
+      Object.fromEntries(
+        tabs.map((tab) => [tab, sql<number>`(count(*) filter (where ${whereFor({ ...filter, tab })}))::int`])
+      ) as Record<ListTab, SQL<number>>
     )
-  );
-  return Object.fromEntries(tabs.map((t, i) => [t, counts[i]])) as Record<ListTab, number>;
+    .from(surgery)
+    .then(first);
+  return Object.fromEntries(tabs.map((t) => [t, row?.[t] ?? 0])) as Record<ListTab, number>;
 }
 
-/* ── One surgery ─────────────────────────────────────────────────────────── */
+/* ── Who can be planned for ──────────────────────────────────────────────── */
+
+export type PlannableSurgeon = { id: number; name: string; department: string };
+
+/**
+ * The consultants a surgery can be planned with right now: those whose
+ * specialty is active and performs surgery (Masters, Specialties), in master
+ * order, then by name. Empty when no specialty is set up for surgery; then no
+ * screen offers "Plan Surgery".
+ */
+export async function plannableSurgeons(): Promise<PlannableSurgeon[]> {
+  const capable = new Set(
+    (await getSpecialties({ activeOnly: true })).filter((s) => s.performsSurgery).map((s) => s.name)
+  );
+  if (capable.size === 0) return [];
+  const [rows, rank] = await Promise.all([
+    db
+      .select({ id: consultant.id, name: consultant.name, department: consultant.department })
+      .from(consultant)
+      .where(inArray(consultant.department, [...capable])),
+    specialtyRank(),
+  ]);
+  return rows.sort((a, b) => rank(a.department) - rank(b.department) || a.name.localeCompare(b.name));
+}
+
+/** Is this specialty, right now, active and performing surgery? */
+export async function specialtyPerformsSurgeryNow(department: string): Promise<boolean> {
+  const s = await getSpecialty(department);
+  return !!s && s.active && s.performsSurgery;
+}
+
+/* ── One case ────────────────────────────────────────────────────────────── */
 
 const createdByUser = alias(appUser, "created_by_user");
+const decisionByUser = alias(appUser, "decision_by_user");
 
 export async function getSurgery(surgeryId: number) {
   return await db
@@ -177,16 +234,18 @@ export async function getSurgery(surgeryId: number) {
       patient,
       surgeon: consultant,
       createdByName: createdByUser.name,
+      decisionByName: decisionByUser.name,
     })
     .from(surgery)
     .innerJoin(patient, eq(patient.id, surgery.patientId))
     .innerJoin(consultant, eq(consultant.id, surgery.surgeonId))
     .leftJoin(createdByUser, eq(createdByUser.id, surgery.createdBy))
+    .leftJoin(decisionByUser, eq(decisionByUser.id, surgery.decisionBy))
     .where(eq(surgery.id, surgeryId))
     .then(first);
 }
 
-/** A surgery's status history, oldest first, with who made each move. */
+/** A case's status history, oldest first, with who made each move. */
 export async function surgeryEvents(surgeryId: number) {
   return await db
     .select({
@@ -194,6 +253,7 @@ export async function surgeryEvents(surgeryId: number) {
       fromStatus: surgeryEvent.fromStatus,
       toStatus: surgeryEvent.toStatus,
       reason: surgeryEvent.reason,
+      detail: surgeryEvent.detail,
       at: surgeryEvent.at,
       userName: appUser.name,
     })
@@ -202,13 +262,14 @@ export async function surgeryEvents(surgeryId: number) {
     .where(eq(surgeryEvent.surgeryId, surgeryId))
     .orderBy(asc(surgeryEvent.at), asc(surgeryEvent.id));
 }
+export type SurgeryEventRow = Awaited<ReturnType<typeof surgeryEvents>>[number];
 
-/** One surgery as a list row (the clash named on a refused scheduling). */
+/** One case as a list row (the clash named on a refused scheduling). */
 export async function surgeryRow(surgeryId: number): Promise<SurgeryRow | undefined> {
   return await listQuery().where(eq(surgery.id, surgeryId)).then(first);
 }
 
-/** The visit or admission a surgery belongs to, for its record. */
+/** The visit or admission a case belongs to, for its record. */
 export async function linkedEncounter(encounterId: number | null) {
   if (!encounterId) return undefined;
   return await db
@@ -224,22 +285,71 @@ export async function linkedEncounter(encounterId: number | null) {
     .then(first);
 }
 
-/** Every surgery of one patient, newest first (planned ones by when they were planned). */
+/** Every case of one patient, newest first (by start, else tentative date, else when planned). */
 export async function patientSurgeries(patientId: number): Promise<SurgeryRow[]> {
   return await listQuery()
     .where(eq(surgery.patientId, patientId))
-    .orderBy(desc(sql`coalesce(${surgery.scheduledAt}, ${surgery.createdAt})`), desc(surgery.id));
+    .orderBy(desc(sql`coalesce(${surgery.scheduledAt}, ${surgery.tentativeDate}, ${surgery.createdAt})`), desc(surgery.id));
+}
+
+/* ── The patient's existing orders, for an investigations decision ───────── */
+
+export type PatientOrder = InvestigationLink & {
+  name: string;
+  orderedAt: Date;
+  stage: string;
+  tone: Tone;
+  /** The released report, when there is one. */
+  reportHref: string | null;
+};
+
+const RADIOLOGY_TONE: Record<string, Tone> = { ordered: "neutral", performed: "info", reported: "ok" };
+
+/**
+ * The patient's lab and radiology orders, newest first, with where each
+ * stands, read through the lab and radiology modules' own queries so the stage
+ * is the one those screens show.
+ */
+export async function patientOrders(patientId: number): Promise<PatientOrder[]> {
+  const [labs, imaging] = await Promise.all([labRows(), radiologyRows()]);
+  const lab: PatientOrder[] = labs
+    .filter((r) => r.patient.id === patientId)
+    .map((r) => ({
+      kind: "lab",
+      orderId: r.order.id,
+      name: r.order.testName,
+      orderedAt: r.order.orderedAt,
+      stage: LAB_ORDER_STATUS[r.stage],
+      tone: LAB_STAGE_TONE[r.stage],
+      reportHref: r.stage === "validated" ? `/print/lab-report/${r.order.id}` : null,
+    }));
+  const rad: PatientOrder[] = imaging
+    .filter((r) => r.patient.id === patientId)
+    .map((r) => ({
+      kind: "radiology",
+      orderId: r.order.id,
+      name: r.order.studyName,
+      orderedAt: r.order.orderedAt,
+      stage: RADIOLOGY_STATUS[r.order.status as keyof typeof RADIOLOGY_STATUS] ?? r.order.status,
+      tone: RADIOLOGY_TONE[r.order.status] ?? "neutral",
+      reportHref: r.report ? `/print/radiology-report/${r.order.id}` : null,
+    }));
+  return [...lab, ...rad].sort((a, b) => b.orderedAt.getTime() - a.orderedAt.getTime() || b.orderId - a.orderId);
 }
 
 /* ── Dashboard ───────────────────────────────────────────────────────────── */
 
 /**
- * The figures for a dashboard card, matching the OT list's tabs:
- *   today      scheduled or completed, starting today (the Today tab)
- *   upcoming7  scheduled, starting in the 7 days after today
- *   planned    planned, not yet scheduled (the Planned tab)
+ * The figures for a dashboard card, counted exactly as the surgery list's tabs
+ * count them (with no filters):
+ *   awaitingReview   tentative or under review (Awaiting review)
+ *   readyToSchedule  found fit, not yet scheduled (Ready to schedule)
+ *   today            scheduled or completed, starting today
+ *   upcoming7        scheduled, starting in the 7 days after today
  */
-export async function getSurgeryCounts(now: Date = new Date()): Promise<{ today: number; upcoming7: number; planned: number }> {
+export async function getSurgeryCounts(
+  now: Date = new Date()
+): Promise<{ awaitingReview: number; readyToSchedule: number; today: number; upcoming7: number }> {
   const today = startOfDay(now);
   const tomorrow = addDays(today, 1);
   const weekOut = addDays(tomorrow, 7);
@@ -248,13 +358,19 @@ export async function getSurgeryCounts(now: Date = new Date()): Promise<{ today:
   const t8 = weekOut.toISOString();
   const row = await db
     .select({
-      today: sql<number>`(count(*) filter (where ${surgery.status} in (${SCHEDULED}, ${COMPLETED}) and ${surgery.scheduledAt} >= ${t0}::timestamptz and ${surgery.scheduledAt} < ${t1}::timestamptz))::int`,
+      awaitingReview: sql<number>`(count(*) filter (where ${whereFor({ tab: "awaiting" })}))::int`,
+      readyToSchedule: sql<number>`(count(*) filter (where ${whereFor({ tab: "ready" })}))::int`,
+      today: sql<number>`(count(*) filter (where ${inArray(surgery.status, ON_THE_LIST)} and ${surgery.scheduledAt} >= ${t0}::timestamptz and ${surgery.scheduledAt} < ${t1}::timestamptz))::int`,
       upcoming7: sql<number>`(count(*) filter (where ${surgery.status} = ${SCHEDULED} and ${surgery.scheduledAt} >= ${t1}::timestamptz and ${surgery.scheduledAt} < ${t8}::timestamptz))::int`,
-      planned: sql<number>`(count(*) filter (where ${surgery.status} = ${PLANNED}))::int`,
     })
     .from(surgery)
     .then(first);
-  return { today: row?.today ?? 0, upcoming7: row?.upcoming7 ?? 0, planned: row?.planned ?? 0 };
+  return {
+    awaitingReview: row?.awaitingReview ?? 0,
+    readyToSchedule: row?.readyToSchedule ?? 0,
+    today: row?.today ?? 0,
+    upcoming7: row?.upcoming7 ?? 0,
+  };
 }
 
 export type TodaysSurgery = {
@@ -268,13 +384,22 @@ export type TodaysSurgery = {
   uhid: string;
   procedureName: string;
   surgeonName: string;
+  specialty: string;
 };
 
 /** Today's theatre list in start order (scheduled and completed), for a dashboard card. */
 export async function getTodaysSurgeries(now: Date = new Date(), limit = 8): Promise<TodaysSurgery[]> {
+  const today = startOfDay(now);
+  const tomorrow = addDays(today, 1);
   const rows = await listQuery()
-    .where(whereFor({ tab: "today" }, now))
-    .orderBy(...orderFor("today"))
+    .where(
+      and(
+        inArray(surgery.status, ON_THE_LIST),
+        sql`${surgery.scheduledAt} >= ${today.toISOString()}::timestamptz`,
+        sql`${surgery.scheduledAt} < ${tomorrow.toISOString()}::timestamptz`
+      )
+    )
+    .orderBy(asc(surgery.scheduledAt), asc(surgery.id))
     .limit(limit);
   return rows.map((r) => ({
     id: r.id,
@@ -287,5 +412,6 @@ export async function getTodaysSurgeries(now: Date = new Date(), limit = 8): Pro
     uhid: r.uhid,
     procedureName: r.procedureName,
     surgeonName: r.surgeonName,
+    specialty: r.specialty,
   }));
 }
