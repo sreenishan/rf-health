@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   BedDouble,
+  CalendarCheck,
   CalendarPlus,
   ClipboardList,
   FileText,
@@ -41,6 +42,8 @@ import { cn, fmtDate, fmtDateTime, SEX_LABEL } from "@/lib/utils";
 import { dayOfStay } from "@/lib/money";
 import { LAB_STAGE_TONE, labRows } from "../../lab/_lib/queries";
 import { radiologyRows } from "../../radiology/_lib/queries";
+import { followUpsForPatient } from "@/lib/follow-up";
+import { FollowUpHistoryTable } from "../../follow-ups/_lib/follow-up-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +55,7 @@ export const dynamic = "force-dynamic";
  *   Visits          every encounter, OPD and inpatient
  *   Prescriptions   everything prescribed, across visits
  *   Investigations  lab and imaging orders, their stage, and the report
+ *   Follow-ups      reviews consultants asked for, and how each was kept
  *   Documents       every printable document that exists for this patient
  *   History         every correction made to this patient's records
  *
@@ -64,6 +68,7 @@ const TABS = [
   { key: "visits", label: "Visits", icon: Stethoscope },
   { key: "prescriptions", label: "Prescriptions", icon: Pill },
   { key: "investigations", label: "Investigations", icon: FlaskConical },
+  { key: "follow-ups", label: "Follow-ups", icon: CalendarCheck },
   { key: "documents", label: "Documents", icon: FileText },
   { key: "history", label: "History", icon: History },
 ] as const;
@@ -191,6 +196,7 @@ export default async function PatientProfilePage({
 
   const history = await auditEntries({ patientId: p.id });
   const consent = tab === "overview" ? await registrationConsent(p.id) : null;
+  const followUps = await followUpsForPatient(p.id);
   // Every role reaches this record, so each control is offered only to the
   // roles that can open its screen or run its action.
   const canEdit = canAccess(me.role, `/patients/${p.id}/edit`);
@@ -204,6 +210,7 @@ export default async function PatientProfilePage({
     visits: encounters.length,
     prescriptions: rx.length,
     investigations: labs.length + imaging.length,
+    "follow-ups": followUps.length,
     documents: docs.length,
     history: history.length,
   };
@@ -459,6 +466,37 @@ export default async function PatientProfilePage({
             )}
           </Panel>
         </div>
+      )}
+
+      {tab === "follow-ups" && (
+        <Panel
+          title="Follow-ups"
+          bodyClassName="p-0"
+          actions={<span className="text-[12.5px] text-ink-3">Recommended at consultations, newest first</span>}
+        >
+          {followUps.length === 0 ? (
+            <EmptyState
+              icon={<CalendarCheck strokeWidth={1.5} />}
+              title="No follow-ups recommended"
+              message="A consultant records a follow-up at the end of a consultation. It appears here with its appointment and how it was kept."
+              action={
+                canAccess(me.role, "/follow-ups") ? (
+                  <Link href="/follow-ups" className={buttonVariants({ variant: "secondary" })}>
+                    Open follow-up list
+                  </Link>
+                ) : (
+                  emptyAction
+                )
+              }
+            />
+          ) : (
+            <FollowUpHistoryTable
+              rows={followUps}
+              canOpenAppointments={canAccess(me.role, "/appointments/0")}
+              canOpenFollowUps={canAccess(me.role, "/follow-ups/0")}
+            />
+          )}
+        </Panel>
       )}
 
       {tab === "history" && (

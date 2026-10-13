@@ -368,6 +368,34 @@ export const appointment = pgTable("appointment", {
   createdAt: ts("created_at").notNull(),
 });
 
+/**
+ * A review the consultant asked for at the end of a consultation, and how it
+ * was kept. Forward-only: recommended → booked (an appointment holds it) →
+ * attended (that appointment's patient arrived), or recommended | booked →
+ * cancelled with a reason. `dueOn` is the local (IST) midnight of the due day,
+ * as every other "day" in the app is stored. Overdue is derived, never stored.
+ * One follow-up per appointment (partial unique index in migration 0007).
+ */
+export const followUp = pgTable("follow_up", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull().references(() => patient.id),
+  /** The consultation that recommended it. */
+  encounterId: integer("encounter_id").notNull().references(() => encounter.id),
+  consultantId: integer("consultant_id").notNull().references(() => consultant.id),
+  dueOn: ts("due_on").notNull(),
+  instructions: text("instructions").notNull(),
+  /** recommended | booked | attended | cancelled */
+  status: text("status").notNull().default("recommended"),
+  appointmentId: integer("appointment_id").references(() => appointment.id),
+  cancelReason: text("cancel_reason"),
+  createdBy: integer("created_by").references(() => appUser.id),
+  createdAt: ts("created_at").notNull(),
+  /** When the status last moved (booked, attended, cancelled). */
+  statusAt: ts("status_at"),
+});
+
+export type FollowUp = typeof followUp.$inferSelect;
+
 /** Casualty triage. An emergency arrival is still an encounter; this is the
  *  acuity assessment recorded against it at the door. */
 export const triage = pgTable("triage", {

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, CalendarPlus, ChevronLeft, ChevronRight } from "lucide-react";
+import { AlertTriangle, CalendarCheck, CalendarPlus, ChevronLeft, ChevronRight } from "lucide-react";
 import { and, asc, eq, gte, lt } from "drizzle-orm";
 import { appointment, consultant, db, patient, first } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
@@ -22,8 +22,10 @@ import {
   withParams,
 } from "../_lib/scheduling";
 import { PatientPicker, StepTitle } from "../_lib/scheduling-ui";
-import { requirePageAccess } from "@/lib/auth";
+import { canAccess, requirePageAccess } from "@/lib/auth";
 import { readBookingReason } from "@/lib/booking-draft";
+import { FOLLOW_UP_REASON, FOLLOW_UP_STATUS, followUpById, followUpFlags, type FollowUpStatus } from "@/lib/follow-up";
+import { FollowUpOutcome } from "../../follow-ups/_lib/follow-up-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -53,9 +55,10 @@ export default async function BookAppointmentPage({
     q?: string;
     reason?: string;
     taken?: string;
+    followUpId?: string;
   }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   await ensureSeeded();
   const sp = await searchParams;
 
@@ -66,7 +69,7 @@ export default async function BookAppointmentPage({
   const q = (sp.q ?? "").trim();
   // Back from a refused booking: the typed reason comes from a short-lived
   // cookie (never the URL); `?reason=` is still honoured for old links.
-  const reason = (sp.reason ?? (await readBookingReason())).trim();
+  const typedReason = (sp.reason ?? (await readBookingReason())).trim();
 
   const doctors = await db.select().from(consultant).orderBy(asc(consultant.name));
 
@@ -83,6 +86,21 @@ export default async function BookAppointmentPage({
       .select()
       .from(patient)
       .where(eq(patient.id, Number(sp.patientId ?? 0))).then(first);
+
+  // Booking a follow-up (the Book link on /follow-ups): the form is the same,
+  // with the follow-up named above it and its id posted with the booking, which
+  // links the two in one transaction. Only while the chosen patient is the
+  // follow-up's own; changing the patient makes this a plain booking.
+  const followUpId = Number(sp.followUpId);
+  const fu =
+    Number.isInteger(followUpId) && followUpId > 0 && selectedPatient
+      ? await followUpById(followUpId)
+      : undefined;
+  const forFollowUp = fu && selectedPatient && fu.patientId === selectedPatient.id ? fu : undefined;
+  const fuFlags = forFollowUp ? followUpFlags(forFollowUp) : undefined;
+  // Already booked, attended or cancelled: say so and offer nothing to submit.
+  const fuClosed = !!fuFlags && !fuFlags.needsBooking;
+  const reason = typedReason || (forFollowUp ? FOLLOW_UP_REASON : "");
 
   // That consultant's day, so the picker never offers a slot the grid has
   // already filled. The server action re-reads it anyway — this is the
@@ -116,8 +134,11 @@ export default async function BookAppointmentPage({
     consultantId: chosen.id,
     slot: wanted,
     patientId: selectedPatient?.id,
-    reason,
+    reason: typedReason,
+    followUpId: forFollowUp?.id,
   };
+  /** The patient picker drops the follow-up: another patient is a plain booking. */
+  const pickerCarry = { ...carry, followUpId: undefined };
 
   const refused = sp.taken && isSlot(sp.taken) ? sp.taken : undefined;
 
@@ -159,11 +180,54 @@ export default async function BookAppointmentPage({
         </div>
       )}
 
+      {forFollowUp && fuFlags && (
+        <Panel
+          className="mb-4"
+          bodyClassName="px-[20px] py-[14px]"
+          title={
+            <span className="flex items-center gap-[8px] text-[14px] font-semibold text-ink">
+              <CalendarCheck size={16} strokeWidth={1.75} className="text-ink-3" aria-hidden />
+              Booking a follow-up
+            </span>
+          }
+          actions={
+            canAccess(user.role, `/follow-ups/${forFollowUp.id}`) ? (
+              <Link href={`/follow-ups/${forFollowUp.id}`} className="text-[12.5px] font-medium text-accent hover:underline">
+                Open follow-up
+              </Link>
+            ) : undefined
+          }
+        >
+          <p className="text-[12.5px] text-ink-3">
+            Recommended by {forFollowUp.consultantName} on {fmtDate(forFollowUp.createdAt)}, due{" "}
+            <span className="font-semibold text-ink">{fmtDate(forFollowUp.dueOn)}</span>.
+          </p>
+          <p className="mt-[6px] whitespace-pre-line text-[13.5px] leading-[20px] text-ink">{forFollowUp.instructions}</p>
+          {fuClosed && (
+            <div className="mt-[12px] flex items-start gap-2 rounded border border-critical-border bg-critical-soft px-3 py-2 text-[12px] text-critical">
+              <AlertTriangle size={14} strokeWidth={2.5} className="mt-px shrink-0" />
+              <span>
+                <span className="font-semibold">
+                  This follow-up is already {FOLLOW_UP_STATUS[forFollowUp.status as FollowUpStatus]?.toLowerCase() ?? forFollowUp.status}.
+                </span>{" "}
+                <FollowUpOutcome f={forFollowUp} canOpenAppointments={canAccess(user.role, "/appointments/0")} />. Nothing
+                can be booked against it again.
+              </span>
+            </div>
+          )}
+          {fuFlags.lapsed && (
+            <p className="mt-[10px] text-[12px] text-warn">
+              Its last appointment did not take place. Booking now puts the follow-up on the new appointment.
+            </p>
+          )}
+        </Panel>
+      )}
+
       {!selectedPatient ? (
         <PatientPicker
           step={1}
           path="/appointments/new"
-          carry={carry}
+          carry={pickerCarry}
           q={q}
           note={`· for ${chosen.name}, ${fmtDate(day)}${wanted ? ` at ${slotLabel(wanted)}` : ""}`}
         />
@@ -171,11 +235,12 @@ export default async function BookAppointmentPage({
         <form action={bookAppointment}>
           <input type="hidden" name="date" value={iso} />
           <input type="hidden" name="consultantId" value={chosen.id} />
+          {forFollowUp && <input type="hidden" name="followUpId" value={forFollowUp.id} />}
 
           <PatientPicker
             step={1}
             path="/appointments/new"
-            carry={carry}
+            carry={pickerCarry}
             q={q}
             selected={selectedPatient}
           />
@@ -334,7 +399,7 @@ export default async function BookAppointmentPage({
               <span className="font-semibold text-ink">{chosen.name}</span>. The OPD encounter is
               opened when they report to the desk, not now.
             </p>
-            <Button type="submit" size="lg" disabled={free.length === 0}>
+            <Button type="submit" size="lg" disabled={free.length === 0 || fuClosed}>
               <CalendarPlus size={15} strokeWidth={2} />
               Book Slot
             </Button>

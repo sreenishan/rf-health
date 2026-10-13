@@ -46,6 +46,9 @@ export const ACTION_ROLES = {
   decidePreauth: ["insurance"],
   submitClaim: ["insurance", "billing"],
   recordClaimOutcome: ["insurance", "billing"],
+  // follow-up.ts
+  recommendFollowUp: ["doctor"],
+  cancelFollowUp: ["doctor", "front_desk"],
   // masters.ts and reset.ts
   saveHospitalProfile: ["admin"],
   saveService: ["admin"],
