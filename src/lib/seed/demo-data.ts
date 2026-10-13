@@ -1964,7 +1964,10 @@ export async function seedDemoData(db: Db): Promise<void> {
           .from(s.bedOccupancy)
           .where(eq(s.bedOccupancy.admissionId, adm.id)))[0];
 
-    for (let day = 1; day <= d.days; day += 1) {
+    // Day indexes are 0-based, exactly as getUnbilledItems numbers them
+    // (`<occupancy>:<i>` for i = 0 … days - 1). Numbering from 1 left "Day 1"
+    // looking unposted on every seeded bill.
+    for (let day = 0; day < d.days; day += 1) {
       await db.insert(s.billPosting)
                 .values({
                   encounterId: enc.id,

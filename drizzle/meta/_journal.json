@@ -29,6 +29,13 @@
       "when": 1791898399711,
       "tag": "0003_sign_in_failure",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1791901655602,
+      "tag": "0004_bed_day_posting_index",
+      "breakpoints": true
     }
   ]
 }
