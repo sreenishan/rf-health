@@ -65,7 +65,7 @@ export function FigureRule() {
 
 /**
  * Occupancy as a proportion, not just a count. Flat, square-ended, two hard
- * segments — occupied blue, discharge-pending amber — on a neutral track.
+ * segments — occupied navy, discharge-pending amber — on a neutral track.
  */
 export function OccupancyMeter({
   occupied,

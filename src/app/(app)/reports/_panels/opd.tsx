@@ -23,7 +23,7 @@ const TONE_FILL: Record<string, string> = {
   info: "bg-info",
   warn: "bg-warn",
   ok: "bg-ok",
-  done: "bg-accent",
+  done: "bg-done",
 };
 
 export function OpdPanel({
