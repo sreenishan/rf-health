@@ -2,9 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, ne, notExists, or } from "drizzle-orm";
 import {
   bed,
+  bedOccupancy,
   consultant,
   db,
   drug,
@@ -167,6 +168,11 @@ export async function saveWard(formData: FormData): Promise<void> {
  * would put the bed board and the occupancy ledger out of step. A bed that is
  * currently occupied keeps its ward: the form disables the selector and this
  * action ignores a ward that does not arrive with it.
+ *
+ * A stale form can still post a ward for a bed someone has since been admitted
+ * into, so the ward move is conditional in the UPDATE itself: same ward, or a
+ * bed that is neither flagged occupied nor holding an open occupancy. When that
+ * does not match, only the bed number is saved and the administrator is told.
  */
 export async function saveBed(formData: FormData): Promise<void> {
   await authorize(["admin"]);
@@ -178,17 +184,43 @@ export async function saveBed(formData: FormData): Promise<void> {
   if (!bedNumber) done("/masters/beds", null);
 
   let savedId: number | null = null;
+  let wardKept = false;
   if (id) {
-    await db.update(bed)
-            .set(hasWard ? { bedNumber, wardId } : { bedNumber })
-            .where(eq(bed.id, id));
+    const moved = hasWard
+      ? await db.update(bed)
+              .set({ bedNumber, wardId })
+              .where(
+                and(
+                  eq(bed.id, id),
+                  or(
+                    eq(bed.wardId, wardId),
+                    and(
+                      ne(bed.status, "occupied"),
+                      notExists(
+                        db.select({ id: bedOccupancy.id })
+                          .from(bedOccupancy)
+                          .where(and(eq(bedOccupancy.bedId, id), isNull(bedOccupancy.toTs)))
+                      )
+                    )
+                  )
+                )
+              )
+      : null;
+    if (!moved || moved.rowCount === 0) {
+      const renamed = await db.update(bed).set({ bedNumber }).where(eq(bed.id, id));
+      wardKept = !!moved && renamed.rowCount === 1;
+    }
     savedId = id;
   } else if (hasWard) {
     savedId = (await db.insert(bed).values({ bedNumber, wardId, status: "vacant" }).returning({ id: bed.id }).then(one))!?.id ?? null;
   }
 
   revalidatePath("/beds");
-  await flash("Bed saved.");
+  if (wardKept) {
+    await flash("Bed number saved. The ward was not changed because the bed is occupied.", "warning");
+  } else {
+    await flash("Bed saved.");
+  }
   done("/masters/beds", savedId);
 }
 

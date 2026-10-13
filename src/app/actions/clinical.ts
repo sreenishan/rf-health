@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import {
   db,
   admission,
@@ -14,7 +14,7 @@ import {
   labOrder,
   prescription,
   service, first } from "@/lib/db";
-import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
+import { BILL_CATEGORIES, ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { getTemplateForDepartment } from "@/lib/templates";
 import { authorize, getCurrentUser } from "@/lib/auth";
 import {
@@ -39,22 +39,26 @@ function backTo(fd: FormData, fallback: string): string {
   return to.startsWith("/") ? to : fallback;
 }
 
-/**
- * The one status guard in this file. Returns the new status only when it lies
- * strictly ahead of the current one, so a re-submitted form or a stale tab can
- * never drag an encounter backwards.
- */
-function advance(current: string, to: EncounterStatus): EncounterStatus | null {
-  const from = ENCOUNTER_STATUS_ORDER.indexOf(current as EncounterStatus);
-  const next = ENCOUNTER_STATUS_ORDER.indexOf(to);
-  return next > from ? to : null;
-}
+const BILLED: EncounterStatus = "billed";
+const LABORATORY: (typeof BILL_CATEGORIES)[number] = "Laboratory";
 
-async function setStatus(encounterId: number, current: string, to: EncounterStatus): Promise<void> {
-  const next = advance(current, to);
-  if (next) {
-    await db.update(encounter).set({ status: next }).where(eq(encounter.id, encounterId));
-  }
+/**
+ * The one status guard in this file. The encounter moves to `to` only if its
+ * status *at the moment of the write* lies strictly behind `to`, so a
+ * re-submitted form or a stale tab can never drag an encounter backwards. The
+ * condition lives in the UPDATE itself rather than in an earlier read, because
+ * another request can move the status between a read and the write.
+ */
+async function setStatus(
+  exec: Pick<typeof db, "update">,
+  encounterId: number,
+  to: EncounterStatus
+): Promise<void> {
+  const behind = ENCOUNTER_STATUS_ORDER.slice(0, ENCOUNTER_STATUS_ORDER.indexOf(to));
+  if (behind.length === 0) return;
+  await exec.update(encounter)
+          .set({ status: to })
+          .where(and(eq(encounter.id, encounterId), inArray(encounter.status, behind)));
 }
 
 /* ── Consultation ────────────────────────────────────────────────────────── */
@@ -63,8 +67,7 @@ async function setStatus(encounterId: number, current: string, to: EncounterStat
 export async function openConsultation(fd: FormData) {
   await authorize(["doctor"]);
   const encounterId = num(fd, "encounterId");
-  const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
-  if (enc) await setStatus(encounterId, enc.status, "in_consultation");
+  await setStatus(db, encounterId, "in_consultation");
 
   revalidatePath("/doctor");
   redirect(`/doctor/consult/${encounterId}`);
@@ -121,7 +124,7 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise") {
             });
   }
 
-  await setStatus(encounterId, enc.status, intent === "advise" ? "admission_advised" : "consulted");
+  await setStatus(db, encounterId, intent === "advise" ? "admission_advised" : "consulted");
 
   revalidatePath("/", "layout");
   await flash(
@@ -138,23 +141,35 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise") {
  * Raise one investigation against the encounter. Name and rate are copied off
  * the service master at the moment of ordering, so a later price revision never
  * rewrites an order that has already been raised.
+ *
+ * Only a Laboratory service can be ordered here (imaging is raised at the
+ * radiology desk), and only on a visit that is still open: once it has been
+ * billed, or the stay has ended at discharge, nothing new may land on it.
  */
 export async function addLabOrder(fd: FormData) {
   await authorize(["doctor"]);
   const encounterId = num(fd, "encounterId");
+  const to = backTo(fd, `/doctor/consult/${encounterId}`);
+  const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
   const svc = await db.select().from(service).where(eq(service.id, num(fd, "serviceId"))).then(first);
 
-  if (svc) {
-    await db.insert(labOrder)
-            .values({
-              encounterId,
-              testName: svc.name,
-              rate: svc.rate,
-              orderedAt: new Date(),
-            });
+  if (!enc || enc.status === BILLED || enc.endedAt) {
+    await flash("This visit is closed. No further investigations can be ordered on it.", "error");
+    redirect(to);
+  }
+  if (!svc || svc.category !== LABORATORY) {
+    await flash("Choose an investigation from the laboratory list.", "error");
+    redirect(to);
   }
 
-  const to = backTo(fd, `/doctor/consult/${encounterId}`);
+  await db.insert(labOrder)
+          .values({
+            encounterId,
+            testName: svc.name,
+            rate: svc.rate,
+            orderedAt: new Date(),
+          });
+
   revalidatePath(to);
   await flash("Investigation ordered.");
   redirect(to);
@@ -219,6 +234,11 @@ export async function saveRoundNote(fd: FormData) {
 /**
  * Discharge (§5.9). One forward step that writes the summary, releases the bed
  * and closes the encounter, then hands the doctor the printed document.
+ *
+ * All of it is one transaction, opened by closing the admission itself: the
+ * UPDATE only matches a stay that is still open, so of two doctors pressing
+ * Discharge at once exactly one writes the summary and the other goes straight
+ * to it.
  */
 export async function dischargePatient(fd: FormData) {
   await authorize(["doctor"]);
@@ -232,42 +252,45 @@ export async function dischargePatient(fd: FormData) {
   if (!adm.dischargedAt) {
     const now = new Date();
     const user = await getCurrentUser();
+    const payload = collectTemplatePayload(fd);
 
-    await db.insert(clinicalNote)
-            .values({
-              encounterId,
-              templateKey: DISCHARGE_TEMPLATE_KEY,
-              payload: collectTemplatePayload(fd),
-              authoredBy: user?.id ?? null,
-              createdAt: now,
-              signed: true,
-            });
+    await db.transaction(async (tx) => {
+          const closed = await tx
+                .update(admission)
+                .set({ dischargedAt: now, dischargeType: str(fd, "dischargeType") || "Routine Discharge" })
+                .where(and(eq(admission.id, admissionId), isNull(admission.dischargedAt)))
+                .returning({ id: admission.id });
+          // Discharged by another request in the meantime: its summary stands.
+          if (closed.length === 0) return;
 
-    await db.update(admission)
-            .set({ dischargedAt: now, dischargeType: str(fd, "dischargeType") || "Routine Discharge" })
-            .where(eq(admission.id, admissionId));
+          await tx.insert(clinicalNote)
+                  .values({
+                    encounterId,
+                    templateKey: DISCHARGE_TEMPLATE_KEY,
+                    payload,
+                    authoredBy: user?.id ?? null,
+                    createdAt: now,
+                    signed: true,
+                  });
 
-    // Release the bed: close the occupancy row, then hand the bed to housekeeping.
-    const open = await db
-          .select()
-          .from(bedOccupancy)
-          .where(and(eq(bedOccupancy.admissionId, admissionId), isNull(bedOccupancy.toTs)));
+          // Release the bed: close the occupancy row, then hand the bed to
+          // housekeeping, which turns it round before the next patient.
+          const released = await tx
+                .update(bedOccupancy)
+                .set({ toTs: now })
+                .where(and(eq(bedOccupancy.admissionId, admissionId), isNull(bedOccupancy.toTs)))
+                .returning({ bedId: bedOccupancy.bedId });
+          for (const occ of released) {
+            await tx.update(bed)
+                    .set({ status: "cleaning", statusNote: null, statusSince: now })
+                    .where(and(eq(bed.id, occ.bedId), eq(bed.status, "occupied")));
+          }
 
-    for (const occ of open) {
-      await db.update(bedOccupancy).set({ toTs: now }).where(eq(bedOccupancy.id, occ.id));
-      // Housekeeping turns the bed round before the next patient.
-      await db.update(bed)
-                .set({ status: "cleaning", statusNote: null, statusSince: now })
-                .where(eq(bed.id, occ.bedId));
-    }
-
-    const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
-    if (enc) {
-      await setStatus(encounterId, enc.status, "discharged");
-      if (!enc.endedAt) {
-        await db.update(encounter).set({ endedAt: now }).where(eq(encounter.id, encounterId));
-      }
-    }
+          await setStatus(tx, encounterId, "discharged");
+          await tx.update(encounter)
+                  .set({ endedAt: now })
+                  .where(and(eq(encounter.id, encounterId), isNull(encounter.endedAt)));
+        });
   }
 
   revalidatePath("/", "layout");

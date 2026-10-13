@@ -2,12 +2,23 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import { authorize } from "@/lib/auth";
-import { admission, bed, bedOccupancy, db, encounter } from "@/lib/db";
+import { admission, bed, bedOccupancy, db, encounter, first } from "@/lib/db";
 import type { EncounterStatus } from "@/lib/constants";
+import { flash } from "@/lib/flash";
 
+const ADMISSION_ADVISED: EncounterStatus = "admission_advised";
 const ADMITTED: EncounterStatus = "admitted";
+
+/**
+ * How far back "Admitted On" may reach. A sanity limit that catches a mistyped
+ * date, not a policy. The admit page offers the same bound as the input's
+ * `min` (MAX_BACKDATE_DAYS there), so keep the two in step.
+ */
+const MAX_BACKDATE_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
 
 /**
  * "Admitted On" as typed on the form. Patients are routinely entered into the
@@ -28,11 +39,36 @@ function parseAdmittedAt(raw: FormDataEntryValue | null, now: Date): Date {
 }
 
 /**
+ * The form carries whole minutes only, so a time in the same minute as a lower
+ * bound counts as "at" the bound, not before it.
+ */
+function before(at: Date, bound: Date): boolean {
+  return at.getTime() < Math.floor(bound.getTime() / MINUTE_MS) * MINUTE_MS;
+}
+
+/**
+ * Thrown inside the transaction to roll the admission back. `to` is where the
+ * clerk is sent; null means the encounter itself was no longer admittable.
+ */
+class AdmissionRefused extends Error {
+  constructor(readonly to: string | null) {
+    super("Admission refused");
+  }
+}
+
+/**
  * Step 6 — allocate a bed and open the inpatient stay.
  *
- * Writes four rows in one shot: the admission, the bed occupancy that points at
- * it, the bed's own status flag, and the encounter's move to IPD/admitted.
+ * Writes four rows in one transaction: the encounter's move to IPD/admitted, the
+ * bed's own status flag, the admission, and the bed occupancy that points at it.
  * Forward-only: there is no un-admit, and nothing here edits an existing stay.
+ *
+ * Two clerks can confirm at the same moment, and Postgres runs these at READ
+ * COMMITTED, so nothing is read first and trusted later. Each claim names the
+ * state it expects in its WHERE clause and must match exactly one row, or the
+ * whole admission rolls back: the encounter must still be awaiting admission
+ * (so it is admitted once), and the bed must still be vacant or reserved for
+ * this request (so it holds one patient).
  */
 export async function admitPatient(formData: FormData) {
   await authorize(["front_desk"]);
@@ -43,65 +79,104 @@ export async function admitPatient(formData: FormData) {
   const attendantPhone = String(formData.get("attendantPhone") ?? "").trim();
   const advanceAmount = Math.max(0, Math.round(Number(formData.get("advanceAmount")) || 0));
   const now = new Date();
-  const admittedAt = parseAdmittedAt(formData.get("admittedAt"), now);
+  const typedAt = parseAdmittedAt(formData.get("admittedAt"), now);
 
   if (!Number.isInteger(encounterId)) redirect("/admissions");
-  if (!Number.isInteger(bedId)) redirect(`/admissions/${encounterId}/admit?bed=missing`);
-
-  // Already admitted from another tab? Send the presenter to the board rather
-  // than opening a second stay on the same encounter.
-  const existing = await db
-      .select({ id: admission.id })
-      .from(admission)
-      .where(eq(admission.encounterId, encounterId));
-  if (existing.length > 0) {
-    revalidatePath("/beds");
-    redirect("/beds");
+  const form = `/admissions/${encounterId}/admit`;
+  if (!Number.isInteger(bedId)) redirect(`${form}?bed=missing`);
+  if (before(typedAt, new Date(now.getTime() - MAX_BACKDATE_DAYS * DAY_MS))) {
+    redirect(`${form}?when=old`);
   }
 
-  // The one concurrency check worth having: re-read the bed. better-sqlite3 is
-  // synchronous and there is no `await` between this read and the writes below,
-  // so nothing can slip in between and double-allocate the bed.
-  // A vacant bed, or the one already reserved for this very request.
-  const chosen = (await db.select().from(bed).where(eq(bed.id, bedId)))[0];
-  const allocatable =
-    !!chosen &&
-    (chosen.status === "vacant" ||
-      (chosen.status === "reserved" && chosen.reservedEncounterId === encounterId));
-  if (!allocatable) {
-    redirect(`/admissions/${encounterId}/admit?bed=taken`);
-  }
-
-  // `admittedAt` and the occupancy's `fromTs` are deliberately the same instant:
-  // bed-days on the bill count from `fromTs` and day-of-stay on the board counts
-  // from `admittedAt`, and the two must never disagree.
-  await db.transaction(async (tx) => {
-        const inserted = await tx
-              .insert(admission)
-              .values({
-                encounterId,
-                admittedAt,
-                admissionType,
-                attendantName: attendantName || null,
-                attendantPhone: attendantPhone || null,
-                advanceAmount,
-              })
-              .returning({ id: admission.id });
-        const admissionId = inserted[0].id;
-
-        await tx.insert(bedOccupancy).values({ admissionId, bedId, fromTs: admittedAt, toTs: null });
-        // Any bed this request was holding goes back to the ward (it may have been
-        // admitted into a different one), then the chosen bed is taken.
-        await tx.update(bed)
-                .set({ status: "vacant", reservedEncounterId: null, statusSince: admittedAt })
-                .where(and(eq(bed.reservedEncounterId, encounterId), eq(bed.status, "reserved")));
-        await tx.update(bed)
-                .set({ status: "occupied", reservedEncounterId: null, statusNote: null, statusSince: admittedAt })
-                .where(eq(bed.id, bedId));
-        await tx.update(encounter)
+  try {
+    await db.transaction(async (tx) => {
+          // Claim the encounter first. A second confirm of the same request
+          // (another tab, a double click) waits on this row until the first
+          // commits, then finds the status moved on and matches nothing.
+          const claimed = await tx
+                .update(encounter)
                 .set({ type: "ipd", status: ADMITTED })
-                .where(eq(encounter.id, encounterId));
-      });
+                .where(and(eq(encounter.id, encounterId), eq(encounter.status, ADMISSION_ADVISED)))
+                .returning({ id: encounter.id });
+          if (claimed.length !== 1) throw new AdmissionRefused(null);
+
+          const existing = await tx
+                .select({ id: admission.id })
+                .from(admission)
+                .where(eq(admission.encounterId, encounterId));
+          if (existing.length > 0) throw new AdmissionRefused(null);
+
+          // Any bed this request was holding goes back to the ward (it may be
+          // admitted into a different one), then the chosen bed is taken, but
+          // only while it is still vacant or still reserved for this request.
+          await tx.update(bed)
+                  .set({ status: "vacant", reservedEncounterId: null, statusSince: typedAt })
+                  .where(and(eq(bed.reservedEncounterId, encounterId), eq(bed.status, "reserved")));
+          const taken = await tx
+                .update(bed)
+                .set({ status: "occupied", reservedEncounterId: null, statusNote: null, statusSince: typedAt })
+                .where(
+                  and(
+                    eq(bed.id, bedId),
+                    or(
+                      eq(bed.status, "vacant"),
+                      and(eq(bed.status, "reserved"), eq(bed.reservedEncounterId, encounterId))
+                    )
+                  )
+                );
+          if (taken.rowCount !== 1) throw new AdmissionRefused(`${form}?bed=taken`);
+
+          // The bed row is held until commit, so its ledger cannot move under us.
+          // An open occupancy means someone is still in the bed whatever its flag
+          // says; otherwise this stay may not begin before the last one ended.
+          const last = await tx
+                .select({ toTs: bedOccupancy.toTs })
+                .from(bedOccupancy)
+                .where(eq(bedOccupancy.bedId, bedId))
+                .orderBy(sql`${bedOccupancy.toTs} desc nulls first`)
+                .limit(1)
+                .then(first);
+          if (last && !last.toTs) throw new AdmissionRefused(`${form}?bed=taken`);
+          if (last?.toTs && before(typedAt, last.toTs)) {
+            throw new AdmissionRefused(`${form}?when=bed&after=${last.toTs.getTime()}`);
+          }
+          // Same minute as the last discharge: start exactly where it ended.
+          const admittedAt = last?.toTs && typedAt < last.toTs ? last.toTs : typedAt;
+
+          // `admittedAt` and the occupancy's `fromTs` are deliberately the same
+          // instant: bed-days on the bill count from `fromTs` and day-of-stay on
+          // the board counts from `admittedAt`, and the two must never disagree.
+          const inserted = await tx
+                .insert(admission)
+                .values({
+                  encounterId,
+                  admittedAt,
+                  admissionType,
+                  attendantName: attendantName || null,
+                  attendantPhone: attendantPhone || null,
+                  advanceAmount,
+                })
+                .returning({ id: admission.id });
+          const admissionId = inserted[0].id;
+
+          await tx.insert(bedOccupancy).values({ admissionId, bedId, fromTs: admittedAt, toTs: null });
+        });
+  } catch (e) {
+    if (!(e instanceof AdmissionRefused)) throw e;
+    revalidatePath("/admissions");
+    revalidatePath("/beds");
+    if (e.to) redirect(e.to);
+    // Already admitted from another tab? Send the presenter to the board rather
+    // than opening a second stay on the same encounter.
+    const stay = await db
+        .select({ id: admission.id })
+        .from(admission)
+        .where(eq(admission.encounterId, encounterId))
+        .then(first);
+    if (stay) redirect("/beds");
+    await flash("This visit is no longer awaiting admission, so no bed was allotted.", "error");
+    redirect("/admissions");
+  }
 
   revalidatePath("/admissions");
   revalidatePath("/beds");
