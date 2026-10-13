@@ -42,7 +42,7 @@ export const dynamic = "force-dynamic";
  *
  * It is deliberately the bed board's sibling. A free slot is flush with the
  * board and recedes; a booked slot is a white tile that lifts off it and
- * carries a semantic rail: booked grey, confirmed slate, arrived blue, seen
+ * carries a semantic rail: booked grey, confirmed slate, arrived navy, seen
  * green, no-show amber. A cancelled booking gives its cell back to the grid and
  * is listed under it instead. Scanning a column tells you a consultant's day;
  * scanning a row tells you who is free at half past ten.

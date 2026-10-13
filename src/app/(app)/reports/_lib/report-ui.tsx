@@ -12,7 +12,7 @@ import type { DaySeries } from "./report-data";
  * exactly the same number.
  *
  * Colour rules, same as the bed board: the semantic palette only, and only
- * where it encodes something — occupied blue, backlog amber, over-threshold
+ * where it encodes something — occupied navy, backlog amber, over-threshold
  * red. Proportions that carry no status (payer vs patient) are drawn in ink.
  */
 

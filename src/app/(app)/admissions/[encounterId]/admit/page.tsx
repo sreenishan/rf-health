@@ -58,7 +58,7 @@ const HIDE_WHEN_PICKED = "group-has-[.bedpick-any:checked]:hidden";
  */
 const BLOCKED_HATCH = {
   backgroundImage:
-    "repeating-linear-gradient(45deg, rgb(29 78 216 / 0.13) 0 1px, rgb(0 0 0 / 0) 1px 6px)",
+    "repeating-linear-gradient(45deg, color-mix(in srgb, var(--color-info) 13%, transparent) 0 1px, rgb(0 0 0 / 0) 1px 6px)",
 };
 
 /** How far back "Admitted On" may reach; admitPatient enforces the same bound. */

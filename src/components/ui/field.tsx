@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * Form controls: 36px tall, 8px radius, a clear border (3:1 on white, so the
- * field's edge is visible to low-vision users) that turns accent-blue with a
+ * field's edge is visible to low-vision users) that turns accent teal with a
  * soft ring on focus. Labels always sit above the control; placeholder text is
  * never the only label.
  */
