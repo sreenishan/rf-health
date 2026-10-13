@@ -1,0 +1,15 @@
+-- Rollback for drizzle/0007_follow_up.sql. RUN BY HAND ONLY (psql or the
+-- Supabase SQL editor), after a backup, and only together with a deploy of code
+-- that predates 0007: the consultation screen, the follow-up list, booking and
+-- arrival read or write this table. The migrator never runs this file.
+--
+-- DATA LOSS: every follow-up recorded since 0007 was applied is deleted with the
+-- table. Appointments booked from follow-ups stay (they live in "appointment");
+-- only their link back to the follow-up is lost. Back up first.
+--
+-- It drops only what 0007 created (the table, and with it its indexes, sequence,
+-- foreign keys and grants). No existing table or row is touched.
+--
+-- After running it, remove 0007's history row: DELETE FROM drizzle.__drizzle_migrations
+-- WHERE created_at = <0007's "when" in drizzle/meta/_journal.json>;
+DROP TABLE IF EXISTS "follow_up";

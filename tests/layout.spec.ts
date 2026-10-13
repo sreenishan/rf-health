@@ -28,6 +28,7 @@ const LIST_ROUTES = [
   "/appointments?view=list",
   "/appointments?view=list&range=next7",
   "/appointments/new",
+  "/follow-ups",
   "/emergency",
   "/emergency/new",
   "/opd",

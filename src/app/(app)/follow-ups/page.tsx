@@ -65,7 +65,7 @@ export default async function FollowUpsPage({
   };
   // Overdue first when there is anything overdue; otherwise this week's.
   const view: FollowUpView =
-    sp.view && sp.view in FOLLOW_UP_VIEWS ? (sp.view as FollowUpView) : counts.overdue > 0 ? "overdue" : "week";
+    sp.view && Object.hasOwn(FOLLOW_UP_VIEWS, sp.view) ? (sp.view as FollowUpView) : counts.overdue > 0 ? "overdue" : "week";
 
   const total = countOf[view];
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));

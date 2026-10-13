@@ -1,0 +1,15 @@
+-- Rollback for drizzle/0006_patient_consent.sql. RUN BY HAND ONLY (psql or the
+-- Supabase SQL editor), after a backup, and only together with a deploy of code
+-- that predates 0006: registration and the patient record read this table.
+-- The migrator never runs this file (it reads only drizzle/meta/_journal.json).
+--
+-- DATA LOSS: every consent record captured since 0006 was applied is deleted
+-- with the table. Take `npm run db:backup` (or db:backup:prod) first.
+--
+-- It drops only what 0006 created (the table, and with it its index, sequence,
+-- foreign keys and grants). No existing table or row is touched.
+--
+-- After running it, remove 0006's history row so the migrator would apply it
+-- again: DELETE FROM drizzle.__drizzle_migrations WHERE created_at = <0006's "when"
+-- in drizzle/meta/_journal.json>;
+DROP TABLE IF EXISTS "patient_consent";

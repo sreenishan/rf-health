@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { and, asc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import {
+  CalendarCheck,
   AlertOctagon,
   AlertTriangle,
   ArrowRight,
@@ -24,6 +25,7 @@ import { ensureSeeded } from "@/lib/db/bootstrap";
 import { getCurrentUser, requirePageAccess } from "@/lib/auth";
 import { ENCOUNTER_STATUS, STATUS_TONE, type EncounterStatus } from "@/lib/constants";
 import { getHospitalBrand } from "@/lib/hospital";
+import { getFollowUpCounts } from "@/lib/follow-up";
 import { getBillableEncounters } from "@/lib/billing";
 import { ageSex, cn, fmtTime } from "@/lib/utils";
 import { PageHeader, Panel } from "@/components/ui/panel";
@@ -111,6 +113,7 @@ export default async function DashboardPage() {
     trends,
     arrivals,
     hospital,
+    followUps,
   ] = await Promise.all([
     getCensus(range),
     getOpdActivity(range),
@@ -159,6 +162,8 @@ export default async function DashboardPage() {
     getTrends(range.from),
     getArrivalsByHour(range.from),
     getHospitalBrand(),
+    // Follow-ups still to be booked, counted exactly as the /follow-ups worklist counts them.
+    getFollowUpCounts(now),
   ]);
   const alerts = await getAlerts(now, census.wards);
 
@@ -193,6 +198,8 @@ export default async function DashboardPage() {
     { label: "Imaging reports to write", count: radToReport, href: "/radiology", icon: ScanLine },
     { label: "Encounters to bill", count: toBill, href: "/billing", icon: Receipt },
     { label: "Records to code", count: toCode, href: "/mrd", icon: FileSearch },
+    { label: "Follow-ups overdue", count: followUps.overdue, href: "/follow-ups?view=overdue", icon: CalendarCheck },
+    { label: "Follow-ups due this week", count: followUps.dueThisWeek, href: "/follow-ups?view=week", icon: CalendarCheck },
   ];
 
 
