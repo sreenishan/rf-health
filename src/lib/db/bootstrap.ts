@@ -20,7 +20,10 @@ const g = globalThis as unknown as { __hmsSeeding?: Promise<void> };
  */
 const gm = globalThis as unknown as { __hmsMigrated?: Promise<void> };
 async function migrateOnce() {
-  if (process.env.VERCEL) return;
+  // HMS_SKIP_MIGRATE=1: never migrate from a request (e.g. a test server pointed
+  // at a disposable schema copy, where writing the real migration history
+  // would be wrong).
+  if (process.env.VERCEL || process.env.HMS_SKIP_MIGRATE === "1") return;
   gm.__hmsMigrated ??= migrate(db, { migrationsFolder: path.join(process.cwd(), "drizzle") });
   await gm.__hmsMigrated;
 }
