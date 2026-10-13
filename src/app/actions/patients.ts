@@ -13,6 +13,7 @@ import {
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
 import { diffFields } from "@/lib/audit";
+import { clearRegistrationDraft, saveRegistrationDraft } from "@/lib/registration-draft";
 import { BLOOD_GROUPS, EDIT_REASONS, SEXES } from "@/lib/constants";
 
 /**
@@ -61,6 +62,25 @@ export async function registerPatient(formData: FormData) {
   const bloodGroup = field(formData, "bloodGroup") || null;
   const allergies = field(formData, "allergies") || null;
 
+  // Likely the same person already registered (same name, same mobile number)?
+  // Ask before creating a second record. Nothing is blocked or merged: the
+  // clerk sees the match and either opens it or confirms a new registration.
+  if (formData.get("confirmDuplicate") !== "1") {
+    const match = await findLikelyDuplicate(name, phone);
+    if (match) {
+      await saveRegistrationDraft({
+        name,
+        age: field(formData, "age"),
+        sex: field(formData, "sex"),
+        phone,
+        address,
+        bloodGroup: bloodGroup ?? "",
+        allergies: allergies ?? "",
+      });
+      redirect(`/patients/new?duplicate=${match.id}`);
+    }
+  }
+
   const id = await db.transaction(async (tx) => {
       // A sequence value is never handed out twice, so no other registration
       // can be given this serial. The UHID check passes over a number whose
@@ -99,9 +119,33 @@ export async function registerPatient(formData: FormData) {
       return created.id;
     });
 
+  await clearRegistrationDraft();
   revalidatePath("/patients");
   await flash("Patient registered successfully.");
   redirect(`/patients/${id}`);
+}
+
+/**
+ * An existing patient with the same name (ignoring case and spacing) and the
+ * same mobile number (ignoring spaces and punctuation), or undefined. A soft
+ * check for the counter, not identity resolution: different people can share
+ * both, which is why the clerk can still register anyway.
+ */
+async function findLikelyDuplicate(name: string, phone: string) {
+  const digits = phone.replace(/\D/g, "");
+  if (!name || !digits) return undefined;
+  return await db
+      .select({ id: patient.id })
+      .from(patient)
+      .where(
+        and(
+          sql`lower(regexp_replace(trim(${patient.name}), '\\s+', ' ', 'g')) = ${name.replace(/\s+/g, " ").toLowerCase()}`,
+          sql`regexp_replace(${patient.phone}, '\\D', '', 'g') = ${digits}`
+        )
+      )
+      .orderBy(patient.id)
+      .limit(1)
+      .then(first);
 }
 
 /**
