@@ -2,8 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { eq, sql } from "drizzle-orm";
-import { db, patient, encounter, encounterPayer, type Patient, first, one } from "@/lib/db";
+import { and, eq, getTableName, sql } from "drizzle-orm";
+import { db, auditLog, patient, encounter, encounterPayer, type Patient, first, one } from "@/lib/db";
 import {
   ENCOUNTER_STATUS_ORDER,
   UHID_PREFIX,
@@ -12,7 +12,7 @@ import {
 } from "@/lib/constants";
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
-import { diffFields, recordAudit } from "@/lib/audit";
+import { diffFields } from "@/lib/audit";
 import { BLOOD_GROUPS, EDIT_REASONS, SEXES } from "@/lib/constants";
 
 /**
@@ -43,8 +43,13 @@ function field(fd: FormData, key: string): string {
  *
  * The UHID serial follows the patient id, so the fifty-first registration is
  * RFH/2026/00051 and the number a clerk reads off a file matches the record.
- * Read and insert share one transaction: two clerks registering at the same
- * instant can never be handed the same serial.
+ *
+ * The id is drawn first from the table's own sequence (`nextval`) and the row
+ * is inserted with that id and the UHID made from it. A sequence hands every
+ * caller a different number, so two clerks registering at the same instant get
+ * different serials; reading max(id) + 1 instead would give both the same one,
+ * even inside a transaction, because Postgres runs READ COMMITTED and neither
+ * sees the other's uncommitted row.
  */
 export async function registerPatient(formData: FormData) {
   await authorize(["front_desk"]);
@@ -57,21 +62,28 @@ export async function registerPatient(formData: FormData) {
   const allergies = field(formData, "allergies") || null;
 
   const id = await db.transaction(async (tx) => {
-      const top = await tx.select({ maxId: sql<number | null>`max(${patient.id})` }).from(patient).then(first);
-      let serial = (top?.maxId ?? 0) + 1;
-
-      // Ids are never reused — nothing in this application deletes a patient — so
-      // max + 1 is already free. The walk is belt-and-braces against a demo seed
-      // that numbers its UHIDs on some other basis.
-      while (
-        (await tx.select({ id: patient.id }).from(patient).where(eq(patient.uhid, formatUhid(serial))).then(first))
-      ) {
-        serial += 1;
+      // A sequence value is never handed out twice, so no other registration
+      // can be given this serial. The UHID check passes over a number whose
+      // UHID some earlier row already carries (a seed or import that numbered
+      // UHIDs on another basis); a skipped sequence value is harmless.
+      let serial: number;
+      for (;;) {
+        const { rows } = await tx.execute<{ n: number }>(
+          sql`select nextval(pg_get_serial_sequence(${getTableName(patient)}, 'id'))::int as n`
+        );
+        serial = Number(rows[0]?.n);
+        if (!Number.isInteger(serial)) throw new Error("patient id sequence returned no value");
+        const taken = await tx
+              .select({ id: patient.id })
+              .from(patient)
+              .where(eq(patient.uhid, formatUhid(serial))).then(first);
+        if (!taken) break;
       }
 
       const created = await tx
             .insert(patient)
             .values({
+              id: serial,
               uhid: formatUhid(serial),
               name,
               age,
@@ -139,13 +151,24 @@ const PATIENT_FIELDS: Record<string, string> = {
   allergies: "Allergies",
 };
 
+/** How a value compares: blank and null are the same, everything else as text. */
+const shown = (v: unknown): string | null =>
+  v === null || v === undefined || v === "" ? null : String(v);
+
 /**
  * Correct a patient's registration details. The UHID never changes. Only the
  * fields that actually differ are written, and each change goes on the audit
  * trail with the reason given.
+ *
+ * The form carries the values it was loaded with (`orig_*`). Only the fields
+ * the user changed from those are written, and only if the record still holds
+ * exactly what the form was loaded with: if anyone saved this patient since,
+ * nothing is written and the user is asked to reload, so a stale tab can never
+ * silently put back an older value. That condition is part of the UPDATE's
+ * WHERE, and the update and its audit row commit together.
  */
 export async function updatePatient(formData: FormData) {
-  await authorize(["front_desk"]);
+  const user = await authorize(["front_desk"]);
   const id = Number(field(formData, "id"));
   const before = await db.select().from(patient).where(eq(patient.id, id)).then(first);
   if (!before) redirect("/patients");
@@ -182,22 +205,65 @@ export async function updatePatient(formData: FormData) {
     redirect(back);
   }
 
-  const changes = diffFields(before, after, PATIENT_FIELDS);
-  if (changes.length === 0) {
+  type Field = keyof typeof after;
+  const fields = Object.keys(PATIENT_FIELDS) as Field[];
+  const stale = async (): Promise<never> => {
+    await flash(
+      "These details were changed by someone else after you opened this form. Reload the page to see the current details, then make your change again.",
+      "error"
+    );
+    redirect(back);
+  };
+
+  // A form without the loaded values predates this check; it cannot be trusted
+  // not to overwrite a newer change.
+  if (!fields.every((k) => formData.has(`orig_${k}`))) await stale();
+  const loaded = Object.fromEntries(
+    fields.map((k) => [k, shown(String(formData.get(`orig_${k}`) ?? ""))])
+  ) as Record<Field, string | null>;
+
+  const edited = fields.filter((k) => shown(after[k]) !== loaded[k]);
+  if (edited.length === 0) {
     await flash("Nothing was changed.", "info");
     redirect(`/patients/${id}`);
   }
+  if (diffFields(before, loaded, PATIENT_FIELDS).length > 0) await stale();
 
-  await db.update(patient).set(after).where(eq(patient.id, id));
-  await recordAudit({
-    entity: "patient",
-    entityId: id,
-    patientId: id,
-    action: "updated",
-    summary: `Registration details corrected (${changes.map((c) => c.field.toLowerCase()).join(", ")})`,
-    changes,
-    reason,
-  });
+  const changes = diffFields(loaded, after, PATIENT_FIELDS);
+  const set = Object.fromEntries(edited.map((k) => [k, after[k]])) as Partial<typeof after>;
+  const column = (k: Field) => patient[k];
+
+  const saved = await db.transaction(async (tx) => {
+      const row = await tx
+            .update(patient)
+            .set(set)
+            .where(
+              and(
+                eq(patient.id, id),
+                // Still exactly what the form was loaded with, field by field.
+                ...fields.map((k) => sql`coalesce(${column(k)}::text, '') = ${loaded[k] ?? ""}`)
+              )
+            )
+            .returning({ id: patient.id }).then(first);
+      if (!row) return false;
+
+      // Written on this transaction rather than through recordAudit() (which
+      // uses its own connection), so the correction and its history commit
+      // together. Same row recordAudit() would write.
+      await tx.insert(auditLog).values({
+        at: new Date(),
+        userId: user.id,
+        entity: "patient",
+        entityId: id,
+        patientId: id,
+        action: "updated",
+        summary: `Registration details corrected (${changes.map((c) => c.field.toLowerCase()).join(", ")})`,
+        changes,
+        reason,
+      });
+      return true;
+    });
+  if (!saved) await stale();
 
   revalidatePath("/patients");
   revalidatePath(`/patients/${id}`);

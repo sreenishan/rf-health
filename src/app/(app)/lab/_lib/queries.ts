@@ -1,4 +1,4 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, eq, getTableName, sql } from "drizzle-orm";
 import {
   db,
   appUser,
@@ -17,7 +17,7 @@ import {
 } from "@/lib/db";
 import { LAB_ORDER_STATUS } from "@/lib/constants";
 import type { Tone } from "@/components/ui/badge";
-import { isImaging } from "./analytes";
+import { isImaging, sampleNo } from "./analytes";
 
 /**
  * Reading the laboratory worklist.
@@ -199,8 +199,30 @@ export async function signatory(
   return { name: u.name, consultant: c };
 }
 
-/** The next tube sticker number. */
-export async function nextSampleSerial(): Promise<number> {
-  const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(labSample);
-  return (row?.n ?? 0) + 1;
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * The next tube sticker serial, which is also the id the new `lab_sample` row
+ * must be inserted with (the printed report numbers a sample by its id).
+ *
+ * Drawn from the table's own id sequence: `nextval` hands every caller a
+ * different number even when two collections run at the same instant, which a
+ * count or a max never does. A number whose label is already on a tube (the
+ * demo seed numbers its samples on another basis) is passed over; skipped
+ * sequence values are harmless.
+ */
+export async function nextSampleSerial(tx: Tx, on: Date): Promise<number> {
+  for (;;) {
+    const { rows } = await tx.execute<{ n: number }>(
+      sql`select nextval(pg_get_serial_sequence(${getTableName(labSample)}, 'id'))::int as n`
+    );
+    const n = Number(rows[0]?.n);
+    if (!Number.isInteger(n)) throw new Error("lab_sample id sequence returned no value");
+    const taken = await tx
+        .select({ id: labSample.id })
+        .from(labSample)
+        .where(eq(labSample.sampleNo, sampleNo(n, on)))
+        .limit(1);
+    if (taken.length === 0) return n;
+  }
 }
