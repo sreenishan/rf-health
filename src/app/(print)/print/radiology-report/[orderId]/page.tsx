@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { radiologyContext } from "@/app/(app)/radiology/_lib/queries";
 import { ageSex, fmtDate } from "@/lib/utils";
 import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-layout";
+import { requireSignedIn } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export default async function RadiologyReportDocument({
 }: {
   params: Promise<{ orderId: string }>;
 }) {
+  await requireSignedIn();
   const { orderId } = await params;
   const id = Number(orderId);
   const ctx = id ? (await radiologyContext(id)) : null;

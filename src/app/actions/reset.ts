@@ -13,6 +13,12 @@ import { flash } from "@/lib/flash";
  */
 export async function resetDemo() {
   const user = await authorize(["admin"]);
+  // The button is hidden on the live site, but the action itself is callable:
+  // refuse here too, or a replayed request truncates production.
+  if (!resetAllowed()) {
+    await flash("Reset Demo is switched off on this deployment.", "error");
+    redirect("/dashboard");
+  }
   await reseed();
   await startSession(user.id);
   await flash("Demo data reset. Every screen is back to the seeded state.");

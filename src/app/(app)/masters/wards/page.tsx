@@ -7,6 +7,7 @@ import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { saveWard } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export default async function MastersWardsPage({
 }: {
   searchParams: Promise<{ edit?: string }>;
 }) {
+  await requirePageAccess();
   const { edit } = await searchParams;
   const rows = await db.select().from(ward).orderBy(asc(ward.dailyRate));
   const bedCounts = await db

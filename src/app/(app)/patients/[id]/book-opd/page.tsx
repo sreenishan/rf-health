@@ -16,6 +16,7 @@ import {
   type Department,
 } from "@/lib/constants";
 import { cn, fmtDate } from "@/lib/utils";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +58,7 @@ export default async function BookOpdPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ department?: string }>;
 }) {
+  await requirePageAccess();
   const { id } = await params;
   const { department } = await searchParams;
 

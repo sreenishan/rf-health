@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckCircle2, Printer, ShieldCheck } from "lucide-react";
 import { collectSample, enterResults, releaseLabReport } from "@/app/actions/diagnostics";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, requirePageAccess } from "@/lib/auth";
 import { SPECIMENS } from "@/lib/constants";
 import { inr } from "@/lib/money";
 import { cn, ageSex, fmtDateTime } from "@/lib/utils";
@@ -35,6 +35,7 @@ export default async function LabOrderPage({
 }: {
   params: Promise<{ labOrderId: string }>;
 }) {
+  await requirePageAccess();
   const { labOrderId: raw } = await params;
   const labOrderId = Number(raw);
   if (!Number.isInteger(labOrderId)) notFound();

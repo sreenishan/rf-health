@@ -106,7 +106,7 @@ export function landingFor(role: string): string {
 }
 
 /** Screens every signed-in user may open, whatever their menu. */
-const OPEN_TO_ALL = [/^\/patients\/\d+$/, /^\/account$/];
+const OPEN_TO_ALL = [/^\/patients\/\d+$/, /^\/account$/, /^\/no-access$/];
 
 /** Screens narrower than their menu section. The administrator is always allowed. */
 const NARROWER: { pattern: RegExp; roles: Role[] }[] = [

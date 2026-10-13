@@ -18,6 +18,7 @@ import {
   type RefusalCode,
 } from "../_lib/data";
 import { batchOptionLabel, DASH, Figure, RailList, RailRow, RefusalNotice } from "../_lib/ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,7 @@ export default async function DispensePage({
   params: Promise<{ encounterId: string }>;
   searchParams: Promise<{ refused?: string; rx?: string; batch?: string; qty?: string }>;
 }) {
+  await requirePageAccess();
   const { encounterId: raw } = await params;
   const { refused, rx: refusedRx, batch: refusedBatch, qty: refusedQty } = await searchParams;
   const encounterId = Number(raw);

@@ -10,6 +10,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { VitalsInline } from "../doctor/_lib/vitals";
 import { Figure } from "../doctor/_lib/clinical-ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,7 @@ const WAITING: EncounterStatus = "waiting";
  * control on this screen that does nothing.
  */
 export default async function NurseQueuePage() {
+  await requirePageAccess();
   const now = new Date();
   const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const dayEnd = new Date(dayStart.getTime() + 86_400_000);

@@ -20,6 +20,7 @@ import {
   type RefusalCode,
 } from "../_lib/data";
 import { Cap, DASH, Figure, RefusalNotice } from "../_lib/ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,7 @@ export default async function WardIndentsPage({
 }: {
   searchParams: Promise<{ refused?: string; indent?: string; qty?: string }>;
 }) {
+  await requirePageAccess();
   await ensureSeeded();
 
   const { refused, indent: refusedIndent, qty: refusedQty } = await searchParams;

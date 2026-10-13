@@ -9,6 +9,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Figure } from "./_lib/figures";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ export const dynamic = "force-dynamic";
  * outstanding, and how much money is sitting un-invoiced behind it.
  */
 export default async function BillingQueuePage() {
+  await requirePageAccess();
   await ensureSeeded();
 
   const rows = await Promise.all((await getBillableEncounters()).map(async (r) => {

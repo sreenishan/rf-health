@@ -17,6 +17,7 @@ import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-lay
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { DISCHARGE_FIELDS, DISCHARGE_TEMPLATE_KEY, ipNo } from "@/app/(app)/doctor/_lib/notes";
 import { DocBlock } from "@/app/(app)/doctor/_lib/doc-block";
+import { requireSignedIn } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,7 @@ export default async function DischargeSummaryDocument({
 }: {
   params: Promise<{ encounterId: string }>;
 }) {
+  await requireSignedIn();
   const { encounterId } = await params;
   const id = Number(encounterId);
 

@@ -50,6 +50,7 @@ import {
   RaiseBlock,
   SigToken,
 } from "../../_lib/clinical-ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +59,7 @@ export default async function ConsultationPage({
 }: {
   params: Promise<{ encounterId: string }>;
 }) {
+  await requirePageAccess();
   const { encounterId } = await params;
   const id = Number(encounterId);
 

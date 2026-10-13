@@ -16,6 +16,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { findNoteField, noteMode, opNo } from "@/app/(app)/doctor/_lib/notes";
 import { DocBlock } from "@/app/(app)/doctor/_lib/doc-block";
 import { latestByEncounter, vitalsParts } from "@/app/(app)/doctor/_lib/vitals";
+import { requireSignedIn } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,7 @@ export default async function PrescriptionDocument({
 }: {
   params: Promise<{ encounterId: string }>;
 }) {
+  await requireSignedIn();
   const { encounterId } = await params;
   const id = Number(encounterId);
 

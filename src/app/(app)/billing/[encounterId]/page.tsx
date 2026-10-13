@@ -28,6 +28,7 @@ import { Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Cap, Figure, LedgerRow, RailList, RailRow, SplitBar } from "../_lib/figures";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +49,7 @@ export default async function PostChargesPage({
 }: {
   params: Promise<{ encounterId: string }>;
 }) {
+  await requirePageAccess();
   const { encounterId: raw } = await params;
   const encounterId = Number(raw);
   if (!Number.isInteger(encounterId)) notFound();

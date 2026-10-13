@@ -9,6 +9,7 @@ import { SEX_LABEL } from "@/lib/utils";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldGrid, FormSection, Input, Select, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export const dynamic = "force-dynamic";
  * record's history.
  */
 export default async function EditPatientPage({ params }: { params: Promise<{ id: string }> }) {
+  await requirePageAccess();
   const { id } = await params;
   const p = await db.select().from(patient).where(eq(patient.id, Number(id))).then(first);
   if (!p) notFound();

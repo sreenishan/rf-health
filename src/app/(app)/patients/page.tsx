@@ -8,6 +8,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { buttonVariants } from "@/components/ui/button";
 import { ageSex, cn, fmtDate } from "@/lib/utils";
 import { QuickViewButton } from "@/components/patient-quick-view";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,7 @@ type Params = { q?: string; filter?: string; sort?: string; dir?: string; page?:
  * register stays fast and shareable with no client state to go stale.
  */
 export default async function PatientsPage({ searchParams }: { searchParams: Promise<Params> }) {
+  await requirePageAccess();
   await ensureSeeded();
 
   const sp = await searchParams;

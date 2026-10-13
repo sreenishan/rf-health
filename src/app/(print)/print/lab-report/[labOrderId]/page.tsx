@@ -4,6 +4,7 @@ import { flagLabel, flagMark, sampleNo } from "@/app/(app)/lab/_lib/analytes";
 import { ageSex, fmtDate, fmtDateTime } from "@/lib/utils";
 import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-layout";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { requireSignedIn } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ export default async function LabReportDocument({
 }: {
   params: Promise<{ labOrderId: string }>;
 }) {
+  await requireSignedIn();
   const { labOrderId } = await params;
   const id = Number(labOrderId);
   const ctx = id ? (await labContext(id)) : null;

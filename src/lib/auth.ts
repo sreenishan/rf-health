@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { and, eq, gt } from "drizzle-orm";
@@ -23,7 +24,12 @@ export { NAV_BY_ROLE, canAccess, landingFor };
 export const SESSION_COOKIE = "hms_session";
 const SESSION_HOURS = 12;
 
-export async function getCurrentUser(): Promise<AppUser | null> {
+/**
+ * The signed-in user. Memoised per request (React `cache`): the shell, the
+ * page guard and the page itself all ask, and should cost one query, not three.
+ * Server actions run outside a render, where `cache` simply does not memoise.
+ */
+export const getCurrentUser = cache(async (): Promise<AppUser | null> => {
   const id = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!id) return null;
   const row = await db
@@ -32,7 +38,7 @@ export async function getCurrentUser(): Promise<AppUser | null> {
       .innerJoin(appUser, eq(appUser.id, session.userId))
       .where(and(eq(session.id, id), gt(session.expiresAt, new Date()))).then(first);
   return row?.user ?? null;
-}
+});
 
 /** Start a session for this user (server actions only: it sets a cookie). */
 export async function startSession(userId: number): Promise<void> {
@@ -55,6 +61,28 @@ export async function endSession(): Promise<void> {
   const id = jar.get(SESSION_COOKIE)?.value;
   if (id) await db.delete(session).where(eq(session.id, id));
   jar.delete(SESSION_COOKIE);
+}
+
+/**
+ * First statement of every page under (app). The app shell checks access too,
+ * but Next renders a page segment independently of its layout (and serializes
+ * its data into the response), so a layout-only check hides a page without
+ * withholding it. Signed out → /login; outside the role's screens → /no-access.
+ */
+export async function requirePageAccess(): Promise<AppUser> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  // Set by middleware on every page request; missing means refuse, not allow.
+  const path = (await headers()).get("x-pathname");
+  if (!path || !canAccess(user.role, path)) redirect("/no-access");
+  return user;
+}
+
+/** First statement of every printable document: any signed-in user may print. */
+export async function requireSignedIn(): Promise<AppUser> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  return user;
 }
 
 /** Demo mode: one-click profiles and the role switcher. On unless switched off. */

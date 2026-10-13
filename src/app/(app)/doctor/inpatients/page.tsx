@@ -19,10 +19,12 @@ import { StatusBadge } from "@/components/ui/badge";
 import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Figure } from "../_lib/clinical-ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function InpatientsPage() {
+  await requirePageAccess();
   const rows = await db
       .select({
         admissionId: admission.id,

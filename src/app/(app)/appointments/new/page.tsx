@@ -22,6 +22,7 @@ import {
   withParams,
 } from "../_lib/scheduling";
 import { PatientPicker, StepTitle } from "../_lib/scheduling-ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +54,7 @@ export default async function BookAppointmentPage({
     taken?: string;
   }>;
 }) {
+  await requirePageAccess();
   await ensureSeeded();
   const sp = await searchParams;
 

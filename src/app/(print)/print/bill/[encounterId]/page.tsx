@@ -12,6 +12,7 @@ import {
 } from "@/lib/billing";
 import { inr } from "@/lib/money";
 import { ageSex, fmtDate } from "@/lib/utils";
+import { requireSignedIn } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +33,7 @@ export default async function FinalBillPage({
 }: {
   params: Promise<{ encounterId: string }>;
 }) {
+  await requireSignedIn();
   const { encounterId: raw } = await params;
   const encounterId = Number(raw);
   if (!Number.isInteger(encounterId)) notFound();

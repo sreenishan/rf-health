@@ -22,10 +22,11 @@ export function ResetButton() {
         size="sm"
         onClick={() => setConfirming(true)}
         aria-label="Reset Demo"
-        className="no-print max-sm:w-[36px] max-sm:px-0"
+        className="no-print max-sm:w-[36px] max-sm:px-0 lg:max-xl:w-[36px] lg:max-xl:px-0"
       >
         <RotateCcw size={14} strokeWidth={2} />
-        <span className="max-sm:sr-only">Reset Demo</span>
+        {/* Icon only on phones, and beside the full sidebar on small laptops. */}
+        <span className="max-sm:sr-only lg:max-xl:sr-only">Reset Demo</span>
       </Button>
     );
   }

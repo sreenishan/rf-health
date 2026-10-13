@@ -5,6 +5,7 @@ import { PageHeader, Panel, EmptyState, StatStrip, Stat } from "@/components/ui/
 import { Table, THead, TBody, TR, TH, TD, TDCode } from "@/components/ui/table";
 import { getCaseRecords, recordChapters } from "../_lib/data";
 import { Code, DiagnosisTypeBadge, CaseSheetMark } from "../_lib/ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export default async function CaseRecordsPage({
 }: {
   searchParams: Promise<{ chapter?: string }>;
 }) {
+  await requirePageAccess();
   const { chapter } = await searchParams;
   const all = await getCaseRecords();
   const chapters = recordChapters(all);

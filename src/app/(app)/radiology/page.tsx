@@ -11,6 +11,7 @@ import { waitedFor } from "@/app/(app)/lab/_lib/analytes";
 import { openEncounters, radiologyRows } from "./_lib/queries";
 import { studyOptions } from "./_lib/studies";
 import { ModalityTag } from "./_lib/ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +40,7 @@ function Figure({ label, value }: { label: string; value: number }) {
 }
 
 export default async function RadiologyWorklistPage() {
+  await requirePageAccess();
   const now = new Date();
   const rows = await radiologyRows();
   const toPerform = rows.filter((r) => r.order.status === "ordered");

@@ -18,6 +18,7 @@ import { PageHeader, Panel, EmptyState, StatStrip } from "@/components/ui/panel"
 import { buttonVariants } from "@/components/ui/button";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Figure } from "../../doctor/_lib/clinical-ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,7 @@ export const dynamic = "force-dynamic";
  * the next, so this list follows them without any extra bookkeeping.
  */
 export default async function WardPatientsPage() {
+  await requirePageAccess();
   const rows = await db
       .select({
         admissionId: admission.id,

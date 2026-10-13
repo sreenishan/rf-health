@@ -12,6 +12,7 @@ import { recordOpdVitals } from "@/app/actions/nursing";
 import { VitalsFields, VitalsTable } from "../../_components/vitals";
 import { VitalsInstrument, vitalsTakenAt } from "../../../doctor/_lib/vitals";
 import { NoteActionBar } from "../../../doctor/_lib/clinical-ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,7 @@ export default async function RecordVitalsPage({
 }: {
   params: Promise<{ encounterId: string }>;
 }) {
+  await requirePageAccess();
   const { encounterId } = await params;
   const id = Number(encounterId);
   if (!Number.isFinite(id)) notFound();

@@ -16,6 +16,7 @@ import {
   TILE_WELL,
   TileRail,
 } from "./board-ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,7 @@ export default async function BedBoardPage({
 }: {
   searchParams: Promise<{ admitted?: string }>;
 }) {
+  await requirePageAccess();
   const { admitted } = await searchParams;
   const admittedBedId = Number(admitted);
 

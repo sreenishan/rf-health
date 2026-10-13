@@ -6,6 +6,7 @@ import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { saveIcdCode } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ export default async function MastersIcdPage({
 }: {
   searchParams: Promise<{ edit?: string; q?: string; clash?: string }>;
 }) {
+  await requirePageAccess();
   const { edit, q = "", clash } = await searchParams;
 
   const rows = await db

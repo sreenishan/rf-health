@@ -9,11 +9,13 @@ import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
 import { Figure } from "../_lib/figures";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 /** Every bill this hospital has raised, newest first, each one re-printable. */
 export default async function BillHistoryPage() {
+  await requirePageAccess();
   await ensureSeeded();
   const rows = await getBilledEncounters();
 

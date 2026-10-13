@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckCircle2, Printer } from "lucide-react";
 import { markStudyPerformed, saveRadiologyReport } from "@/app/actions/diagnostics";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, requirePageAccess } from "@/lib/auth";
 import { inr } from "@/lib/money";
 import { cn, fmtDateTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
@@ -31,6 +31,7 @@ export default async function RadiologyReportPage({
 }: {
   params: Promise<{ orderId: string }>;
 }) {
+  await requirePageAccess();
   const { orderId: raw } = await params;
   const orderId = Number(raw);
   if (!Number.isInteger(orderId)) notFound();

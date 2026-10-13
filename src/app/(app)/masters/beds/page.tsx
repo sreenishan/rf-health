@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { saveBed } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
+import { requirePageAccess } from "@/lib/auth";
 
 /** The stored bed status as the master list shows it. */
 const BED_STATUS_LABEL: Record<string, string> = {
@@ -31,6 +32,7 @@ export default async function MastersBedsPage({
 }: {
   searchParams: Promise<{ edit?: string }>;
 }) {
+  await requirePageAccess();
   const { edit } = await searchParams;
   const wards = await db.select().from(ward).orderBy(asc(ward.dailyRate));
   const rows = await db

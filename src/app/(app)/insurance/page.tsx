@@ -9,6 +9,7 @@ import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel"
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { getPreauthWorklist, preauthPosition } from "./_lib/data";
 import { CoverageBar, Figure, PreauthBadge } from "./_lib/ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,7 @@ export const dynamic = "force-dynamic";
  * posted lines alone would show ₹0 on day six of a ₹60,000 admission.
  */
 export default async function PreauthWorklistPage() {
+  await requirePageAccess();
   await ensureSeeded();
 
   const rows = await getPreauthWorklist();

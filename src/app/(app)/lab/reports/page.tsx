@@ -6,6 +6,7 @@ import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
 import { FlagMark } from "../_lib/ui";
 import { labRows } from "../_lib/queries";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export const dynamic = "force-dynamic";
  * Newest first: a released report is looked up, not worked through.
  */
 export default async function ReleasedReportsPage() {
+  await requirePageAccess();
   const now = new Date();
   const released = (await labRows())
     .filter((r) => r.stage === "validated")

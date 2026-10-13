@@ -11,6 +11,7 @@ import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel"
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { boardTotals, loadBedBoard } from "../beds/board-data";
 import { countPending, Figure, FigureRule, OccupancyMeter } from "../beds/board-ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,7 @@ function elapsed(from: Date, now: Date): string {
 }
 
 export default async function AdmissionsPage() {
+  await requirePageAccess();
   const rows = await db
       .select({
         encounterId: encounter.id,

@@ -17,6 +17,7 @@ import { ClinicalMixPanel } from "./_panels/clinical-mix";
 import { DiagnosticsPanel } from "./_panels/diagnostics";
 import { OpdPanel } from "./_panels/opd";
 import { RevenuePanel } from "./_panels/revenue";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +43,7 @@ export default async function ReportsPage({
 }: {
   searchParams: Promise<{ from?: string; to?: string }>;
 }) {
+  await requirePageAccess();
   await ensureSeeded();
 
   const range = resolveRange(await searchParams);

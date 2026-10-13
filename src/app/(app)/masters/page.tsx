@@ -5,6 +5,7 @@ import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { saveHospitalProfile } from "@/app/actions/masters";
 import { MastersNav } from "./_lib/nav";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export const dynamic = "force-dynamic";
  * once, screens included.
  */
 export default async function MastersProfilePage() {
+  await requirePageAccess();
   const [profile] = await db.select().from(hospitalProfile).limit(1);
   const p = profile ?? {
     name: HOSPITAL.name,

@@ -29,6 +29,7 @@ import {
   RailRow,
   RecoveryBar,
 } from "../../_lib/ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +49,7 @@ export default async function ClaimRecordPage({
 }: {
   params: Promise<{ encounterId: string }>;
 }) {
+  await requirePageAccess();
   const { encounterId: raw } = await params;
   const encounterId = Number(raw);
   if (!Number.isInteger(encounterId)) notFound();

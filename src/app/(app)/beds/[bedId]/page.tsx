@@ -21,6 +21,7 @@ import { EmptyState, PageHeader, Panel, Stat } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { PatientHeader } from "@/components/patient-header";
 import { BED_STATE_LABEL, BED_TONE, findBoardBed } from "../board-data";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,7 @@ function noteTitle(templateKey: string, department: string): string {
 }
 
 export default async function BedDetailPage({ params }: { params: Promise<{ bedId: string }> }) {
+  await requirePageAccess();
   const { bedId: raw } = await params;
   const bedId = Number(raw);
   if (!Number.isInteger(bedId)) notFound();

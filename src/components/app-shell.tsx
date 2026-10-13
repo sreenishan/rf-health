@@ -1,11 +1,9 @@
 import { cookies, headers } from "next/headers";
-import Link from "next/link";
-import { ShieldX } from "lucide-react";
 import { redirect } from "next/navigation";
 import { db, appUser } from "@/lib/db";
 import { resetAllowed } from "@/lib/db/bootstrap";
 import { canAccess, getCurrentUser, isDemoMode, landingFor, NAV_BY_ROLE } from "@/lib/auth";
-import { buttonVariants } from "@/components/ui/button";
+import { NoAccess } from "@/components/no-access";
 import { HOSPITAL, ROLE_LABEL } from "@/lib/constants";
 import { ShellFrame } from "@/components/shell-frame";
 import { SIDEBAR_COOKIE } from "@/lib/shell";
@@ -25,7 +23,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
     .from(appUser);
   const nav = NAV_BY_ROLE[user.role] ?? [];
   // Every section in the product, so the breadcrumb can name a screen even when
-  // it is not in this role's own menu (auth is cosmetic; any screen is reachable).
+  // it is not in this role's own menu.
   const allNav = [...new Map(Object.values(NAV_BY_ROLE).flat().map((i) => [i.href, i])).values()];
 
   // Read on the server so a collapsed sidebar renders collapsed on first paint.
@@ -34,7 +32,8 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   const demoMode = await isDemoMode();
 
   // Page access: the role's own menu (plus a patient's record); the
-  // administrator opens everything. A blocked page is not rendered at all.
+  // administrator opens everything. What actually withholds a page's data is
+  // requirePageAccess() at the top of each page; this is the second layer.
   const pathname = (await headers()).get("x-pathname") ?? "/";
   const allowed = canAccess(user.role, pathname);
 
@@ -54,26 +53,5 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
     >
       {allowed ? children : <NoAccess roleLabel={ROLE_LABEL[user.role] ?? user.role} home={landingFor(user.role)} />}
     </ShellFrame>
-  );
-}
-
-function NoAccess({ roleLabel, home }: { roleLabel: string; home: string }) {
-  return (
-    <div className="flex min-h-[50vh] items-center justify-center">
-      <div className="w-full max-w-[460px] rounded-[12px] border border-line bg-white px-[28px] py-[32px] text-center shadow-[var(--shadow-card)]">
-        <div className="mx-auto mb-[16px] flex h-[48px] w-[48px] items-center justify-center rounded-[12px] border border-warn-border bg-warn-soft text-warn">
-          <ShieldX size={22} strokeWidth={1.75} />
-        </div>
-        <h1 className="text-[16px] font-semibold text-ink">No access to this screen</h1>
-        <p className="mt-[6px] text-[13px] leading-[20px] text-ink-3">
-          The {roleLabel} role cannot open this page. Ask an administrator if you need it.
-        </p>
-        <div className="mt-[20px]">
-          <Link href={home} className={buttonVariants()}>
-            Go to my workspace
-          </Link>
-        </div>
-      </div>
-    </div>
   );
 }

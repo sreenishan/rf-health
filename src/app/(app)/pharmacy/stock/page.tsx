@@ -11,6 +11,7 @@ import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel"
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { EXPIRY_WARNING_DAYS, loadStock, stockTotals, unitNoun } from "../_lib/data";
 import { BatchBadge, Cap, DASH, Figure, RailList, RailRow } from "../_lib/ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,7 @@ function dateValue(d: Date): string {
  * the counter would discover at the worst possible moment.
  */
 export default async function StockPage() {
+  await requirePageAccess();
   await ensureSeeded();
 
   const now = new Date();

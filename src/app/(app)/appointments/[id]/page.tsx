@@ -57,6 +57,7 @@ import {
   type AppointmentStatus,
 } from "../_lib/scheduling";
 import { AppointmentBadge, StepTitle } from "../_lib/scheduling-ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -79,6 +80,7 @@ const PAYER_TYPE_LABEL: Record<string, string> = {
 };
 
 export default async function AppointmentPage({ params }: { params: Promise<{ id: string }> }) {
+  await requirePageAccess();
   const { id } = await params;
   const appointmentId = Number(id);
   if (!Number.isInteger(appointmentId)) notFound();

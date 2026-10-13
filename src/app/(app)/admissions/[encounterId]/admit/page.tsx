@@ -23,6 +23,7 @@ import { PageHeader, Panel, Stat } from "@/components/ui/panel";
 import { PatientHeader } from "@/components/patient-header";
 import { BED_STATE_LABEL, loadBedBoard, type BoardBed, type BoardWard } from "../../../beds/board-data";
 import { countPending, OccupancyMeter } from "../../../beds/board-ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -80,6 +81,7 @@ export default async function AdmitPage({
   params: Promise<{ encounterId: string }>;
   searchParams: Promise<{ bed?: string }>;
 }) {
+  await requirePageAccess();
   const { encounterId: raw } = await params;
   const { bed: bedError } = await searchParams;
   const encounterId = Number(raw);

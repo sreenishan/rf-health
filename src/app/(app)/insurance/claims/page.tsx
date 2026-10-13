@@ -10,6 +10,7 @@ import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel"
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { getClaimWorklist, recoveryPosition } from "../_lib/data";
 import { ClaimBadge, Figure } from "../_lib/ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,7 @@ export const dynamic = "force-dynamic";
  * screen shows only what came in.
  */
 export default async function ClaimsPage() {
+  await requirePageAccess();
   await ensureSeeded();
 
   const rows = await getClaimWorklist();

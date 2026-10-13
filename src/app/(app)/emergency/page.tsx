@@ -21,6 +21,7 @@ import {
   waitLabel,
 } from "../appointments/_lib/scheduling";
 import { Figure, FigureRule } from "../appointments/_lib/scheduling-ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +58,7 @@ export default async function CasualtyPage({
 }: {
   searchParams: Promise<{ arrived?: string }>;
 }) {
+  await requirePageAccess();
   await ensureSeeded();
   const { arrived } = await searchParams;
   const justArrivedId = Number(arrived);

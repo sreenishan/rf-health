@@ -8,6 +8,7 @@ import { Field, FieldGrid, FormSection, Input, Select, Textarea } from "@/compon
 import { Button } from "@/components/ui/button";
 import { BLOOD_GROUPS, SEXES, UHID_PREFIX, UHID_YEAR } from "@/lib/constants";
 import { SEX_LABEL } from "@/lib/utils";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,7 @@ async function nextUhid(): Promise<string> {
  * how to reach them, what must be flagged on every clinical screen after this.
  */
 export default async function NewPatientPage() {
+  await requirePageAccess();
   const uhid = await nextUhid();
 
   return (

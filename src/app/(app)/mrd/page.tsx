@@ -6,6 +6,7 @@ import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { getCodingWorklist, getCaseRecords, mrdPosition } from "./_lib/data";
 import { CaseSheetMark } from "./_lib/ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ export const dynamic = "force-dynamic";
  * oldest discharge first. This is the desk's entire job: work the list to zero.
  */
 export default async function MrdWorklistPage() {
+  await requirePageAccess();
   const now = new Date();
   const worklist = await getCodingWorklist(now);
   const records = await getCaseRecords(undefined, now);

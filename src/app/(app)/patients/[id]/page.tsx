@@ -27,7 +27,7 @@ import {
   prescription,
   ward, first } from "@/lib/db";
 import { LAB_ORDER_STATUS, RADIOLOGY_STATUS } from "@/lib/constants";
-import { canAccess, getCurrentUser } from "@/lib/auth";
+import { canAccess, getCurrentUser, requirePageAccess } from "@/lib/auth";
 import { auditEntries } from "@/lib/audit";
 import { AuditTrail } from "@/components/audit-trail";
 import { PatientHeader } from "@/components/patient-header";
@@ -104,6 +104,7 @@ export default async function PatientProfilePage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ tab?: string }>;
 }) {
+  await requirePageAccess();
   const { id } = await params;
   const { tab: rawTab } = await searchParams;
   const patientId = Number(id);

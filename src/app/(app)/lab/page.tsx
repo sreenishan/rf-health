@@ -9,6 +9,7 @@ import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { templateFor, waitedFor } from "./_lib/analytes";
 import { imagingOrderCount, labRows } from "./_lib/queries";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,7 @@ const Divider = () => <span aria-hidden className="h-8 w-px shrink-0 bg-line" />
 const STALE_MINUTES = 240;
 
 export default async function PendingSamplesPage() {
+  await requirePageAccess();
   const rows = await labRows();
   const now = new Date();
 

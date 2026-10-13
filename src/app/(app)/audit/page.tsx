@@ -9,6 +9,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,7 @@ export default async function AuditLogPage({
 }: {
   searchParams: Promise<{ user?: string; entity?: string; page?: string }>;
 }) {
+  await requirePageAccess();
   const sp = await searchParams;
   const userId = Number(sp.user) || undefined;
   const entity = sp.entity && sp.entity in ENTITY_LABEL ? sp.entity : undefined;

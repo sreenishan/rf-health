@@ -7,6 +7,7 @@ import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
 import { FlagMark } from "../_lib/ui";
 import { waitedFor } from "../_lib/analytes";
 import { labRows, type LabRow } from "../_lib/queries";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,7 @@ function PatientCell({ row }: { row: LabRow }) {
 }
 
 export default async function ResultEntryPage() {
+  await requirePageAccess();
   const rows = await labRows();
   const now = new Date();
 

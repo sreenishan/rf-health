@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { db, appointment, consultant, encounter, patient } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, requirePageAccess } from "@/lib/auth";
 import { ENCOUNTER_STATUS, HOSPITAL, STATUS_TONE, type EncounterStatus } from "@/lib/constants";
 import { getBillableEncounters } from "@/lib/billing";
 import { ageSex, cn, fmtTime } from "@/lib/utils";
@@ -60,6 +60,7 @@ function greeting(d: Date) {
 }
 
 export default async function DashboardPage() {
+  await requirePageAccess();
   await ensureSeeded();
   const user = await getCurrentUser();
 
@@ -487,7 +488,7 @@ function StatCard({
           </div>
         )}
       </div>
-      <p className="mt-[8px] truncate text-[12.5px] text-ink-3">{context}</p>
+      <p className="mt-[8px] text-[12.5px] text-ink-3 sm:truncate">{context}</p>
     </Link>
   );
 }
@@ -563,11 +564,12 @@ function AlertsPanel({ alerts, now }: { alerts: Alert[]; now: Date }) {
                   <Icon size={15} strokeWidth={2} aria-hidden />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13.5px] font-semibold text-ink">
+                  {/* Wraps rather than truncates: the patient's name must stay readable on a phone. */}
+                  <span className="block break-words text-[13.5px] font-semibold text-ink">
                     <span className="sr-only">{a.severity === "critical" ? "Critical: " : "Follow up: "}</span>
                     {a.title}
                   </span>
-                  <span className="block truncate text-[12.5px] text-ink-3">{a.detail}</span>
+                  <span className="block text-[12.5px] text-ink-3 sm:truncate">{a.detail}</span>
                 </span>
                 {a.at && <span className="hidden shrink-0 pt-[2px] text-[12px] text-ink-3 tnum sm:block">{ago(now, a.at)}</span>}
                 <ArrowRight size={14} strokeWidth={2} className="mt-[4px] hidden shrink-0 text-line-2 group-hover:text-accent sm:block" />

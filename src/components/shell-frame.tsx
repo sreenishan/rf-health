@@ -156,7 +156,7 @@ export function ShellFrame({
 
             {/* Where am I: role, then section. The page title itself lives in
                 the page header below, so it is never said twice at the same size. */}
-            <nav aria-label="Breadcrumb" className="min-w-0 flex-1 lg:flex-none">
+            <nav aria-label="Breadcrumb" className="min-w-0 flex-1 xl:flex-none">
               <ol className="flex min-w-0 items-center gap-[6px] text-[13px]">
                 <li className="hidden shrink-0 text-ink-3 sm:block">{roleLabel}</li>
                 {current && (
@@ -172,23 +172,25 @@ export function ShellFrame({
               </ol>
             </nav>
 
-            {/* Global search: opens the command palette (also Ctrl+K anywhere). */}
+            {/* Global search: opens the command palette (also Ctrl+K anywhere).
+                Full field from 1280px; below that (and beside the 280px sidebar
+                on small laptops) it is the icon button in the action group. */}
             <button
               type="button"
               onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
-              className="mx-auto hidden h-[38px] w-full max-w-[420px] items-center gap-[10px] rounded-[8px] border border-line bg-surface-3 px-[12px] text-left text-[13px] text-ink-3 hover:border-line-2 hover:bg-white lg:flex"
+              className="mx-auto hidden h-[38px] w-full max-w-[420px] items-center gap-[10px] rounded-[8px] border border-line bg-surface-3 px-[12px] text-left text-[13px] text-ink-3 hover:border-line-2 hover:bg-white xl:flex"
             >
               <Search size={16} strokeWidth={2} aria-hidden />
-              <span className="flex-1">Search patients, UHID or phone</span>
+              <span className="min-w-0 flex-1 truncate">Search patients, UHID or phone</span>
               <kbd className="rounded-[5px] border border-line bg-white px-[6px] py-[1px] font-sans text-[11px] text-ink-3">Ctrl K</kbd>
             </button>
 
-            <div className="ml-auto flex shrink-0 items-center gap-[8px] lg:ml-0">
+            <div className="ml-auto flex shrink-0 items-center gap-[8px] xl:ml-0">
               <button
                 type="button"
                 onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
                 aria-label="Search patients and screens"
-                className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-ink-2 hover:bg-surface-2 hover:text-ink lg:hidden"
+                className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-ink-2 hover:bg-surface-2 hover:text-ink xl:hidden"
               >
                 <Search size={18} strokeWidth={1.75} />
               </button>

@@ -31,6 +31,7 @@ import {
 } from "./_lib/scheduling";
 import { AppointmentBadge, Figure, FigureRule, FillMeter } from "./_lib/scheduling-ui";
 import { ListView } from "./_lib/list-view";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -104,6 +105,7 @@ export default async function AppointmentsPage({
 }: {
   searchParams: Promise<{ date?: string; booked?: string; view?: string; range?: string; status?: string }>;
 }) {
+  await requirePageAccess();
   await ensureSeeded();
   const { date, booked, view, range, status } = await searchParams;
   if (view === "week") return <WeekView date={date} />;

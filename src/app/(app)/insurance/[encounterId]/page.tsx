@@ -19,6 +19,7 @@ import { PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { coverage, getPreauth, noteDiagnosis, preauthNo } from "../_lib/data";
 import { Cap, CoverageBar, Fact, Figure, LedgerRow, PreauthBadge, RailList, RailRow } from "../_lib/ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,7 @@ export default async function PreauthRecordPage({
 }: {
   params: Promise<{ encounterId: string }>;
 }) {
+  await requirePageAccess();
   const { encounterId: raw } = await params;
   const encounterId = Number(raw);
   if (!Number.isInteger(encounterId)) notFound();

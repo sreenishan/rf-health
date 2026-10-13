@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, requirePageAccess } from "@/lib/auth";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
@@ -27,6 +27,7 @@ export default async function CodeEncounterPage({
   params: Promise<{ encounterId: string }>;
   searchParams: Promise<{ q?: string }>;
 }) {
+  await requirePageAccess();
   const { encounterId } = await params;
   const id = Number(encounterId);
   const ctx = id ? (await getCodingContext(id)) : null;

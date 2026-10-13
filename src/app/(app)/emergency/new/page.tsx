@@ -18,6 +18,7 @@ import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { withParams } from "../../appointments/_lib/scheduling";
 import { PatientPicker, StepTitle } from "../../appointments/_lib/scheduling-ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +77,7 @@ export default async function CasualtyIntakePage({
     complaint?: string;
   }>;
 }) {
+  await requirePageAccess();
   await ensureSeeded();
   const sp = await searchParams;
 
