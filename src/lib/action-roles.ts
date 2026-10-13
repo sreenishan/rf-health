@@ -86,6 +86,12 @@ export const ACTION_ROLES = {
   markNoShow: ["front_desk"],
   rescheduleAppointment: ["front_desk"],
   registerCasualtyArrival: ["front_desk", "nurse"],
+  // surgery.ts (front desk and nurses read the OT list; doctors run it)
+  planSurgery: ["doctor"],
+  scheduleSurgery: ["doctor"],
+  rescheduleSurgery: ["doctor"],
+  completeSurgery: ["doctor"],
+  cancelSurgery: ["doctor"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type ActionName = keyof typeof ACTION_ROLES;

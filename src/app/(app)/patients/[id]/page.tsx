@@ -5,6 +5,7 @@ import {
   CalendarCheck,
   CalendarPlus,
   ClipboardList,
+  ClipboardPlus,
   FileText,
   FlaskConical,
   History,
@@ -13,6 +14,7 @@ import {
   Printer,
   Receipt,
   ScanLine,
+  Scissors,
   Stethoscope,
   TriangleAlert,
 } from "lucide-react";
@@ -44,6 +46,8 @@ import { LAB_STAGE_TONE, labRows } from "../../lab/_lib/queries";
 import { radiologyRows } from "../../radiology/_lib/queries";
 import { followUpsForPatient } from "@/lib/follow-up";
 import { FollowUpHistoryTable } from "../../follow-ups/_lib/follow-up-ui";
+import { patientSurgeries } from "../../surgeries/_lib/queries";
+import { PatientSurgeries } from "../../surgeries/_lib/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +60,7 @@ export const dynamic = "force-dynamic";
  *   Prescriptions   everything prescribed, across visits
  *   Investigations  lab and imaging orders, their stage, and the report
  *   Follow-ups      reviews consultants asked for, and how each was kept
+ *   Surgeries       every surgery planned, scheduled, completed or cancelled
  *   Documents       every printable document that exists for this patient
  *   History         every correction made to this patient's records
  *
@@ -69,6 +74,7 @@ const TABS = [
   { key: "prescriptions", label: "Prescriptions", icon: Pill },
   { key: "investigations", label: "Investigations", icon: FlaskConical },
   { key: "follow-ups", label: "Follow-ups", icon: CalendarCheck },
+  { key: "surgeries", label: "Surgeries", icon: Scissors },
   { key: "documents", label: "Documents", icon: FileText },
   { key: "history", label: "History", icon: History },
 ] as const;
@@ -204,6 +210,9 @@ export default async function PatientProfilePage({
   const canConsult = canAccess(me.role, "/doctor/consult/0");
   const canOpenBeds = canAccess(me.role, "/beds/0");
   const canOpenRegister = canAccess(me.role, "/patients");
+  const surgeries = await patientSurgeries(p.id);
+  const canPlanSurgery = canAct(me.role, "planSurgery") && canAccess(me.role, "/surgeries/new");
+  const canOpenSurgeries = canAccess(me.role, "/surgeries");
 
   const counts: Record<TabKey, number | null> = {
     overview: null,
@@ -211,6 +220,7 @@ export default async function PatientProfilePage({
     prescriptions: rx.length,
     investigations: labs.length + imaging.length,
     "follow-ups": followUps.length,
+    surgeries: surgeries.length,
     documents: docs.length,
     history: history.length,
   };
@@ -238,6 +248,12 @@ export default async function PatientProfilePage({
         </Link>
       )}
       {bookOpd}
+      {canPlanSurgery && (
+        <Link href={`/surgeries/new?patientId=${p.id}`} className={buttonVariants({ variant: "secondary", size: "lg" })}>
+          <ClipboardPlus size={15} strokeWidth={2} />
+          Plan Surgery
+        </Link>
+      )}
     </>
   );
 
@@ -497,6 +513,33 @@ export default async function PatientProfilePage({
             />
           )}
         </Panel>
+      )}
+
+      {tab === "surgeries" && (
+        <PatientSurgeries
+          patientName={p.name}
+          rows={surgeries}
+          canOpen={canAccess(me.role, "/surgeries/0")}
+          planAction={
+            canPlanSurgery ? (
+              <Link href={`/surgeries/new?patientId=${p.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
+                <ClipboardPlus size={14} strokeWidth={2} aria-hidden />
+                Plan Surgery
+              </Link>
+            ) : null
+          }
+          otListAction={
+            canOpenSurgeries ? (
+              <Link href="/surgeries" className={buttonVariants({ variant: "secondary" })}>
+                Open OT list
+              </Link>
+            ) : (
+              <Link href={`/patients/${p.id}?tab=visits`} className={buttonVariants({ variant: "secondary" })}>
+                See visits
+              </Link>
+            )
+          }
+        />
       )}
 
       {tab === "history" && (
