@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { asc, eq } from "drizzle-orm";
 import { db, service } from "@/lib/db";
 import { BILL_CATEGORIES } from "@/lib/constants";
@@ -32,7 +33,7 @@ export default async function MastersServicesPage({
         <div className="col-span-12 2xl:col-span-8">
           <Panel title={`Service Master (${rows.length} items)`} bodyClassName="p-0">
             {rows.length === 0 ? (
-              <EmptyState title="No services" message="Add the first chargeable service on the right." />
+              <EmptyState title="No services" message="Add the first chargeable service with the Add Service form." />
             ) : (
               <Table>
                 <THead>
@@ -40,7 +41,9 @@ export default async function MastersServicesPage({
                     <TH>Service</TH>
                     <TH>Category</TH>
                     <TH numeric>Rate</TH>
-                    <TH></TH>
+                    <TH>
+                      <span className="sr-only">Actions</span>
+                    </TH>
                   </TR>
                 </THead>
                 <TBody>
@@ -52,12 +55,13 @@ export default async function MastersServicesPage({
                       </TD>
                       <TD numeric>{inr(r.rate)}</TD>
                       <TD>
-                        <a
+                        <Link
                           href={`/masters/services?edit=${r.id}`}
-                          className="text-[11.5px] font-medium text-accent hover:underline"
+                          aria-label={`Edit ${r.name}`}
+                          className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
                         >
                           Edit
-                        </a>
+                        </Link>
                       </TD>
                     </TR>
                   ))}

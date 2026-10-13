@@ -54,10 +54,20 @@ function BrandMark({ size = 32 }: { size?: number }) {
   );
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+function Fact({ label, value, tone }: { label: string; value: string; tone: "dark" | "light" }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] font-medium uppercase tracking-[0.08em] opacity-70">{label}</dt>
+      {/* Light: a solid token colour, since 70% opacity on the canvas fell below
+          4.5:1 at 11px. */}
+      <dt
+        className={
+          tone === "dark"
+            ? "text-[11px] font-medium uppercase tracking-[0.08em] opacity-70"
+            : "text-[11px] font-medium uppercase tracking-[0.08em] text-brand-ink-2"
+        }
+      >
+        {label}
+      </dt>
       <dd className="mt-[2px] text-[13px] leading-[18px]">{value}</dd>
     </div>
   );
@@ -108,10 +118,10 @@ function HospitalWorkspace({ tone }: { tone: "dark" | "light" }) {
         }
       >
         <div className="row-span-2">
-          <Fact label="Location" value={HOSPITAL.address} />
+          <Fact label="Location" value={HOSPITAL.address} tone={tone} />
         </div>
-        <Fact label="Registration" value={HOSPITAL.regNo} />
-        <Fact label="Front Desk" value={HOSPITAL.phone} />
+        <Fact label="Registration" value={HOSPITAL.regNo} tone={tone} />
+        <Fact label="Front Desk" value={HOSPITAL.phone} tone={tone} />
       </dl>
     </section>
   );
@@ -169,11 +179,13 @@ export default async function LoginPage({
                   <Activity size={14} strokeWidth={2} aria-hidden className="text-[#7fb0e8]" />
                   Healthcare Management Platform
                 </p>
-                <h1 className="mt-[24px] text-[28px] font-semibold leading-[1.2] tracking-[-0.02em] text-white xl:text-[32px] min-[1600px]:text-[34px] [@media(max-height:860px)]:mt-[16px]">
+                {/* The picker heading is the page h1 at every width (this panel is
+                    hidden on phones), so the tagline is a styled paragraph. */}
+                <p className="mt-[24px] text-[28px] font-semibold leading-[1.2] tracking-[-0.02em] text-white xl:text-[32px] min-[1600px]:text-[34px] [@media(max-height:860px)]:mt-[16px]">
                   Smarter Healthcare.
                   <br />
                   One Connected Platform.
-                </h1>
+                </p>
                 <p className="mt-[16px] max-w-[440px] text-[15px] leading-[24px] text-brand-navy-ink-2">
                   Securely manage patients, clinical workflows, hospital operations and healthcare data
                   from one unified platform.
@@ -215,9 +227,9 @@ export default async function LoginPage({
             <section className="flex min-h-0 min-w-0 flex-1 flex-col px-[20px] py-[28px] sm:px-[40px] sm:py-[40px] xl:px-[64px] xl:py-[48px]">
               <div className="mx-auto flex min-h-0 w-full max-w-[680px] flex-1 flex-col">
                 <p className="text-[13px] font-medium text-brand-blue">Welcome back</p>
-                <h2 className="mt-[4px] text-[26px] font-semibold leading-[1.2] tracking-[-0.02em] text-brand-ink sm:text-[30px]">
+                <h1 className="mt-[4px] text-[26px] font-semibold leading-[1.2] tracking-[-0.02em] text-brand-ink sm:text-[30px]">
                   {demoMode ? "Select your workspace" : "Sign in"}
-                </h2>
+                </h1>
                 <p className="mt-[8px] text-[14px] leading-[22px] text-brand-ink-2">
                   {demoMode ? (
                     <>

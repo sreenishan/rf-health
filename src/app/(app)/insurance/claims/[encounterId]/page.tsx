@@ -100,7 +100,7 @@ export default async function ClaimRecordPage({
 
       <PatientHeader patient={patient} right={<StatusBadge status={enc.status} />} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px] items-start gap-4">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px] items-start gap-4">
         {/* ── Work surface ─────────────────────────────────────────────────── */}
         <div className="min-w-0 space-y-4">
           {!cl ? (
@@ -363,7 +363,7 @@ export default async function ClaimRecordPage({
         </div>
 
         {/* ── The instrument ───────────────────────────────────────────────── */}
-        <aside className="sticky top-[68px] space-y-3">
+        <aside className="space-y-3">
           <Panel
             className={rec.disallowed > 0 ? "border-critical-border" : undefined}
             title={<h2 className="text-[12px] font-semibold text-ink">Recovery</h2>}

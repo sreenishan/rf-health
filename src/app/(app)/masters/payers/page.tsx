@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { asc } from "drizzle-orm";
 import { db, payer } from "@/lib/db";
 import { inr } from "@/lib/money";
@@ -37,7 +38,7 @@ export default async function MastersPayersPage({
         <div className="col-span-12 2xl:col-span-8">
           <Panel title={`Payers (${rows.length})`} bodyClassName="p-0">
             {rows.length === 0 ? (
-              <EmptyState title="No payers" message="Add the first payer on the right." />
+              <EmptyState title="No payers" message="Add the first payer with the Add Payer form." />
             ) : (
               <Table>
                 <THead>
@@ -46,7 +47,9 @@ export default async function MastersPayersPage({
                     <TH>Type</TH>
                     <TH numeric>Patient Co-Pay</TH>
                     <TH numeric>Covered Room Rate</TH>
-                    <TH></TH>
+                    <TH>
+                      <span className="sr-only">Actions</span>
+                    </TH>
                   </TR>
                 </THead>
                 <TBody>
@@ -61,12 +64,13 @@ export default async function MastersPayersPage({
                       <TD numeric>{r.copayPercent}%</TD>
                       <TD numeric>{inr(r.coveredRoomRate)}/day</TD>
                       <TD>
-                        <a
+                        <Link
                           href={`/masters/payers?edit=${r.id}`}
-                          className="text-[11.5px] font-medium text-accent hover:underline"
+                          aria-label={`Edit ${r.name}`}
+                          className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
                         >
                           Edit
-                        </a>
+                        </Link>
                       </TD>
                     </TR>
                   ))}

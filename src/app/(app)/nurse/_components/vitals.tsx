@@ -13,6 +13,9 @@ import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
  * the nurse what is expected before they type instead of after, and it keeps the
  * row on one line.
  *
+ * Phones open a number pad for the single figures (inputMode); BP keeps the
+ * full keyboard, because the slash in 120/80 is not on a numeric pad.
+ *
  * `span` is the 12-column width of each field: 2 puts the whole set on one row
  * on a full-width form, 4 breaks it into rows of three inside a half-width panel.
  */
@@ -23,16 +26,16 @@ export function VitalsFields({ span = 2 }: { span?: number }) {
         <Input name="bp" placeholder="120/80" autoComplete="off" required />
       </Field>
       <Field label="Pulse · /min" required span={span}>
-        <Input name="pulse" placeholder="78" autoComplete="off" required />
+        <Input name="pulse" placeholder="78" inputMode="numeric" autoComplete="off" required />
       </Field>
       <Field label="Temp · °F" span={span}>
-        <Input name="temp" placeholder="98.6" autoComplete="off" />
+        <Input name="temp" placeholder="98.6" inputMode="decimal" autoComplete="off" />
       </Field>
       <Field label="SpO₂ · %" span={span}>
-        <Input name="spo2" placeholder="98" autoComplete="off" />
+        <Input name="spo2" placeholder="98" inputMode="numeric" autoComplete="off" />
       </Field>
       <Field label="Weight · kg" span={span}>
-        <Input name="weight" placeholder="64" autoComplete="off" />
+        <Input name="weight" placeholder="64" inputMode="decimal" autoComplete="off" />
       </Field>
     </FieldGrid>
   );

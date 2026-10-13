@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { asc } from "drizzle-orm";
 import { db, appUser, consultant } from "@/lib/db";
 import { ROLE_LABEL } from "@/lib/constants";
@@ -35,7 +36,7 @@ export default async function MastersUsersPage({
         <div className="col-span-12 2xl:col-span-8">
           <Panel title={`Logins (${rows.length})`} bodyClassName="p-0">
             {rows.length === 0 ? (
-              <EmptyState title="No users" message="Add the first login on the right." />
+              <EmptyState title="No users" message="Add the first login with the Add User form." />
             ) : (
               <Table>
                 <THead>
@@ -44,7 +45,9 @@ export default async function MastersUsersPage({
                     <TH>Username</TH>
                     <TH>Role</TH>
                     <TH>Linked Consultant</TH>
-                    <TH></TH>
+                    <TH>
+                      <span className="sr-only">Actions</span>
+                    </TH>
                   </TR>
                 </THead>
                 <TBody>
@@ -62,12 +65,13 @@ export default async function MastersUsersPage({
                         {r.consultantId ? (consultantName.get(r.consultantId) ?? "–") : "–"}
                       </TD>
                       <TD>
-                        <a
+                        <Link
                           href={`/masters/users?edit=${r.id}`}
-                          className="text-[11.5px] font-medium text-accent hover:underline"
+                          aria-label={`Edit ${r.name}`}
+                          className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
                         >
                           Edit
-                        </a>
+                        </Link>
                       </TD>
                     </TR>
                   ))}

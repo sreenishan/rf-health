@@ -1,3 +1,4 @@
+import { LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BED_STATES, BED_STATE_LABEL, type BedState, type BoardBed } from "./board-data";
 
@@ -201,6 +202,9 @@ export function BoardLegend({ className }: { className?: string }) {
           >
             <span className={cn("absolute inset-y-0 left-0 w-[2px]", TILE[s].rail)} />
           </span>
+          {s === "discharge_pending" && (
+            <LogOut size={10} strokeWidth={2.5} aria-hidden className="-mx-[2px] shrink-0 text-warn" />
+          )}
           {BED_STATE_LABEL[s]}
         </span>
       ))}

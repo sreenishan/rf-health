@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { asc } from "drizzle-orm";
 import { db, consultant } from "@/lib/db";
 import { DEPARTMENTS } from "@/lib/constants";
@@ -31,7 +32,7 @@ export default async function MastersConsultantsPage({
         <div className="col-span-12 2xl:col-span-8">
           <Panel title={`Consultants (${rows.length})`} bodyClassName="p-0">
             {rows.length === 0 ? (
-              <EmptyState title="No consultants" message="Add the first consultant on the right." />
+              <EmptyState title="No consultants" message="Add the first consultant with the Add Consultant form." />
             ) : (
               <Table>
                 <THead>
@@ -40,7 +41,9 @@ export default async function MastersConsultantsPage({
                     <TH>Department</TH>
                     <TH>Qualification</TH>
                     <TH>Reg. No.</TH>
-                    <TH></TH>
+                    <TH>
+                      <span className="sr-only">Actions</span>
+                    </TH>
                   </TR>
                 </THead>
                 <TBody>
@@ -53,12 +56,13 @@ export default async function MastersConsultantsPage({
                       <TD className="text-ink-2">{r.qualification}</TD>
                       <TD className="tnum">{r.regNo}</TD>
                       <TD>
-                        <a
+                        <Link
                           href={`/masters/consultants?edit=${r.id}`}
-                          className="text-[11.5px] font-medium text-accent hover:underline"
+                          aria-label={`Edit ${r.name}`}
+                          className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
                         >
                           Edit
-                        </a>
+                        </Link>
                       </TD>
                     </TR>
                   ))}

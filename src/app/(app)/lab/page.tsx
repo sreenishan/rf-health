@@ -3,6 +3,7 @@ import { FlaskConical, ScanLine, TestTube } from "lucide-react";
 import { collectSample } from "@/app/actions/diagnostics";
 import { SPECIMENS } from "@/lib/constants";
 import { ageSex, fmtDate, fmtTime } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
@@ -157,6 +158,11 @@ export default async function PendingSamplesPage() {
                       }
                     >
                       {waitedFor(r.order.orderedAt, now)}
+                      {stale && (
+                        <Badge tone="critical" className="mt-1 flex w-fit px-1.5 py-0 text-[11px]">
+                          Overdue
+                        </Badge>
+                      )}
                     </TD>
                     <TD>
                       <form action={collectSample} className="flex items-center gap-1.5">
@@ -169,7 +175,7 @@ export default async function PendingSamplesPage() {
                           id={`specimen-${r.order.id}`}
                           name="specimen"
                           defaultValue={templateFor(r.order.testName).specimen}
-                          className="h-7 w-[188px] text-[12px]"
+                          className="h-[32px] pointer-coarse:h-[36px] w-[188px] text-[12px]"
                         >
                           {SPECIMENS.map((s) => (
                             <option key={s} value={s}>

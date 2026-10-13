@@ -114,19 +114,30 @@ export function VitalsInstrument({
   if (!v || readings.length === 0) {
     return <p className="px-3.5 py-3 text-[12px] text-ink-3">{empty}</p>;
   }
+  // On phones five gauges cannot share 320-390px, so they wrap to rows of
+  // three; from sm up they sit in one row, never a ragged wrap: the columns
+  // divide whatever width the panel has, so the same five readings read
+  // identically in a full-width strip and in a half-width rail.
+  const phoneCols = Math.min(readings.length, 3);
   return (
-    // One row of gauges, never a ragged wrap: the columns divide whatever width
-    // the panel has, so the same five readings read identically in a full-width
-    // strip and in a half-width rail.
     <div
-      className="grid"
-      style={{ gridTemplateColumns: `repeat(${readings.length}, minmax(0, 1fr))` }}
+      className="grid grid-cols-[repeat(var(--vitals-cols-sm),minmax(0,1fr))] sm:grid-cols-[repeat(var(--vitals-cols),minmax(0,1fr))]"
+      style={
+        {
+          "--vitals-cols": readings.length,
+          "--vitals-cols-sm": phoneCols,
+        } as React.CSSProperties
+      }
     >
-      {readings.map((r) => (
+      {readings.map((r, i) => (
         <div
           key={r.label}
           className={cn(
-            "min-w-0 border-l border-line first:border-l-0",
+            "min-w-0 border-line",
+            // Hairline dividers: between columns of the phone grid, then
+            // between every gauge once they share one row.
+            i % phoneCols !== 0 ? "border-l" : i !== 0 && "sm:border-l",
+            i >= phoneCols && "border-t sm:border-t-0",
             compact ? "px-2.5 py-2" : "px-3.5 py-2.5"
           )}
         >
@@ -191,6 +202,11 @@ export function VitalsInline({ v }: { v?: Vitals }) {
           >
             {r.value}
           </span>
+          {r.flag && (
+            <span className="ml-1 text-[9.5px] font-semibold uppercase tracking-[0.06em] text-critical">
+              {r.flag}
+            </span>
+          )}
         </span>
       ))}
     </span>
