@@ -51,8 +51,9 @@ export async function startSession(userId: number): Promise<void> {
     httpOnly: true,
     sameSite: "lax",
     expires: expiresAt,
-    // Served over plain http on the demo laptop; set this when deployed on https.
-    secure: process.env.HMS_SECURE_COOKIES === "1",
+    // Served over plain http on the demo laptop. Every Vercel deployment is
+    // https, so there it is always Secure, whether or not the variable is set.
+    secure: process.env.HMS_SECURE_COOKIES === "1" || !!process.env.VERCEL,
   });
 }
 

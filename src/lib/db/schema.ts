@@ -266,6 +266,17 @@ export const session = pgTable("session", {
 });
 
 /**
+ * Failed username-and-password sign-ins. signIn counts the recent rows for a
+ * username to slow password guessing, and clears them on the next successful
+ * sign-in. Holds the username as typed and the time, never a password.
+ */
+export const signInFailure = pgTable("sign_in_failure", {
+  id: serial("id").primaryKey(),
+  username: text("username").notNull(),
+  at: ts("at").notNull(),
+});
+
+/**
  * Which payer is footing an encounter. Lives outside `encounter` so the five
  * core tables keep exactly the shape §4 specifies.
  */

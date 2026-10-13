@@ -189,7 +189,7 @@ export async function ensureCredentials(db: Db): Promise<void> {
     for (let i = 2; !u.username && taken.has(username); i += 1) username = `${usernameFor(u.name, u.role)}${i}`;
     taken.add(username);
     await db.update(s.appUser)
-            .set({ username, passwordHash: u.passwordHash ?? hashPassword(DEMO_PASSWORD) })
+            .set({ username, passwordHash: u.passwordHash ?? (await hashPassword(DEMO_PASSWORD)) })
             .where(eq(s.appUser.id, u.id));
   }
 }

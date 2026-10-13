@@ -36,6 +36,7 @@ async function migrateOnce() {
  */
 export const WIPE_ORDER = [
   // Corrections, audit and sessions reference almost everything; they go first.
+  s.signInFailure,
   s.session,
   s.auditLog,
   s.noteAddendum,

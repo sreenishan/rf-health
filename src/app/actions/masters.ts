@@ -1,5 +1,6 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq, isNull, ne, notExists, or } from "drizzle-orm";
@@ -14,11 +15,12 @@ import {
   appUser,
   payer,
   service,
+  session,
   ward,
   type AppUser,
   type Payer, first, one } from "@/lib/db";
 import { flash } from "@/lib/flash";
-import { authorize } from "@/lib/auth";
+import { authorize, SESSION_COOKIE } from "@/lib/auth";
 import { hashPassword, passwordProblem } from "@/lib/passwords";
 
 /**
@@ -410,11 +412,19 @@ export async function saveUser(formData: FormData): Promise<void> {
       redirect(back);
     }
   }
-  const withPassword = password ? { ...values, passwordHash: hashPassword(password) } : values;
+  const withPassword = password ? { ...values, passwordHash: await hashPassword(password) } : values;
 
   const savedId = id
     ? ((await db.update(appUser).set(withPassword).where(eq(appUser.id, id))), id)
     : ((await db.insert(appUser).values(withPassword).returning({ id: appUser.id }).then(one))!?.id ?? null);
+
+  // A password reset by the administrator signs that user out everywhere (the
+  // usual reason for a reset is that someone else may know the old one). The
+  // administrator's own current session is kept if they reset their own.
+  if (id && password) {
+    const current = (await cookies()).get(SESSION_COOKIE)?.value ?? "";
+    await db.delete(session).where(and(eq(session.userId, id), ne(session.id, current)));
+  }
 
   // The role switcher in the header lists every user.
   revalidatePath("/", "layout");

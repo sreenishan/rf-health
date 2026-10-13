@@ -22,6 +22,13 @@
       "when": 1791896329523,
       "tag": "0002_integrity_constraints",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1791898399711,
+      "tag": "0003_sign_in_failure",
+      "breakpoints": true
     }
   ]
 }
