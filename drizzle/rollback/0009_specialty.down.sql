@@ -7,7 +7,10 @@
 -- Drops only what 0009 created. consultant, encounter and appointment are not
 -- touched: their "department" text never referenced this table. Specialties
 -- added or edited in Masters are lost (their names stay on the consultants and
--- visits that used them).
+-- visits that used them), and so are the specialty fields defined on them
+-- (template_fields). Notes already written with specialty fields keep their
+-- values and the snapshot of the definitions in clinical_note.payload; code
+-- that predates 0009 simply does not show them.
 --
 -- To let `npm run db:migrate` apply 0009 again afterwards, also delete its row
 -- from drizzle.__drizzle_migrations (the newest row, whose created_at equals the

@@ -15,7 +15,7 @@ import {
   prescription,
   service, first } from "@/lib/db";
 import { BILL_CATEGORIES, ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
-import { encounterNoteTemplate } from "@/lib/specialties";
+import { composeNoteForDepartment, encounterNoteTemplate } from "@/lib/specialties";
 import { getTemplate, isNoteTemplateKey, type ClinicalTemplate } from "@/lib/templates";
 import { authorize, getCurrentUser } from "@/lib/auth";
 import {
@@ -97,6 +97,10 @@ export async function openConsultation(fd: FormData) {
  * consultation, `advise` finishes it *and* raises the admission request the
  * front desk picks up (§5.6). Both arrive with the same `f_*` payload, so the
  * doctor never loses a written note by choosing the second button.
+ *
+ * The note's specialty fields are checked here, before anything is written: a
+ * required one left empty refuses the signature with a message and the doctor
+ * lands back on the form, where the draft keeper puts back what was typed.
  */
 export async function saveConsultationNote(fd: FormData) {
   await authorize(["doctor"]);
@@ -115,7 +119,7 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise") {
   if (!enc) redirect("/doctor");
 
   const template = await submittedTemplate(fd, enc);
-  const payload = collectTemplatePayload(fd);
+  const posted = collectTemplatePayload(fd);
 
   // Any consultation or round note on the visit (everything but a discharge summary).
   const alreadySigned = await db
@@ -129,17 +133,24 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise") {
       );
 
   // Signed once. A second submission advances the status without re-writing it.
-  if (alreadySigned.length === 0 && Object.keys(payload).length > 0) {
-    const user = await getCurrentUser();
-    await db.insert(clinicalNote)
-            .values({
-              encounterId,
-              templateKey: template.key,
-              payload,
-              authoredBy: user?.id ?? null,
-              createdAt: new Date(),
-              signed: true,
-            });
+  if (alreadySigned.length === 0) {
+    const note = await composeNoteForDepartment(posted, enc.department);
+    if (!note.ok) {
+      await flash(note.error, "error");
+      redirect(`/doctor/consult/${encounterId}`);
+    }
+    if (note.hasValues) {
+      const user = await getCurrentUser();
+      await db.insert(clinicalNote)
+              .values({
+                encounterId,
+                templateKey: template.key,
+                payload: note.payload,
+                authoredBy: user?.id ?? null,
+                createdAt: new Date(),
+                signed: true,
+              });
+    }
   }
 
   await setStatus(db, encounterId, intent === "advise" ? "admission_advised" : "consulted");
@@ -230,7 +241,10 @@ export async function addPrescription(fd: FormData) {
 
 /* ── Inpatient rounds and discharge ──────────────────────────────────────── */
 
-/** A ward round note — same template key as the consultation, round sections. */
+/**
+ * A ward round note — same template key as the consultation, round sections,
+ * plus the specialty's fields, checked as on a consultation note.
+ */
 export async function saveRoundNote(fd: FormData) {
   await authorize(["doctor"]);
   const admissionId = num(fd, "admissionId");
@@ -240,8 +254,12 @@ export async function saveRoundNote(fd: FormData) {
   const enc = await db.select().from(encounter).where(eq(encounter.id, adm.encounterId)).then(first);
   if (!enc) redirect("/doctor/inpatients");
 
-  const payload = collectTemplatePayload(fd);
-  if (Object.keys(payload).length > 0) {
+  const note = await composeNoteForDepartment(collectTemplatePayload(fd), enc.department);
+  if (!note.ok) {
+    await flash(note.error, "error");
+    redirect(`/doctor/inpatients/${admissionId}`);
+  }
+  if (note.hasValues) {
     const user = await getCurrentUser();
     // The template the round form rendered: the stay's earlier notes' template.
     const template = await submittedTemplate(fd, enc);
@@ -249,7 +267,7 @@ export async function saveRoundNote(fd: FormData) {
             .values({
               encounterId: enc.id,
               templateKey: template.key,
-              payload,
+              payload: note.payload,
               authoredBy: user?.id ?? null,
               createdAt: new Date(),
               signed: true,

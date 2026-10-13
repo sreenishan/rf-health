@@ -1,6 +1,8 @@
 -- Specialties master (Masters, Specialties). A specialty names the note template
--- its consultations are written in and whether it performs surgery; nothing
--- else in the system is specialty-specific. consultant, encounter and
+-- its consultations are written in, whether it performs surgery, and the
+-- clinical fields the administrator added to its notes (template_fields: a JSON
+-- array of field definitions, never deleted, only deactivated); nothing else in
+-- the system is specialty-specific. consultant, encounter and
 -- appointment keep "department" as text holding the specialty's name, with no
 -- foreign key, so existing rows and history are untouched (the application
 -- never renames a specialty). Like every table: RLS on, nothing granted to
@@ -11,6 +13,7 @@ CREATE TABLE IF NOT EXISTS "specialty" (
 	"template_key" text DEFAULT 'general-consultation' NOT NULL,
 	"performs_surgery" boolean DEFAULT false NOT NULL,
 	"active" boolean DEFAULT true NOT NULL,
+	"template_fields" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "specialty_name_unique" UNIQUE("name")
 );--> statement-breakpoint

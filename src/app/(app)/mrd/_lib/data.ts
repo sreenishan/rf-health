@@ -148,15 +148,19 @@ async function codedEncounterIds(): Promise<Set<number>> {
 /**
  * Payload keys worth putting in front of a coder, in the order they help.
  * The diagnosis is what the primary code comes from; the history and the
- * procedures are where the secondary codes come from.
+ * procedures are where the secondary codes come from. Covers the specialty
+ * templates and the general consultation template, whose clinical impression
+ * (`assessment`) and past operations (`surgical_history`) a coder needs too.
  */
 const CODING_KEYS = [
   "diagnosis",
   "final_diagnosis",
   "provisional_diagnosis",
+  "assessment",
   "procedures",
   "chief_complaint",
   "past_history",
+  "surgical_history",
 ];
 
 export type NoteExcerpt = {

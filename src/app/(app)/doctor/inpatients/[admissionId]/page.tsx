@@ -17,12 +17,13 @@ import {
   service,
   vitals,
   ward, first } from "@/lib/db";
-import { encounterNoteTemplate } from "@/lib/specialties";
+import { encounterNoteTemplate, noteSpecialtySection } from "@/lib/specialties";
 import { findTemplate } from "@/lib/templates";
 import { dayOfStay, inr } from "@/lib/money";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { TemplateForm } from "@/components/template-form";
+import { NoteDraftKeeper } from "@/components/note-draft-keeper";
 import { TemplateView } from "@/components/template-view";
 import { NoteAddenda } from "@/components/note-addenda";
 import { Badge, StatusBadge } from "@/components/ui/badge";
@@ -98,6 +99,8 @@ export default async function InpatientChartPage({
   // The template this stay's notes are written in: the one its first note used,
   // else the specialty's current one. New round notes follow it.
   const template = await encounterNoteTemplate(enc, notes);
+  // The specialty's own fields, asked for after the round sections.
+  const specialtySection = adm.dischargedAt ? null : await noteSpecialtySection(enc.department);
 
   const vitalRows = await db
       .select()
@@ -282,8 +285,11 @@ export default async function InpatientChartPage({
                 <form action={saveRoundNote}>
                   <input type="hidden" name="admissionId" value={adm.id} />
                   <input type="hidden" name="templateKey" value={template.key} />
+                  {/* Keeps the round note through an order raised meanwhile or a
+                      refused save; the note count retires it once saved. */}
+                  <NoteDraftKeeper draftKey={`round-draft-${adm.id}-${notes.length}`} />
                   <NoteBands>
-                    <TemplateForm template={template} mode="round" />
+                    <TemplateForm template={template} mode="round" specialty={specialtySection} />
                   </NoteBands>
                   <NoteActionBar
                     note={

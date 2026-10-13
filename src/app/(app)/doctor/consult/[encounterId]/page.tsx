@@ -13,7 +13,7 @@ import {
   service,
   vitals, first } from "@/lib/db";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
-import { encounterNoteTemplate } from "@/lib/specialties";
+import { encounterNoteTemplate, noteSpecialtySection } from "@/lib/specialties";
 import { inr } from "@/lib/money";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
@@ -97,6 +97,9 @@ export default async function ConsultationPage({
   const signedNote = notes.find(
     (n) => n.templateKey === template.key && noteMode(template, n.payload) === "consult"
   );
+  // The specialty's own fields, asked for after the template's sections. A
+  // signed note reads its fields from its own snapshot instead.
+  const specialtySection = signedNote ? null : await noteSpecialtySection(enc.department);
 
   const labs = await db
       .select()
@@ -249,7 +252,7 @@ export default async function ConsultationPage({
                     screen, which would otherwise blank the uncontrolled note. */}
                 <NoteDraftKeeper draftKey={`note-draft-${enc.id}`} />
                 <NoteBands>
-                  <TemplateForm template={template} mode="consult" />
+                  <TemplateForm template={template} mode="consult" specialty={specialtySection} />
                 </NoteBands>
                 <NoteActionBar
                   note={

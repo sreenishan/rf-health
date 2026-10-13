@@ -1,0 +1,318 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { loginAs, panel } from "./support/ui";
+
+/**
+ * Administrator-defined note fields per specialty, and notes that start empty.
+ *
+ * The administrator gives Cardiology a required number field ("Ejection
+ * fraction", %) and a list field ("NYHA class"). A doctor's Cardiology
+ * consultation asks for both after the template's sections; signing without
+ * the required one is refused (by the browser, and by the server when the
+ * browser check is bypassed) with the note kept as typed; signed, the note
+ * shows both. Once the administrator deactivates the field, the signed note
+ * still shows it while a new note no longer asks for it.
+ *
+ * An Obstetrics & Gynaecology note starts with no fetal heart rate and no
+ * finding chosen, and "Normal" puts normal findings in only when clicked,
+ * asking before it replaces anything typed.
+ *
+ * Idempotent across runs: the specialty, consultant and fields are reused (a
+ * field from an earlier run is reactivated, never added twice). WRITES DATA
+ * (three OPD visits and one signed note per run): reset the demo afterwards
+ * for a clean demo.
+ */
+
+test.describe.configure({ mode: "serial" });
+
+const SPECIALTY = "Cardiology";
+const GENERIC_TEMPLATE = "General Consultation Note (any specialty)";
+const CONSULTANT = {
+  name: "Dr. Harish Menon",
+  qualification: "MBBS, MD (General Medicine), DM (Cardiology)",
+  regNo: "SMC/61208",
+};
+const EF = "Ejection fraction";
+const NYHA = "NYHA class";
+const OBG = "Obstetrics & Gynaecology";
+
+/** Seeded patients; any registered patients will do. */
+const CARDIOLOGY_PATIENT_ID = 3;
+const OBG_PATIENT_ID = 8;
+
+const NOTE = {
+  complaint: "Breathlessness on walking 100 metres for three weeks, with orthopnoea.",
+  diagnosis: "Heart failure with reduced ejection fraction, ischaemic cardiomyopathy suspected.",
+};
+
+let cardiologyUhid = "";
+let obgUhid = "";
+let signedVisitPath = "";
+
+async function asAdmin(page: Page) {
+  await page.goto("/login");
+  await page.getByRole("button", { name: /, Administrator$/ }).click();
+  await page.waitForURL(/\/dashboard/);
+}
+
+/** Open Cardiology's edit form if it exists, else the add form. */
+async function specialtyForm(page: Page) {
+  await page.goto("/masters/specialties");
+  const edit = page.getByRole("link", { name: `Edit ${SPECIALTY}`, exact: true });
+  if ((await edit.count()) > 0) {
+    await edit.click();
+    await page.waitForURL(/\/masters\/specialties\?edit=\d+$/);
+    return { form: panel(page, `Edit ${SPECIALTY}`).locator("form"), isNew: false };
+  }
+  return { form: panel(page, "Add Specialty").locator("form"), isNew: true };
+}
+
+/** Cardiology's edit page, where its note fields are listed and added. */
+async function openCardiologyFields(page: Page) {
+  await page.goto("/masters/specialties");
+  await page.getByRole("link", { name: `Edit ${SPECIALTY}`, exact: true }).click();
+  await page.waitForURL(/\/masters\/specialties\?edit=\d+$/);
+}
+
+function fieldRow(page: Page, label: string): Locator {
+  return panel(page, `${SPECIALTY} Note Fields`)
+    .getByRole("row")
+    .filter({ has: page.getByRole("cell", { name: label, exact: true }) });
+}
+
+type FieldSpec = { label: string; type: string; unit?: string; options?: string[]; required: boolean };
+
+/** Add the field, or bring back the one an earlier run left, as `spec` says. */
+async function ensureField(page: Page, spec: FieldSpec) {
+  await openCardiologyFields(page);
+  const existing = page.getByRole("link", { name: `Edit field ${spec.label}`, exact: true });
+  let form: Locator;
+  if ((await existing.count()) > 0) {
+    await existing.first().click();
+    await page.waitForURL(/&field=sf_/);
+    form = panel(page, `Edit Field: ${spec.label}`).locator("form");
+    await form.getByLabel("Status").selectOption("active");
+  } else {
+    form = panel(page, "Add Note Field").locator("form");
+    await form.getByLabel("Label", { exact: true }).fill(spec.label);
+    await form.getByLabel("Type", { exact: true }).selectOption({ label: spec.type });
+  }
+  if (spec.unit !== undefined) await form.getByLabel("Unit").fill(spec.unit);
+  if (spec.options) await form.getByLabel("Options").fill(spec.options.join("\n"));
+  await form.getByLabel(/^Required/).setChecked(spec.required);
+  await form.getByRole("button", { name: /^(Add|Save) Field$/ }).click();
+  await page.waitForURL(/\/masters\/specialties\?edit=\d+$/);
+  await expect(fieldRow(page, spec.label)).toContainText("Active");
+}
+
+test("administrator gives Cardiology a required number field and a list field", async ({ page }) => {
+  await asAdmin(page);
+
+  // Cardiology, active, on the generic template: whatever an earlier run left.
+  const { form, isNew } = await specialtyForm(page);
+  if (isNew) await form.getByLabel("Name", { exact: true }).fill(SPECIALTY);
+  await form.getByLabel("Note template").selectOption({ label: GENERIC_TEMPLATE });
+  await form.getByLabel("Status").selectOption("active");
+  await form.getByRole("button", { name: isNew ? "Add Specialty" : "Save Changes" }).click();
+  await page.waitForURL(/\/masters\/specialties$/);
+
+  // A consultant in Cardiology to book with.
+  await page.goto("/masters/consultants");
+  const editConsultant = page.getByRole("link", { name: `Edit ${CONSULTANT.name}`, exact: true });
+  const consultantExists = (await editConsultant.count()) > 0;
+  if (consultantExists) {
+    await editConsultant.click();
+    await page.waitForURL(/\/masters\/consultants\?edit=\d+$/);
+  }
+  const cform = panel(page, consultantExists ? `Edit ${CONSULTANT.name}` : "Add Consultant").locator("form");
+  await cform.getByLabel("Name", { exact: true }).fill(CONSULTANT.name);
+  await cform.getByLabel("Department").selectOption(SPECIALTY);
+  await cform.getByLabel("Qualification").fill(CONSULTANT.qualification);
+  await cform.getByLabel("Registration No.").fill(CONSULTANT.regNo);
+  await cform.getByRole("button", { name: consultantExists ? "Save Changes" : "Add Consultant" }).click();
+  await page.waitForURL(/\/masters\/consultants$/);
+
+  await ensureField(page, { label: EF, type: "Number", unit: "%", required: true });
+  await ensureField(page, { label: NYHA, type: "List (choose one)", options: ["I", "II", "III", "IV"], required: false });
+
+  await expect(fieldRow(page, EF)).toContainText("Number, %");
+  await expect(fieldRow(page, EF)).toContainText("Required");
+  await expect(fieldRow(page, EF)).toContainText(/sf_ejection_fraction/);
+  await expect(fieldRow(page, NYHA)).toContainText("List (choose one): I, II, III, IV");
+  await expect(fieldRow(page, NYHA)).toContainText("Optional");
+
+  // A list field with no options is refused, and nothing is added.
+  const add = panel(page, "Add Note Field").locator("form");
+  await add.getByLabel("Label", { exact: true }).fill("Murmur grade");
+  await add.getByLabel("Type", { exact: true }).selectOption({ label: "List (choose one)" });
+  await add.getByRole("button", { name: "Add Field" }).click();
+  await expect(page.getByText("A list field needs at least two options, one per line.")).toBeVisible();
+  await expect(fieldRow(page, "Murmur grade")).toHaveCount(0);
+});
+
+test("front desk books two Cardiology visits and an Obstetrics visit", async ({ page }) => {
+  await loginAs(page, /Front Desk/, /\/opd$/);
+
+  const uhidOf = async (patientId: number) => {
+    await page.goto(`/patients/${patientId}`);
+    return (await page.getByText(/^RFH\/\d{4}\/\d{5}$/).first().innerText()).trim();
+  };
+  cardiologyUhid = await uhidOf(CARDIOLOGY_PATIENT_ID);
+  obgUhid = await uhidOf(OBG_PATIENT_ID);
+
+  const book = async (patientId: number, department: string, consultant?: string) => {
+    await page.goto(`/patients/${patientId}/book-opd?department=${encodeURIComponent(department)}`);
+    await expect(page.getByRole("link", { name: department, exact: true })).toHaveAttribute("aria-current", "true");
+    const rows = page.getByRole("row").filter({ has: page.locator('input[name="consultantId"]') });
+    const row = consultant ? rows.filter({ hasText: consultant }) : rows.first();
+    await row.getByRole("radio").check();
+    await page.getByRole("button", { name: "Book OPD Visit" }).click();
+    await page.waitForURL(/\/opd$/);
+  };
+
+  await book(CARDIOLOGY_PATIENT_ID, SPECIALTY, CONSULTANT.name);
+  await book(CARDIOLOGY_PATIENT_ID, SPECIALTY, CONSULTANT.name);
+  await book(OBG_PATIENT_ID, OBG);
+});
+
+/** A waiting visit in the doctor's queue. */
+function waitingVisit(page: Page, uhid: string, department: string): Locator {
+  return page
+    .getByRole("row")
+    .filter({ hasText: uhid })
+    .filter({ hasText: department })
+    .filter({ hasText: /\bWaiting\b/ })
+    .first();
+}
+
+test("doctor: the Cardiology fields are asked for, required on signing, and shown on the note", async ({ page }) => {
+  expect(cardiologyUhid, "the booking test ran first").not.toBe("");
+  await loginAs(page, /Doctor/, /\/doctor$/);
+
+  await waitingVisit(page, cardiologyUhid, SPECIALTY).getByRole("button", { name: "Open Consultation" }).click();
+  await page.waitForURL(/\/doctor\/consult\/\d+$/);
+  signedVisitPath = new URL(page.url()).pathname;
+
+  const notePanel = panel(page, "General Consultation Note");
+  const form = notePanel.locator("form");
+
+  // The specialty's own section comes last, after the template's sections.
+  await expect(form.getByRole("heading", { name: SPECIALTY, exact: true })).toBeVisible();
+  const headings = await form.locator("section > h3").allTextContents();
+  expect(headings[headings.length - 1]).toBe(SPECIALTY);
+  expect(headings).toContain("Plan");
+
+  const ef = form.getByLabel(`${EF} (%)`);
+  const nyha = form.getByLabel(NYHA);
+  await expect(ef).toHaveValue("");
+  await expect(nyha).toHaveValue("");
+  await expect(ef).toHaveAttribute("required", "");
+
+  await form.getByLabel("Presenting Complaints", { exact: true }).fill(NOTE.complaint);
+  await form.getByLabel("Provisional Diagnosis").fill(NOTE.diagnosis);
+  await nyha.selectOption("III");
+
+  // The browser holds the form back while the required field is empty...
+  expect(await ef.evaluate((el) => (el as HTMLInputElement).validity.valueMissing)).toBe(true);
+
+  // ...and with the browser check bypassed, the server refuses and writes nothing.
+  await form.evaluate((el) => {
+    (el as HTMLFormElement).noValidate = true;
+  });
+  await page.getByRole("button", { name: /Sign & Save Note/ }).click();
+  await expect(page.getByText(`Enter ${EF} before signing: it is required in ${SPECIALTY} notes.`)).toBeVisible();
+  await expect(notePanel.getByText("Unsigned draft")).toBeVisible();
+  // The note comes back as it was typed.
+  await expect(form.getByLabel("Presenting Complaints", { exact: true })).toHaveValue(NOTE.complaint);
+  await expect(form.getByLabel("Provisional Diagnosis")).toHaveValue(NOTE.diagnosis);
+  await expect(form.getByLabel(NYHA)).toHaveValue("III");
+
+  await form.getByLabel(`${EF} (%)`).fill("35");
+  await page.getByRole("button", { name: /Sign & Save Note/ }).click();
+  await expect(page.getByText(/^Signed by /)).toBeVisible();
+
+  const signed = panel(page, "General Consultation Note");
+  await expect(signed.getByRole("heading", { name: SPECIALTY, exact: true })).toBeVisible();
+  await expect(signed.locator("dt", { hasText: EF })).toBeVisible();
+  await expect(signed.locator("dd", { hasText: /^35 %$/ })).toBeVisible();
+  await expect(signed.locator("dt", { hasText: NYHA })).toBeVisible();
+  await expect(signed.locator("dd", { hasText: /^III$/ })).toBeVisible();
+  await expect(signed).toContainText(NOTE.diagnosis);
+});
+
+test("administrator deactivates the required field", async ({ page }) => {
+  await asAdmin(page);
+  await openCardiologyFields(page);
+  await page.getByRole("link", { name: `Edit field ${EF}`, exact: true }).click();
+  await page.waitForURL(/&field=sf_/);
+  const form = panel(page, `Edit Field: ${EF}`).locator("form");
+  await expect(form.getByLabel("Type")).toHaveValue("Number");
+  await form.getByLabel("Status").selectOption("inactive");
+  await form.getByRole("button", { name: "Save Field" }).click();
+  await page.waitForURL(/\/masters\/specialties\?edit=\d+$/);
+  await expect(fieldRow(page, EF)).toContainText("Inactive");
+  await expect(fieldRow(page, NYHA)).toContainText("Active");
+});
+
+test("doctor: the signed note keeps the field; a new note no longer asks for it", async ({ page }) => {
+  expect(signedVisitPath, "the signing test ran first").not.toBe("");
+  await loginAs(page, /Doctor/, /\/doctor$/);
+
+  await page.goto(signedVisitPath);
+  const signed = panel(page, "General Consultation Note");
+  await expect(page.getByText(/^Signed by /)).toBeVisible();
+  await expect(signed.locator("dt", { hasText: EF })).toBeVisible();
+  await expect(signed.locator("dd", { hasText: /^35 %$/ })).toBeVisible();
+
+  // The second Cardiology visit, opened without starting the consultation.
+  await page.goto("/doctor");
+  await waitingVisit(page, cardiologyUhid, SPECIALTY).getByRole("link").first().click();
+  await page.waitForURL(/\/doctor\/consult\/\d+$/);
+  const form = panel(page, "General Consultation Note").locator("form");
+  await expect(form.getByRole("heading", { name: SPECIALTY, exact: true })).toBeVisible();
+  await expect(form.getByLabel(NYHA)).toBeVisible();
+  await expect(form.getByLabel(new RegExp(`^${EF}`))).toHaveCount(0);
+});
+
+test("doctor: an Obstetrics note starts empty and Normal inserts only on a click", async ({ page }) => {
+  expect(obgUhid, "the booking test ran first").not.toBe("");
+  await loginAs(page, /Doctor/, /\/doctor$/);
+
+  await waitingVisit(page, obgUhid, OBG).getByRole("link").first().click();
+  await page.waitForURL(/\/doctor\/consult\/\d+$/);
+  const form = panel(page, "Obstetrics & Gynaecology Consultation Note").locator("form");
+
+  // No measured value and no finding is there before the doctor puts it there.
+  const fhr = form.getByLabel("Fetal Heart Rate (FHR)");
+  await expect(fhr).toHaveValue("");
+  await expect(fhr).toHaveAttribute("placeholder", /.+/);
+  await expect(form.getByLabel("Per Vaginal (P/V)")).toHaveValue("");
+  await expect(form.getByLabel("Per Abdomen (P/A)")).toHaveValue("");
+  for (const label of ["General Condition", "Pallor", "Pedal Oedema", "Presentation", "Booking Status"]) {
+    await expect(form.getByLabel(label, { exact: true })).toHaveValue("");
+  }
+  const ps = form.getByLabel("Per Speculum (P/S)");
+  const cvs = form.getByLabel("CVS / RS");
+  await expect(ps).toHaveValue("");
+  await expect(cvs).toHaveValue("");
+  // Measured findings offer no shortcut.
+  await expect(form.getByRole("button", { name: "Insert normal findings for Fetal Heart Rate (FHR)" })).toHaveCount(0);
+
+  // Clicked into an empty field, the normal findings go straight in.
+  await form.getByRole("button", { name: "Insert normal findings for Per Speculum (P/S)" }).click();
+  await expect(ps).toHaveValue("Cervix and vagina healthy, no discharge, no bleeding");
+
+  // Over typed text it asks first, and keeps the text unless told to replace it.
+  await cvs.fill("Soft mid-systolic murmur at the apex; chest clear");
+  const cvsNormal = form.getByRole("button", { name: "Insert normal findings for CVS / RS" });
+  await cvsNormal.click();
+  await expect(form.getByText("Replace the text in CVS / RS with the normal findings?")).toBeVisible();
+  await form.getByRole("button", { name: "Keep my text" }).click();
+  await expect(cvs).toHaveValue("Soft mid-systolic murmur at the apex; chest clear");
+
+  // By keyboard: the prompt takes focus, Enter replaces.
+  await cvsNormal.focus();
+  await page.keyboard.press("Enter");
+  await expect(form.getByRole("button", { name: "Replace", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(cvs).toHaveValue("S1 S2 heard, no murmur; bilateral air entry equal, no added sounds");
+});

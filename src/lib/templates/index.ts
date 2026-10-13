@@ -5,6 +5,7 @@ import orthopaedics from "./orthopaedics.json";
 import obstetricsGynaecology from "./obstetrics-gynaecology.json";
 import paediatrics from "./paediatrics.json";
 import { DISCHARGE_TEMPLATE } from "./discharge-summary";
+import { SPECIALTY_FIELD_KEY_PREFIX } from "./specialty-fields";
 
 /**
  * The specialty-neutral consultation template. Any specialty without a template
@@ -23,14 +24,40 @@ const NOTE_TEMPLATES: ClinicalTemplate[] = [
   orthopaedics as ClinicalTemplate,
   obstetricsGynaecology as ClinicalTemplate,
   paediatrics as ClinicalTemplate,
-];
+].map(assertNoPrefill);
+
+/**
+ * Owner decision: a new note holds nothing clinical that the clinician did not
+ * type or choose. A field may offer normal findings (`normalText`, a text or
+ * textarea field only, inserted when the clinician clicks "Normal") but never
+ * a default value. Checked when the registry loads, so a template that brings
+ * a default back fails loudly instead of quietly pre-filling notes. Keys
+ * starting with "_" or "sf_" are reserved for specialty fields and their
+ * snapshot (see ./specialty-fields).
+ */
+function assertNoPrefill(t: ClinicalTemplate): ClinicalTemplate {
+  for (const section of [...t.sections, ...(t.roundSections ?? [])]) {
+    for (const f of section.fields) {
+      if ("default" in f) {
+        throw new Error(`Template ${t.key}, field ${f.key}: templates may not pre-fill a value.`);
+      }
+      if (f.normalText !== undefined && f.type !== "text" && f.type !== "textarea") {
+        throw new Error(`Template ${t.key}, field ${f.key}: only text fields offer normal findings.`);
+      }
+      if (f.key.startsWith("_") || f.key.startsWith(SPECIALTY_FIELD_KEY_PREFIX)) {
+        throw new Error(`Template ${t.key}, field ${f.key}: that key prefix is reserved.`);
+      }
+    }
+  }
+  return t;
+}
 
 const TEMPLATES: Record<string, ClinicalTemplate> = Object.fromEntries(
   [
     ...NOTE_TEMPLATES,
     // Not specialty-scoped. Registered so a saved discharge note resolves its
     // title anywhere a screen looks up `clinical_note.templateKey`.
-    DISCHARGE_TEMPLATE,
+    assertNoPrefill(DISCHARGE_TEMPLATE),
   ].map((t) => [t.key, t])
 );
 
@@ -60,3 +87,4 @@ export function noteTemplateOptions(): { key: string; label: string }[] {
 
 export * from "./types";
 export * from "./discharge-summary";
+export * from "./specialty-fields";

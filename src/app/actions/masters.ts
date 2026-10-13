@@ -24,7 +24,16 @@ import { flash } from "@/lib/flash";
 import { authorize, SESSION_COOKIE } from "@/lib/auth";
 import { hashPassword, passwordProblem } from "@/lib/passwords";
 import { getSpecialty } from "@/lib/specialties";
-import { isNoteTemplateKey } from "@/lib/templates";
+import {
+  SPECIALTY_FIELD_TYPES,
+  addSpecialtyField,
+  isNoteTemplateKey,
+  moveSpecialtyField as moveField,
+  parseSpecialtyFields,
+  updateSpecialtyField,
+  type SpecialtyField,
+  type SpecialtyFieldType,
+} from "@/lib/templates";
 
 /**
  * Masters & administration — the one module in this application that edits.
@@ -368,6 +377,107 @@ export async function saveSpecialty(formData: FormData): Promise<void> {
     await flash("Specialty saved.");
   }
   done("/masters/specialties", savedId);
+}
+
+/* ── Specialty fields ────────────────────────────────────────────────────── */
+
+/**
+ * Read-modify-write of one specialty's field list, under a row lock so two
+ * administrators editing the same specialty never overwrite each other's
+ * changes. `change` returns the new list, or a refusal for the administrator.
+ * Returns the specialty's name, or the refusal; nothing is written on a refusal.
+ */
+async function changeSpecialtyFields(
+  specialtyId: number,
+  change: (fields: SpecialtyField[]) => { fields: SpecialtyField[] } | { error: string }
+): Promise<{ name: string } | { error: string }> {
+  return await db.transaction(async (tx) => {
+    const row = await tx
+        .select({ name: specialty.name, templateFields: specialty.templateFields })
+        .from(specialty)
+        .where(eq(specialty.id, specialtyId))
+        .for("update")
+        .then(first);
+    if (!row) return { error: "That specialty is not in the master." };
+    const result = change(parseSpecialtyFields(row.templateFields));
+    if ("error" in result) return result;
+    const written = await tx
+        .update(specialty)
+        .set({ templateFields: result.fields })
+        .where(eq(specialty.id, specialtyId))
+        .returning({ id: specialty.id });
+    // The row is locked, so it cannot have gone; roll back rather than guess.
+    if (written.length !== 1) throw new Error(`Specialty ${specialtyId}: field list not written`);
+    return { name: row.name };
+  });
+}
+
+/**
+ * Add a clinical field to a specialty's notes, or change one: its label, its
+ * unit (number) or options (list), whether it is required, and whether it is
+ * active. A field is never deleted and its key and type never change, so the
+ * notes already written with it keep their meaning; each of them also holds a
+ * snapshot of the definitions it was written with.
+ */
+export async function saveSpecialtyField(formData: FormData): Promise<void> {
+  await authorize(["admin"]);
+  const specialtyId = Number(str(formData, "specialtyId"));
+  if (!Number.isInteger(specialtyId) || specialtyId <= 0) done("/masters/specialties", null);
+  const key = str(formData, "key");
+  const list = `/masters/specialties?edit=${specialtyId}`;
+  const back = key ? `${list}&field=${encodeURIComponent(key)}` : list;
+
+  const draft = {
+    label: str(formData, "label"),
+    unit: str(formData, "unit"),
+    optionsText: String(formData.get("options") ?? ""),
+    required: str(formData, "required") === "on",
+    // Anything but an explicit "inactive" keeps the field active.
+    active: str(formData, "active") !== "inactive",
+  };
+  const type = str(formData, "type");
+
+  const result = await changeSpecialtyFields(specialtyId, (fields) => {
+    if (key) {
+      const r = updateSpecialtyField(fields, key, draft);
+      return r.ok ? { fields: r.fields } : { error: r.error };
+    }
+    if (!(SPECIALTY_FIELD_TYPES as readonly string[]).includes(type)) return { error: "Choose the field's type." };
+    const r = addSpecialtyField(fields, { ...draft, type: type as SpecialtyFieldType });
+    return r.ok ? { fields: r.fields } : { error: r.error };
+  });
+  if ("error" in result) {
+    await flash(result.error, "error");
+    redirect(back);
+  }
+
+  // Note forms read the fields on every render; nothing else caches them.
+  revalidatePath("/masters/specialties");
+  await flash(key ? "Field saved." : `Field added to ${result.name} notes.`);
+  redirect(list);
+}
+
+/** Move a specialty field one place up or down in its notes. */
+export async function moveSpecialtyField(formData: FormData): Promise<void> {
+  await authorize(["admin"]);
+  const specialtyId = Number(str(formData, "specialtyId"));
+  if (!Number.isInteger(specialtyId) || specialtyId <= 0) done("/masters/specialties", null);
+  const key = str(formData, "key");
+  const direction = str(formData, "direction") === "up" ? "up" : "down";
+  const list = `/masters/specialties?edit=${specialtyId}`;
+
+  const result = await changeSpecialtyFields(specialtyId, (fields) => {
+    const next = moveField(fields, key, direction);
+    return next ? { fields: next } : { error: "That field cannot move further." };
+  });
+  if ("error" in result) {
+    await flash(result.error, "error");
+    redirect(list);
+  }
+
+  revalidatePath("/masters/specialties");
+  await flash("Field order saved.");
+  redirect(list);
 }
 
 /* ════════════════════════════════════════════════════════════════════════════

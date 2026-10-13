@@ -12,12 +12,17 @@
 /** Field-name prefix shared by the renderer and every server action. */
 export const FIELD_PREFIX = "f_";
 
-/** Pull `f_*` inputs out of a submitted FormData into a clinical note payload. */
+/**
+ * Pull `f_*` inputs out of a submitted FormData into a clinical note payload.
+ * Keys starting with "_" are reserved for the specialty field snapshot (see
+ * ./specialty-fields) and are never taken from a form.
+ */
 export function collectTemplatePayload(fd: FormData): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of fd.entries()) {
-    if (k.startsWith(FIELD_PREFIX) && typeof v === "string" && v.trim() !== "") {
-      out[k.slice(FIELD_PREFIX.length)] = v.trim();
+    const key = k.slice(FIELD_PREFIX.length);
+    if (k.startsWith(FIELD_PREFIX) && !key.startsWith("_") && typeof v === "string" && v.trim() !== "") {
+      out[key] = v.trim();
     }
   }
   return out;
