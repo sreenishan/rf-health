@@ -11,7 +11,7 @@ import { getCurrentUser } from "@/lib/auth";
 export type Change = { field: string; from: string | null; to: string | null };
 
 export async function recordAudit(entry: {
-  entity: "patient" | "appointment" | "clinical_note" | "bill";
+  entity: "patient" | "appointment" | "clinical_note" | "bill" | "surgery";
   entityId: number;
   patientId: number | null;
   action: "updated" | "rescheduled" | "addendum" | "voided";
@@ -51,6 +51,7 @@ export const ENTITY_LABEL: Record<string, string> = {
   appointment: "Appointment",
   clinical_note: "Clinical note",
   bill: "Bill",
+  surgery: "Surgery",
 };
 
 export const ACTION_LABEL: Record<string, string> = {

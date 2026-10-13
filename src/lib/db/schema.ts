@@ -67,6 +67,50 @@ export const admission = pgTable("admission", {
   advanceAmount: integer("advance_amount").notNull().default(0),
 });
 
+/* ── Surgery / OT scheduling (migration 0008) ────────────────────────────── */
+
+/**
+ * An operation. planned (procedure and surgeon) → scheduled (theatre, start,
+ * expected duration) → completed; a planned or scheduled surgery may instead
+ * be cancelled with a reason. Forward-only: a cancelled surgery is planned
+ * again as a new row. `encounterId` is the visit or admission it belongs to,
+ * when there is one. Vocabulary (statuses, theatres) lives in @/lib/surgery.
+ */
+export const surgery = pgTable("surgery", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull().references(() => patient.id),
+  encounterId: integer("encounter_id").references(() => encounter.id),
+  procedureName: text("procedure_name").notNull(),
+  surgeonId: integer("surgeon_id").notNull().references(() => consultant.id),
+  theatre: text("theatre"),
+  scheduledAt: ts("scheduled_at"),
+  durationMinutes: integer("duration_minutes"),
+  anaesthesia: text("anaesthesia"),
+  notes: text("notes"),
+  /** planned | scheduled | completed | cancelled. Never moves backwards. */
+  status: text("status").notNull().default("planned"),
+  /** Why it was cancelled. Set once, with the cancellation. */
+  statusReason: text("status_reason"),
+  createdBy: integer("created_by").references(() => appUser.id),
+  createdAt: ts("created_at").notNull(),
+  /** When the status last moved. */
+  statusAt: ts("status_at"),
+});
+
+/** Every status move of a surgery (and every reschedule), with who made it. Insert-only. */
+export const surgeryEvent = pgTable("surgery_event", {
+  id: serial("id").primaryKey(),
+  surgeryId: integer("surgery_id").notNull().references(() => surgery.id),
+  fromStatus: text("from_status"),
+  toStatus: text("to_status").notNull(),
+  reason: text("reason"),
+  at: ts("at").notNull(),
+  byUser: integer("by_user").references(() => appUser.id),
+});
+
+export type Surgery = typeof surgery.$inferSelect;
+export type SurgeryEvent = typeof surgeryEvent.$inferSelect;
+
 export const bedOccupancy = pgTable("bed_occupancy", {
   id: serial("id").primaryKey(),
   admissionId: integer("admission_id")
