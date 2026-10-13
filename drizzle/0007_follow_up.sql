@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS "follow_up" (
 CREATE INDEX IF NOT EXISTS "follow_up_status_due_on_idx" ON "follow_up" ("status", "due_on");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "follow_up_patient_id_idx" ON "follow_up" ("patient_id");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "follow_up_encounter_id_idx" ON "follow_up" ("encounter_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "follow_up_consultant_id_due_on_idx" ON "follow_up" ("consultant_id", "due_on");--> statement-breakpoint
 
 -- One follow-up per appointment: two clerks booking the same follow-up cannot
 -- both link it (bookAppointment also refuses with a conditional update).

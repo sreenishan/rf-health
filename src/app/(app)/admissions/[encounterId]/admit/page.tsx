@@ -536,7 +536,7 @@ function WardPicker({
                 <span className="tnum shrink-0 text-[12.5px] font-semibold leading-[13px]">
                   {b.bedNumber}
                 </span>
-                <span className="tnum mt-[3px] shrink-0 text-[10px] leading-[11px] opacity-70">
+                <span className="tnum mt-[3px] shrink-0 text-[10px] leading-[11px]">
                   {inr(ward.dailyRate)}/day
                 </span>
               </span>

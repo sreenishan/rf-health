@@ -236,6 +236,9 @@ export default async function NewPatientPage({
                     required
                     defaultChecked={consentTicked}
                     autoFocus={consentRefused}
+                    // Remount on refusal so autoFocus runs: a redirect to ?consent=required
+                    // re-renders this input in place, and React ignores a changed autoFocus.
+                    key={consentRefused ? "consent-refused" : "consent"}
                     aria-invalid={consentRefused || undefined}
                     aria-describedby={consentRefused ? "consent-error" : undefined}
                     className="mt-[2px] h-[16px] w-[16px] shrink-0 accent-[var(--color-accent)]"

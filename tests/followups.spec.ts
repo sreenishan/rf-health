@@ -35,7 +35,8 @@ test("a follow-up is recorded, listed, booked once, and a second booking is refu
   await test.step("doctor records a follow-up on the consultation", async () => {
     await switchRole(page, /Doctor/, /\/doctor$/);
     // The visit just opened is the newest waiting row for this patient.
-    const row = page.getByRole("row").filter({ hasText: uhid }).filter({ hasText: "Waiting" }).last();
+    // Exact match on the status badge: "Waiting" as a substring also matches "Awaiting vitals".
+    const row = page.getByRole("row").filter({ hasText: uhid }).filter({ has: page.getByText("Waiting", { exact: true }) }).last();
     await row.getByRole("button", { name: "Open Consultation" }).click();
     await page.waitForURL(/\/doctor\/consult\/\d+$/);
 
@@ -99,7 +100,8 @@ test("a follow-up is recorded, listed, booked once, and a second booking is refu
   await test.step("the appointment and the follow-up both read Booked", async () => {
     await page.goto(`/appointments/${appointmentId}`);
     await expect(page.getByText("Booked for the follow-up")).toBeVisible();
-    const status = page.locator("span").filter({ has: page.getByText("Status", { exact: true }) }).last();
+    // The wrapper that holds the "Status" microlabel and the appointment badge.
+    const status = page.getByText("Status", { exact: true }).locator("..");
     await expect(status).toContainText("Booked");
     await expect(panel(page, /^Follow-up$/)).toContainText("Booked");
 

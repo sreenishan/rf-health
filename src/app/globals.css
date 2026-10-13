@@ -123,6 +123,8 @@
 }
 
 html {
+  /* Native checkboxes, radios and ranges in the brand colour, not the browser default blue. */
+  accent-color: var(--color-accent);
   /* 13px base — density is the goal on a screen staff read for nine hours. */
   font-size: 13px;
 }

@@ -86,7 +86,7 @@ export function SidebarNav({
                       "group/nav relative flex h-[44px] items-center gap-[12px] rounded-[8px] text-[14px] leading-none transition-colors duration-150 ease-out",
                       collapsed ? "mx-auto w-[44px] justify-center" : "px-[12px]",
                       isActive
-                        ? "bg-[rgb(95_194_230/0.11)] font-medium text-white"
+                        ? "bg-rail-accent/[0.12] font-medium text-white"
                         : "text-rail-ink/80 hover:bg-white/[0.045] hover:text-white"
                     )}
                   >
