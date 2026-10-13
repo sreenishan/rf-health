@@ -14,8 +14,9 @@ export const dynamic = "force-dynamic";
  * Sign-in. The RF Health platform's front door: brand and product story on a
  * navy panel, the profile picker on the lit white surface beside it.
  *
- * Still a one-click profile picker. No password field; selecting a card posts
- * the same `loginAs` action to the same landing route as before.
+ * Staff sign in with a username and password (the `signIn` action). In demo
+ * mode the page also shows one-click profile cards, which post `loginAs`;
+ * the server refuses those when demo mode is off.
  */
 
 /** What each login can actually do, in the fewest words that stay accurate. */

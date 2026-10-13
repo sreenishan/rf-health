@@ -2,9 +2,10 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db, appUser } from "@/lib/db";
 import { resetAllowed } from "@/lib/db/bootstrap";
-import { canAccess, getCurrentUser, isDemoMode, landingFor, NAV_BY_ROLE } from "@/lib/auth";
+import { canAccess, getCurrentUser, landingFor, NAV_BY_ROLE } from "@/lib/auth";
 import { NoAccess } from "@/components/no-access";
-import { HOSPITAL, ROLE_LABEL } from "@/lib/constants";
+import { ROLE_LABEL } from "@/lib/constants";
+import { getHospitalBrand } from "@/lib/hospital";
 import { ShellFrame } from "@/components/shell-frame";
 import { SIDEBAR_COOKIE } from "@/lib/shell";
 import { readFlash } from "@/lib/flash";
@@ -29,7 +30,10 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   // Read on the server so a collapsed sidebar renders collapsed on first paint.
   const collapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === "1";
   const flash = await readFlash();
-  const demoMode = await isDemoMode();
+  // Name and logo from Masters > Hospital profile, plus demo mode, in one read
+  // of the profile row (memoised, so the dashboard reuses it).
+  const brand = await getHospitalBrand();
+  const demoMode = brand.demoMode;
 
   // Page access: the role's own menu (plus a patient's record); the
   // administrator opens everything. What actually withholds a page's data is
@@ -45,7 +49,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
       roleLabel={ROLE_LABEL[user.role] ?? user.role}
       user={{ id: user.id, name: user.name, role: user.role }}
       users={users}
-      hospital={{ name: HOSPITAL.name, tagline: HOSPITAL.tagline, logoUrl: HOSPITAL.logoUrl }}
+      hospital={{ name: brand.name, tagline: brand.tagline, logoUrl: brand.logoUrl }}
       initialCollapsed={collapsed}
       flash={flash}
       demoMode={demoMode}

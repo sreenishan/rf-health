@@ -22,7 +22,8 @@ import {
 import { db, appointment, consultant, encounter, patient } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { getCurrentUser, requirePageAccess } from "@/lib/auth";
-import { ENCOUNTER_STATUS, HOSPITAL, STATUS_TONE, type EncounterStatus } from "@/lib/constants";
+import { ENCOUNTER_STATUS, STATUS_TONE, type EncounterStatus } from "@/lib/constants";
+import { getHospitalBrand } from "@/lib/hospital";
 import { getBillableEncounters } from "@/lib/billing";
 import { ageSex, cn, fmtTime } from "@/lib/utils";
 import { PageHeader, Panel } from "@/components/ui/panel";
@@ -174,6 +175,7 @@ export default async function DashboardPage() {
   const trends = await getTrends(range.from);
   const arrivals = await getArrivalsByHour(range.from);
   const alerts = await getAlerts(now, census.wards);
+  const hospital = await getHospitalBrand();
 
   const stages = opd.statuses.filter((s) => s.count > 0);
   const firstName = user?.name ?? "";
@@ -184,7 +186,7 @@ export default async function DashboardPage() {
         title={`${greeting(now)}${firstName ? `, ${firstName}` : ""}`}
         subtitle={
           <>
-            {HOSPITAL.name} · Today&apos;s hospital overview ·{" "}
+            {hospital.name} · Today&apos;s hospital overview ·{" "}
             {now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
           </>
         }
