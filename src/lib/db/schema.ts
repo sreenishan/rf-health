@@ -412,6 +412,13 @@ export const appUser = pgTable("app_user", {
   passwordHash: text("password_hash"),
   /** False = disabled by an administrator: no sign-in, and any open session stops working. */
   active: boolean("active").default(true).notNull(),
+  /**
+   * The password was chosen by someone else: the seed, or an administrator
+   * creating or resetting the login (migration 0011). A password sign-in then
+   * opens only My Account until the user chooses their own. Null before 0011
+   * reads as false.
+   */
+  mustChangePassword: boolean("must_change_password").default(false),
 });
 
 /** A signed-in browser. The cookie holds the random id; nothing else. */
@@ -422,6 +429,8 @@ export const session = pgTable("session", {
     .references(() => appUser.id),
   createdAt: ts("created_at").notNull(),
   expiresAt: ts("expires_at").notNull(),
+  /** How it started (migration 0011): a password, or one-click in demo mode. Null before 0011. */
+  method: text("method", { enum: ["password", "one_click"] }),
 });
 
 /**
@@ -762,6 +771,34 @@ export const auditLog = pgTable("audit_log", {
   reason: text("reason"),
 });
 
+/**
+ * Security and administrative events (HMIS-019, migration 0011): sign-ins and
+ * refused sign-ins, sign-outs, logins created or changed (role, disable,
+ * enable, password reset), own password changes, demo mode, Reset Demo and
+ * every masters change. Only ever inserted. Never holds a password or a hash.
+ */
+export const securityEvent = pgTable("security_event", {
+  id: serial("id").primaryKey(),
+  at: ts("at").notNull(),
+  /** See SECURITY_ACTIONS in @/lib/security-events. */
+  action: text("action").notNull(),
+  /** Who did it. Null when nobody was signed in (a refused or one-click sign-in). */
+  actorId: integer("actor_id").references(() => appUser.id),
+  /** The login the event is about, when there is one. */
+  targetUserId: integer("target_user_id").references(() => appUser.id),
+  /** For masters changes: which master (service, ward, ...) and which row. */
+  entity: text("entity"),
+  entityId: integer("entity_id"),
+  summary: text("summary").notNull(),
+  changes: jsonb("changes")
+    .$type<{ field: string; from: string | null; to: string | null }[]>()
+    .notNull()
+    .default([]),
+  /** The request's address and browser, as the platform reported them. */
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+});
+
 /** A signed correction appended to a signed clinical note. The note itself never changes. */
 export const noteAddendum = pgTable("note_addendum", {
   id: serial("id").primaryKey(),
@@ -788,5 +825,6 @@ export const billVoid = pgTable("bill_void", {
 
 export type Session = typeof session.$inferSelect;
 export type AuditLog = typeof auditLog.$inferSelect;
+export type SecurityEvent = typeof securityEvent.$inferSelect;
 export type NoteAddendum = typeof noteAddendum.$inferSelect;
 export type BillVoid = typeof billVoid.$inferSelect;
