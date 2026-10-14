@@ -6,11 +6,14 @@ import {
   acuityTier,
   boardOrder,
   carriedOver,
+  cueTime,
   fromEarlierDay,
+  nextToCallIn,
   onCasualtyBoard,
   onOpdQueue,
   onePerVisit,
 } from "../src/lib/casualty";
+import { fmtDate, fmtTime } from "../src/lib/utils";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "../src/lib/constants";
 import { NAV_BY_ROLE, canAccess, type Role } from "../src/lib/access";
 import { ACTION_ROLES, canAct } from "../src/lib/action-roles";
@@ -157,8 +160,47 @@ test.describe("the doctor's and the nurse's queues (HMIS-004, HMIS-005)", () => 
       "red consulted 08:00",
       "opd consulted 08:30",
     ]);
+    expect(nextToCallIn(queue)?.name, "Next up").toBe("red waiting yesterday");
+  });
+
+  test("Next up skips a red case already in consultation and names the next patient not yet called in", () => {
+    // The only red case is in the room; an amber case and an OPD visit are waiting.
+    const rows: Row[] = [
+      { name: "opd vitals 09:30", startedAt: at(9, 30), status: "vitals_done", level: null },
+      { name: "amber waiting 10:05", startedAt: at(10, 5), status: "waiting", level: "amber" },
+      { name: "red in consultation 10:00", startedAt: at(10, 0), status: "in_consultation", level: "red" },
+    ];
+    const queue = [...rows].sort(acuityFirst(doctorOrder));
+    // The row order is unchanged: the red case being seen still heads the rows.
+    expect(queue.map((r) => r.name)).toEqual([
+      "red in consultation 10:00",
+      "amber waiting 10:05",
+      "opd vitals 09:30",
+    ]);
+    expect(nextToCallIn(queue)?.name, "Next up").toBe("amber waiting 10:05");
+    // Nobody else waiting: the patient in consultation is the one still to finish.
+    expect(nextToCallIn(queue.filter((r) => r.level === "red"))?.name).toBe("red in consultation 10:00");
+    // Nobody left to see: no Next up.
+    expect(nextToCallIn(ROWS.filter((r) => r.status === "consulted"))).toBeUndefined();
+  });
+
+  test("Next up on an OPD-only queue is what it was before acuity: waiting, then vitals done, then in consultation", () => {
+    const rows: Row[] = [
+      { name: "opd in consultation 08:00", startedAt: at(8, 0), status: "in_consultation", level: null },
+      { name: "opd vitals 09:30", startedAt: at(9, 30), status: "vitals_done", level: null },
+      { name: "opd waiting 10:00", startedAt: at(10, 0), status: "waiting", level: null },
+    ];
+    const queue = [...rows].sort(acuityFirst(doctorOrder));
     const pending = ["waiting", "vitals_done", "in_consultation"];
-    expect(queue.find((r) => pending.includes(r.status))?.name, "Next up").toBe("red waiting yesterday");
+    expect(nextToCallIn(queue)?.name).toBe(queue.find((r) => pending.includes(r.status))?.name);
+    expect(nextToCallIn(queue)?.name).toBe("opd waiting 10:00");
+  });
+
+  test("a cue for an arrival from an earlier day carries its date; today's shows the time only", () => {
+    expect(cueTime(TODAY_0005, NOW)).toBe(fmtTime(TODAY_0005));
+    expect(cueTime(YESTERDAY_2350, NOW)).toBe(`${fmtDate(YESTERDAY_2350)}, ${fmtTime(YESTERDAY_2350)}`);
+    expect(cueTime(YESTERDAY_2350, NOW)).toContain("13 Oct 2026");
+    expect(cueTime(at(9, 0), at(10, 0))).not.toContain("Oct");
   });
 
   test("the nurse's queue: red, then amber, cases first; Next to triage is the red case", () => {

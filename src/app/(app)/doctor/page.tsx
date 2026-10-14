@@ -15,7 +15,9 @@ import {
   STILL_TO_BE_SEEN,
   acuityFirst,
   acuityLabel,
+  cueTime,
   fromEarlierDay,
+  nextToCallIn,
   onOpdQueue,
   onePerVisit,
 } from "@/lib/casualty";
@@ -98,7 +100,9 @@ export default async function DoctorQueuePage() {
   const seen = queue.length - pending;
   const readyToSee = queue.filter((r) => r.status === "vitals_done").length;
   const awaitingVitals = queue.filter((r) => r.status === "waiting").length;
-  const next = queue.find((r) => PENDING.includes(r.status as EncounterStatus));
+  // A patient not yet called in; one already in consultation only when nobody
+  // else is waiting, so a red case being seen never hides the next one.
+  const next = nextToCallIn(queue);
 
   return (
     <>
@@ -136,7 +140,7 @@ export default async function DoctorQueuePage() {
           {next && (
             <Figure
               label="Next up"
-              value={fmtTime(next.startedAt)}
+              value={cueTime(next.startedAt, now)}
               tone={next.level === "red" ? "critical" : next.level === "amber" ? "warn" : "default"}
               hint={`${next.name} · ${next.level !== null ? acuityLabel(next.level) : next.department}`}
             />

@@ -1,5 +1,6 @@
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { acuityMeta, acuityRank, dayBounds } from "@/app/(app)/appointments/_lib/scheduling";
+import { fmtDateTime, fmtTime } from "@/lib/utils";
 
 /**
  * Casualty acuity on the worklists, and casualty arrivals across midnight
@@ -90,6 +91,31 @@ export function boardOrder(
   b: { level: string; arrivedAt: Date }
 ): number {
   return acuityRank(a.level) - acuityRank(b.level) || a.arrivedAt.getTime() - b.arrivedAt.getTime();
+}
+
+/** Not yet called in by the doctor. */
+const NOT_CALLED_IN: EncounterStatus[] = ["waiting", "vitals_done"];
+
+/**
+ * The doctor's "Next up": the first patient on the queue not yet called in.
+ * A red or amber case already in consultation keeps its place at the head of
+ * the rows, but is named here only when nobody else is waiting, so the next
+ * urgent patient is never hidden behind one already being seen.
+ */
+export function nextToCallIn<T extends { status: string }>(queue: T[]): T | undefined {
+  return (
+    queue.find((r) => NOT_CALLED_IN.includes(r.status as EncounterStatus)) ??
+    queue.find((r) => r.status === "in_consultation")
+  );
+}
+
+/**
+ * The time a queue cue ("Next up", "Next to triage") shows: the clock time for
+ * a visit of today, with the date for an arrival carried over from an earlier
+ * day, so "11:50 pm" from last night is never read as later today.
+ */
+export function cueTime(startedAt: Date, now: Date): string {
+  return fromEarlierDay(startedAt, now) ? fmtDateTime(startedAt) : fmtTime(startedAt);
 }
 
 /** "Red: immediate", "Amber: urgent", "Green: standard". */

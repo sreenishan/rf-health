@@ -19,7 +19,9 @@ import { rowFor } from "./support/ui";
  *     nurse (/api/alerts and the header bell), by UHID, never by name; the
  *     amber one does not. The administrator's dashboard counts it.
  *  4. Once the doctor calls the red patient in, the alert clears, and the
- *     patient stays at the head of the doctor's queue until the note is signed.
+ *     patient stays at the head of the doctor's queue until the note is signed,
+ *     but Next up moves on to a patient not yet called in (the amber one is
+ *     still waiting), never the one already in the room.
  *
  * Midnight carry-over (HMIS-005) is not driven here: the app stamps every
  * arrival with the server's clock, so an arrival dated yesterday cannot be
@@ -229,4 +231,14 @@ test("once the doctor calls the red patient in, the alert clears and the patient
   await page.goto("/doctor");
   await expectAcuityFirst(page, "doctor's queue, red patient in consultation");
   await expect(rowFor(page, red!.uhid)).toContainText("In Consultation");
+
+  // Next up names a patient not yet called in: never the red patient already
+  // in the room, while the amber one is still waiting.
+  const nextUp = figure(page, "Next up");
+  await expect(nextUp).toBeVisible();
+  await expect(nextUp).not.toContainText(red!.name);
+  const rows = await queueRows(page);
+  const waitingRed = rows.filter((x) => x.level === "red" && /Waiting|Vitals Done/.test(x.text)).length;
+  // With no other red case waiting, the next urgent patient is an amber one.
+  if (waitingRed === 0) await expect(nextUp).toContainText("Amber: urgent");
 });

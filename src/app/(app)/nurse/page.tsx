@@ -13,6 +13,7 @@ import {
   STILL_TO_BE_SEEN,
   acuityFirst,
   acuityLabel,
+  cueTime,
   fromEarlierDay,
   onOpdQueue,
   onePerVisit,
@@ -131,7 +132,7 @@ export default async function NurseQueuePage() {
           {nextUp && (
             <Figure
               label="Next to triage"
-              value={fmtTime(nextUp.startedAt)}
+              value={cueTime(nextUp.startedAt, now)}
               tone={nextUp.level === "red" ? "critical" : nextUp.level === "amber" ? "warn" : "default"}
               hint={`${nextUp.name} · ${nextUp.level !== null ? acuityLabel(nextUp.level) : nextUp.department}`}
             />
