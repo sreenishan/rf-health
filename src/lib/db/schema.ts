@@ -316,12 +316,26 @@ export const prescription = pgTable("prescription", {
   encounterId: integer("encounter_id")
     .notNull()
     .references(() => encounter.id),
+  /** As printed: the drug master's label for a line chosen from it, else what the prescriber wrote. */
   drugName: text("drug_name").notNull(),
   dose: text("dose").notNull(),
   frequency: text("frequency").notNull(),
   duration: text("duration").notNull(),
+  /** In the drug's dispensing unit (tablets, vials, bottles...). */
   quantity: integer("quantity").notNull(),
   orderedAt: ts("ordered_at").notNull(),
+  /**
+   * The drug-master item the prescriber chose on the pad (migration 0010).
+   * Null on a line written before 0010 and on a drug the pharmacy does not stock.
+   */
+  drugId: integer("drug_id").references(() => drug.id),
+  /**
+   * On a line without `drugId`: the stock item the pharmacist explicitly chose
+   * for it at the counter, who chose it and when. Never inferred.
+   */
+  mappedDrugId: integer("mapped_drug_id").references(() => drug.id),
+  mappedBy: integer("mapped_by").references(() => appUser.id),
+  mappedAt: ts("mapped_at"),
 });
 
 export const vitals = pgTable("vitals", {
@@ -335,6 +349,8 @@ export const vitals = pgTable("vitals", {
   spo2: text("spo2"),
   weight: text("weight"),
   recordedAt: ts("recorded_at").notNull(),
+  /** The signed-in login that recorded the set (migration 0010). Null before 0010. */
+  recordedBy: integer("recorded_by").references(() => appUser.id),
 });
 
 export const nursingNote = pgTable("nursing_note", {
@@ -345,6 +361,8 @@ export const nursingNote = pgTable("nursing_note", {
   note: text("note").notNull(),
   shift: text("shift").notNull(),
   recordedAt: ts("recorded_at").notNull(),
+  /** The signed-in login that wrote the note (migration 0010). Null before 0010. */
+  recordedBy: integer("recorded_by").references(() => appUser.id),
 });
 
 export const hospitalProfile = pgTable("hospital_profile", {
