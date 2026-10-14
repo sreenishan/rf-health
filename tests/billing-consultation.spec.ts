@@ -132,6 +132,11 @@ test("a manual Consultation line flags the derived consultation; posting it unco
   await expect(item).toContainText("Possibly already charged");
   await expect(item).toContainText(MANUAL.description);
   await expect(item).toContainText("does not hold up the final bill");
+  // Asked about the line already on the bill, so a cross-consult there is not
+  // read as the separate consultation and the visit's own left uncharged.
+  await expect(item).toContainText(`If that line is this visit’s own ${TARIFF}`);
+  await expect(item).toContainText("leave this item unposted");
+  await expect(item).toContainText("If it is a different consultation, such as a cross-consultation, tick the box and post this one too.");
   await expect(unbilledPanel(page).getByRole("row").filter({ hasText: TARIFF })).toHaveCount(0);
   await expect(unbilledPanel(page)).toContainText("nothing outstanding");
   await expect(page.getByRole("button", { name: /^Post All/ })).toHaveCount(0);

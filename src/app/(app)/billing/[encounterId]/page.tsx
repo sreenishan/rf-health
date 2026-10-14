@@ -782,9 +782,14 @@ function PossiblyChargedConsultation({
       <p className="mt-[6px] text-[12px] leading-[18px] text-ink-3">
         This bill already has {consultationLines.length === 1 ? "a line" : "lines"} in category Consultation:{" "}
         {consultationLines.map((l) => `${l.description} (${inr(l.amount)})`).join(", ")}. It may already charge
-        this visit&rsquo;s consultation, for example a line added by hand while the {item.description} tariff
-        was missing. So this item is treated as charged: it is not counted as outstanding and does not hold up
-        the final bill. Post it only if this visit also had a separate consultation that is not on the bill yet.
+        this visit&rsquo;s consultation, so this item is treated as charged: it is not counted as outstanding
+        and does not hold up the final bill.{" "}
+        {consultationLines.length === 1 ? "If that line is" : "If one of those lines is"} this visit&rsquo;s own{" "}
+        {item.description} (for example added by hand while the tariff was missing), leave this item unposted.{" "}
+        {consultationLines.length === 1
+          ? "If it is a different consultation, such as a cross-consultation,"
+          : "If they are all different consultations, such as cross-consultations,"}{" "}
+        tick the box and post this one too.
       </p>
       <form action={postCharge} className="mt-[10px] flex flex-wrap items-center gap-x-4 gap-y-2">
         <input type="hidden" name="encounterId" value={encounterId} />
