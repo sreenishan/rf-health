@@ -23,6 +23,8 @@ import {
  *     WRITES DATA (one patient, one OPD visit, one lab order, one bill and one
  *     sample per run), like the demo journey: reset the demo afterwards for a
  *     clean demo.
+ *  4. A printed lab report's Lab No is the sample number stored when the tube
+ *     was labelled, the one the bench lists. Read-only.
  */
 
 /* ── 1 · Numbering ───────────────────────────────────────────────────────── */
@@ -284,4 +286,43 @@ test("a billed visit's uncollected order stays on the lab bench and is collected
       panel(page, /Samples on the Bench/).getByRole("row").filter({ hasText: uhid }).filter({ hasText: testName }).first()
     ).toBeVisible();
   });
+});
+
+/* ── 4 · The printed report's Lab No ─────────────────────────────────────── */
+
+/**
+ * Every released report prints, as its Lab No, the number stored on the sample
+ * when it was collected: the one Released Reports (and the bench) list. Never a
+ * number recomputed from the sample's id and the year the report is printed in;
+ * the demo's seeded samples are numbered on another basis, so a recomputed
+ * number would not match theirs. Reads only.
+ */
+test("a printed lab report's Lab No is the stored sample number the laboratory lists", async ({ page }) => {
+  await loginAs(page, /, Laboratory$/, /\/lab$/);
+  await page.goto("/lab/reports");
+  const rows = panel(page, "Validated Reports")
+    .getByRole("row")
+    .filter({ has: page.locator('a[href^="/print/lab-report/"]') });
+  const count = await rows.count();
+  expect(count, "at least one released report (the demo seeds them)").toBeGreaterThan(0);
+
+  const reports: { href: string; sampleNo: string }[] = [];
+  for (let i = 0; i < Math.min(count, 8); i++) {
+    const row = rows.nth(i);
+    reports.push({
+      href: (await row.locator('a[href^="/print/lab-report/"]').getAttribute("href")) ?? "",
+      // Patient, Investigation, Sample No.
+      sampleNo: (await row.getByRole("cell").nth(2).innerText()).trim(),
+    });
+  }
+
+  for (const r of reports) {
+    expect(r.sampleNo, `the stored sample number listed for ${r.href}`).toMatch(/^LAB\/\d{4}\/\d{5,}$/);
+    await page.goto(r.href);
+    const labNo = page
+      .locator("dl > div")
+      .filter({ has: page.locator("dt", { hasText: /^Lab No:/ }) })
+      .locator("dd");
+    await expect(labNo, `Lab No printed on ${r.href}`).toHaveText(r.sampleNo);
+  }
 });

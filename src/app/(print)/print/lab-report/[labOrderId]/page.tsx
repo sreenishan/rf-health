@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { labContext, signatory } from "@/app/(app)/lab/_lib/queries";
-import { flagLabel, flagMark, sampleNo } from "@/app/(app)/lab/_lib/analytes";
+import { flagLabel, flagMark } from "@/app/(app)/lab/_lib/analytes";
 import { ageSex, fmtDate, fmtDateTime } from "@/lib/utils";
 import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-layout";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -33,7 +33,9 @@ export default async function LabReportDocument({
     <PrintLayout
       docTitle="Laboratory Report"
       meta={[
-        { label: "Lab No", value: sample ? sampleNo(sample.id) : `LAB/${order.id}` },
+        // The number stored when the sample was collected, the one on the tube
+        // and the lab bench; never recomputed with the year it is printed in.
+        { label: "Lab No", value: sample ? sample.sampleNo : `LAB/${order.id}` },
         { label: "Reported", value: fmtDate(ctx.validatedAt) },
         { label: "UHID", value: patient.uhid },
       ]}
