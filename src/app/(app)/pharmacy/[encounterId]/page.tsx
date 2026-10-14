@@ -451,21 +451,24 @@ function LineIdentity({ line }: { line: DispenseLine }) {
     );
   }
 
-  if (line.dispensed > 0 && line.issues[0]) {
-    return (
-      <div className="mt-1 text-[11px] leading-tight text-ink-3">
-        Issued as <span className="font-medium text-ink-2">{line.issues[0].drugName}</span>, before stock items were
-        recorded on prescriptions.
-      </div>
-    );
-  }
-
+  // No stock item chosen. What went out before stock items were recorded on
+  // prescriptions is said as it was issued; anything still due needs a choice.
   return (
-    <div className="mt-1">
-      <Badge tone="warn" dot>
-        No stock item chosen
-      </Badge>
-    </div>
+    <>
+      {line.dispensed > 0 && line.issues[0] && (
+        <div className="mt-1 text-[11px] leading-tight text-ink-3">
+          Issued as <span className="font-medium text-ink-2">{line.issues[0].drugName}</span>, before stock items
+          were recorded on prescriptions.
+        </div>
+      )}
+      {line.outstanding > 0 && (
+        <div className="mt-1">
+          <Badge tone="warn" dot>
+            No stock item chosen
+          </Badge>
+        </div>
+      )}
+    </>
   );
 }
 
