@@ -84,6 +84,43 @@ specialties migration 0009 inserts: restore replaces them with the backup's.)
 Take a production backup before every production migration and before any
 Reset Demo on the live site.
 
+### Test data
+
+`scripts/test-data.ts` adds one fixed batch of realistic, fictional records on
+top of whatever the database already holds, for testing and demos. It is an
+add-only batch: it never deletes or updates existing rows.
+
+```bash
+npm run db:backup && npm run db:testdata            # dev
+npm run db:backup:prod && npm run db:testdata:prod  # production
+npm run db:testdata:check                           # read-only check (…:prod for production)
+```
+
+**What it adds**
+
+- 4 consultants, one per specialty. Registration numbers are `SMC/7xxxx`.
+- 40 patients, each with a registration consent. Phone numbers are `70000xxxxx`.
+- Today's OPD queue of 12 visits: waiting, vitals done, in consultation and consulted.
+- 24 consulted visits over the last 14 days. They carry vitals and a signed note in the specialty's template. They also carry prescriptions, lab tests (sample, results flagged by the app's own reference ranges, validation), imaging studies (performed and reported), and follow-ups.
+- 43 appointments: upcoming, seen, no-show and cancelled.
+
+**How it writes the data.** It writes rows exactly as the app's actions do, and creates no logins, specialties, services, bills or audit rows.
+
+**Safety rules**
+
+- Everything happens in one transaction: all or nothing.
+- It refuses to run twice; the batch marker is the phone and registration-number ranges above.
+- It refuses a connection that is not the named database.
+- It writes the inserted ids to `backups/testdata-<schema>-<time>.json`.
+
+**Things to know**
+
+- The 27 consulted visits appear on the billing worklist, as unbilled visits always do.
+- Notes for consultants without a login read "Signer not recorded".
+- Today's queue is only "today" on the day it is added.
+- Reset Demo removes the batch along with everything else.
+- To remove only the batch, delete its ids from the manifest, children first, in `WIPE_ORDER` order.
+
 ## Deploying
 
 Vercel project `rf-health (Vercel account sreenivasanshanmugham@gmail.com, team d302)`, region `bom1`.
