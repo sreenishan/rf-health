@@ -8,9 +8,10 @@ export const dynamic = "force-dynamic";
 
 /** Which alerts each role acts on. Roles not listed get no header notifications. */
 const AUDIENCE: Record<string, Alert["audience"][]> = {
-  admin: ["lab", "ward", "beds"],
-  doctor: ["lab", "ward"],
-  nurse: ["ward", "beds"],
+  admin: ["lab", "ward", "beds", "casualty"],
+  // A red casualty case still waiting reaches the doctor and the nurse (HMIS-004).
+  doctor: ["lab", "ward", "casualty"],
+  nurse: ["ward", "beds", "casualty"],
   lab: ["lab"],
   front_desk: ["beds"],
 };
@@ -28,7 +29,7 @@ export async function GET() {
 
   const now = new Date();
   const census = await getCensus(resolveRange({ from: dayKey(now), to: dayKey(now) }));
-  const alerts = (await getAlerts(now, census.wards, user.role))
+  const alerts = (await getAlerts(now, census.wards, user.role, { casualty: wants.includes("casualty") }))
     .filter((a) => wants.includes(a.audience))
     .map((a) => ({ key: a.key, severity: a.severity, text: a.brief, href: alertHrefFor(a, user.role), at: a.at?.toISOString() ?? null }));
 

@@ -25,7 +25,7 @@ export type NowFigures = {
   admissionRequests: number;
   opd: { waiting: number; vitalsDone: number; inConsultation: number };
   theatre: { scheduled: number; completed: number; href: string };
-  /** Casualty, when the board is read (today's arrivals still waiting). */
+  /** Casualty, when the board is read (arrivals still waiting, earlier days included). */
   casualty?: { waiting: number; red: number };
 };
 

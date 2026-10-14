@@ -1,13 +1,22 @@
 import Link from "next/link";
 import { Stethoscope } from "lucide-react";
-import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
-import { db, consultant, encounter, patient, vitals, type Vitals } from "@/lib/db";
+import { and, asc, eq, gte, inArray, isNotNull, lt, or } from "drizzle-orm";
+import { db, consultant, encounter, patient, triage, vitals, type Vitals } from "@/lib/db";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { ageSex, fmtDate, fmtTime } from "@/lib/utils";
 import { PageHeader, Panel, EmptyState, StatStrip } from "@/components/ui/panel";
 import { StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { AcuityBadge } from "@/components/acuity-badge";
+import {
+  STILL_TO_BE_SEEN,
+  acuityFirst,
+  acuityLabel,
+  fromEarlierDay,
+  onOpdQueue,
+  onePerVisit,
+} from "@/lib/casualty";
 import { VitalsInline } from "../doctor/_lib/vitals";
 import { Figure } from "../doctor/_lib/clinical-ui";
 import { requirePageAccess } from "@/lib/auth";
@@ -22,6 +31,10 @@ const WAITING: EncounterStatus = "waiting";
  * booked. A row is actionable exactly while it is `waiting`; once vitals are on
  * file the cell shows the reading instead of a button, so there is never a
  * control on this screen that does nothing.
+ *
+ * Casualty patients carry their triage acuity: red, then amber, cases still to
+ * be seen head the queue and "Next to triage" (HMIS-004). Casualty arrivals
+ * from an earlier day stay until the doctor has seen them (HMIS-005).
  */
 export default async function NurseQueuePage() {
   await requirePageAccess();
@@ -29,7 +42,7 @@ export default async function NurseQueuePage() {
   const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const dayEnd = new Date(dayStart.getTime() + 86_400_000);
 
-  const rows = await db
+  const read = await db
       .select({
         encounterId: encounter.id,
         status: encounter.status,
@@ -41,18 +54,33 @@ export default async function NurseQueuePage() {
         age: patient.age,
         sex: patient.sex,
         consultantName: consultant.name,
+        level: triage.level,
       })
       .from(encounter)
       .innerJoin(patient, eq(patient.id, encounter.patientId))
       .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .leftJoin(triage, eq(triage.encounterId, encounter.id))
       .where(
         and(
           eq(encounter.type, "opd"),
-          gte(encounter.startedAt, dayStart),
-          lt(encounter.startedAt, dayEnd)
+          or(
+            and(gte(encounter.startedAt, dayStart), lt(encounter.startedAt, dayEnd)),
+            and(
+              isNotNull(triage.id),
+              lt(encounter.startedAt, dayStart),
+              inArray(encounter.status, STILL_TO_BE_SEEN)
+            )
+          )
         )
       )
       .orderBy(asc(encounter.startedAt));
+  // Red, then amber, casualty patients still to be seen; everyone else in the
+  // order they were booked.
+  const rows = onePerVisit(read, (r) => r.encounterId)
+    .filter((r) => onOpdQueue(r, now))
+    .sort(acuityFirst((a, b) => a.startedAt.getTime() - b.startedAt.getTime()));
+  const carried = rows.filter((r) => fromEarlierDay(r.startedAt, now)).length;
+  const bookedToday = rows.length - carried;
 
   // Latest reading per encounter, so a row that has moved past triage shows what
   // was recorded rather than an action the nurse has already completed.
@@ -80,7 +108,13 @@ export default async function NurseQueuePage() {
     <>
       <PageHeader
         title="OPD Queue"
-        subtitle={`${fmtDate(dayStart)} · ${rows.length} booked today`}
+        subtitle={`${fmtDate(dayStart)} · ${bookedToday} booked today${
+          carried === 0
+            ? ""
+            : carried === 1
+              ? " · 1 casualty arrival from an earlier day"
+              : ` · ${carried} casualty arrivals from earlier days`
+        }`}
       />
 
       {rows.length > 0 && (
@@ -93,12 +127,13 @@ export default async function NurseQueuePage() {
           />
           <Figure label="Vitals recorded" value={recorded} hint="readings on file" />
           <Figure label="Seen by doctor" value={seen} tone={seen > 0 ? "ok" : "default"} />
-          <Figure label="Booked today" value={rows.length} />
+          <Figure label="Booked today" value={bookedToday} />
           {nextUp && (
             <Figure
               label="Next to triage"
               value={fmtTime(nextUp.startedAt)}
-              hint={`${nextUp.name} · ${nextUp.department}`}
+              tone={nextUp.level === "red" ? "critical" : nextUp.level === "amber" ? "warn" : "default"}
+              hint={`${nextUp.name} · ${nextUp.level !== null ? acuityLabel(nextUp.level) : nextUp.department}`}
             />
           )}
         </StatStrip>
@@ -144,7 +179,14 @@ export default async function NurseQueuePage() {
                   ENCOUNTER_STATUS_ORDER.indexOf("consulted");
                 return (
                   <TR key={r.encounterId}>
-                    <TD className="tnum whitespace-nowrap text-ink-2">{fmtTime(r.startedAt)}</TD>
+                    <TD className="tnum whitespace-nowrap text-ink-2">
+                      {fmtTime(r.startedAt)}
+                      {fromEarlierDay(r.startedAt, now) && (
+                        <span className="block text-[11px] font-medium text-warn">
+                          {fmtDate(r.startedAt)}
+                        </span>
+                      )}
+                    </TD>
                     <TD>
                       <Link
                         href={`/patients/${r.patientId}`}
@@ -153,6 +195,7 @@ export default async function NurseQueuePage() {
                         {r.name}
                       </Link>
                       <span className="ml-1.5 text-[11px] tnum text-ink-3">{r.uhid}</span>
+                      <AcuityBadge level={r.level} />
                     </TD>
                     <TD className="tnum whitespace-nowrap">{ageSex(r.age, r.sex)}</TD>
                     <TD className="text-ink-2">{r.department}</TD>

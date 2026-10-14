@@ -1,12 +1,17 @@
-import { and, eq, gte, lt } from "drizzle-orm";
+import { and, eq, gte, inArray, lt, or } from "drizzle-orm";
 import { consultant, db, encounter, patient, triage } from "@/lib/db";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
-import { acuityRank, dayBounds, minutesSince } from "../../appointments/_lib/scheduling";
+import { STILL_TO_BE_SEEN, boardOrder, carriedOver, onCasualtyBoard } from "@/lib/casualty";
+import { dayBounds, minutesSince } from "../../appointments/_lib/scheduling";
 
 /**
- * Today's casualty arrivals, ordered by acuity before arrival time: the one
- * read behind the casualty board and the dashboard's casualty figures, so the
- * two always agree on who is still waiting.
+ * The casualty board's arrivals, ordered by acuity before arrival time: the one
+ * read behind the casualty board, the dashboard's casualty figures and the
+ * casualty-red header alerts, so all three agree on who is still waiting.
+ *
+ * Today's arrivals, plus every earlier arrival whose consultation is not
+ * finished (HMIS-005): a red case that arrived at 23:50 is still here after
+ * midnight, with its real wait, until a doctor has seen it.
  */
 
 /** Anything before the consulting room has called the patient in. */
@@ -18,7 +23,7 @@ function isWaiting(status: string): boolean {
   return i !== -1 && i < CONSULTING_STAGE;
 }
 
-export async function casualtyToday(now: Date) {
+export async function casualtyBoard(now: Date) {
   const { start, end } = dayBounds(now);
 
   const rows = await db
@@ -41,20 +46,24 @@ export async function casualtyToday(now: Date) {
       .innerJoin(encounter, eq(triage.encounterId, encounter.id))
       .innerJoin(patient, eq(encounter.patientId, patient.id))
       .innerJoin(consultant, eq(encounter.consultantId, consultant.id))
-      .where(and(gte(triage.arrivedAt, start), lt(triage.arrivedAt, end)));
+      .where(
+        or(
+          and(gte(triage.arrivedAt, start), lt(triage.arrivedAt, end)),
+          and(lt(triage.arrivedAt, start), inArray(encounter.status, STILL_TO_BE_SEEN))
+        )
+      );
 
   // Acuity first, arrival time second. The whole board hangs off this line.
   return rows
+    .filter((r) => onCasualtyBoard(r.arrivedAt, r.encounterStatus, now))
     .map((r) => ({
       ...r,
       waiting: isWaiting(r.encounterStatus),
+      /** Arrived before today's midnight and still to be seen. */
+      carriedOver: carriedOver(r.arrivedAt, r.encounterStatus, now),
       minutes: minutesSince(r.arrivedAt, now),
     }))
-    .sort(
-      (a, b) =>
-        acuityRank(a.level) - acuityRank(b.level) ||
-        a.arrivedAt.getTime() - b.arrivedAt.getTime()
-    );
+    .sort(boardOrder);
 }
 
-export type CasualtyRow = Awaited<ReturnType<typeof casualtyToday>>[number];
+export type CasualtyRow = Awaited<ReturnType<typeof casualtyBoard>>[number];
