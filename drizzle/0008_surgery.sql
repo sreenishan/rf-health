@@ -75,11 +75,11 @@ CREATE TABLE IF NOT EXISTS "surgery" (
 	),
 	-- A case sitting in a decision state carries that decision.
 	CONSTRAINT "surgery_decision_status_check" CHECK (
-		"status" NOT IN ('fit', 'not_fit', 'deferred', 'investigations') OR "decision" = "status"
+		"status" NOT IN ('fit', 'not_fit', 'deferred', 'investigations') OR "decision" IS NOT DISTINCT FROM "status"
 	),
 	-- Only a case found fit is ever scheduled.
 	CONSTRAINT "surgery_scheduled_fit_check" CHECK (
-		"status" NOT IN ('scheduled', 'completed') OR "decision" = 'fit'
+		"status" NOT IN ('scheduled', 'completed') OR "decision" IS NOT DISTINCT FROM 'fit'
 	),
 	CONSTRAINT "surgery_deferred_review_on_check" CHECK ("status" <> 'deferred' OR "review_on" IS NOT NULL),
 	CONSTRAINT "surgery_investigations_check" CHECK ("status" <> 'investigations' OR "investigations_required" IS NOT NULL),
