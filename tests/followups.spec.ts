@@ -29,7 +29,13 @@ test("a follow-up is recorded, listed, booked once, and a second booking is refu
     uhid = (await page.locator("body").innerText()).match(/RFH\/\d{4}\/\d+/)?.[0] ?? "";
     expect(uhid, "the patient's UHID on the booking form").not.toBe("");
     await page.getByRole("button", { name: "Book OPD Visit" }).click();
-    await page.waitForURL(/\/opd$/);
+    // Owner decision: while the patient has a visit open today with another
+    // consultant (an earlier spec's), a second one needs the desk's confirmation.
+    await page.waitForURL(/\/opd$|\/book-opd\?.*confirmSecond=1/);
+    if (page.url().includes("confirmSecond=1")) {
+      await page.getByRole("button", { name: "Book second visit" }).click();
+      await page.waitForURL(/\/opd$/);
+    }
   });
 
   await test.step("doctor records a follow-up on the consultation", async () => {

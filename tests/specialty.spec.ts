@@ -127,11 +127,19 @@ test("front desk books OPD visits in the new specialty and in Orthopaedics", asy
   const book = async (department: string, consultant?: string) => {
     await page.goto(`/patients/${PATIENT_ID}/book-opd?department=${encodeURIComponent(department)}`);
     await expect(page.getByRole("link", { name: department, exact: true })).toHaveAttribute("aria-current", "true");
-    const rows = page.getByRole("row").filter({ has: page.locator('input[name="consultantId"]') });
+    // A consultant this patient has an appointment with today is not offered
+    // for a walk-in (its radio is disabled): book with one that is.
+    const rows = page.getByRole("row").filter({ has: page.locator('input[name="consultantId"]:not([disabled])') });
     const row = consultant ? rows.filter({ hasText: consultant }) : rows.first();
     await row.getByRole("radio").check();
     await page.getByRole("button", { name: "Book OPD Visit" }).click();
-    await page.waitForURL(/\/opd$/);
+    // Owner decision: while the patient has a visit open today with another
+    // consultant, a second one is booked only once the desk confirms it.
+    await page.waitForURL(/\/opd$|\/book-opd\?.*confirmSecond=1/);
+    if (page.url().includes("confirmSecond=1")) {
+      await page.getByRole("button", { name: "Book second visit" }).click();
+      await page.waitForURL(/\/opd$/);
+    }
   };
 
   await book(SPECIALTY, CONSULTANT.name);
