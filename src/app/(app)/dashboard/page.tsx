@@ -61,7 +61,7 @@ function greeting(d: Date) {
 }
 
 export default async function DashboardPage() {
-  await requirePageAccess();
+  const viewer = await requirePageAccess();
   await ensureSeeded();
   const user = await getCurrentUser();
 
@@ -160,7 +160,7 @@ export default async function DashboardPage() {
     getArrivalsByHour(range.from),
     getHospitalBrand(),
   ]);
-  const alerts = await getAlerts(now, census.wards);
+  const alerts = await getAlerts(now, census.wards, viewer.role);
 
   const statusCount = (s: EncounterStatus) => opd.statuses.find((x) => x.status === s)?.count ?? 0;
   const waiting = statusCount("waiting") + statusCount("vitals_done");

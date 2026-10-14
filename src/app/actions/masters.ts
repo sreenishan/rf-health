@@ -502,9 +502,11 @@ function isRole(value: string): value is AppUser["role"] {
  * changed, or disabled), the save is refused if it is your own account or if no
  * other active administrator would remain. That check and the write share one
  * transaction holding every active administrator row (SELECT ... FOR UPDATE, in
- * id order), so two administrators demoting each other at the same moment
- * cannot both succeed: the second waits, then sees the first's change and is
- * refused. A role value that is not one of the roles is refused, not guessed.
+ * id order), and nothing is written (a new login included) unless the acting
+ * administrator is still one of those rows. So two administrators demoting each
+ * other at the same moment cannot both succeed, however many administrators
+ * there are: the second waits, then finds it is no longer an administrator and
+ * is refused. A role value that is not one of the roles is refused, not guessed.
  */
 export async function saveUser(formData: FormData): Promise<void> {
   const me = await authorize(["admin"]);
@@ -551,51 +553,62 @@ export async function saveUser(formData: FormData): Promise<void> {
   }
   const withPassword = password ? { ...values, passwordHash: await hashPassword(password) } : values;
 
-  let savedId: number | null;
-  if (id) {
-    const outcome = await db.transaction(async (tx) => {
-      // Every active administrator, locked until this save commits.
-      const admins = await tx
-          .select({ id: appUser.id })
-          .from(appUser)
-          .where(and(eq(appUser.role, "admin"), eq(appUser.active, true)))
-          .orderBy(asc(appUser.id))
-          .for("update");
-      const isAdminNow = admins.some((a) => a.id === id);
-      const staysAdmin = role === "admin" && active;
-      if (isAdminNow && !staysAdmin) {
-        const othersRemain = admins.some((a) => a.id !== id);
-        if (!othersRemain) return "last-admin" as const;
-        if (id === me.id) return "own-role" as const;
-      }
-      const updated = await tx
-          .update(appUser)
-          .set(withPassword)
-          .where(eq(appUser.id, id))
-          .returning({ id: appUser.id });
-      return updated.length === 1 ? ("saved" as const) : ("missing" as const);
-    });
-    if (outcome === "last-admin") {
-      await flash(
-        id === me.id
-          ? "You are the only active administrator, so your role cannot be changed. Add another administrator first."
-          : "This is the last active administrator, so it must stay an active Administrator. Enable or add another administrator first.",
-        "error"
-      );
-      redirect(back);
+  // The checks and the write share one transaction holding every active
+  // administrator row. The acting administrator must still be one of them once
+  // the lock is held: one demoted or disabled while this save waited writes
+  // nothing. Otherwise two administrators demoting each other could both
+  // succeed whenever a third remains, and a stale form could put a login that
+  // was just demoted back to Administrator.
+  const outcome = await db.transaction(async (tx) => {
+    // Every active administrator, locked until this save commits.
+    const admins = await tx
+        .select({ id: appUser.id })
+        .from(appUser)
+        .where(and(eq(appUser.role, "admin"), eq(appUser.active, true)))
+        .orderBy(asc(appUser.id))
+        .for("update");
+    if (!admins.some((a) => a.id === me.id)) return { kind: "not-admin" as const };
+    if (!id) {
+      const inserted = await tx.insert(appUser).values(withPassword).returning({ id: appUser.id });
+      return { kind: "saved" as const, savedId: inserted[0]?.id ?? null };
     }
-    if (outcome === "own-role") {
-      await flash("You cannot change your own role. Another administrator can change it.", "error");
-      redirect(back);
+    const isAdminNow = admins.some((a) => a.id === id);
+    const staysAdmin = role === "admin" && active;
+    if (isAdminNow && !staysAdmin) {
+      const othersRemain = admins.some((a) => a.id !== id);
+      if (!othersRemain) return { kind: "last-admin" as const };
+      if (id === me.id) return { kind: "own-role" as const };
     }
-    if (outcome === "missing") {
-      await flash("That user no longer exists. Nothing was saved.", "error");
-      redirect("/masters/users");
-    }
-    savedId = id;
-  } else {
-    savedId = (await db.insert(appUser).values(withPassword).returning({ id: appUser.id }).then(one))!?.id ?? null;
+    const updated = await tx
+        .update(appUser)
+        .set(withPassword)
+        .where(eq(appUser.id, id))
+        .returning({ id: appUser.id });
+    return updated.length === 1 ? { kind: "saved" as const, savedId: id } : { kind: "missing" as const };
+  });
+  if (outcome.kind === "not-admin") {
+    // Their landing screen: the users master is no longer theirs to open.
+    await flash("Your administrator access changed. Nothing was saved.", "error");
+    redirect("/");
   }
+  if (outcome.kind === "last-admin") {
+    await flash(
+      id === me.id
+        ? "You are the only active administrator, so your role cannot be changed. Add another administrator first."
+        : "This is the last active administrator, so it must stay an active Administrator. Enable or add another administrator first.",
+      "error"
+    );
+    redirect(back);
+  }
+  if (outcome.kind === "own-role") {
+    await flash("You cannot change your own role. Another administrator can change it.", "error");
+    redirect(back);
+  }
+  if (outcome.kind === "missing") {
+    await flash("That user no longer exists. Nothing was saved.", "error");
+    redirect("/masters/users");
+  }
+  const savedId = outcome.savedId;
 
   // A password reset by the administrator signs that user out everywhere (the
   // usual reason for a reset is that someone else may know the old one). The

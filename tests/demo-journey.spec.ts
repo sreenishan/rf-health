@@ -13,6 +13,7 @@ import {
   setOptionalDateTime,
   switchRole,
 } from "./support/ui";
+import { istYear } from "../src/lib/numbering";
 
 /**
  * The §5 demo walkthrough, end to end, in the order a presenter performs it.
@@ -99,6 +100,7 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     // Required and never pre-ticked: the clerk confirms the patient's consent.
     await form.getByRole("checkbox", { name: /I confirm that the patient has provided consent/ }).check();
 
+    const registeringFrom = new Date();
     await page.getByRole("button", { name: "Register Patient" }).click();
 
     // A previous run (without a Reset Demo since) left this same name and mobile
@@ -117,7 +119,13 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     await expect(page.locator("[data-consent-status]")).toContainText("Consent recorded:");
 
     uhid =(await page.getByText(/^RFH\/\d{4}\/\d{5}$/).first().innerText()).trim();
-    expect(uhid, "UHID allocated on registration").toMatch(/^RFH\/2026\/\d{5}$/);
+    expect(uhid, "UHID allocated on registration").toMatch(/^RFH\/\d{4}\/\d{5}$/);
+    // Its year is the IST year of the registration (either side of a midnight
+    // that fell while the form was being saved).
+    expect(
+      [istYear(registeringFrom), istYear(new Date())],
+      "UHID year is the IST year of registration"
+    ).toContain(Number(uhid.split("/")[1]));
   });
 
   /* ── 3 · Book an OPD visit against a TPA ───────────────────────────────── */

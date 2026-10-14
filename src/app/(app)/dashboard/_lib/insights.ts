@@ -95,6 +95,8 @@ const VITALS_DUE_MS = 8 * 3_600_000;
 const CLEANING_DUE_MS = 2 * 3_600_000;
 /** Lab orders with critical values shown one by one; the rest are counted in one closing alert. */
 const CRITICAL_ORDERS_SHOWN = 5;
+/** Every critical result of the last 48 hours: what the closing "more" alert opens. */
+const CRITICAL_LIST = "/lab/results?flag=critical";
 
 /**
  * What needs someone now, most serious first: critical lab values from the
@@ -102,16 +104,26 @@ const CRITICAL_ORDERS_SHOWN = 5;
  * stuck in cleaning.
  *
  * Critical values are grouped per lab order (one alert per patient's order,
- * listing every critical analyte on it), newest first. Past the first few
- * orders, one more alert says how many are left and opens the critical
- * results list, so none is dropped without a word. Acknowledging an alert is
- * not tracked: each stays for its 48 hours.
+ * listing every critical analyte on it), newest first. For a role that can
+ * open the critical results list, past the first few orders one more alert
+ * says how many are left and opens that list. A role that cannot open it (a
+ * doctor) gets every order as its own alert instead, each opening the
+ * patient's record, so for no role is a critical result only a count.
+ * Acknowledging an alert is not tracked: each stays for its 48 hours.
+ *
+ * `role` is the viewer's role: the dashboard passes its own user's, the header
+ * alerts the signed-in user's.
  */
-export async function getAlerts(now: Date, wards: { name: string; vacant: number; total: number }[]): Promise<Alert[]> {
+export async function getAlerts(
+  now: Date,
+  wards: { name: string; vacant: number; total: number }[],
+  role: string
+): Promise<Alert[]> {
   const alerts: Alert[] = [];
 
   const critical = await criticalOrders(new Date(now.getTime() - CRITICAL_WINDOW_HOURS * 3_600_000));
-  for (const c of critical.slice(0, CRITICAL_ORDERS_SHOWN)) {
+  const shown = canAccess(role, CRITICAL_LIST.split("?")[0]) ? CRITICAL_ORDERS_SHOWN : critical.length;
+  for (const c of critical.slice(0, shown)) {
     const [only] = c.values;
     alerts.push({
       key: `lab-order-${c.orderId}`,
@@ -129,7 +141,7 @@ export async function getAlerts(now: Date, wards: { name: string; vacant: number
       audience: "lab",
     });
   }
-  const rest = critical.slice(CRITICAL_ORDERS_SHOWN);
+  const rest = critical.slice(shown);
   if (rest.length > 0) {
     const values = rest.reduce((n, c) => n + c.values.length, 0);
     const more = `${rest.length} more critical ${rest.length === 1 ? "result" : "results"}`;
@@ -138,9 +150,8 @@ export async function getAlerts(now: Date, wards: { name: string; vacant: number
       severity: "critical",
       title: more,
       detail: `${values} critical ${values === 1 ? "value" : "values"} on ${rest.length} lab ${rest.length === 1 ? "order" : "orders"} in the last ${CRITICAL_WINDOW_HOURS} hours`,
-      // The full list. A doctor cannot open the laboratory screens; alertHrefFor
-      // sends them to their own queue instead.
-      href: "/lab/results?flag=critical",
+      // The full list. Only roles that can open it get this alert (see `shown`).
+      href: CRITICAL_LIST,
       at: rest[0].at,
       brief: more,
       audience: "lab",

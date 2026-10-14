@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { fillRemainingRequired, loginAs, panel, switchRole } from "./support/ui";
+import { fillField, fillRemainingRequired, loginAs, panel, selectField, switchRole } from "./support/ui";
 import {
   formatBillNo,
   formatClaimNo,
@@ -20,8 +20,9 @@ import {
  *     written: both saves are refused.
  *  3. A visit billed before its sample was drawn still has the order on the
  *     lab bench, marked "Visit closed", and the bench collects it.
- *     WRITES DATA (one OPD visit, one lab order, one bill and one sample per
- *     run), like the demo journey: reset the demo afterwards for a clean demo.
+ *     WRITES DATA (one patient, one OPD visit, one lab order, one bill and one
+ *     sample per run), like the demo journey: reset the demo afterwards for a
+ *     clean demo.
  */
 
 /* ── 1 · Numbering ───────────────────────────────────────────────────────── */
@@ -160,20 +161,34 @@ test("demoting the only active administrator is refused, and an unknown role is 
 
 /* ── 3 · The lab bench after the visit is billed ─────────────────────────── */
 
-/** A seeded patient; any registered patient will do. */
-const PATIENT_ID = 3;
+/**
+ * A patient of this run's own, so no other spec's open visits or appointments
+ * (same-day visit rules) stand in the way of booking. A fresh mobile number per
+ * run keeps the duplicate-patient warning away.
+ */
+const PATIENT = {
+  name: "Meenakshi Sundararajan",
+  age: "38",
+  sex: "Female",
+  phone: `96${String(Date.now()).slice(-8)}`,
+  address: "Door No. 14, Gandhi Street, Tambaram, Chennai",
+};
 /** The investigation to order, when the service master carries it. */
 const PREFERRED_TEST = "Erythrocyte Sedimentation Rate (ESR)";
 /** Imaging is performed by Radiology, never on the lab bench. */
 const IMAGING = /X-Ray|Ultrasound|CT |MRI|Electrocardiogram|Echocardiography/;
+/** The order pad's panel: "Lab Orders", or "Investigations" where imaging is ordered from it too. */
+const ORDER_PAD = /^(Lab Orders|Investigations)$/;
 
-/** The lab service master as the "Investigation" select renders it. */
+/** The lab service master as the "Investigation" select renders it, imaging groups left out. */
 async function labServiceOptions(labPanel: Locator) {
   const raw = await labPanel
     .getByRole("combobox", { name: /investigation/i })
     .locator("option:not([disabled])")
     .evaluateAll((els) =>
-      els.map((el) => ({ value: (el as HTMLOptionElement).value, label: (el as HTMLOptionElement).textContent ?? "" }))
+      els
+        .filter((el) => !(el.closest("optgroup")?.getAttribute("label") ?? "").startsWith("Imaging"))
+        .map((el) => ({ value: (el as HTMLOptionElement).value, label: (el as HTMLOptionElement).textContent ?? "" }))
     );
   // Option text is "<service name> · ₹<rate>".
   return raw
@@ -186,11 +201,27 @@ test("a billed visit's uncollected order stays on the lab bench and is collected
   let encounterId = "";
   let testName = "";
 
-  await test.step("front desk opens an OPD visit", async () => {
+  await test.step("front desk registers a patient and opens an OPD visit", async () => {
     await loginAs(page, /, Front Desk$/, /\/opd$/);
-    await page.goto(`/patients/${PATIENT_ID}/book-opd`);
-    uhid = (await page.locator("body").innerText()).match(/RFH\/\d{4}\/\d+/)?.[0] ?? "";
-    expect(uhid, "the patient's UHID on the booking form").not.toBe("");
+    await page.goto("/patients/new");
+    const form = page.locator("form");
+    await fillField(form, /^Full Name/, PATIENT.name);
+    await fillField(form, /^Age/, PATIENT.age);
+    await selectField(form, /^Sex/, PATIENT.sex);
+    await fillField(form, /^Mobile Number/, PATIENT.phone);
+    await fillField(form, /^Address/, PATIENT.address);
+    await form.getByRole("checkbox", { name: /I confirm that the patient has provided consent/ }).check();
+    await page.getByRole("button", { name: "Register Patient" }).click();
+    await page.waitForURL(/\/patients\/(\d+$|new\?duplicate=\d+)/);
+    if (page.url().includes("duplicate=")) {
+      await page.getByRole("button", { name: "Register as a new patient" }).click();
+    }
+    await page.waitForURL(/\/patients\/\d+$/);
+    const patientId = page.url().match(/\/patients\/(\d+)$/)![1];
+    uhid = (await page.getByText(/^RFH\/\d{4}\/\d{5}$/).first().innerText()).trim();
+    expect(uhid, "the new patient's UHID").toMatch(/^RFH\/\d{4}\/\d{5}$/);
+
+    await page.goto(`/patients/${patientId}/book-opd`);
     await page.getByRole("button", { name: "Book OPD Visit" }).click();
     await page.waitForURL(/\/opd$/);
   });
@@ -206,14 +237,15 @@ test("a billed visit's uncollected order stays on the lab bench and is collected
     await page.waitForURL(/\/doctor\/consult\/\d+$/);
     encounterId = page.url().match(/\/doctor\/consult\/(\d+)/)![1];
 
-    const labPanel = panel(page, /^Lab Orders$/);
+    const labPanel = panel(page, ORDER_PAD);
     const options = (await labServiceOptions(labPanel)).filter((o) => !IMAGING.test(o.name));
     const chosen = options.find((o) => o.name === PREFERRED_TEST) ?? options[0];
     expect(chosen, "a laboratory (not imaging) service on the master").toBeTruthy();
     testName = chosen.name;
     await labPanel.getByRole("combobox", { name: /investigation/i }).selectOption(chosen.value);
     await labPanel.getByRole("button", { name: "Add", exact: true }).click();
-    await expect(labPanel).toContainText("1 raised");
+    // The running count ("1 raised", or "1 ordered" on the Investigations pad).
+    await expect(labPanel).toContainText(/\b1 (raised|ordered)\b/);
 
     // The note is written after the order: raising it reloads the page.
     const form = panel(page, /Consultation Note/).locator("form");
