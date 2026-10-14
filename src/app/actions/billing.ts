@@ -9,8 +9,11 @@ import { inr } from "@/lib/money";
 import {
   billableStatus,
   computeLineShares,
+  CONFIRM_SEPARATE_CONSULTATION,
+  consultationLineOnBill,
   finalBillRefusal,
   getBillingContext,
+  getPendingCharges,
   getPostedLines,
   getUnbilledItems,
   lockUnbilledEncounter,
@@ -50,6 +53,40 @@ const BILL_IS_FINAL = "This bill is final. Void it before posting further charge
 /** Thrown inside a transaction to roll it back, carrying the sentence to show. */
 class Refused extends Error {}
 
+/** Refusal shown when the visit consultation is posted over a Consultation line without the confirmation. */
+const CONSULTATION_NOT_CONFIRMED =
+  "Not posted. This bill already has a line in category Consultation, so the visit consultation may already be charged. Post it only if it is a separate consultation, and tick the box that says so.";
+
+/** Refusal shown when Post All meets a Consultation line added while the screen was open. */
+const CONSULTATION_ADDED_MEANWHILE =
+  "Nothing was posted. A line in category Consultation is now on this bill, so the visit consultation may already be charged. Review the unbilled items and post again.";
+
+/**
+ * What `post` did: posted (or found already posted), refused because the visit
+ * is billed, or refused because the visit consultation would land on top of a
+ * Consultation line without the clerk's confirmation. Nothing is written when
+ * it refuses.
+ */
+type PostOutcome = "posted" | "billed" | "consultation_on_bill";
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Has this derived item already been posted on this encounter? */
+async function postedAlready(tx: Tx, encounterId: number, item: UnbilledItem): Promise<boolean> {
+  const [row] = await tx
+        .select({ id: billPosting.id })
+        .from(billPosting)
+        .where(
+          and(
+            eq(billPosting.encounterId, encounterId),
+            eq(billPosting.sourceKind, item.sourceKind),
+            eq(billPosting.sourceId, item.sourceId)
+          )
+        )
+        .limit(1);
+  return !!row;
+}
+
 /**
  * Posts derived charges. Each bill line and its ledger entry are written in one
  * transaction, so a line never lands without the posting that stops it being
@@ -57,25 +94,33 @@ class Refused extends Error {}
  * which refuses a visit already billed and queues a second posting of the same
  * item behind the first, so the ledger re-read below sees it and skips it.
  *
- * Returns false only when the visit has been billed; nothing is written then.
+ * The visit consultation is never posted on top of a line in category
+ * Consultation unless `confirmedConsultation` (the clerk ticked that it is a
+ * separate consultation). Checked behind the same lock that adding a manual
+ * line takes, so a line added a moment ago is seen, and before anything is
+ * written, so a refusal writes nothing.
  */
-async function post(encounterId: number, items: UnbilledItem[], payer: Payer): Promise<boolean> {
+async function post(
+  encounterId: number,
+  items: UnbilledItem[],
+  payer: Payer,
+  confirmedConsultation = false
+): Promise<PostOutcome> {
   return await db.transaction(async (tx) => {
-        if (!(await lockUnbilledEncounter(tx, encounterId))) return false;
+        if (!(await lockUnbilledEncounter(tx, encounterId))) return "billed" as const;
+
+        const consultation = items.find((i) => i.sourceKind === "consultation");
+        if (
+          consultation &&
+          !confirmedConsultation &&
+          !(await postedAlready(tx, encounterId, consultation)) &&
+          (await consultationLineOnBill(tx, encounterId))
+        ) {
+          return "consultation_on_bill" as const;
+        }
 
         for (const item of items) {
-          const [already] = await tx
-                .select({ id: billPosting.id })
-                .from(billPosting)
-                .where(
-                  and(
-                    eq(billPosting.encounterId, encounterId),
-                    eq(billPosting.sourceKind, item.sourceKind),
-                    eq(billPosting.sourceId, item.sourceId)
-                  )
-                )
-                .limit(1);
-          if (already) continue;
+          if (await postedAlready(tx, encounterId, item)) continue;
 
           const shares = computeLineShares(item.category, item.qty, item.rate, payer);
 
@@ -102,16 +147,23 @@ async function post(encounterId: number, items: UnbilledItem[], payer: Payer): P
                   billLineId: line.id,
                 });
         }
-        return true;
+        return "posted" as const;
       });
 }
 
-/** Post one unbilled item — a consultation, a lab order, a study or a single bed-day. */
+/**
+ * Post one unbilled item — a consultation, a lab order, a study or a single
+ * bed-day. The visit consultation, when the bill already has a Consultation
+ * line (possibly already charged, see `PendingCharges`), is posted only with
+ * the form's CONFIRM_SEPARATE_CONSULTATION ticked; otherwise it is refused and
+ * nothing is written.
+ */
 export async function postCharge(formData: FormData): Promise<void> {
   await authorize(["billing"]);
   const encounterId = Number(formData.get("encounterId"));
   const sourceKind = String(formData.get("sourceKind") ?? "") as SourceKind;
   const sourceId = String(formData.get("sourceId") ?? "");
+  const confirmedConsultation = formData.get(CONFIRM_SEPARATE_CONSULTATION) === "yes";
   const back = `/billing/${encounterId}`;
 
   const ctx = await getBillingContext(encounterId);
@@ -120,12 +172,19 @@ export async function postCharge(formData: FormData): Promise<void> {
       await flash(BILL_IS_FINAL, "error");
       redirect(back);
     }
-    const item = (await getUnbilledItems(encounterId)).find(
+    const pending = await getPendingCharges(encounterId);
+    const item = [...pending.outstanding, ...(pending.possiblyCharged ? [pending.possiblyCharged] : [])].find(
       (i) => i.sourceKind === sourceKind && i.sourceId === sourceId
     );
-    if (item && !(await post(encounterId, [item], ctx.payer))) {
+    const outcome = item ? await post(encounterId, [item], ctx.payer, confirmedConsultation) : "posted";
+    if (outcome === "billed") {
       refresh(encounterId);
       await flash(BILL_IS_FINAL, "error");
+      redirect(back);
+    }
+    if (outcome === "consultation_on_bill") {
+      refresh(encounterId);
+      await flash(CONSULTATION_NOT_CONFIRMED, "error");
       redirect(back);
     }
   }
@@ -135,7 +194,11 @@ export async function postCharge(formData: FormData): Promise<void> {
   redirect(back);
 }
 
-/** Post every outstanding charge in one go — the walkthrough posts seven. */
+/**
+ * Post every outstanding charge in one go — the walkthrough posts seven. A
+ * visit consultation that is possibly already charged is not outstanding, so
+ * it is never posted from here (see `postCharge`).
+ */
 export async function postAllCharges(formData: FormData): Promise<void> {
   await authorize(["billing"]);
   const encounterId = Number(formData.get("encounterId"));
@@ -147,9 +210,15 @@ export async function postAllCharges(formData: FormData): Promise<void> {
       await flash(BILL_IS_FINAL, "error");
       redirect(back);
     }
-    if (!(await post(encounterId, await getUnbilledItems(encounterId), ctx.payer))) {
+    const outcome = await post(encounterId, await getUnbilledItems(encounterId), ctx.payer);
+    if (outcome === "billed") {
       refresh(encounterId);
       await flash(BILL_IS_FINAL, "error");
+      redirect(back);
+    }
+    if (outcome === "consultation_on_bill") {
+      refresh(encounterId);
+      await flash(CONSULTATION_ADDED_MEANWHILE, "error");
       redirect(back);
     }
   }
@@ -211,8 +280,11 @@ export async function addManualLine(formData: FormData): Promise<void> {
  * Closes the encounter at `billed` and hands the clerk the printed bill.
  *
  * Only a discharged inpatient or a consulted outpatient can be billed, with
- * every derived charge posted and at least one line on the bill: the same rule
- * the screen uses to offer the button (`finalBillRefusal`). The status change is
+ * every outstanding derived charge posted and at least one line on the bill:
+ * the same rule the screen uses to offer the button (`finalBillRefusal`). A
+ * visit consultation that a Consultation line on the bill possibly already
+ * charges is not outstanding, so it does not hold the bill up (see
+ * `PendingCharges` in @/lib/billing). The status change is
  * conditional on the status read here, so a visit that moved in the meantime,
  * or a second click, changes nothing. Posted lines are never removed, so the
  * line check cannot go stale; a charge being posted at this moment holds the

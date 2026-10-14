@@ -2,22 +2,24 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Ban, CheckCircle2, Plus } from "lucide-react";
 import { desc, eq } from "drizzle-orm";
-import { appUser, billVoid, claim, db, first } from "@/lib/db";
+import { appUser, billVoid, claim, db, first, type BillLine } from "@/lib/db";
 import { auditEntries } from "@/lib/audit";
 import { AuditTrail } from "@/components/audit-trail";
 import {
   billNo,
+  CONFIRM_SEPARATE_CONSULTATION,
   finalBillRefusal,
   getBillSummary,
   getBillingContext,
   getEncounterPrescriptions,
-  getUnbilledItems,
+  getPendingCharges,
   groupLinesByCategory,
   missingConsultationTariff,
   roomDifferentialPerDay,
   wardLabel,
   PHARMACY_QUICK_ADD,
   STATUS_BILLED,
+  type UnbilledItem,
 } from "@/lib/billing";
 import { addManualLine, generateFinalBill, postAllCharges, postCharge, voidBill } from "@/app/actions/billing";
 import { BILL_CATEGORIES, VOID_REASONS } from "@/lib/constants";
@@ -61,7 +63,9 @@ export default async function PostChargesPage({
   if (!ctx) notFound();
 
   const { encounter: enc, patient, consultant, payer, admission, ward } = ctx;
-  const unbilled = await getUnbilledItems(encounterId);
+  // Outstanding items to post, and the visit consultation set aside when a
+  // Consultation line on the bill may already charge it (see PendingCharges).
+  const { outstanding: unbilled, possiblyCharged } = await getPendingCharges(encounterId);
   const summary = await getBillSummary(encounterId);
   const groups = groupLinesByCategory(summary.lines);
   const prescriptions = await getEncounterPrescriptions(encounterId);
@@ -194,13 +198,13 @@ export default async function PostChargesPage({
                 }
                 bodyClassName="p-0"
               >
-                {unbilled.length === 0 ? (
+                {unbilled.length === 0 && !possiblyCharged ? (
                   <EmptyState
                     icon={<CheckCircle2 size={28} strokeWidth={1.5} />}
                     title="Everything is posted"
                     message="No consultation, lab order, imaging study or bed-day is waiting to be billed. Add any pharmacy or procedure charge below, then generate the final bill."
                   />
-                ) : (
+                ) : unbilled.length === 0 ? null : (
                   <Table>
                     <THead className="bg-warn-soft [&_th]:border-warn-border">
                       <TR>
@@ -263,6 +267,14 @@ export default async function PostChargesPage({
                       </TR>
                     </tfoot>
                   </Table>
+                )}
+                {possiblyCharged && (
+                  <PossiblyChargedConsultation
+                    item={possiblyCharged}
+                    encounterId={encounterId}
+                    consultationLines={summary.lines.filter((l) => l.category === possiblyCharged.category)}
+                    separated={unbilled.length > 0}
+                  />
                 )}
               </Panel>
 
@@ -734,5 +746,64 @@ export default async function PostChargesPage({
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * The visit consultation when the bill already carries a Consultation line
+ * (`possiblyCharged` in PendingCharges): flagged, with the lines that may
+ * already charge it, and postable only with the box ticked that says it is a
+ * separate consultation. `postCharge` refuses it without that box.
+ */
+function PossiblyChargedConsultation({
+  item,
+  encounterId,
+  consultationLines,
+  separated,
+}: {
+  item: UnbilledItem;
+  encounterId: number;
+  consultationLines: BillLine[];
+  /** Outstanding items are listed above it. */
+  separated: boolean;
+}) {
+  return (
+    <div
+      data-possibly-charged
+      className={cn("px-[20px] py-[14px]", separated && "border-t border-warn-border")}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+        <p className="flex flex-wrap items-center gap-2 text-[13.5px] text-ink">
+          <span className="font-medium">{item.description}</span>
+          <Badge tone="warn">Possibly already charged</Badge>
+        </p>
+        <span className="tnum text-[14px] font-semibold text-ink-2">{inr(item.amount)}</span>
+      </div>
+      <p className="mt-[6px] text-[12px] leading-[18px] text-ink-3">
+        This bill already has {consultationLines.length === 1 ? "a line" : "lines"} in category Consultation:{" "}
+        {consultationLines.map((l) => `${l.description} (${inr(l.amount)})`).join(", ")}. It may already charge
+        this visit&rsquo;s consultation, for example a line added by hand while the {item.description} tariff
+        was missing. So this item is treated as charged: it is not counted as outstanding and does not hold up
+        the final bill. Post it only if this visit also had a separate consultation that is not on the bill yet.
+      </p>
+      <form action={postCharge} className="mt-[10px] flex flex-wrap items-center gap-x-4 gap-y-2">
+        <input type="hidden" name="encounterId" value={encounterId} />
+        <input type="hidden" name="sourceKind" value={item.sourceKind} />
+        <input type="hidden" name="sourceId" value={item.sourceId} />
+        <label className="flex cursor-pointer items-start gap-[8px] text-[12.5px] text-ink-2">
+          <input
+            type="checkbox"
+            name={CONFIRM_SEPARATE_CONSULTATION}
+            value="yes"
+            required
+            className="mt-[2px] h-[16px] w-[16px] shrink-0 accent-[var(--color-accent)]"
+          />
+          This is a separate consultation, not yet on the bill: charge it as well.
+        </label>
+        <SubmitButton variant="secondary" size="sm">
+          Post Consultation
+        </SubmitButton>
+      </form>
+    </div>
   );
 }

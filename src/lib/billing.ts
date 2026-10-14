@@ -56,6 +56,13 @@ export const ROOM_RENT: BillCategory = "Room Rent";
 /** The category a visit's consultation is charged under, posted or manual. */
 const CONSULTATION: BillCategory = "Consultation";
 
+/**
+ * The posting form's confirmation that a visit consultation flagged as
+ * possibly already charged (see `PendingCharges`) is a separate consultation
+ * and is to be charged as well. Posted as "yes"; checked by `postCharge`.
+ */
+export const CONFIRM_SEPARATE_CONSULTATION = "confirmSeparateConsultation";
+
 /** The chargeable sources the posting ledger tracks (see `bill_posting`). */
 export type SourceKind = "consultation" | "lab" | "radiology" | "bed_day";
 
@@ -225,31 +232,77 @@ export async function lockUnbilledEncounter(tx: Tx, encounterId: number): Promis
  * ──────────────────────────────────────────────────────────────────────────── */
 
 /**
- * Everything chargeable on this encounter that has NOT yet been posted.
+ * An encounter's chargeable items that have NOT yet been posted, in two parts.
+ *
+ * `outstanding`: what still has to be posted. The worklist, the dashboard's
+ * value to post, the insurance desk's running bill and the final-bill check
+ * all count exactly this.
+ *
+ * `possiblyCharged`: the visit consultation (derived from the
+ * "<Department> Consultation" tariff) when the bill already carries a line in
+ * category Consultation, manual or posted. That line may already charge this
+ * visit's consultation (a manual line added while the tariff was missing), or
+ * be a separate one (a cross-consultation); only the billing user can tell.
+ * Either way the visit consultation is treated as charged, the same way
+ * `missingConsultationTariff` treats any Consultation line, so it is not
+ * outstanding and does not hold up the final bill. It can still be posted, but
+ * only with the billing user's explicit confirmation
+ * (CONFIRM_SEPARATE_CONSULTATION, enforced by `postCharge`), so it is never
+ * charged on top of a Consultation line by accident. An encounter with no
+ * Consultation line has none, and its outstanding items are as they always were.
+ */
+export type PendingCharges = {
+  outstanding: UnbilledItem[];
+  possiblyCharged: UnbilledItem | null;
+};
+
+/**
+ * Everything chargeable on this encounter that has NOT yet been posted and is
+ * outstanding (see `PendingCharges`: a visit consultation that is possibly
+ * already charged is left out).
  *
  * The diff is exact, not string-matched: every posted charge left a row in
  * `bill_posting` keyed by (sourceKind, sourceId), so an item disappears from
  * this list the moment it is posted and a clerk cannot post it twice.
  */
 export async function getUnbilledItems(encounterId: number, now: Date = new Date()): Promise<UnbilledItem[]> {
-  return (await getUnbilledItemsByEncounter([encounterId], now)).get(encounterId) ?? [];
+  return (await getPendingCharges(encounterId, now)).outstanding;
 }
 
-/**
- * `getUnbilledItems` for many encounters at once: the same derivation, with
- * each source table read once for all of them instead of once per encounter
- * (worklists used to run five or six queries per row). An encounter that does
- * not exist maps to nothing, as `getUnbilledItems` returns [] for it.
- */
+/** `getUnbilledItems` for many encounters at once (see `getPendingChargesByEncounter`). */
 export async function getUnbilledItemsByEncounter(
   encounterIds: number[],
   now: Date = new Date()
 ): Promise<Map<number, UnbilledItem[]>> {
-  const out = new Map<number, UnbilledItem[]>();
+  const pending = await getPendingChargesByEncounter(encounterIds, now);
+  return new Map([...pending].map(([id, p]) => [id, p.outstanding]));
+}
+
+/** This encounter's charges not yet posted: the outstanding ones, and a possibly charged consultation. */
+export async function getPendingCharges(encounterId: number, now: Date = new Date()): Promise<PendingCharges> {
+  return (
+    (await getPendingChargesByEncounter([encounterId], now)).get(encounterId) ?? {
+      outstanding: [],
+      possiblyCharged: null,
+    }
+  );
+}
+
+/**
+ * `getPendingCharges` for many encounters at once: the same derivation, with
+ * each source table read once for all of them instead of once per encounter
+ * (worklists used to run five or six queries per row). An encounter that does
+ * not exist maps to nothing, as `getPendingCharges` returns no charges for it.
+ */
+export async function getPendingChargesByEncounter(
+  encounterIds: number[],
+  now: Date = new Date()
+): Promise<Map<number, PendingCharges>> {
+  const out = new Map<number, PendingCharges>();
   const ids = [...new Set(encounterIds)];
   if (ids.length === 0) return out;
 
-  const [postings, encs, allLabs, allStudies, allStays, consultationServices] = await Promise.all([
+  const [postings, encs, allLabs, allStudies, allStays, consultationServices, consultationLines] = await Promise.all([
     db
       .select({ encounterId: billPosting.encounterId, k: billPosting.sourceKind, id: billPosting.sourceId })
       .from(billPosting)
@@ -263,12 +316,18 @@ export async function getUnbilledItemsByEncounter(
       .orderBy(asc(radiologyOrder.id)),
     getStays(ids),
     getConsultationServices(),
+    // The encounters whose bill already carries a line in category Consultation.
+    db
+      .selectDistinct({ encounterId: billLine.encounterId })
+      .from(billLine)
+      .where(and(inArray(billLine.encounterId, ids), eq(billLine.category, CONSULTATION))),
   ]);
 
   const postedOf = groupBy(postings, (p) => p.encounterId);
   const labsOf = groupBy(allLabs, (l) => l.encounterId);
   const studiesOf = groupBy(allStudies, (r) => r.encounterId);
   const staysOf = groupBy(allStays, (s) => s.encounterId);
+  const withConsultationLine = new Set(consultationLines.map((l) => l.encounterId));
 
   for (const enc of encs) {
     out.set(
@@ -279,11 +338,26 @@ export async function getUnbilledItemsByEncounter(
         studies: studiesOf.get(enc.id) ?? [],
         stays: staysOf.get(enc.id) ?? [],
         consultationServices,
+        consultationOnBill: withConsultationLine.has(enc.id),
         now,
       })
     );
   }
   return out;
+}
+
+/**
+ * Inside a posting transaction, after `lockUnbilledEncounter`: does the bill
+ * already carry a line in category Consultation? Adding a manual line takes the
+ * same lock, so a line added a moment ago is seen here.
+ */
+export async function consultationLineOnBill(tx: Tx, encounterId: number): Promise<boolean> {
+  const [row] = await tx
+      .select({ id: billLine.id })
+      .from(billLine)
+      .where(and(eq(billLine.encounterId, encounterId), eq(billLine.category, CONSULTATION)))
+      .limit(1);
+  return !!row;
 }
 
 /** Rows grouped by key, each group keeping the rows' original order. */
@@ -306,21 +380,26 @@ function unbilledItemsOf(
     studies: (typeof radiologyOrder.$inferSelect)[];
     stays: Stay[];
     consultationServices: { name: string; rate: number }[];
+    /** The bill already carries a line in category Consultation. */
+    consultationOnBill: boolean;
     now: Date;
   }
-): UnbilledItem[] {
+): PendingCharges {
   const { posted, labs, studies, now } = src;
   const isPosted = (kind: SourceKind, id: string) => posted.has(`${kind}:${id}`);
 
   const items: UnbilledItem[] = [];
+  let possiblyCharged: UnbilledItem | null = null;
 
   // ── Consultation ────────────────────────────────────────────────────────
   // One per encounter, priced from the service master row for its department.
+  // With a Consultation line already on the bill it is possibly charged
+  // already, so it is set aside rather than outstanding (see PendingCharges).
   const consultationSourceId = String(enc.id);
   if (!isPosted("consultation", consultationSourceId)) {
     const svc = consultationServiceFor(src.consultationServices, enc.department);
     if (svc) {
-      items.push({
+      const item: UnbilledItem = {
         sourceKind: "consultation",
         sourceId: consultationSourceId,
         description: svc.name,
@@ -328,7 +407,9 @@ function unbilledItemsOf(
         qty: 1,
         rate: svc.rate,
         amount: svc.rate,
-      });
+      };
+      if (src.consultationOnBill) possiblyCharged = item;
+      else items.push(item);
     }
   }
 
@@ -403,7 +484,7 @@ function unbilledItemsOf(
     }
   }
 
-  return items;
+  return { outstanding: items, possiblyCharged };
 }
 
 type Stay = {
@@ -472,7 +553,10 @@ function consultationServiceFor(
  * the exact service name to add, or null when its consultation is already
  * charged or a "<Specialty> Consultation" row exists. Charged means posted from
  * the tariff, or any line in category Consultation on the bill: a manual line
- * is how a clerk charges the consultation of a specialty with no tariff.
+ * is how a clerk charges the consultation of a specialty with no tariff. The
+ * derivation reads a Consultation line the same way (see `PendingCharges`):
+ * once the tariff is added, the visit consultation it derives is possibly
+ * already charged and does not hold up the final bill.
  */
 export async function missingConsultationTariff(
   enc: Pick<Encounter, "id" | "department">
