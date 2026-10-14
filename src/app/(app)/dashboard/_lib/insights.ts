@@ -20,6 +20,7 @@ import {
   type CriticalOrder,
 } from "../../lab/_lib/queries";
 import { waitLabel } from "../../appointments/_lib/scheduling";
+import { casualtyBoard, type CasualtyRow } from "../../emergency/_lib/board";
 import { age, ago } from "./format";
 
 /**
@@ -102,8 +103,11 @@ export type Alert = {
   at?: Date;
   /** Header notification text: no patient names, only UHIDs or locations. */
   brief: string;
-  /** Who acts on it: "lab", "ward" (doctors, nurses), "beds" (front desk, nurses). */
-  audience: "lab" | "ward" | "beds";
+  /**
+   * Who acts on it: "lab", "ward" (doctors, nurses), "beds" (front desk,
+   * nurses), "casualty" (doctors, nurses: a red casualty case still waiting).
+   */
+  audience: "lab" | "ward" | "beds" | "casualty";
 };
 
 const VITALS_DUE_MS = 8 * 3_600_000;
@@ -197,6 +201,11 @@ export async function getAlertFacts(now: Date): Promise<AlertFacts> {
  *
  * `role` is the viewer's role (the header alerts pass the signed-in user's).
  *
+ * `casualty` is the casualty board's own read (`casualtyBoard`). Every red
+ * case still waiting for the doctor is its own critical alert, first in the
+ * list, carried-over arrivals from before midnight included (HMIS-004,
+ * HMIS-005). It leaves once the doctor calls the patient in.
+ *
  * This is the header bell's list: it names up to a few items one by one,
  * while the dashboard groups the same facts into one row per kind of signal
  * (`attentionRows`). Both are built from `getAlertFacts`.
@@ -205,9 +214,24 @@ export function buildAlerts(
   facts: AlertFacts,
   wards: { name: string; vacant: number; total: number }[],
   role: string,
-  now: Date
+  now: Date,
+  casualty: CasualtyRow[] = []
 ): Alert[] {
   const alerts: Alert[] = [];
+
+  // The board's order: the longest-waiting red case first.
+  for (const r of casualty.filter((c) => c.level === "red" && c.waiting)) {
+    alerts.push({
+      key: `casualty-red-${r.id}`,
+      severity: "critical",
+      title: `Red casualty case waiting · ${r.patientName}`,
+      detail: `${r.uhid} · ${r.complaint} · ${waitLabel(r.minutes)} since arrival`,
+      href: "/emergency",
+      at: r.arrivedAt,
+      brief: `Red casualty case waiting · ${r.uhid}`,
+      audience: "casualty",
+    });
+  }
 
   const { critical, overdue, cleaning } = facts;
   const shown = canAccess(role, CRITICAL_LIST.split("?")[0]) ? CRITICAL_ORDERS_SHOWN : critical.length;
@@ -305,13 +329,21 @@ export function buildAlerts(
   return alerts;
 }
 
-/** The header bell's alerts for this role (see `buildAlerts`). */
+/**
+ * The header bell's alerts for this role (see `buildAlerts`). The casualty
+ * board is read only for a viewer who receives casualty alerts.
+ */
 export async function getAlerts(
   now: Date,
   wards: { name: string; vacant: number; total: number }[],
-  role: string
+  role: string,
+  { casualty = false }: { casualty?: boolean } = {}
 ): Promise<Alert[]> {
-  return buildAlerts(await getAlertFacts(now), wards, role, now);
+  const [facts, board] = await Promise.all([
+    getAlertFacts(now),
+    casualty ? casualtyBoard(now) : Promise.resolve([] as CasualtyRow[]),
+  ]);
+  return buildAlerts(facts, wards, role, now, board);
 }
 
 /**

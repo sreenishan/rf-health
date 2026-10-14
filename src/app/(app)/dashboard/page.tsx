@@ -20,7 +20,7 @@ import { radiologyRows } from "../radiology/_lib/queries";
 import { codingBacklog } from "../mrd/_lib/data";
 import { countSurgeries, getSurgeryCounts, getTodaysSurgeries } from "../surgeries/_lib/queries";
 import { todaysOpdVisits } from "../opd/_lib/queue";
-import { casualtyToday } from "../emergency/_lib/board";
+import { casualtyBoard } from "../emergency/_lib/board";
 import { attentionRows, getAlertFacts, getAppointmentCounts, getTrends } from "./_lib/insights";
 import { dashboardPresets, dashboardRange, datesText, reportsHref } from "./_lib/period";
 import { AttentionPanel } from "./_components/attention";
@@ -165,7 +165,8 @@ export default async function DashboardPage({
     getSpecialties({ activeOnly: true }),
     specialtyRank(),
     getHospitalBrand(),
-    casualtyToday(now),
+    // Today's arrivals and earlier ones still to be seen (HMIS-005): the board's own read.
+    casualtyBoard(now),
   ]);
 
   /* ── Right now ─────────────────────────────────────────────────────────── */
