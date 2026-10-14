@@ -689,7 +689,11 @@ export function isAbnormal(flag: string): boolean {
   return flag === "low" || flag === "high" || flag === "critical";
 }
 
-/** `LAB/2026/00042` — the sticker number that goes on the tube. */
+/**
+ * `LAB/2026/00042` — the sticker number that goes on the tube. Made once, when
+ * the sample is collected, and stored on it (`lab_sample.sample_no`): every
+ * screen and the printed report show the stored number, never this recomputed.
+ */
 export function sampleNo(serial: number, on: Date = new Date()): string {
   return `LAB/${on.getFullYear()}/${String(serial).padStart(5, "0")}`;
 }

@@ -285,7 +285,7 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
  * The next tube sticker serial, which is also the id the new `lab_sample` row
- * must be inserted with (the printed report numbers a sample by its id).
+ * is inserted with, so a sample's id and its stored sticker number agree.
  *
  * Drawn from the table's own id sequence: `nextval` hands every caller a
  * different number even when two collections run at the same instant, which a
