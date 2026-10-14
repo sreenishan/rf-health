@@ -6,7 +6,8 @@ import { getCurrentUser, requirePageAccess } from "@/lib/auth";
 import { inr } from "@/lib/money";
 import { cn, fmtDateTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Select, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { radiologyContext, reportingConsultants } from "../../_lib/queries";
@@ -91,7 +92,7 @@ export default async function RadiologyReportPage({
                 <form action={markStudyPerformed}>
                   <input type="hidden" name="orderId" value={order.id} />
                   <input type="hidden" name="returnTo" value={`/radiology/report/${order.id}`} />
-                  <Button type="submit">Mark Performed</Button>
+                  <SubmitButton>Mark Performed</SubmitButton>
                 </form>
               </div>
             </Panel>
@@ -182,7 +183,7 @@ export default async function RadiologyReportPage({
                   Signing marks the study reported and opens the printed report on the hospital
                   letterhead.
                 </p>
-                <Button type="submit">Sign &amp; Report</Button>
+                <SubmitButton>Sign &amp; Report</SubmitButton>
               </div>
             </form>
           )}

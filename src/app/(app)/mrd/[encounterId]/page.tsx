@@ -7,6 +7,7 @@ import { PatientHeader } from "@/components/patient-header";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Input } from "@/components/ui/field";
 import { codeEncounter } from "@/app/actions/mrd";
 import { getCodingContext, noteExcerpts, searchIcd } from "../_lib/data";
@@ -129,7 +130,7 @@ export default async function CodeEncounterPage({
                     <p className="text-[11px] text-ink-3">
                       One primary is required. Coding is final. An encounter is coded once.
                     </p>
-                    <Button type="submit">Save Coding</Button>
+                    <SubmitButton>Save Coding</SubmitButton>
                   </div>
                 </form>
               )}

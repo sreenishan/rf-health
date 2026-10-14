@@ -6,7 +6,7 @@ import { db, consultant, encounter, patient, vitals, first } from "@/lib/db";
 import { fmtTime } from "@/lib/utils";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { StatusBadge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { PatientHeader } from "@/components/patient-header";
 import { recordOpdVitals } from "@/app/actions/nursing";
 import { VitalsFields, VitalsTable } from "../../_components/vitals";
@@ -92,9 +92,9 @@ export default async function RecordVitalsPage({
               </>
             }
           >
-            <Button type="submit" size="lg">
+            <SubmitButton size="lg">
               Save Vitals
-            </Button>
+            </SubmitButton>
           </NoteActionBar>
         </form>
       </Panel>

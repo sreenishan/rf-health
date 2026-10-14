@@ -5,7 +5,7 @@ import { inr } from "@/lib/money";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { saveWard } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
 import { requirePageAccess } from "@/lib/auth";
@@ -93,7 +93,7 @@ export default async function MastersWardsPage({
                 A rate change applies to the next bed-day posted, never to a charge already billed.
               </p>
               <div className="mt-3 flex justify-end border-t border-line pt-3">
-                <Button type="submit">{editing ? "Save Changes" : "Add Ward"}</Button>
+                <SubmitButton>{editing ? "Save Changes" : "Add Ward"}</SubmitButton>
               </div>
             </form>
           </Panel>

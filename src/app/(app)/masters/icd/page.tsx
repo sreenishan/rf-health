@@ -5,6 +5,7 @@ import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { saveIcdCode } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
 import { requirePageAccess } from "@/lib/auth";
@@ -113,7 +114,7 @@ export default async function MastersIcdPage({
                 </Field>
               </FieldGrid>
               <div className="mt-4 flex justify-end border-t border-line pt-3">
-                <Button type="submit">{editing ? "Save Changes" : "Add Code"}</Button>
+                <SubmitButton>{editing ? "Save Changes" : "Add Code"}</SubmitButton>
               </div>
             </form>
           </Panel>

@@ -17,7 +17,8 @@ import {
   dateValue,
 } from "@/lib/surgery";
 import { ageSex, fmtDate } from "@/lib/utils";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
@@ -227,10 +228,10 @@ async function PlanForm({
           <span className="font-semibold text-ink">{patientRow.name}</span>. It goes to a doctor&rsquo;s review next;
           a theatre is booked only once the patient is found fit.
         </p>
-        <Button type="submit" size="lg">
+        <SubmitButton size="lg">
           <ClipboardPlus size={15} strokeWidth={2} />
           Plan Surgery
-        </Button>
+        </SubmitButton>
       </div>
     </form>
   );

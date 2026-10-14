@@ -11,7 +11,7 @@ import {
 } from "@/lib/follow-up";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Input } from "@/components/ui/field";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 
@@ -131,10 +131,10 @@ export function CancelFollowUpForm({
             ))}
           </datalist>
         </div>
-        <Button type="submit" variant="danger">
+        <SubmitButton variant="danger">
           <XCircle size={15} strokeWidth={2} />
           Cancel Follow-up
-        </Button>
+        </SubmitButton>
       </div>
       {booked && (
         <p className="mt-[8px] text-[12px] leading-[16px] text-ink-3">

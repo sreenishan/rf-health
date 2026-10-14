@@ -12,7 +12,8 @@ import {
 } from "@/lib/constants";
 import { bookableSpecialties } from "@/lib/specialties";
 import { cn, fmtDateTime } from "@/lib/utils";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { withParams } from "../../appointments/_lib/scheduling";
@@ -346,10 +347,10 @@ export default async function CasualtyIntakePage({
               </span>
               , and places them on the casualty board by acuity.
             </p>
-            <Button type="submit" size="lg">
+            <SubmitButton size="lg">
               <Siren size={15} strokeWidth={2} />
               Register Arrival
-            </Button>
+            </SubmitButton>
           </div>
         </form>
       )}

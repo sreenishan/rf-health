@@ -10,7 +10,8 @@ import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Field, FieldGrid, Select } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { canAct } from "@/lib/action-roles";
 import { ENCOUNTER_STATUS, ENCOUNTER_STATUS_ORDER } from "@/lib/constants";
 import { bookableSpecialties } from "@/lib/specialties";
@@ -293,10 +294,10 @@ export default async function BookOpdPage({
                         ))}
                       </Select>
                     </label>
-                    <Button type="submit" variant="secondary" aria-label={`Mark arrived for the ${fmtTime(a.slotAt)} appointment with ${a.consultantName}`}>
+                    <SubmitButton variant="secondary" aria-label={`Mark arrived for the ${fmtTime(a.slotAt)} appointment with ${a.consultantName}`}>
                       <LogIn size={15} strokeWidth={2} aria-hidden />
                       Mark Arrived
-                    </Button>
+                    </SubmitButton>
                   </form>
                 )}
               </li>
@@ -309,9 +310,9 @@ export default async function BookOpdPage({
         {/* Pressing Enter submits the form's first submit button. Keep that the
             plain booking (which asks again about another open visit), never the
             "Book second visit" confirmation in the warning below. */}
-        <button type="submit" tabIndex={-1} aria-hidden="true" className="sr-only" disabled={!chosenConsultant}>
+        <SubmitButton unstyled tabIndex={-1} aria-hidden="true" className="sr-only" disabled={!chosenConsultant}>
           Book OPD Visit
-        </button>
+        </SubmitButton>
         {/* No department field: bookOpdVisit files the visit under the chosen consultant's specialty. */}
         <input type="hidden" name="patientId" value={p.id} />
 
@@ -382,9 +383,9 @@ export default async function BookOpdPage({
               {/* The visits this warning named: the confirmation holds only while
                   they are still the only ones open. */}
               <input type="hidden" name="acknowledgedVisits" value={othersOpen.map((v) => v.id).join(",")} />
-              <Button type="submit" name="confirmSecondVisit" value="1">
+              <SubmitButton name="confirmSecondVisit" value="1">
                 Book second visit
-              </Button>
+              </SubmitButton>
             </div>
           </div>
         )}
@@ -589,10 +590,10 @@ export default async function BookOpdPage({
             </span>{" "}
             and moves forward from there.
           </p>
-          <Button type="submit" size="lg" disabled={!chosenConsultant}>
+          <SubmitButton size="lg" disabled={!chosenConsultant}>
             <CalendarPlus size={15} strokeWidth={2} />
             Book OPD Visit
-          </Button>
+          </SubmitButton>
         </div>
       </form>
     </>

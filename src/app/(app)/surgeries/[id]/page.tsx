@@ -67,7 +67,8 @@ import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { AuditTrail } from "@/components/audit-trail";
 import { PatientHeader } from "@/components/patient-header";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -369,10 +370,10 @@ export default async function SurgeryPage({
                 </p>
                 <form action={sendSurgeryForReview} className="shrink-0">
                   <input type="hidden" name="surgeryId" value={s.id} />
-                  <Button type="submit">
+                  <SubmitButton>
                     <Send size={15} strokeWidth={2} />
                     Send for Review
-                  </Button>
+                  </SubmitButton>
                 </form>
               </div>
             </Panel>
@@ -488,10 +489,10 @@ export default async function SurgeryPage({
                     Recorded as {user.name}, with today&rsquo;s date and time. A later decision does not erase this one: it
                     stays in the status history.
                   </p>
-                  <Button type="submit">
+                  <SubmitButton>
                     <ClipboardCheck size={15} strokeWidth={2} />
                     Record Decision
-                  </Button>
+                  </SubmitButton>
                 </div>
               </form>
             </Panel>
@@ -507,10 +508,10 @@ export default async function SurgeryPage({
                 </p>
                 <form action={resumeSurgeryReview} className="shrink-0">
                   <input type="hidden" name="surgeryId" value={s.id} />
-                  <Button type="submit">
+                  <SubmitButton>
                     <RotateCcw size={15} strokeWidth={2} />
                     Resume Review
-                  </Button>
+                  </SubmitButton>
                 </form>
               </div>
             </Panel>
@@ -532,10 +533,10 @@ export default async function SurgeryPage({
                     {s.tentativeDate ? `Tentative date: ${fmtDate(s.tentativeDate)}. ` : ""}
                     Refused if the theatre or {row.surgeon.name} already has a scheduled surgery overlapping that time.
                   </p>
-                  <Button type="submit">
+                  <SubmitButton>
                     <CalendarCheck size={15} strokeWidth={2} />
                     Schedule Surgery
-                  </Button>
+                  </SubmitButton>
                 </div>
               </form>
             </Panel>
@@ -552,10 +553,10 @@ export default async function SurgeryPage({
                 </p>
                 <form action={completeSurgery} className="shrink-0">
                   <input type="hidden" name="surgeryId" value={s.id} />
-                  <Button type="submit" variant={started ? "primary" : "secondary"}>
+                  <SubmitButton variant={started ? "primary" : "secondary"}>
                     <CheckCircle2 size={15} strokeWidth={2} />
                     Mark Completed
-                  </Button>
+                  </SubmitButton>
                 </form>
               </div>
             </Panel>
@@ -579,10 +580,10 @@ export default async function SurgeryPage({
                   <p className="text-[12.5px] text-ink-3">
                     The new slot must be free. The move and its reason are kept on this record and in the audit log.
                   </p>
-                  <Button type="submit" variant="secondary">
+                  <SubmitButton variant="secondary">
                     <CalendarClock size={15} strokeWidth={2} />
                     Reschedule Surgery
-                  </Button>
+                  </SubmitButton>
                 </div>
               </form>
             </Panel>
@@ -608,10 +609,10 @@ export default async function SurgeryPage({
                   </Field>
                 </FieldGrid>
                 <div className="mt-[16px] flex justify-end border-t border-line pt-[14px]">
-                  <Button type="submit" variant="danger">
+                  <SubmitButton variant="danger">
                     <XCircle size={15} strokeWidth={2} />
                     Cancel Surgery
-                  </Button>
+                  </SubmitButton>
                 </div>
               </form>
             </Panel>

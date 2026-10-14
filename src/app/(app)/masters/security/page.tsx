@@ -2,7 +2,7 @@ import { ShieldCheck } from "lucide-react";
 import { saveSecurity } from "@/app/actions/masters";
 import { isDemoMode, requirePageAccess } from "@/lib/auth";
 import { ensureSeeded } from "@/lib/db/bootstrap";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { MastersNav } from "../_lib/nav";
 
@@ -48,10 +48,10 @@ export default async function SecurityPage() {
               <p className="text-[12.5px] text-ink-3">
                 Currently: <span className="font-semibold text-ink">{demoMode ? "Demo mode" : "Passwords required"}</span>
               </p>
-              <Button type="submit">
+              <SubmitButton>
                 <ShieldCheck size={15} strokeWidth={2} />
                 Save Sign-in Mode
-              </Button>
+              </SubmitButton>
             </div>
           </form>
         </Panel>

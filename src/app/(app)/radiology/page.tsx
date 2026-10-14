@@ -3,7 +3,8 @@ import { FileCheck, ScanLine } from "lucide-react";
 import { markStudyPerformed, raiseRadiologyOrder } from "@/app/actions/diagnostics";
 import { inr } from "@/lib/money";
 import { ageSex, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
@@ -140,7 +141,7 @@ export default async function RadiologyWorklistPage() {
             />
           </div>
 
-          <Button type="submit">Raise Order</Button>
+          <SubmitButton>Raise Order</SubmitButton>
         </form>
       </Panel>
 
@@ -283,9 +284,9 @@ export default async function RadiologyWorklistPage() {
                     <form action={markStudyPerformed}>
                       <input type="hidden" name="orderId" value={r.order.id} />
                       <input type="hidden" name="returnTo" value="/radiology" />
-                      <Button type="submit" variant="secondary" size="sm">
+                      <SubmitButton variant="secondary" size="sm">
                         Mark Performed
-                      </Button>
+                      </SubmitButton>
                     </form>
                   </TD>
                 </TR>

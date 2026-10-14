@@ -16,7 +16,7 @@ import { admitPatient } from "@/app/actions/admission";
 import { reserveBed } from "@/app/actions/beds";
 import { inr } from "@/lib/money";
 import { cn, fmtDateTime } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { StatusBadge } from "@/components/ui/badge";
 import { Field, FieldGrid, FormSection, Input, Select } from "@/components/ui/field";
 import { PageHeader, Panel, Stat } from "@/components/ui/panel";
@@ -330,13 +330,13 @@ export default async function AdmitPage({
                 <input type="hidden" name="returnTo" value={`/admissions/${encounterId}/admit`} />
                 {/* Holds the selected bed without admitting: the attendant and
                     advance are not needed yet, so the form is not validated. */}
-                <Button type="submit" variant="secondary" size="lg" formAction={reserveBed} formNoValidate>
+                <SubmitButton variant="secondary" size="lg" formAction={reserveBed} formNoValidate>
                   <CalendarClock size={15} strokeWidth={2} />
                   Reserve Selected Bed
-                </Button>
-                <Button type="submit" size="lg">
+                </SubmitButton>
+                <SubmitButton size="lg">
                   Confirm Admission
-                </Button>
+                </SubmitButton>
               </div>
             </div>
           </Panel>

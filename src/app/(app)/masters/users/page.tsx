@@ -5,7 +5,7 @@ import { ROLE_LABEL } from "@/lib/constants";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Badge } from "@/components/ui/badge";
 import { saveUser } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
@@ -175,7 +175,7 @@ export default async function MastersUsersPage({
                 are never shown.
               </p>
               <div className="mt-3 flex justify-end border-t border-line pt-3">
-                <Button type="submit">{editing ? "Save Changes" : "Add User"}</Button>
+                <SubmitButton>{editing ? "Save Changes" : "Add User"}</SubmitButton>
               </div>
             </form>
           </Panel>

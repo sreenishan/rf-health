@@ -25,7 +25,8 @@ import { bedDays, inr } from "@/lib/money";
 import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { Badge, StatusBadge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -149,10 +150,10 @@ export default async function PostChargesPage({
                           ))}
                         </Select>
                       </label>
-                      <Button type="submit" variant="danger">
+                      <SubmitButton variant="danger">
                         <Ban size={15} strokeWidth={2} />
                         Void Bill
-                      </Button>
+                      </SubmitButton>
                     </div>
                   </form>
                 )}
@@ -184,9 +185,9 @@ export default async function PostChargesPage({
                       </span>
                       <form action={postAllCharges}>
                         <input type="hidden" name="encounterId" value={encounterId} />
-                        <Button type="submit" size="sm">
+                        <SubmitButton size="sm">
                           Post All ({unbilled.length})
-                        </Button>
+                        </SubmitButton>
                       </form>
                     </>
                   ) : null
@@ -239,9 +240,9 @@ export default async function PostChargesPage({
                               <input type="hidden" name="encounterId" value={encounterId} />
                               <input type="hidden" name="sourceKind" value={item.sourceKind} />
                               <input type="hidden" name="sourceId" value={item.sourceId} />
-                              <Button type="submit" variant="secondary" size="sm">
+                              <SubmitButton variant="secondary" size="sm">
                                 Post
-                              </Button>
+                              </SubmitButton>
                             </form>
                           </TD>
                         </TR>
@@ -327,7 +328,7 @@ export default async function PostChargesPage({
                       className="tnum text-right"
                     />
                   </div>
-                  <Button type="submit">Add Charge</Button>
+                  <SubmitButton>Add Charge</SubmitButton>
                 </form>
 
                 <div className="flex flex-wrap items-center gap-1.5 border-t border-line bg-surface-3 px-[20px] py-2">
@@ -339,13 +340,13 @@ export default async function PostChargesPage({
                       <input type="hidden" name="category" value={q.category} />
                       <input type="hidden" name="qty" value={q.qty} />
                       <input type="hidden" name="rate" value={q.rate} />
-                      <Button type="submit" variant="secondary" size="sm">
+                      <SubmitButton variant="secondary" size="sm">
                         <Plus size={11} strokeWidth={2.5} className="text-ink-3" />
                         {q.description}
                         <span className="tnum text-ink-3">
                           {q.qty} × {inr(q.rate)}
                         </span>
-                      </Button>
+                      </SubmitButton>
                     </form>
                   ))}
                 </div>
@@ -620,9 +621,9 @@ export default async function PostChargesPage({
             ) : finalRefusal === null ? (
               <form action={generateFinalBill} className="mt-3">
                 <input type="hidden" name="encounterId" value={encounterId} />
-                <Button type="submit" className="w-full">
+                <SubmitButton className="w-full">
                   Generate Final Bill
-                </Button>
+                </SubmitButton>
               </form>
             ) : (
               <p className="mt-3 border-t border-line pt-2 text-[11px] leading-snug text-ink-3">
