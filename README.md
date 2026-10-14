@@ -29,6 +29,11 @@ serves every screen in well under half a second. Stop any running `npm run dev`
 first: both use port 3000 and the `.next` folder. After a build,
 `npm start` restarts the server without rebuilding.
 
+`dev`, `start` and `demo` listen on this computer only (127.0.0.1). To open the
+app from another device on the same network (a tablet or phone in the room),
+use `npm run dev:lan`, `npm run start:lan` or `npm run demo:lan` instead. Those
+listen on every network interface, so use them only on a network you trust.
+
 ## Database
 
 The database is **Supabase Postgres** (project `rf-health`, Mumbai), accessed
