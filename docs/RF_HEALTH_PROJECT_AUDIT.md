@@ -5,7 +5,7 @@ Living checklist for the audit, redesign and hardening pass started on 13 Octobe
 ticked only after it has been verified at runtime or by a test that exercises it.
 
 **Status on 14 October 2026:**
-- Merged to `main` and live: this pass (#2), the multi-specialty round (#3), the one-click Administrator card (#4) and the dashboard redesign (#5).
+- Merged to `main` and live: this pass (#2), the multi-specialty round (#3), the one-click Administrator card (#4), the dashboard redesign (#5), the test-data script and this document (#6), and three low-defect fixes (#7).
 - Production is migrated to 0009.
 - Section 10 records the round of 14 October. `docs/EVIDENCE_REPORT.md` holds its migration and test evidence.
 
@@ -219,8 +219,8 @@ rows during the loading skeleton; the test now waits).
 2. Change the staff passwords. Switch demo mode off outside demos (P0-3).
 3. Decide P1-3, P1-10, P2-13, P2-17 and the clinical thresholds. Decide on one doctor login per consultant (signer attribution).
 4. Next migration batch (deferred by owner decision, section 6): prescriber per drug, prescription discontinue, sign-once constraint, critical-value acknowledgement, orderer column.
-5. Fix the open low defects in section 10.
-6. Run the full Playwright suite once, uninterrupted, on `main` against a disposable copy of the dev data.
+5. Fix the remaining open low items in section 10. Three were fixed in #7, and the full run on `main` was done on 14 Oct.
+6. A load or concurrency test of the locking paths (admission, booking, sample collection, billing).
 7. Configure `DATABASE_CA_CERT` (Supabase CA) on Vercel to turn on verified TLS (P2-14).
 8. Type and radius tokens; ESLint.
 
@@ -301,6 +301,8 @@ The method was the same as before. Feature branches were built in separate workt
 | Dashboard branch: `dashboard` + `premium-ui` + `smoke` + `layout` (desktop and phone), dev data | 167 passed, 2 skipped, 0 failed |
 | Login change (#4), local build in live-site mode | 22 of 23 flow checks (the 1 was a wrong expectation in the check); `auth` + `smoke` 9/9 |
 | Live site after each deploy | Read-only click-through of 9 roles × desktop and phone: 94/94; admin one-click to the dashboard |
+| Full suite on `main` (b01864d), uninterrupted, on a disposable copy of the dev data (with the test-data batch) | **252 passed, 2 skipped, 1 failed** (1.2 h). The failure was the phone layout check of `/insurance/claims/:id`: the server log shows a DNS lookup failure for the database host (`ENOTFOUND`), a network blip, not an app error. The test passes when re-run alone |
+| #7 fixes, on their own disposable copy | 27/27: new `billing-consultation` (3), `booking-choice` (7), the Lab No check, plus `corrections`, `dashboard`, `followups`, `lab-admin` |
 | Every merge | `tsc --noEmit`, `next build` |
 
 ### Deferred by owner decision (not built, not claimed)
@@ -313,10 +315,11 @@ The method was the same as before. Feature branches were built in separate workt
 
 ### Open (low)
 
-- [ ] Booking a follow-up whose consultant's specialty was deactivated quietly picks another consultant, without a warning.
-- [ ] The printed lab report's "Lab No" takes its year from the print date, not the stored `lab_sample.sample_no` (pre-existing).
-- [ ] A manual Consultation bill line plus a tariff added later can charge twice (billing rule).
+- [x] Booking a follow-up whose consultant's specialty was deactivated quietly picked another consultant. Now it warns, names the consultant and the reason, and selects no consultant or slot (#7, 0ff8c4c).
+- [x] The printed lab report's "Lab No" took its year from the print date. It now prints the stored `lab_sample.sample_no` (#7, a747a83).
+- [x] A manual Consultation bill line plus a tariff added later could charge twice. The visit consultation is now flagged "possibly already charged". Posting it needs a confirmation, enforced on the server, and it no longer blocks the final bill. Other encounters' totals are unchanged (#7, ec00745, 88eebe0).
 - [ ] The surgery case page loads all lab and radiology orders to find one patient's (slows with volume).
 - [ ] On a day with no activity, the dashboard leaves a short left column; the login cards follow database order.
-- [ ] No uninterrupted run of the full suite on the final `main`; no load or concurrency test.
+- [x] Uninterrupted full run on `main`: 252 passed, 2 skipped, 1 network blip (see the table above).
+- [ ] No load or concurrency test.
 - [ ] The wider 287-feature gap audit has not been re-run since this round.
