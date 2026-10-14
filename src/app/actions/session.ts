@@ -176,18 +176,30 @@ export async function signIn(formData: FormData) {
   redirect(landingFor(user.role));
 }
 
+/**
+ * The session row and the sign-out event go in one transaction (HMIS-019): the
+ * log never shows a sign-out for a session that is still valid.
+ */
 export async function logout() {
   const signedIn = await getSignedIn();
-  if (signedIn) {
-    await recordSecurityEvent(db, {
-      action: "sign_out",
-      actorId: signedIn.user.id,
-      targetUserId: signedIn.user.id,
-      summary: `${signedIn.user.name} signed out`,
-      source: await requestSource(),
+  const jar = await cookies();
+  const sessionId = jar.get(SESSION_COOKIE)?.value;
+  if (signedIn && sessionId) {
+    const source = await requestSource();
+    await db.transaction(async (tx) => {
+      await tx.delete(session).where(eq(session.id, sessionId));
+      await recordSecurityEvent(tx, {
+        action: "sign_out",
+        actorId: signedIn.user.id,
+        targetUserId: signedIn.user.id,
+        summary: `${signedIn.user.name} signed out`,
+        source,
+      });
     });
+    jar.delete(SESSION_COOKIE);
+  } else {
+    await endSession();
   }
-  await endSession();
   revalidatePath("/", "layout");
   redirect("/login");
 }

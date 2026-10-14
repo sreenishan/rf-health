@@ -28,6 +28,15 @@ test.describe.configure({ mode: "serial" });
 
 const MRD = "priya";
 
+/**
+ * An API call made by the page itself, so it carries the browser's own cookies.
+ * (Playwright's page.request leaves Secure cookies out on any http address but
+ * localhost, so on http://127.0.0.1 it would ask signed out and prove nothing.)
+ */
+async function apiStatus(page: Page, path: string): Promise<number> {
+  return page.evaluate((p) => fetch(p, { cache: "no-store" }).then((r) => r.status), path);
+}
+
 async function expectHeldOnAccount(page: Page) {
   await expect(page).toHaveURL(/\/account$/);
   await expect(page.locator("[data-password-change-required]")).toBeVisible();
@@ -50,14 +59,16 @@ test("a password reset by the administrator must be changed at the next sign-in;
     await user.goto(path);
     await expectHeldOnAccount(user);
   }
-  expect((await user.request.get("/api/search?q=ra")).status()).toBe(401);
-  expect(await (await user.request.get("/api/alerts")).json()).toEqual({ alerts: [] });
+  const apis = ["/api/search?q=ra", "/api/patients/1/summary"];
+  for (const api of apis) expect(await apiStatus(user, api), `${api} while held`).toBe(401);
 
-  // One-click sign-in (demo mode) uses no password, so it is not held.
+  // One-click sign-in (demo mode) uses no password, so it is not held, and the
+  // same calls from the same role answer: the 401s above were the hold.
   const oneClick = await (await browser.newContext()).newPage();
   await oneClick.goto("/login");
   await oneClick.getByRole("button", { name: /, Medical Records$/ }).click();
   await oneClick.waitForURL(/\/mrd$/);
+  for (const api of apis) expect(await apiStatus(oneClick, api), `${api} signed in`).toBe(200);
 
   // The rule still applies to the new password.
   await changeOwnPassword(user, temporary, "Welcome@2026");

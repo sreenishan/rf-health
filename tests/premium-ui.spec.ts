@@ -86,10 +86,13 @@ test("header notifications list items without patient names", async ({ page }) =
   await expect(panel).toBeVisible();
   // Either a list or the up-to-date line; items carry UHIDs or beds, not names.
   await expect(panel.getByRole("link").first().or(panel.getByText("Nothing needs your attention"))).toBeVisible();
-  const res = await page.request.get("/api/alerts");
-  const { alerts } = (await res.json()) as { alerts: { text: string }[] };
-  const names = await page.request.get("/api/search?q=a").then((r) => r.json());
-  for (const a of alerts) for (const p of names.patients as { name: string }[]) expect(a.text).not.toContain(p.name);
+  // From the page, with its own cookies: page.request leaves the Secure session
+  // cookie out on http://127.0.0.1 and would ask signed out.
+  const { alerts } = (await page.evaluate(() => fetch("/api/alerts").then((r) => r.json()))) as { alerts: { text: string }[] };
+  const names = (await page.evaluate(() => fetch("/api/search?q=a").then((r) => r.json()))) as { patients?: { name: string }[] };
+  // Signed in, so the search answers: the names to look for are really there.
+  expect(names.patients?.length ?? 0).toBeGreaterThan(0);
+  for (const a of alerts) for (const p of names.patients ?? []) expect(a.text).not.toContain(p.name);
 });
 
 test("the alerts API returns nothing to anyone not signed in", async ({ request }) => {

@@ -25,7 +25,7 @@ import {
   type Payer, first, one } from "@/lib/db";
 import { flash } from "@/lib/flash";
 import { authorize, SESSION_COOKIE } from "@/lib/auth";
-import { hashPassword, passwordProblem } from "@/lib/passwords";
+import { hashPassword, passwordProblem, passwordsRequiredProblem } from "@/lib/passwords";
 import { ROLE_LABEL } from "@/lib/constants";
 import { recordSecurityEvent, requestSource, type RequestSource } from "@/lib/security-log";
 import { changedFields, loginSaveEvents, specialtyFieldEvent, type Change } from "@/lib/security-events";
@@ -1059,15 +1059,33 @@ export async function saveUser(formData: FormData): Promise<void> {
  *
  * A change is a security event (HMIS-019), written in the same transaction; a
  * save that keeps the current mode records nothing.
+ *
+ * Demo mode goes off only while an active administrator has a password
+ * (HMIS-018): otherwise nobody could sign in to switch it back once the
+ * one-click session ends. Refused with the logins to set first.
  */
 export async function saveSecurity(formData: FormData): Promise<void> {
   const me = await authorize(["admin"]);
   const demoMode = String(formData.get("demoMode")) === "on";
   const source = await requestSource();
-  await db.transaction(async (tx) => {
+  const refused = await db.transaction(async (tx) => {
     const before = await tx.select({ id: hospitalProfile.id, demoMode: hospitalProfile.demoMode }).from(hospitalProfile).for("update");
-    await tx.update(hospitalProfile).set({ demoMode });
     const was = before[0]?.demoMode;
+    if (!demoMode && was !== false) {
+      // Passwords required only while an administrator can still sign in with
+      // one: the active administrator rows stay locked until this commits.
+      const admins = await tx
+          .select({ name: appUser.name, username: appUser.username, passwordHash: appUser.passwordHash })
+          .from(appUser)
+          .where(and(eq(appUser.role, "admin"), eq(appUser.active, true)))
+          .orderBy(asc(appUser.id))
+          .for("update");
+      const problem = passwordsRequiredProblem(
+        admins.map((a) => ({ name: a.name, username: a.username, hasPassword: !!a.passwordHash }))
+      );
+      if (problem) return problem;
+    }
+    await tx.update(hospitalProfile).set({ demoMode });
     if (before.length > 0 && was !== demoMode) {
       const label = (on: boolean) => (on ? "Demo mode (one-click sign-in)" : "Passwords required");
       await recordSecurityEvent(tx, {
@@ -1080,7 +1098,12 @@ export async function saveSecurity(formData: FormData): Promise<void> {
         source,
       });
     }
+    return null;
   });
+  if (refused) {
+    await flash(refused, "error");
+    redirect("/masters/security");
+  }
   revalidatePath("/", "layout");
   await flash(
     demoMode ? "Demo mode is on: one-click sign-in is available." : "Demo mode is off: passwords are required to sign in.",

@@ -5,7 +5,7 @@ import { db } from "./index";
 import * as s from "./schema";
 import { ensureUsernames, runSeed } from "@/lib/seed";
 import { seedPassword } from "@/lib/seed/credentials";
-import { resetAllowed, seedDecision } from "@/lib/deployment";
+import { isProductionMarked, resetAllowed, seedDecision } from "@/lib/deployment";
 
 export { resetAllowed };
 
@@ -22,15 +22,16 @@ const g = globalThis as unknown as { __hmsSeeding?: Promise<void>; __hmsSeeded?:
 /**
  * Schema changes are applied by `npm run db:migrate` (version-controlled SQL in
  * ./drizzle). In local development they are also applied once per server
- * process, so a fresh checkout just works. On Vercel they are never run from a
- * request: production schema changes are a deliberate, reviewed step.
+ * process, so a fresh checkout just works. On Vercel, and on any deployment
+ * marked HMS_ENV=production, they are never run from a request: production
+ * schema changes are a deliberate, reviewed step, taken after a backup.
  */
 const gm = globalThis as unknown as { __hmsMigrated?: Promise<void> };
 async function migrateOnce() {
   // HMS_SKIP_MIGRATE=1: never migrate from a request (e.g. a test server pointed
   // at a disposable schema copy, where writing the real migration history
   // would be wrong).
-  if (process.env.VERCEL || process.env.HMS_SKIP_MIGRATE === "1") return;
+  if (process.env.VERCEL || isProductionMarked() || process.env.HMS_SKIP_MIGRATE === "1") return;
   gm.__hmsMigrated ??= migrate(db, { migrationsFolder: path.join(process.cwd(), "drizzle") });
   await gm.__hmsMigrated;
 }

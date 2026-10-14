@@ -44,11 +44,11 @@ internet connection** at runtime; it no longer runs offline.
 | Variable | Where | Purpose |
 |---|---|---|
 | `DATABASE_URL` | `.env.local` locally; Vercel Production (sensitive) | Supabase transaction-pooler connection string (port 6543). Server only. |
-| `HMS_ENV` | Vercel Production, value `production` | Real data here: Reset Demo and auto-seeding refused, cookies Secure. See Environment safeguards. |
+| `HMS_ENV` | Vercel Production, value `production` | Real data here: Reset Demo, auto-seeding and `HMS_SEED_PASSWORD` refused, cookies Secure, no migrations from a request. See Environment safeguards. |
 | `HMS_ALLOW_RESET` | `.env.local` on a demo laptop, value `1` | Offers Reset Demo. Off by default everywhere. |
 | `HMS_ALLOW_SEED` | `.env.local`, value `1`, only to auto-seed an empty database | Seeds an empty database on the first request. Off by default. |
 | `HMS_INSECURE_COOKIES` | only for plain http on another address, value `1` | Cookies without `Secure`. Not needed on `http://localhost`. |
-| `HMS_SEED_PASSWORD` | the environment of whoever seeds or resets | Starting password for seeded logins, changed at first sign-in. Unset: no password. |
+| `HMS_SEED_PASSWORD` | the environment of whoever seeds or resets | Starting password for seeded logins, changed at first sign-in. Unset: no password. Refused with `HMS_ENV=production`. |
 
 `.env.example` lists them all with comments. `HMS_SECURE_COOKIES` is no longer
 needed: cookies are Secure by default. Never commit `.env.local`; it is
@@ -164,7 +164,15 @@ production deployment) refuses them even then:
   may not: use Chrome, or set `HMS_INSECURE_COOKIES=1` locally).
   `HMS_INSECURE_COOKIES=1` opts out for plain http on another address (a LAN
   demo); it is ignored on Vercel and in production.
-- **Demo mode** fails closed when the hospital profile row is missing.
+- **Demo mode** fails closed when the hospital profile row is missing, and
+  Masters, Security will not switch it off while no active administrator login
+  has a password (nobody could sign in afterwards).
+- **Schema migrations** are applied from a request only in local development:
+  never on Vercel, never with `HMS_ENV=production` (run `npm run db:backup:prod`,
+  then `npm run db:migrate:prod`), never with `HMS_SKIP_MIGRATE=1`.
+- **Seed password**: `HMS_SEED_PASSWORD` is refused with `HMS_ENV=production`,
+  so a production database is seeded without passwords and the administrator
+  sets each one.
 - `dev`, `start` and `demo` listen on 127.0.0.1 unless a `:lan` script is used.
 
 **Local development** (`.env.local`, next to `DATABASE_URL`): nothing is needed
@@ -185,10 +193,28 @@ the copy with the new migration (`create 0011_security_events_and_password_chang
 For the environment checks, start it without `HMS_ALLOW_RESET` and
 `HMS_INSECURE_COOKIES` (a shell value overrides `.env.local`, for example
 `$env:HMS_ALLOW_RESET='0'` in PowerShell before `serve`); the specs read the
-server's Security page and skip, not fail, if they are on. The test run itself
-may set `HMS_TEST_PASSWORD` (otherwise a random password per run): the password
-specs set it on the test logins through the screens, so run them only on a
-disposable copy or the dev database.
+server's Security page and skip, not fail, if they are on.
+
+The test run's own variables (`HMS_URL`, `HMS_TEST_PASSWORD`,
+`HMS_TEST_ALLOW_PASSWORD_WRITES`) are read by Playwright from the shell that
+runs it, never from `.env.local`:
+
+```powershell
+$env:HMS_URL = 'http://localhost:3100'          # localhost, not 127.0.0.1
+$env:HMS_TEST_PASSWORD = '<a password of your own>'   # optional
+npx playwright test -c .harness/playwright.disposable.config.ts tests/credentials.spec.ts
+```
+
+- `HMS_URL` must name the server as `http://localhost:<port>`, not
+  `http://127.0.0.1:<port>`: cookies are Secure, and Playwright's API requests
+  (`page.request`) leave Secure cookies out on any http address but
+  `localhost`, so they would run signed out.
+- `HMS_TEST_PASSWORD` (otherwise a random password per run) is set on the test
+  logins through the screens, the administrator's included before a spec
+  switches demo mode off. Those passwords stay changed: run the password specs
+  only on a disposable copy or the dev database. They refuse a server that is
+  not on this computer unless `HMS_TEST_ALLOW_PASSWORD_WRITES=1` says it is
+  disposable.
 
 **Vercel** (Project settings, Environment Variables):
 
@@ -196,7 +222,9 @@ disposable copy or the dev database.
   `HMS_ALLOW_SEED`, `HMS_INSECURE_COOKIES` or `HMS_SEED_PASSWORD`.
   `HMS_SECURE_COOKIES` can be removed.
 - Preview (dev database): add `HMS_ALLOW_RESET` = `1` only if previews should
-  offer Reset Demo.
+  offer Reset Demo. Without `HMS_SEED_PASSWORD` there as well, a reset leaves
+  every login without a password (one-click only until the administrator sets
+  them).
 - Apply `npm run db:migrate:prod` (after `npm run db:backup:prod`) before
   deploying code that needs a new migration, then redeploy.
 
@@ -223,7 +251,9 @@ Every login has a username, and a password once one is set. The demo starts in
 role switcher in the header, for presentations. The administrator switches demo
 mode off under **Masters, Security**; after that everyone signs in with a
 username and password, and each role can only open its own screens. Set the
-passwords (Masters, Users & Roles) before switching demo mode off.
+passwords (Masters, Users & Roles) before switching demo mode off: Masters,
+Security refuses to switch it off while no active administrator login has a
+password, and names the logins to set first.
 
 - Usernames are the first name in lower case (`sujatha`, `ramesh`, `mary`,
   `ravi` ...), and `admin` for the administrator. See **Masters, Users & Roles**.

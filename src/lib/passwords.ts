@@ -71,6 +71,38 @@ function normalise(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
+/**
+ * Look-alike characters people put in place of letters ("P@ssw0rd", "Pa55word").
+ * "1" and "!" stand for i or l, so each spelling is tried.
+ */
+const LEET: Record<string, string> = { "@": "a", "4": "a", "0": "o", "3": "e", "5": "s", "$": "s", "7": "t" };
+const LEET_ONE = ["i", "l"];
+
+/**
+ * A guessable word spelt with look-alikes and only digits or symbols around it
+ * ("P@ssw0rd1234", "Adm1n@123456", "Welc0me@2026", "@dmin-2026"). Every letter
+ * of the password must belong to the word: the word may start before the first
+ * letter or end after the last one only by taking in look-alike characters.
+ * Symbols inside it are ignored, as in the plain check ("Pass@word").
+ */
+function isLeetGuessable(password: string): boolean {
+  const lower = password.toLowerCase();
+  const letters = [...lower].flatMap((c, i) => (/[a-z]/.test(c) ? [i] : []));
+  if (letters.length === 0) return false;
+  const firstLetter = letters[0];
+  const lastLetter = letters[letters.length - 1];
+  for (const one of LEET_ONE) {
+    const read = (c: string) => (c === "1" || c === "!" ? one : (LEET[c] ?? c));
+    for (let start = 0; start <= firstLetter; start++) {
+      for (let end = lastLetter + 1; end <= lower.length; end++) {
+        const word = [...lower.slice(start, end)].map(read).join("").replace(/[^a-z0-9]/g, "");
+        if (GUESSABLE_WORDS.has(word)) return true;
+      }
+    }
+  }
+  return false;
+}
+
 /** Too common or too simple to survive a guessing list. */
 export function isGuessablePassword(password: string): boolean {
   const n = normalise(password);
@@ -80,7 +112,9 @@ export function isGuessablePassword(password: string): boolean {
   // A guessable word with only digits around it ("welcome2026", "2026admin"),
   // or a run of digits with a letter or two ("a123456789").
   const core = n.replace(/^\d+/, "").replace(/\d+$/, "");
-  return core.length < 3 || GUESSABLE_WORDS.has(core);
+  if (core.length < 3 || GUESSABLE_WORDS.has(core)) return true;
+  // The same words spelt with look-alikes ("P@ssw0rd1234").
+  return isLeetGuessable(password);
 }
 
 /**
@@ -104,4 +138,23 @@ export function passwordProblem(
     return "Do not use the username or the person's name in the password.";
   }
   return null;
+}
+
+/* ── Switching demo mode off (HMIS-018) ───────────────────────────────────── */
+
+export type AdminLogin = { name: string; username: string | null; hasPassword: boolean };
+
+/**
+ * "Passwords required" switches one-click sign-in off. If no active
+ * administrator can then sign in with a password, nobody can change it back
+ * once the administrator's one-click session ends (a seed without
+ * HMS_SEED_PASSWORD leaves every login without one). Returns the refusal,
+ * naming the administrator logins that have no password, or null when at
+ * least one active administrator has a username and a password.
+ */
+export function passwordsRequiredProblem(activeAdmins: AdminLogin[]): string | null {
+  if (activeAdmins.some((a) => a.username && a.hasPassword)) return null;
+  const names = activeAdmins.map((a) => `${a.name} (${a.username ?? "no username"})`);
+  const who = names.length > 0 ? names.join(", ") : "an administrator login";
+  return `Demo mode is still on. No active administrator login has a password, so nobody could sign in once one-click sign-in is off. Set a password for ${who} in Users & Roles first.`;
 }

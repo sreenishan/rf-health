@@ -1,6 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { RUN, loginName } from "./support/journey";
-import { ensurePassword, freshPassword, signInAsAdmin, signInWithPassword } from "./support/passwords";
+import {
+  changeOwnPassword,
+  ensurePassword,
+  freshPassword,
+  signInAsAdmin,
+  signInWithPassword,
+  tryPassword,
+} from "./support/passwords";
 
 /**
  * Security-event audit (P0-12, HMIS-019). Each listed action writes exactly one
@@ -8,14 +15,18 @@ import { ensurePassword, freshPassword, signInAsAdmin, signInWithPassword } from
  * login it was about, and no row ever shows a password:
  *
  * - creating a login, changing its role, disabling it;
+ * - re-enabling a login, the administrator setting its password, and the user
+ *   then choosing their own;
  * - switching demo mode (a save that changes nothing writes nothing);
  * - a refused sign-in (wrong password; an unknown username is recorded without
  *   the text typed);
  * - password sign-in, one-click sign-in, switching user, signing out;
  * - a masters change (a service's rate), with its old and new value.
  *
- * WRITES DATA (run on a disposable copy): one login per run (left disabled),
- * demo mode off and on again, one service rate changed and put back.
+ * WRITES DATA (run on a disposable copy): two logins per run (left disabled),
+ * demo mode off and on again (the administrator's password is set first, see
+ * support/passwords), one service rate changed and put back. Reset Demo is not
+ * pressed here: it empties the database under test.
  */
 
 test.describe.configure({ mode: "serial" });
@@ -104,7 +115,79 @@ test("creating a login, changing its role and disabling it each write one event 
   await expect(page.locator("body")).not.toContainText(password);
 });
 
-test("switching demo mode writes one event each way; saving it unchanged writes none", async ({ page }) => {
+test("re-enabling a login, an administrator's password reset and the user's own change each write one event, with no password on the log", async ({
+  page,
+  browser,
+}) => {
+  const admin = await loginName(page, "admin");
+  const username = `pwlog.${RUN}`;
+  const name = `Kavya Nair ${RUN}`;
+  const given = freshPassword("Given");
+  const reset = freshPassword("Reset");
+  const own = freshPassword("Own");
+  await signInAsAdmin(page);
+  await page.goto("/masters/users");
+  const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Add User" }) });
+  await form.locator('input[name="name"]').fill(name);
+  await form.locator('input[name="username"]').fill(username);
+  await form.locator('input[name="password"]').fill(given);
+  await form.locator('select[name="role"]').selectOption("front_desk");
+  await form.getByRole("button", { name: "Add User" }).click();
+  await expect(page.getByText(/^User saved\./)).toBeVisible();
+  const id = (await page.locator(`tr[data-username="${username}"]`).getAttribute("data-user-id")) ?? "";
+  expect(id).not.toBe("");
+
+  const edit = async (change: (p: Page) => Promise<void>) => {
+    await page.goto(`/masters/users?edit=${id}`);
+    await expect(page.getByRole("button", { name: "Save Changes" })).toBeVisible();
+    await change(page);
+    await page.getByRole("button", { name: "Save Changes" }).click();
+    await expect(page.getByText(/^User saved\./)).toBeVisible();
+  };
+  try {
+    await edit((p) => p.locator('select[name="active"]').selectOption("disabled").then(() => undefined));
+    await edit((p) => p.locator('select[name="active"]').selectOption("active").then(() => undefined));
+    await edit((p) => p.locator('form input[name="password"]').fill(reset));
+
+    // The user signs in with the password the administrator set and chooses their own.
+    const user = await (await browser.newContext()).newPage();
+    expect(await tryPassword(user, username, reset)).toBe("change");
+    await changeOwnPassword(user, reset, own);
+    await user.waitForURL(/\/opd$/);
+
+    // Passwords: the administrator's reset and the user's own change, one row each.
+    expect(await eventTotal(page, { user: id, type: "passwords" })).toBe(2);
+    const [changed, byAdmin] = await newestEvents(page, { user: id, type: "passwords" }, 2);
+    expect(changed.action).toBe("password.changed");
+    expect(changed.actor).toBe(name);
+    expect(changed.target).toContain(username);
+    expect(byAdmin.action).toBe("user.password_reset");
+    expect(byAdmin.actor).toBe(admin);
+    expect(byAdmin.target).toContain(username);
+
+    // Accounts: created, disabled and enabled, one row each.
+    expect(await eventTotal(page, { user: id, type: "users" })).toBe(3);
+    const accounts = await newestEvents(page, { user: id, type: "users" }, 3);
+    expect(count(accounts, "user.created")).toBe(1);
+    expect(count(accounts, "user.disabled")).toBe(1);
+    expect(count(accounts, "user.enabled")).toBe(1);
+    const enabled = accounts.find((r) => r.action === "user.enabled");
+    expect(enabled?.actor).toBe(admin);
+    expect(enabled?.target).toContain(username);
+
+    // None of the three passwords appears anywhere on this login's events.
+    await page.goto(eventsUrl({ user: id }));
+    await expect(page.locator("tr[data-security-event]").first()).toBeVisible();
+    for (const password of [given, reset, own]) await expect(page.locator("body")).not.toContainText(password);
+  } finally {
+    // Leave no extra active login (and one-click card) behind.
+    await edit((p) => p.locator('select[name="active"]').selectOption("disabled").then(() => undefined));
+  }
+});
+
+test("switching demo mode writes one event each way; saving it unchanged writes none", async ({ page, browser }) => {
+  // Demo mode goes off only while an administrator has a password to sign in with.
+  await ensurePassword(browser, "admin");
   await signInAsAdmin(page);
   const before = await eventTotal(page, { type: "settings" });
   const save = async (mode: RegExp) => {

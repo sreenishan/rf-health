@@ -119,7 +119,13 @@ npx playwright test tests/corrections.spec.ts  # edits, reschedule, addendum, vo
 - Specs that sign in with a password (`auth`, `credentials`, `submit-button`,
   `security-audit`) set the test logins' password through the screens to
   `HMS_TEST_PASSWORD` (or a random one per run): run them on a disposable copy
-  or the dev database, never production.
+  or the dev database, never production. They refuse a server that is not on
+  this computer unless `HMS_TEST_ALLOW_PASSWORD_WRITES=1`.
+- `HMS_URL`, `HMS_TEST_PASSWORD` and `HMS_TEST_ALLOW_PASSWORD_WRITES` come from
+  the shell that runs Playwright (`$env:HMS_URL = 'http://localhost:3100'`),
+  never from `.env.local`. Name the server `localhost`, not `127.0.0.1`: cookies
+  are Secure, and Playwright's API requests drop Secure cookies on any other
+  http address.
 - The PowerShell tool shows a `NativeCommandError` for Node's `NO_COLOR` warning;
   it is noise, not a failure. Read the pass/fail summary line.
 

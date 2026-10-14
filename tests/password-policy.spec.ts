@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { hashPassword, isGuessablePassword, passwordProblem, verifyPassword } from "../src/lib/passwords";
+import {
+  hashPassword,
+  isGuessablePassword,
+  passwordProblem,
+  passwordsRequiredProblem,
+  verifyPassword,
+} from "../src/lib/passwords";
 import { seedPassword } from "../src/lib/seed/credentials";
 
 /**
@@ -45,6 +51,30 @@ test("common passwords and their usual variations are refused", () => {
   }
 });
 
+test("common passwords spelt with look-alike characters are refused too", () => {
+  for (const p of [
+    "P@ssw0rd1234",
+    "Passw0rd@123",
+    "Adm1n@123456",
+    "Welc0me@2026",
+    "Pa55word2026",
+    "@dmin-202699",
+    "2026-H0sp1tal",
+    "L3tme1n@2026",
+    "W3lc0me!2026",
+    "Pa$$w0rd!234",
+    "S3cr3t@12345",
+    "H3ll0-2026-11",
+  ]) {
+    expect(isGuessablePassword(p), p).toBe(true);
+    expect(passwordProblem(p), p).toMatch(/too common or too simple/);
+  }
+  // Look-alikes in a password that is not a common word stay allowed.
+  for (const p of ["T@marind-41-Gh4t", "K3strel9Lag00n", "m0nsoon-7-harb0ur"]) {
+    expect(isGuessablePassword(p), p).toBe(false);
+  }
+});
+
 test("a password containing the username or the person's name is refused", () => {
   const who = { username: "sujatha", name: "Sujatha Kumari" };
   expect(passwordProblem("Sujatha-Ward-91", who)).toMatch(/username or the person's name/);
@@ -73,4 +103,41 @@ test("the seed password comes only from HMS_SEED_PASSWORD, and must meet the rul
   // A weak shared password is refused before anything is seeded.
   expect(() => seedPassword({ HMS_SEED_PASSWORD: "Welcome@2026" })).toThrow(/HMS_SEED_PASSWORD is not accepted/);
   expect(() => seedPassword({ HMS_SEED_PASSWORD: "short1" })).toThrow(/at least 10 characters/);
+});
+
+test("a production-marked deployment never seeds a shared password", () => {
+  for (const env of [{ HMS_ENV: "production" }, { VERCEL_ENV: "production" }, { HMS_ENV: "Production " }]) {
+    expect(() => seedPassword({ ...env, HMS_SEED_PASSWORD: "Tamarind-41-Ghat" })).toThrow(
+      /HMS_SEED_PASSWORD is refused on a production deployment/
+    );
+    // Without one, production seeds logins with no password.
+    expect(seedPassword(env)).toBeNull();
+  }
+  expect(seedPassword({ HMS_ENV: "demo", HMS_SEED_PASSWORD: "Tamarind-41-Ghat" })).toBe("Tamarind-41-Ghat");
+  expect(seedPassword({ VERCEL_ENV: "preview", HMS_SEED_PASSWORD: "Tamarind-41-Ghat" })).toBe("Tamarind-41-Ghat");
+});
+
+test("demo mode goes off only while an active administrator can sign in with a password", () => {
+  const admin = { name: "Hospital Administrator", username: "admin" };
+  expect(passwordsRequiredProblem([{ ...admin, hasPassword: true }])).toBeNull();
+  // One administrator with a password is enough.
+  expect(
+    passwordsRequiredProblem([
+      { ...admin, hasPassword: false },
+      { name: "Anita Rao", username: "anita", hasPassword: true },
+    ])
+  ).toBeNull();
+  // No administrator with a password: refused, naming the logins to set first.
+  const refused = passwordsRequiredProblem([
+    { ...admin, hasPassword: false },
+    { name: "Anita Rao", username: "anita", hasPassword: false },
+  ]);
+  expect(refused).toMatch(/^Demo mode is still on\. No active administrator login has a password/);
+  expect(refused).toContain("Hospital Administrator (admin), Anita Rao (anita)");
+  expect(refused).toContain("Users & Roles");
+  // A password without a username cannot be used to sign in either.
+  expect(passwordsRequiredProblem([{ name: "Hospital Administrator", username: null, hasPassword: true }])).toContain(
+    "Hospital Administrator (no username)"
+  );
+  expect(passwordsRequiredProblem([])).toContain("an administrator login");
 });

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 
 /**
  * Passwords for the specs that sign in with one. No password is written in the
@@ -14,16 +14,47 @@ import { expect, type Browser, type Page } from "@playwright/test";
  *   3. the user signs in with it, is held on My Account (a password someone
  *      else chose must be replaced, HMIS-150), and chooses the test password.
  *
+ * The administrator's own login ("admin") is set directly: a password an
+ * administrator sets on their own login is theirs, not one to change.
+ *
  * So a fresh database, one seeded with HMS_SEED_PASSWORD, and an older copy all
  * work. It changes the login's password on the database under test: run it on
- * a disposable copy or the dev database, never production. Choose an
- * HMS_TEST_PASSWORD that meets the password rule and contains no username.
+ * a disposable copy or the dev database, never production. It refuses to run
+ * unless the server under test is on this computer (localhost, 127.0.0.1 or
+ * ::1), or HMS_TEST_ALLOW_PASSWORD_WRITES=1 says another server is disposable.
+ * Choose an HMS_TEST_PASSWORD that meets the password rule and contains no
+ * username. HMS_TEST_PASSWORD and HMS_URL are read from the shell that runs
+ * Playwright, not from .env.local.
  */
 
 export const TEST_PASSWORD = process.env.HMS_TEST_PASSWORD || `Ward-${randomBytes(6).toString("hex")}-7k`;
 
 /** Logins already confirmed on TEST_PASSWORD in this worker. */
 const ready = new Set<string>();
+
+/** The administrator's username (seeded as "admin" whatever the name). */
+const ADMIN = "admin";
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * Setting passwords changes real logins on whatever server the run points at.
+ * Refused unless that server is on this computer, or the run says another one
+ * is disposable (HMS_TEST_ALLOW_PASSWORD_WRITES=1).
+ */
+export function assertPasswordWritesAllowed(baseURL = test.info().project.use.baseURL): void {
+  if (process.env.HMS_TEST_ALLOW_PASSWORD_WRITES === "1") return;
+  let host = "";
+  try {
+    host = new URL(baseURL ?? "").hostname;
+  } catch {}
+  if (!LOCAL_HOSTS.has(host)) {
+    throw new Error(
+      `Refusing to set login passwords on ${baseURL ?? "an unknown server"}: the password specs only write to a server on this computer. ` +
+        "Set HMS_TEST_ALLOW_PASSWORD_WRITES=1 only if that server holds a disposable copy."
+    );
+  }
+}
 
 /** Fill and send the sign-in form (it is folded away under demo mode). */
 export async function signInWithPassword(page: Page, username: string, password: string): Promise<void> {
@@ -54,6 +85,7 @@ export async function signInAsAdmin(page: Page): Promise<void> {
 
 /** As the administrator: set a new password for a login in Masters, Users & Roles. */
 export async function adminSetsPassword(page: Page, username: string, password: string): Promise<void> {
+  assertPasswordWritesAllowed();
   await signInAsAdmin(page);
   await page.goto("/masters/users");
   await page.locator(`tr[data-username="${username}"]`).getByRole("link", { name: /^Edit / }).click();
@@ -82,14 +114,25 @@ export function freshPassword(tag = "Temp"): string {
 
 /**
  * Make `username` sign in with TEST_PASSWORD (see above) and return it. Uses
- * its own browser context, so the caller's sessions are untouched.
+ * its own browser context, so the caller's sessions are untouched. That
+ * context runs JavaScript at the laptop size whatever the calling describe
+ * uses (Playwright gives every new context the test's `use` options): the
+ * screens it drives need both.
  */
 export async function ensurePassword(browser: Browser, username: string): Promise<string> {
   if (ready.has(username)) return TEST_PASSWORD;
-  const context = await browser.newContext();
+  assertPasswordWritesAllowed();
+  const context = await browser.newContext({ javaScriptEnabled: true, viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   try {
-    if ((await tryPassword(page, username, TEST_PASSWORD)) !== "workspace") {
+    if (username === ADMIN) {
+      if ((await tryPassword(page, username, TEST_PASSWORD)) !== "workspace") {
+        await adminSetsPassword(page, username, TEST_PASSWORD);
+        expect(await tryPassword(page, username, TEST_PASSWORD), "the administrator's own password opens the workspace").toBe(
+          "workspace"
+        );
+      }
+    } else if ((await tryPassword(page, username, TEST_PASSWORD)) !== "workspace") {
       const temporary = freshPassword();
       await adminSetsPassword(page, username, temporary);
       expect(await tryPassword(page, username, temporary), `${username}: a password set by the administrator opens My Account first`).toBe(

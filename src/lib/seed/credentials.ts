@@ -1,3 +1,4 @@
+import { isProductionMarked } from "@/lib/deployment";
 import { passwordProblem } from "@/lib/passwords";
 
 /**
@@ -10,10 +11,19 @@ import { passwordProblem } from "@/lib/passwords";
  * still works, and the administrator sets each login's password in Masters,
  * Users & Roles. A value that does not meet the password rule is refused before
  * anything is written, rather than seeding a weak shared password.
+ *
+ * Never on a production-marked deployment (HMS_ENV=production): there every
+ * login, the fixed "admin" included, would share one password that whoever
+ * knows it could claim first. Production seeds without passwords.
  */
 export function seedPassword(env: Record<string, string | undefined> = process.env): string | null {
   const value = env.HMS_SEED_PASSWORD ?? "";
   if (!value) return null;
+  if (isProductionMarked(env)) {
+    throw new Error(
+      "HMS_SEED_PASSWORD is refused on a production deployment (HMS_ENV=production). Seed without it, then set each login's password in Masters, Users & Roles. Nothing was seeded."
+    );
+  }
   const problem = passwordProblem(value);
   if (problem) throw new Error(`HMS_SEED_PASSWORD is not accepted. ${problem} Nothing was seeded.`);
   return value;

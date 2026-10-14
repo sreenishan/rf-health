@@ -5,10 +5,14 @@ import { ensurePassword, signInAsAdmin, signInWithPassword } from "./support/pas
  * Sign-in and access control.
  *
  * Read-only against clinical data. One test switches demo mode off, and one
- * disables a login; each undoes its change in `finally`, so the demo is left
- * as it was found. No password is written here: ensurePassword()
- * (support/passwords) makes each login answer to HMS_TEST_PASSWORD, or a
- * random password per run, through the screens (HMIS-018).
+ * disables a login; each undoes its change in `finally`.
+ *
+ * SETS PASSWORDS on the database under test: no password is written in this
+ * file, but ensurePassword() (support/passwords) gives the logins it signs in
+ * with (sujatha, mary, ravi, ramesh, deepak, and the administrator before demo
+ * mode goes off) HMS_TEST_PASSWORD, or a random password per run, through the
+ * screens (HMIS-018). Those passwords stay changed. Run it on a disposable copy
+ * or the dev database: it refuses any server not on this computer.
  */
 
 test("password sign-in lands on the role's workspace", async ({ page, browser }) => {
@@ -64,6 +68,8 @@ test("print documents require sign-in", async ({ page }) => {
 test("with demo mode off, one-click sign-in is gone and refused", async ({ page, browser }) => {
   // Before demo mode goes off: the fixture signs the administrator in with one click.
   const password = await ensurePassword(browser, "ravi");
+  // Demo mode goes off only while an administrator has a password to sign in with.
+  await ensurePassword(browser, "admin");
   await signInAsAdmin(page);
   await page.goto("/masters/security");
   await page.getByLabel(/Passwords required/).check();
