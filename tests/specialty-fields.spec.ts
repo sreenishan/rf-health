@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { loginAs, panel } from "./support/ui";
+import { RUN, registerPatient, type NewPatient } from "./support/journey";
 
 /**
  * Administrator-defined note fields per specialty, and notes that start empty.
@@ -39,10 +40,31 @@ const EF = "Ejection fraction";
 const NYHA = "NYHA class";
 const OBG = "Obstetrics & Gynaecology";
 
-/** Seeded patients; any registered patients will do. */
-const CARDIOLOGY_PATIENT_ID = 3;
-const SECOND_CARDIOLOGY_PATIENT_ID = 4;
-const OBG_PATIENT_ID = 8;
+/**
+ * Patients of this run's own, so no other spec's open visits (same-day visit
+ * rules) stand in the way of booking. Fresh mobile numbers per run.
+ */
+const CARDIOLOGY_PATIENT: NewPatient = {
+  name: "Venkatesh Raghunathan",
+  age: "64",
+  sex: "Male",
+  phone: `81${RUN}`,
+  address: "No. 22, Kamaraj Salai, Mylapore, Chennai 600004",
+};
+const SECOND_CARDIOLOGY_PATIENT: NewPatient = {
+  name: "Shanthi Gopalakrishnan",
+  age: "58",
+  sex: "Female",
+  phone: `82${RUN}`,
+  address: "Flat 3B, Lake View Apartments, Velachery, Chennai 600042",
+};
+const OBG_PATIENT: NewPatient = {
+  name: "Divya Ramamoorthy",
+  age: "29",
+  sex: "Female",
+  phone: `83${RUN}`,
+  address: "No. 7, Second Cross Street, Adyar, Chennai 600020",
+};
 
 const NOTE = {
   complaint: "Breathlessness on walking 100 metres for three weeks, with orthopnoea.",
@@ -187,15 +209,11 @@ test("administrator gives Cardiology a required number field and a list field", 
 test("front desk books two Cardiology visits and an Obstetrics visit", async ({ page }) => {
   await loginAs(page, /Front Desk/, /\/opd$/);
 
-  const uhidOf = async (patientId: number) => {
-    await page.goto(`/patients/${patientId}`);
-    return (await page.getByText(/^RFH\/\d{4}\/\d{5}$/).first().innerText()).trim();
-  };
-  cardiologyUhid = await uhidOf(CARDIOLOGY_PATIENT_ID);
-  secondCardiologyUhid = await uhidOf(SECOND_CARDIOLOGY_PATIENT_ID);
-  obgUhid = await uhidOf(OBG_PATIENT_ID);
+  const cardiology = await registerPatient(page, CARDIOLOGY_PATIENT);
+  const secondCardiology = await registerPatient(page, SECOND_CARDIOLOGY_PATIENT);
+  const obg = await registerPatient(page, OBG_PATIENT);
 
-  const book = async (patientId: number, department: string, consultant?: string) => {
+  const book = async (patientId: string, department: string, consultant?: string) => {
     await page.goto(`/patients/${patientId}/book-opd?department=${encodeURIComponent(department)}`);
     await expect(page.getByRole("link", { name: department, exact: true })).toHaveAttribute("aria-current", "true");
     const rows = page.getByRole("row").filter({ has: page.locator('input[name="consultantId"]') });
@@ -216,9 +234,13 @@ test("front desk books two Cardiology visits and an Obstetrics visit", async ({ 
   };
 
   // Two patients: one visit is signed, the other stays waiting for the new note.
-  await book(CARDIOLOGY_PATIENT_ID, SPECIALTY, CONSULTANT.name);
-  await book(SECOND_CARDIOLOGY_PATIENT_ID, SPECIALTY, CONSULTANT.name);
-  await book(OBG_PATIENT_ID, OBG);
+  await book(cardiology.id, SPECIALTY, CONSULTANT.name);
+  await book(secondCardiology.id, SPECIALTY, CONSULTANT.name);
+  await book(obg.id, OBG);
+  // Read only once every visit is booked, so a later test never runs on a half-booked set.
+  cardiologyUhid = cardiology.uhid;
+  secondCardiologyUhid = secondCardiology.uhid;
+  obgUhid = obg.uhid;
 });
 
 /** A waiting visit in the doctor's queue. */
@@ -227,7 +249,9 @@ function waitingVisit(page: Page, uhid: string, department: string): Locator {
     .getByRole("row")
     .filter({ hasText: uhid })
     .filter({ hasText: department })
-    .filter({ hasText: /\bWaiting\b/ })
+    // Exact match on the status badge: the row's text runs cells together
+    // ("...vitalsWaitingOpen..."), so a word-boundary regex never matches.
+    .filter({ has: page.getByText("Waiting", { exact: true }) })
     .first();
 }
 

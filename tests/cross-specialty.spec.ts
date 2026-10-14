@@ -597,8 +597,9 @@ test.describe("Cardiology, added by an administrator without code changes", () =
 
       await test.step("the doctor cannot reach Masters, Specialties, nor change the setting from a stale screen", async () => {
         await page.goto("/masters/specialties");
-        await expect(page).toHaveURL(/\/no-access$/);
+        // Refused in place by the shell (the address stays), or sent to /no-access.
         await expect(page.getByRole("heading", { name: "No access to this screen" })).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1, name: "Masters & Administration" })).toHaveCount(0);
 
         // The administrator's Cardiology form is open; then this browser signs
         // in as the doctor, and the form is sent with surgery ticked.
@@ -995,9 +996,16 @@ test.describe("role permissions on the new screens", () => {
           if (r.roles.includes(role)) {
             await expect(page, `${ROLE_LABEL[role]} opens ${r.path}`).not.toHaveURL(/\/no-access$/);
             await expect(page.getByRole("heading", { level: 1, name: r.title, exact: true })).toBeVisible();
+            await expect(page.getByRole("heading", { name: "No access to this screen" })).toHaveCount(0);
           } else {
-            await expect(page, `${ROLE_LABEL[role]} is turned away from ${r.path}`).toHaveURL(/\/no-access$/);
-            await expect(page.getByRole("heading", { name: "No access to this screen" })).toBeVisible();
+            // A screen outside the role's menu is refused in place by the shell
+            // (the address stays); a narrower page check sends to /no-access.
+            // Either way the refusal shows and the screen itself does not.
+            await expect(
+              page.getByRole("heading", { name: "No access to this screen" }),
+              `${ROLE_LABEL[role]} is turned away from ${r.path}`
+            ).toBeVisible();
+            await expect(page.getByRole("heading", { level: 1, name: r.title, exact: true })).toHaveCount(0);
           }
         });
       }
@@ -1005,8 +1013,8 @@ test.describe("role permissions on the new screens", () => {
       await test.step("a surgery case under review", async () => {
         await page.goto(caseUrl);
         if (!CASE_ROLES.includes(role)) {
-          await expect(page).toHaveURL(/\/no-access$/);
           await expect(page.getByRole("heading", { name: "No access to this screen" })).toBeVisible();
+          await expect(page.getByRole("heading", { name: ROLE_CASE_PROCEDURE })).toHaveCount(0);
           return;
         }
         await expect(page.getByRole("heading", { name: ROLE_CASE_PROCEDURE })).toBeVisible();

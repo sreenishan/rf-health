@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { loginAs, panel } from "./support/ui";
+import { RUN, registerPatient } from "./support/journey";
 
 /**
  * Specialties are a master, and the shared workflows stay specialty-neutral:
@@ -22,8 +23,16 @@ const CONSULTANT = {
   qualification: "MBBS, MD (General Medicine), DM (Cardiology)",
   regNo: "SMC/61208",
 };
-/** A seeded patient; any registered patient will do. */
-const PATIENT_ID = 3;
+/** A seeded patient, only to look at the booking screen's specialty list. */
+const SEEDED_PATIENT_ID = 3;
+/** The patient this run books: its own, so no other spec's open visits stand in the way. */
+const PATIENT = {
+  name: "Arumugam Natarajan",
+  age: "57",
+  sex: "Male" as const,
+  phone: `84${RUN}`,
+  address: "No. 15, Nehru Street, T. Nagar, Chennai 600017",
+};
 
 const NOTE = {
   complaint: "Breathlessness on climbing stairs for two weeks, with ankle swelling by evening.",
@@ -109,7 +118,7 @@ test("administrator adds a specialty on the generic template, and a consultant i
   await deactivate.form.getByLabel("Status").selectOption("inactive");
   await deactivate.form.getByRole("button", { name: "Save Changes" }).click();
   await expect(page.getByText(new RegExp(`${SPECIALTY} saved as inactive\\. \\d+ consultants? (is|are) still filed under it`))).toBeVisible();
-  await page.goto(`/patients/${PATIENT_ID}/book-opd`);
+  await page.goto(`/patients/${SEEDED_PATIENT_ID}/book-opd`);
   await expect(page.getByRole("link", { name: SPECIALTY, exact: true })).toHaveCount(0);
 
   const reactivate = await specialtyForm(page);
@@ -122,12 +131,10 @@ test("administrator adds a specialty on the generic template, and a consultant i
 test("front desk books OPD visits in the new specialty and in Orthopaedics", async ({ page }) => {
   await loginAs(page, /Front Desk/, /\/opd$/);
 
-  await page.goto(`/patients/${PATIENT_ID}`);
-  uhid = (await page.getByText(/^RFH\/\d{4}\/\d{5}$/).first().innerText()).trim();
-  expect(uhid).not.toBe("");
+  const patient = await registerPatient(page, PATIENT);
 
   const book = async (department: string, consultant?: string) => {
-    await page.goto(`/patients/${PATIENT_ID}/book-opd?department=${encodeURIComponent(department)}`);
+    await page.goto(`/patients/${patient.id}/book-opd?department=${encodeURIComponent(department)}`);
     await expect(page.getByRole("link", { name: department, exact: true })).toHaveAttribute("aria-current", "true");
     // A consultant this patient has an appointment with today is not offered
     // for a walk-in (its radio is disabled): book with one that is.
@@ -146,6 +153,7 @@ test("front desk books OPD visits in the new specialty and in Orthopaedics", asy
 
   await book(SPECIALTY, CONSULTANT.name);
   await book("Orthopaedics");
+  uhid = patient.uhid;
 });
 
 test("doctor writes and signs a note on the generic template; Orthopaedics keeps its own", async ({ page }) => {
@@ -157,7 +165,9 @@ test("doctor writes and signs a note on the generic template; Orthopaedics keeps
     .getByRole("row")
     .filter({ hasText: uhid })
     .filter({ hasText: SPECIALTY })
-    .filter({ hasText: /\bWaiting\b/ })
+    // Exact match on the status badge: the row's text runs cells together
+    // ("...vitalsWaitingOpen..."), so a word-boundary regex never matches.
+    .filter({ has: page.getByText("Waiting", { exact: true }) })
     .first();
   await visit.getByRole("button", { name: "Open Consultation" }).click();
   await page.waitForURL(/\/doctor\/consult\/\d+$/);
@@ -191,7 +201,9 @@ test("doctor writes and signs a note on the generic template; Orthopaedics keeps
     .getByRole("row")
     .filter({ hasText: uhid })
     .filter({ hasText: "Orthopaedics" })
-    .filter({ hasText: /\bWaiting\b/ })
+    // Exact match on the status badge: the row's text runs cells together
+    // ("...vitalsWaitingOpen..."), so a word-boundary regex never matches.
+    .filter({ has: page.getByText("Waiting", { exact: true }) })
     .first();
   await ortho.getByRole("link", { name: /./ }).first().click();
   await page.waitForURL(/\/doctor\/consult\/\d+$/);
