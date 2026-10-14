@@ -224,8 +224,8 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
       await labPanel.getByRole("combobox", { name: /investigation/i }).selectOption(chosen.value);
       await labPanel.getByRole("button", { name: "Add", exact: true }).click();
       // Assert on the running count, not on the name: the name also appears in
-      // the select's own option list, so matching it proves nothing was raised.
-      await expect(labPanel).toContainText(`${i + 1} raised`);
+      // the select's own option list, so matching it proves nothing was ordered.
+      await expect(labPanel).toContainText(`${i + 1} ordered`);
     }
 
     // One prescription. Dose, frequency, duration and quantity start empty:
@@ -399,12 +399,12 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     const fresh = options.find((o) => o.name !== labOne && o.name !== labTwo);
     expect(fresh, "a third laboratory service to order").toBeTruthy();
     wardLab = fresh!.name;
-    const raisedBefore = (await labPanel.innerText()).match(/(\d+) raised/)?.[1] ?? "0";
+    const raisedBefore = (await labPanel.innerText()).match(/(\d+) ordered/)?.[1] ?? "0";
     await labPanel.getByRole("combobox", { name: /investigation/i }).selectOption(fresh!.value);
     await labPanel.getByRole("button", { name: "Add", exact: true }).click();
     // Count again rather than matching the name — the name is also in the
     // select's option list, so a name match would pass without an order.
-    await expect(labPanel).toContainText(`${Number(raisedBefore) + 1} raised`);
+    await expect(labPanel).toContainText(`${Number(raisedBefore) + 1} ordered`);
 
     // Discharge — the six summary fields, then release the bed.
     const dischargePanel = panel(page, /^Discharge$/);

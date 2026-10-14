@@ -9,9 +9,13 @@ import {
 } from "@/app/(app)/radiology/_lib/studies";
 
 /**
- * An encounter's investigations as the consultant raised them: laboratory tests
- * and imaging studies, in one list, for the order pad and the two printed
- * clinical documents.
+ * Every investigation on an encounter: laboratory tests and imaging studies, in
+ * one list, for the order pad and the two printed clinical documents.
+ *
+ * Not only the consultant's: the Radiology desk can register a study on the
+ * visit too (`raiseRadiologyOrder`), and no order records who placed it, so
+ * screens and documents built on this list must not credit the consultant with
+ * ordering what is in it.
  *
  * A laboratory test is a `lab_order`. An imaging study ordered by a consultant
  * is a `radiology_order` (it goes straight to the Radiology worklist). Before

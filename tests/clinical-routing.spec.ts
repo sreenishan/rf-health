@@ -1,5 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fillField, fillRemainingRequired, loginAs, panel, rx, selectField, switchRole } from "./support/ui";
+import {
+  control,
+  fillField,
+  fillRemainingRequired,
+  loginAs,
+  panel,
+  rx,
+  selectField,
+  switchRole,
+} from "./support/ui";
 
 /**
  * Clinical routing and attribution.
@@ -9,7 +18,9 @@ import { fillField, fillRemainingRequired, loginAs, panel, rx, selectField, swit
  *    investigations and the printed prescription, and on the bill exactly once.
  *    The signed note names the login that signed it, with that login's
  *    registration number, and the consultant of record separately.
- * 2. A doctor prescribes from the inpatient chart.
+ * 2. A doctor prescribes from the inpatient chart. The discharge form is not
+ *    pre-filled with it: the drug is offered beside the form and goes into
+ *    Discharge Medication only when the doctor adds it.
  *
  * WRITES DATA, like the demo journey: one OPD visit with an imaging order and a
  * signed note, and one prescription line on a seeded admission, per run. Reset
@@ -88,7 +99,7 @@ test("an imaging order goes to Radiology, not the lab, is billed once, and the n
     await investigations.getByRole("button", { name: "Add", exact: true }).click();
 
     await expect(page.getByText("Imaging study ordered. It is on the Radiology worklist.")).toBeVisible();
-    await expect(investigations).toContainText("1 raised");
+    await expect(investigations).toContainText("1 ordered");
     const raised = investigations.getByRole("listitem").filter({ hasText: study });
     await expect(raised).toHaveCount(1);
     await expect(raised).toContainText("Ordered");
@@ -112,7 +123,8 @@ test("an imaging order goes to Radiology, not the lab, is billed once, and the n
 
   await test.step("the printed prescription carries the study, the signer and the consultant", async () => {
     await page.goto(`/print/prescription/${encounterId}`);
-    await expect(page.getByText("Investigations Advised")).toBeVisible();
+    // Neutral heading: the list can include studies the Radiology desk registered.
+    await expect(page.getByText("Investigations on this Visit")).toBeVisible();
     await expect(page.getByText(study, { exact: true }).first()).toBeVisible();
     await expect(page.locator('[data-signature="signer"]')).toContainText(
       `Consultation note signed by ${doctorName}`
@@ -157,8 +169,11 @@ test("a doctor prescribes from the inpatient chart, and its notes name their sig
   const doctorName = await doctorLoginName(page);
   await loginAs(page, /, Doctor$/, /\/doctor$/);
   await page.goto("/doctor/inpatients");
-  const chart = page.locator('a[href^="/doctor/inpatients/"]').first();
-  await expect(chart, "an admitted patient on the doctor's list").toBeVisible();
+  // The demo's doctor login signs its own consultant's seeded notes only, so
+  // open a patient under that consultant.
+  const own = page.getByRole("row").filter({ hasText: doctorName });
+  const chart = own.getByRole("link", { name: "Open Chart" }).first();
+  await expect(chart, "an admitted patient under the doctor login's consultant").toBeVisible();
   await chart.click();
   await page.waitForURL(/\/doctor\/inpatients\/\d+$/);
   const chartUrl = page.url();
@@ -183,4 +198,16 @@ test("a doctor prescribes from the inpatient chart, and its notes name their sig
   // Seeded notes on the chart were signed by the doctor login.
   const notes = panel(page, /^Clinical Notes$/);
   await expect(notes.getByText(new RegExp(`^Signed by ${rx(doctorName)}`)).first()).toBeVisible();
+
+  // Nothing is pre-filled into the discharge summary. The drug is offered beside
+  // the form and goes in only when the doctor adds it. (Not submitted: the
+  // seeded patient stays admitted.)
+  const discharge = panel(page, /^Discharge$/);
+  const medication = control(discharge, /^Discharge Medication/);
+  await expect(medication).toHaveValue("");
+  await expect(control(discharge, /^Final Diagnosis/)).toHaveValue("");
+  const line = discharge.getByRole("listitem").filter({ hasText: "Tab. Pantoprazole 40 mg" }).last();
+  await expect(line).toContainText("during the stay");
+  await line.getByRole("button", { name: /^Add to Discharge Medication/ }).click();
+  await expect(medication).toHaveValue(/Tab\. Pantoprazole 40 mg · 1 tab · 1-0-0 · 7 days/);
 });

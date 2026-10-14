@@ -8,6 +8,7 @@ import {
   labResult,
   labSample,
   patient,
+  radiologyOrder,
   type Consultant,
   type Encounter,
   type LabOrder,
@@ -131,12 +132,17 @@ export async function labRows(): Promise<LabRow[]> {
     });
 }
 
-/** How many imaging investigations were raised from a consultation. */
-export async function imagingOrderCount(): Promise<number> {
-  return (await db
-      .select({ testName: labOrder.testName })
-      .from(labOrder))
-    .filter((r) => isImaging(r.testName)).length;
+/**
+ * How many imaging studies are waiting to be performed at Radiology. A
+ * consultant's imaging order is a `radiology_order` and never reaches the
+ * laboratory tables, so this counts the radiology worklist, not lab orders.
+ */
+export async function imagingAwaitingCount(): Promise<number> {
+  const [row] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(radiologyOrder)
+      .where(eq(radiologyOrder.status, "ordered"));
+  return row?.n ?? 0;
 }
 
 export type LabContext = LabRow & { results: LabResult[]; validatedById: number | null };

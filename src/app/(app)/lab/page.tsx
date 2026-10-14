@@ -9,8 +9,9 @@ import { Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { templateFor, waitedFor } from "./_lib/analytes";
-import { imagingOrderCount, labRows } from "./_lib/queries";
+import { imagingAwaitingCount, labRows } from "./_lib/queries";
 import { requirePageAccess } from "@/lib/auth";
+import { canAccess } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +44,7 @@ const Divider = () => <span aria-hidden className="h-8 w-px shrink-0 bg-line" />
 const STALE_MINUTES = 240;
 
 export default async function PendingSamplesPage() {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const rows = await labRows();
   const now = new Date();
 
@@ -53,7 +54,7 @@ export default async function PendingSamplesPage() {
   const collected = rows.filter((r) => r.stage === "collected");
   const awaitingValidation = rows.filter((r) => r.stage === "resulted");
   const released = rows.filter((r) => r.stage === "validated");
-  const imaging = await imagingOrderCount();
+  const imaging = await imagingAwaitingCount();
 
   const overdue = pending.filter(
     (r) => now.getTime() - r.order.orderedAt.getTime() > STALE_MINUTES * 60_000
@@ -200,12 +201,15 @@ export default async function PendingSamplesPage() {
         <Panel className="mt-3" bodyClassName="px-[20px] py-[14px]">
           <p className="flex items-center gap-2 text-[12px] text-ink-2">
             <ScanLine size={14} strokeWidth={2} className="shrink-0 text-ink-3" />
-            {imaging} imaging investigation{imaging === 1 ? "" : "s"} raised from consultations.
-            Chest films, ultrasound and ECG carry no specimen and are performed and reported by
+            {imaging} imaging stud{imaging === 1 ? "y is" : "ies are"} waiting at Radiology.
+            Imaging ordered from a consultation goes to the radiology worklist, not this bench:
+            chest films, ultrasound and ECG carry no specimen and are performed and reported by
             Radiology.
-            <Link href="/radiology" className="font-medium text-accent hover:underline">
-              Open the radiology worklist
-            </Link>
+            {canAccess(user.role, "/radiology") && (
+              <Link href="/radiology" className="font-medium text-accent hover:underline">
+                Open the radiology worklist
+              </Link>
+            )}
           </p>
         </Panel>
       )}

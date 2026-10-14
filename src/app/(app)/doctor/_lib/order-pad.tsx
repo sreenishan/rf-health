@@ -13,8 +13,8 @@ import { DOSE_OPTIONS, DRUG_SUGGESTIONS, DURATION_OPTIONS, FREQUENCY_OPTIONS } f
 import { PadEmpty, PadList, PadRow, RaiseBlock, SigToken } from "./clinical-ui";
 
 /**
- * The order pad the consultation screen and the inpatient chart share: what has
- * been raised on the encounter, and (while the visit is open and the signed-in
+ * The order pad the consultation screen and the inpatient chart share: what is
+ * on order for the encounter, and (while the visit is open and the signed-in
  * role may order) the form that raises the next one. Each form is its own
  * sibling `<form>`, never nested in the note, so raising an order can never
  * carry an unsaved note with it.
@@ -60,7 +60,7 @@ export async function InvestigationsPanel({
       actions={
         rows.length > 0 && (
           <span className="tnum text-[11px] text-ink-3">
-            {rows.length} raised · {inr(total)}
+            {rows.length} ordered · {inr(total)}
           </span>
         )
       }
@@ -87,13 +87,21 @@ export async function InvestigationsPanel({
                 ) : (
                   <span className="font-medium text-ink-2">Laboratory</span>
                 )}
-                <span>Raised {fmtRaised(r.orderedAt, raised)}</span>
+                <span>Ordered {fmtRaised(r.orderedAt, raised)}</span>
               </div>
             </PadRow>
           ))}
         </PadList>
       ) : (
         <PadEmpty>{empty}</PadEmpty>
+      )}
+      {rows.some((r) => r.kind === "imaging") && (
+        // The Radiology desk can register a study on a visit too, and an order
+        // records no orderer, so this list does not say who ordered each one.
+        <p className="border-t border-line px-3 py-2 text-[11px] leading-snug text-ink-3">
+          Imaging includes any study the Radiology desk registered on this visit. Who ordered each
+          study is not recorded.
+        </p>
       )}
 
       {options ? (

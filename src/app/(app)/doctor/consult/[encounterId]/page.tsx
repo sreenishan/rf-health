@@ -257,7 +257,7 @@ export default async function ConsultationPage({
             rows={investigations}
             canOrder={visitOpen && canAct(user.role, "addLabOrder")}
             closedNote={visitOpen ? undefined : closedNote}
-            empty="No investigations raised for this visit yet. A laboratory test goes to the lab, an imaging study to the Radiology worklist, and both to the bill at once."
+            empty="No investigations ordered for this visit yet. A laboratory test goes to the lab, an imaging study to the Radiology worklist, and both to the bill at once."
           />
 
           <PrescriptionPanel

@@ -32,6 +32,7 @@ import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { dischargePatient, saveRoundNote } from "@/app/actions/clinical";
 import {
+  DISCHARGE_FIELDS,
   DISCHARGE_TEMPLATE,
   DISCHARGE_TEMPLATE_KEY,
   DISCHARGE_TYPES,
@@ -39,6 +40,7 @@ import {
   noteMode,
   rxLine,
 } from "../../_lib/notes";
+import { ChartCarryOver, type CarryGroup } from "../../_lib/chart-carry-over";
 import { VitalsInstrument, latestByEncounter, vitalsTakenAt } from "../../_lib/vitals";
 import {
   Figure,
@@ -129,17 +131,46 @@ export default async function InpatientChartPage({
   const stay = dayOfStay(adm.admittedAt, adm.dischargedAt ?? new Date());
   const labTotal = investigationsTotal(investigations);
 
-  // Carry what is already on the chart into the discharge summary rather than
-  // asking the consultant to retype it.
+  // What the chart already holds, offered beside the discharge form. Nothing is
+  // pre-filled (owner decision): every drug on the encounter is listed, stopped
+  // ones included since a prescription cannot be stopped in the record, so the
+  // clinician adds each discharge line they mean.
   const consultNote = notes.find(
     (n) => n.templateKey === template.key && noteMode(template, n.payload) === "consult"
   );
   const dx = consultNote
     ? findNoteDiagnosis(template, consultNote.payload, "consult")
     : null;
-  const dischargeInitial: Record<string, string> = {};
-  if (dx) dischargeInitial.diagnosis = dx.value;
-  if (rxs.length) dischargeInitial.discharge_medication = rxs.map(rxLine).join("\n");
+  const dischargeLabel = (key: string) => DISCHARGE_FIELDS.find((f) => f.key === key)?.label ?? key;
+  const chartReference: CarryGroup[] = [];
+  if (dx && consultNote) {
+    chartReference.push({
+      title: `${dx.label} on the consultation note`,
+      field: "diagnosis",
+      fieldLabel: dischargeLabel("diagnosis"),
+      lines: [
+        {
+          key: `dx-${consultNote.id}`,
+          text: dx.value,
+          caption: `${signedByText(signerOf(signers, consultNote.authoredBy))} · ${fmtDateTime(consultNote.createdAt)}`,
+        },
+      ],
+    });
+  }
+  if (rxs.length) {
+    chartReference.push({
+      title: "Prescribed on this encounter",
+      field: "discharge_medication",
+      fieldLabel: dischargeLabel("discharge_medication"),
+      lines: rxs.map((r) => ({
+        key: `rx-${r.id}`,
+        text: rxLine(r),
+        caption: `Prescribed ${fmtDateTime(r.orderedAt)}${
+          r.orderedAt >= adm.admittedAt ? " · during the stay" : " · before admission"
+        } · Qty ${r.quantity}`,
+      })),
+    });
+  }
 
   return (
     <>
@@ -187,7 +218,7 @@ export default async function InpatientChartPage({
         <Figure
           label="Investigations"
           value={investigations.length}
-          hint={investigations.length ? inr(labTotal) : "none raised"}
+          hint={investigations.length ? inr(labTotal) : "none ordered"}
         />
         <FigureDivider />
         <Stat label="Admitted" value={fmtDateTime(adm.admittedAt)} />
@@ -310,7 +341,7 @@ export default async function InpatientChartPage({
               >
                 <form action={dischargePatient}>
                   <input type="hidden" name="admissionId" value={adm.id} />
-                  <div className="border-b border-line px-[20px].5 py-3">
+                  <div className="border-b border-line px-3.5 py-3">
                     <FieldGrid>
                       <Field label="Discharge Type" span={5} required>
                         <Select name="dischargeType" defaultValue={DISCHARGE_TYPES[0]} required>
@@ -323,8 +354,11 @@ export default async function InpatientChartPage({
                       </Field>
                     </FieldGrid>
                   </div>
+                  {chartReference.length > 0 && (
+                    <ChartCarryOver heading="On the chart" groups={chartReference} />
+                  )}
                   <NoteBands>
-                    <TemplateForm template={DISCHARGE_TEMPLATE} initial={dischargeInitial} />
+                    <TemplateForm template={DISCHARGE_TEMPLATE} />
                   </NoteBands>
                   <NoteActionBar
                     note={
@@ -357,7 +391,7 @@ export default async function InpatientChartPage({
                 <Figure
                   label="Investigations"
                   value={investigations.length}
-                  hint={investigations.length ? inr(labTotal) : "none raised"}
+                  hint={investigations.length ? inr(labTotal) : "none ordered"}
                 />
                 <Stat label="Discharge type" value={adm.dischargeType ?? "–"} />
               </div>
@@ -463,7 +497,7 @@ export default async function InpatientChartPage({
             rows={investigations}
             canOrder={chartOpen && canAct(user.role, "addLabOrder")}
             closedNote={chartOpen ? undefined : closedNote}
-            empty="No investigations raised on this admission yet."
+            empty="No investigations ordered on this admission yet."
             raised="datetime"
           />
 
