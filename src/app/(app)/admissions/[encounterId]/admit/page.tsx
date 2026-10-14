@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AlertTriangle, CalendarClock, Check } from "lucide-react";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import {
   admission,
+  bed as bedTable,
   clinicalNote,
   consultant,
   db,
@@ -11,9 +12,11 @@ import {
   encounterPayer,
   patient,
   payer,
+  ward as wardTable,
 } from "@/lib/db";
 import { admitPatient } from "@/app/actions/admission";
-import { reserveBed } from "@/app/actions/beds";
+import { releaseBed, reserveBed } from "@/app/actions/beds";
+import { canAct } from "@/lib/action-roles";
 import { inr } from "@/lib/money";
 import { cn, fmtDateTime } from "@/lib/utils";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -148,6 +151,15 @@ export default async function AdmitPage({
   if (stays.length > 0) {
     const refused = stayRefused === "open";
     const current = stays[0];
+    // A bed still held for this request (reserved before the other stay
+    // opened) blocks the ward for a request that cannot be admitted: show it,
+    // and let the desk give it back.
+    const reservedHere = await db
+      .select({ id: bedTable.id, bedNumber: bedTable.bedNumber, wardName: wardTable.name })
+      .from(bedTable)
+      .innerJoin(wardTable, eq(wardTable.id, bedTable.wardId))
+      .where(and(eq(bedTable.reservedEncounterId, encounterId), eq(bedTable.status, "reserved")));
+    const canRelease = canAct(user.role, "releaseBed");
     return (
       <>
         <PageHeader title="Admit Patient" subtitle="A patient holds one bed at a time" breadcrumb={breadcrumb} />
@@ -172,7 +184,20 @@ export default async function AdmitPage({
               {refused ? "Nothing was saved and no bed was allotted. " : ""}A patient holds one bed at a
               time, so this request can be admitted only after that stay is discharged.
             </p>
+            {reservedHere.map((h) => (
+              <p key={h.id} data-held-bed className="mt-[4px] text-[13px] leading-[19px] text-ink-2">
+                {h.wardName} · {h.bedNumber} is still reserved for this request, so nobody else can be
+                admitted into it.{canRelease ? " Release it to give it back to the ward." : ""}
+              </p>
+            ))}
             <div className="mt-[12px] flex flex-wrap gap-[8px]">
+              {canRelease &&
+                reservedHere.map((h) => (
+                  <form key={h.id} action={releaseBed}>
+                    <input type="hidden" name="bedId" value={h.id} />
+                    <SubmitButton variant="secondary">Release {h.bedNumber}</SubmitButton>
+                  </form>
+                ))}
               {current.bedId !== null && canAccess(user.role, `/beds/${current.bedId}`) && (
                 <Link href={`/beds/${current.bedId}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
                   Open ward record

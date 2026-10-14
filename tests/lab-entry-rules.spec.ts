@@ -91,14 +91,120 @@ test("a completed entry is accepted exactly as chosen, and flags are still deriv
   expect(parseValue(" 1.02 ")).toBe(1.02);
   expect(parseValue("-2.5")).toBe(-2.5);
   expect(parseValue("1e3")).toBe(1000);
+  expect(parseValue("1,23,456")).toBe(123456);
+  expect(parseValue("12,345.6")).toBe(12345.6);
 });
 
-test("free-text analytes stay optional; a culture with no growth needs no organism", () => {
+test("a comma that is not digit grouping is refused, never read as another number", () => {
+  // "0,5" used to be read as 5, so a serum potassium of "0,5" was stored flagged Normal.
+  for (const bad of ["0,5", "1,2", "5,4,0,0", ",5", "5,", "1,2345", "12,34", "123,45,678", "5,,400"]) {
+    expect(parseValue(bad), bad).toBeNull();
+    const r = checkEntry(RBS, post(RBS, { "Blood Glucose, Random": bad }));
+    expect(r.ok, bad).toBe(false);
+    if (!r.ok) expect(r.error).toBe(`Nothing was saved. Blood Glucose, Random must be a number, and "${bad}" is not one.`);
+  }
+  // Real grouping, international or Indian, still reads.
+  for (const [good, n] of [["5,400", 5400], ["12,345,678", 12345678], ["1,00,000", 100000], ["1,23,45,678", 12345678], ["< 1,000.5", 1000.5]] as const) {
+    expect(parseValue(good), good).toBe(n);
+  }
+});
+
+test("a culture with no growth needs no organism, and the culture result itself is required", () => {
   const r = checkEntry(CULTURE, post(CULTURE, { "Culture, Aerobic (48 hours)": "No growth" }));
   expect(r.ok).toBe(true);
   if (r.ok) expect(r.values.map((v) => v.analyte.name)).toEqual(["Culture, Aerobic (48 hours)"]);
-  // The culture result itself is a choice, so it is still required.
-  expect(checkEntry(CULTURE, post(CULTURE, { "Organism Isolated": "Klebsiella pneumoniae" })).ok).toBe(false);
+  // The culture result itself is a choice, so it is still required, and its
+  // absence is reported as missing rather than as a mismatch with the text.
+  const missing = checkEntry(CULTURE, post(CULTURE, { "Organism Isolated": "Klebsiella pneumoniae" }));
+  expect(missing.ok).toBe(false);
+  if (!missing.ok) {
+    expect(missing.error).toBe("Nothing was saved. Enter or choose a result for Culture, Aerobic (48 hours).");
+  }
+});
+
+test("a growth is refused without its organism and sensitivity, and no growth with either", () => {
+  // HMIS-125: a culture saved as 1 of 3 analytes, then locked for good.
+  const bare = checkEntry(CULTURE, post(CULTURE, { "Culture, Aerobic (48 hours)": "Growth seen" }));
+  expect(bare.ok).toBe(false);
+  if (!bare.ok) {
+    expect(bare.error).toBe(
+      'Nothing was saved. Culture, Aerobic (48 hours) is "Growth seen", so enter Organism Isolated and Antibiotic Sensitivity.'
+    );
+  }
+  const noSensitivity = checkEntry(
+    CULTURE,
+    post(CULTURE, { "Culture, Aerobic (48 hours)": "Growth seen", "Organism Isolated": "Klebsiella pneumoniae" })
+  );
+  expect(noSensitivity.ok).toBe(false);
+  if (!noSensitivity.ok) {
+    expect(noSensitivity.error).toBe(
+      'Nothing was saved. Culture, Aerobic (48 hours) is "Growth seen", so enter Antibiotic Sensitivity.'
+    );
+  }
+  // Spaces are not an entry.
+  const spaces = post(CULTURE, {
+    "Culture, Aerobic (48 hours)": "Growth seen",
+    "Organism Isolated": "  ",
+    "Antibiotic Sensitivity": "  ",
+  });
+  expect(checkEntry(CULTURE, spaces).ok).toBe(false);
+
+  // The contradiction: no growth, yet an organism or a sensitivity pattern.
+  const contradiction = checkEntry(
+    CULTURE,
+    post(CULTURE, {
+      "Culture, Aerobic (48 hours)": "No growth",
+      "Organism Isolated": "Klebsiella pneumoniae",
+      "Antibiotic Sensitivity": "Resistant to all",
+    })
+  );
+  expect(contradiction.ok).toBe(false);
+  if (!contradiction.ok) {
+    expect(contradiction.error).toBe(
+      'Nothing was saved. Culture, Aerobic (48 hours) is "No growth", so leave Organism Isolated and Antibiotic Sensitivity blank.'
+    );
+  }
+  const sensitivityOnly = post(CULTURE, {
+    "Culture, Aerobic (48 hours)": "No growth",
+    "Antibiotic Sensitivity": "Sensitive to Meropenem",
+  });
+  expect(checkEntry(CULTURE, sensitivityOnly).ok).toBe(false);
+
+  // A complete growth is stored exactly as entered, and flagged abnormal.
+  const complete = checkEntry(
+    CULTURE,
+    post(CULTURE, {
+      "Culture, Aerobic (48 hours)": "Growth seen",
+      "Organism Isolated": "Klebsiella pneumoniae",
+      "Antibiotic Sensitivity": "Sensitive to Meropenem, Amikacin",
+    })
+  );
+  expect(complete.ok).toBe(true);
+  if (complete.ok) {
+    expect(complete.values.map((v) => [v.analyte.name, v.value])).toEqual([
+      ["Culture, Aerobic (48 hours)", "Growth seen"],
+      ["Organism Isolated", "Klebsiella pneumoniae"],
+      ["Antibiotic Sensitivity", "Sensitive to Meropenem, Amikacin"],
+    ]);
+    expect(deriveFlag(complete.values[0].analyte, "Growth seen", "M")).toBe("high");
+  }
+});
+
+test("every requiredWhen in the catalogue names a choice on its own panel and values that choice lists", () => {
+  let rules = 0;
+  for (const [testName, t] of Object.entries(LAB_TESTS)) {
+    for (const a of t.analytes) {
+      if (a.kind !== "text" || !a.requiredWhen) continue;
+      rules++;
+      const rule = a.requiredWhen;
+      const choice = t.analytes.find((b) => b.name === rule.analyte);
+      expect(choice?.kind, `${testName}: ${a.name} depends on a choice`).toBe("choice");
+      if (choice?.kind === "choice") {
+        for (const v of rule.values) expect(choice.options, `${testName}: ${a.name}`).toContain(v);
+      }
+    }
+  }
+  expect(rules, "the culture's organism and sensitivity").toBeGreaterThanOrEqual(2);
 });
 
 test("a test with no template (one free-text line) still needs a value", () => {
@@ -113,12 +219,20 @@ test("every choice analyte in the catalogue refuses missing and unlisted values 
     t.analytes.forEach((a, i) => {
       if (a.kind !== "choice") return;
       choices++;
-      // Fill every other analyte validly, so only this one decides.
-      const valid = (j: number) => {
-        const b = t.analytes[j];
-        return b.kind === "choice" ? b.options[0] : b.kind === "numeric" ? "1" : "";
+      // Fill every other analyte validly, so only this one decides. Text tied
+      // to a choice is entered exactly when the choice posted calls for it.
+      const withValue = (v: string) => {
+        const posted = (j: number): string => {
+          if (j === i) return v;
+          const b = t.analytes[j];
+          if (b.kind === "choice") return b.options[0];
+          if (b.kind === "numeric") return "1";
+          const rule = b.requiredWhen;
+          if (!rule) return "";
+          return rule.values.includes(posted(t.analytes.findIndex((c) => c.name === rule.analyte))) ? "Entered" : "";
+        };
+        return posted;
       };
-      const withValue = (v: string) => (j: number) => (j === i ? v : valid(j));
       expect(checkEntry(t.analytes, withValue("")).ok, `${testName}: ${a.name} missing`).toBe(false);
       expect(checkEntry(t.analytes, withValue("Z")).ok, `${testName}: ${a.name} = Z`).toBe(false);
       for (const option of a.options) {

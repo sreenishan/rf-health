@@ -23,10 +23,13 @@ import {
  *  3. Crafted submissions write nothing and say so: a form sent with the
  *     browser check switched off (no v_0 at all), a choice the list does not
  *     offer ("Z"), and "abc" in a numeric field (the input turned into text).
- *  4. A completed form stores exactly what was chosen ("B", "Negative": the
+ *  4. A culture saved as "Growth seen" without its organism and sensitivity,
+ *     or as "No growth" with an organism, writes nothing; a complete growth
+ *     stores exactly what was entered.
+ *  5. A completed form stores exactly what was chosen ("B", "Negative": the
  *     values that used to be defaulted were "A", "Positive"), and the released
  *     report prints those; a numeric value still saves and is flagged.
- *  5. The other result form, the radiology report, pre-selects no reporting
+ *  6. The other result form, the radiology report, pre-selects no reporting
  *     radiologist either (the same pattern: a required select that used to
  *     open on the first consultant).
  *
@@ -35,7 +38,7 @@ import {
  *
  * Tests a panel only when the service master carries it (the shipped seed
  * carries all six). WRITES DATA (one patient, one OPD visit, up to six lab
- * orders, samples and two entered results, one released report, one imaging
+ * orders, samples and three entered results, one released report, one imaging
  * order marked performed per run): reset the demo afterwards for a clean demo.
  */
 
@@ -50,6 +53,7 @@ const CHOICE_PANELS = [
   "Urine Routine & Microscopy",
 ];
 const GROUPING = "Blood Grouping & Rh Typing";
+const CULTURE = "Blood Culture & Sensitivity";
 const NUMERIC = "Random Blood Sugar (RBS)";
 
 let patient: Registered | undefined;
@@ -209,6 +213,50 @@ test("crafted submissions write nothing: no v_0, an unlisted choice, a non-numbe
   await expect(page.getByText('Nothing was saved. Blood Glucose, Random must be a number, and "abc" is not one.')).toBeVisible();
   await expect(entryForm(page), "no result stored").toBeVisible();
   await expect(page.getByRole("button", { name: "Release Report" })).toHaveCount(0);
+});
+
+test("a culture with growth is refused without its organism and sensitivity, and stored once complete", async ({ page }) => {
+  test.skip(!orders.has(CULTURE), `${CULTURE} is not on the service master`);
+  await signInAs(page, "lab");
+
+  // 1. Growth seen, organism and sensitivity left blank (HMIS-125: 1 of 3, then locked).
+  await openOrder(page, CULTURE);
+  let form = entryForm(page);
+  await form.locator('select[name="v_0"]').selectOption("Growth seen");
+  await form.getByRole("button", { name: "Save Results" }).click();
+  await expect(
+    page.getByText(
+      'Nothing was saved. Culture, Aerobic (48 hours) is "Growth seen", so enter Organism Isolated and Antibiotic Sensitivity.'
+    )
+  ).toBeVisible();
+  await expect(entryForm(page), "no result stored").toBeVisible();
+  await expect(page.getByRole("button", { name: "Release Report" })).toHaveCount(0);
+
+  // 2. No growth, yet an organism typed: a contradiction, refused too.
+  await openOrder(page, CULTURE);
+  form = entryForm(page);
+  await form.locator('select[name="v_0"]').selectOption("No growth");
+  await form.locator('input[name="v_1"]').fill("Klebsiella pneumoniae");
+  await form.getByRole("button", { name: "Save Results" }).click();
+  await expect(
+    page.getByText('Nothing was saved. Culture, Aerobic (48 hours) is "No growth", so leave Organism Isolated blank.')
+  ).toBeVisible();
+  await expect(entryForm(page), "no result stored").toBeVisible();
+
+  // 3. Complete: stored exactly as entered.
+  await openOrder(page, CULTURE);
+  form = entryForm(page);
+  await form.locator('select[name="v_0"]').selectOption("Growth seen");
+  await form.locator('input[name="v_1"]').fill("Klebsiella pneumoniae");
+  await form.locator('input[name="v_2"]').fill("Sensitive to Meropenem, Amikacin");
+  await form.getByRole("button", { name: "Save Results" }).click();
+  await expect(page.getByText("Results saved. The report now awaits pathologist release.")).toBeVisible();
+  const results = panel(page, /^Results$/);
+  await expect(results.getByRole("row").filter({ hasText: "Culture, Aerobic (48 hours)" })).toContainText("Growth seen");
+  await expect(results.getByRole("row").filter({ hasText: "Organism Isolated" })).toContainText("Klebsiella pneumoniae");
+  await expect(results.getByRole("row").filter({ hasText: "Antibiotic Sensitivity" })).toContainText(
+    "Sensitive to Meropenem, Amikacin"
+  );
 });
 
 test("a completed form stores exactly what was chosen, and the released report prints it", async ({ page }) => {

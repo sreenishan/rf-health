@@ -28,6 +28,14 @@ const ALLERGIES = [
   "N/A",
   "-",
   "पेनिसिलिन",
+  // A none-phrase with the allergen written in an Indian script: the script's
+  // letters are content, never separators.
+  "Nil பென்சிலின்",
+  "None पेनिसिलिन",
+  "NKDA – पेनिसिलिन से रिएक्शन",
+  "Nil (பென்சிலின் ஒவ்வாமை)",
+  "No known allergies, సల్ఫా",
+  "None 💊",
 ];
 
 /** Exact none-phrases, in the spellings a desk actually types. */
@@ -53,6 +61,7 @@ const NONE = [
   "No-known-allergies",
   "  no   known  allergies  ",
   "No allergies",
+  "Nil​", // a zero-width space pasted from a message is not content
 ];
 
 test("a value that names an allergy is an allergy, whatever it starts with", () => {

@@ -186,14 +186,24 @@ export default async function LabOrderPage({
                               className="h-[32px] pointer-coarse:h-[36px] w-[124px] text-right tnum"
                             />
                           ) : (
-                            <Input
-                              id={`v_${i}`}
-                              name={`v_${i}`}
-                              type="text"
-                              autoComplete="off"
-                              placeholder={a.placeholder}
-                              className="h-[32px] pointer-coarse:h-[36px] w-[194px] text-[12px]"
-                            />
+                            <>
+                              <Input
+                                id={`v_${i}`}
+                                name={`v_${i}`}
+                                type="text"
+                                autoComplete="off"
+                                placeholder={a.placeholder}
+                                aria-describedby={a.requiredWhen ? `v_${i}_when` : undefined}
+                                className="h-[32px] pointer-coarse:h-[36px] w-[194px] text-[12px]"
+                              />
+                              {/* The server refuses a growth without its organism
+                                  and sensitivity, and either one with no growth. */}
+                              {a.requiredWhen && (
+                                <span id={`v_${i}_when`} className="mt-[2px] block w-[194px] text-[11px] leading-snug text-ink-3">
+                                  Required if {a.requiredWhen.values.join(" or ")}, else blank
+                                </span>
+                              )}
+                            </>
                           )}
                         </TD>
                         <TD className="text-[12px] text-ink-2">

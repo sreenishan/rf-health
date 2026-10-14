@@ -36,14 +36,20 @@ const NONE_PHRASES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Lower case, dots dropped ("N.K.D.A." reads as "nkda"), every other run of
- * characters that is not a letter or digit turned into one space, trimmed.
+ * Lower case, dots dropped ("N.K.D.A." reads as "nkda"), every run of
+ * punctuation, spacing and invisible format characters (a zero-width space
+ * pasted from a message) turned into one space, trimmed.
+ *
+ * Everything else is kept as written: letters, vowel signs and digits of every
+ * script, and symbols. So "Nil பென்சிலின்" or "None पेनिसिलिन" keeps its
+ * allergen and is not a none-phrase, and neither is "None 💊". Only separators
+ * are ever set aside, never something a clerk may have meant as content.
  */
 function normalise(text: string): string {
   return text
     .toLowerCase()
     .replace(/\./g, "")
-    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/[\s\p{P}\p{Z}\p{Cc}\p{Cf}]+/gu, " ")
     .trim();
 }
 
