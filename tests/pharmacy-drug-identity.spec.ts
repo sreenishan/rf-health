@@ -106,6 +106,8 @@ test("the pad prescribes from the drug master, names the unit, and refuses what 
   const before = await padCount(page);
   /** A valid line for `drug`; a second line of a prescribed drug is confirmed unless `confirm` is false. */
   const fillLine = async (drug: string, confirm = true) => {
+    // A refused line reloads the page; values typed before hydration are lost.
+    await page.waitForLoadState("networkidle");
     await chooseDrug(pad(page), drug);
     await pad(page).getByRole("combobox", { name: "Dose", exact: true }).selectOption("1 tab");
     await pad(page).getByRole("combobox", { name: "Frequency", exact: true }).selectOption("1-0-1");
@@ -118,6 +120,9 @@ test("the pad prescribes from the drug master, names the unit, and refuses what 
     await pad(page).getByRole("button", { name: "Add to pad" }).click();
     await expect(page.getByText(message).first()).toBeVisible();
     expect(await padCount(page), "nothing was added").toBe(before);
+    // React resets the form when the refused action settles, which can land
+    // after the message shows; filling before then would be wiped.
+    await expect(pad(page).getByRole("combobox", { name: "Drug", exact: true })).toHaveValue("");
   };
 
   await test.step("a second line of a prescribed drug needs confirming; unconfirmed it is refused", async () => {
@@ -319,6 +324,9 @@ test("an older prescription is issued only after the pharmacist chooses its stoc
   await expect(panel(page, /^Issued$/).getByRole("row").filter({ hasText: item }).first()).toBeVisible();
 });
 
+/** The drug master's edit form (the page also holds the Add Drug form). */
+const editForm = (page: Page) => page.locator("form").filter({ has: page.getByRole("button", { name: "Save Changes" }) });
+
 test("a drug-master item in use keeps its name, form and strength", async ({ page }) => {
   // Cetirizine 10mg has batches on the shelf and lines prescribed against it.
   await signInAs(page, "admin");
@@ -328,8 +336,13 @@ test("a drug-master item in use keeps its name, form and strength", async ({ pag
 
   await test.step("a new strength is refused and nothing is saved", async () => {
     await row.getByRole("link", { name: "Edit Tab. Cetirizine", exact: true }).click();
-    await page.locator('input[name="strength"]').fill("20mg");
-    await page.getByRole("button", { name: "Save Changes" }).click();
+    // The list page also carries the Add Drug form: wait for the edit form, then work inside it.
+    await expect(page).toHaveURL(/[?&]edit=\d+/);
+    const edit = editForm(page);
+    await expect(edit).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await edit.locator('input[name="strength"]').fill("20mg");
+    await edit.getByRole("button", { name: "Save Changes" }).click();
     await expect(page.getByText(/its name, form and strength cannot change\. Add the new product as a new item\./).first()).toBeVisible();
     await expect(row).toContainText("10mg");
     await expect(row).not.toContainText("20mg");
@@ -338,8 +351,10 @@ test("a drug-master item in use keeps its name, form and strength", async ({ pag
   await test.step("saved as it is, the item saves: rate, reorder level and schedule stay editable", async () => {
     await page.goto("/masters/drugs");
     await row.getByRole("link", { name: "Edit Tab. Cetirizine", exact: true }).click();
-    await expect(page.locator('input[name="strength"]')).toHaveValue("10mg");
-    await page.getByRole("button", { name: "Save Changes" }).click();
+    await expect(page).toHaveURL(/[?&]edit=\d+/);
+    await expect(editForm(page).locator('input[name="strength"]')).toHaveValue("10mg");
+    await page.waitForLoadState("networkidle");
+    await editForm(page).getByRole("button", { name: "Save Changes" }).click();
     await expect(page.getByText("Drug saved.").first()).toBeVisible();
     await expect(row).toContainText("10mg");
   });
