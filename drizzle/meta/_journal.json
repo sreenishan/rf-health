@@ -43,6 +43,34 @@
       "when": 1791904254588,
       "tag": "0005_app_user_active",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791937500000,
+      "tag": "0006_patient_consent",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1791937560000,
+      "tag": "0007_follow_up",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1791937620000,
+      "tag": "0008_surgery",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1791937680000,
+      "tag": "0009_specialty",
+      "breakpoints": true
     }
   ]
 }
