@@ -1,27 +1,16 @@
 import Link from "next/link";
 import { Siren, TriangleAlert } from "lucide-react";
-import { and, eq, gte, lt } from "drizzle-orm";
-import { consultant, db, encounter, patient, triage } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
-import {
-  ENCOUNTER_STATUS_ORDER,
-  TRIAGE_LEVELS,
-  type EncounterStatus,
-} from "@/lib/constants";
+import { TRIAGE_LEVELS } from "@/lib/constants";
 import { ageSex, cn, fmtDate, fmtTime } from "@/lib/utils";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import {
-  acuityMeta,
-  acuityRank,
-  dayBounds,
-  minutesSince,
-  waitLabel,
-} from "../appointments/_lib/scheduling";
+import { acuityMeta, waitLabel } from "../appointments/_lib/scheduling";
 import { Figure, FigureRule } from "../appointments/_lib/scheduling-ui";
 import { requirePageAccess } from "@/lib/auth";
+import { casualtyToday } from "./_lib/board";
 
 export const dynamic = "force-dynamic";
 
@@ -37,15 +26,6 @@ export const dynamic = "force-dynamic";
  * time set in the critical tone. No motion is used to say it; a board that
  * blinks is a board people learn to ignore.
  */
-
-/** Anything before the consulting room has called the patient in. */
-const IN_CONSULTATION: EncounterStatus = "in_consultation";
-const CONSULTING_STAGE = ENCOUNTER_STATUS_ORDER.indexOf(IN_CONSULTATION);
-
-function isWaiting(status: string): boolean {
-  const i = ENCOUNTER_STATUS_ORDER.indexOf(status as EncounterStatus);
-  return i !== -1 && i < CONSULTING_STAGE;
-}
 
 const RAIL_TONE: Record<string, string> = {
   critical: "bg-critical",
@@ -64,42 +44,7 @@ export default async function CasualtyPage({
   const justArrivedId = Number(arrived);
 
   const now = new Date();
-  const { start, end } = dayBounds(now);
-
-  const rows = await db
-      .select({
-        id: triage.id,
-        level: triage.level,
-        complaint: triage.complaint,
-        arrivalMode: triage.arrivalMode,
-        arrivedAt: triage.arrivedAt,
-        encounterId: triage.encounterId,
-        encounterStatus: encounter.status,
-        patientId: patient.id,
-        patientName: patient.name,
-        uhid: patient.uhid,
-        age: patient.age,
-        sex: patient.sex,
-        consultantName: consultant.name,
-      })
-      .from(triage)
-      .innerJoin(encounter, eq(triage.encounterId, encounter.id))
-      .innerJoin(patient, eq(encounter.patientId, patient.id))
-      .innerJoin(consultant, eq(encounter.consultantId, consultant.id))
-      .where(and(gte(triage.arrivedAt, start), lt(triage.arrivedAt, end)));
-
-  // Acuity first, arrival time second. The whole board hangs off this line.
-  const board = rows
-    .map((r) => ({
-      ...r,
-      waiting: isWaiting(r.encounterStatus),
-      minutes: minutesSince(r.arrivedAt, now),
-    }))
-    .sort(
-      (a, b) =>
-        acuityRank(a.level) - acuityRank(b.level) ||
-        a.arrivedAt.getTime() - b.arrivedAt.getTime()
-    );
+  const board = await casualtyToday(now);
 
   const counts = new Map<string, number>();
   for (const r of board) counts.set(r.level, (counts.get(r.level) ?? 0) + 1);

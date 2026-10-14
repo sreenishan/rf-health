@@ -10,7 +10,7 @@ import { Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { templateFor, waitedFor } from "./_lib/analytes";
-import { imagingAwaitingCount, labRows } from "./_lib/queries";
+import { imagingAwaitingCount, labRows, STALE_MINUTES } from "./_lib/queries";
 import { requirePageAccess } from "@/lib/auth";
 import { canAccess } from "@/lib/access";
 
@@ -45,9 +45,6 @@ function Figure({ label, value }: { label: string; value: number }) {
 }
 
 const Divider = () => <span aria-hidden className="h-8 w-px shrink-0 bg-line" />;
-
-/** Four hours on the bench is the point at which a sample is chased. */
-const STALE_MINUTES = 240;
 
 const STATUS_BILLED: EncounterStatus = "billed";
 

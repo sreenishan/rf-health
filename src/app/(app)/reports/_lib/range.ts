@@ -90,6 +90,15 @@ export function resolveRange(params: { from?: string; to?: string }): DateRange 
   };
 }
 
+/**
+ * The period of the same length that ends the day before `r` starts: what a
+ * figure for `r` is compared with. Whole days only, so the previous period's
+ * figures are exactly what Reports shows for those dates.
+ */
+export function previousRange(r: DateRange): DateRange {
+  return resolveRange({ from: dayKey(addDays(r.from, -r.days)), to: dayKey(addDays(r.from, -1)) });
+}
+
 /** Every day in the period, oldest first — the spine the daily bars hang on. */
 export function eachDay(range: DateRange): Date[] {
   const out: Date[] = [];

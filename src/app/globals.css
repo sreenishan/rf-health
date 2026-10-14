@@ -279,6 +279,12 @@ table {
   border-radius: 12px;
 }
 
+/* Full-bleed rows inside a clipped panel (dashboard lists): the ring is drawn
+   inside the row so the panel's rounded clip cannot cut it off. */
+.focus-inset:focus-visible {
+  outline-offset: -2px;
+}
+
 /* The rail owns its own focus colour — the accent is invisible on that ground. */
 [data-app-sidebar] *:focus-visible {
   outline-color: var(--color-rail-accent);

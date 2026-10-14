@@ -1,7 +1,5 @@
 import Link from "next/link";
 import { ClipboardList, UserPlus } from "lucide-react";
-import { and, asc, eq, gte, lt } from "drizzle-orm";
-import { db, patient, consultant, encounter } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
@@ -15,6 +13,7 @@ import {
 import { ageSex, fmtDate, fmtTime } from "@/lib/utils";
 import { QuickViewButton } from "@/components/patient-quick-view";
 import { requirePageAccess } from "@/lib/auth";
+import { todaysOpdVisits } from "./_lib/queue";
 
 export const dynamic = "force-dynamic";
 
@@ -48,33 +47,7 @@ export default async function OpdQueuePage() {
   await ensureSeeded();
 
   const now = new Date();
-  const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const dayEnd = new Date(dayStart.getTime() + 86_400_000);
-
-  const booked = await db
-      .select({
-        id: encounter.id,
-        patientId: encounter.patientId,
-        department: encounter.department,
-        startedAt: encounter.startedAt,
-        status: encounter.status,
-        name: patient.name,
-        uhid: patient.uhid,
-        age: patient.age,
-        sex: patient.sex,
-        consultantName: consultant.name,
-      })
-      .from(encounter)
-      .innerJoin(patient, eq(encounter.patientId, patient.id))
-      .innerJoin(consultant, eq(encounter.consultantId, consultant.id))
-      .where(
-        and(
-          eq(encounter.type, "opd"),
-          gte(encounter.startedAt, dayStart),
-          lt(encounter.startedAt, dayEnd)
-        )
-      )
-      .orderBy(asc(encounter.startedAt), asc(encounter.id));
+  const booked = await todaysOpdVisits(now);
 
   // The token is the serial the patient was handed at the counter, so it is
   // fixed by booking order — not by wherever the row ends up in the sort below.
