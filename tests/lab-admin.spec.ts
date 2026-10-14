@@ -245,7 +245,7 @@ test("a billed visit's uncollected order stays on the lab bench and is collected
     await labPanel.getByRole("combobox", { name: /investigation/i }).selectOption(chosen.value);
     await labPanel.getByRole("button", { name: "Add", exact: true }).click();
     // The running count ("1 raised", or "1 ordered" on the Investigations pad).
-    await expect(labPanel).toContainText(/\b1 (raised|ordered)\b/);
+    await expect(labPanel).toContainText(/(?:^|\D)1 (?:raised|ordered)\b/);
 
     // The note is written after the order: raising it reloads the page.
     const form = panel(page, /Consultation Note/).locator("form");
