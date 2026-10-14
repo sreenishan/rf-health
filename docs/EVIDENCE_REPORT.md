@@ -169,3 +169,17 @@ The migrations go before or together with the code. Vercel never migrates from a
 ## Approval requested
 
 Apply migrations 0006–0009 to the **development** database, after a backup, then check the app against it. Production comes later, as a separate approval.
+
+## H. Development database: applied 2026-10-14 (owner approved)
+
+1. **Backup:** `npm run db:backup` → `backups/dev-2026-10-14T03-01-20` (1,710 rows, 36 tables; the 5 new tables were skipped as not present yet).
+2. **Migration:** `npm run db:migrate` → "Migrations applied". History went from 6 to 10 rows; the latest `created_at` is 1791937680000 (0009).
+3. **Verified in the database:**
+   - The 5 new tables are present with RLS on.
+   - The specialties are seeded as agreed: General Medicine and Paediatrics are non-surgical; Orthopaedics and Obstetrics & Gynaecology are surgical.
+4. **App check:** the production build was served against the development database with `HMS_SKIP_MIGRATE=1`, using the read-only specs `smoke` and `layout`.
+   - Result: **145 passed, 8 skipped, 0 failed**, at desktop 1440 px and phone 390 px.
+   - The skips are detail-page checks, which skip themselves when the development data has no record to link to (for example, no surgery case exists yet).
+5. **Clean-up:** the disposable `mig_test` schema was dropped and the local servers stopped.
+
+**Production:** not touched. It needs a separate approval. The order is `npm run db:backup:prod`, then `npm run db:migrate:prod`, then the deploy.
