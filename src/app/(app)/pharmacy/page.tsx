@@ -40,7 +40,10 @@ export default async function DispensingWorklistPage() {
   const linesDue = rows.reduce((n, r) => n + r.linesOutstanding, 0);
   const unitsDue = rows.reduce((n, r) => n + r.qtyOutstanding, 0);
   const valueDue = rows.reduce((n, r) => n + r.valueOutstanding, 0);
-  const blocked = rows.filter((r) => r.blockedLines > 0).length;
+  // Real stock-outs only: a line with no stock item chosen yet is not short of
+  // stock, it is waiting for the pharmacist to say which item it is.
+  const blocked = rows.reduce((n, r) => n + r.blockedLines, 0);
+  const unmapped = rows.reduce((n, r) => n + r.unmappedLines, 0);
   const alerts = totals.belowReorder + totals.expiredBatches;
 
   return (
@@ -75,7 +78,13 @@ export default async function DispensingWorklistPage() {
             label="Lines the shelf cannot cover"
             value={blocked}
             tone={blocked > 0 ? "critical" : "ok"}
-            note={blocked > 0 ? "out of stock or expired only" : "every line has stock"}
+            note={
+              blocked > 0
+                ? "out of stock or expired only"
+                : unmapped > 0
+                  ? `${unmapped} still need a stock item chosen`
+                  : "every line has stock"
+            }
           />
           <Figure
             label="Stock alerts"
@@ -170,15 +179,23 @@ export default async function DispensingWorklistPage() {
                     {inr(r.valueOutstanding)}
                   </TD>
                   <TD>
-                    {r.blockedLines > 0 ? (
-                      <Badge tone="critical" dot>
-                        {r.blockedLines} without stock
-                      </Badge>
-                    ) : (
-                      <Badge tone="ok" dot>
-                        Stock available
-                      </Badge>
-                    )}
+                    <span className="flex flex-col items-start gap-1">
+                      {r.blockedLines > 0 && (
+                        <Badge tone="critical" dot>
+                          {r.blockedLines} without stock
+                        </Badge>
+                      )}
+                      {r.unmappedLines > 0 && (
+                        <Badge tone="warn" dot>
+                          {r.unmappedLines} not mapped
+                        </Badge>
+                      )}
+                      {r.blockedLines === 0 && r.unmappedLines === 0 && (
+                        <Badge tone="ok" dot>
+                          Stock available
+                        </Badge>
+                      )}
+                    </span>
                   </TD>
                   <TD className="text-right">
                     <Link

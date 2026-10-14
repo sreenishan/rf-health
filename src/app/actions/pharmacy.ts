@@ -2,21 +2,25 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import {
+  auditLog,
   billLine,
   billPosting,
   db,
   dispense,
   drug,
   drugBatch,
+  encounter,
   prescription,
   wardIndent,
+  first,
 } from "@/lib/db";
 import { computeLineShares, getBillingContext, lockUnbilledEncounter, STATUS_BILLED } from "@/lib/billing";
 import { authorize, getCurrentUser } from "@/lib/auth";
 import {
   batchState,
+  dispensingDrugId,
   drugLabel,
   getDrugStock,
   INDENT_ISSUED,
@@ -91,9 +95,12 @@ function qtyFrom(formData: FormData, field = "qty"): number {
  *   2. an expired batch cannot issue at all.
  * A third check — the optimistic `qty_on_hand` match inside the update — catches
  * the batch being drawn down by another counter between the read and the write.
- * Inside the transaction the issue is also refused when the visit has been
- * billed, when the prescription belongs to another visit, or when it would take
- * the total issued past the quantity prescribed.
+ * Ahead of both, and again inside the transaction, the batch must be of the
+ * line's own drug (`dispensingDrugId`: the prescriber's drug-master item, or the
+ * stock item a pharmacist chose for the line); a line with neither issues
+ * nothing. Inside the transaction the issue is also refused when the visit has
+ * been billed, when the prescription belongs to another visit, or when it would
+ * take the total issued past the quantity prescribed.
  *
  * On success three rows are written beside the decrement: the `dispense` itself,
  * a Pharmacy `bill_line` on the patient's bill, and the `bill_posting` ledger row
@@ -122,6 +129,20 @@ export async function dispenseLine(formData: FormData): Promise<void> {
   const [d] = await db.select().from(drug).where(eq(drug.id, batch.drugId)).limit(1);
   if (!d) {
     refreshEncounter(encounterId);
+    redirect(back);
+  }
+
+  // Drug identity: never a batch of another drug, never a line nobody has
+  // matched to a stock item (re-checked under the encounter lock below).
+  const lineDrugId = dispensingDrugId(rx);
+  if (lineDrugId == null || batch.drugId !== lineDrugId) {
+    refreshEncounter(encounterId);
+    await flash(
+      lineDrugId == null
+        ? "Choose the stock item for this line first. Nothing was issued and nothing was charged."
+        : `Batch ${batch.batchNo} is ${drugLabel(d)}, not the drug on this line. Nothing was issued and nothing was charged.`,
+      "error"
+    );
     redirect(back);
   }
 
@@ -167,12 +188,35 @@ export async function dispenseLine(formData: FormData): Promise<void> {
             // visit, and what has been issued against it plus this issue may not
             // exceed what the doctor prescribed.
             const [script] = await tx
-                    .select({ encounterId: prescription.encounterId, quantity: prescription.quantity })
+                    .select({
+                      encounterId: prescription.encounterId,
+                      quantity: prescription.quantity,
+                      drugId: prescription.drugId,
+                      mappedDrugId: prescription.mappedDrugId,
+                    })
                     .from(prescription)
                     .where(eq(prescription.id, prescriptionId))
                     .limit(1);
             if (!script || script.encounterId !== encounterId) {
               throw new DispenseRefused("That prescription does not belong to this visit.");
+            }
+
+            // Drug identity (HMIS-002, HMIS-023): the batch must be of the very
+            // drug the line is for, the prescriber's drug-master item or the
+            // stock item a pharmacist chose for it. The batch arrives from the
+            // form, so a stale or altered form naming another drug's batch is
+            // refused here, under the encounter lock that a mapping change takes
+            // too. A line with no stock item chosen issues nothing.
+            const lineDrugId = dispensingDrugId(script);
+            if (lineDrugId == null) {
+              throw new DispenseRefused(
+                "Choose the stock item for this line first. Nothing was issued and nothing was charged."
+              );
+            }
+            if (batch.drugId !== lineDrugId) {
+              throw new DispenseRefused(
+                `Batch ${batch.batchNo} is ${drugLabel(d)}, not the drug on this line. Nothing was issued and nothing was charged.`
+              );
             }
             const [issuedSoFar] = await tx
                     .select({ qty: sql<number>`coalesce(sum(${dispense.qty}), 0)::int` })
@@ -255,6 +299,133 @@ export async function dispenseLine(formData: FormData): Promise<void> {
   refreshStock();
   refreshEncounter(encounterId);
   await flash("Medicine dispensed.");
+  redirect(back);
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Choosing a line's stock item
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * The pharmacist chooses the stock item for a prescription line that has none:
+ * a line written before prescriptions recorded their drug-master item, or a
+ * drug the prescriber wrote as not stocked here. Nothing chooses it for them,
+ * and nothing is issued against the line until they have (`dispenseLine`
+ * refuses). The choice is stored on the line with who made it and when, and is
+ * shown at the counter.
+ *
+ * A choice can be changed only while nothing has been issued against the line,
+ * with a reason, and the change is written to the audit trail in the same
+ * transaction. A line the prescriber chose from the drug master is never
+ * mapped: its drug is the prescriber's.
+ *
+ * Takes the encounter lock that `dispenseLine` takes, so a choice and an issue
+ * on the same visit never interleave.
+ */
+export async function mapPrescriptionDrug(formData: FormData): Promise<void> {
+  const user = await authorize(["pharmacy"]);
+  const encounterId = Number(formData.get("encounterId"));
+  const prescriptionId = Number(formData.get("prescriptionId"));
+  const drugId = Number(formData.get("drugId"));
+  const reason = String(formData.get("reason") ?? "").trim();
+  const back = `/pharmacy/${encounterId}`;
+
+  if (!Number.isInteger(encounterId) || encounterId <= 0 || !Number.isInteger(prescriptionId) || prescriptionId <= 0) {
+    redirect("/pharmacy");
+  }
+  if (!Number.isInteger(drugId) || drugId <= 0) {
+    await flash("Choose the stock item from the list.", "error");
+    redirect(back);
+  }
+
+  const chosen = await db.select().from(drug).where(eq(drug.id, drugId)).then(first);
+  if (!chosen) {
+    await flash("That stock item is not in the drug master. Choose one from the list.", "error");
+    redirect(back);
+  }
+
+  const moved = "This line changed while you were looking at it. Check it and choose again.";
+  const outcome = await db.transaction(async (tx): Promise<{ ok: boolean; message: string }> => {
+    if (!(await lockUnbilledEncounter(tx, encounterId))) return { ok: false, message: BILL_IS_FINAL };
+
+    const line = await tx
+      .select({
+        encounterId: prescription.encounterId,
+        drugName: prescription.drugName,
+        drugId: prescription.drugId,
+        mappedDrugId: prescription.mappedDrugId,
+        patientId: encounter.patientId,
+      })
+      .from(prescription)
+      .innerJoin(encounter, eq(encounter.id, prescription.encounterId))
+      .where(eq(prescription.id, prescriptionId))
+      .then(first);
+    if (!line || line.encounterId !== encounterId) {
+      return { ok: false, message: "That prescription does not belong to this visit." };
+    }
+    if (line.drugId != null) {
+      return {
+        ok: false,
+        message: "This line was prescribed from the drug master. It is issued as prescribed and is not mapped.",
+      };
+    }
+
+    const now = new Date();
+    if (line.mappedDrugId == null) {
+      const set = await tx
+        .update(prescription)
+        .set({ mappedDrugId: chosen.id, mappedBy: user.id, mappedAt: now })
+        .where(
+          and(eq(prescription.id, prescriptionId), isNull(prescription.drugId), isNull(prescription.mappedDrugId))
+        );
+      if (set.rowCount !== 1) return { ok: false, message: moved };
+      return { ok: true, message: `Stock item recorded: ${drugLabel(chosen)}.` };
+    }
+
+    // Changing an earlier choice: only before anything is issued, and with a reason.
+    if (line.mappedDrugId === chosen.id) {
+      return { ok: false, message: `This line is already mapped to ${drugLabel(chosen)}.` };
+    }
+    if (!reason) return { ok: false, message: "Give the reason for changing the stock item." };
+    const [issued] = await tx
+      .select({ qty: sql<number>`coalesce(sum(${dispense.qty}), 0)::int` })
+      .from(dispense)
+      .where(eq(dispense.prescriptionId, prescriptionId));
+    if (Number(issued?.qty ?? 0) > 0) {
+      return {
+        ok: false,
+        message: "Medicine has already been issued against this line, so its stock item can no longer be changed.",
+      };
+    }
+    const before = await tx.select().from(drug).where(eq(drug.id, line.mappedDrugId)).then(first);
+    const changed = await tx
+      .update(prescription)
+      .set({ mappedDrugId: chosen.id, mappedBy: user.id, mappedAt: now })
+      .where(and(eq(prescription.id, prescriptionId), eq(prescription.mappedDrugId, line.mappedDrugId)));
+    if (changed.rowCount !== 1) return { ok: false, message: moved };
+    await tx.insert(auditLog).values({
+      at: now,
+      userId: user.id,
+      entity: "prescription",
+      entityId: prescriptionId,
+      patientId: line.patientId,
+      action: "updated",
+      summary: `Stock item for ${line.drugName} changed`,
+      changes: [
+        {
+          field: "Stock item",
+          from: before ? drugLabel(before) : `Drug #${line.mappedDrugId}`,
+          to: drugLabel(chosen),
+        },
+      ],
+      reason,
+    });
+    return { ok: true, message: `Stock item changed to ${drugLabel(chosen)}.` };
+  });
+
+  refreshStock();
+  refreshEncounter(encounterId);
+  await flash(outcome.message, outcome.ok ? "success" : "error");
   redirect(back);
 }
 

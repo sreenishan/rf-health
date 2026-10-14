@@ -1,16 +1,18 @@
-import { asc, eq } from "drizzle-orm";
-import { db, service, type Prescription } from "@/lib/db";
+import { asc } from "drizzle-orm";
+import { db, drug, type Prescription } from "@/lib/db";
+import { DRUG_FORMS } from "@/lib/constants";
+import { drugLabel, unitNoun } from "@/lib/drug-identity";
 import { inr } from "@/lib/money";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
+import { Field, FieldGrid, Select, Textarea } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
 import { addLabOrder, addPrescription } from "@/app/actions/clinical";
 import { ModalityTag, StageBadge } from "@/app/(app)/radiology/_lib/ui";
 import { orderableInvestigations, type Investigation } from "./investigations";
-import { DOSE_OPTIONS, DRUG_SUGGESTIONS, DURATION_OPTIONS, FREQUENCY_OPTIONS } from "./notes";
 import { PadEmpty, PadList, PadRow, RaiseBlock, SigToken } from "./clinical-ui";
+import { RxFields, type PadDrug } from "./rx-fields";
 
 /**
  * The order pad the consultation screen and the inpatient chart share: what is
@@ -165,20 +167,13 @@ export async function InvestigationsPanel({
 
 /* ── Prescription ────────────────────────────────────────────────────────── */
 
-/** Drug names offered while typing: the Pharmacy service master, else a short fallback list. */
-async function drugSuggestions(): Promise<string[]> {
-  const pharmacy = await db
-    .select({ name: service.name })
-    .from(service)
-    .where(eq(service.category, "Pharmacy"))
-    .orderBy(asc(service.name));
-  return pharmacy.length ? pharmacy.map((p) => p.name) : [...DRUG_SUGGESTIONS];
-}
-
 /**
- * The prescription pad. Dose, frequency, duration and quantity start empty and
- * are required: whatever is stored is what the prescriber chose, never a
- * default they did not change.
+ * The prescription pad. The drug is chosen from the drug master (the line
+ * then carries the item's id, which is what pharmacy issues), or written as a
+ * drug the pharmacy does not stock. Drug, dose, frequency, duration and
+ * quantity start empty and are required: whatever is stored is what the
+ * prescriber chose, never a default they did not change. The quantity is in
+ * the drug's dispensing unit, named on the pad and on each line.
  *
  * A prescription line records no prescriber (there is no author column), so the
  * pad lists drugs without naming who added each one.
@@ -201,7 +196,21 @@ export async function PrescriptionPanel({
   closedNote?: string;
   empty: string;
 }) {
-  const drugs = canPrescribe ? await drugSuggestions() : [];
+  // The drug master: the pad's choices, and each line's dispensing unit.
+  const master = await db.select().from(drug).orderBy(asc(drug.name));
+  const byId = new Map(master.map((d) => [d.id, d]));
+  const padDrugs: PadDrug[] = master.map((d) => ({
+    id: d.id,
+    name: d.name,
+    form: d.form,
+    strength: d.strength,
+    label: drugLabel(d),
+  }));
+  const unitOf = (r: Prescription): string | null => {
+    const id = r.drugId ?? r.mappedDrugId;
+    const d = id != null ? byId.get(id) : undefined;
+    return d ? unitNoun(d.form, r.quantity) : null;
+  };
 
   return (
     <Panel
@@ -221,7 +230,10 @@ export async function PrescriptionPanel({
             <PadRow key={r.id} index={i + 1}>
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-[12.5px] font-medium leading-snug text-ink">{r.drugName}</span>
-                <span className="microlabel shrink-0 tnum">Qty {r.quantity}</span>
+                <span className="microlabel shrink-0 tnum">
+                  Qty {r.quantity}
+                  {unitOf(r) ? ` ${unitOf(r)}` : ""}
+                </span>
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px] text-ink-2">
                 <span className="tnum">{r.dose}</span>
@@ -241,66 +253,16 @@ export async function PrescriptionPanel({
           <input type="hidden" name="encounterId" value={encounterId} />
           <input type="hidden" name="returnTo" value={returnTo} />
           <RaiseBlock title="Prescribe a drug">
-            <FieldGrid className="gap-y-3">
-              <Field label="Drug" span={12} required>
-                <Input
-                  name="drugName"
-                  list="drug-options"
-                  required
-                  autoComplete="off"
-                  placeholder="e.g. Tab. Paracetamol 650mg"
-                />
-              </Field>
-              <datalist id="drug-options">
-                {drugs.map((d) => (
-                  <option key={d} value={d} />
-                ))}
-              </datalist>
-              <Field label="Dose" span={4} required>
-                <Select name="dose" defaultValue="" required>
-                  <option value="" disabled>
-                    Choose…
-                  </option>
-                  {DOSE_OPTIONS.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Frequency" span={8} required>
-                <Select name="frequency" defaultValue="" required>
-                  <option value="" disabled>
-                    Choose…
-                  </option>
-                  {FREQUENCY_OPTIONS.map((f) => (
-                    <option key={f.value} value={f.value}>
-                      {f.label}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Duration" span={4} required>
-                <Select name="duration" defaultValue="" required>
-                  <option value="" disabled>
-                    Choose…
-                  </option>
-                  {DURATION_OPTIONS.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Quantity" span={4} required>
-                <Input name="quantity" type="number" inputMode="numeric" min={1} step={1} required />
-              </Field>
-              <div className="col-span-12 md:col-span-4 flex items-end justify-end">
-                <SubmitButton variant="secondary" className="w-full">
-                  Add to pad
-                </SubmitButton>
-              </div>
-            </FieldGrid>
+            <RxFields
+              drugs={padDrugs}
+              formOrder={DRUG_FORMS}
+              lines={rxs.map((r) => ({ drugId: r.drugId ?? r.mappedDrugId, drugName: r.drugName }))}
+            />
+            <div className="mt-3 flex justify-end">
+              <SubmitButton variant="secondary" className="w-full md:w-auto">
+                Add to pad
+              </SubmitButton>
+            </div>
           </RaiseBlock>
         </form>
       ) : (

@@ -247,19 +247,43 @@ export async function signNote(page: Page, signer: string): Promise<void> {
 
 export type Drug = { name: string; dose: string; frequency: string; duration: string; quantity: string };
 
-/** Prescribe one drug from the consultation's Prescription pad. */
+/**
+ * Prescribe one drug from the consultation's Prescription pad: chosen from the
+ * drug master when `d.name` is one of its items as the pad labels them
+ * ("Tab. Metformin 500mg"), else written under "Not stocked here". When the pad
+ * asks to confirm a second line of a drug already prescribed, it is confirmed.
+ */
 export async function prescribe(page: Page, d: Drug): Promise<void> {
   const pad = panel(page, /^Prescription$/);
-  await pad.getByRole("combobox", { name: "Drug", exact: true }).fill(d.name);
+  await chooseDrug(pad, d.name);
   await pad.getByRole("combobox", { name: "Dose", exact: true }).selectOption(d.dose);
   await pad.getByRole("combobox", { name: "Frequency", exact: true }).selectOption(d.frequency);
   await pad.getByRole("combobox", { name: "Duration", exact: true }).selectOption(d.duration);
-  await pad.getByRole("spinbutton", { name: "Quantity", exact: true }).fill(d.quantity);
+  await pad.getByRole("spinbutton", { name: /^Quantity/ }).fill(d.quantity);
+  const again = pad.getByRole("checkbox", { name: "Add it again as a second line" });
+  if ((await again.count()) > 0) await again.check();
   await pad.getByRole("button", { name: "Add to pad" }).click();
   await expect(page.getByText("Added to the prescription.", { exact: true }).first()).toBeVisible();
   const line = panel(page, /^Prescription$/).getByRole("listitem").filter({ hasText: d.name });
   await expect(line).toHaveCount(1);
   await expect(line).toContainText(d.frequency);
+}
+
+/**
+ * On a Prescription pad, choose the drug: the drug-master item labelled `name`
+ * if the pad lists one, else "Not stocked here" with `name` written in. Returns
+ * whether it was a stocked item.
+ */
+export async function chooseDrug(pad: Locator, name: string): Promise<boolean> {
+  const select = pad.getByRole("combobox", { name: "Drug", exact: true });
+  const labels = (await select.locator("option").allInnerTexts()).map((t) => t.trim());
+  if (labels.includes(name)) {
+    await select.selectOption({ label: name });
+    return true;
+  }
+  await select.selectOption("not-stocked");
+  await pad.getByRole("textbox", { name: "Drug not stocked here", exact: true }).fill(name);
+  return false;
 }
 
 export type InvestigationKind = "lab" | "imaging";

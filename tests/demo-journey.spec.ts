@@ -60,7 +60,8 @@ const PHARMACY_LINES = [
 /** The standard deposit the walkthrough collects at the admission counter. */
 const ADVANCE = 20000;
 
-const DRUG = "Tab. Paracetamol 650 mg";
+/** As the prescription pad lists it from the drug master. */
+const DRUG = "Tab. Paracetamol 650mg";
 
 test.describe.configure({ mode: "serial" });
 
@@ -238,7 +239,7 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
 
     // One prescription. Dose, frequency, duration and quantity start empty:
     // the prescriber chooses each one.
-    await fillField(rxPanel, /^Drug/, DRUG);
+    await selectField(rxPanel, /^Drug/, DRUG);
     await selectField(rxPanel, /^Dose/, "1 tab");
     await selectField(rxPanel, /^Frequency/, "1-0-1 · twice daily (BD)");
     await selectField(rxPanel, /^Duration/, "5 days");
