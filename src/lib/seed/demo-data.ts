@@ -1593,7 +1593,15 @@ export async function seedDemoData(db: Db): Promise<void> {
   };
 
   const userRows = await db.select().from(s.appUser);
-  const doctorUserId = userRows.find((u) => u.role === "doctor")?.id ?? null;
+  const doctorUser = userRows.find((u) => u.role === "doctor");
+  /**
+   * Who signed a seeded note. The demo has one doctor login, linked to one
+   * consultant: it signs that consultant's notes only. Every other seeded note
+   * records no signer ("Signer not recorded") rather than credit a doctor from
+   * another department with it.
+   */
+  const signerFor = (consultantId: number): number | null =>
+    doctorUser && doctorUser.consultantId === consultantId ? doctorUser.id : null;
 
   /* ── 24 inpatients ─────────────────────────────────────────────────────── */
 
@@ -1665,7 +1673,7 @@ export async function seedDemoData(db: Db): Promise<void> {
               encounterId: enc.id,
               templateKey: SEED_TEMPLATE[a.department],
               payload: notePayload(a.department, a.note),
-              authoredBy: doctorUserId,
+              authoredBy: signerFor(doctor.id),
               createdAt: clampPast(addMinutes(admittedAt, 45), now),
               signed: true,
             });
@@ -1792,7 +1800,7 @@ export async function seedDemoData(db: Db): Promise<void> {
                   encounterId: enc.id,
                   templateKey: SEED_TEMPLATE[q.department],
                   payload: notePayload(q.department, q.note),
-                  authoredBy: doctorUserId,
+                  authoredBy: signerFor(doctor.id),
                   createdAt: clampPast(addMinutes(startedAt, 25), now),
                   signed: true,
                 });
@@ -1874,7 +1882,7 @@ export async function seedDemoData(db: Db): Promise<void> {
               encounterId: enc.id,
               templateKey: SEED_TEMPLATE[d.department],
               payload: notePayload(d.department, d.note),
-              authoredBy: doctorUserId,
+              authoredBy: signerFor(doctor.id),
               createdAt: addMinutes(admittedAt, 50),
               signed: true,
             });
@@ -1884,7 +1892,7 @@ export async function seedDemoData(db: Db): Promise<void> {
               encounterId: enc.id,
               templateKey: "discharge-summary",
               payload: { ...d.summary },
-              authoredBy: doctorUserId,
+              authoredBy: signerFor(doctor.id),
               createdAt: addMinutes(dischargedAt, -60),
               signed: true,
             });

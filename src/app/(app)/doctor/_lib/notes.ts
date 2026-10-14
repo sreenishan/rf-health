@@ -157,7 +157,11 @@ export const DURATION_OPTIONS = [
   "Continue",
 ] as const;
 
-/** One prescription rendered as a discharge-summary medication line. */
-export function rxLine(rx: Prescription, index: number): string {
-  return `${index + 1}. ${rx.drugName} · ${rx.dose} · ${rx.frequency} · ${rx.duration} (Qty ${rx.quantity})`;
+/**
+ * One prescription as a discharge-medication line, offered on the discharge
+ * form for the clinician to add (never pre-filled). The quantity is what was
+ * issued in hospital, not a take-home instruction, so it is left out.
+ */
+export function rxLine(rx: Prescription): string {
+  return `${rx.drugName} · ${rx.dose} · ${rx.frequency} · ${rx.duration}`;
 }

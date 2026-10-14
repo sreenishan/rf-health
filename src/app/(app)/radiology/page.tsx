@@ -21,9 +21,9 @@ export const dynamic = "force-dynamic";
  * A study leaves this screen only forwards — once reported it lives on the
  * reported studies screen and is printable from there.
  *
- * The bar at the top is how a study gets raised. A consultant's consultation
- * screen raises laboratory investigations; imaging is registered here at the
- * department desk, against any encounter that is still open.
+ * Studies arrive two ways: a consultant orders one from the consultation
+ * screen or the inpatient chart (it lands here as ordered), or the department
+ * desk raises one with the bar at the top, against any encounter still open.
  */
 
 function Figure({ label, value }: { label: string; value: number }) {
@@ -246,7 +246,7 @@ export default async function RadiologyWorklistPage() {
                 <TH className="w-[248px]">Study</TH>
                 <TH className="w-[96px]">Modality</TH>
                 <TH>Clinical History</TH>
-                <TH className="w-[150px]">Ordered By</TH>
+                <TH className="w-[150px]">Consultant</TH>
                 <TH className="w-[78px]">Ordered</TH>
                 <TH className="w-[88px]">Waiting</TH>
                 <TH className="w-[136px]" />

@@ -13,6 +13,7 @@ import {
   encounter,
   labOrder,
   prescription,
+  radiologyOrder,
   service, first } from "@/lib/db";
 import { BILL_CATEGORIES, ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { encounterNoteTemplate } from "@/lib/specialties";
@@ -25,6 +26,7 @@ import {
 import { flash } from "@/lib/flash";
 import { recordAudit } from "@/lib/audit";
 import { lockUnbilledEncounter } from "@/lib/billing";
+import { inferModality, isImagingService, type RadiologyStage } from "@/app/(app)/radiology/_lib/studies";
 
 /**
  * Every clinical mutation the doctor makes (§5.5, §5.9). Forward-only: a note
@@ -35,14 +37,37 @@ import { lockUnbilledEncounter } from "@/lib/billing";
 const num = (fd: FormData, key: string) => Number(fd.get(key));
 const str = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
 
-/** Internal navigation target, defaulting safely if the field is absent. */
+/**
+ * Internal navigation target, defaulting safely if the field is absent. Only a
+ * same-origin path: "//host" or a backslash form would leave the site.
+ */
 function backTo(fd: FormData, fallback: string): string {
   const to = str(fd, "returnTo");
-  return to.startsWith("/") ? to : fallback;
+  return /^\/(?![/\\])[^\\\x00-\x20\x7f]*$/.test(to) ? to : fallback;
 }
 
-const BILLED: EncounterStatus = "billed";
 const LABORATORY: (typeof BILL_CATEGORIES)[number] = "Laboratory";
+const ORDERED = "ordered" satisfies RadiologyStage;
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Inside a transaction: take the unbilled-encounter lock (the one every charge
+ * and the final bill take) and say whether the visit still takes orders. It
+ * does not once it is billed, or once it has ended (discharge ends a stay).
+ * The `ended_at` read comes after the lock, so a discharge committing in
+ * between is seen rather than raced.
+ */
+async function lockOpenEncounter(tx: Tx, encounterId: number): Promise<boolean> {
+  if (!Number.isInteger(encounterId) || encounterId <= 0) return false;
+  if (!(await lockUnbilledEncounter(tx, encounterId))) return false;
+  const row = await tx
+    .select({ endedAt: encounter.endedAt })
+    .from(encounter)
+    .where(eq(encounter.id, encounterId))
+    .then(first);
+  return !!row && !row.endedAt;
+}
 
 /**
  * The one status guard in this file. The encounter moves to `to` only if its
@@ -160,69 +185,111 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise") {
  * the service master at the moment of ordering, so a later price revision never
  * rewrites an order that has already been raised.
  *
- * Only a Laboratory service can be ordered here (imaging is raised at the
- * radiology desk), and only on a visit that is still open: once it has been
- * billed, or the stay has ended at discharge, nothing new may land on it.
+ * Routed by the service master (`isImagingService`): a laboratory test becomes
+ * a `lab_order` for the laboratory worklist; an imaging study becomes a
+ * `radiology_order` (status ordered, modality from the study, the optional
+ * clinical history the consultant typed) straight onto the Radiology worklist,
+ * and never a lab order. Billing charges that radiology order once (see
+ * `unbilledItemsOf` in `@/lib/billing`).
+ *
+ * Only on a visit that is still open: once it has been billed, or the stay has
+ * ended at discharge, nothing new may land on it. That check runs under the
+ * same encounter lock as posting and the final bill, so an order either lands
+ * before the bill closes or is refused.
  */
 export async function addLabOrder(fd: FormData) {
   await authorize(["doctor"]);
   const encounterId = num(fd, "encounterId");
   const to = backTo(fd, `/doctor/consult/${encounterId}`);
-  const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
   const svc = await db.select().from(service).where(eq(service.id, num(fd, "serviceId"))).then(first);
 
-  if (!enc || enc.status === BILLED || enc.endedAt) {
-    await flash("This visit is closed. No further investigations can be ordered on it.", "error");
+  const imaging = !!svc && isImagingService(svc);
+  if (!svc || (!imaging && svc.category !== LABORATORY)) {
+    await flash("Choose an investigation from the list.", "error");
     redirect(to);
   }
-  if (!svc || svc.category !== LABORATORY) {
-    await flash("Choose an investigation from the laboratory list.", "error");
-    redirect(to);
-  }
+  // Clinical history travels only with an imaging study; a lab order has no column for it.
+  const clinicalHistory = imaging ? str(fd, "clinicalHistory").slice(0, 500) || null : null;
 
-  // A lab order is a charge, so it takes the same encounter lock as posting
-  // and the final bill: it either lands before the bill closes or is refused.
   const placed = await db.transaction(async (tx) => {
-        if (!(await lockUnbilledEncounter(tx, encounterId))) return false;
-        await tx.insert(labOrder)
-                .values({
-                  encounterId,
-                  testName: svc.name,
-                  rate: svc.rate,
-                  orderedAt: new Date(),
-                });
-        return true;
+    if (!(await lockOpenEncounter(tx, encounterId))) return false;
+    const orderedAt = new Date();
+    if (imaging) {
+      await tx.insert(radiologyOrder).values({
+        encounterId,
+        studyName: svc.name,
+        modality: inferModality(svc.name),
+        rate: svc.rate,
+        clinicalHistory,
+        orderedAt,
+        status: ORDERED,
       });
+    } else {
+      await tx.insert(labOrder).values({
+        encounterId,
+        testName: svc.name,
+        rate: svc.rate,
+        orderedAt,
+      });
+    }
+    return true;
+  });
   if (!placed) {
     await flash("This visit is closed. No further investigations can be ordered on it.", "error");
     redirect(to);
   }
 
   revalidatePath(to);
-  await flash("Investigation ordered.");
+  if (imaging) revalidatePath("/radiology");
+  await flash(imaging ? "Imaging study ordered. It is on the Radiology worklist." : "Investigation ordered.");
   redirect(to);
 }
 
-/** Add one drug to the encounter's prescription. */
+/**
+ * Add one drug to the encounter's prescription, from the consultation screen or
+ * the inpatient chart. Every field is required: what is stored is what the
+ * prescriber entered or chose.
+ *
+ * Refused once the visit is billed or has ended (a discharged stay), under the
+ * same encounter lock as the final bill, so a drug can never be added to a
+ * closed visit by a stale tab.
+ *
+ * The prescription row has no prescriber column, so nothing here records who
+ * added the drug (deferred schema change).
+ */
 export async function addPrescription(fd: FormData) {
   await authorize(["doctor"]);
   const encounterId = num(fd, "encounterId");
+  const to = backTo(fd, `/doctor/consult/${encounterId}`);
   const drugName = str(fd, "drugName");
+  const dose = str(fd, "dose");
+  const frequency = str(fd, "frequency");
+  const duration = str(fd, "duration");
+  const quantity = num(fd, "quantity");
 
-  if (drugName) {
-    await db.insert(prescription)
-            .values({
-              encounterId,
-              drugName,
-              dose: str(fd, "dose"),
-              frequency: str(fd, "frequency"),
-              duration: str(fd, "duration"),
-              quantity: Math.max(1, num(fd, "quantity") || 1),
-              orderedAt: new Date(),
-            });
+  if (!drugName || !dose || !frequency || !duration || !Number.isInteger(quantity) || quantity < 1) {
+    await flash("Enter the drug and choose its dose, frequency, duration and quantity.", "error");
+    redirect(to);
   }
 
-  const to = backTo(fd, `/doctor/consult/${encounterId}`);
+  const placed = await db.transaction(async (tx) => {
+    if (!(await lockOpenEncounter(tx, encounterId))) return false;
+    await tx.insert(prescription).values({
+      encounterId,
+      drugName,
+      dose,
+      frequency,
+      duration,
+      quantity,
+      orderedAt: new Date(),
+    });
+    return true;
+  });
+  if (!placed) {
+    await flash("This visit is closed. Nothing more can be prescribed on it.", "error");
+    redirect(to);
+  }
+
   revalidatePath(to);
   await flash("Added to the prescription.");
   redirect(to);

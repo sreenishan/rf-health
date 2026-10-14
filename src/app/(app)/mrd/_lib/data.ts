@@ -28,6 +28,7 @@ import {
   type Patient,
 } from "@/lib/db";
 import { DISCHARGE_TEMPLATE_KEY, getTemplate, templateSections } from "@/lib/templates";
+import { signedByText, signerOf, signersById } from "@/lib/signers";
 import { bedDays } from "@/lib/money";
 import { DIAGNOSIS_TYPES, type EncounterStatus } from "@/lib/constants";
 
@@ -163,6 +164,8 @@ export type NoteExcerpt = {
   noteId: number;
   noteTitle: string;
   signed: boolean;
+  /** "Signed by …" from the note's own author; never the consultant of record. */
+  signedBy: string;
   createdAt: Date;
   fields: { key: string; label: string; text: string; isDiagnosis: boolean }[];
 };
@@ -202,12 +205,14 @@ export async function noteExcerpts(encounterId: number): Promise<NoteExcerpt[]> 
       .from(clinicalNote)
       .where(eq(clinicalNote.encounterId, encounterId))
       .orderBy(desc(clinicalNote.id));
+  const signers = await signersById(notes.map((n) => n.authoredBy));
 
   return notes
     .map((n) => ({
       noteId: n.id,
       noteTitle: templateTitle(n.templateKey),
       signed: n.signed,
+      signedBy: signedByText(signerOf(signers, n.authoredBy)),
       createdAt: n.createdAt,
       fields: CODING_KEYS.filter((k) => typeof n.payload?.[k] === "string" && n.payload[k].trim())
         .map((k) => ({

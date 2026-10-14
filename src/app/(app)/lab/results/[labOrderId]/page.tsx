@@ -341,7 +341,7 @@ export default async function LabOrderPage({
               <RailRow label="Test" value={order.testName} />
               <RailRow label="Rate" value={inr(order.rate)} />
               <RailRow label="Ordered" value={fmtDateTime(order.orderedAt)} />
-              <RailRow label="Ordered by" value={consultant.name} />
+              <RailRow label="Consultant" value={consultant.name} />
               <RailRow label="Department" value={enc.department} />
               <RailRow label="Encounter" value={`${enc.type.toUpperCase()} · #${enc.id}`} />
             </RailList>
