@@ -26,6 +26,9 @@ import {
 import { flash } from "@/lib/flash";
 import { authorize, SESSION_COOKIE } from "@/lib/auth";
 import { hashPassword, passwordProblem } from "@/lib/passwords";
+import { ROLE_LABEL } from "@/lib/constants";
+import { recordSecurityEvent, requestSource, type RequestSource } from "@/lib/security-log";
+import { changedFields, loginSaveEvents, specialtyFieldEvent, type Change } from "@/lib/security-events";
 import { getSpecialty } from "@/lib/specialties";
 import {
   SPECIALTY_FIELD_TYPES,
@@ -56,7 +59,66 @@ import {
  * Every action takes the same shape — read the form, coerce, insert or update
  * on the presence of `id`, revalidate, redirect back to the list with the row
  * flagged so the screen can confirm what it just wrote.
+ *
+ * Every change is a security event (HMIS-019): who changed which master row,
+ * each field's old and new value, written in the same transaction as the
+ * change, so a change is never saved without its record. A save that changes
+ * nothing records nothing. Logins and demo mode record their own events, and
+ * never a password.
  */
+
+/** The transaction a save runs in. */
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** One masters change, recorded in the transaction that made it. */
+async function recordMasterChange(
+  tx: Tx,
+  actorId: number,
+  source: RequestSource,
+  m: { entity: string; entityId: number | null; created: boolean; summary: string; changes: Change[] }
+): Promise<void> {
+  if (!m.created && m.changes.length === 0) return;
+  await recordSecurityEvent(tx, {
+    action: m.created ? "master.created" : "master.updated",
+    actorId,
+    entity: m.entity,
+    entityId: m.entityId,
+    summary: m.summary,
+    changes: m.changes,
+    source,
+  });
+}
+
+const PROFILE_LABELS = {
+  name: "Name",
+  address: "Address",
+  phone: "Phone",
+  email: "Email",
+  logoUrl: "Logo URL",
+  regNo: "Registration number",
+  gstin: "GSTIN",
+};
+const SERVICE_LABELS = { name: "Name", category: "Category", rate: "Rate" };
+const WARD_LABELS = { name: "Name", roomType: "Room type", dailyRate: "Daily rate" };
+const BED_LABELS = { bedNumber: "Bed number", ward: "Ward" };
+const CONSULTANT_LABELS = {
+  name: "Name",
+  qualification: "Qualification",
+  regNo: "Registration number",
+  department: "Specialty",
+  photoUrl: "Photo URL",
+};
+const SPECIALTY_LABELS = { name: "Name", templateKey: "Note template", performsSurgery: "Performs surgery", status: "Status" };
+const DRUG_LABELS = {
+  name: "Name",
+  form: "Form",
+  strength: "Strength",
+  unitRate: "Unit rate",
+  reorderLevel: "Reorder level",
+  scheduleClass: "Schedule",
+};
+const PAYER_LABELS = { name: "Name", type: "Type", copayPercent: "Co-pay %", coveredRoomRate: "Covered room rate" };
+const ICD_LABELS = { code: "Code", title: "Title", chapter: "Chapter" };
 
 /* ── Form reading ────────────────────────────────────────────────────────── */
 
@@ -98,7 +160,7 @@ function done(path: string, _savedId: number | null): never {
  * — which is why the whole application layout is revalidated, not one path.
  */
 export async function saveHospitalProfile(formData: FormData): Promise<void> {
-  await authorize(["admin"]);
+  const me = await authorize(["admin"]);
   const values = {
     name: str(formData, "name"),
     address: str(formData, "address"),
@@ -109,12 +171,20 @@ export async function saveHospitalProfile(formData: FormData): Promise<void> {
     gstin: str(formData, "gstin"),
   };
 
-  const existing = await db.select({ id: hospitalProfile.id }).from(hospitalProfile).then(first);
-  if (existing) {
-    await db.update(hospitalProfile).set(values).where(eq(hospitalProfile.id, existing.id));
-  } else {
-    await db.insert(hospitalProfile).values(values);
-  }
+  const source = await requestSource();
+  await db.transaction(async (tx) => {
+    const existing = await tx.select().from(hospitalProfile).for("update").then(first);
+    const savedId = existing
+      ? ((await tx.update(hospitalProfile).set(values).where(eq(hospitalProfile.id, existing.id))), existing.id)
+      : (await tx.insert(hospitalProfile).values(values).returning({ id: hospitalProfile.id }).then(one)).id;
+    await recordMasterChange(tx, me.id, source, {
+      entity: "hospital_profile",
+      entityId: savedId,
+      created: !existing,
+      summary: existing ? "Changed the hospital profile" : "Added the hospital profile",
+      changes: changedFields(existing ?? null, values, PROFILE_LABELS),
+    });
+  });
 
   // The letterhead is on every printed page in the application.
   revalidatePath("/", "layout");
@@ -132,7 +202,7 @@ export async function saveHospitalProfile(formData: FormData): Promise<void> {
  * billed at, because the amount is stored on the line and never recomputed.
  */
 export async function saveService(formData: FormData): Promise<void> {
-  await authorize(["admin"]);
+  const me = await authorize(["admin"]);
   const id = idOf(formData);
   const values = {
     name: str(formData, "name"),
@@ -141,9 +211,23 @@ export async function saveService(formData: FormData): Promise<void> {
   };
   if (!values.name || !values.category) done("/masters/services", null);
 
-  const savedId = id
-    ? ((await db.update(service).set(values).where(eq(service.id, id))), id)
-    : ((await db.insert(service).values(values).returning({ id: service.id }).then(one))!?.id ?? null);
+  const source = await requestSource();
+  const savedId = await db.transaction(async (tx) => {
+    const before = id ? await tx.select().from(service).where(eq(service.id, id)).for("update").then(first) : undefined;
+    // An id that is not in the master: nothing to change, nothing recorded.
+    if (id && !before) return id;
+    const saved = id
+      ? ((await tx.update(service).set(values).where(eq(service.id, id))), id)
+      : (await tx.insert(service).values(values).returning({ id: service.id }).then(one)).id;
+    await recordMasterChange(tx, me.id, source, {
+      entity: "service",
+      entityId: saved,
+      created: !id,
+      summary: `${id ? "Changed" : "Added"} service ${values.name}`,
+      changes: changedFields(before ?? null, values, SERVICE_LABELS),
+    });
+    return saved;
+  });
 
   revalidatePath("/billing");
   await flash("Service saved.");
@@ -160,7 +244,7 @@ export async function saveService(formData: FormData): Promise<void> {
  * billed.
  */
 export async function saveWard(formData: FormData): Promise<void> {
-  await authorize(["admin"]);
+  const me = await authorize(["admin"]);
   const id = idOf(formData);
   const values = {
     name: str(formData, "name"),
@@ -169,9 +253,22 @@ export async function saveWard(formData: FormData): Promise<void> {
   };
   if (!values.name || !values.roomType) done("/masters/wards", null);
 
-  const savedId = id
-    ? ((await db.update(ward).set(values).where(eq(ward.id, id))), id)
-    : ((await db.insert(ward).values(values).returning({ id: ward.id }).then(one))!?.id ?? null);
+  const source = await requestSource();
+  const savedId = await db.transaction(async (tx) => {
+    const before = id ? await tx.select().from(ward).where(eq(ward.id, id)).for("update").then(first) : undefined;
+    if (id && !before) return id;
+    const saved = id
+      ? ((await tx.update(ward).set(values).where(eq(ward.id, id))), id)
+      : (await tx.insert(ward).values(values).returning({ id: ward.id }).then(one)).id;
+    await recordMasterChange(tx, me.id, source, {
+      entity: "ward",
+      entityId: saved,
+      created: !id,
+      summary: `${id ? "Changed" : "Added"} ward ${values.name}`,
+      changes: changedFields(before ?? null, values, WARD_LABELS),
+    });
+    return saved;
+  });
 
   revalidatePath("/beds");
   revalidatePath("/masters/beds");
@@ -192,7 +289,7 @@ export async function saveWard(formData: FormData): Promise<void> {
  * does not match, only the bed number is saved and the administrator is told.
  */
 export async function saveBed(formData: FormData): Promise<void> {
-  await authorize(["admin"]);
+  const me = await authorize(["admin"]);
   const id = idOf(formData);
   const bedNumber = str(formData, "bedNumber");
   const wardId = Number(str(formData, "wardId"));
@@ -200,37 +297,65 @@ export async function saveBed(formData: FormData): Promise<void> {
 
   if (!bedNumber) done("/masters/beds", null);
 
-  let savedId: number | null = null;
-  let wardKept = false;
-  if (id) {
-    const moved = hasWard
-      ? await db.update(bed)
-              .set({ bedNumber, wardId })
-              .where(
-                and(
-                  eq(bed.id, id),
-                  or(
-                    eq(bed.wardId, wardId),
-                    and(
-                      ne(bed.status, "occupied"),
-                      notExists(
-                        db.select({ id: bedOccupancy.id })
-                          .from(bedOccupancy)
-                          .where(and(eq(bedOccupancy.bedId, id), isNull(bedOccupancy.toTs)))
+  const source = await requestSource();
+  const { savedId, wardKept } = await db.transaction(async (tx) => {
+    // The bed as the Audit Log names it: its number and its ward's name.
+    const view = async (bedId: number) =>
+      (await tx
+          .select({ bedNumber: bed.bedNumber, ward: ward.name })
+          .from(bed)
+          .leftJoin(ward, eq(ward.id, bed.wardId))
+          .where(eq(bed.id, bedId))
+          .then(first)) ?? null;
+    if (id) {
+      const before = await view(id);
+      if (!before) return { savedId: id, wardKept: false };
+      const moved = hasWard
+        ? await tx.update(bed)
+                .set({ bedNumber, wardId })
+                .where(
+                  and(
+                    eq(bed.id, id),
+                    or(
+                      eq(bed.wardId, wardId),
+                      and(
+                        ne(bed.status, "occupied"),
+                        notExists(
+                          tx.select({ id: bedOccupancy.id })
+                            .from(bedOccupancy)
+                            .where(and(eq(bedOccupancy.bedId, id), isNull(bedOccupancy.toTs)))
+                        )
                       )
                     )
                   )
                 )
-              )
-      : null;
-    if (!moved || moved.rowCount === 0) {
-      const renamed = await db.update(bed).set({ bedNumber }).where(eq(bed.id, id));
-      wardKept = !!moved && renamed.rowCount === 1;
+        : null;
+      let kept = false;
+      if (!moved || moved.rowCount === 0) {
+        const renamed = await tx.update(bed).set({ bedNumber }).where(eq(bed.id, id));
+        kept = !!moved && renamed.rowCount === 1;
+      }
+      const after = await view(id);
+      await recordMasterChange(tx, me.id, source, {
+        entity: "bed",
+        entityId: id,
+        created: false,
+        summary: `Changed bed ${after?.bedNumber ?? bedNumber}`,
+        changes: after ? changedFields(before, after, BED_LABELS) : [],
+      });
+      return { savedId: id, wardKept: kept };
     }
-    savedId = id;
-  } else if (hasWard) {
-    savedId = (await db.insert(bed).values({ bedNumber, wardId, status: "vacant" }).returning({ id: bed.id }).then(one))!?.id ?? null;
-  }
+    if (!hasWard) return { savedId: null, wardKept: false };
+    const inserted = (await tx.insert(bed).values({ bedNumber, wardId, status: "vacant" }).returning({ id: bed.id }).then(one)).id;
+    await recordMasterChange(tx, me.id, source, {
+      entity: "bed",
+      entityId: inserted,
+      created: true,
+      summary: `Added bed ${bedNumber}`,
+      changes: changedFields(null, (await view(inserted)) ?? { bedNumber }, BED_LABELS),
+    });
+    return { savedId: inserted, wardKept: false };
+  });
 
   revalidatePath("/beds");
   if (wardKept) {
@@ -252,7 +377,7 @@ export async function saveBed(formData: FormData): Promise<void> {
  * editable.
  */
 export async function saveConsultant(formData: FormData): Promise<void> {
-  await authorize(["admin"]);
+  const me = await authorize(["admin"]);
   const id = idOf(formData);
   const values = {
     name: str(formData, "name"),
@@ -273,9 +398,22 @@ export async function saveConsultant(formData: FormData): Promise<void> {
     redirect(id ? `/masters/consultants?edit=${id}` : "/masters/consultants");
   }
 
-  const savedId = id
-    ? ((await db.update(consultant).set(values).where(eq(consultant.id, id))), id)
-    : ((await db.insert(consultant).values(values).returning({ id: consultant.id }).then(one))!?.id ?? null);
+  const source = await requestSource();
+  const savedId = await db.transaction(async (tx) => {
+    const before = id ? await tx.select().from(consultant).where(eq(consultant.id, id)).for("update").then(first) : undefined;
+    if (id && !before) return id;
+    const saved = id
+      ? ((await tx.update(consultant).set(values).where(eq(consultant.id, id))), id)
+      : (await tx.insert(consultant).values(values).returning({ id: consultant.id }).then(one)).id;
+    await recordMasterChange(tx, me.id, source, {
+      entity: "consultant",
+      entityId: saved,
+      created: !id,
+      summary: `${id ? "Changed" : "Added"} consultant ${values.name}`,
+      changes: changedFields(before ?? null, values, CONSULTANT_LABELS),
+    });
+    return saved;
+  });
 
   revalidatePath("/opd");
   revalidatePath("/appointments");
@@ -306,7 +444,7 @@ function isUniqueViolation(e: unknown): boolean {
  * administrator is told how many are still filed under it.
  */
 export async function saveSpecialty(formData: FormData): Promise<void> {
-  await authorize(["admin"]);
+  const me = await authorize(["admin"]);
   const id = idOf(formData);
   const back = id ? `/masters/specialties?edit=${id}` : "/masters/specialties";
   const templateKey = str(formData, "templateKey");
@@ -319,16 +457,33 @@ export async function saveSpecialty(formData: FormData): Promise<void> {
     redirect(back);
   }
 
+  const source = await requestSource();
+  // The specialty as the Audit Log shows it.
+  const view = (s: { name: string; templateKey: string; performsSurgery: boolean; active: boolean }) => ({
+    name: s.name,
+    templateKey: s.templateKey,
+    performsSurgery: s.performsSurgery,
+    status: s.active ? "Active" : "Inactive",
+  });
+
   let name: string;
   let savedId: number | null;
   if (id) {
-    const updated = await db
-        .update(specialty)
-        .set({ templateKey, performsSurgery, active })
-        .where(eq(specialty.id, id))
-        .returning({ name: specialty.name });
-    if (updated.length === 0) done("/masters/specialties", null);
-    name = updated[0].name;
+    const updated = await db.transaction(async (tx) => {
+      const before = await tx.select().from(specialty).where(eq(specialty.id, id)).for("update").then(first);
+      if (!before) return null;
+      await tx.update(specialty).set({ templateKey, performsSurgery, active }).where(eq(specialty.id, id));
+      await recordMasterChange(tx, me.id, source, {
+        entity: "specialty",
+        entityId: id,
+        created: false,
+        summary: `Changed specialty ${before.name}`,
+        changes: changedFields(view(before), view({ name: before.name, templateKey, performsSurgery, active }), SPECIALTY_LABELS),
+      });
+      return before.name;
+    });
+    if (updated === null) done("/masters/specialties", null);
+    name = updated;
     savedId = id;
   } else {
     name = str(formData, "name").replace(/\s+/g, " ");
@@ -342,12 +497,19 @@ export async function saveSpecialty(formData: FormData): Promise<void> {
     let duplicate = !!clash;
     savedId = null;
     if (!duplicate) {
+      const values = { name, templateKey, performsSurgery, active };
       try {
-        savedId = (await db
-            .insert(specialty)
-            .values({ name, templateKey, performsSurgery, active })
-            .returning({ id: specialty.id })
-            .then(one)).id;
+        savedId = await db.transaction(async (tx) => {
+          const inserted = (await tx.insert(specialty).values(values).returning({ id: specialty.id }).then(one)).id;
+          await recordMasterChange(tx, me.id, source, {
+            entity: "specialty",
+            entityId: inserted,
+            created: true,
+            summary: `Added specialty ${name}`,
+            changes: changedFields(null, view(values), SPECIALTY_LABELS),
+          });
+          return inserted;
+        });
       } catch (e) {
         // Added by someone else between the check and the insert.
         if (!isUniqueViolation(e)) throw e;
@@ -389,9 +551,13 @@ export async function saveSpecialty(formData: FormData): Promise<void> {
  * administrators editing the same specialty never overwrite each other's
  * changes. `change` returns the new list, or a refusal for the administrator.
  * Returns the specialty's name, or the refusal; nothing is written on a refusal.
+ * The change's security event is written in the same transaction: `key` is the
+ * field saved or moved, null for a field being added.
  */
 async function changeSpecialtyFields(
   specialtyId: number,
+  key: string | null,
+  audit: { actorId: number; source: RequestSource },
   change: (fields: SpecialtyField[]) => { fields: SpecialtyField[] } | { error: string }
 ): Promise<{ name: string } | { error: string }> {
   return await db.transaction(async (tx) => {
@@ -402,7 +568,8 @@ async function changeSpecialtyFields(
         .for("update")
         .then(first);
     if (!row) return { error: "That specialty is not in the master." };
-    const result = change(parseSpecialtyFields(row.templateFields));
+    const before = parseSpecialtyFields(row.templateFields);
+    const result = change(before);
     if ("error" in result) return result;
     const written = await tx
         .update(specialty)
@@ -411,6 +578,10 @@ async function changeSpecialtyFields(
         .returning({ id: specialty.id });
     // The row is locked, so it cannot have gone; roll back rather than guess.
     if (written.length !== 1) throw new Error(`Specialty ${specialtyId}: field list not written`);
+    const event = specialtyFieldEvent(before, result.fields, row.name, key);
+    if (event) {
+      await recordMasterChange(tx, audit.actorId, audit.source, { entity: "specialty_field", entityId: specialtyId, ...event });
+    }
     return { name: row.name };
   });
 }
@@ -423,7 +594,7 @@ async function changeSpecialtyFields(
  * snapshot of the definitions it was written with.
  */
 export async function saveSpecialtyField(formData: FormData): Promise<void> {
-  await authorize(["admin"]);
+  const me = await authorize(["admin"]);
   const specialtyId = Number(str(formData, "specialtyId"));
   if (!Number.isInteger(specialtyId) || specialtyId <= 0) done("/masters/specialties", null);
   const key = str(formData, "key");
@@ -440,7 +611,8 @@ export async function saveSpecialtyField(formData: FormData): Promise<void> {
   };
   const type = str(formData, "type");
 
-  const result = await changeSpecialtyFields(specialtyId, (fields) => {
+  const audit = { actorId: me.id, source: await requestSource() };
+  const result = await changeSpecialtyFields(specialtyId, key || null, audit, (fields) => {
     if (key) {
       const r = updateSpecialtyField(fields, key, draft);
       return r.ok ? { fields: r.fields } : { error: r.error };
@@ -462,14 +634,15 @@ export async function saveSpecialtyField(formData: FormData): Promise<void> {
 
 /** Move a specialty field one place up or down in its notes. */
 export async function moveSpecialtyField(formData: FormData): Promise<void> {
-  await authorize(["admin"]);
+  const me = await authorize(["admin"]);
   const specialtyId = Number(str(formData, "specialtyId"));
   if (!Number.isInteger(specialtyId) || specialtyId <= 0) done("/masters/specialties", null);
   const key = str(formData, "key");
   const direction = str(formData, "direction") === "up" ? "up" : "down";
   const list = `/masters/specialties?edit=${specialtyId}`;
 
-  const result = await changeSpecialtyFields(specialtyId, (fields) => {
+  const audit = { actorId: me.id, source: await requestSource() };
+  const result = await changeSpecialtyFields(specialtyId, key, audit, (fields) => {
     const next = moveField(fields, key, direction);
     return next ? { fields: next } : { error: "That field cannot move further." };
   });
@@ -502,7 +675,7 @@ export async function moveSpecialtyField(formData: FormData): Promise<void> {
  * being changed.
  */
 export async function saveDrug(formData: FormData): Promise<void> {
-  await authorize(["admin"]);
+  const me = await authorize(["admin"]);
   const id = idOf(formData);
   const values = {
     name: str(formData, "name"),
@@ -514,12 +687,21 @@ export async function saveDrug(formData: FormData): Promise<void> {
   };
   if (!values.name || !values.form) done("/masters/drugs", null);
   const terms = { unitRate: values.unitRate, reorderLevel: values.reorderLevel, scheduleClass: values.scheduleClass };
+  const source = await requestSource();
 
   let savedId: number | null = null;
   if (id) {
     const outcome = await db.transaction(async (tx): Promise<"saved" | "missing" | "in-use"> => {
       const current = await tx.select().from(drug).where(eq(drug.id, id)).for("update").then(first);
       if (!current) return "missing";
+      const recordChange = (after: Record<string, unknown>) =>
+        recordMasterChange(tx, me.id, source, {
+          entity: "drug",
+          entityId: id,
+          created: false,
+          summary: `Changed drug ${current.name}${current.strength ? ` ${current.strength}` : ""}`,
+          changes: changedFields(current, after, DRUG_LABELS),
+        });
       const sameItem =
         current.name.trim() === values.name &&
         current.form.trim() === values.form &&
@@ -527,6 +709,7 @@ export async function saveDrug(formData: FormData): Promise<void> {
       // Nothing about what the item is changes: its identity columns are not rewritten at all.
       if (sameItem) {
         await tx.update(drug).set(terms).where(eq(drug.id, id));
+        await recordChange({ ...current, ...terms });
         return "saved";
       }
       const usedOnLine = await tx
@@ -539,6 +722,7 @@ export async function saveDrug(formData: FormData): Promise<void> {
       const indented = await tx.select({ id: wardIndent.id }).from(wardIndent).where(eq(wardIndent.drugId, id)).limit(1).then(first);
       if (usedOnLine || received || indented) return "in-use";
       await tx.update(drug).set(values).where(eq(drug.id, id));
+      await recordChange(values);
       return "saved";
     });
     if (outcome === "in-use") {
@@ -551,7 +735,17 @@ export async function saveDrug(formData: FormData): Promise<void> {
     if (outcome === "missing") done("/masters/drugs", null);
     savedId = id;
   } else {
-    savedId = (await db.insert(drug).values(values).returning({ id: drug.id }).then(one))?.id ?? null;
+    savedId = await db.transaction(async (tx) => {
+      const inserted = (await tx.insert(drug).values(values).returning({ id: drug.id }).then(one)).id;
+      await recordMasterChange(tx, me.id, source, {
+        entity: "drug",
+        entityId: inserted,
+        created: true,
+        summary: `Added drug ${values.name}${values.strength ? ` ${values.strength}` : ""}`,
+        changes: changedFields(null, values, DRUG_LABELS),
+      });
+      return inserted;
+    });
   }
 
   revalidatePath("/pharmacy");
@@ -572,7 +766,7 @@ const PAYER_TYPES = ["cash", "tpa", "corporate"] as const;
  * before the excess becomes a patient-borne differential.
  */
 export async function savePayer(formData: FormData): Promise<void> {
-  await authorize(["admin"]);
+  const me = await authorize(["admin"]);
   const id = idOf(formData);
   const raw = str(formData, "type");
   const type = (PAYER_TYPES as readonly string[]).includes(raw)
@@ -587,9 +781,22 @@ export async function savePayer(formData: FormData): Promise<void> {
   };
   if (!values.name) done("/masters/payers", null);
 
-  const savedId = id
-    ? ((await db.update(payer).set(values).where(eq(payer.id, id))), id)
-    : ((await db.insert(payer).values(values).returning({ id: payer.id }).then(one))!?.id ?? null);
+  const source = await requestSource();
+  const savedId = await db.transaction(async (tx) => {
+    const before = id ? await tx.select().from(payer).where(eq(payer.id, id)).for("update").then(first) : undefined;
+    if (id && !before) return id;
+    const saved = id
+      ? ((await tx.update(payer).set(values).where(eq(payer.id, id))), id)
+      : (await tx.insert(payer).values(values).returning({ id: payer.id }).then(one)).id;
+    await recordMasterChange(tx, me.id, source, {
+      entity: "payer",
+      entityId: saved,
+      created: !id,
+      summary: `${id ? "Changed" : "Added"} payer ${values.name}`,
+      changes: changedFields(before ?? null, values, PAYER_LABELS),
+    });
+    return saved;
+  });
 
   revalidatePath("/billing");
   revalidatePath("/insurance");
@@ -607,7 +814,7 @@ export async function savePayer(formData: FormData): Promise<void> {
  * rather than an error page — this is the one place a master can refuse a save.
  */
 export async function saveIcdCode(formData: FormData): Promise<void> {
-  await authorize(["admin"]);
+  const me = await authorize(["admin"]);
   const id = idOf(formData);
   const values = {
     code: str(formData, "code").toUpperCase(),
@@ -616,11 +823,25 @@ export async function saveIcdCode(formData: FormData): Promise<void> {
   };
   if (!values.code || !values.title) done("/masters/icd", null);
 
+  const source = await requestSource();
   let savedId: number | null = null;
   try {
-    savedId = id
-      ? ((await db.update(icdCode).set(values).where(eq(icdCode.id, id))), id)
-      : ((await db.insert(icdCode).values(values).returning({ id: icdCode.id }).then(one))!?.id ?? null);
+    // A clash rolls back the change and its event together.
+    savedId = await db.transaction(async (tx) => {
+      const before = id ? await tx.select().from(icdCode).where(eq(icdCode.id, id)).for("update").then(first) : undefined;
+      if (id && !before) return id;
+      const saved = id
+        ? ((await tx.update(icdCode).set(values).where(eq(icdCode.id, id))), id)
+        : (await tx.insert(icdCode).values(values).returning({ id: icdCode.id }).then(one)).id;
+      await recordMasterChange(tx, me.id, source, {
+        entity: "icd_code",
+        entityId: saved,
+        created: !id,
+        summary: `${id ? "Changed" : "Added"} ICD-10 code ${values.code}`,
+        changes: changedFields(before ?? null, values, ICD_LABELS),
+      });
+      return saved;
+    });
   } catch {
     revalidatePath("/masters/icd");
     redirect(`/masters/icd?clash=${encodeURIComponent(values.code)}`);
@@ -670,6 +891,14 @@ function isRole(value: string): value is AppUser["role"] {
  * other at the same moment cannot both succeed, however many administrators
  * there are: the second waits, then finds it is no longer an administrator and
  * is refused. A role value that is not one of the roles is refused, not guessed.
+ *
+ * A password the administrator sets (on a new login, or a reset) is one they
+ * know, so the user must replace it at their next password sign-in
+ * (must_change_password, HMIS-018/150). Not for the administrator's own login.
+ *
+ * Each kind of change is one security event (HMIS-019), written in the same
+ * transaction: created, details, role, disabled or enabled, password set. The
+ * events never hold the password.
  */
 export async function saveUser(formData: FormData): Promise<void> {
   const me = await authorize(["admin"]);
@@ -704,7 +933,7 @@ export async function saveUser(formData: FormData): Promise<void> {
     redirect(back);
   }
   if (password || !id) {
-    const problem = passwordProblem(password);
+    const problem = passwordProblem(password, { username, name: values.name });
     if (problem) {
       await flash(`Password not accepted. ${problem}`, "error");
       redirect(back);
@@ -714,7 +943,11 @@ export async function saveUser(formData: FormData): Promise<void> {
     await flash("You cannot disable your own account.", "error");
     redirect(back);
   }
-  const withPassword = password ? { ...values, passwordHash: await hashPassword(password) } : values;
+  const ownAccount = !!id && id === me.id;
+  const withPassword = password
+    ? { ...values, passwordHash: await hashPassword(password), mustChangePassword: !ownAccount }
+    : values;
+  const source = await requestSource();
 
   // The checks and the write share one transaction holding every active
   // administrator row. The acting administrator must still be one of them once
@@ -731,9 +964,27 @@ export async function saveUser(formData: FormData): Promise<void> {
         .orderBy(asc(appUser.id))
         .for("update");
     if (!admins.some((a) => a.id === me.id)) return { kind: "not-admin" as const };
+
+    // The login as the Audit Log shows it (the linked consultant by name).
+    const consultantName = async (cid: number | null) =>
+      cid ? ((await tx.select({ name: consultant.name }).from(consultant).where(eq(consultant.id, cid)).then(first))?.name ?? null) : null;
+    const after = { name: values.name, username, role, active, consultant: await consultantName(consultantId) };
+    const record = async (targetId: number, before: Parameters<typeof loginSaveEvents>[0]) => {
+      const events = loginSaveEvents(before, after, {
+        passwordSet: !!password,
+        ownAccount,
+        roleLabel: (r) => ROLE_LABEL[r] ?? r,
+      });
+      for (const e of events) {
+        await recordSecurityEvent(tx, { ...e, actorId: me.id, targetUserId: targetId, source });
+      }
+    };
+
     if (!id) {
       const inserted = await tx.insert(appUser).values(withPassword).returning({ id: appUser.id });
-      return { kind: "saved" as const, savedId: inserted[0]?.id ?? null };
+      const newId = inserted[0]?.id ?? null;
+      if (newId) await record(newId, null);
+      return { kind: "saved" as const, savedId: newId };
     }
     const isAdminNow = admins.some((a) => a.id === id);
     const staysAdmin = role === "admin" && active;
@@ -742,12 +993,23 @@ export async function saveUser(formData: FormData): Promise<void> {
       if (!othersRemain) return { kind: "last-admin" as const };
       if (id === me.id) return { kind: "own-role" as const };
     }
+    // The login as it was, locked so the recorded "from" values are the ones replaced.
+    const current = await tx.select().from(appUser).where(eq(appUser.id, id)).for("update").then(first);
+    if (!current) return { kind: "missing" as const };
     const updated = await tx
         .update(appUser)
         .set(withPassword)
         .where(eq(appUser.id, id))
         .returning({ id: appUser.id });
-    return updated.length === 1 ? { kind: "saved" as const, savedId: id } : { kind: "missing" as const };
+    if (updated.length !== 1) return { kind: "missing" as const };
+    await record(id, {
+      name: current.name,
+      username: current.username,
+      role: current.role,
+      active: current.active,
+      consultant: await consultantName(current.consultantId),
+    });
+    return { kind: "saved" as const, savedId: id };
   });
   if (outcome.kind === "not-admin") {
     // Their landing screen: the users master is no longer theirs to open.
@@ -794,11 +1056,31 @@ export async function saveUser(formData: FormData): Promise<void> {
  * Security settings. Demo mode on: one-click profiles and the role switcher.
  * Off: every sign-in needs a username and password, and one-click sign-in is
  * refused on the server.
+ *
+ * A change is a security event (HMIS-019), written in the same transaction; a
+ * save that keeps the current mode records nothing.
  */
 export async function saveSecurity(formData: FormData): Promise<void> {
-  await authorize(["admin"]);
+  const me = await authorize(["admin"]);
   const demoMode = String(formData.get("demoMode")) === "on";
-  await db.update(hospitalProfile).set({ demoMode });
+  const source = await requestSource();
+  await db.transaction(async (tx) => {
+    const before = await tx.select({ id: hospitalProfile.id, demoMode: hospitalProfile.demoMode }).from(hospitalProfile).for("update");
+    await tx.update(hospitalProfile).set({ demoMode });
+    const was = before[0]?.demoMode;
+    if (before.length > 0 && was !== demoMode) {
+      const label = (on: boolean) => (on ? "Demo mode (one-click sign-in)" : "Passwords required");
+      await recordSecurityEvent(tx, {
+        action: "security.demo_mode",
+        actorId: me.id,
+        summary: demoMode
+          ? "Switched demo mode on: one-click sign-in and the role switcher are available"
+          : "Switched demo mode off: every sign-in needs a username and password",
+        changes: [{ field: "Sign-in mode", from: label(was ?? false), to: label(demoMode) }],
+        source,
+      });
+    }
+  });
   revalidatePath("/", "layout");
   await flash(
     demoMode ? "Demo mode is on: one-click sign-in is available." : "Demo mode is off: passwords are required to sign in.",

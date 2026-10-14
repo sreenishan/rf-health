@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { DEMO_PASSWORD } from "../src/lib/seed/credentials";
+import { ensurePassword } from "./support/passwords";
 
 /**
  * The shared pending-state submit button (src/components/ui/submit-button.tsx).
@@ -230,12 +230,13 @@ test("on a phone, Enter submits through the hidden default button and the visibl
   await expectTypedValuesKept(page);
 });
 
-test("sign-in: while it runs a second click sends nothing, then it lands on the workspace", async ({ page }) => {
+test("sign-in: while it runs a second click sends nothing, then it lands on the workspace", async ({ page, browser }) => {
+  const password = await ensurePassword(browser, "sujatha");
   await page.goto("/login");
   const summary = page.getByText("Sign in with a username and password");
   if (await summary.isVisible()) await summary.click();
   await page.getByLabel("Username").fill("sujatha");
-  await page.getByLabel("Password").fill(DEMO_PASSWORD);
+  await page.getByLabel("Password").fill(password);
 
   const signIn = page.getByRole("button", { name: "Sign In" });
   const sent = await holdActions(page, "/login", 2_000);
@@ -253,7 +254,9 @@ test("sign-in: while it runs a second click sends nothing, then it lands on the 
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("the sign-in button is a plain submit button and signs in", async ({ page }) => {
+  test("the sign-in button is a plain submit button and signs in", async ({ page, browser }) => {
+    // Its own context (with JavaScript): the fixture drives forms that need it.
+    const password = await ensurePassword(browser, "sujatha");
     await page.goto("/login");
     const summary = page.getByText("Sign in with a username and password");
     if (await summary.isVisible()) await summary.click();
@@ -264,7 +267,7 @@ test.describe("without JavaScript", () => {
     await expect(signIn).not.toHaveAttribute("aria-busy", "true");
 
     await page.getByLabel("Username").fill("sujatha");
-    await page.getByLabel("Password").fill(DEMO_PASSWORD);
+    await page.getByLabel("Password").fill(password);
     await signIn.click();
     await page.waitForURL(/\/opd$/);
   });

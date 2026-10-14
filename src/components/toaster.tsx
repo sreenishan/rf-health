@@ -29,7 +29,8 @@ export function Toaster({ flash }: { flash: Flash | null }) {
   useEffect(() => {
     if (!flash || seen.current.has(flash.id)) return;
     seen.current.add(flash.id);
-    document.cookie = `${FLASH_COOKIE}=; path=/; max-age=0; samesite=lax`;
+    // Secure when the page is (the server sets the cookie Secure by default).
+    document.cookie = `${FLASH_COOKIE}=; path=/; max-age=0; samesite=lax${window.isSecureContext ? "; secure" : ""}`;
     setToasts((t) => [...t.slice(-2), flash]);
     // Not tied to this effect's cleanup: the next navigation re-renders with a
     // different (or no) flash, and that must not cancel this toast's timer.

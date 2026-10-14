@@ -1,7 +1,6 @@
 import { cache } from "react";
 import { db, hospitalProfile, first } from "@/lib/db";
 import { HOSPITAL } from "@/lib/constants";
-import { isLiveSite } from "@/lib/auth";
 
 export type HospitalBrand = {
   name: string;
@@ -26,7 +25,7 @@ export const getHospitalBrand = cache(async (): Promise<HospitalBrand> => {
     name: row?.name?.trim() || HOSPITAL.name,
     tagline: HOSPITAL.tagline,
     logoUrl: row?.logoUrl?.trim() || HOSPITAL.logoUrl,
-    // Same rule as isDemoMode(): a missing row fails closed on the live site.
-    demoMode: row?.demoMode ?? !isLiveSite(),
+    // Same rule as isDemoMode(): a missing row fails closed (HMIS-088).
+    demoMode: row?.demoMode ?? false,
   };
 });

@@ -1,31 +1,19 @@
-import { expect, test, type Page } from "@playwright/test";
-import { DEMO_PASSWORD } from "../src/lib/seed/credentials";
+import { expect, test } from "@playwright/test";
+import { ensurePassword, signInAsAdmin, signInWithPassword } from "./support/passwords";
 
 /**
  * Sign-in and access control.
  *
  * Read-only against clinical data. One test switches demo mode off, and one
  * disables a login; each undoes its change in `finally`, so the demo is left
- * as it was found.
+ * as it was found. No password is written here: ensurePassword()
+ * (support/passwords) makes each login answer to HMS_TEST_PASSWORD, or a
+ * random password per run, through the screens (HMIS-018).
  */
 
-async function signInWithPassword(page: Page, username: string, password: string) {
-  await page.goto("/login");
-  const summary = page.getByText("Sign in with a username and password");
-  if (await summary.isVisible()) await summary.click();
-  await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign In" }).click();
-}
-
-async function signInAsAdmin(page: Page) {
-  await page.goto("/login");
-  await page.getByRole("button", { name: /, Administrator$/ }).click();
-  await page.waitForURL(/\/dashboard/);
-}
-
-test("password sign-in lands on the role's workspace", async ({ page }) => {
-  await signInWithPassword(page, "sujatha", DEMO_PASSWORD);
+test("password sign-in lands on the role's workspace", async ({ page, browser }) => {
+  const password = await ensurePassword(browser, "sujatha");
+  await signInWithPassword(page, "sujatha", password);
   await page.waitForURL(/\/opd$/);
   await expect(page.locator("[data-app-header]")).toContainText("Sujatha Kumari");
 });
@@ -34,8 +22,11 @@ test("a wrong password is refused without saying which part was wrong", async ({
   await signInWithPassword(page, "sujatha", "not-the-password-1");
   await page.waitForURL(/\/login\?error=invalid/);
   await expect(page.getByText("That username and password do not match")).toBeVisible();
+  // The username comes back in the form, from a short-lived cookie: neither it
+  // nor the password is ever in the URL (HMIS-150).
   await expect(page.getByLabel("Username")).toHaveValue("sujatha");
   expect(page.url()).not.toContain("not-the-password");
+  expect(page.url()).not.toContain("sujatha");
 });
 
 test("repeated wrong passwords for one username are throttled", async ({ page }) => {
@@ -52,8 +43,9 @@ test("repeated wrong passwords for one username are throttled", async ({ page })
   expect(page.url()).not.toContain("error=invalid");
 });
 
-test("a role cannot open another role's screens", async ({ page }) => {
-  await signInWithPassword(page, "mary", DEMO_PASSWORD);
+test("a role cannot open another role's screens", async ({ page, browser }) => {
+  const password = await ensurePassword(browser, "mary");
+  await signInWithPassword(page, "mary", password);
   await page.waitForURL(/\/nurse$/);
   await page.goto("/billing");
   await expect(page.getByRole("heading", { name: "No access to this screen" })).toBeVisible();
@@ -70,6 +62,8 @@ test("print documents require sign-in", async ({ page }) => {
 });
 
 test("with demo mode off, one-click sign-in is gone and refused", async ({ page, browser }) => {
+  // Before demo mode goes off: the fixture signs the administrator in with one click.
+  const password = await ensurePassword(browser, "ravi");
   await signInAsAdmin(page);
   await page.goto("/masters/security");
   await page.getByLabel(/Passwords required/).check();
@@ -81,7 +75,7 @@ test("with demo mode off, one-click sign-in is gone and refused", async ({ page,
     await other.goto("/login");
     await expect(other.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
     await expect(other.getByRole("button", { name: /, Front Desk$/ })).toHaveCount(0);
-    await signInWithPassword(other, "ravi", DEMO_PASSWORD);
+    await signInWithPassword(other, "ravi", password);
     await other.waitForURL(/\/billing$/);
     // No role switcher list outside demo mode.
     await other.locator('[data-app-header] button[aria-haspopup="listbox"]').click();
@@ -95,12 +89,14 @@ test("with demo mode off, one-click sign-in is gone and refused", async ({ page,
   }
 });
 
-test("server actions refuse a role even on a screen it can open", async ({ page, context }) => {
+test("server actions refuse a role even on a screen it can open", async ({ page, context, browser }) => {
   // A doctor can view the appointment book, but booking is front-desk work, and
   // the booking form itself is not shown to a doctor. So the front desk opens
   // the form, then this browser signs in as the doctor (in another tab, which
   // replaces the session), and the stale form is sent as the doctor.
-  await signInWithPassword(page, "sujatha", DEMO_PASSWORD);
+  const frontDesk = await ensurePassword(browser, "sujatha");
+  const doctor = await ensurePassword(browser, "ramesh");
+  await signInWithPassword(page, "sujatha", frontDesk);
   await page.waitForURL(/\/opd$/);
   const d = new Date();
   d.setDate(d.getDate() + 6);
@@ -110,7 +106,7 @@ test("server actions refuse a role even on a screen it can open", async ({ page,
   await page.locator('[name="reason"]').fill("Follow-up review");
 
   const other = await context.newPage();
-  await signInWithPassword(other, "ramesh", DEMO_PASSWORD);
+  await signInWithPassword(other, "ramesh", doctor);
   await other.waitForURL(/\/doctor$/);
   await other.close();
 
@@ -133,10 +129,11 @@ test("a disabled account cannot sign in, and its open session ends", async ({ pa
     await expect(page.getByText("User saved.")).toBeVisible();
   };
 
+  const password = await ensurePassword(browser, "deepak");
   await signInAsAdmin(page);
   // Deepak is signed in elsewhere before the account is disabled.
   const other = await (await browser.newContext()).newPage();
-  await signInWithPassword(other, "deepak", DEMO_PASSWORD);
+  await signInWithPassword(other, "deepak", password);
   await other.waitForURL(/\/pharmacy$/);
 
   try {
@@ -151,7 +148,7 @@ test("a disabled account cannot sign in, and its open session ends", async ({ pa
 
     // No one-click card, and the right password is refused like a wrong one.
     await expect(other.getByRole("button", { name: /, Pharmacy$/ })).toHaveCount(0);
-    await signInWithPassword(other, "deepak", DEMO_PASSWORD);
+    await signInWithPassword(other, "deepak", password);
     await other.waitForURL(/\/login\?error=invalid/);
     await expect(other.getByText("That username and password do not match")).toBeVisible();
   } finally {
@@ -161,6 +158,6 @@ test("a disabled account cannot sign in, and its open session ends", async ({ pa
   // Re-enabled: the card is back and the password works again.
   await other.goto("/login");
   await expect(other.getByRole("button", { name: /, Pharmacy$/ })).toHaveCount(1);
-  await signInWithPassword(other, "deepak", DEMO_PASSWORD);
+  await signInWithPassword(other, "deepak", password);
   await other.waitForURL(/\/pharmacy$/);
 });

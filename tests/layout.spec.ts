@@ -66,6 +66,7 @@ const LIST_ROUTES = [
   "/masters/users",
   "/masters/security",
   "/audit",
+  "/audit?view=security",
   "/account",
 ];
 

@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { secureCookies } from "@/lib/deployment";
 
 /**
  * The registration form as the clerk typed it, held for one round trip when
@@ -33,6 +34,7 @@ export async function saveRegistrationDraft(draft: RegistrationDraft) {
     maxAge: 300,
     httpOnly: true,
     sameSite: "lax",
+    secure: secureCookies(),
   });
 }
 
