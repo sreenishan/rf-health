@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, appUser } from "@/lib/db";
 import { resetAllowed } from "@/lib/db/bootstrap";
-import { canAccess, getCurrentUser, landingFor, NAV_BY_ROLE, oneClickAllowed } from "@/lib/auth";
+import { canAccess, getCurrentUser, landingFor, NAV_BY_ROLE } from "@/lib/auth";
 import { NoAccess } from "@/components/no-access";
 import { ROLE_LABEL } from "@/lib/constants";
 import { getHospitalBrand } from "@/lib/hospital";
@@ -33,17 +33,14 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   const brand = await getHospitalBrand();
   const demoMode = brand.demoMode;
 
-  // The role switcher's one-click targets. Only sent to the browser in demo
-  // mode (otherwise it would hand every client the staff directory), and never
-  // the administrator on the live site, where that account needs its password.
-  // Disabled accounts are left out (loginAs refuses them anyway).
+  // The role switcher's one-click targets, the administrator included. Only
+  // sent to the browser in demo mode (otherwise it would hand every client the
+  // staff directory). Disabled accounts are left out (loginAs refuses them anyway).
   const users = demoMode
-    ? (
-        await db
-          .select({ id: appUser.id, name: appUser.name, role: appUser.role })
-          .from(appUser)
-          .where(eq(appUser.active, true))
-      ).filter((u) => oneClickAllowed(u.role))
+    ? await db
+        .select({ id: appUser.id, name: appUser.name, role: appUser.role })
+        .from(appUser)
+        .where(eq(appUser.active, true))
     : [];
 
   // Page access: the role's own menu (plus a patient's record); the
