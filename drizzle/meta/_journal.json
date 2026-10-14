@@ -71,6 +71,13 @@
       "when": 1791937680000,
       "tag": "0009_specialty",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1791937740000,
+      "tag": "0010_drug_identity_and_recorders",
+      "breakpoints": true
     }
   ]
 }

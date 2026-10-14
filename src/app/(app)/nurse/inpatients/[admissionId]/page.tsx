@@ -28,6 +28,8 @@ import { VitalsFields, VitalsTable } from "../../_components/vitals";
 import { VitalsInstrument, vitalsTakenAt } from "../../../doctor/_lib/vitals";
 import { Figure, FigureDivider, NoteActionBar } from "../../../doctor/_lib/clinical-ui";
 import { requirePageAccess } from "@/lib/auth";
+import { recordedByText, recorderName } from "@/lib/recorded-by";
+import { recorderNames } from "@/lib/signers";
 
 export const dynamic = "force-dynamic";
 
@@ -86,6 +88,9 @@ export default async function WardChartPage({
       .from(vitals)
       .where(eq(vitals.encounterId, row.enc.id))
       .orderBy(desc(vitals.recordedAt));
+
+  // Who recorded each note and reading, by name.
+  const recorders = await recorderNames([...notes.map((n) => n.recordedBy), ...readings.map((v) => v.recordedBy)]);
 
   const day = dayOfStay(row.adm.admittedAt);
   const bedLabel = place ? `${place.bedNumber} · ${place.wardName}` : "Bed not allotted";
@@ -147,7 +152,7 @@ export default async function WardChartPage({
       {/* Where the patient is now, before anything new is charted against it. */}
       <Panel
         title="Latest observations"
-        actions={<span className="text-[11px] tnum text-ink-3">{vitalsTakenAt(lastReading)}</span>}
+        actions={<span className="text-[11px] tnum text-ink-3">{vitalsTakenAt(lastReading, recorders)}</span>}
         className="mb-4"
         bodyClassName="p-0"
       >
@@ -272,6 +277,7 @@ export default async function WardChartPage({
                 <TH className="w-[86px]">Time</TH>
                 <TH className="w-[150px]">Shift</TH>
                 <TH>Observation</TH>
+                <TH className="w-[200px]">Recorded by</TH>
               </TR>
             </THead>
             <TBody>
@@ -287,6 +293,9 @@ export default async function WardChartPage({
                     <span className="microlabel">{n.shift}</span>
                   </TD>
                   <TD className="align-top leading-snug">{n.note}</TD>
+                  <TD className="align-top text-[12px] text-ink-2">
+                    {recordedByText(recorderName(recorders, n.recordedBy))}
+                  </TD>
                 </TR>
               ))}
             </TBody>
@@ -319,7 +328,7 @@ export default async function WardChartPage({
             }
           />
         ) : (
-          <VitalsTable rows={readings} />
+          <VitalsTable rows={readings} recorders={recorders} />
         )}
       </Panel>
     </>

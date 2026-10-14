@@ -76,6 +76,7 @@ export const ACTION_ROLES = {
   updatePatient: ["front_desk"],
   // pharmacy.ts
   dispenseLine: ["pharmacy"],
+  mapPrescriptionDrug: ["pharmacy"],
   receiveBatch: ["pharmacy"],
   raiseIndent: ["nurse", "pharmacy"],
   issueIndent: ["pharmacy"],

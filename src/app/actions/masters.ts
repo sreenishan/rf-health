@@ -10,14 +10,17 @@ import {
   consultant,
   db,
   drug,
+  drugBatch,
   hospitalProfile,
   icdCode,
   appUser,
   payer,
+  prescription,
   service,
   session,
   specialty,
   ward,
+  wardIndent,
   type AppUser,
   type Payer, first, one } from "@/lib/db";
 import { flash } from "@/lib/flash";
@@ -484,6 +487,20 @@ export async function moveSpecialtyField(formData: FormData): Promise<void> {
  * DRUG FORMULARY
  * ════════════════════════════════════════════════════════════════════════════ */
 
+/**
+ * A formulary item. Its rate, reorder level and schedule can always be
+ * corrected. What it IS (name, form, strength) can be corrected only while
+ * nothing uses it: once a prescription line names it (prescribed or chosen at
+ * the counter), a batch of it has been received, or a ward has indented it,
+ * the save is refused and a different product is added as a new item. A line
+ * is dispensed as its item, so an item renamed in place would issue a product
+ * nobody prescribed (HMIS-002).
+ *
+ * The check and the write share one transaction holding the item's row FOR
+ * UPDATE; prescribing and choosing a stock item read the row FOR SHARE in
+ * theirs, so a line cannot be written against the old identity while it is
+ * being changed.
+ */
 export async function saveDrug(formData: FormData): Promise<void> {
   await authorize(["admin"]);
   const id = idOf(formData);
@@ -496,10 +513,46 @@ export async function saveDrug(formData: FormData): Promise<void> {
     scheduleClass: nullable(formData, "scheduleClass"),
   };
   if (!values.name || !values.form) done("/masters/drugs", null);
+  const terms = { unitRate: values.unitRate, reorderLevel: values.reorderLevel, scheduleClass: values.scheduleClass };
 
-  const savedId = id
-    ? ((await db.update(drug).set(values).where(eq(drug.id, id))), id)
-    : ((await db.insert(drug).values(values).returning({ id: drug.id }).then(one))!?.id ?? null);
+  let savedId: number | null = null;
+  if (id) {
+    const outcome = await db.transaction(async (tx): Promise<"saved" | "missing" | "in-use"> => {
+      const current = await tx.select().from(drug).where(eq(drug.id, id)).for("update").then(first);
+      if (!current) return "missing";
+      const sameItem =
+        current.name.trim() === values.name &&
+        current.form.trim() === values.form &&
+        (current.strength?.trim() || null) === values.strength;
+      // Nothing about what the item is changes: its identity columns are not rewritten at all.
+      if (sameItem) {
+        await tx.update(drug).set(terms).where(eq(drug.id, id));
+        return "saved";
+      }
+      const usedOnLine = await tx
+        .select({ id: prescription.id })
+        .from(prescription)
+        .where(or(eq(prescription.drugId, id), eq(prescription.mappedDrugId, id)))
+        .limit(1)
+        .then(first);
+      const received = await tx.select({ id: drugBatch.id }).from(drugBatch).where(eq(drugBatch.drugId, id)).limit(1).then(first);
+      const indented = await tx.select({ id: wardIndent.id }).from(wardIndent).where(eq(wardIndent.drugId, id)).limit(1).then(first);
+      if (usedOnLine || received || indented) return "in-use";
+      await tx.update(drug).set(values).where(eq(drug.id, id));
+      return "saved";
+    });
+    if (outcome === "in-use") {
+      await flash(
+        "This item is already on prescriptions, stock or indents, so its name, form and strength cannot change. Add the new product as a new item. Nothing was saved.",
+        "error"
+      );
+      redirect(`/masters/drugs?edit=${id}`);
+    }
+    if (outcome === "missing") done("/masters/drugs", null);
+    savedId = id;
+  } else {
+    savedId = (await db.insert(drug).values(values).returning({ id: drug.id }).then(one))?.id ?? null;
+  }
 
   revalidatePath("/pharmacy");
   revalidatePath("/pharmacy/stock");

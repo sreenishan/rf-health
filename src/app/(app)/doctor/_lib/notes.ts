@@ -107,59 +107,12 @@ export const ipNo = (admissionId: number, on: Date) => docNo("IP", admissionId, 
 
 /* ── Prescribing vocabulary ──────────────────────────────────────────────── */
 
-/** Fallback drug list when the service master carries no Pharmacy items yet. */
-export const DRUG_SUGGESTIONS = [
-  "Tab. Paracetamol 650mg",
-  "Tab. Azithromycin 500mg",
-  "Tab. Amoxicillin + Clavulanate 625mg",
-  "Cap. Omeprazole 20mg",
-  "Tab. Pantoprazole 40mg",
-  "Tab. Cetirizine 10mg",
-  "Tab. Metformin 500mg",
-  "Tab. Telmisartan 40mg",
-  "Tab. Atorvastatin 10mg",
-  "Tab. Diclofenac 50mg",
-  "Tab. Ondansetron 4mg",
-  "Syp. Paracetamol 250mg/5ml",
-  "Tab. Ferrous Ascorbate 100mg",
-  "Tab. Calcium Carbonate 500mg + Vitamin D3",
-  "Inj. Ceftriaxone 1g",
-  "ORS Sachet",
-] as const;
-
-export const DOSE_OPTIONS = [
-  "1 tab",
-  "2 tabs",
-  "1/2 tab",
-  "1 cap",
-  "5 ml",
-  "10 ml",
-  "1 sachet",
-  "1 vial",
-  "Apply locally",
-] as const;
-
-/** Indian prescribing shorthand — morning-afternoon-night. */
-export const FREQUENCY_OPTIONS = [
-  { value: "1-0-0", label: "1-0-0 · once daily, morning" },
-  { value: "0-0-1", label: "0-0-1 · once daily, night" },
-  { value: "1-0-1", label: "1-0-1 · twice daily (BD)" },
-  { value: "1-1-1", label: "1-1-1 · thrice daily (TDS)" },
-  { value: "1-1-1-1", label: "1-1-1-1 · four times daily (QID)" },
-  { value: "0-1-0", label: "0-1-0 · once daily, afternoon" },
-  { value: "SOS", label: "SOS · when required" },
-  { value: "STAT", label: "STAT · immediately, single dose" },
-] as const;
-
-export const DURATION_OPTIONS = [
-  "3 days",
-  "5 days",
-  "7 days",
-  "10 days",
-  "15 days",
-  "1 month",
-  "Continue",
-] as const;
+/**
+ * The dose, frequency and duration lists live in the pure `@/lib/prescribing`,
+ * which the pad (a client component) and `addPrescription` both read, so the
+ * server accepts exactly what the pad offers. Re-exported for existing imports.
+ */
+export { DOSE_OPTIONS, DURATION_OPTIONS, FREQUENCY_OPTIONS } from "@/lib/prescribing";
 
 /**
  * One prescription as a discharge-medication line, offered on the discharge

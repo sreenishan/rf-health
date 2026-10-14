@@ -16,7 +16,8 @@ import {
   vitals,
   ward, first } from "@/lib/db";
 import { encounterNoteTemplate, noteSpecialtySection } from "@/lib/specialties";
-import { signedByText, signerOf, signersById } from "@/lib/signers";
+import { recorderNames, signedByText, signerOf, signersById } from "@/lib/signers";
+import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { canAct } from "@/lib/action-roles";
 import { findTemplate } from "@/lib/templates";
 import { dayOfStay, inr } from "@/lib/money";
@@ -117,6 +118,9 @@ export default async function InpatientChartPage({
       .from(nursingNote)
       .where(eq(nursingNote.admissionId, id))
       .orderBy(desc(nursingNote.recordedAt));
+
+  // Who recorded each vitals set and nursing note, by name.
+  const recorders = await recorderNames([...vitalRows.map((v) => v.recordedBy), ...nursing.map((n) => n.recordedBy)]);
 
   const investigations = await encounterInvestigations(enc.id);
 
@@ -439,7 +443,7 @@ export default async function InpatientChartPage({
           <Panel
             title="Vitals"
             actions={
-              <span className="text-[11px] tnum text-ink-3">{vitalsTakenAt(latestVitals)}</span>
+              <span className="text-[11px] tnum text-ink-3">{vitalsTakenAt(latestVitals, recorders)}</span>
             }
             bodyClassName="p-0"
           >
@@ -465,6 +469,9 @@ export default async function InpatientChartPage({
                       <TR key={v.id}>
                         <TD className="tnum whitespace-nowrap text-ink-2">
                           {fmtDate(v.recordedAt)}, {fmtTime(v.recordedAt)}
+                          <span className="block text-[11px] text-ink-3">
+                            {recordedByText(recorderName(recorders, v.recordedBy))}
+                          </span>
                         </TD>
                         <TD className="tnum">{v.bp ?? "–"}</TD>
                         <TD className="tnum">{v.pulse ?? "–"}</TD>
@@ -501,6 +508,9 @@ export default async function InpatientChartPage({
                     </div>
                     <p className="mt-1 whitespace-pre-wrap text-[12px] leading-snug text-ink">
                       {n.note}
+                    </p>
+                    <p className="mt-1 text-[11px] text-ink-3">
+                      {recordedByText(recorderName(recorders, n.recordedBy))}
                     </p>
                   </li>
                 ))}

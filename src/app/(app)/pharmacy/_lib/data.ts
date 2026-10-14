@@ -14,8 +14,9 @@
  * `drug.unit_rate` read on the server; a rate never arrives from the browser.
  */
 
-import { asc, desc, eq, ne, sql } from "drizzle-orm";
+import { asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import {
+  appUser,
   consultant,
   db,
   dispense,
@@ -30,8 +31,10 @@ import {
   type Prescription,
   type Ward,
 } from "@/lib/db";
-import { DRUG_FORMS, INDENT_STATUS } from "@/lib/constants";
+import { INDENT_STATUS } from "@/lib/constants";
 import { STATUS_BILLED, type BillCategory } from "@/lib/billing";
+import { drugLabel, exactStockMatch } from "@/lib/drug-identity";
+import { pickBatch, pickerBatches, toStockBatch, type StockBatch } from "./batches";
 
 /* ── Handles into frozen vocabulary ──────────────────────────────────────────
  * Annotated against the shared types so a rename in @/lib/constants or
@@ -48,83 +51,24 @@ export const INDENT_ISSUED: IndentStatus = "issued";
 /** A bill already raised is final, so pharmacy never adds a line to it. */
 export const EXCLUDED_ENCOUNTER_STATUS = STATUS_BILLED;
 
-/**
- * A batch inside this window is flagged amber. Ninety days is the usual
- * near-expiry review period in a hospital store: long enough to consume the
- * stock or move it, short enough that the flag still means something.
- */
-export const EXPIRY_WARNING_DAYS = 90;
-
-const DAY_MS = 86_400_000;
-
 /* ────────────────────────────────────────────────────────────────────────────
- * Units
+ * Units, labels and batch state
+ *
+ * Pure helpers live in @/lib/drug-identity (units, labels) and ./batches
+ * (expiry state, first-expiry-first-out), so a client component and a pure spec
+ * can use them; re-exported here for the screens and actions.
  * ──────────────────────────────────────────────────────────────────────────── */
 
-type DrugForm = (typeof DRUG_FORMS)[number];
-
-/** What one unit of a form is actually called at the counter. */
-const UNIT_NOUN: Record<DrugForm, string> = {
-  Tablet: "tablets",
-  Capsule: "capsules",
-  Syrup: "bottles",
-  Injection: "vials",
-  "IV Fluid": "bottles",
-  Ointment: "tubes",
-  Drops: "bottles",
-  Sachet: "sachets",
-};
-
-export function unitNoun(form: string, qty = 2): string {
-  const plural = UNIT_NOUN[form as DrugForm] ?? "units";
-  return qty === 1 ? plural.replace(/s$/, "") : plural;
-}
-
-/** "Tab. Amlodipine 5 mg" → the label a bill line and a ledger row both use. */
-export function drugLabel(d: Pick<Drug, "name" | "strength">): string {
-  const strength = d.strength?.trim();
-  if (!strength) return d.name;
-  return d.name.toLowerCase().includes(strength.toLowerCase()) ? d.name : `${d.name} ${strength}`;
-}
-
-/* ────────────────────────────────────────────────────────────────────────────
- * Batch state
- * ──────────────────────────────────────────────────────────────────────────── */
-
-export type BatchState = "ok" | "expiring" | "expired";
-
-export type StockBatch = {
-  id: number;
-  drugId: number;
-  batchNo: string;
-  expiryAt: Date;
-  qtyOnHand: number;
-  state: BatchState;
-  /** Negative once the batch is past its expiry. */
-  daysToExpiry: number;
-};
-
-export function daysBetween(from: Date, to: Date): number {
-  return Math.floor((to.getTime() - from.getTime()) / DAY_MS);
-}
-
-export function batchState(expiryAt: Date, now: Date): BatchState {
-  const days = daysBetween(now, expiryAt);
-  if (days < 0) return "expired";
-  return days <= EXPIRY_WARNING_DAYS ? "expiring" : "ok";
-}
-
-function toStockBatch(row: typeof drugBatch.$inferSelect, now: Date): StockBatch {
-  return {
-    id: row.id,
-    drugId: row.drugId,
-    batchNo: row.batchNo,
-    expiryAt: row.expiryAt,
-    qtyOnHand: row.qtyOnHand,
-    state: batchState(row.expiryAt, now),
-    daysToExpiry: daysBetween(now, row.expiryAt),
-  };
-}
+export { drugLabel, unitNoun } from "@/lib/drug-identity";
+export {
+  EXPIRY_WARNING_DAYS,
+  batchState,
+  daysBetween,
+  pickBatch,
+  pickerBatches,
+  type BatchState,
+  type StockBatch,
+} from "./batches";
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Stock on hand
@@ -237,157 +181,37 @@ export function stockTotals(rows: StockDrug[]): StockTotals {
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
- * First-expiry-first-out
+ * Prescription → stock item
  * ──────────────────────────────────────────────────────────────────────────── */
 
 /**
- * The batch a pharmacist should reach for: nearest expiry among the batches
- * that are still in date and still hold something. Expired stock is never a
- * candidate — it is not stock, it is waste awaiting destruction.
- *
- * One issue comes out of one batch. Where the nearest-expiry batch cannot cover
- * the whole line, the suggestion is what that batch actually holds; the rest
- * stays outstanding and the next issue takes the next batch. That is how a
- * counter works, and it keeps "you cannot take more out of a box than is in it"
- * as a rule with no exceptions.
+ * The stock item a prescription line is issued from, and only ever one a
+ * person chose: the prescriber's pick from the drug master (`drug_id`), else
+ * the item a pharmacist explicitly chose for an older or free-text line
+ * (`mapped_drug_id`). A line with neither cannot be issued. Nothing here
+ * derives an item from the prescribed name: a near-match ("Iron + Folic Acid"
+ * against "Folic Acid 5mg", a 3% saline against 0.9%) is never offered as the
+ * line's drug. `dispenseLine` refuses a batch of any other drug.
  */
-export function pickBatch(batches: StockBatch[], want: number): { batch: StockBatch; qty: number } | null {
-  const candidates = batches
-    .filter((b) => b.state !== "expired" && b.qtyOnHand > 0)
-    .sort((a, b) => a.expiryAt.getTime() - b.expiryAt.getTime() || a.id - b.id);
-  const batch = candidates[0];
-  if (!batch) return null;
-  return { batch, qty: Math.max(1, Math.min(want, batch.qtyOnHand)) };
-}
-
-/** Everything offerable in a batch picker: in-date first, then expired, so the
- *  suggested batch is the default and the refusable ones sit visibly below. */
-export function pickerBatches(batches: StockBatch[]): StockBatch[] {
-  const withStock = batches.filter((b) => b.qtyOnHand > 0);
-  return [
-    ...withStock
-      .filter((b) => b.state !== "expired")
-      .sort((a, b) => a.expiryAt.getTime() - b.expiryAt.getTime() || a.id - b.id),
-    ...withStock
-      .filter((b) => b.state === "expired")
-      .sort((a, b) => b.expiryAt.getTime() - a.expiryAt.getTime() || a.id - b.id),
-  ];
-}
-
-/* ────────────────────────────────────────────────────────────────────────────
- * Prescription → drug master
- * ──────────────────────────────────────────────────────────────────────────── */
-
-/**
- * A prescription carries the drug as free text, because that is what a doctor
- * writes. Pharmacy has to land it on a stock item, so the two names are matched
- * on their content words with the dosage form taken into account — "Inj.
- * Pantoprazole 40 mg" and "Tab. Pantoprazole 40 mg" are two different shelves
- * and must never collapse onto each other.
- */
-const FORM_FAMILY: Record<string, string> = {
-  tab: "tablet",
-  tabs: "tablet",
-  tablet: "tablet",
-  tablets: "tablet",
-  cap: "capsule",
-  caps: "capsule",
-  capsule: "capsule",
-  inj: "injection",
-  injection: "injection",
-  amp: "injection",
-  ampoule: "injection",
-  vial: "injection",
-  syp: "syrup",
-  syr: "syrup",
-  syrup: "syrup",
-  susp: "syrup",
-  suspension: "syrup",
-  oint: "ointment",
-  ointment: "ointment",
-  cream: "ointment",
-  drop: "drops",
-  drops: "drops",
-  sachet: "sachet",
-  sachets: "sachet",
-  iv: "iv fluid",
-  fluid: "iv fluid",
-  fluids: "iv fluid",
-};
-
-function tokens(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9%.+/]+/g, " ")
-    .replace(/\.(?=\s|$)/g, " ")
-    .split(/\s+/)
-    .filter((t) => /[a-z0-9]/.test(t));
-}
-
-function formOf(text: string): string | null {
-  for (const t of tokens(text)) {
-    const f = FORM_FAMILY[t];
-    if (f) return f;
-  }
-  return null;
-}
-
-/** Content words — the molecule and its strength, with the form words dropped. */
-function contentTokens(text: string): string[] {
-  return tokens(text).filter((t) => !FORM_FAMILY[t] && t !== "mg" && t !== "ml" && t !== "g");
+export function dispensingDrugId(rx: Pick<Prescription, "drugId" | "mappedDrugId">): number | null {
+  return rx.drugId ?? rx.mappedDrugId ?? null;
 }
 
 /**
- * How much of the shorter name the two share. Measured against the shorter side
- * on purpose: a master row carrying a fuller strength than the doctor wrote
- * ("Iron + Folic Acid 100 mg + 500 mcg" against "Tab. Iron + Folic Acid") is the
- * same shelf, and should not be penalised for being more precise.
- *
- * `need` is what keeps that from matching anything at all: where both sides
- * carry more than one content word, one word in common is a coincidence — two
- * are a drug. It is what keeps "Amlodipine 5 mg" off "Amlodipine 10 mg".
+ * The refusal for a line prescribed from the drug master whose item no longer
+ * reads as prescribed. `saveDrug` refuses such an edit to an item any line or
+ * batch uses, so the app never produces this; it is the counter's backstop.
  */
-function overlap(a: string[], b: string[]): { score: number; hits: number; need: number } {
-  const setB = new Set(b);
-  const hits = a.filter((t) => setB.has(t)).length;
-  const floor = Math.min(a.length, b.length);
-  return {
-    score: floor === 0 ? 0 : hits / floor,
-    hits,
-    need: Math.min(2, a.length, b.length),
-  };
+export function identityChanged(prescribed: string, now: string): string {
+  return `This line was prescribed as ${prescribed}, and its drug-master item now reads ${now}. Nothing was issued and nothing was charged. Ask the prescriber to prescribe it again from the drug list.`;
 }
 
-/**
- * Best stock item for a prescribed name, or null if the hospital does not
- * stock it. Exact name wins outright; otherwise the form must agree (where both
- * sides declare one) and the content words must coincide.
- */
-export function matchDrug(prescribedName: string, drugs: Drug[]): Drug | null {
-  const wanted = prescribedName.trim().toLowerCase();
-  const exact = drugs.find((d) => d.name.trim().toLowerCase() === wanted);
-  if (exact) return exact;
+/** Where a line's stock item came from. */
+export type LineSource = "prescribed" | "mapped" | "unmapped";
 
-  const rxForm = formOf(prescribedName);
-  const rxTokens = contentTokens(prescribedName);
-
-  let best: Drug | null = null;
-  let bestScore = 0;
-  let bestHits = 0;
-
-  for (const d of drugs) {
-    const dForm = formOf(d.form) ?? formOf(d.name);
-    if (rxForm && dForm && rxForm !== dForm) continue;
-    const { score, hits, need } = overlap(rxTokens, contentTokens(`${d.name} ${d.strength ?? ""}`));
-    if (hits < need || score < 0.6) continue;
-    if (score > bestScore || (score === bestScore && hits > bestHits)) {
-      bestScore = score;
-      bestHits = hits;
-      best = d;
-    }
-  }
-
-  return best;
+export function lineSource(rx: Pick<Prescription, "drugId" | "mappedDrugId">): LineSource {
+  if (rx.drugId != null) return "prescribed";
+  return rx.mappedDrugId != null ? "mapped" : "unmapped";
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -412,8 +236,11 @@ export type WorklistRow = {
   qtyOutstanding: number;
   /** Outstanding units valued at their drug's unit rate. */
   valueOutstanding: number;
-  /** Outstanding lines whose drug has nothing issuable on the shelf. */
+  /** Outstanding lines on a stock item that has nothing issuable on the shelf. */
   blockedLines: number;
+  /** Outstanding lines with no stock item chosen yet (written before drug
+   *  identity was recorded, or as a drug the pharmacy does not stock). */
+  unmappedLines: number;
 };
 
 type RxJoin = {
@@ -472,7 +299,6 @@ export async function getDispensingWorklist(now: Date = new Date()): Promise<Wor
   const rows = await openPrescriptions();
   if (rows.length === 0) return [];
 
-  const drugs = await db.select().from(drug);
   const stock = new Map((await loadStock(now)).map((s) => [s.drug.id, s]));
   const already = await dispensedByPrescription();
 
@@ -481,8 +307,8 @@ export async function getDispensingWorklist(now: Date = new Date()): Promise<Wor
   for (const r of rows) {
     const dispensed = Math.min(already.get(r.rx.id) ?? 0, r.rx.quantity);
     const outstanding = Math.max(0, r.rx.quantity - dispensed);
-    const matched = matchDrug(r.rx.drugName, drugs);
-    const shelf = matched ? stock.get(matched.id) : undefined;
+    const drugId = dispensingDrugId(r.rx);
+    const shelf = drugId != null ? stock.get(drugId) : undefined;
 
     let row = byEncounter.get(r.encounterId);
     if (!row) {
@@ -503,6 +329,7 @@ export async function getDispensingWorklist(now: Date = new Date()): Promise<Wor
         qtyOutstanding: 0,
         valueOutstanding: 0,
         blockedLines: 0,
+        unmappedLines: 0,
       };
       byEncounter.set(r.encounterId, row);
     }
@@ -514,8 +341,11 @@ export async function getDispensingWorklist(now: Date = new Date()): Promise<Wor
 
     if (outstanding > 0) {
       row.linesOutstanding += 1;
-      if (matched) row.valueOutstanding += outstanding * matched.unitRate;
-      if (!shelf || shelf.onHand === 0) row.blockedLines += 1;
+      if (drugId == null) row.unmappedLines += 1;
+      else {
+        if (shelf) row.valueOutstanding += outstanding * shelf.drug.unitRate;
+        if (!shelf || shelf.onHand === 0) row.blockedLines += 1;
+      }
       if (r.rx.orderedAt < row.waitingSince) row.waitingSince = r.rx.orderedAt;
     }
   }
@@ -544,7 +374,23 @@ export type IssueRecord = {
 
 export type DispenseLine = {
   rx: Prescription;
+  /** The stock item this line is issued from (see `dispensingDrugId`), or null until one is chosen. */
   drug: Drug | null;
+  source: LineSource;
+  /**
+   * For a line prescribed from the drug master: the item's label now, when it
+   * no longer reads as prescribed (see `identityChanged`). Nothing is issued.
+   */
+  masterChanged: string | null;
+  /** Who chose the stock item for a mapped line, and when. */
+  mappedBy: string | null;
+  mappedAt: Date | null;
+  /**
+   * For a line with no stock item yet: the one drug-master item that is exactly
+   * the prescribed drug (form, every ingredient, strength and modifier), shown
+   * to the pharmacist and never chosen for them. Null when no item is.
+   */
+  exactCandidate: Drug | null;
   stock: StockDrug | null;
   dispensed: number;
   outstanding: number;
@@ -557,6 +403,8 @@ export type DispenseLine = {
 
 export type EncounterDispensing = {
   lines: DispenseLine[];
+  /** The drug master, for choosing a line's stock item. */
+  drugs: Drug[];
   issues: IssueRecord[];
   qtyPrescribed: number;
   qtyDispensed: number;
@@ -577,8 +425,17 @@ export async function getEncounterDispensing(
       .orderBy(asc(prescription.orderedAt), asc(prescription.id));
 
   const issues = await getEncounterIssues(encounterId);
-  const drugs = await db.select().from(drug);
-  const stock = new Map((await loadStock(now)).map((s) => [s.drug.id, s]));
+  const stockRows = await loadStock(now);
+  const drugs = stockRows.map((s) => s.drug);
+  const stock = new Map(stockRows.map((s) => [s.drug.id, s]));
+  const mapperIds = [...new Set(rxRows.map((r) => r.mappedBy).filter((id): id is number => id != null))];
+  const mappers = new Map(
+    mapperIds.length
+      ? (await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(inArray(appUser.id, mapperIds))).map(
+          (u) => [u.id, u.name]
+        )
+      : []
+  );
 
   const issuedByRx = new Map<number, IssueRecord[]>();
   for (const i of issues) {
@@ -595,22 +452,32 @@ export async function getEncounterDispensing(
       rx.quantity
     );
     const outstanding = Math.max(0, rx.quantity - dispensed);
-    const matched = matchDrug(rx.drugName, drugs);
-    const shelf = matched ? stock.get(matched.id) ?? null : null;
+    const drugId = dispensingDrugId(rx);
+    const shelf = drugId != null ? stock.get(drugId) ?? null : null;
+    const source = lineSource(rx);
+    const masterChanged =
+      source === "prescribed" && shelf && drugLabel(shelf.drug) !== rx.drugName ? drugLabel(shelf.drug) : null;
+    const issuable = shelf && outstanding > 0 && !masterChanged;
     return {
       rx,
-      drug: matched,
+      drug: shelf?.drug ?? null,
+      source,
+      masterChanged,
+      mappedBy: rx.mappedBy != null ? mappers.get(rx.mappedBy) ?? null : null,
+      mappedAt: rx.mappedAt,
+      exactCandidate: source === "unmapped" ? exactStockMatch(rx.drugName, drugs) : null,
       stock: shelf,
       dispensed,
       outstanding,
       issues: mine,
-      suggested: shelf && outstanding > 0 ? pickBatch(shelf.batches, outstanding) : null,
-      batches: shelf ? pickerBatches(shelf.batches) : [],
+      suggested: issuable ? pickBatch(shelf.batches, outstanding) : null,
+      batches: issuable ? pickerBatches(shelf.batches) : [],
     };
   });
 
   return {
     lines,
+    drugs,
     issues,
     qtyPrescribed: lines.reduce((n, l) => n + l.rx.quantity, 0),
     qtyDispensed: lines.reduce((n, l) => n + l.dispensed, 0),

@@ -16,6 +16,11 @@ import { authorize } from "@/lib/auth";
  * Forward-only throughout: nothing here updates or removes a row that already
  * exists, and the single status transition is guarded so a queue can never be
  * pulled backwards.
+ *
+ * Every vitals set and nursing note records the signed-in login that wrote it
+ * (`recorded_by`, the user `authorize` returns), and the charts and the printed
+ * prescription show it ("Recorded by ..."). An administrator passing the nurse
+ * check is recorded as the administrator, never as a nurse.
  */
 
 /** Status keys are typed, never loose literals — a typo fails the build. */
@@ -29,10 +34,11 @@ function reading(form: FormData, name: string): string | null {
   return value === "" ? null : value;
 }
 
-/** One set of observations, keyed to the encounter the reading belongs to. */
-function vitalsRow(form: FormData, encounterId: number) {
+/** One set of observations, keyed to the encounter the reading belongs to, and to who took it. */
+function vitalsRow(form: FormData, encounterId: number, recordedBy: number) {
   return {
     encounterId,
+    recordedBy,
     bp: reading(form, "bp"),
     pulse: reading(form, "pulse"),
     temp: reading(form, "temp"),
@@ -49,10 +55,10 @@ function vitalsRow(form: FormData, encounterId: number) {
  * encounter keeps the further-along status it earned.
  */
 export async function recordOpdVitals(formData: FormData) {
-  await authorize(["nurse"]);
+  const user = await authorize(["nurse"]);
   const encounterId = Number(formData.get("encounterId"));
 
-  await db.insert(vitals).values(vitalsRow(formData, encounterId));
+  await db.insert(vitals).values(vitalsRow(formData, encounterId, user.id));
 
   await db.update(encounter)
         .set({ status: VITALS_DONE })
@@ -85,7 +91,7 @@ async function openStay(admissionId: number, chart: string) {
 
 /** A shift observation on a ward chart. */
 export async function addNursingNote(formData: FormData) {
-  await authorize(["nurse"]);
+  const user = await authorize(["nurse"]);
   const admissionId = Number(formData.get("admissionId"));
   const note = String(formData.get("note") ?? "").trim();
   const shift = String(formData.get("shift") ?? "");
@@ -93,7 +99,7 @@ export async function addNursingNote(formData: FormData) {
 
   await openStay(admissionId, chart);
   await db.insert(nursingNote)
-        .values({ admissionId, note, shift, recordedAt: new Date() });
+        .values({ admissionId, note, shift, recordedAt: new Date(), recordedBy: user.id });
 
   revalidatePath(chart);
   await flash("Nursing note added to the chart.");
@@ -110,12 +116,12 @@ export async function addNursingNote(formData: FormData) {
  * `admitted`, and a set of observations is not a lifecycle event.
  */
 export async function addWardVitals(formData: FormData) {
-  await authorize(["nurse"]);
+  const user = await authorize(["nurse"]);
   const admissionId = Number(formData.get("admissionId"));
   const chart = `/nurse/inpatients/${admissionId}`;
 
   const row = await openStay(admissionId, chart);
-  await db.insert(vitals).values(vitalsRow(formData, row.encounterId));
+  await db.insert(vitals).values(vitalsRow(formData, row.encounterId, user.id));
 
   revalidatePath(chart);
   await flash("Vitals added to the chart.");

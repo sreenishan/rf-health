@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckCircle2, PackageX } from "lucide-react";
 import { getBillingContext, STATUS_BILLED } from "@/lib/billing";
-import { dispenseLine } from "@/app/actions/pharmacy";
+import { dispenseLine, mapPrescriptionDrug } from "@/app/actions/pharmacy";
+import { DRUG_FORMS } from "@/lib/constants";
+import type { Drug } from "@/lib/db";
 import { inr } from "@/lib/money";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { Badge, StatusBadge } from "@/components/ui/badge";
@@ -13,12 +15,13 @@ import { PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
 import { PatientHeader } from "@/components/patient-header";
 import {
+  drugLabel,
   getEncounterDispensing,
   unitNoun,
   type DispenseLine,
   type RefusalCode,
 } from "../_lib/data";
-import { batchOptionLabel, DASH, Figure, RailList, RailRow, RefusalNotice } from "../_lib/ui";
+import { batchOptionLabel, Cap, DASH, Figure, RailList, RailRow, RefusalNotice } from "../_lib/ui";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +38,11 @@ export const dynamic = "force-dynamic";
  * Nothing on this page decides what may be issued — `pickBatch` in ../_lib/data
  * chooses the batch and the server action re-checks both guards against the
  * shelf as it actually is at the moment of issue.
+ *
+ * Each line is issued only from the stock item it names: the drug-master item
+ * the prescriber chose, or, for an older or free-text line, the item a
+ * pharmacist chose for it here (shown with who chose it and when). Until then
+ * the line offers no batch at all; nothing is matched by name.
  */
 export default async function DispensePage({
   params,
@@ -165,20 +173,22 @@ export default async function DispensePage({
                       </div>
                       <div className="mt-0.5 text-[11px] leading-tight text-ink-3">
                         {line.rx.dose} · {line.rx.frequency} · {line.rx.duration}
-                        {line.drug && (
-                          <>
-                            {" · "}
-                            {line.drug.form}
-                            {" @ "}
-                            <span className="tnum">{inr(line.drug.unitRate)}</span>
-                            {" / "}
-                            {unitNoun(line.drug.form, 1)}
-                          </>
-                        )}
                       </div>
+                      <LineIdentity line={line} />
                     </TD>
                     <TD numeric className="text-ink-2">
                       {line.rx.quantity}
+                      {line.source === "prescribed" && line.drug ? (
+                        <span className="block text-[10.5px] font-normal text-ink-3">
+                          {unitNoun(line.drug.form, line.rx.quantity)}
+                        </span>
+                      ) : (
+                        // Written without a drug-master item, so in no stated
+                        // unit: a stock item chosen later does not supply one.
+                        <span className="block text-[10.5px] font-normal leading-tight text-ink-3">
+                          unit not stated by prescriber
+                        </span>
+                      )}
                     </TD>
                     <TD numeric className={line.dispensed > 0 ? "font-medium text-ok" : ""}>
                       {line.dispensed > 0 ? line.dispensed : DASH}
@@ -192,7 +202,12 @@ export default async function DispensePage({
                       {line.outstanding > 0 ? line.outstanding : DASH}
                     </TD>
                     <TD className="py-2">
-                      <IssueControl line={line} encounterId={encounterId} disabled={isBilled} />
+                      <IssueControl
+                        line={line}
+                        drugs={sheet.drugs}
+                        encounterId={encounterId}
+                        disabled={isBilled}
+                      />
                     </TD>
                   </TR>
                 ))}
@@ -407,18 +422,175 @@ export default async function DispensePage({
  * ──────────────────────────────────────────────────────────────────────────── */
 
 /**
+ * Which stock item a line is issued from, said under the prescribed text: the
+ * prescriber's drug-master item, the item a pharmacist chose (with who and
+ * when), or that none has been chosen yet. Always the master's own name and
+ * strength, so a difference from what was written is visible before issue.
+ */
+function LineIdentity({ line }: { line: DispenseLine }) {
+  const rate = line.drug ? (
+    <>
+      {" · "}
+      {line.drug.form} @ <span className="tnum">{inr(line.drug.unitRate)}</span> / {unitNoun(line.drug.form, 1)}
+    </>
+  ) : null;
+
+  if (line.source === "prescribed" && line.drug) {
+    if (line.masterChanged) {
+      return (
+        <div className="mt-1 space-y-1 text-[11px] leading-tight text-ink-3">
+          <Badge tone="critical" dot>
+            Drug-master item changed since prescribing
+          </Badge>
+          <p>
+            Its item now reads <span className="font-medium text-ink-2">{line.masterChanged}</span>. Nothing is
+            issued against this line; ask the prescriber to prescribe it again from the drug list.
+          </p>
+        </div>
+      );
+    }
+    return (
+      <div className="mt-1 text-[11px] leading-tight text-ink-3">
+        Prescribed from the drug master: <span className="font-medium text-ink-2">{drugLabel(line.drug)}</span>
+        {rate}
+      </div>
+    );
+  }
+
+  if (line.source === "mapped" && line.drug) {
+    return (
+      <div className="mt-1 text-[11px] leading-tight text-ink-3">
+        Stock item: <span className="font-medium text-ink-2">{drugLabel(line.drug)}</span>
+        {rate}
+        <span className="block">
+          Chosen by {line.mappedBy ?? "a user not recorded"}
+          {line.mappedAt && <span className="tnum"> · {fmtDateTime(line.mappedAt)}</span>}
+        </span>
+      </div>
+    );
+  }
+
+  // No stock item chosen. What went out before stock items were recorded on
+  // prescriptions is said as it was issued; anything still due needs a choice.
+  return (
+    <>
+      {line.dispensed > 0 && line.issues[0] && (
+        <div className="mt-1 text-[11px] leading-tight text-ink-3">
+          Issued as <span className="font-medium text-ink-2">{line.issues[0].drugName}</span>, before stock items
+          were recorded on prescriptions.
+        </div>
+      )}
+      {line.outstanding > 0 && (
+        <div className="mt-1">
+          <Badge tone="warn" dot>
+            No stock item chosen
+          </Badge>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The drug master grouped by form, in the order the pad lists forms. */
+function byForm(drugs: Drug[]): { form: string; items: Drug[] }[] {
+  const known = DRUG_FORMS.filter((f) => drugs.some((d) => d.form === f)) as string[];
+  const other = [...new Set(drugs.map((d) => d.form))].filter((f) => !known.includes(f)).sort();
+  return [...known, ...other].map((form) => ({ form, items: drugs.filter((d) => d.form === form) }));
+}
+
+/**
+ * The pharmacist's choice of stock item for a line that has none (or, before
+ * anything is issued, a change of that choice with a reason). Starts unchosen.
+ * The one drug-master item that is exactly the prescribed drug, if there is
+ * one, is listed first and named in the note; it is never chosen for them.
+ */
+function StockItemForm({
+  line,
+  drugs,
+  encounterId,
+  change,
+}: {
+  line: DispenseLine;
+  drugs: Drug[];
+  encounterId: number;
+  change: boolean;
+}) {
+  const exact = change ? null : line.exactCandidate;
+  return (
+    <form action={mapPrescriptionDrug} className="space-y-1.5">
+      <input type="hidden" name="encounterId" value={encounterId} />
+      <input type="hidden" name="prescriptionId" value={line.rx.id} />
+      <Select
+        name="drugId"
+        defaultValue=""
+        required
+        aria-label={`Stock item for ${line.rx.drugName}`}
+        className="text-[12px]"
+      >
+        <option value="" disabled>
+          {change ? "Choose the new stock item…" : "Choose the stock item…"}
+        </option>
+        {exact && (
+          <optgroup label="Same name, form and strength">
+            <option value={exact.id}>{drugLabel(exact)}</option>
+          </optgroup>
+        )}
+        {byForm(drugs).map((g) => (
+          <optgroup key={g.form} label={g.form}>
+            {g.items.map((d) => (
+              <option key={d.id} value={d.id}>
+                {drugLabel(d)}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </Select>
+      {change && (
+        <div>
+          <Cap>Reason for the change</Cap>
+          <Input
+            name="reason"
+            required
+            maxLength={200}
+            autoComplete="off"
+            aria-label="Reason for the change"
+            className="text-[12px]"
+          />
+        </div>
+      )}
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-w-0 text-[11px] leading-snug text-ink-3">
+          {change
+            ? "Allowed until something is issued. The change and its reason go to the audit trail."
+            : exact
+              ? `Same name, form and strength in the drug master: ${drugLabel(exact)}. Check it against the prescription before choosing.`
+              : "No drug-master item has this exact name, form and strength. Choose one only if it is exactly the prescribed drug; otherwise it is dispensed outside."}
+        </p>
+        <SubmitButton size="sm" variant="secondary" className="shrink-0">
+          {change ? "Change item" : "Use this item"}
+        </SubmitButton>
+      </div>
+    </form>
+  );
+}
+
+/**
  * One line's control, in the one state that line is actually in: issuable,
- * nothing left to issue, no stock to issue from, or not a stocked item at all.
- * The batch picker defaults to `line.suggested` — nearest expiry, still in date,
- * still holding something — and expired batches sit at the bottom of the list
- * where the guard will refuse them out loud rather than hiding the choice.
+ * nothing left to issue, no stock item chosen yet, or no stock to issue from.
+ * The batch picker lists only batches of the line's own stock item, defaults to
+ * `line.suggested` (nearest expiry, still in date, still holding something),
+ * and keeps expired batches at the bottom of the list where the guard refuses
+ * them out loud rather than hiding the choice. Nothing is issued against a line
+ * with no stock item: the pharmacist chooses one first.
  */
 function IssueControl({
   line,
+  drugs,
   encounterId,
   disabled,
 }: {
   line: DispenseLine;
+  drugs: Drug[];
   encounterId: number;
   disabled: boolean;
 }) {
@@ -436,68 +608,87 @@ function IssueControl({
     return <span className="text-[11.5px] text-ink-3">Bill closed, not issuable</span>;
   }
 
-  if (!line.drug) {
-    return (
-      <span className="flex items-center gap-2">
-        <Badge tone="neutral">Not a stocked item</Badge>
-        <span className="text-[11px] leading-tight text-ink-3">
-          No matching drug in the master. Dispensed outside the hospital pharmacy.
-        </span>
-      </span>
-    );
+  if (line.source === "unmapped" || !line.drug) {
+    return <StockItemForm line={line} drugs={drugs} encounterId={encounterId} change={false} />;
   }
+
+  if (line.masterChanged) {
+    return <span className="text-[11.5px] text-ink-3">Not issuable as prescribed</span>;
+  }
+
+  // A pharmacist's choice can be changed while nothing has gone out against it.
+  const changeChoice =
+    line.source === "mapped" && line.dispensed === 0 ? (
+      <details className="mt-1.5">
+        <summary className="cursor-pointer text-[11.5px] text-ink-3 hover:text-accent">Change stock item</summary>
+        <div className="mt-1.5">
+          <StockItemForm line={line} drugs={drugs} encounterId={encounterId} change />
+        </div>
+      </details>
+    ) : null;
 
   if (!line.suggested) {
     const expiredOnly = (line.stock?.expiredQty ?? 0) > 0;
     return (
-      <span className="flex items-center gap-2">
-        <Badge tone="critical" dot>
-          <PackageX size={11} strokeWidth={2.5} />
-          {expiredOnly ? "Only expired stock" : "Out of stock"}
-        </Badge>
-        <Link
-          href="/pharmacy/stock"
-          className="text-[11.5px] text-ink-3 hover:text-accent hover:underline"
-        >
-          Receive a batch →
-        </Link>
-      </span>
+      <div>
+        <span className="flex items-center gap-2">
+          <Badge tone="critical" dot>
+            <PackageX size={11} strokeWidth={2.5} />
+            {expiredOnly ? "Only expired stock" : "Out of stock"}
+          </Badge>
+          <Link
+            href="/pharmacy/stock"
+            className="text-[11.5px] text-ink-3 hover:text-accent hover:underline"
+          >
+            Receive a batch →
+          </Link>
+        </span>
+        {changeChoice}
+      </div>
     );
   }
 
   const unit = unitNoun(line.drug.form);
 
   return (
-    <form action={dispenseLine} className="flex items-center gap-1.5">
-      <input type="hidden" name="encounterId" value={encounterId} />
-      <input type="hidden" name="prescriptionId" value={line.rx.id} />
-      <Select
-        name="batchId"
-        defaultValue={line.suggested.batch.id}
-        required
-        aria-label={`Batch for ${line.rx.drugName}`}
-        className="min-w-0 flex-1 text-[12px]"
-      >
-        {line.batches.map((b) => (
-          <option key={b.id} value={b.id}>
-            {batchOptionLabel(b, unit)}
-          </option>
-        ))}
-      </Select>
-      <Input
-        name="qty"
-        type="number"
-        min={1}
-        step={1}
-        required
-        defaultValue={line.suggested.qty}
-        aria-label={`Quantity of ${line.rx.drugName}`}
-        className="tnum w-[58px] shrink-0 px-1.5 text-right"
-      />
-      <SubmitButton size="sm" className="shrink-0">
-        Issue
-      </SubmitButton>
-    </form>
+    <div>
+      <p className="mb-1 text-[11px] leading-tight text-ink-3">
+        Batches of <span className="font-medium text-ink-2">{drugLabel(line.drug)}</span>
+      </p>
+      <form action={dispenseLine} className="flex items-center gap-1.5">
+        <input type="hidden" name="encounterId" value={encounterId} />
+        <input type="hidden" name="prescriptionId" value={line.rx.id} />
+        <Select
+          name="batchId"
+          defaultValue={line.suggested.batch.id}
+          required
+          aria-label={`Batch for ${line.rx.drugName}`}
+          className="min-w-0 flex-1 text-[12px]"
+        >
+          {line.batches.map((b) => (
+            <option key={b.id} value={b.id}>
+              {batchOptionLabel(b, unit)}
+            </option>
+          ))}
+        </Select>
+        <Input
+          name="qty"
+          type="number"
+          min={1}
+          step={1}
+          required
+          // A line written without a drug-master item states no unit, so how
+          // many of the chosen item to issue is the pharmacist's to enter.
+          defaultValue={line.source === "prescribed" ? line.suggested.qty : undefined}
+          aria-label={`Quantity of ${line.rx.drugName}`}
+          className="tnum w-[58px] shrink-0 px-1.5 text-right"
+        />
+        <SubmitButton size="sm" className="shrink-0">
+          Issue
+        </SubmitButton>
+      </form>
+      {changeChoice}
+    </div>
   );
 }
 
