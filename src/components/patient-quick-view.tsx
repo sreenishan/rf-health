@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AlertTriangle, BedDouble, CalendarDays, Eye, Phone, Stethoscope, X } from "lucide-react";
+import { hasRecordedAllergy } from "@/lib/allergy";
 import { APPOINTMENT_STATUS, ENCOUNTER_STATUS } from "@/lib/constants";
 import { ageSex, cn, fmtDate, fmtDateTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
@@ -114,7 +115,7 @@ export function PatientQuickView() {
   if (id === null) return null;
   const p = data?.patient;
   const allergies = p?.allergies?.trim();
-  const hasAllergy = !!allergies && !/^(nil|none|nkda|no known)/i.test(allergies);
+  const hasAllergy = hasRecordedAllergy(allergies);
 
   return (
     <div className="fixed inset-0 z-50">
@@ -191,7 +192,7 @@ export function PatientQuickView() {
               </section>
 
               {hasAllergy && (
-                <p role="note" className="flex items-center gap-[8px] border-y border-critical-border bg-critical-soft px-[20px] py-[9px] text-[13px] font-medium text-critical">
+                <p role="note" data-allergy-banner className="flex items-center gap-[8px] border-y border-critical-border bg-critical-soft px-[20px] py-[9px] text-[13px] font-medium text-critical">
                   <AlertTriangle size={14} strokeWidth={2.25} aria-hidden className="shrink-0" />
                   <span className="font-semibold uppercase tracking-[0.05em]">Allergies</span>
                   {allergies}

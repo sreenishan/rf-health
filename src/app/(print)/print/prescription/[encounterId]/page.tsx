@@ -9,6 +9,7 @@ import {
   patient,
   prescription,
   vitals, first, type Prescription } from "@/lib/db";
+import { hasRecordedAllergy } from "@/lib/allergy";
 import { encounterNoteTemplate } from "@/lib/specialties";
 import { documentSignedByText, signerOf, signersById } from "@/lib/signers";
 import { ageSex, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
@@ -129,11 +130,22 @@ export default async function PrescriptionDocument({
         ]}
       />
 
-      {allergies && (
-        <p className="avoid-break mt-2.5 border border-critical-border bg-critical-soft px-2 py-1 text-[11px] font-semibold text-critical">
-          KNOWN ALLERGIES: {allergies}
-        </p>
-      )}
+      {/* Red only when the text names an allergy (the shared rule in
+          @/lib/allergy); a none-phrase such as "Nil known" prints plainly. */}
+      {allergies &&
+        (hasRecordedAllergy(allergies) ? (
+          <p
+            data-allergy="recorded"
+            className="avoid-break mt-2.5 border border-critical-border bg-critical-soft px-2 py-1 text-[11px] font-semibold text-critical"
+          >
+            KNOWN ALLERGIES: {allergies}
+          </p>
+        ) : (
+          <p data-allergy="none-known" className="avoid-break mt-2.5 text-[10px] text-ink-2">
+            <span className="uppercase tracking-wide text-ink-3">Known allergies: </span>
+            {allergies}
+          </p>
+        ))}
 
       {latestVitals && (
         <p className="avoid-break mt-2.5 text-[10px] text-ink-2">

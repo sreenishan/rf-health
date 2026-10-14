@@ -29,6 +29,7 @@ import {
   patient,
   prescription,
   ward, first } from "@/lib/db";
+import { hasRecordedAllergy } from "@/lib/allergy";
 import { LAB_ORDER_STATUS, RADIOLOGY_STATUS } from "@/lib/constants";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
@@ -699,7 +700,7 @@ function Overview({
   const firstSeen = encounters[encounters.length - 1]?.startedAt;
   const departments = [...new Set(encounters.map((e) => e.department))];
   const allergies = p.allergies?.trim();
-  const hasAllergy = !!allergies && !/^(nil|none|nkda|no known)/i.test(allergies);
+  const hasAllergy = hasRecordedAllergy(allergies);
 
   // An OPD visit still moving through today's clinic.
   const activeOpd = encounters.find(
@@ -804,12 +805,17 @@ function Overview({
             <div className="py-[8px]">
               <div className="microlabel">Allergies</div>
               {hasAllergy ? (
-                <p className="mt-[6px] flex items-start gap-1.5 rounded-[8px] border border-critical-border bg-critical-soft px-[10px] py-[8px] text-[12.5px] font-medium leading-snug text-critical">
+                <p
+                  data-allergy="recorded"
+                  className="mt-[6px] flex items-start gap-1.5 rounded-[8px] border border-critical-border bg-critical-soft px-[10px] py-[8px] text-[12.5px] font-medium leading-snug text-critical"
+                >
                   <TriangleAlert size={13} strokeWidth={2.5} className="mt-px shrink-0" />
                   {allergies}
                 </p>
               ) : (
-                <p className="mt-[4px] text-[13px] leading-snug text-ink-3">{allergies || "None recorded"}</p>
+                <p data-allergy={allergies ? "none-known" : "not-recorded"} className="mt-[4px] text-[13px] leading-snug text-ink-3">
+                  {allergies || "None recorded"}
+                </p>
               )}
             </div>
           </div>
