@@ -5,7 +5,8 @@ import { receiveBatch } from "@/app/actions/pharmacy";
 import { inr } from "@/lib/money";
 import { fmtDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -319,9 +320,9 @@ export default async function StockPage() {
                     className="tnum"
                   />
                 </div>
-                <Button type="submit" className="w-full">
+                <SubmitButton className="w-full">
                   Receive Into Store
-                </Button>
+                </SubmitButton>
                 <p className="text-[11px] leading-snug text-ink-3">
                   Stock only ever arrives this way and only ever leaves through an issue. Nothing
                   here is edited or written off.

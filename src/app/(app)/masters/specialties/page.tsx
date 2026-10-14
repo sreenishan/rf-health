@@ -15,7 +15,8 @@ import {
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD, TDCode } from "@/components/ui/table";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Badge } from "@/components/ui/badge";
 import { moveSpecialtyField, saveSpecialty, saveSpecialtyField } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
@@ -209,7 +210,7 @@ export default async function MastersSpecialtiesPage({
                 {!editing && " Once it is added, Edit opens the fields its notes ask for beyond the template."}
               </p>
               <div className="mt-3 flex justify-end border-t border-line pt-3">
-                <Button type="submit">{editing ? "Save Changes" : "Add Specialty"}</Button>
+                <SubmitButton>{editing ? "Save Changes" : "Add Specialty"}</SubmitButton>
               </div>
             </form>
           </Panel>
@@ -286,8 +287,7 @@ export default async function MastersSpecialtiesPage({
                                   <input type="hidden" name="specialtyId" value={editing.id} />
                                   <input type="hidden" name="key" value={f.key} />
                                   <input type="hidden" name="direction" value={direction} />
-                                  <Button
-                                    type="submit"
+                                  <SubmitButton
                                     size="sm"
                                     variant="ghost"
                                     className="w-[30px] px-0 pointer-coarse:w-[40px]"
@@ -296,7 +296,7 @@ export default async function MastersSpecialtiesPage({
                                     disabled={direction === "up" ? i === 0 : i === fields.length - 1}
                                   >
                                     {direction === "up" ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
-                                  </Button>
+                                  </SubmitButton>
                                 </form>
                               ))}
                             </div>
@@ -412,7 +412,7 @@ export default async function MastersSpecialtiesPage({
                       Cancel
                     </Link>
                   )}
-                  <Button type="submit">{editingField ? "Save Field" : "Add Field"}</Button>
+                  <SubmitButton>{editingField ? "Save Field" : "Add Field"}</SubmitButton>
                 </div>
               </form>
             </Panel>

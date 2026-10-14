@@ -43,7 +43,8 @@ import {
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { StatusBadge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import {
@@ -324,9 +325,9 @@ export default async function AppointmentPage({
               {/* Pressing Enter submits the form's first submit button. Keep that
                   the plain arrival (which asks again about another open visit),
                   never the confirmation in the warning below. */}
-              <button type="submit" tabIndex={-1} aria-hidden="true" className="sr-only">
+              <SubmitButton unstyled tabIndex={-1} aria-hidden="true" className="sr-only">
                 Mark Arrived
-              </button>
+              </SubmitButton>
               <input type="hidden" name="appointmentId" value={appt.id} />
               {othersOpen.length > 0 && (
                 <div
@@ -354,9 +355,9 @@ export default async function AppointmentPage({
                     {/* The visits this warning named: the confirmation holds only
                         while they are still the only ones open. */}
                     <input type="hidden" name="acknowledgedVisits" value={othersOpen.map((v) => v.id).join(",")} />
-                    <Button type="submit" name="confirmSecondVisit" value="1">
+                    <SubmitButton name="confirmSecondVisit" value="1">
                       Mark arrived as a second visit
-                    </Button>
+                    </SubmitButton>
                   </div>
                 </div>
               )}
@@ -383,10 +384,10 @@ export default async function AppointmentPage({
                   </Select>
                 </Field>
                 <div className="col-span-12 md:col-span-6 flex items-end justify-end">
-                  <Button type="submit" size="lg">
+                  <SubmitButton size="lg">
                     <LogIn size={15} strokeWidth={2} />
                     Mark Arrived
-                  </Button>
+                  </SubmitButton>
                 </div>
               </FieldGrid>
               {sameOpen ? (
@@ -430,19 +431,19 @@ export default async function AppointmentPage({
                   {status === BOOKED && canConfirm && (
                     <form action={confirmAppointment}>
                       <input type="hidden" name="appointmentId" value={appt.id} />
-                      <Button type="submit" variant="outline">
+                      <SubmitButton variant="outline">
                         <CheckCircle2 size={15} strokeWidth={2} />
                         Confirm Appointment
-                      </Button>
+                      </SubmitButton>
                     </form>
                   )}
                   {slotPassed && canNoShow && (
                     <form action={markNoShow}>
                       <input type="hidden" name="appointmentId" value={appt.id} />
-                      <Button type="submit" variant="secondary">
+                      <SubmitButton variant="secondary">
                         <UserX size={15} strokeWidth={2} />
                         Mark No-show
-                      </Button>
+                      </SubmitButton>
                     </form>
                   )}
                 </div>
@@ -474,10 +475,10 @@ export default async function AppointmentPage({
                       ))}
                     </Select>
                   </label>
-                  <Button type="submit" variant="danger">
+                  <SubmitButton variant="danger">
                     <XCircle size={15} strokeWidth={2} />
                     Cancel Appointment
-                  </Button>
+                  </SubmitButton>
                 </div>
               </form>
             )}
@@ -534,10 +535,10 @@ export default async function AppointmentPage({
                 The new slot must be free. A confirmed appointment returns to Booked until the
                 patient confirms the new time.
               </p>
-              <Button type="submit" variant="secondary">
+              <SubmitButton variant="secondary">
                 <CalendarClock size={15} strokeWidth={2} />
                 Move Appointment
-              </Button>
+              </SubmitButton>
             </div>
           </form>
         </Panel>
@@ -599,10 +600,10 @@ export default async function AppointmentPage({
               {canSeen && (
                 <form action={markSeen}>
                   <input type="hidden" name="appointmentId" value={appt.id} />
-                  <Button type="submit" size="md">
+                  <SubmitButton size="md">
                     <Stethoscope size={14} strokeWidth={2} />
                     Mark Seen
-                  </Button>
+                  </SubmitButton>
                 </form>
               )}
             </div>

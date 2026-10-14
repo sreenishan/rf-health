@@ -5,7 +5,7 @@ import { inr } from "@/lib/money";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Badge } from "@/components/ui/badge";
 import { savePayer } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
@@ -119,7 +119,7 @@ export default async function MastersPayersPage({
                 Room rent above this rate becomes a patient-borne differential on the final bill.
               </p>
               <div className="mt-3 flex justify-end border-t border-line pt-3">
-                <Button type="submit">{editing ? "Save Changes" : "Add Payer"}</Button>
+                <SubmitButton>{editing ? "Save Changes" : "Add Payer"}</SubmitButton>
               </div>
             </form>
           </Panel>

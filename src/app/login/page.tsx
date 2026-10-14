@@ -8,6 +8,7 @@ import { signIn } from "@/app/actions/session";
 import { isDemoMode, landingFor, oneClickAllowed } from "@/lib/auth";
 import { readFlash } from "@/lib/flash";
 import { Toaster } from "@/components/toaster";
+import { SubmitButton } from "@/components/ui/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -317,13 +318,13 @@ function PasswordForm({ username, compact = false }: { username?: string; compac
         <span className="mb-[6px] block text-[13px] font-medium text-brand-ink-2">Password</span>
         <input name="password" type="password" required autoComplete="current-password" className={input} />
       </label>
-      <button
-        type="submit"
+      <SubmitButton
+        unstyled
         className="login-focus inline-flex h-[44px] items-center justify-center gap-[8px] rounded-[10px] bg-brand-accent px-[20px] text-[14px] font-semibold text-white hover:bg-accent-hover"
       >
         <LogIn size={16} strokeWidth={2} aria-hidden />
         Sign In
-      </button>
+      </SubmitButton>
     </form>
   );
 }

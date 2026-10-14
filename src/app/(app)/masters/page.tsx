@@ -2,7 +2,7 @@ import { db, hospitalProfile } from "@/lib/db";
 import { HOSPITAL } from "@/lib/constants";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { saveHospitalProfile } from "@/app/actions/masters";
 import { MastersNav } from "./_lib/nav";
 import { requirePageAccess } from "@/lib/auth";
@@ -63,7 +63,7 @@ export default async function MastersProfilePage() {
             </Field>
           </FieldGrid>
           <div className="mt-4 flex justify-end border-t border-line pt-3">
-            <Button type="submit">Save Profile</Button>
+            <SubmitButton>Save Profile</SubmitButton>
           </div>
         </form>
       </Panel>

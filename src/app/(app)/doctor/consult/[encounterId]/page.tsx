@@ -20,7 +20,8 @@ import { NoteDraftKeeper, NoteDraftSpent } from "@/components/note-draft-keeper"
 import { TemplateView } from "@/components/template-view";
 import { NoteAddenda } from "@/components/note-addenda";
 import { Badge, StatusBadge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { adviseAdmission, saveConsultationNote } from "@/app/actions/clinical";
@@ -207,10 +208,10 @@ export default async function ConsultationPage({
                   {canAdvise ? (
                     <form action={adviseAdmission}>
                       <input type="hidden" name="encounterId" value={enc.id} />
-                      <Button type="submit" variant="secondary">
+                      <SubmitButton variant="secondary">
                         <BedDouble size={14} />
                         Advise Admission
-                      </Button>
+                      </SubmitButton>
                     </form>
                   ) : (
                     <Badge tone="warn" dot>
@@ -240,15 +241,15 @@ export default async function ConsultationPage({
                   }
                 >
                   {printLink}
-                  <Button type="submit" name="intent" value="advise" variant="secondary">
+                  <SubmitButton name="intent" value="advise" variant="secondary">
                     <BedDouble size={14} />
                     Advise Admission
-                  </Button>
+                  </SubmitButton>
                   <ActionSplit />
-                  <Button type="submit" name="intent" value="sign" size="lg">
+                  <SubmitButton name="intent" value="sign" size="lg">
                     <PenLine size={14} />
                     Sign &amp; Save Note
-                  </Button>
+                  </SubmitButton>
                 </NoteActionBar>
               </form>
             )}
@@ -402,10 +403,10 @@ export default async function ConsultationPage({
                       />
                     </Field>
                     <div className="col-span-12 flex justify-end">
-                      <Button type="submit" variant="secondary">
+                      <SubmitButton variant="secondary">
                         <CalendarCheck size={14} />
                         Record Follow-up
-                      </Button>
+                      </SubmitButton>
                     </div>
                   </FieldGrid>
                 </RaiseBlock>

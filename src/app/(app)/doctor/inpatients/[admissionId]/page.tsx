@@ -27,7 +27,8 @@ import { NoteDraftKeeper, NoteDraftSpent } from "@/components/note-draft-keeper"
 import { TemplateView } from "@/components/template-view";
 import { NoteAddenda } from "@/components/note-addenda";
 import { Badge, StatusBadge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Select } from "@/components/ui/field";
 import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -334,7 +335,7 @@ export default async function InpatientChartPage({
                       </>
                     }
                   >
-                    <Button type="submit">Save Round Note</Button>
+                    <SubmitButton>Save Round Note</SubmitButton>
                   </NoteActionBar>
                 </form>
               </Panel>
@@ -383,10 +384,10 @@ export default async function InpatientChartPage({
                       </>
                     }
                   >
-                    <Button type="submit" size="lg">
+                    <SubmitButton size="lg">
                       <Printer size={14} />
                       Complete Discharge &amp; Print Summary
-                    </Button>
+                    </SubmitButton>
                   </NoteActionBar>
                 </form>
               </Panel>

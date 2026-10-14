@@ -3,7 +3,7 @@ import { db, service, type Prescription } from "@/lib/db";
 import { inr } from "@/lib/money";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
 import { addLabOrder, addPrescription } from "@/app/actions/clinical";
@@ -145,9 +145,9 @@ export async function InvestigationsPanel({
                 <Textarea name="clinicalHistory" rows={2} maxLength={500} autoComplete="off" />
               </Field>
               <div className="col-span-12 flex justify-end">
-                <Button type="submit" variant="secondary">
+                <SubmitButton variant="secondary">
                   Add
-                </Button>
+                </SubmitButton>
               </div>
             </FieldGrid>
           </RaiseBlock>
@@ -296,9 +296,9 @@ export async function PrescriptionPanel({
                 <Input name="quantity" type="number" inputMode="numeric" min={1} step={1} required />
               </Field>
               <div className="col-span-12 md:col-span-4 flex items-end justify-end">
-                <Button type="submit" variant="secondary" className="w-full">
+                <SubmitButton variant="secondary" className="w-full">
                   Add to pad
-                </Button>
+                </SubmitButton>
               </div>
             </FieldGrid>
           </RaiseBlock>

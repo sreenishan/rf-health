@@ -5,7 +5,8 @@ import { db, patient, first } from "@/lib/db";
 import { registerPatient } from "@/app/actions/patients";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { Field, FieldGrid, FormSection, Input, Select, Textarea } from "@/components/ui/field";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { BLOOD_GROUPS, SEXES } from "@/lib/constants";
 import { formatUhid } from "@/lib/numbering";
 import { SEX_LABEL, ageSex } from "@/lib/utils";
@@ -90,9 +91,9 @@ export default async function NewPatientPage({
         {/* Pressing Enter submits the form's first submit button. Keep that the
             plain save (which asks again about a likely duplicate), never the
             "Register as a new patient" confirmation in the warning below. */}
-        <button type="submit" tabIndex={-1} aria-hidden="true" className="sr-only">
+        <SubmitButton unstyled tabIndex={-1} aria-hidden="true" className="sr-only">
           Register Patient
-        </button>
+        </SubmitButton>
         {match && (
           <div
             role="alert"
@@ -112,9 +113,9 @@ export default async function NewPatientPage({
               <Link href={`/patients/${match.id}`} className={buttonVariants({ variant: "secondary" })}>
                 Open {match.uhid}
               </Link>
-              <Button type="submit" name="confirmDuplicate" value="1">
+              <SubmitButton name="confirmDuplicate" value="1">
                 Register as a new patient
-              </Button>
+              </SubmitButton>
             </div>
           </div>
         )}
@@ -261,10 +262,10 @@ export default async function NewPatientPage({
                   <span className="text-critical">*</span> Required. Blood group and allergies are
                   optional, but they follow the patient onto every clinical screen.
                 </p>
-                <Button type="submit" size="lg">
+                <SubmitButton size="lg">
                   <UserPlus size={15} strokeWidth={2} />
                   Register Patient
-                </Button>
+                </SubmitButton>
               </div>
             </Panel>
           </div>

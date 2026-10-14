@@ -4,7 +4,8 @@ import { collectSample } from "@/app/actions/diagnostics";
 import { SPECIMENS, type EncounterStatus } from "@/lib/constants";
 import { ageSex, fmtDate, fmtTime } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -202,9 +203,9 @@ export default async function PendingSamplesPage() {
                             </option>
                           ))}
                         </Select>
-                        <Button type="submit" size="sm">
+                        <SubmitButton size="sm">
                           Collect
-                        </Button>
+                        </SubmitButton>
                       </form>
                     </TD>
                   </TR>

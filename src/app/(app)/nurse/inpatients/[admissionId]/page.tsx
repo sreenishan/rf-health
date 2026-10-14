@@ -18,7 +18,8 @@ import { dayOfStay } from "@/lib/money";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PageHeader, Panel, EmptyState, Stat, StatStrip } from "@/components/ui/panel";
 import { StatusBadge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Select, Textarea } from "@/components/ui/field";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { PatientHeader } from "@/components/patient-header";
@@ -201,7 +202,7 @@ export default async function WardChartPage({
                   </>
                 }
               >
-                <Button type="submit">Save Note</Button>
+                <SubmitButton>Save Note</SubmitButton>
               </NoteActionBar>
             </form>
           </Panel>
@@ -232,7 +233,7 @@ export default async function WardChartPage({
                   </>
                 }
               >
-                <Button type="submit">Save Vitals</Button>
+                <SubmitButton>Save Vitals</SubmitButton>
               </NoteActionBar>
             </form>
           </Panel>

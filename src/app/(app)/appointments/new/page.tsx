@@ -7,7 +7,8 @@ import { bookAppointment } from "@/app/actions/scheduling";
 import { SLOT_TIMES } from "@/lib/constants";
 import { bookableSpecialties } from "@/lib/specialties";
 import { cn, fmtDate } from "@/lib/utils";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import {
@@ -453,10 +454,10 @@ export default async function BookAppointmentPage({
               <span className="font-semibold text-ink">{chosen.name}</span>. The OPD encounter is
               opened when they report to the desk, not now.
             </p>
-            <Button type="submit" size="lg" disabled={free.length === 0 || fuClosed}>
+            <SubmitButton size="lg" disabled={free.length === 0 || fuClosed}>
               <CalendarPlus size={15} strokeWidth={2} />
               Book Slot
-            </Button>
+            </SubmitButton>
           </div>
         </form>
       )}

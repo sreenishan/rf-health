@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ChevronRight, Loader2, Search, X } from "lucide-react";
 import { loginAs } from "@/app/actions/session";
 import { cn } from "@/lib/utils";
+import { SubmitButton } from "@/components/ui/submit-button";
 
 export type PickerUser = {
   id: number;
@@ -86,8 +87,9 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
                     action={loginAs.bind(null, u.id, u.landing)}
                     onSubmit={() => setSelectedId(u.id)}
                   >
-                    <button
-                      type="submit"
+                    <SubmitButton
+                      unstyled
+                      spinner={false}
                       aria-label={`${u.name}, ${u.roleLabel}`}
                       aria-busy={selected || undefined}
                       className={cn(
@@ -147,7 +149,7 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
                           className="shrink-0 text-[#a3b1bf] transition-transform duration-150 ease-out group-hover:translate-x-[2px] group-hover:text-brand-accent"
                         />
                       )}
-                    </button>
+                    </SubmitButton>
                   </form>
                 </li>
               );

@@ -9,6 +9,7 @@ import { loginAs, logout } from "@/app/actions/session";
 import { ROLE_LABEL } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { landingFor } from "@/lib/access";
+import { SubmitButton } from "@/components/ui/submit-button";
 
 type U = { id: number; name: string; role: string };
 
@@ -172,13 +173,13 @@ export function RoleSwitcher({
             </Link>
           </div>
           <form action={logout} onSubmit={clearNoteDrafts} className="border-t border-line p-[6px]">
-            <button
-              type="submit"
+            <SubmitButton
+              unstyled
               className="flex w-full items-center gap-[10px] rounded-[8px] px-[10px] py-[9px] text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink"
             >
               <LogOut size={15} strokeWidth={1.75} aria-hidden />
               Sign out
-            </button>
+            </SubmitButton>
           </form>
         </div>
       )}
