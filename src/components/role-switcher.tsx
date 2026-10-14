@@ -4,6 +4,7 @@ import { useState, useTransition, useRef, useEffect, useId } from "react";
 import Link from "next/link";
 import { ChevronDown, Check, CircleHelp, KeyRound, LogOut } from "lucide-react";
 import { OPEN_HELP_EVENT } from "@/components/header-menus";
+import { clearNoteDrafts } from "@/components/note-draft-keeper";
 import { loginAs, logout } from "@/app/actions/session";
 import { ROLE_LABEL } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -123,6 +124,8 @@ export function RoleSwitcher({
                     aria-selected={selected}
                     onClick={() => {
                       setOpen(false);
+                      // An unsaved note is its author's: it never opens for the next user.
+                      clearNoteDrafts();
                       start(async () => {
                         void (await loginAs(u.id, landingFor(u.role)));
                       });
@@ -168,7 +171,7 @@ export function RoleSwitcher({
               Change password
             </Link>
           </div>
-          <form action={logout} className="border-t border-line p-[6px]">
+          <form action={logout} onSubmit={clearNoteDrafts} className="border-t border-line p-[6px]">
             <button
               type="submit"
               className="flex w-full items-center gap-[10px] rounded-[8px] px-[10px] py-[9px] text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink"

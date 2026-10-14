@@ -56,6 +56,8 @@ export const ACTION_ROLES = {
   saveBed: ["admin"],
   saveConsultant: ["admin"],
   saveSpecialty: ["admin"],
+  saveSpecialtyField: ["admin"],
+  moveSpecialtyField: ["admin"],
   saveDrug: ["admin"],
   savePayer: ["admin"],
   saveIcdCode: ["admin"],

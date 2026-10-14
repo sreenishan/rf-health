@@ -15,7 +15,7 @@ import {
   prescription,
   vitals,
   ward, first } from "@/lib/db";
-import { encounterNoteTemplate } from "@/lib/specialties";
+import { encounterNoteTemplate, noteSpecialtySection } from "@/lib/specialties";
 import { signedByText, signerOf, signersById } from "@/lib/signers";
 import { canAct } from "@/lib/action-roles";
 import { findTemplate } from "@/lib/templates";
@@ -23,6 +23,7 @@ import { dayOfStay, inr } from "@/lib/money";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { TemplateForm } from "@/components/template-form";
+import { NoteDraftKeeper, NoteDraftSpent } from "@/components/note-draft-keeper";
 import { TemplateView } from "@/components/template-view";
 import { NoteAddenda } from "@/components/note-addenda";
 import { Badge, StatusBadge } from "@/components/ui/badge";
@@ -100,6 +101,8 @@ export default async function InpatientChartPage({
   const template = await encounterNoteTemplate(enc, notes);
   // Who signed each note: the login on the note, never the consultant of record.
   const signers = await signersById(notes.map((n) => n.authoredBy));
+  // The specialty's own fields, asked for after the round sections.
+  const specialtySection = adm.dischargedAt ? null : await noteSpecialtySection(enc.department);
 
   const vitalRows = await db
       .select()
@@ -171,6 +174,9 @@ export default async function InpatientChartPage({
       })),
     });
   }
+  // Drafts are per user (see NoteDraftKeeper).
+  const roundDraftKey = `round-${user.id}-${adm.id}`;
+  const dischargeDraftKey = `discharge-${user.id}-${adm.id}`;
 
   return (
     <>
@@ -314,8 +320,11 @@ export default async function InpatientChartPage({
                 <form action={saveRoundNote}>
                   <input type="hidden" name="admissionId" value={adm.id} />
                   <input type="hidden" name="templateKey" value={template.key} />
+                  {/* Keeps the round note through an order raised meanwhile or a
+                      refused save; the note count retires it once saved. */}
+                  <NoteDraftKeeper draftKey={roundDraftKey} version={notes.length} />
                   <NoteBands>
-                    <TemplateForm template={template} mode="round" />
+                    <TemplateForm template={template} mode="round" specialty={specialtySection} />
                   </NoteBands>
                   <NoteActionBar
                     note={
@@ -341,10 +350,15 @@ export default async function InpatientChartPage({
               >
                 <form action={dischargePatient}>
                   <input type="hidden" name="admissionId" value={adm.id} />
+                  {/* Keeps the summary through an order raised meanwhile or a refused discharge. */}
+                  <NoteDraftKeeper draftKey={dischargeDraftKey} />
                   <div className="border-b border-line px-3.5 py-3">
                     <FieldGrid>
                       <Field label="Discharge Type" span={5} required>
-                        <Select name="dischargeType" defaultValue={DISCHARGE_TYPES[0]} required>
+                        <Select name="dischargeType" defaultValue="" required>
+                          <option value="" disabled>
+                            Select…
+                          </option>
                           {DISCHARGE_TYPES.map((d) => (
                             <option key={d} value={d}>
                               {d}
@@ -381,6 +395,8 @@ export default async function InpatientChartPage({
 
           {discharged && (
             <Panel title="Discharged" bodyClassName="p-0">
+              <NoteDraftSpent draftKey={roundDraftKey} />
+              <NoteDraftSpent draftKey={dischargeDraftKey} />
               <div className="flex flex-wrap items-center gap-x-8 gap-y-3 px-3.5 py-3">
                 <Figure
                   label="Length of stay"

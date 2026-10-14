@@ -1,4 +1,5 @@
 import { pgTable, integer, text, boolean, jsonb, serial, timestamp } from "drizzle-orm/pg-core";
+import type { SpecialtyField } from "../templates/specialty-fields";
 
 /**
  * MONEY CONVENTION — read before touching any billing code.
@@ -129,8 +130,10 @@ export const billLine = pgTable("bill_line", {
  * ignoring case (a unique index on lower(name) in the migration).
  *
  * The only specialty-specific behaviour lives here: which note template the
- * specialty's consultations use, and whether it performs surgery. An inactive
- * specialty is no longer offered when booking or adding consultants.
+ * specialty's consultations use, whether it performs surgery, and the clinical
+ * fields the administrator added to its notes. An inactive specialty is no
+ * longer offered when booking or adding consultants, and its fields are no
+ * longer asked for.
  */
 export const specialty = pgTable("specialty", {
   id: serial("id").primaryKey(),
@@ -139,6 +142,13 @@ export const specialty = pgTable("specialty", {
   templateKey: text("template_key").notNull().default("general-consultation"),
   performsSurgery: boolean("performs_surgery").notNull().default(false),
   active: boolean("active").notNull().default(true),
+  /**
+   * The specialty's own note fields, in order (see @/lib/templates/specialty-fields).
+   * Fields are deactivated, never removed, and a key is never reused; each note
+   * also keeps a snapshot of the definitions it was written with. Read through
+   * `parseSpecialtyFields`, never trusted as is.
+   */
+  templateFields: jsonb("template_fields").notNull().default([]).$type<SpecialtyField[]>(),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -200,6 +210,12 @@ export const clinicalNote = pgTable("clinical_note", {
     .notNull()
     .references(() => encounter.id),
   templateKey: text("template_key").notNull(),
+  /**
+   * Field values by key, all strings. A note with specialty fields also holds
+   * `_specialty` (the section title) and `_fields` (the JSON text of the field
+   * definitions it was written with); see readFieldSnapshot. Keys starting with
+   * "_" are never field values.
+   */
   payload: jsonb("payload").notNull().$type<Record<string, string>>(),
   authoredBy: integer("authored_by").references(() => appUser.id),
   createdAt: ts("created_at").notNull(),

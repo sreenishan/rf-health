@@ -36,7 +36,7 @@ export const DISCHARGE_TEMPLATE: ClinicalTemplate = {
           label: "Procedures / Surgery Performed",
           type: "textarea",
           span: 12,
-          default: "Nil. Managed conservatively.",
+          placeholder: "Each procedure or operation with its date, or Nil",
         },
         {
           key: "course_in_hospital",
@@ -57,7 +57,7 @@ export const DISCHARGE_TEMPLATE: ClinicalTemplate = {
           label: "Condition at Discharge",
           type: "textarea",
           span: 12,
-          default:
+          normalText:
             "Afebrile, haemodynamically stable, ambulant and tolerating orals. Vitals within normal limits.",
         },
         {
@@ -72,8 +72,7 @@ export const DISCHARGE_TEMPLATE: ClinicalTemplate = {
           label: "Follow-up Advice",
           type: "textarea",
           span: 12,
-          default:
-            "Review in OPD after 7 days with reports. Plenty of oral fluids, adequate rest. Report immediately if fever recurs, bleeding from any site, breathlessness or reduced urine output.",
+          placeholder: "When to return, what to bring, and the warning signs to report",
         },
       ],
     },

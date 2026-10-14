@@ -11,12 +11,13 @@ import {
   prescription,
   vitals, first } from "@/lib/db";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
-import { encounterNoteTemplate } from "@/lib/specialties";
+import { encounterNoteTemplate, noteSpecialtySection } from "@/lib/specialties";
 import { signedByText, signerOf, signersById } from "@/lib/signers";
+import { inr } from "@/lib/money";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { TemplateForm } from "@/components/template-form";
-import { NoteDraftKeeper } from "@/components/note-draft-keeper";
+import { NoteDraftKeeper, NoteDraftSpent } from "@/components/note-draft-keeper";
 import { TemplateView } from "@/components/template-view";
 import { NoteAddenda } from "@/components/note-addenda";
 import { Badge, StatusBadge } from "@/components/ui/badge";
@@ -85,6 +86,11 @@ export default async function ConsultationPage({
   const signedNote = notes.find(
     (n) => n.templateKey === template.key && noteMode(template, n.payload) === "consult"
   );
+  // The specialty's own fields, asked for after the template's sections. A
+  // signed note reads its fields from its own snapshot instead.
+  const specialtySection = signedNote ? null : await noteSpecialtySection(enc.department);
+  // The unsigned note's draft is the signed-in doctor's own (see NoteDraftKeeper).
+  const draftKey = `consult-${user.id}-${enc.id}`;
 
   // Who signed it: the login on the note, never the consultant of record.
   const signer = signedNote ? signerOf(await signersById([signedNote.authoredBy]), signedNote.authoredBy) : null;
@@ -184,6 +190,7 @@ export default async function ConsultationPage({
           >
             {signedNote ? (
               <>
+                <NoteDraftSpent draftKey={draftKey} />
                 <NoteReadBands>
                   <TemplateView template={template} payload={signedNote.payload} mode="consult" />
                 </NoteReadBands>
@@ -221,9 +228,9 @@ export default async function ConsultationPage({
                 <input type="hidden" name="templateKey" value={template.key} />
                 {/* Raising a lab order or prescription redirects back to this
                     screen, which would otherwise blank the uncontrolled note. */}
-                <NoteDraftKeeper draftKey={`note-draft-${enc.id}`} />
+                <NoteDraftKeeper draftKey={draftKey} />
                 <NoteBands>
-                  <TemplateForm template={template} mode="consult" />
+                  <TemplateForm template={template} mode="consult" specialty={specialtySection} />
                 </NoteBands>
                 <NoteActionBar
                   note={

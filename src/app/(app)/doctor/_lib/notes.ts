@@ -1,4 +1,5 @@
 import { templateSections, type ClinicalTemplate } from "@/lib/templates";
+import { NOTE_MODE_KEY } from "@/lib/templates/payload";
 import type { Prescription } from "@/lib/db";
 
 /**
@@ -42,13 +43,16 @@ export { collectTemplatePayload } from "@/lib/templates/payload";
 
 /**
  * A first consultation and a ward round are stored against the same template
- * key, so which set of sections a saved note belongs to is read back from the
- * keys it actually carries. Whichever variant matches more of them wins.
+ * key. A note records which it is (`NOTE_MODE_KEY`); a note saved before that
+ * was recorded is read back from the template keys it carries, whichever
+ * variant matches more of them.
  */
 export function noteMode(
   template: ClinicalTemplate,
   payload: Record<string, string>
 ): "consult" | "round" {
+  const recorded = payload[NOTE_MODE_KEY];
+  if (recorded === "consult" || recorded === "round") return recorded;
   const score = (mode: "consult" | "round") =>
     templateSections(template, mode)
       .flatMap((s) => s.fields)

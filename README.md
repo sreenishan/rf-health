@@ -194,7 +194,15 @@ All money is stored as **integer rupees**. Clinical note templates are JSON
 files in `src/lib/templates/` read by one generic renderer — there is no template
 engine, versioning or template editor behind them. Specialties are a database
 master (Masters, Specialties): each names the template its notes use (the
-specialty-neutral `general-consultation` unless it has its own) and whether it
-performs surgery. A signed note always reads in the template it was written with.
+specialty-neutral `general-consultation` unless it has its own), whether it
+performs surgery, and any clinical fields the administrator adds to its notes
+(never deleted, only deactivated; each note keeps a snapshot of the fields it
+was written with). A signed note always reads in the template it was written with.
+A new note starts empty: templates carry no default values, and normal findings
+go into a field only when the clinician clicks its "Normal" button. The discharge
+summary lists the chart's diagnosis and prescriptions under "On the chart" for
+reference; each goes in only through its own Add button, and the discharge type
+is always chosen. An unsaved note is kept as a draft for its own author only, for
+up to 8 hours, and is cleared on sign-out or switching user.
 
 See `docs/CONVENTIONS.md` for the code conventions used throughout.

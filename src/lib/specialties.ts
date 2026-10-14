@@ -5,10 +5,15 @@ import { clinicalNote, db, specialty, type Specialty } from "@/lib/db";
 import {
   DISCHARGE_TEMPLATE_KEY,
   GENERIC_TEMPLATE_KEY,
+  composeNotePayload,
   findTemplate,
   getTemplate,
   isNoteTemplateKey,
+  parseSpecialtyFields,
+  readShownFields,
   type ClinicalTemplate,
+  type ComposedNote,
+  type SpecialtySection,
 } from "@/lib/templates";
 
 /**
@@ -113,4 +118,51 @@ export async function encounterNoteTemplate(
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id - b.id)[0];
   const pinned = firstNote ? findTemplate(firstNote.templateKey) : undefined;
   return pinned ?? (await templateFor(encounter.department));
+}
+
+/* ── Specialty fields ────────────────────────────────────────────────────── */
+
+/**
+ * The section a NEW consultation or round note on a visit in this department
+ * adds after its template's sections: the specialty's active fields, titled
+ * with its name. None while the specialty is inactive (its new notes use the
+ * general consultation template, see `templateKeyFor`), for an unknown name,
+ * or when it has no active fields.
+ *
+ * Unlike the template, this is never pinned to the visit's first note: each
+ * note asks for the fields as the master holds them when it is written, and
+ * keeps a snapshot of exactly those (see `composeNotePayload`).
+ */
+export async function noteSpecialtySection(department: string): Promise<SpecialtySection | null> {
+  const s = await getSpecialty(department);
+  if (!s?.active) return null;
+  const fields = parseSpecialtyFields(s.templateFields).filter((f) => f.active);
+  return fields.length > 0 ? { title: s.name, fields } : null;
+}
+
+/**
+ * The payload a consultation or round note on a visit in this department is
+ * saved with: the template values its form posted, the specialty field values,
+ * and the snapshot of the specialty field definitions the form showed.
+ *
+ * `shownRaw` is the form's `SHOWN_FIELDS_INPUT`. The master is read as it is
+ * now and compared with it: refused, with a message for the clinician, when
+ * the fields changed while the form was open (a label, unit, type or list
+ * edited, a field added), when a required specialty field is empty, or when a
+ * value does not fit its field. So a value is never saved under a definition
+ * the clinician did not see, and a field the administrator made required while
+ * the form was open is asked for.
+ */
+export async function composeNoteForDepartment(
+  posted: Record<string, string>,
+  department: string,
+  shownRaw: string
+): Promise<ComposedNote> {
+  const s = await getSpecialty(department);
+  const fields = s ? parseSpecialtyFields(s.templateFields) : [];
+  return composeNotePayload(
+    posted,
+    s && fields.length > 0 ? { title: s.name, fields, asked: s.active } : null,
+    readShownFields(shownRaw)
+  );
 }
