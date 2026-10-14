@@ -1602,6 +1602,12 @@ export async function seedDemoData(db: Db): Promise<void> {
    */
   const signerFor = (consultantId: number): number | null =>
     doctorUser && doctorUser.consultantId === consultantId ? doctorUser.id : null;
+  /**
+   * Who recorded a seeded vitals set or nursing note: the demo's one nurse
+   * login, as the app records the signed-in nurse on every one it writes
+   * (recordOpdVitals, addWardVitals, addNursingNote).
+   */
+  const nurseId = userRows.find((u) => u.role === "nurse")?.id ?? null;
 
   /* ── 24 inpatients ─────────────────────────────────────────────────────── */
 
@@ -1706,6 +1712,7 @@ export async function seedDemoData(db: Db): Promise<void> {
                   spo2: `${row.v.spo2}`,
                   weight: `${row.v.weight}`,
                   recordedAt: row.at,
+                  recordedBy: nurseId,
                 });
     }
 
@@ -1745,7 +1752,7 @@ export async function seedDemoData(db: Db): Promise<void> {
       const slot = noteSlots[i % noteSlots.length];
       if (slot.at.getTime() < admittedAt.getTime() || slot.at.getTime() > now.getTime()) return;
       await db.insert(s.nursingNote)
-                .values({ admissionId: adm.id, note: text, shift: slot.shift, recordedAt: slot.at });
+                .values({ admissionId: adm.id, note: text, shift: slot.shift, recordedAt: slot.at, recordedBy: nurseId });
       written += 1;
     });
     if (written === 0 && a.nursing.length > 0) {
@@ -1753,7 +1760,7 @@ export async function seedDemoData(db: Db): Promise<void> {
       const at = clampPast(addMinutes(admittedAt, 70), now);
       if (at.getTime() >= admittedAt.getTime()) {
         await db.insert(s.nursingNote)
-                    .values({ admissionId: adm.id, note: a.nursing[0], shift: SHIFTS[0], recordedAt: at });
+                    .values({ admissionId: adm.id, note: a.nursing[0], shift: SHIFTS[0], recordedAt: at, recordedBy: nurseId });
       }
     }
   });
@@ -1791,6 +1798,7 @@ export async function seedDemoData(db: Db): Promise<void> {
                   spo2: `${q.vitals.spo2}`,
                   weight: `${q.vitals.weight}`,
                   recordedAt: clampPast(addMinutes(startedAt, 8), now),
+                  recordedBy: nurseId,
                 });
     }
 

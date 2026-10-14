@@ -344,6 +344,13 @@ export async function addPrescription(fd: FormData) {
   const drugsById = new Map(drugs.map((d) => [d.id, d]));
   const outcome = await db.transaction(async (tx) => {
     if (!(await lockOpenEncounter(tx, encounterId))) return { kind: "closed" as const };
+    if (chosen) {
+      // The item as it stands now, held against a master edit until this line
+      // is written (saveDrug takes the row FOR UPDATE), so the line's name is
+      // exactly what its drug_id reads as.
+      const item = await tx.select().from(drug).where(eq(drug.id, chosen.id)).for("share").then(first);
+      if (!item || drugLabel(item) !== drugName || item.form !== chosen.form) return { kind: "changed" as const };
+    }
     if (!duplicateConfirmed) {
       const existing = await tx
         .select({ drugId: prescription.drugId, mappedDrugId: prescription.mappedDrugId, drugName: prescription.drugName })
@@ -370,6 +377,10 @@ export async function addPrescription(fd: FormData) {
   });
   if (outcome.kind === "closed") {
     await flash("This visit is closed. Nothing more can be prescribed on it.", "error");
+    redirect(to);
+  }
+  if (outcome.kind === "changed") {
+    await flash("That drug changed in the drug master while you were prescribing. Choose it again from the list.", "error");
     redirect(to);
   }
   if (outcome.kind === "duplicate") {

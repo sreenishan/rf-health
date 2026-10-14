@@ -90,8 +90,10 @@ export default async function PrescriptionDocument({
       .where(eq(admission.encounterId, id))
       .orderBy(desc(admission.admittedAt)).then(first);
   const inStay = (r: Prescription) => !!adm && r.orderedAt >= adm.admittedAt;
-  // Each medicine's dispensing unit, from the stock item it names (if any).
-  const stockIds = [...new Set(rxs.map((r) => r.drugId ?? r.mappedDrugId).filter((x): x is number => x != null))];
+  // Each medicine's dispensing unit, from the drug-master item the prescriber
+  // chose. A line written as free text states no unit, and a stock item the
+  // pharmacy chose for it later does not supply one.
+  const stockIds = [...new Set(rxs.map((r) => r.drugId).filter((x): x is number => x != null))];
   const forms = new Map(
     stockIds.length
       ? (await db.select({ id: drug.id, form: drug.form }).from(drug).where(inArray(drug.id, stockIds))).map((d) => [
@@ -101,8 +103,7 @@ export default async function PrescriptionDocument({
       : []
   );
   const unitOf = (r: Prescription): string => {
-    const id = r.drugId ?? r.mappedDrugId;
-    const form = id != null ? forms.get(id) : undefined;
+    const form = r.drugId != null ? forms.get(r.drugId) : undefined;
     return form ? unitNoun(form, r.quantity) : "";
   };
   const advisedRxs = rxs.filter((r) => !inStay(r));

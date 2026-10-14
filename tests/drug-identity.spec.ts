@@ -14,6 +14,7 @@ import {
   DURATION_OPTIONS,
   FREQUENCY_OPTIONS,
   MAX_QUANTITY_BY_FORM,
+  mappedQuantityError,
   maxQuantity,
   prescriptionLineError,
   quantityLabel,
@@ -203,6 +204,52 @@ test("the old Pharmacy pick list: stocked names resolve to their own item, the r
   }
 });
 
+test("a combination's strengths stay with their own ingredients", () => {
+  // A two-strength product as a hospital master would carry it: ingredients in
+  // the name, their strengths in the same order in the strength column.
+  const amloAtor: DrugLike = { id: 101, name: "Tab. Amlodipine + Atorvastatin", form: "Tablet", strength: "5mg + 10mg" };
+  const master = [...DRUGS, amloAtor];
+  const item = drugLabel(amloAtor);
+  expect(item).toBe("Tab. Amlodipine + Atorvastatin 5mg + 10mg");
+
+  // Written as the item reads, or with each strength after its own ingredient.
+  expect(label(exactStockMatch(item, master))).toBe(item);
+  expect(label(exactStockMatch("Tab. Amlodipine 5 mg + Atorvastatin 10 mg", master))).toBe(item);
+  expect(label(exactStockMatch("TAB AMLODIPINE 5MG + ATORVASTATIN 10MG", master))).toBe(item);
+
+  // The strengths swapped: Amlodipine 10 mg with Atorvastatin 5 mg is another product.
+  expect(exactStockMatch("Tab. Amlodipine 10 mg + Atorvastatin 5 mg", master)).toBeNull();
+  expect(exactStockMatch("Tab. Amlodipine + Atorvastatin 10mg + 5mg", master)).toBeNull();
+  // The ingredients swapped with the item's strength order: also another product.
+  expect(exactStockMatch("Tab. Atorvastatin 5 mg + Amlodipine 10 mg", master)).toBeNull();
+  // The same product written ingredient-first the other way round is not
+  // matched either: nothing is assumed about which strength is whose.
+  expect(exactStockMatch("Tab. Atorvastatin 10 mg + Amlodipine 5 mg", master)).toBeNull();
+  // One strength short, or one more, is not the item.
+  expect(exactStockMatch("Tab. Amlodipine 5 mg + Atorvastatin", master)).toBeNull();
+  expect(exactStockMatch("Tab. Amlodipine 5 mg + Atorvastatin 10 mg + 10 mg", master)).toBeNull();
+
+  // Two lines of the combination with swapped strengths are not the same drug.
+  const lines = [{ drugId: amloAtor.id, drugName: item }];
+  const byId = new Map([...BY_ID, [amloAtor.id, amloAtor] as const]);
+  expect(samePrescribedDrug({ drugId: null, drugName: "Tab. Amlodipine 10 mg + Atorvastatin 5 mg" }, lines, byId)).toBeNull();
+  expect(samePrescribedDrug({ drugId: null, drugName: "Tab. Amlodipine 5 mg + Atorvastatin 10 mg" }, lines, byId)).not.toBeNull();
+
+  // A single strength still reads as a set of words: Amoxicillin + Clavulanate
+  // is Clavulanate + Amoxicillin at 625 mg.
+  expect(label(exactStockMatch("Tab. Clavulanate + Amoxicillin 625 mg", DRUGS))).toBe("Tab. Amoxicillin + Clavulanate 625mg");
+});
+
+test("a strength written in both the name and the strength column is one strength", () => {
+  const twice: DrugLike = { id: 201, name: "Tab. Paracetamol 650 mg", form: "Tablet", strength: "650mg" };
+  expect(drugLabel(twice), "not printed twice").toBe("Tab. Paracetamol 650 mg");
+  expect(identityKey(masterIdentity(twice)!)).toBe(identityKey(masterIdentity(byName("Tab. Paracetamol"))!));
+  // A name stating one strength and a column stating another is two strengths, so nobody's match.
+  const contradicts: DrugLike = { id: 202, name: "Tab. Paracetamol 500 mg", form: "Tablet", strength: "650mg" };
+  expect(exactStockMatch("Tab. Paracetamol 650 mg", [contradicts])).toBeNull();
+  expect(exactStockMatch("Tab. Paracetamol 500 mg", [contradicts])).toBeNull();
+});
+
 test("a second line of the same drug is recognised, chosen or written; another strength is not", () => {
   const para = byName("Tab. Paracetamol");
   const existing = [
@@ -250,6 +297,19 @@ test("a prescription line takes only listed values and a plausible quantity in t
   expect(quantityLabel(null, true)).toBe("Quantity (units)");
   expect(quantityLabel(null, false)).toBe("Quantity");
   expect(unitNoun("Tablet", 1)).toBe("tablet");
+});
+
+test("a stock item chosen for a line written without a unit must fit that line's quantity", () => {
+  // HMIS-033 through mapping: 60 written with no unit (meant as ml) is not 60 bottles of syrup.
+  const syrup = { form: "Syrup", label: "Syp. Paracetamol 250mg/5ml" };
+  expect(mappedQuantityError(60, syrup)).toMatch(
+    /^This line asks for 60 in a unit the prescriber did not state, and one line of Syp\. Paracetamol 250mg\/5ml takes at most 20 bottles\./
+  );
+  expect(mappedQuantityError(60, syrup)).toMatch(/Ask the prescriber to prescribe it again from the drug list\. No stock item was recorded\.$/);
+  expect(mappedQuantityError(MAX_QUANTITY_BY_FORM.Syrup, syrup)).toBeNull();
+  expect(mappedQuantityError(MAX_QUANTITY_BY_FORM["IV Fluid"] + 1, { form: "IV Fluid", label: "IV Fluid, Normal Saline 500ml" })).not.toBeNull();
+  expect(mappedQuantityError(11, { form: "Drops", label: "Drops, Ciprofloxacin Eye 0.3%" })).toMatch(/at most 10 bottles/);
+  expect(mappedQuantityError(30, { form: "Tablet", label: "Tab. Folic Acid 5mg" })).toBeNull();
 });
 
 test("an expired batch is never the suggested batch, and sits last in the picker", () => {

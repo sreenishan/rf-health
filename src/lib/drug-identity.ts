@@ -21,7 +21,11 @@
  * "The very same product" is exact identity after normalising spelling only:
  * the dosage form, every ingredient word, every strength with its unit, and
  * every modifier (SR, ER, Eye, Regular...) must agree, and nothing may be left
- * over on either side. Spelling normalised: case, punctuation, "650 mg" and
+ * over on either side. On a combination with more than one strength, each
+ * strength must also sit with the same ingredient: words and strengths are then
+ * compared in the order written (`identityKey`).
+ *
+ * Spelling normalised: case, punctuation, "650 mg" and
  * "650mg", "1 g" and "1000 mg", "mcg" and "ug", "IU" and "units", "+" and
  * "and", and pack words ("(strip of 10)", "vial"). A word or strength on one
  * side only means a different product: "Iron + Folic Acid" is not "Folic Acid
@@ -57,11 +61,19 @@ function realStrength(strength: string | null | undefined): string | null {
   return s && /[a-z0-9]/i.test(s) ? s : null;
 }
 
-/** "Tab. Amlodipine 5mg": the label the pad, the counter, a bill line and a ledger row all use. */
+/**
+ * "Tab. Amlodipine 5mg": the label the pad, the counter, a bill line and a
+ * ledger row all use. A name that already states the strength (in any spelling
+ * of it) is not given it twice.
+ */
 export function drugLabel(d: { name: string; strength: string | null }): string {
   const strength = realStrength(d.strength);
   if (!strength) return d.name;
-  return d.name.toLowerCase().includes(strength.toLowerCase()) ? d.name : `${d.name} ${strength}`;
+  if (d.name.toLowerCase().includes(strength.toLowerCase())) return d.name;
+  const own = strengthsIn(strength);
+  const inName = strengthsIn(d.name);
+  const stated = own.length > 0 && own.length === inName.length && own.every((s, i) => s === inName[i]);
+  return stated ? d.name : `${d.name} ${strength}`;
 }
 
 /* ── Strengths ───────────────────────────────────────────────────────────── */
@@ -200,6 +212,12 @@ const PACK = /\b(?:strip|strips|pack|packs|box|bottle|tube)\s+of\s+\d+\b|\b\d+\s
 
 type Parsed = { forms: Set<string>; words: string[]; strengths: string[] };
 
+/**
+ * The text read into its dosage forms, its words (each once, in the order
+ * written) and its strengths (every one, in the order written, repeats kept).
+ * Order is kept because on a combination it is the only thing saying which
+ * strength belongs to which ingredient (see `identityKey`).
+ */
 function parse(text: string): Parsed {
   const strengths: string[] = [];
   const rest = prepare(text)
@@ -216,9 +234,10 @@ function parse(text: string): Parsed {
     if (family) forms.add(family);
     else if (!NOISE.has(w)) words.push(w);
   }
-  return { forms, words: [...new Set(words)].sort(), strengths: [...new Set(strengths)].sort() };
+  return { forms, words: [...new Set(words)], strengths };
 }
 
+/** A drug as identity sees it. `words` and `strengths` are in the order written. */
 export type DrugIdentity = { form: string; words: string[]; strengths: string[] };
 
 /**
@@ -253,14 +272,35 @@ function masterFormFamily(form: string): string | null {
 export function masterIdentity(d: Pick<DrugLike, "name" | "form" | "strength">): DrugIdentity | null {
   const family = masterFormFamily(d.form);
   if (!family) return null;
-  const p = parse(`${d.name} ${realStrength(d.strength) ?? ""}`);
-  if (p.words.length === 0) return null;
-  for (const f of p.forms) if (f !== family) return null;
-  return { form: family, words: p.words, strengths: p.strengths };
+  // The name and the strength column read separately, so a strength written in
+  // both ("Tab. Paracetamol 650mg", strength "650mg") is counted once; the
+  // strength column's strengths follow the name's, as `drugLabel` prints them.
+  const name = parse(d.name);
+  const strength = parse(realStrength(d.strength) ?? "");
+  const words = [...new Set([...name.words, ...strength.words])];
+  if (words.length === 0) return null;
+  for (const f of [...name.forms, ...strength.forms]) if (f !== family) return null;
+  const same =
+    name.strengths.length === strength.strengths.length && name.strengths.every((s, i) => s === strength.strengths[i]);
+  const strengths = same ? name.strengths : [...name.strengths, ...strength.strengths];
+  return { form: family, words, strengths };
 }
 
+/**
+ * One string per identity: equal keys are the same product.
+ *
+ * With one strength or none, the words are compared as a set: "Amoxicillin +
+ * Clavulanate 625 mg" is "Clavulanate + Amoxicillin 625 mg". With two or more
+ * strengths, which strength belongs to which ingredient is said only by the
+ * order they are written in, so the words and the strengths are both compared
+ * in that order. "Amlodipine 10 mg + Atorvastatin 5 mg" is then never
+ * "Amlodipine + Atorvastatin 5mg + 10mg"; the same product with its
+ * ingredients written the other way round is no match either, which is safe:
+ * nothing is assumed.
+ */
 export function identityKey(id: DrugIdentity): string {
-  return `${id.form}|${id.words.join(" ")}|${id.strengths.join(" ")}`;
+  const words = id.strengths.length > 1 ? id.words : [...id.words].sort();
+  return `${id.form}|${words.join(" ")}|${id.strengths.join(" ")}`;
 }
 
 /**

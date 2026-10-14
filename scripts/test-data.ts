@@ -4,9 +4,11 @@
  *
  * Writes rows the way the app's own server actions write them (registration with
  * consent, OPD visit + payer, vitals recorded by the nurse login, signed
- * consultation note in the specialty's template, prescriptions (written by name,
- * with no drug-master item, so the pharmacy chooses each stock item at the
- * counter as for any older prescription), lab orders with sample/results/
+ * consultation note in the specialty's template, prescriptions (a drug that is
+ * exactly one item of the target's drug master is written as the pad writes a
+ * pick-list choice: its drug_id and the item's label; any other is written by
+ * name with no drug-master item, as the pad writes a drug not stocked here, and
+ * the pharmacy chooses its stock item at the counter), lab orders with sample/results/
  * validation via the app's analyte rules, imaging as radiology orders with
  * reports, follow-ups, appointments). Never deletes or updates existing rows,
  * never creates logins, specialties, services, payers, beds, bills or audit rows.
@@ -32,6 +34,8 @@ import { SLOT_TIMES, CANCEL_REASONS } from "@/lib/constants";
 import { getTemplate, templateSections } from "@/lib/templates";
 import { templateFor, refText, deriveFlag, rangeFor, sampleNo, isImaging, type Analyte } from "@/app/(app)/lab/_lib/analytes";
 import { inferModality, defaultTechnique } from "@/app/(app)/radiology/_lib/studies";
+import { drugLabel, exactStockMatch } from "@/lib/drug-identity";
+import { prescriptionLineError } from "@/lib/prescribing";
 
 const COMMIT = process.argv.includes("--commit");
 // Dev by default. Production only when named explicitly (owner request, 14 Oct 2026).
@@ -285,6 +289,10 @@ async function main() {
       if (Array.isArray(sp.templateFields) && (sp.templateFields as any[]).some((f: any) => f.active !== false)) throw new Error(`${name} has administrator-defined fields; extend the generator before running`);
       return sp;
     };
+    // The pad's drug list: a case drug that is exactly one stocked item is
+    // prescribed as that item (addPrescription refuses such a drug as free text).
+    const drugMaster = await tx.select().from(s.drug);
+    const rxItem = (name: string) => exactStockMatch(name, drugMaster);
     const services = await tx.select().from(s.service);
     const svc = (name: string) => { const x = services.find((r) => r.name === name); if (!x) throw new Error(`service missing: ${name}`); return x; };
     const users = await tx.select().from(s.appUser);
@@ -311,7 +319,12 @@ async function main() {
     };
     for (const [spec, cases] of Object.entries(CASES) as [Spec, Case[]][]) for (const c of cases) {
       validate(spec, c.fields(PATIENTS[0], NOW));
-      for (const d of c.rx) svc(d.drug);
+      for (const d of c.rx) {
+        svc(d.drug);
+        // The values addPrescription accepts, in the chosen item's unit.
+        const bad = prescriptionLineError({ dose: d.dose, frequency: d.freq, duration: d.dur, quantity: d.qty, form: rxItem(d.drug)?.form ?? null });
+        if (bad) throw new Error(`${spec}: ${d.drug}: ${bad}`);
+      }
       for (const l of c.labs) { if (isImaging(l)) throw new Error(`${l} is imaging`); svc(l); templateFor(l); }
       for (const k of Object.keys(c.abnormal ?? {})) if (!c.labs.some((l) => templateFor(l).analytes.some((a) => a.name === k))) throw new Error(`${spec}: abnormal value for unknown analyte ${k}`);
       if (c.imaging) { svc(c.imaging.study); if (!isImaging(c.imaging.study)) throw new Error(`${c.imaging.study} not imaging`); }
@@ -394,7 +407,8 @@ async function main() {
       await tx.update(s.encounter).set({ status: "consulted" }).where(eq(s.encounter.id, e.id));
 
       for (const [j, d] of cse.rx.entries()) {
-        const [r] = await tx.insert(s.prescription).values({ encounterId: e.id, drugName: d.drug, dose: d.dose, frequency: d.freq, duration: d.dur, quantity: d.qty, orderedAt: addMin(start, 35 + 3 * j) }).returning({ id: s.prescription.id });
+        const item = rxItem(d.drug);
+        const [r] = await tx.insert(s.prescription).values({ encounterId: e.id, drugId: item?.id ?? null, drugName: item ? drugLabel(item) : d.drug, dose: d.dose, frequency: d.freq, duration: d.dur, quantity: d.qty, orderedAt: addMin(start, 35 + 3 * j) }).returning({ id: s.prescription.id });
         note("prescription", r.id);
       }
       for (const [j, testName] of cse.labs.entries()) {

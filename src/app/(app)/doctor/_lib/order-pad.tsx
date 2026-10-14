@@ -206,9 +206,11 @@ export async function PrescriptionPanel({
     strength: d.strength,
     label: drugLabel(d),
   }));
+  // The unit is the prescriber's only when they chose the item: a line written
+  // as free text (or before items were recorded) states none, and a stock item
+  // the pharmacy chose for it later does not supply one.
   const unitOf = (r: Prescription): string | null => {
-    const id = r.drugId ?? r.mappedDrugId;
-    const d = id != null ? byId.get(id) : undefined;
+    const d = r.drugId != null ? byId.get(r.drugId) : undefined;
     return d ? unitNoun(d.form, r.quantity) : null;
   };
 

@@ -255,6 +255,8 @@ export type Drug = { name: string; dose: string; frequency: string; duration: st
  */
 export async function prescribe(page: Page, d: Drug): Promise<void> {
   const pad = panel(page, /^Prescription$/);
+  const lines = panel(page, /^Prescription$/).getByRole("listitem").filter({ hasText: d.name });
+  const before = await lines.count();
   await chooseDrug(pad, d.name);
   await pad.getByRole("combobox", { name: "Dose", exact: true }).selectOption(d.dose);
   await pad.getByRole("combobox", { name: "Frequency", exact: true }).selectOption(d.frequency);
@@ -264,9 +266,9 @@ export async function prescribe(page: Page, d: Drug): Promise<void> {
   if ((await again.count()) > 0) await again.check();
   await pad.getByRole("button", { name: "Add to pad" }).click();
   await expect(page.getByText("Added to the prescription.", { exact: true }).first()).toBeVisible();
-  const line = panel(page, /^Prescription$/).getByRole("listitem").filter({ hasText: d.name });
-  await expect(line).toHaveCount(1);
-  await expect(line).toContainText(d.frequency);
+  // One line more of it, whether or not it was already on the pad; the newest is last.
+  await expect(lines).toHaveCount(before + 1);
+  await expect(lines.last()).toContainText(d.frequency);
 }
 
 /**

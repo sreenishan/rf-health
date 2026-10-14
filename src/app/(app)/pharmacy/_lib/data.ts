@@ -197,6 +197,15 @@ export function dispensingDrugId(rx: Pick<Prescription, "drugId" | "mappedDrugId
   return rx.drugId ?? rx.mappedDrugId ?? null;
 }
 
+/**
+ * The refusal for a line prescribed from the drug master whose item no longer
+ * reads as prescribed. `saveDrug` refuses such an edit to an item any line or
+ * batch uses, so the app never produces this; it is the counter's backstop.
+ */
+export function identityChanged(prescribed: string, now: string): string {
+  return `This line was prescribed as ${prescribed}, and its drug-master item now reads ${now}. Nothing was issued and nothing was charged. Ask the prescriber to prescribe it again from the drug list.`;
+}
+
 /** Where a line's stock item came from. */
 export type LineSource = "prescribed" | "mapped" | "unmapped";
 
@@ -368,6 +377,11 @@ export type DispenseLine = {
   /** The stock item this line is issued from (see `dispensingDrugId`), or null until one is chosen. */
   drug: Drug | null;
   source: LineSource;
+  /**
+   * For a line prescribed from the drug master: the item's label now, when it
+   * no longer reads as prescribed (see `identityChanged`). Nothing is issued.
+   */
+  masterChanged: string | null;
   /** Who chose the stock item for a mapped line, and when. */
   mappedBy: string | null;
   mappedAt: Date | null;
@@ -441,10 +455,14 @@ export async function getEncounterDispensing(
     const drugId = dispensingDrugId(rx);
     const shelf = drugId != null ? stock.get(drugId) ?? null : null;
     const source = lineSource(rx);
+    const masterChanged =
+      source === "prescribed" && shelf && drugLabel(shelf.drug) !== rx.drugName ? drugLabel(shelf.drug) : null;
+    const issuable = shelf && outstanding > 0 && !masterChanged;
     return {
       rx,
       drug: shelf?.drug ?? null,
       source,
+      masterChanged,
       mappedBy: rx.mappedBy != null ? mappers.get(rx.mappedBy) ?? null : null,
       mappedAt: rx.mappedAt,
       exactCandidate: source === "unmapped" ? exactStockMatch(rx.drugName, drugs) : null,
@@ -452,8 +470,8 @@ export async function getEncounterDispensing(
       dispensed,
       outstanding,
       issues: mine,
-      suggested: shelf && outstanding > 0 ? pickBatch(shelf.batches, outstanding) : null,
-      batches: shelf ? pickerBatches(shelf.batches) : [],
+      suggested: issuable ? pickBatch(shelf.batches, outstanding) : null,
+      batches: issuable ? pickerBatches(shelf.batches) : [],
     };
   });
 

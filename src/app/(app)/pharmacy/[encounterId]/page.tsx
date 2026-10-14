@@ -178,9 +178,15 @@ export default async function DispensePage({
                     </TD>
                     <TD numeric className="text-ink-2">
                       {line.rx.quantity}
-                      {line.drug && (
+                      {line.source === "prescribed" && line.drug ? (
                         <span className="block text-[10.5px] font-normal text-ink-3">
                           {unitNoun(line.drug.form, line.rx.quantity)}
+                        </span>
+                      ) : (
+                        // Written without a drug-master item, so in no stated
+                        // unit: a stock item chosen later does not supply one.
+                        <span className="block text-[10.5px] font-normal leading-tight text-ink-3">
+                          unit not stated by prescriber
                         </span>
                       )}
                     </TD>
@@ -430,6 +436,19 @@ function LineIdentity({ line }: { line: DispenseLine }) {
   ) : null;
 
   if (line.source === "prescribed" && line.drug) {
+    if (line.masterChanged) {
+      return (
+        <div className="mt-1 space-y-1 text-[11px] leading-tight text-ink-3">
+          <Badge tone="critical" dot>
+            Drug-master item changed since prescribing
+          </Badge>
+          <p>
+            Its item now reads <span className="font-medium text-ink-2">{line.masterChanged}</span>. Nothing is
+            issued against this line; ask the prescriber to prescribe it again from the drug list.
+          </p>
+        </div>
+      );
+    }
     return (
       <div className="mt-1 text-[11px] leading-tight text-ink-3">
         Prescribed from the drug master: <span className="font-medium text-ink-2">{drugLabel(line.drug)}</span>
@@ -593,6 +612,10 @@ function IssueControl({
     return <StockItemForm line={line} drugs={drugs} encounterId={encounterId} change={false} />;
   }
 
+  if (line.masterChanged) {
+    return <span className="text-[11.5px] text-ink-3">Not issuable as prescribed</span>;
+  }
+
   // A pharmacist's choice can be changed while nothing has gone out against it.
   const changeChoice =
     line.source === "mapped" && line.dispensed === 0 ? (
@@ -654,7 +677,9 @@ function IssueControl({
           min={1}
           step={1}
           required
-          defaultValue={line.suggested.qty}
+          // A line written without a drug-master item states no unit, so how
+          // many of the chosen item to issue is the pharmacist's to enter.
+          defaultValue={line.source === "prescribed" ? line.suggested.qty : undefined}
           aria-label={`Quantity of ${line.rx.drugName}`}
           className="tnum w-[58px] shrink-0 px-1.5 text-right"
         />

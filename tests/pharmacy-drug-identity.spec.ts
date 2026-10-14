@@ -27,11 +27,14 @@ import {
  * 4. An expired batch is never the suggested batch and is refused.
  * 5. An older prescription with no stock item cannot be issued until the
  *    pharmacist explicitly chooses one; the choice is stored and shown with
- *    who made it.
+ *    who made it. Its quantity states no unit: the counter says so, does not
+ *    fill in the issue quantity, and refuses an item whose form takes fewer
+ *    than the line asks for.
+ * 6. A drug-master item in use keeps its name, form and strength.
  *
  * WRITES DATA (run on a disposable copy): one patient, one OPD visit with five
- * prescription lines, a few dispenses, and one mapping and dispense on a
- * seeded inpatient's older prescription.
+ * prescription lines, a few dispenses, one mapping and dispense on a seeded
+ * inpatient's older prescription, and one unchanged save of a drug-master item.
  */
 
 test.describe.configure({ mode: "serial" });
@@ -193,6 +196,18 @@ test("Iron + Folic Acid is never issued as Folic Acid 5mg, and forged submits is
     await expect(choice).toHaveValue("");
     await expect(choice.locator('optgroup[label="Same name, form and strength"]')).toHaveCount(0);
     await expect(iron).toContainText("No drug-master item has this exact name, form and strength");
+    // Written as free text, so its quantity is in no stated unit.
+    await expect(iron.locator("td").nth(1)).toContainText("unit not stated by prescriber");
+  });
+
+  await test.step("a stock item whose line takes fewer than the unstated quantity is refused (HMIS-033)", async () => {
+    // 30 written with no unit is not 30 bottles of syrup (a syrup line takes at most 20).
+    const choice = iron.getByRole("combobox", { name: `Stock item for ${IRON_FOLIC}` });
+    await choice.selectOption({ label: "Syp. Paracetamol 250mg/5ml" });
+    await iron.getByRole("button", { name: "Use this item" }).click();
+    await expect(page.getByText(/^This line asks for 30 in a unit the prescriber did not state/).first()).toBeVisible();
+    await expect(sheetRow(page, IRON_FOLIC)).toContainText("No stock item chosen");
+    await expect(sheetRow(page, IRON_FOLIC).locator('select[name="batchId"]')).toHaveCount(0);
   });
 
   const ironRxId = await iron.locator('input[name="prescriptionId"]').inputValue();
@@ -293,9 +308,39 @@ test("an older prescription is issued only after the pharmacist chooses its stoc
   await expect(mapped).toContainText(`Stock item: ${item}`);
   await expect(mapped).toContainText(`Chosen by ${pharmacist}`);
   await expect(mapped).toContainText(`Batches of ${item}`);
+  // The line's quantity was written in no stated unit: the item chosen does not
+  // supply one, and how many to issue is the pharmacist's to enter.
+  await expect(mapped.locator("td").nth(1)).toContainText("unit not stated by prescriber");
+  await expect(mapped.locator('input[name="qty"]')).toHaveValue("");
 
   await mapped.locator('input[name="qty"]').fill("1");
   await mapped.getByRole("button", { name: "Issue" }).click();
   await expect(page.getByText("Medicine dispensed.").first()).toBeVisible();
   await expect(panel(page, /^Issued$/).getByRole("row").filter({ hasText: item }).first()).toBeVisible();
+});
+
+test("a drug-master item in use keeps its name, form and strength", async ({ page }) => {
+  // Cetirizine 10mg has batches on the shelf and lines prescribed against it.
+  await signInAs(page, "admin");
+  await page.goto("/masters/drugs");
+  const row = page.getByRole("row").filter({ has: page.getByRole("link", { name: "Edit Tab. Cetirizine", exact: true }) });
+  await expect(row).toContainText("10mg");
+
+  await test.step("a new strength is refused and nothing is saved", async () => {
+    await row.getByRole("link", { name: "Edit Tab. Cetirizine", exact: true }).click();
+    await page.locator('input[name="strength"]').fill("20mg");
+    await page.getByRole("button", { name: "Save Changes" }).click();
+    await expect(page.getByText(/its name, form and strength cannot change\. Add the new product as a new item\./).first()).toBeVisible();
+    await expect(row).toContainText("10mg");
+    await expect(row).not.toContainText("20mg");
+  });
+
+  await test.step("saved as it is, the item saves: rate, reorder level and schedule stay editable", async () => {
+    await page.goto("/masters/drugs");
+    await row.getByRole("link", { name: "Edit Tab. Cetirizine", exact: true }).click();
+    await expect(page.locator('input[name="strength"]')).toHaveValue("10mg");
+    await page.getByRole("button", { name: "Save Changes" }).click();
+    await expect(page.getByText("Drug saved.").first()).toBeVisible();
+    await expect(row).toContainText("10mg");
+  });
 });

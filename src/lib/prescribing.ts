@@ -75,6 +75,20 @@ export function maxQuantity(form: string | null | undefined): number {
   return (form && MAX_QUANTITY_BY_FORM[form]) || MAX_QUANTITY_NOT_STOCKED;
 }
 
+/**
+ * Why a pharmacist may not choose `item` (its drug-master form and label) as
+ * the stock item for a line written without one (an older line, or a drug
+ * written as not stocked), or null when they may. Such a line's quantity was written in no stated unit, so a quantity
+ * above what one line of that form takes (20 bottles of syrup, 10 tubes) is not
+ * read as that many of the item: the prescriber is asked to write the line
+ * again with the drug chosen from the pad.
+ */
+export function mappedQuantityError(quantity: number, item: { form: string; label: string }): string | null {
+  const cap = maxQuantity(item.form);
+  if (quantity <= cap) return null;
+  return `This line asks for ${quantity} in a unit the prescriber did not state, and one line of ${item.label} takes at most ${cap} ${unitNoun(item.form)}. Ask the prescriber to prescribe it again from the drug list. No stock item was recorded.`;
+}
+
 /** "Quantity (tablets)": the pad's quantity caption, in the unit the pharmacy will issue. */
 export function quantityLabel(form: string | null | undefined, chosen: boolean): string {
   if (!chosen) return "Quantity";

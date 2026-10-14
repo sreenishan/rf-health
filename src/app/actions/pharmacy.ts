@@ -23,6 +23,7 @@ import {
   dispensingDrugId,
   drugLabel,
   getDrugStock,
+  identityChanged,
   INDENT_ISSUED,
   INDENT_REQUESTED,
   PHARMACY,
@@ -30,6 +31,7 @@ import {
   type RefusalCode,
 } from "@/app/(app)/pharmacy/_lib/data";
 import { flash } from "@/lib/flash";
+import { mappedQuantityError } from "@/lib/prescribing";
 
 /**
  * Pharmacy and stores mutations.
@@ -191,6 +193,7 @@ export async function dispenseLine(formData: FormData): Promise<void> {
                     .select({
                       encounterId: prescription.encounterId,
                       quantity: prescription.quantity,
+                      drugName: prescription.drugName,
                       drugId: prescription.drugId,
                       mappedDrugId: prescription.mappedDrugId,
                     })
@@ -217,6 +220,16 @@ export async function dispenseLine(formData: FormData): Promise<void> {
               throw new DispenseRefused(
                 `Batch ${batch.batchNo} is ${drugLabel(d)}, not the drug on this line. Nothing was issued and nothing was charged.`
               );
+            }
+            // A line prescribed from the drug master is issued only while its
+            // item still reads exactly as prescribed. The master refuses to
+            // rename, re-form or re-strength an item any line or batch uses
+            // (saveDrug), so this holds; were it ever broken, nothing is issued
+            // as a product nobody prescribed. Held FOR SHARE against such an edit.
+            const [item] = await tx.select().from(drug).where(eq(drug.id, lineDrugId)).for("share");
+            if (!item) throw new DispenseRefused("That stock item is no longer in the drug master. Nothing was issued.");
+            if (script.drugId != null && drugLabel(item) !== script.drugName) {
+              throw new DispenseRefused(identityChanged(script.drugName, drugLabel(item)));
             }
             const [issuedSoFar] = await tx
                     .select({ qty: sql<number>`coalesce(sum(${dispense.qty}), 0)::int` })
@@ -263,7 +276,7 @@ export async function dispenseLine(formData: FormData): Promise<void> {
                     .values({
                       encounterId,
                       category: PHARMACY,
-                      description: `${drugLabel(d)} · Batch ${batch.batchNo}`,
+                      description: `${drugLabel(item)} · Batch ${batch.batchNo}`,
                       qty,
                       rate,
                       amount: shares.amount,
@@ -348,12 +361,20 @@ export async function mapPrescriptionDrug(formData: FormData): Promise<void> {
   const outcome = await db.transaction(async (tx): Promise<{ ok: boolean; message: string }> => {
     if (!(await lockUnbilledEncounter(tx, encounterId))) return { ok: false, message: BILL_IS_FINAL };
 
+    // The item as it stands now, held against a master edit until this commits
+    // (saveDrug takes the row FOR UPDATE): what is recorded is what was read.
+    const item = await tx.select().from(drug).where(eq(drug.id, chosen.id)).for("share").then(first);
+    if (!item || drugLabel(item) !== drugLabel(chosen) || item.form !== chosen.form) {
+      return { ok: false, message: "That stock item changed in the drug master. Check it and choose again." };
+    }
+
     const line = await tx
       .select({
         encounterId: prescription.encounterId,
         drugName: prescription.drugName,
         drugId: prescription.drugId,
         mappedDrugId: prescription.mappedDrugId,
+        quantity: prescription.quantity,
         patientId: encounter.patientId,
       })
       .from(prescription)
@@ -369,6 +390,10 @@ export async function mapPrescriptionDrug(formData: FormData): Promise<void> {
         message: "This line was prescribed from the drug master. It is issued as prescribed and is not mapped.",
       };
     }
+    // The line's quantity was written in no stated unit: the chosen item's form
+    // does not get to say it means that many bottles or tubes (HMIS-033).
+    const tooMany = mappedQuantityError(line.quantity, { form: chosen.form, label: drugLabel(chosen) });
+    if (tooMany) return { ok: false, message: tooMany };
 
     const now = new Date();
     if (line.mappedDrugId == null) {
