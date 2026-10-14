@@ -14,8 +14,15 @@
 -- indexes, sequences, checks, foreign keys and grants). No existing table or
 -- row is touched. surgery_event goes first: it references surgery.
 --
--- After running it, remove 0008's history row so the migrator would apply it
--- again: DELETE FROM drizzle.__drizzle_migrations WHERE created_at = <0008's
--- "when" in drizzle/meta/_journal.json>;
+-- The history row (drizzle.__drizzle_migrations, created_at = 0008's "when" in
+-- drizzle/meta/_journal.json):
+--   * If 0008 is the newest applied migration, delete that row:
+--       DELETE FROM drizzle.__drizzle_migrations WHERE created_at = <that "when">;
+--     `npm run db:migrate` then applies 0008 again with a later deploy.
+--   * If any later migration is applied, deleting the row does NOT bring 0008
+--     back: the migrator (drizzle-orm 0.38) applies only migrations newer than
+--     the newest history row. Leave the row in place and, to restore the
+--     tables, run drizzle/0008_surgery.sql by hand; or roll back the later
+--     migrations first.
 DROP TABLE IF EXISTS "surgery_event";
 DROP TABLE IF EXISTS "surgery";

@@ -321,37 +321,55 @@ export async function planSurgery(formData: FormData) {
     }
   }
 
-  const created = await db.transaction(async (tx) => {
-    if (!(await surgeryCapable(tx, surgeon.department))) return null;
-    const row = await tx
-      .insert(surgery)
-      .values({
-        patientId,
-        encounterId,
-        procedureName,
-        surgeonId,
-        specialty: surgeon.department,
-        tentativeDate,
-        preferredTheatre: preferredTheatre || null,
-        anaesthesia: anaesthesia || null,
-        notes: notes || null,
-        status: TENTATIVE,
-        createdBy: user.id,
-        createdAt: now,
-        statusAt: now,
-      })
-      .returning({ id: surgery.id })
-      .then(one);
-    await tx
-      .insert(surgeryEvent)
-      .values({ surgeryId: row.id, fromStatus: null, toStatus: TENTATIVE, at: now, byUser: user.id });
-    return row.id;
-  });
+  const outcome = await guarded(() =>
+    db.transaction(async (tx): Promise<{ id: number } | { incapable: string }> => {
+      // The surgeon's specialty as of now, under a share lock: an administrator
+      // moving them to another specialty waits until this case is filed, so the
+      // capability check and the snapshot both use the same, current value.
+      // Consultant, then specialty: the order claimSlot takes them in.
+      const current = await tx
+        .select({ department: consultant.department })
+        .from(consultant)
+        .where(eq(consultant.id, surgeonId))
+        .for("share")
+        .then(first);
+      const department = current?.department ?? surgeon.department;
+      if (!current || !(await surgeryCapable(tx, department))) return { incapable: department };
+      const row = await tx
+        .insert(surgery)
+        .values({
+          patientId,
+          encounterId,
+          procedureName,
+          surgeonId,
+          specialty: department,
+          tentativeDate,
+          preferredTheatre: preferredTheatre || null,
+          anaesthesia: anaesthesia || null,
+          notes: notes || null,
+          status: TENTATIVE,
+          createdBy: user.id,
+          createdAt: now,
+          statusAt: now,
+        })
+        .returning({ id: surgery.id })
+        .then(one);
+      await tx
+        .insert(surgeryEvent)
+        .values({ surgeryId: row.id, fromStatus: null, toStatus: TENTATIVE, at: now, byUser: user.id });
+      return { id: row.id };
+    })
+  );
 
-  if (!created) {
-    await flash(notCapableMessage(surgeon.department, "planned"), "error");
+  if (outcome === "busy") {
+    await flash("Not planned. The surgeon's record was changed at the same moment. Try again.", "error");
     redirect(back);
   }
+  if ("incapable" in outcome) {
+    await flash(notCapableMessage(outcome.incapable, "planned"), "error");
+    redirect(back);
+  }
+  const created = outcome.id;
   revalidateSurgery(created, patientId);
   await flash("Surgery planned as tentative. Send it for review when the work-up is ready.");
   redirect(`/surgeries/${created}`);
