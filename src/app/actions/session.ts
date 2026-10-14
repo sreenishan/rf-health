@@ -10,7 +10,6 @@ import {
   getCurrentUser,
   isDemoMode,
   landingFor,
-  oneClickAllowed,
   SESSION_COOKIE,
   startSession,
 } from "@/lib/auth";
@@ -19,7 +18,9 @@ import { flash } from "@/lib/flash";
 
 /**
  * Demo-mode one-click sign-in (login page profiles and the header role
- * switcher). Refused outright when demo mode is off, whatever the page shows.
+ * switcher), for every active login including the administrator. Refused
+ * outright when demo mode is off, whatever the page shows; what the signed-in
+ * role may then open or do is still enforced by requirePageAccess/authorize.
  */
 export async function loginAs(userId: number, _to?: string) {
   if (!(await isDemoMode())) {
@@ -30,10 +31,6 @@ export async function loginAs(userId: number, _to?: string) {
   if (!user) redirect("/login");
   if (!user.active) {
     await flash("This account is disabled. Ask the administrator to enable it.", "error");
-    redirect("/login");
-  }
-  if (!oneClickAllowed(user.role)) {
-    await flash("On the live site the administrator signs in with a username and password.", "warning");
     redirect("/login");
   }
   await endSession();

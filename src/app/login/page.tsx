@@ -5,7 +5,7 @@ import { HOSPITAL, ROLE_LABEL } from "@/lib/constants";
 import { Activity, Building2, FileText, KeyRound, Lock, LogIn, ShieldCheck, Users } from "lucide-react";
 import { UserPicker } from "./user-picker";
 import { signIn } from "@/app/actions/session";
-import { isDemoMode, landingFor, oneClickAllowed } from "@/lib/auth";
+import { isDemoMode, isLiveSite, landingFor } from "@/lib/auth";
 import { readFlash } from "@/lib/flash";
 import { Toaster } from "@/components/toaster";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -141,12 +141,13 @@ export default async function LoginPage({
   const demoMode = await isDemoMode();
   const flash = await readFlash();
 
-  // On the live site the administrator signs in with a password, so no card.
-  const profiles = users.filter((u) => oneClickAllowed(u.role)).map((u) => ({
+  // Every active login gets a card, the administrator included. Reset Demo is
+  // refused on the live site, so its card does not promise it there.
+  const profiles = users.map((u) => ({
     id: u.id,
     name: u.name,
     roleLabel: ROLE_LABEL[u.role] ?? u.role,
-    scope: ROLE_SCOPE[u.role] ?? "",
+    scope: u.role === "admin" && isLiveSite() ? "Every screen, the masters and user accounts" : (ROLE_SCOPE[u.role] ?? ""),
     landing: landingFor(u.role),
   }));
 

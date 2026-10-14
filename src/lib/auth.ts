@@ -96,16 +96,12 @@ export async function isDemoMode(): Promise<boolean> {
 
 /**
  * The public production deployment. Demo mode stays available there for
- * presentations, but the riskiest conveniences are refused: one-click sign-in
- * as the administrator, and Reset Demo (see resetAllowed in db/bootstrap).
+ * presentations, but Reset Demo is refused (see resetAllowed in db/bootstrap).
+ * One-click sign-in offers every active login there, the administrator
+ * included (owner decision, 14 Oct 2026), and only while demo mode is on.
  */
 export function isLiveSite(): boolean {
   return process.env.VERCEL_ENV === "production";
-}
-
-/** May one-click sign-in (login profiles, header role switcher) open this role? */
-export function oneClickAllowed(role: string): boolean {
-  return !(isLiveSite() && role === "admin");
 }
 
 /**
