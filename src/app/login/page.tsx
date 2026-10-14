@@ -1,11 +1,12 @@
+import { cookies } from "next/headers";
 import { eq } from "drizzle-orm";
 import { db, appUser } from "@/lib/db";
-import { ensureSeeded } from "@/lib/db/bootstrap";
+import { ensureSeeded, resetAllowed } from "@/lib/db/bootstrap";
 import { HOSPITAL, ROLE_LABEL } from "@/lib/constants";
 import { Activity, Building2, FileText, KeyRound, Lock, LogIn, ShieldCheck, Users } from "lucide-react";
 import { UserPicker } from "./user-picker";
 import { signIn } from "@/app/actions/session";
-import { isDemoMode, isLiveSite, landingFor } from "@/lib/auth";
+import { isDemoMode, landingFor } from "@/lib/auth";
 import { readFlash } from "@/lib/flash";
 import { Toaster } from "@/components/toaster";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -132,22 +133,26 @@ function HospitalWorkspace({ tone }: { tone: "dark" | "light" }) {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; u?: string }>;
+  searchParams: Promise<{ error?: string }>;
 }) {
   await ensureSeeded();
-  const { error, u: lastUsername } = await searchParams;
+  const { error } = await searchParams;
+  // The username of a refused sign-in comes back from a short-lived cookie set
+  // by signIn, never from the URL (HMIS-150).
+  const lastUsername = (await cookies()).get("hms_last_username")?.value;
   // Disabled accounts get no card (loginAs refuses them anyway).
   const users = await db.select().from(appUser).where(eq(appUser.active, true));
   const demoMode = await isDemoMode();
   const flash = await readFlash();
 
-  // Every active login gets a card, the administrator included. Reset Demo is
-  // refused on the live site, so its card does not promise it there.
+  // Every active login gets a card, the administrator included (owner
+  // decision, 14 Oct 2026). Where Reset Demo is switched off (the default, and
+  // always on production), the administrator's card does not promise it.
   const profiles = users.map((u) => ({
     id: u.id,
     name: u.name,
     roleLabel: ROLE_LABEL[u.role] ?? u.role,
-    scope: u.role === "admin" && isLiveSite() ? "Every screen, the masters and user accounts" : (ROLE_SCOPE[u.role] ?? ""),
+    scope: u.role === "admin" && !resetAllowed() ? "Every screen, the masters and user accounts" : (ROLE_SCOPE[u.role] ?? ""),
     landing: landingFor(u.role),
   }));
 

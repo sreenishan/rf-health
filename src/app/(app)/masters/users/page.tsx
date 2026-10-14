@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { saveUser } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
 import { requirePageAccess } from "@/lib/auth";
+import { PASSWORD_MIN_LENGTH, PASSWORD_RULE } from "@/lib/passwords";
 
 export const dynamic = "force-dynamic";
 
@@ -67,7 +68,7 @@ export default async function MastersUsersPage({
                 </THead>
                 <TBody>
                   {rows.map((r) => (
-                    <TR key={r.id}>
+                    <TR key={r.id} data-username={r.username ?? undefined} data-user-id={r.id}>
                       <TD className="font-medium">
                         <span className={r.active ? undefined : "text-ink-3"}>{r.name}</span>
                         {!r.active && (
@@ -79,6 +80,11 @@ export default async function MastersUsersPage({
                       <TD className="font-mono text-[12.5px] text-ink-2">
                         {r.username ?? "–"}
                         {!r.passwordHash && <span className="ml-[6px] font-sans text-[11.5px] text-warn">no password</span>}
+                        {r.passwordHash && r.mustChangePassword && (
+                          <span className="ml-[6px] font-sans text-[11.5px] text-warn" data-must-change-password>
+                            must change password
+                          </span>
+                        )}
                       </TD>
                       <TD>
                         <Badge tone="neutral">{ROLE_LABEL[r.role] ?? r.role}</Badge>
@@ -125,9 +131,21 @@ export default async function MastersUsersPage({
                   label={editing ? "New password" : "Password"}
                   required={!editing}
                   span={12}
-                  hint={editing ? "Leave blank to keep the current password." : "At least 8 characters, with letters and numbers."}
+                  hint={
+                    editing
+                      ? editing.id === me.id
+                        ? `Leave blank to keep your current password. ${PASSWORD_RULE}`
+                        : `Leave blank to keep the current password. A new one must be changed by the user at their next sign-in. ${PASSWORD_RULE}`
+                      : `The user must change it at their first sign-in. ${PASSWORD_RULE}`
+                  }
                 >
-                  <Input name="password" type="password" autoComplete="new-password" required={!editing} minLength={8} />
+                  <Input
+                    name="password"
+                    type="password"
+                    autoComplete="new-password"
+                    required={!editing}
+                    minLength={PASSWORD_MIN_LENGTH}
+                  />
                 </Field>
                 <Field label="Role" required span={12} hint={roleHint}>
                   <Select name="role" defaultValue={editing?.role ?? "front_desk"} required>
@@ -172,7 +190,7 @@ export default async function MastersUsersPage({
               </FieldGrid>
               <p className="mt-[12px] text-[12px] leading-[18px] text-ink-3">
                 The role decides which screens this user can open. Passwords are stored hashed and
-                are never shown.
+                are never shown. Every change here is recorded in the Audit Log.
               </p>
               <div className="mt-3 flex justify-end border-t border-line pt-3">
                 <SubmitButton>{editing ? "Save Changes" : "Add User"}</SubmitButton>

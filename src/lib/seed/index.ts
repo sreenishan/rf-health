@@ -3,7 +3,7 @@ import { first, type db as DB } from "@/lib/db";
 import * as s from "@/lib/db/schema";
 import { HOSPITAL, WARDS, PAYERS } from "@/lib/constants";
 import { hashPassword } from "@/lib/passwords";
-import { DEMO_PASSWORD, usernameFor } from "./credentials";
+import { seedPassword, usernameFor } from "./credentials";
 import { SEED_SPECIALTIES } from "./specialties";
 
 /**
@@ -44,6 +44,10 @@ export const WARD_BED_COUNTS: Record<string, { count: number; prefix: string }> 
 };
 
 export async function runSeed(db: Db): Promise<void> {
+  // Read (and checked against the password rule) before anything is written,
+  // so a refused HMS_SEED_PASSWORD leaves the database empty, not half seeded.
+  const password = seedPassword();
+
   // ── Hospital profile ────────────────────────────────────────────────────
   await db.insert(s.hospitalProfile)
         .values({
@@ -81,7 +85,7 @@ export async function runSeed(db: Db): Promise<void> {
   const consultants = await db.select().from(s.consultant);
   const docByDept = (dept: string) => consultants.find((c) => c.department === dept)!;
 
-  // ── Logins (usernames and passwords are set by ensureCredentials) ─────────
+  // ── Logins (usernames and any seed password are set by seedCredentials) ──
   await db.insert(s.appUser)
         .values([
           { name: "Sujatha Kumari", role: "front_desk", consultantId: null },
@@ -95,7 +99,7 @@ export async function runSeed(db: Db): Promise<void> {
           { name: "Priya Menon", role: "mrd", consultantId: null },
           { name: "Hospital Administrator", role: "admin", consultantId: null },
         ]);
-  await ensureCredentials(db);
+  await seedCredentials(db, password);
 
   // ── Wards and beds ──────────────────────────────────────────────────────
   await db.insert(s.ward)
@@ -187,19 +191,35 @@ async function seedBedStates(db: Db): Promise<void> {
 }
 
 /**
- * Give every login without one a username and the demo password. Runs after
- * seeding, and on start-up for a database created before sign-in existed.
+ * Seeded logins: a username each, and the seed password when HMS_SEED_PASSWORD
+ * is set (see seedPassword), hashed per login with its own salt and flagged to
+ * be changed at the first password sign-in. Without it they get no password.
  */
-export async function ensureCredentials(db: Db): Promise<void> {
+async function seedCredentials(db: Db, password: string | null): Promise<void> {
+  await ensureUsernames(db);
+  if (!password) return;
+  const users = await db.select({ id: s.appUser.id }).from(s.appUser).where(isNull(s.appUser.passwordHash));
+  for (const u of users) {
+    await db.update(s.appUser)
+            .set({ passwordHash: await hashPassword(password), mustChangePassword: true })
+            .where(eq(s.appUser.id, u.id));
+  }
+}
+
+/**
+ * Give every login without a username one (the first name, or "admin"). Runs
+ * after seeding, and once per process for a database created before sign-in
+ * existed. Never sets a password (HMIS-018): a login without one cannot sign
+ * in with a password until the administrator sets it in Masters.
+ */
+export async function ensureUsernames(db: Db): Promise<void> {
   const users = await db.select().from(s.appUser);
   const taken = new Set(users.map((u) => u.username).filter(Boolean));
   for (const u of users) {
-    if (u.username && u.passwordHash) continue;
-    let username = u.username ?? usernameFor(u.name, u.role);
-    for (let i = 2; !u.username && taken.has(username); i += 1) username = `${usernameFor(u.name, u.role)}${i}`;
+    if (u.username) continue;
+    let username = usernameFor(u.name, u.role);
+    for (let i = 2; taken.has(username); i += 1) username = `${usernameFor(u.name, u.role)}${i}`;
     taken.add(username);
-    await db.update(s.appUser)
-            .set({ username, passwordHash: u.passwordHash ?? (await hashPassword(DEMO_PASSWORD)) })
-            .where(eq(s.appUser.id, u.id));
+    await db.update(s.appUser).set({ username }).where(eq(s.appUser.id, u.id));
   }
 }

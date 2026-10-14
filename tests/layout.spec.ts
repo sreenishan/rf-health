@@ -66,6 +66,7 @@ const LIST_ROUTES = [
   "/masters/users",
   "/masters/security",
   "/audit",
+  "/audit?view=security",
   "/account",
 ];
 
@@ -153,7 +154,11 @@ async function resolveDetail(page: Page, shape: RegExp): Promise<string | undefi
     const bills = [...new Set(links.filter((h) => /^\/print\/bill\/\d+$/.test(h)))];
     for (const bill of bills) {
       const candidate = bill.replace("/print/bill/", "/print/discharge-summary/");
-      if ((await page.request.get(candidate)).ok()) return candidate;
+      // From the page, with its own cookies (page.request leaves the Secure
+      // session cookie out on http://127.0.0.1); a redirect (to /login or
+      // /account) is not a page.
+      const ok = await page.evaluate((u) => fetch(u, { redirect: "manual" }).then((r) => r.ok), candidate);
+      if (ok) return candidate;
     }
   }
   return undefined;

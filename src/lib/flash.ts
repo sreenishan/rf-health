@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { secureCookies } from "@/lib/deployment";
 
 /**
  * One-shot confirmation messages ("flash"). A server action calls `flash()`
@@ -21,6 +22,7 @@ export async function flash(message: string, tone: FlashTone = "success") {
     sameSite: "lax",
     // Readable by the page so the toaster can clear it once shown.
     httpOnly: false,
+    secure: secureCookies(),
   });
 }
 

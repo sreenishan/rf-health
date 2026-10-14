@@ -3,27 +3,35 @@ import { getTableName, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { db } from "./index";
 import * as s from "./schema";
-import { ensureCredentials, runSeed } from "@/lib/seed";
+import { ensureUsernames, runSeed } from "@/lib/seed";
+import { seedPassword } from "@/lib/seed/credentials";
+import { isProductionMarked, resetAllowed, seedDecision } from "@/lib/deployment";
+
+export { resetAllowed };
 
 /**
- * `npm run dev` is the only step required to show this demo (§2). Schema
- * creation and first-run seeding both happen here, lazily, on first request.
+ * Schema creation (locally) and first-run seeding happen here, lazily, on the
+ * first request. Seeding an empty database from a request needs
+ * HMS_ALLOW_SEED=1 and is never done on a production-marked deployment
+ * (HMIS-158, see @/lib/deployment); otherwise the request is sent to the
+ * "not set up" page and `npm run db:seed` sets the database up deliberately.
  */
 
-const g = globalThis as unknown as { __hmsSeeding?: Promise<void> };
+const g = globalThis as unknown as { __hmsSeeding?: Promise<void>; __hmsSeeded?: boolean };
 
 /**
  * Schema changes are applied by `npm run db:migrate` (version-controlled SQL in
  * ./drizzle). In local development they are also applied once per server
- * process, so a fresh checkout just works. On Vercel they are never run from a
- * request: production schema changes are a deliberate, reviewed step.
+ * process, so a fresh checkout just works. On Vercel, and on any deployment
+ * marked HMS_ENV=production, they are never run from a request: production
+ * schema changes are a deliberate, reviewed step, taken after a backup.
  */
 const gm = globalThis as unknown as { __hmsMigrated?: Promise<void> };
 async function migrateOnce() {
   // HMS_SKIP_MIGRATE=1: never migrate from a request (e.g. a test server pointed
   // at a disposable schema copy, where writing the real migration history
   // would be wrong).
-  if (process.env.VERCEL || process.env.HMS_SKIP_MIGRATE === "1") return;
+  if (process.env.VERCEL || isProductionMarked() || process.env.HMS_SKIP_MIGRATE === "1") return;
   gm.__hmsMigrated ??= migrate(db, { migrationsFolder: path.join(process.cwd(), "drizzle") });
   await gm.__hmsMigrated;
 }
@@ -42,6 +50,7 @@ export const WIPE_ORDER = [
   s.signInFailure,
   s.session,
   s.auditLog,
+  s.securityEvent,
   s.noteAddendum,
   s.billVoid,
   s.billPosting,
@@ -104,18 +113,40 @@ async function seededRowCount(): Promise<number> {
   return (await db.select({ n: sql<number>`count(*)::int` }).from(s.hospitalProfile))[0].n;
 }
 
-/** Ensures the schema exists and there is data to demo. Safe to call per request. */
-export async function ensureSeeded(): Promise<void> {
+/**
+ * Is the database set up (seeded)? Remembered per process once it is, so the
+ * twenty pages that ask cost no query after the first (HMIS-158).
+ */
+export async function databaseInitialised(): Promise<boolean> {
   await migrateOnce();
-  if ((await seededRowCount()) > 0) {
-    await backfillCredentials();
-    return;
+  if (g.__hmsSeeded) return true;
+  if ((await seededRowCount()) === 0) return false;
+  g.__hmsSeeded = true;
+  // Once per process: a database seeded before sign-in existed gets usernames.
+  await ensureUsernames(db);
+  return true;
+}
+
+/**
+ * Ensures the schema exists and there is data to work with. Safe to call per
+ * request. An empty database is seeded only where HMS_ALLOW_SEED=1 allows it
+ * (never on production); otherwise this goes to the "not set up" page.
+ */
+export async function ensureSeeded(): Promise<void> {
+  const decision = seedDecision(await databaseInitialised());
+  if (decision === "ready") return;
+  if (decision === "not-initialised") {
+    // Imported here, not at the top: scripts/backup.ts imports this module
+    // outside Next.js for WIPE_ORDER.
+    const { redirect } = await import("next/navigation");
+    redirect("/not-initialised");
   }
 
   // Concurrent first requests must not both seed.
   if (!g.__hmsSeeding) {
     g.__hmsSeeding = (async () => {
       if ((await seededRowCount()) === 0) await runSeed(db);
+      g.__hmsSeeded = true;
     })().finally(() => {
       g.__hmsSeeding = undefined;
     });
@@ -123,26 +154,16 @@ export async function ensureSeeded(): Promise<void> {
   await g.__hmsSeeding;
 }
 
-/** §6 reset: wipe everything and re-seed in one click. */
+/**
+ * §6 reset: wipe everything and re-seed in one click. Callers check
+ * resetAllowed() first (HMS_ALLOW_RESET=1, never on production).
+ */
 export async function reseed(): Promise<void> {
+  if (!resetAllowed()) throw new Error("Reset Demo is switched off on this deployment.");
+  // A refused HMS_SEED_PASSWORD stops the reset before anything is wiped.
+  seedPassword();
   await migrateOnce();
   await wipe();
   await runSeed(db);
-}
-
-/** Once per process: a database seeded before sign-in existed gets usernames. */
-async function backfillCredentials() {
-  const g2 = globalThis as unknown as { __hmsCredentialsChecked?: boolean };
-  if (g2.__hmsCredentialsChecked) return;
-  await ensureCredentials(db);
-  g2.__hmsCredentialsChecked = true;
-}
-
-/**
- * Reset Demo empties every table, so it is switched off on the live site
- * (Vercel production). Local runs and preview deployments use the dev database
- * and keep it. `HMS_ALLOW_RESET=1` turns it back on deliberately.
- */
-export function resetAllowed(): boolean {
-  return process.env.VERCEL_ENV !== "production" || process.env.HMS_ALLOW_RESET === "1";
+  g.__hmsSeeded = true;
 }

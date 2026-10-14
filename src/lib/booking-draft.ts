@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { secureCookies } from "@/lib/deployment";
 
 /**
  * The presenting reason typed on the booking form, held for one round trip
@@ -20,6 +21,7 @@ export async function keepBookingReason(reason: string, patientId = 0) {
     maxAge: 300,
     httpOnly: true,
     sameSite: "lax",
+    secure: secureCookies(),
   });
 }
 
