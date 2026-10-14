@@ -3,8 +3,10 @@
  * top of whatever a database already holds (see README, "Test data").
  *
  * Writes rows the way the app's own server actions write them (registration with
- * consent, OPD visit + payer, vitals, signed consultation note in the specialty's
- * template, prescriptions from the pick lists, lab orders with sample/results/
+ * consent, OPD visit + payer, vitals recorded by the nurse login, signed
+ * consultation note in the specialty's template, prescriptions (written by name,
+ * with no drug-master item, so the pharmacy chooses each stock item at the
+ * counter as for any older prescription), lab orders with sample/results/
  * validation via the app's analyte rules, imaging as radiology orders with
  * reports, follow-ups, appointments). Never deletes or updates existing rows,
  * never creates logins, specialties, services, payers, beds, bills or audit rows.
@@ -287,7 +289,7 @@ async function main() {
     const svc = (name: string) => { const x = services.find((r) => r.name === name); if (!x) throw new Error(`service missing: ${name}`); return x; };
     const users = await tx.select().from(s.appUser);
     const userOf = (role: string) => { const u = users.find((x) => x.role === role && x.active); if (!u) throw new Error(`no active ${role} user`); return u; };
-    const frontDesk = userOf("front_desk"), doctor = userOf("doctor"), lab = userOf("lab");
+    const frontDesk = userOf("front_desk"), doctor = userOf("doctor"), lab = userOf("lab"), nurse = userOf("nurse");
     const payers = await tx.select().from(s.payer);
     const cash = payers.find((p) => p.type === "cash"), tpa = payers.filter((p) => p.type === "tpa");
     if (!cash || !tpa.length) throw new Error("payers missing");
@@ -373,7 +375,8 @@ async function main() {
       note("encounter_payer", ep.id);
       if (stage === "waiting") return e.id;
       const v = cse.vitals(p);
-      const [vr] = await tx.insert(s.vitals).values({ encounterId: e.id, ...v, recordedAt: addMin(start, 8) }).returning({ id: s.vitals.id });
+      // The app records the signed-in login on every vitals set (recordOpdVitals).
+      const [vr] = await tx.insert(s.vitals).values({ encounterId: e.id, ...v, recordedAt: addMin(start, 8), recordedBy: nurse.id }).returning({ id: s.vitals.id });
       note("vitals", vr.id);
       if (stage === "vitals_done") { await tx.update(s.encounter).set({ status: "vitals_done" }).where(eq(s.encounter.id, e.id)); return e.id; }
       if (stage === "in_consultation") { await tx.update(s.encounter).set({ status: "in_consultation" }).where(eq(s.encounter.id, e.id)); return e.id; }

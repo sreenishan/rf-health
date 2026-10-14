@@ -1,4 +1,5 @@
 import type { Vitals } from "@/lib/db";
+import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { cn, fmtDateTime } from "@/lib/utils";
 
 /**
@@ -172,9 +173,15 @@ export function VitalsInstrument({
 /** Kept for callers that predate the instrument panel — same props, same shape. */
 export const VitalsStrip = VitalsInstrument;
 
-/** When the reading was taken, for a panel header. */
-export function vitalsTakenAt(v?: Vitals): string {
-  return v ? `Recorded ${fmtDateTime(v.recordedAt)}` : "Not yet recorded";
+/**
+ * When the reading was taken and who took it, for a panel header:
+ * "14 Oct 2026, 10:42 · Recorded by Sr. Mary Thomas" (or "Recorder not
+ * recorded" on a reading from before recorders were kept). `recorders` maps
+ * login ids to names (`recorderNames` in @/lib/signers).
+ */
+export function vitalsTakenAt(v: Vitals | undefined, recorders: ReadonlyMap<number, string>): string {
+  if (!v) return "Not yet recorded";
+  return `${fmtDateTime(v.recordedAt)} · ${recordedByText(recorderName(recorders, v.recordedBy))}`;
 }
 
 /**

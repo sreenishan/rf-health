@@ -1,4 +1,5 @@
 import type { Vitals } from "@/lib/db";
+import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { fmtDate, fmtTime } from "@/lib/utils";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
@@ -44,9 +45,11 @@ export function VitalsFields({ span = 2 }: { span?: number }) {
 /**
  * Read-only chart of past readings, newest first. Date and time split into two
  * columns so a run of readings on the same day reads as a run, and the figures
- * sit in tabular columns a nurse can compare straight down.
+ * sit in tabular columns a nurse can compare straight down. The last column
+ * names who recorded each set (`recorders`: login names by id, from
+ * `recorderNames` in @/lib/signers).
  */
-export function VitalsTable({ rows }: { rows: Vitals[] }) {
+export function VitalsTable({ rows, recorders }: { rows: Vitals[]; recorders: ReadonlyMap<number, string> }) {
   return (
     <Table>
       <THead>
@@ -57,7 +60,8 @@ export function VitalsTable({ rows }: { rows: Vitals[] }) {
           <TH className="w-[86px]">Pulse</TH>
           <TH className="w-[86px]">Temp</TH>
           <TH className="w-[86px]">SpO₂</TH>
-          <TH>Weight</TH>
+          <TH className="w-[86px]">Weight</TH>
+          <TH>Recorded by</TH>
         </TR>
       </THead>
       <TBody>
@@ -70,6 +74,9 @@ export function VitalsTable({ rows }: { rows: Vitals[] }) {
             <TD className="tnum">{v.temp ?? "–"}</TD>
             <TD className="tnum">{v.spo2 ?? "–"}</TD>
             <TD className="tnum text-ink-2">{v.weight ?? "–"}</TD>
+            <TD className="whitespace-nowrap text-[12px] text-ink-2">
+              {recordedByText(recorderName(recorders, v.recordedBy))}
+            </TD>
           </TR>
         ))}
       </TBody>

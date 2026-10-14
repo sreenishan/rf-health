@@ -24,6 +24,8 @@ import { PatientHeader } from "@/components/patient-header";
 import { BED_STATE_LABEL, BED_TONE, findBoardBed } from "../board-data";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
+import { recordedByText, recorderName } from "@/lib/recorded-by";
+import { recorderNames } from "@/lib/signers";
 
 export const dynamic = "force-dynamic";
 
@@ -316,6 +318,12 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
       .where(eq(nursingNote.admissionId, o.admissionId))
       .orderBy(desc(nursingNote.recordedAt));
 
+  // Who recorded each vitals set and nursing note, by name.
+  const recorders = await recorderNames([
+    ...vitalRows.map((v) => v.recordedBy),
+    ...nursingRows.map((n) => n.recordedBy),
+  ]);
+
   const day = dayOfStay(o.admittedAt);
 
   return (
@@ -442,6 +450,7 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                     <TH>Temp</TH>
                     <TH>SpO₂</TH>
                     <TH>Weight</TH>
+                    <TH>Recorded by</TH>
                   </TR>
                 </THead>
                 <TBody>
@@ -455,6 +464,9 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                       <TD className="tnum">{v.temp ?? "–"}</TD>
                       <TD className="tnum">{v.spo2 ?? "–"}</TD>
                       <TD className="tnum">{v.weight ?? "–"}</TD>
+                      <TD className="whitespace-nowrap text-[12px] text-ink-2">
+                        {recordedByText(recorderName(recorders, v.recordedBy))}
+                      </TD>
                     </TR>
                   ))}
                 </TBody>
@@ -479,6 +491,9 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                       <span className="tnum text-ink-3">{fmtDateTime(n.recordedAt)}</span>
                     </p>
                     <p className="mt-[4px] text-[13px] leading-[19px] text-ink">{n.note}</p>
+                    <p className="mt-[4px] text-[11.5px] text-ink-3">
+                      {recordedByText(recorderName(recorders, n.recordedBy))}
+                    </p>
                   </li>
                 ))}
               </ul>
