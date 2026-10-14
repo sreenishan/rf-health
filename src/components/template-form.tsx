@@ -3,7 +3,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { templateSections, type ClinicalTemplate, type TemplateField } from "@/lib/templates/types";
 import { FIELD_PREFIX } from "@/lib/templates/payload";
-import { fieldFormLabel, type SpecialtyField, type SpecialtySection } from "@/lib/templates/specialty-fields";
+import {
+  SHOWN_FIELDS_INPUT,
+  fieldFormLabel,
+  shownFieldsValue,
+  type SpecialtyField,
+  type SpecialtySection,
+} from "@/lib/templates/specialty-fields";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 
@@ -16,23 +22,28 @@ import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field
  * them back into `clinical_note.payload`.
  *
  * A new note starts empty (owner decision): nothing clinical is in it unless
- * the clinician types it or chooses it. A field with normal findings offers a
- * "Normal" button that puts them in on a click, and asks first before replacing
- * text already there. `initial` is only for values the caller carries over
- * from the chart (the discharge summary).
+ * the clinician types it or chooses it, and there is deliberately no way to
+ * pass a starting value. A field with normal findings offers a "Normal" button
+ * that puts them in on a click, and asks first before replacing text already
+ * there. `fromChart` works the same way for what is already on the patient's
+ * chart (the discharge summary's diagnosis and medication): it is shown beside
+ * the field for reference, and goes into the field only through its
+ * "Copy from chart" button.
  *
  * `specialty` adds the specialty's own fields (Masters, Specialties) as a last
- * section titled with its name. They post as `f_sf_<slug>`, like any field.
+ * section titled with its name. They post as `f_sf_<slug>`, like any field,
+ * and the definitions drawn post with them (`SHOWN_FIELDS_INPUT`) so the server
+ * can refuse a note whose fields changed while it was open.
  */
 export function TemplateForm({
   template,
   mode = "consult",
-  initial,
+  fromChart,
   specialty,
 }: {
   template: ClinicalTemplate;
   mode?: "consult" | "round";
-  initial?: Record<string, string>;
+  fromChart?: Record<string, ChartReference>;
   specialty?: SpecialtySection | null;
 }) {
   const sections = templateSections(template, mode);
@@ -49,7 +60,7 @@ export function TemplateForm({
           </h3>
           <FieldGrid>
             {section.fields.map((f) => (
-              <TemplateControl key={f.key} field={f} value={initial?.[f.key] ?? ""} />
+              <TemplateControl key={f.key} field={f} chart={fromChart?.[f.key]} />
             ))}
           </FieldGrid>
         </section>
@@ -63,9 +74,10 @@ export function TemplateForm({
           <h3 className="mb-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
             {specialty.title}
           </h3>
+          <input type="hidden" name={SHOWN_FIELDS_INPUT} value={shownFieldsValue(specialty.fields)} />
           <FieldGrid>
             {specialty.fields.map((f) => (
-              <TemplateControl key={f.key} field={asTemplateField(f)} value={initial?.[f.key] ?? ""} />
+              <TemplateControl key={f.key} field={asTemplateField(f)} />
             ))}
           </FieldGrid>
         </section>
@@ -86,24 +98,37 @@ function asTemplateField(f: SpecialtyField): TemplateField {
   };
 }
 
-/** One labelled control, with the "Normal" button when the field offers normal findings. */
-function TemplateControl({ field: f, value }: { field: TemplateField; value: string }) {
+/**
+ * Something already on the patient's chart that a field may take, e.g. the
+ * consultation's diagnosis for the discharge summary's Final Diagnosis.
+ * `source` names where it is from ("Provisional Diagnosis, consultation note").
+ */
+export type ChartReference = { source: string; text: string };
+
+/**
+ * One labelled control, with the "Normal" button when the field offers normal
+ * findings and the chart's text when the screen offers one. Every control
+ * starts empty.
+ */
+function TemplateControl({ field: f, chart }: { field: TemplateField; chart?: ChartReference }) {
   const id = useId();
+  const chartTextId = useId();
   const name = `${FIELD_PREFIX}${f.key}`;
-  const normal = f.normalText && (f.type === "text" || f.type === "textarea") ? f.normalText : undefined;
+  const textual = f.type === "text" || f.type === "textarea";
+  const normal = f.normalText && textual ? f.normalText : undefined;
+  const fromChart = chart && textual && chart.text.trim() ? chart : undefined;
 
   const control =
     f.type === "textarea" ? (
       <Textarea
         id={id}
         name={name}
-        defaultValue={value}
         required={f.required}
         placeholder={f.placeholder}
         rows={3}
       />
     ) : f.type === "select" ? (
-      <Select id={id} name={name} defaultValue={value} required={f.required}>
+      <Select id={id} name={name} defaultValue="" required={f.required}>
         <option value="">Select…</option>
         {(f.options ?? []).map((o) => (
           <option key={o} value={o}>
@@ -119,7 +144,6 @@ function TemplateControl({ field: f, value }: { field: TemplateField; value: str
         // Any decimal: an ejection fraction or a weight is rarely a whole number.
         step={f.type === "number" ? "any" : undefined}
         inputMode={f.type === "number" ? "decimal" : undefined}
-        defaultValue={value}
         required={f.required}
         placeholder={f.placeholder}
       />
@@ -127,10 +151,37 @@ function TemplateControl({ field: f, value }: { field: TemplateField; value: str
 
   return (
     <Field label={f.label} required={f.required} span={f.span ?? 6} htmlFor={id}>
-      {normal ? (
+      {normal || fromChart ? (
         <>
           {control}
-          <NormalFindings controlId={id} label={f.label} text={normal} />
+          {normal && (
+            <InsertText
+              controlId={id}
+              text={normal}
+              buttonText="Normal"
+              buttonLabel={`Insert normal findings for ${f.label}`}
+              title={normal}
+              prompt={`Replace the text in ${f.label} with the normal findings?`}
+            />
+          )}
+          {fromChart && (
+            <div className="mt-[6px] rounded-[8px] border border-line bg-surface-2 px-[10px] py-[8px]">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+                On the chart: {fromChart.source}
+              </p>
+              <p id={chartTextId} className="mt-[4px] whitespace-pre-wrap text-[12.5px] leading-[18px] text-ink-2">
+                {fromChart.text}
+              </p>
+              <InsertText
+                controlId={id}
+                text={fromChart.text}
+                buttonText="Copy from chart"
+                buttonLabel={`Copy from the chart into ${f.label}`}
+                describedBy={chartTextId}
+                prompt={`Replace the text in ${f.label} with the text from the chart?`}
+              />
+            </div>
+          )}
         </>
       ) : (
         control
@@ -140,13 +191,29 @@ function TemplateControl({ field: f, value }: { field: TemplateField; value: str
 }
 
 /**
- * Puts a field's normal findings in, and only when the clinician clicks. An
- * empty field takes them at once; a field that already holds other text asks
- * first, inline, and keeps the text unless "Replace" is chosen. The control is
- * uncontrolled, so the insert raises an `input` event for the note's draft
- * keeper to save, like typing would.
+ * Puts a text into a field (its normal findings, or text from the chart), and
+ * only when the clinician clicks. An empty field takes it at once; a field
+ * that already holds other text asks first, inline, and keeps the text unless
+ * "Replace" is chosen. The control is uncontrolled, so the insert raises an
+ * `input` event for the note's draft keeper to save, like typing would.
  */
-function NormalFindings({ controlId, label, text }: { controlId: string; label: string; text: string }) {
+function InsertText({
+  controlId,
+  text,
+  buttonText,
+  buttonLabel,
+  prompt,
+  title,
+  describedBy,
+}: {
+  controlId: string;
+  text: string;
+  buttonText: string;
+  buttonLabel: string;
+  prompt: string;
+  title?: string;
+  describedBy?: string;
+}) {
   const [confirming, setConfirming] = useState(false);
   const promptId = useId();
   const normalRef = useRef<HTMLButtonElement>(null);
@@ -201,7 +268,7 @@ function NormalFindings({ controlId, label, text }: { controlId: string; label: 
       {confirming ? (
         <>
           <span id={promptId} className="text-[12px] leading-[16px] text-ink-2">
-            Replace the text in {label} with the normal findings?
+            {prompt}
           </span>
           <Button
             ref={replaceRef}
@@ -223,11 +290,12 @@ function NormalFindings({ controlId, label, text }: { controlId: string; label: 
           type="button"
           size="sm"
           variant="outline"
-          aria-label={`Insert normal findings for ${label}`}
-          title={text}
+          aria-label={buttonLabel}
+          aria-describedby={describedBy}
+          title={title}
           onClick={onNormal}
         >
-          Normal
+          {buttonText}
         </Button>
       )}
     </div>

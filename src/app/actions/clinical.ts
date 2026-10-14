@@ -16,10 +16,12 @@ import {
   service, first } from "@/lib/db";
 import { BILL_CATEGORIES, ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { composeNoteForDepartment, encounterNoteTemplate } from "@/lib/specialties";
-import { getTemplate, isNoteTemplateKey, type ClinicalTemplate } from "@/lib/templates";
+import { SHOWN_FIELDS_INPUT, getTemplate, isNoteTemplateKey, type ClinicalTemplate } from "@/lib/templates";
+import { NOTE_MODE_KEY } from "@/lib/templates/payload";
 import { authorize, getCurrentUser } from "@/lib/auth";
 import {
   DISCHARGE_TEMPLATE_KEY,
+  DISCHARGE_TYPES,
   collectTemplatePayload,
 } from "@/app/(app)/doctor/_lib/notes";
 import { flash } from "@/lib/flash";
@@ -99,8 +101,9 @@ export async function openConsultation(fd: FormData) {
  * doctor never loses a written note by choosing the second button.
  *
  * The note's specialty fields are checked here, before anything is written: a
- * required one left empty refuses the signature with a message and the doctor
- * lands back on the form, where the draft keeper puts back what was typed.
+ * required one left empty, or fields the administrator changed while the form
+ * was open, refuse the signature with a message and the doctor lands back on
+ * the form, where the draft keeper puts back what was typed.
  */
 export async function saveConsultationNote(fd: FormData) {
   await authorize(["doctor"]);
@@ -119,38 +122,50 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise") {
   if (!enc) redirect("/doctor");
 
   const template = await submittedTemplate(fd, enc);
-  const posted = collectTemplatePayload(fd);
+  const note = await composeNoteForDepartment(
+    collectTemplatePayload(fd),
+    enc.department,
+    str(fd, SHOWN_FIELDS_INPUT)
+  );
+  const user = await getCurrentUser();
 
-  // Any consultation or round note on the visit (everything but a discharge summary).
-  const alreadySigned = await db
-      .select({ id: clinicalNote.id })
-      .from(clinicalNote)
-      .where(
-        and(
-          eq(clinicalNote.encounterId, encounterId),
-          ne(clinicalNote.templateKey, DISCHARGE_TEMPLATE_KEY)
-        )
-      );
-
-  // Signed once. A second submission advances the status without re-writing it.
-  if (alreadySigned.length === 0) {
-    const note = await composeNoteForDepartment(posted, enc.department);
-    if (!note.ok) {
-      await flash(note.error, "error");
-      redirect(`/doctor/consult/${encounterId}`);
-    }
-    if (note.hasValues) {
-      const user = await getCurrentUser();
-      await db.insert(clinicalNote)
-              .values({
-                encounterId,
-                templateKey: template.key,
-                payload: note.payload,
-                authoredBy: user?.id ?? null,
-                createdAt: new Date(),
-                signed: true,
-              });
-    }
+  // Signed once. The encounter row is locked while the check and the insert
+  // run, so of a double click or two tabs signing at once, one writes the note
+  // and the other then finds it signed and only advances the status.
+  const outcome = await db.transaction(async (tx) => {
+        await tx.select({ id: encounter.id })
+                .from(encounter)
+                .where(eq(encounter.id, encounterId))
+                .for("update");
+        // Any consultation or round note on the visit (everything but a discharge summary).
+        const signed = await tx
+              .select({ id: clinicalNote.id })
+              .from(clinicalNote)
+              .where(
+                and(
+                  eq(clinicalNote.encounterId, encounterId),
+                  ne(clinicalNote.templateKey, DISCHARGE_TEMPLATE_KEY)
+                )
+              )
+              .limit(1);
+        if (signed.length > 0) return "already_signed" as const;
+        if (!note.ok) return "refused" as const;
+        if (note.hasValues) {
+          await tx.insert(clinicalNote)
+                  .values({
+                    encounterId,
+                    templateKey: template.key,
+                    payload: { ...note.payload, [NOTE_MODE_KEY]: "consult" },
+                    authoredBy: user?.id ?? null,
+                    createdAt: new Date(),
+                    signed: true,
+                  });
+        }
+        return "signed" as const;
+      });
+  if (outcome === "refused" && !note.ok) {
+    await flash(note.error, "error");
+    redirect(`/doctor/consult/${encounterId}`);
   }
 
   await setStatus(db, encounterId, intent === "advise" ? "admission_advised" : "consulted");
@@ -254,7 +269,11 @@ export async function saveRoundNote(fd: FormData) {
   const enc = await db.select().from(encounter).where(eq(encounter.id, adm.encounterId)).then(first);
   if (!enc) redirect("/doctor/inpatients");
 
-  const note = await composeNoteForDepartment(collectTemplatePayload(fd), enc.department);
+  const note = await composeNoteForDepartment(
+    collectTemplatePayload(fd),
+    enc.department,
+    str(fd, SHOWN_FIELDS_INPUT)
+  );
   if (!note.ok) {
     await flash(note.error, "error");
     redirect(`/doctor/inpatients/${admissionId}`);
@@ -267,7 +286,9 @@ export async function saveRoundNote(fd: FormData) {
             .values({
               encounterId: enc.id,
               templateKey: template.key,
-              payload: note.payload,
+              // Marked as a round: a round holding only specialty values carries
+              // no round-section key to be told apart from a consultation by.
+              payload: { ...note.payload, [NOTE_MODE_KEY]: "round" },
               authoredBy: user?.id ?? null,
               createdAt: new Date(),
               signed: true,
@@ -298,6 +319,13 @@ export async function dischargePatient(fd: FormData) {
 
   // Already discharged — go straight to the summary rather than writing twice.
   if (!adm.dischargedAt) {
+    // Chosen by the doctor every time: there is no default discharge type.
+    const dischargeType = str(fd, "dischargeType");
+    if (!(DISCHARGE_TYPES as readonly string[]).includes(dischargeType)) {
+      await flash("Choose the discharge type before completing the discharge.", "error");
+      redirect(`/doctor/inpatients/${admissionId}`);
+    }
+
     const now = new Date();
     const user = await getCurrentUser();
     const payload = collectTemplatePayload(fd);
@@ -305,7 +333,7 @@ export async function dischargePatient(fd: FormData) {
     await db.transaction(async (tx) => {
           const closed = await tx
                 .update(admission)
-                .set({ dischargedAt: now, dischargeType: str(fd, "dischargeType") || "Routine Discharge" })
+                .set({ dischargedAt: now, dischargeType })
                 .where(and(eq(admission.id, admissionId), isNull(admission.dischargedAt)))
                 .returning({ id: admission.id });
           // Discharged by another request in the meantime: its summary stands.

@@ -403,6 +403,18 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
 
     // Discharge — the six summary fields, then release the bed.
     const dischargePanel = panel(page, /^Discharge$/);
+
+    // Owner decision: nothing on the chart is in the summary until the doctor
+    // puts it there. The consultation's provisional diagnosis is shown for
+    // reference and goes in only through "Copy from chart"; the type is chosen.
+    const finalDiagnosis = control(dischargePanel, /^Final Diagnosis/);
+    await expect(control(dischargePanel, /^Discharge Type/)).toHaveValue("");
+    await expect(finalDiagnosis).toHaveValue("");
+    await expect(control(dischargePanel, /^Discharge Medication/)).toHaveValue("");
+    await expect(dischargePanel).toContainText(CONSULT_NOTE.diagnosis);
+    await dischargePanel.getByRole("button", { name: "Copy from the chart into Final Diagnosis" }).click();
+    await expect(finalDiagnosis).toHaveValue(CONSULT_NOTE.diagnosis);
+
     await selectField(dischargePanel, /^Discharge Type/, "Routine Discharge");
     await fillField(
       dischargePanel,

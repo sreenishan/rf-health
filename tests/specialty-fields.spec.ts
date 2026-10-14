@@ -17,9 +17,13 @@ import { loginAs, panel } from "./support/ui";
  * asking before it replaces anything typed.
  *
  * Idempotent across runs: the specialty, consultant and fields are reused (a
- * field from an earlier run is reactivated, never added twice). WRITES DATA
- * (three OPD visits and one signed note per run): reset the demo afterwards
- * for a clean demo.
+ * field from an earlier run is reactivated, never added twice), and whatever
+ * fails, the required field is left inactive afterwards so the next spec's
+ * Cardiology note is not held back by it. The two Cardiology visits are for
+ * two different patients, and a booking that asks to confirm a second visit
+ * that day is confirmed. A visit an earlier run left open with the same
+ * consultant the same day is used as it is. WRITES DATA (three OPD visits and
+ * one signed note per run): reset the demo afterwards for a clean demo.
  */
 
 test.describe.configure({ mode: "serial" });
@@ -37,6 +41,7 @@ const OBG = "Obstetrics & Gynaecology";
 
 /** Seeded patients; any registered patients will do. */
 const CARDIOLOGY_PATIENT_ID = 3;
+const SECOND_CARDIOLOGY_PATIENT_ID = 4;
 const OBG_PATIENT_ID = 8;
 
 const NOTE = {
@@ -45,6 +50,7 @@ const NOTE = {
 };
 
 let cardiologyUhid = "";
+let secondCardiologyUhid = "";
 let obgUhid = "";
 let signedVisitPath = "";
 
@@ -93,8 +99,10 @@ async function ensureField(page: Page, spec: FieldSpec) {
     await form.getByLabel("Status").selectOption("active");
   } else {
     form = panel(page, "Add Note Field").locator("form");
-    await form.getByLabel("Label", { exact: true }).fill(spec.label);
-    await form.getByLabel("Type", { exact: true }).selectOption({ label: spec.type });
+    // By role: a required field's label also holds its "*", so an exact label
+    // match finds nothing; the accessible name leaves it out.
+    await form.getByRole("textbox", { name: "Label", exact: true }).fill(spec.label);
+    await form.getByRole("combobox", { name: "Type", exact: true }).selectOption({ label: spec.type });
   }
   if (spec.unit !== undefined) await form.getByLabel("Unit").fill(spec.unit);
   if (spec.options) await form.getByLabel("Options").fill(spec.options.join("\n"));
@@ -104,12 +112,39 @@ async function ensureField(page: Page, spec: FieldSpec) {
   await expect(fieldRow(page, spec.label)).toContainText("Active");
 }
 
+/**
+ * Whatever happened above, leave "Ejection fraction" inactive: tests/specialty.spec
+ * writes Cardiology notes next and does not fill it. Test 4 normally does this;
+ * here it is done again when a failure skipped test 4.
+ */
+test.afterAll(async ({ browser }, testInfo) => {
+  const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
+  const page = await context.newPage();
+  try {
+    await asAdmin(page);
+    await page.goto("/masters/specialties");
+    if ((await page.getByRole("link", { name: `Edit ${SPECIALTY}`, exact: true }).count()) === 0) return;
+    await openCardiologyFields(page);
+    const row = fieldRow(page, EF);
+    if ((await row.count()) === 0 || !/\bActive\b/.test(await row.innerText())) return;
+    await page.getByRole("link", { name: `Edit field ${EF}`, exact: true }).click();
+    await page.waitForURL(/&field=sf_/);
+    const form = panel(page, `Edit Field: ${EF}`).locator("form");
+    await form.getByLabel("Status").selectOption("inactive");
+    await form.getByRole("button", { name: "Save Field" }).click();
+    await page.waitForURL(/\/masters\/specialties\?edit=\d+$/);
+    await expect(fieldRow(page, EF)).toContainText("Inactive");
+  } finally {
+    await context.close();
+  }
+});
+
 test("administrator gives Cardiology a required number field and a list field", async ({ page }) => {
   await asAdmin(page);
 
   // Cardiology, active, on the generic template: whatever an earlier run left.
   const { form, isNew } = await specialtyForm(page);
-  if (isNew) await form.getByLabel("Name", { exact: true }).fill(SPECIALTY);
+  if (isNew) await form.getByRole("textbox", { name: "Name", exact: true }).fill(SPECIALTY);
   await form.getByLabel("Note template").selectOption({ label: GENERIC_TEMPLATE });
   await form.getByLabel("Status").selectOption("active");
   await form.getByRole("button", { name: isNew ? "Add Specialty" : "Save Changes" }).click();
@@ -124,7 +159,7 @@ test("administrator gives Cardiology a required number field and a list field", 
     await page.waitForURL(/\/masters\/consultants\?edit=\d+$/);
   }
   const cform = panel(page, consultantExists ? `Edit ${CONSULTANT.name}` : "Add Consultant").locator("form");
-  await cform.getByLabel("Name", { exact: true }).fill(CONSULTANT.name);
+  await cform.getByRole("textbox", { name: "Name", exact: true }).fill(CONSULTANT.name);
   await cform.getByLabel("Department").selectOption(SPECIALTY);
   await cform.getByLabel("Qualification").fill(CONSULTANT.qualification);
   await cform.getByLabel("Registration No.").fill(CONSULTANT.regNo);
@@ -142,8 +177,8 @@ test("administrator gives Cardiology a required number field and a list field", 
 
   // A list field with no options is refused, and nothing is added.
   const add = panel(page, "Add Note Field").locator("form");
-  await add.getByLabel("Label", { exact: true }).fill("Murmur grade");
-  await add.getByLabel("Type", { exact: true }).selectOption({ label: "List (choose one)" });
+  await add.getByRole("textbox", { name: "Label", exact: true }).fill("Murmur grade");
+  await add.getByRole("combobox", { name: "Type", exact: true }).selectOption({ label: "List (choose one)" });
   await add.getByRole("button", { name: "Add Field" }).click();
   await expect(page.getByText("A list field needs at least two options, one per line.")).toBeVisible();
   await expect(fieldRow(page, "Murmur grade")).toHaveCount(0);
@@ -157,6 +192,7 @@ test("front desk books two Cardiology visits and an Obstetrics visit", async ({ 
     return (await page.getByText(/^RFH\/\d{4}\/\d{5}$/).first().innerText()).trim();
   };
   cardiologyUhid = await uhidOf(CARDIOLOGY_PATIENT_ID);
+  secondCardiologyUhid = await uhidOf(SECOND_CARDIOLOGY_PATIENT_ID);
   obgUhid = await uhidOf(OBG_PATIENT_ID);
 
   const book = async (patientId: number, department: string, consultant?: string) => {
@@ -166,11 +202,22 @@ test("front desk books two Cardiology visits and an Obstetrics visit", async ({ 
     const row = consultant ? rows.filter({ hasText: consultant }) : rows.first();
     await row.getByRole("radio").check();
     await page.getByRole("button", { name: "Book OPD Visit" }).click();
-    await page.waitForURL(/\/opd$/);
+    // Same-day visit rules (owner decision, where the booking rules are in):
+    // with another consultant's visit open today, a second visit is booked once
+    // the desk confirms it; with this consultant's visit open, that visit stands
+    // and no second one is opened.
+    await page.waitForURL(
+      (url) => url.pathname === "/opd" || url.searchParams.has("confirmSecond") || url.searchParams.has("openVisit")
+    );
+    if (new URL(page.url()).searchParams.has("confirmSecond")) {
+      await page.getByRole("button", { name: "Book second visit" }).click();
+      await page.waitForURL(/\/opd$/);
+    }
   };
 
+  // Two patients: one visit is signed, the other stays waiting for the new note.
   await book(CARDIOLOGY_PATIENT_ID, SPECIALTY, CONSULTANT.name);
-  await book(CARDIOLOGY_PATIENT_ID, SPECIALTY, CONSULTANT.name);
+  await book(SECOND_CARDIOLOGY_PATIENT_ID, SPECIALTY, CONSULTANT.name);
   await book(OBG_PATIENT_ID, OBG);
 });
 
@@ -207,7 +254,8 @@ test("doctor: the Cardiology fields are asked for, required on signing, and show
   await expect(nyha).toHaveValue("");
   await expect(ef).toHaveAttribute("required", "");
 
-  await form.getByLabel("Presenting Complaints", { exact: true }).fill(NOTE.complaint);
+  const complaint = form.getByRole("textbox", { name: "Presenting Complaints", exact: true });
+  await complaint.fill(NOTE.complaint);
   await form.getByLabel("Provisional Diagnosis").fill(NOTE.diagnosis);
   await nyha.selectOption("III");
 
@@ -222,7 +270,7 @@ test("doctor: the Cardiology fields are asked for, required on signing, and show
   await expect(page.getByText(`Enter ${EF} before signing: it is required in ${SPECIALTY} notes.`)).toBeVisible();
   await expect(notePanel.getByText("Unsigned draft")).toBeVisible();
   // The note comes back as it was typed.
-  await expect(form.getByLabel("Presenting Complaints", { exact: true })).toHaveValue(NOTE.complaint);
+  await expect(complaint).toHaveValue(NOTE.complaint);
   await expect(form.getByLabel("Provisional Diagnosis")).toHaveValue(NOTE.diagnosis);
   await expect(form.getByLabel(NYHA)).toHaveValue("III");
 
@@ -255,6 +303,7 @@ test("administrator deactivates the required field", async ({ page }) => {
 
 test("doctor: the signed note keeps the field; a new note no longer asks for it", async ({ page }) => {
   expect(signedVisitPath, "the signing test ran first").not.toBe("");
+  expect(secondCardiologyUhid, "the booking test ran first").not.toBe("");
   await loginAs(page, /Doctor/, /\/doctor$/);
 
   await page.goto(signedVisitPath);
@@ -263,9 +312,9 @@ test("doctor: the signed note keeps the field; a new note no longer asks for it"
   await expect(signed.locator("dt", { hasText: EF })).toBeVisible();
   await expect(signed.locator("dd", { hasText: /^35 %$/ })).toBeVisible();
 
-  // The second Cardiology visit, opened without starting the consultation.
+  // The other Cardiology visit, opened without starting the consultation.
   await page.goto("/doctor");
-  await waitingVisit(page, cardiologyUhid, SPECIALTY).getByRole("link").first().click();
+  await waitingVisit(page, secondCardiologyUhid, SPECIALTY).getByRole("link").first().click();
   await page.waitForURL(/\/doctor\/consult\/\d+$/);
   const form = panel(page, "General Consultation Note").locator("form");
   await expect(form.getByRole("heading", { name: SPECIALTY, exact: true })).toBeVisible();
@@ -290,8 +339,10 @@ test("doctor: an Obstetrics note starts empty and Normal inserts only on a click
   for (const label of ["General Condition", "Pallor", "Pedal Oedema", "Presentation", "Booking Status"]) {
     await expect(form.getByLabel(label, { exact: true })).toHaveValue("");
   }
-  const ps = form.getByLabel("Per Speculum (P/S)");
-  const cvs = form.getByLabel("CVS / RS");
+  // By role: getByLabel would also match each field's "Insert normal findings
+  // for ..." button, whose accessible name contains the field's label.
+  const ps = form.getByRole("textbox", { name: "Per Speculum (P/S)", exact: true });
+  const cvs = form.getByRole("textbox", { name: "CVS / RS", exact: true });
   await expect(ps).toHaveValue("");
   await expect(cvs).toHaveValue("");
   // Measured findings offer no shortcut.

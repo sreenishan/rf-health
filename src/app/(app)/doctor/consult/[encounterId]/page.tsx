@@ -18,7 +18,7 @@ import { inr } from "@/lib/money";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { TemplateForm } from "@/components/template-form";
-import { NoteDraftKeeper } from "@/components/note-draft-keeper";
+import { NoteDraftKeeper, NoteDraftSpent } from "@/components/note-draft-keeper";
 import { TemplateView } from "@/components/template-view";
 import { NoteAddenda } from "@/components/note-addenda";
 import { Badge, StatusBadge } from "@/components/ui/badge";
@@ -100,6 +100,8 @@ export default async function ConsultationPage({
   // The specialty's own fields, asked for after the template's sections. A
   // signed note reads its fields from its own snapshot instead.
   const specialtySection = signedNote ? null : await noteSpecialtySection(enc.department);
+  // The unsigned note's draft is the signed-in doctor's own (see NoteDraftKeeper).
+  const draftKey = `consult-${user.id}-${enc.id}`;
 
   const labs = await db
       .select()
@@ -213,6 +215,7 @@ export default async function ConsultationPage({
           >
             {signedNote ? (
               <>
+                <NoteDraftSpent draftKey={draftKey} />
                 <NoteReadBands>
                   <TemplateView template={template} payload={signedNote.payload} mode="consult" />
                 </NoteReadBands>
@@ -250,7 +253,7 @@ export default async function ConsultationPage({
                 <input type="hidden" name="templateKey" value={template.key} />
                 {/* Raising a lab order or prescription redirects back to this
                     screen, which would otherwise blank the uncontrolled note. */}
-                <NoteDraftKeeper draftKey={`note-draft-${enc.id}`} />
+                <NoteDraftKeeper draftKey={draftKey} />
                 <NoteBands>
                   <TemplateForm template={template} mode="consult" specialty={specialtySection} />
                 </NoteBands>

@@ -56,6 +56,14 @@ export const SPECIALTY_FIELD_KEY_PREFIX = "sf_";
 export const SNAPSHOT_FIELDS_KEY = "_fields";
 export const SNAPSHOT_TITLE_KEY = "_specialty";
 
+/**
+ * The hidden form input that carries the specialty fields a note form showed,
+ * exactly as they were drawn (see `shownFieldsValue`). The server compares them
+ * with the master before it saves, so a value is never filed under a label or
+ * unit the clinician did not see.
+ */
+export const SHOWN_FIELDS_INPUT = "specialtyFieldsShown";
+
 export const FIELD_LIMITS = {
   /** Fields a note form asks for at once. */
   active: 30,
@@ -130,7 +138,7 @@ export function readFieldSnapshot(payload: Record<string, string>): SpecialtySec
 }
 
 /** The definition a note keeps: everything but whether the field is still in use. */
-function snapshotOf(f: SpecialtyField | SnapshotField): SnapshotField {
+export function snapshotOf(f: SpecialtyField | SnapshotField): SnapshotField {
   return {
     key: f.key,
     label: f.label,
@@ -160,36 +168,95 @@ export type ComposedNote =
 const listOf = (labels: string[]) =>
   labels.length <= 1 ? (labels[0] ?? "") : `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]}`;
 
+/** The value of the hidden `SHOWN_FIELDS_INPUT`: the definitions a form draws, as drawn. */
+export function shownFieldsValue(fields: SnapshotField[]): string {
+  return JSON.stringify(fields.map(snapshotOf));
+}
+
+/**
+ * The specialty fields a submitted note form showed, read back from its
+ * `SHOWN_FIELDS_INPUT`. Empty when the form showed none (or posted nothing
+ * readable, which is then treated the same way).
+ */
+export function readShownFields(raw: string): SnapshotField[] {
+  if (!raw) return [];
+  try {
+    return parseSpecialtyFields(JSON.parse(raw)).map(snapshotOf);
+  } catch {
+    return [];
+  }
+}
+
+/** Do two definitions mean the same thing to a reader: label, type, unit and list? */
+function sameMeaning(a: SnapshotField, b: SnapshotField): boolean {
+  return (
+    a.type === b.type &&
+    a.label === b.label &&
+    (a.unit ?? "") === (b.unit ?? "") &&
+    JSON.stringify(a.options ?? []) === JSON.stringify(b.options ?? [])
+  );
+}
+
 /**
  * The payload a note is saved with, from the values its form posted (the
  * `f_*` inputs, already trimmed, empty ones dropped).
  *
  * `specialty` is the visit's specialty as the master holds it now: its name,
  * every field it has ever had, and whether its fields are asked for (only while
- * the specialty is active). A value is kept only under a key the specialty
- * knows; keys starting with "_" are reserved for the snapshot and never taken
- * from the form. Required fields that are asked for must have a value, number
- * fields must hold a number, and a list field one of its options; otherwise
- * the note is refused with a message and nothing is written.
+ * the specialty is active). `shown` is what the clinician's form drew (see
+ * `readShownFields`).
  *
- * The snapshot holds the definitions of the fields asked for, plus any other
- * field of the specialty that came with a value (a field deactivated while the
- * form was open keeps what the clinician typed into it).
+ * The note is refused, with a message and nothing written, when:
+ * - the fields changed while the form was open: a field shown with a label,
+ *   type, unit or list the master no longer gives it, or a field asked for now
+ *   that the form did not show (the clinician checks the form again; the draft
+ *   keeper puts back what was typed);
+ * - a required field that is asked for is empty, a number field does not hold
+ *   a number, or a list field holds something not on its list.
+ *
+ * A value is kept only for a field the form showed; keys starting with "_" are
+ * reserved and never taken from the form. The snapshot holds exactly the
+ * definitions the form showed (a field deactivated while the form was open
+ * keeps what the clinician typed into it).
  */
 export function composeNotePayload(
   posted: Record<string, string>,
-  specialty: { title: string; fields: SpecialtyField[]; asked: boolean } | null
+  specialty: { title: string; fields: SpecialtyField[]; asked: boolean } | null,
+  shown: SnapshotField[]
 ): ComposedNote {
   const payload: Record<string, string> = {};
   for (const [k, v] of Object.entries(posted)) {
     if (!k.startsWith("_") && !k.startsWith(SPECIALTY_FIELD_KEY_PREFIX)) payload[k] = v;
   }
   let hasValues = Object.keys(payload).length > 0;
-  if (!specialty) return { ok: true, payload, hasValues };
+  if (!specialty) {
+    // The form drew fields the master no longer has under this specialty.
+    if (shown.length > 0) {
+      return { ok: false, error: "The specialty fields on this note changed while it was open. Check the note and sign again." };
+    }
+    return { ok: true, payload, hasValues };
+  }
 
+  const byKey = new Map(specialty.fields.map((f) => [f.key, f]));
+  const asked = specialty.asked ? specialty.fields.filter((f) => f.active) : [];
+  const shownKeys = new Set(shown.map((f) => f.key));
+  const changed =
+    shown.some((s) => {
+      const now = byKey.get(s.key);
+      return !now || !sameMeaning(snapshotOf(now), s);
+    }) || asked.some((f) => !shownKeys.has(f.key));
+  if (changed) {
+    return {
+      ok: false,
+      error: `The ${specialty.title} fields changed while this note was open. Check them and sign again.`,
+    };
+  }
+
+  // Every shown field is in the master with the same meaning (checked above).
+  const used = shown.map((s) => byKey.get(s.key)!);
   const values: Record<string, string> = {};
   const problems: string[] = [];
-  for (const f of specialty.fields) {
+  for (const f of used) {
     const v = posted[f.key];
     if (typeof v !== "string" || v === "") continue;
     if (f.type === "number" && !Number.isFinite(Number(v))) {
@@ -201,7 +268,6 @@ export function composeNotePayload(
     }
   }
 
-  const asked = specialty.asked ? specialty.fields.filter((f) => f.active) : [];
   // Missing means nothing was entered; a value that was entered but is not
   // acceptable is reported as such instead.
   const missing = asked.filter((f) => f.required && !posted[f.key]).map((f) => f.label);
@@ -212,7 +278,6 @@ export function composeNotePayload(
   }
   if (problems.length > 0) return { ok: false, error: problems.join(" ") };
 
-  const used = specialty.fields.filter((f) => asked.includes(f) || values[f.key] !== undefined);
   if (used.length > 0) {
     Object.assign(payload, values);
     payload[SNAPSHOT_TITLE_KEY] = specialty.title;

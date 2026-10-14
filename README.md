@@ -199,6 +199,10 @@ performs surgery, and any clinical fields the administrator adds to its notes
 (never deleted, only deactivated; each note keeps a snapshot of the fields it
 was written with). A signed note always reads in the template it was written with.
 A new note starts empty: templates carry no default values, and normal findings
-go into a field only when the clinician clicks its "Normal" button.
+go into a field only when the clinician clicks its "Normal" button. The discharge
+summary shows the chart's diagnosis and prescriptions beside its fields for
+reference; they go in only through "Copy from chart", and the discharge type is
+always chosen. An unsaved note is kept as a draft for its own author only, for
+up to 8 hours, and is cleared on sign-out or switching user.
 
 See `docs/CONVENTIONS.md` for the code conventions used throughout.

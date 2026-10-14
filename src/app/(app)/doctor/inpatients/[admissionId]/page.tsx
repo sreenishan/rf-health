@@ -22,8 +22,8 @@ import { findTemplate } from "@/lib/templates";
 import { dayOfStay, inr } from "@/lib/money";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
-import { TemplateForm } from "@/components/template-form";
-import { NoteDraftKeeper } from "@/components/note-draft-keeper";
+import { TemplateForm, type ChartReference } from "@/components/template-form";
+import { NoteDraftKeeper, NoteDraftSpent } from "@/components/note-draft-keeper";
 import { TemplateView } from "@/components/template-view";
 import { NoteAddenda } from "@/components/note-addenda";
 import { Badge, StatusBadge } from "@/components/ui/badge";
@@ -62,7 +62,7 @@ export default async function InpatientChartPage({
 }: {
   params: Promise<{ admissionId: string }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const { admissionId } = await params;
   const id = Number(admissionId);
 
@@ -138,17 +138,28 @@ export default async function InpatientChartPage({
   const stay = dayOfStay(adm.admittedAt, adm.dischargedAt ?? new Date());
   const labTotal = labs.reduce((s, l) => s + l.rate, 0);
 
-  // Carry what is already on the chart into the discharge summary rather than
-  // asking the consultant to retype it.
+  // What is already on the chart is shown beside the discharge summary's
+  // diagnosis and medication for reference. It goes into the summary only when
+  // the doctor copies it (owner decision: no diagnosis is ever pre-filled; a
+  // provisional diagnosis or an inpatient-only drug must not reach the signed
+  // summary unless the doctor chose it).
   const consultNote = notes.find(
     (n) => n.templateKey === template.key && noteMode(template, n.payload) === "consult"
   );
   const dx = consultNote
     ? findNoteDiagnosis(template, consultNote.payload, "consult")
     : null;
-  const dischargeInitial: Record<string, string> = {};
-  if (dx) dischargeInitial.diagnosis = dx.value;
-  if (rxs.length) dischargeInitial.discharge_medication = rxs.map(rxLine).join("\n");
+  const dischargeFromChart: Record<string, ChartReference> = {};
+  if (dx) dischargeFromChart.diagnosis = { source: `${dx.label}, consultation note`, text: dx.value };
+  if (rxs.length) {
+    dischargeFromChart.discharge_medication = {
+      source: "Prescriptions on this encounter, inpatient orders included",
+      text: rxs.map(rxLine).join("\n"),
+    };
+  }
+  // Drafts are per user (see NoteDraftKeeper).
+  const roundDraftKey = `round-${user.id}-${adm.id}`;
+  const dischargeDraftKey = `discharge-${user.id}-${adm.id}`;
 
   return (
     <>
@@ -287,7 +298,7 @@ export default async function InpatientChartPage({
                   <input type="hidden" name="templateKey" value={template.key} />
                   {/* Keeps the round note through an order raised meanwhile or a
                       refused save; the note count retires it once saved. */}
-                  <NoteDraftKeeper draftKey={`round-draft-${adm.id}-${notes.length}`} />
+                  <NoteDraftKeeper draftKey={roundDraftKey} version={notes.length} />
                   <NoteBands>
                     <TemplateForm template={template} mode="round" specialty={specialtySection} />
                   </NoteBands>
@@ -315,10 +326,15 @@ export default async function InpatientChartPage({
               >
                 <form action={dischargePatient}>
                   <input type="hidden" name="admissionId" value={adm.id} />
-                  <div className="border-b border-line px-[20px].5 py-3">
+                  {/* Keeps the summary through an order raised meanwhile or a refused discharge. */}
+                  <NoteDraftKeeper draftKey={dischargeDraftKey} />
+                  <div className="border-b border-line px-3.5 py-3">
                     <FieldGrid>
                       <Field label="Discharge Type" span={5} required>
-                        <Select name="dischargeType" defaultValue={DISCHARGE_TYPES[0]} required>
+                        <Select name="dischargeType" defaultValue="" required>
+                          <option value="" disabled>
+                            Select…
+                          </option>
                           {DISCHARGE_TYPES.map((d) => (
                             <option key={d} value={d}>
                               {d}
@@ -329,7 +345,7 @@ export default async function InpatientChartPage({
                     </FieldGrid>
                   </div>
                   <NoteBands>
-                    <TemplateForm template={DISCHARGE_TEMPLATE} initial={dischargeInitial} />
+                    <TemplateForm template={DISCHARGE_TEMPLATE} fromChart={dischargeFromChart} />
                   </NoteBands>
                   <NoteActionBar
                     note={
@@ -352,6 +368,8 @@ export default async function InpatientChartPage({
 
           {discharged && (
             <Panel title="Discharged" bodyClassName="p-0">
+              <NoteDraftSpent draftKey={roundDraftKey} />
+              <NoteDraftSpent draftKey={dischargeDraftKey} />
               <div className="flex flex-wrap items-center gap-x-8 gap-y-3 px-3.5 py-3">
                 <Figure
                   label="Length of stay"

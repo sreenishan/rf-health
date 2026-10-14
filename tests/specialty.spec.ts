@@ -63,7 +63,9 @@ test("administrator adds a specialty on the generic template, and a consultant i
 
   // Active, generic template, no surgery: whatever an earlier run left behind.
   const { form, isNew } = await specialtyForm(page);
-  if (isNew) await form.getByLabel("Name", { exact: true }).fill(SPECIALTY);
+  // By role: a required field's label also holds its "*", so an exact label
+  // match finds nothing; the accessible name leaves it out.
+  if (isNew) await form.getByRole("textbox", { name: "Name", exact: true }).fill(SPECIALTY);
   await form.getByLabel("Note template").selectOption({ label: GENERIC_TEMPLATE });
   await form.getByLabel("Status").selectOption("active");
   await form.getByLabel(/^Performs surgery/).uncheck();
@@ -75,7 +77,7 @@ test("administrator adds a specialty on the generic template, and a consultant i
   // The same name in another case is refused.
   if (isNew) {
     const again = panel(page, "Add Specialty").locator("form");
-    await again.getByLabel("Name", { exact: true }).fill(SPECIALTY.toLowerCase());
+    await again.getByRole("textbox", { name: "Name", exact: true }).fill(SPECIALTY.toLowerCase());
     await again.getByRole("button", { name: "Add Specialty" }).click();
     await expect(page.getByText(`A specialty named "${SPECIALTY}" already exists.`)).toBeVisible();
   }
@@ -89,7 +91,7 @@ test("administrator adds a specialty on the generic template, and a consultant i
     await page.waitForURL(/\/masters\/consultants\?edit=\d+$/);
   }
   const cform = panel(page, consultantExists ? `Edit ${CONSULTANT.name}` : "Add Consultant").locator("form");
-  await cform.getByLabel("Name", { exact: true }).fill(CONSULTANT.name);
+  await cform.getByRole("textbox", { name: "Name", exact: true }).fill(CONSULTANT.name);
   await cform.getByLabel("Department").selectOption(SPECIALTY);
   await cform.getByLabel("Qualification").fill(CONSULTANT.qualification);
   await cform.getByLabel("Registration No.").fill(CONSULTANT.regNo);
@@ -165,7 +167,7 @@ test("doctor writes and signs a note on the generic template; Orthopaedics keeps
   }
 
   const form = notePanel.locator("form");
-  await form.getByLabel("Presenting Complaints", { exact: true }).fill(NOTE.complaint);
+  await form.getByRole("textbox", { name: "Presenting Complaints", exact: true }).fill(NOTE.complaint);
   await form.getByLabel("Allergies Reviewed").selectOption("Reviewed, no known allergies");
   await form.getByLabel("Provisional Diagnosis").fill(NOTE.diagnosis);
   await form.getByLabel("Treatment Plan").fill(NOTE.plan);

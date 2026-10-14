@@ -13,6 +13,14 @@
 export const FIELD_PREFIX = "f_";
 
 /**
+ * Payload key recording which form a consultation-template note was written
+ * in: "consult" (the first consultation) or "round" (a ward round). Set by the
+ * server action, never taken from a form. Notes saved before it existed are
+ * told apart by the keys they carry (see `noteMode`).
+ */
+export const NOTE_MODE_KEY = "_mode";
+
+/**
  * Pull `f_*` inputs out of a submitted FormData into a clinical note payload.
  * Keys starting with "_" are reserved for the specialty field snapshot (see
  * ./specialty-fields) and are never taken from a form.

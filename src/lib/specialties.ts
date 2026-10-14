@@ -10,6 +10,7 @@ import {
   getTemplate,
   isNoteTemplateKey,
   parseSpecialtyFields,
+  readShownFields,
   type ClinicalTemplate,
   type ComposedNote,
   type SpecialtySection,
@@ -142,16 +143,26 @@ export async function noteSpecialtySection(department: string): Promise<Specialt
 /**
  * The payload a consultation or round note on a visit in this department is
  * saved with: the template values its form posted, the specialty field values,
- * and the snapshot of the specialty field definitions. Refused, with a message
- * for the clinician, when a required specialty field is empty or a value does
- * not fit its field. Reads the master as it is now, so a field the
- * administrator made required while the form was open is asked for.
+ * and the snapshot of the specialty field definitions the form showed.
+ *
+ * `shownRaw` is the form's `SHOWN_FIELDS_INPUT`. The master is read as it is
+ * now and compared with it: refused, with a message for the clinician, when
+ * the fields changed while the form was open (a label, unit, type or list
+ * edited, a field added), when a required specialty field is empty, or when a
+ * value does not fit its field. So a value is never saved under a definition
+ * the clinician did not see, and a field the administrator made required while
+ * the form was open is asked for.
  */
 export async function composeNoteForDepartment(
   posted: Record<string, string>,
-  department: string
+  department: string,
+  shownRaw: string
 ): Promise<ComposedNote> {
   const s = await getSpecialty(department);
   const fields = s ? parseSpecialtyFields(s.templateFields) : [];
-  return composeNotePayload(posted, s && fields.length > 0 ? { title: s.name, fields, asked: s.active } : null);
+  return composeNotePayload(
+    posted,
+    s && fields.length > 0 ? { title: s.name, fields, asked: s.active } : null,
+    readShownFields(shownRaw)
+  );
 }
