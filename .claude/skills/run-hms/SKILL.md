@@ -46,10 +46,15 @@ the other.
   (it bundles the whole icon set into every route); use `src/components/nav-icons.ts`.
 - **Production** serves every page in about 100 to 300 ms. It does **not** pick
   up code changes; rebuild after editing.
-- An empty database is seeded on the first request.
+- An empty database is seeded on the first request only with
+  `HMS_ALLOW_SEED=1`; otherwise pages show "RF Health is not set up yet" and
+  `npm run db:seed` seeds it. Reset Demo needs `HMS_ALLOW_RESET=1` in
+  `.env.local` (restart after adding it). Cookies are Secure by default, which
+  `http://localhost` accepts. `.env.example` lists every variable.
 - **Production:** https://rf-health.vercel.app. Redeploy with
   `npx vercel deploy --prod --scope d302`. Env vars
-  there: `DATABASE_URL` (sensitive) and `HMS_SECURE_COOKIES=1`. Server time is
+  there: `DATABASE_URL` (sensitive) and `HMS_ENV=production` (Reset Demo and
+  auto-seeding refused, cookies Secure). Server time is
   pinned to IST in `src/instrumentation.ts`. Use the `pg` driver on port 6543 (postgres.js stalled; session mode 5432 hit the 15-connection limit);
   Logs:
   `npx vercel logs https://rf-health.vercel.app --json` (redact before showing).
@@ -58,9 +63,11 @@ the other.
 
 - `/login` in demo mode (the default) lists ten users: click one. Password
   sign-in also works: usernames are first names (`sujatha`, `ramesh`, `mary`,
-  `ravi` ...) or `admin`, and the password is `DEMO_PASSWORD` in
-  `src/lib/seed/credentials.ts`. Sessions are rows in the `session` table,
-  cookie `hms_session`.
+  `ravi` ...) or `admin`. No password is in the code: seeded logins get
+  `HMS_SEED_PASSWORD` (or none), and a password someone else set must be
+  changed at its first password sign-in (only My Account opens until then).
+  One-click is unaffected. Sessions are rows in the `session` table, cookie
+  `hms_session`. Security events are on `/audit?view=security`.
 - Roles are enforced: a role opens only its own menu's screens (others show
   "No access to this screen") and actions outside its role are refused with a
   toast. Sign in as **Administrator** to reach everything. Demo mode is
@@ -109,13 +116,19 @@ npx playwright test tests/corrections.spec.ts  # edits, reschedule, addendum, vo
   following links, so it survives demo resets.
 - `demo-journey.spec.ts` adds a patient, admission and bill. **Reset the demo
   afterwards** (next section).
+- Specs that sign in with a password (`auth`, `credentials`, `submit-button`,
+  `security-audit`) set the test logins' password through the screens to
+  `HMS_TEST_PASSWORD` (or a random one per run): run them on a disposable copy
+  or the dev database, never production.
 - The PowerShell tool shows a `NativeCommandError` for Node's `NO_COLOR` warning;
   it is noise, not a failure. Read the pass/fail summary line.
 
 ## 6. Reset the demo data
 
 - UI: sign in as Administrator, header **Reset Demo**, then **Yes, reset**. A
-  toast confirms. This is the normal way.
+  toast confirms. This is the normal way. The button exists only when the
+  server has `HMS_ALLOW_RESET=1` (never with `HMS_ENV=production` or on the
+  live site); seeded logins get `HMS_SEED_PASSWORD` if it is set.
 - It truncates every table in the database the server uses (dev locally, production on the live site) and reseeds
   (about 25 s). Confirm with the user before running it.
 - After seed data changes (anything in `src/lib/seed/`), a reset is required for
