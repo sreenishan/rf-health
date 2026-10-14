@@ -4,6 +4,11 @@ Living checklist for the audit, redesign and hardening pass started on 13 Octobe
 (branch `claude/audit-redesign`, from `main` @ 455e5c1; 23 commits, 129 files). An item is
 ticked only after it has been verified at runtime or by a test that exercises it.
 
+**Status on 14 October 2026:**
+- Merged to `main` and live: this pass (#2), the multi-specialty round (#3), the one-click Administrator card (#4) and the dashboard redesign (#5).
+- Production is migrated to 0009.
+- Section 10 records the round of 14 October. `docs/EVIDENCE_REPORT.md` holds its migration and test evidence.
+
 Status legend: `[x]` verified · `[~]` implemented and type-checked, not exercised at runtime ·
 `[ ]` open · `[?]` needs an owner decision · `[-]` out of scope by the project's own documents.
 
@@ -65,7 +70,7 @@ refractionist role, privacy policy and terms pages, CSV import, refunds and cred
 |---|---|---|
 | P0-1 | Page access was enforced only in the layout; a forbidden page's data was serialized into the HTML (a Laboratory user's `/billing` response held the billing worklist). `requirePageAccess()` now opens all 59 app pages and `requireSignedIn()` all 5 print pages; refusals land on `/no-access`. | [x] probe: no data in the response; `auth`; `layout` |
 | P0-2 | Reset Demo's production guard existed only as a hidden button. The action now refuses on the server. | [x] direct action call on a `VERCEL_ENV=production` server: redirected, row counts unchanged |
-| P0-3 | Live site open by default. Owner decision: keep demo mode; on the live site no one-click Administrator (card hidden, switcher omits it, `loginAs` refuses), demo mode fails closed, staff list sent only in demo mode. | [x] simulated live site: 9 cards, replayed admin one-click refused |
+| P0-3 | Live site open by default. Owner decision (13 Oct): keep demo mode; on the live site no one-click Administrator, demo mode fails closed, staff list sent only in demo mode. **Revised by the owner on 14 Oct 2026 (PR #4):** the live site now offers a one-click Administrator card too, while demo mode is on; one-click is still refused with demo mode off and for disabled accounts, and Reset Demo stays refused on the live site. Consequence: while demo mode is on, anyone with the URL can sign in as administrator; switch demo mode off outside demos. | [x] live site: 10 cards, admin one-click lands on the dashboard, Reset Demo not offered; `auth.spec` "demo mode off refuses one-click" passes |
 | P0-4 | Two admissions could take one bed / one encounter admitted twice. One transaction with conditional claims; DB: one admission per encounter, one open occupancy per bed and per stay. | [x] walkthrough + constraints applied; [~] not load-tested under true concurrency |
 | P0-5 | Unlimited back-dating overlapped a bed's previous stay. Refused before the bed's last discharge and beyond 7 days. | [x] walkthrough (2-day back-date on fresh data) |
 | P0-6 | Discharge was six writes without a transaction. Now one transaction claiming the admission first. | [x] walkthrough |
@@ -87,7 +92,7 @@ refractionist role, privacy policy and terms pages, CSV import, refunds and cred
 | P1-9 | Sessions survived password changes; accounts could not be disabled. Password changes revoke other sessions. `app_user.active` (migration 0005): a disabled account cannot sign in by password or one-click, its sessions end on the next request, it leaves the login cards; you cannot disable yourself or the last active administrator. | [x] new `auth.spec` test |
 | P1-10 | Void-and-reissue cannot correct an overcharge. | [?] needs a "reversal line" rule (conflicts with forward-only) |
 | P1-11 | "Who did it" from the form: MRD coder from the session; radiology reporter must be the signed-in radiologist when linked. | [~] full fix needs a `signed_by` column |
-| P1-12 | DB constraints (migration 0002: 8 unique + 12 foreign-key indexes). | [x] dev: duplicates checked, applied, Reset Demo reseeds cleanly. Production: **not applied** |
+| P1-12 | DB constraints (migration 0002: 8 unique + 12 foreign-key indexes). | [x] dev: duplicates checked, applied, Reset Demo reseeds cleanly. Production: applied 14 Oct 2026 together with 0003-0009, after a backup and a rolled-back dry run on a copy of its data (no duplicates) |
 | P1-13 | **Pre-existing:** seed numbered bed-days from 1, the app from 0, so every seeded bill showed a phantom unposted "Day 1" (and re-issuing a voided seeded bill could charge a day twice). Seed fixed; migration 0004 re-indexes existing seed postings. | [x] dev migrated and reseeded; void/reissue test passes |
 
 ### P2: UI, accessibility, responsive, validation
@@ -123,10 +128,19 @@ safe `returnTo`/`backTo` redirects; alert polling paused in background tabs; MRD
 masters Edit links with context; disabled pagination not focusable; empty states with a next
 action; success toasts only when something was written; branded 404 and print error pages;
 title template; navy avatars replaced; deadlocks between crossing bed actions handled.
-Also done: the booking reason no longer travels in redirect URLs. Open: an administrator's role can be changed away from admin with no last-admin guard (a role change, not a disable); bill, claim and pre-auth numbers use the fixed `UHID_YEAR` at render time, so the year must first come from each record's own date; type scale (25 sizes) and radii tokens; rem steps on a 13 px root (a `--spacing` token was
-deliberately not added: it would rescale ~700 utilities at once); username and visit reason in
-URLs; full CSP (needs nonces); scrypt parameters; `UHID_YEAR` hard-coded to 2026; seeded
-`DEMO_PASSWORD` committed in the repo.
+Also done: the booking reason no longer travels in redirect URLs. Done on 14 Oct (#3, section 10):
+- the last-administrator guard covers role changes, under a lock on every active administrator row, and re-checks the acting admin;
+- UHID, bill, pre-auth and claim numbers take their year from the record's own date;
+- `UHID_YEAR` is removed;
+- the kept booking reason is tied to its patient.
+
+Open:
+- type scale (25 sizes) and radii tokens;
+- rem steps on a 13 px root (a `--spacing` token was deliberately not added: it would rescale ~700 utilities at once);
+- username in the sign-in URL after a failure;
+- full CSP (needs nonces);
+- scrypt parameters;
+- seeded `DEMO_PASSWORD` committed in the repo.
 
 ---
 
@@ -168,8 +182,16 @@ rows during the loading skeleton; the test now waits).
 
 | Decision | Answer |
 |---|---|
-| Live-site access | Keep demo mode; block one-click Administrator and Reset Demo there (done) |
-| Database migrations | Dev now (0002-0005 applied); production by the owner after a backup |
+| Live-site access | Keep demo mode and block Reset Demo there. One-click Administrator was blocked on 13 Oct, then allowed while demo mode is on by owner decision on 14 Oct (#4; see P0-3) |
+| Database migrations | 0002-0009 applied to dev and production on 14 Oct 2026, each after a backup and an approved, rolled-back dry run |
+| Scope of the product | A general multi-specialty HMS, one hospital per deployment. No subscriptions or licensing, no billing or insurance modules beyond those that exist, no SMS or WhatsApp. Teal #0F766E accent, navy sidebar |
+| Specialties | Database master (Masters > Specialties): add, edit, activate, deactivate, surgery capability, administrator-defined clinical fields. Seeded: Orthopaedics and Obstetrics & Gynaecology (surgical), General Medicine and Paediatrics. Each saved note keeps the field definitions it was written with |
+| Clinical content | Nothing clinical is ever pre-filled. "Normal" inserts text only when the clinician clicks it; the discharge summary offers chart lines one by one |
+| Surgery | Tentative → Under review → doctor's decision (Fit / Not fit / Deferred with a review date / Investigations) → Scheduled → Completed or Cancelled. Only the doctor role decides. Gated by the specialty's surgery capability. History kept |
+| Same-day visits | A second visit with the same consultant is refused, and Mark arrived is offered. Another department needs explicit confirmation |
+| Imaging orders | A doctor's imaging order becomes a radiology order, billed once |
+| Deferred to a later migration batch | Prescriber per drug; prescription discontinue; a sign-once constraint on notes; critical-value acknowledgement; who ordered each investigation |
+| Test data | The fixed `scripts/test-data.ts` batch was added to dev and production on 14 Oct 2026, after backups (section 10) |
 | Doctor queue filtering | Keep showing everyone |
 | Duplicate patients | Soft warning (done) |
 | Dev Reset Demo for tests | Approved and run |
@@ -177,13 +199,11 @@ rows during the loading skeleton; the test now waits).
 
 ## 7. Known limitations and blockers
 
-- **Production database**: migrations 0002-0005 are not applied. Run `npm run db:backup:prod`,
-  then `npm run db:migrate:prod`. 0002's unique indexes fail if production already holds
-  duplicates (dev had none); 0004 only touches seed-made postings. Until 0003 is applied,
-  sign-in throttling silently does nothing. **0005 must be applied before or together with
-  the deploy**: the new code reads `app_user.active`, so without it sign-in and every page
-  that loads the signed-in user fail.
-- **Live administrator password** is the committed demo password; change it in Masters → Users.
+- **Production database**: migrated on 14 Oct 2026. 0002-0009 were applied in one transaction after `npm run db:backup:prod`. A rolled-back dry run on a copy of production's data came first: no duplicates, and 0004 renumbered 15 seeded bed-day postings. Vercel never migrates from a request, so every future migration must reach production before the code that needs it.
+- **Production database password** was shared in a working session on 14 Oct 2026 and sits in `.env.prod.local`. Reset it in Supabase, update Vercel's production `DATABASE_URL` and `.env.prod.local`, then redeploy.
+- **Live administrator password** is the committed demo password. While demo mode is on, the one-click card does not need it at all (P0-3). Change the staff passwords in Masters → Users before real use, and switch demo mode off outside demos.
+- **Signer attribution**: only one doctor login exists (Dr. Ramesh Varma). Notes on other consultants' visits, seeded or test data, read "Signer not recorded". One login per consultant would fix it.
+- **Test data on production**: the 27 consulted test visits sit on the billing worklist, as unbilled visits do. The seeded demo data is 17 days old, so "vitals overdue" alerts persist, and Reset Demo is refused on the live site.
 - **Concurrency** guarantees are by construction (conditional writes, row locks, unique indexes)
   and by review, not by a load test.
 - **Disk**: drive C: filled up during parallel agent installs; 2.4 GB free afterwards.
@@ -195,14 +215,108 @@ rows during the loading skeleton; the test now waits).
 
 ## 8. Next recommended actions
 
-1. Review and merge `claude/audit-redesign` (pull request), then back up and migrate production.
-2. Change the live administrator password.
-3. Decide P1-3, P1-10, P2-13 and the clinical thresholds.
-4. Configure `DATABASE_CA_CERT` (Supabase CA) on Vercel to turn on verified TLS (P2-14).
-5. Next batch: last-administrator guard on role changes; bill/claim/pre-auth year from the
-   record's own date; type and radius tokens; ESLint.
+1. Reset the production database password, then update Vercel and redeploy (section 7).
+2. Change the staff passwords. Switch demo mode off outside demos (P0-3).
+3. Decide P1-3, P1-10, P2-13, P2-17 and the clinical thresholds. Decide on one doctor login per consultant (signer attribution).
+4. Next migration batch (deferred by owner decision, section 6): prescriber per drug, prescription discontinue, sign-once constraint, critical-value acknowledgement, orderer column.
+5. Fix the open low defects in section 10.
+6. Run the full Playwright suite once, uninterrupted, on `main` against a disposable copy of the dev data.
+7. Configure `DATABASE_CA_CERT` (Supabase CA) on Vercel to turn on verified TLS (P2-14).
+8. Type and radius tokens; ESLint.
 
 ## 9. Lint
 
 ESLint is not set up in this repository and was not added (it is a new dependency and a
 `next lint` migration decision). TypeScript strict checks and the build were the static gate.
+
+## 10. Round of 14 October 2026: multi-specialty features, dashboard, production
+
+The method was the same as before. Feature branches were built in separate worktrees. Each was reviewed independently for security and regressions and fixed, then merged and reviewed again as a whole. Every migration was dry-run on a copy of the data, inside a transaction that was rolled back, before the owner approved it.
+
+### Delivered (all on `main`, all live)
+
+| PR | Merge | Contents |
+|---|---|---|
+| #2 | 2b22218 | This audit and hardening pass (sections 3 to 9) |
+| #3 | c918c02 | The features listed below |
+| #4 | 01076c2 | One-click Administrator card on the live site, while demo mode is on (P0-3) |
+| #5 | a1c30fd | Dashboard redesign |
+
+**Features in #3**
+
+| Area | What was delivered |
+|---|---|
+| Consent | Consent recorded at registration (0006) |
+| Follow-ups | Recommend from the consultation; worklist with overdue / today / week; booked once; arrival marks attended (0007) |
+| Surgery / OT | The owner's workflow, a doctor-only fitness decision, clash checks under locks, history (0008, with NULL-safe CHECKs) |
+| Specialties | Specialty master with surgery capability (0009) |
+| Clinical fields | Administrator-defined clinical fields per specialty. Each note keeps a snapshot of its field definitions |
+| No pre-fill | Notes, discharge and the surgery decision start empty. "Normal" inserts only on click |
+| Booking rules | Cancelled slots can be rebooked; no past slots; same-day visit rules; the department taken from the consultant |
+| Clinical routing | Imaging orders go to Radiology; inpatient prescribing; "Signed by" on notes and printouts |
+| Lab bench | Keeps orders on closed visits |
+| Critical results | No longer silently capped |
+| Administrator guard | The last administrator is protected on role changes too |
+| Record numbers | UHID, bill, pre-auth and claim numbers take their year from the record's own date |
+| Submit buttons | A shared pending-state SubmitButton on every server-action form (45 files) |
+| Tests | Cross-specialty acceptance spec: an administrator creates Cardiology and configures its fields; it then works across registration, booking, EMR, prescriptions, investigations and follow-ups, and surgery stays off until enabled. The same journey runs for the four seeded specialties, plus role-permission checks for all 10 roles |
+
+**Fixes from the integration review**
+- The bill revision suffix (a self-comparing subquery).
+- The discharge summary prints each investigation's real status, with NOT DONE where it applies.
+- The booking reason is scoped to its patient.
+- Round notes are refused on a closed stay.
+- Round-note drafts are kept per doctor.
+
+**Dashboard (#5)**
+- Live figures (Right now) are kept apart from figures for a chosen period (Activity): Today, Yesterday, 7 days, 30 days or custom. Each period is compared with the one before it.
+- Needs Attention keeps one row per signal. Work queues are grouped by department.
+- New panels: OPD today, activity by specialty, critical results, bed availability, theatre today.
+- Every figure comes from the function the linked screen uses, or the Reports & MIS one. The shared queries were extracted for /opd, casualty and MRD; `getMovement`.
+
+### Database
+
+| Database | Migrations | Backup before | Test data |
+|---|---|---|---|
+| dev (rf-health-dev) | 0006-0009, 14 Oct, about 08:32 IST | `backups/dev-2026-10-14T03-01-20` | 11:47 IST, after `backups/dev-2026-10-14T06-17-36`; ids in `backups/testdata-public-2026-10-14T06-17-49-940Z.json` |
+| production (rf-health) | 0002-0009, 14 Oct, 09:39 IST | `backups/prod-2026-10-14T04-08-07` | 13:15 IST, after `backups/prod-2026-10-14T07-44-39`; ids in `backups/testdata-public-2026-10-14T07-45-15-199Z.json` |
+
+**Dry run.** Both runs were on a copy of the data, rolled back. Production's run covered all 8 pending migrations: every statement succeeded, there were no duplicates, 0004 renumbered 15 postings, and the real database was unchanged afterwards. The dev run covered 0006-0009 with 26 constraint probes. It found two CHECKs in 0008 that let NULL through, which were fixed before anything was applied.
+
+**Rollback.** The scripts are `drizzle/rollback/0006-0009_*.down.sql`. They are run by hand only, and they drop the new tables and the data in them.
+
+**Test data.** One fixed batch from `scripts/test-data.ts` (README, "Test data"):
+- 4 consultants (`SMC/7xxxx`) and 40 patients (phones `70000xxxxx`, UHIDs RFH/2026/00063-00102).
+- 36 OPD visits (today's queue of 12), 27 signed notes, 32 prescriptions.
+- 20 lab orders with 153 results, 11 imaging studies.
+- 43 appointments and 10 follow-ups.
+
+`npm run db:testdata:check` passes on both databases. A second run is refused; that was verified on dev, and the same check on production was not run.
+
+### Tests and checks (actual results)
+
+| Run | Result |
+|---|---|
+| Full suite on a disposable copy of dev data, integrated branch | 230 of 250 passed. 13 of the 14 failures were test bugs, fixed and re-run per spec; 1 could not be reproduced (6/6 on its own) |
+| Dashboard branch: `dashboard` + `premium-ui` + `smoke` + `layout` (desktop and phone), dev data | 167 passed, 2 skipped, 0 failed |
+| Login change (#4), local build in live-site mode | 22 of 23 flow checks (the 1 was a wrong expectation in the check); `auth` + `smoke` 9/9 |
+| Live site after each deploy | Read-only click-through of 9 roles × desktop and phone: 94/94; admin one-click to the dashboard |
+| Every merge | `tsc --noEmit`, `next build` |
+
+### Deferred by owner decision (not built, not claimed)
+
+- Prescriber per drug.
+- Prescription discontinue.
+- A sign-once constraint on notes.
+- Critical-value acknowledgement.
+- An orderer column on lab and imaging orders.
+
+### Open (low)
+
+- [ ] Booking a follow-up whose consultant's specialty was deactivated quietly picks another consultant, without a warning.
+- [ ] The printed lab report's "Lab No" takes its year from the print date, not the stored `lab_sample.sample_no` (pre-existing).
+- [ ] A manual Consultation bill line plus a tariff added later can charge twice (billing rule).
+- [ ] The surgery case page loads all lab and radiology orders to find one patient's (slows with volume).
+- [ ] On a day with no activity, the dashboard leaves a short left column; the login cards follow database order.
+- [ ] No uninterrupted run of the full suite on the final `main`; no load or concurrency test.
+- [ ] The wider 287-feature gap audit has not been re-run since this round.
