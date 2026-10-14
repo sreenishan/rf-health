@@ -28,7 +28,7 @@ export async function GET() {
 
   const now = new Date();
   const census = await getCensus(resolveRange({ from: dayKey(now), to: dayKey(now) }));
-  const alerts = (await getAlerts(now, census.wards))
+  const alerts = (await getAlerts(now, census.wards, user.role))
     .filter((a) => wants.includes(a.audience))
     .map((a) => ({ key: a.key, severity: a.severity, text: a.brief, href: alertHrefFor(a, user.role), at: a.at?.toISOString() ?? null }));
 

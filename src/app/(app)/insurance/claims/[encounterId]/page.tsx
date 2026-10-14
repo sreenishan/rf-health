@@ -115,7 +115,8 @@ export default async function ClaimRecordPage({
               bodyClassName="p-0"
             >
               <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-4 px-3 py-3">
-                <Fact label="Claim No." value={claimNo(encounterId)} />
+                {/* The number it gets if submitted now (its year is the claim's own). */}
+                <Fact label="Claim No." value={claimNo(encounterId, new Date())} />
                 <Fact label="Bill" value={billNo(encounterId)} />
                 <Fact label="Bill date" value={fmtDate(summary.billDate)} />
                 <Fact label="Bill gross" value={inr(summary.gross)} />

@@ -134,7 +134,7 @@ at any point.
 
 | # | Role | Action |
 |---|---|---|
-| 1 | Front Desk | Register a patient — UHID auto-generates as `RFH/2026/00XXX` |
+| 1 | Front Desk | Register a patient — UHID auto-generates as `RFH/<year>/00XXX` (the registration year, India time) |
 | 2 | Front Desk | Book an OPD visit against a department and consultant |
 | 3 | Nurse | Record vitals from the OPD queue → *Vitals Done* |
 | 4 | Doctor | Open the consultation, fill the specialty note, raise two lab orders and a prescription, advise admission, sign. **Print the prescription.** |

@@ -119,7 +119,8 @@ export default async function PreauthRecordPage({
                   <div>
                     <Cap>Request No.</Cap>
                     <p className="tnum flex h-8 items-center rounded-[5px] border border-line bg-surface-3 px-2.5 text-[12.5px] text-ink-2">
-                      {preauthNo(encounterId)}
+                      {/* The number it gets if raised now (its year is the request's own). */}
+                      {preauthNo(encounterId, new Date())}
                     </p>
                   </div>
                   <div className="min-w-0">

@@ -79,15 +79,17 @@ export async function raisePreauth(formData: FormData): Promise<void> {
   // A cash patient has nobody to seek authorisation from, and a request already
   // raised is never raised twice.
   if (p && p.type !== "cash" && diagnosis && !(await getPreauth(encounterId))) {
+    // One instant for the row's date and its number's year.
+    const requestedAt = new Date();
     await db.insert(preauth)
             .values({
               encounterId,
               payerId: p.id,
-              requestNo: preauthNo(encounterId),
+              requestNo: preauthNo(encounterId, requestedAt),
               diagnosis,
               estimatedAmount,
               status: "requested",
-              requestedAt: new Date(),
+              requestedAt,
             });
   }
 
@@ -189,14 +191,16 @@ export async function submitClaim(formData: FormData): Promise<void> {
                 .where(eq(claim.encounterId, encounterId))
                 .limit(1);
           if (already) return true;
+          // One instant for the row's date and its number's year.
+          const submittedAt = new Date();
           await tx.insert(claim)
                 .values({
                   encounterId,
                   payerId: p.id,
-                  claimNo: claimNo(encounterId),
+                  claimNo: claimNo(encounterId, submittedAt),
                   claimedAmount,
                   status: CLAIM_SUBMITTED,
-                  submittedAt: new Date(),
+                  submittedAt,
                 });
           return true;
         });

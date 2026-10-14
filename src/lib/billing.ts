@@ -37,12 +37,8 @@ import {
   type Prescription,
   type Ward,
   billVoid, first } from "@/lib/db";
-import {
-  BILL_CATEGORIES,
-  UHID_PREFIX,
-  UHID_YEAR,
-  type EncounterStatus,
-} from "@/lib/constants";
+import { BILL_CATEGORIES, type EncounterStatus } from "@/lib/constants";
+import { formatBillNo } from "@/lib/numbering";
 import { bedDays, splitRoomRent, splitShare } from "@/lib/money";
 
 /* ── Status handles ──────────────────────────────────────────────────────────
@@ -823,32 +819,35 @@ async function postedTotals(): Promise<Map<number, number>> {
 /**
  * RFH/B/2026/00042 — mirrors the UHID pattern so the two read as one series.
  * A bill reissued after a void carries its revision: RFH/B/2026/00042-R1.
+ *
+ * The year is the IST year of the visit's started_at (formatBillNo), which
+ * never changes, so the number is the same on every render and a reissue in a
+ * later year keeps the visit's year. Never today's year.
  */
 export async function billNo(encounterId: number): Promise<string> {
-  const voids = (await db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(billVoid)
-      .where(eq(billVoid.encounterId, encounterId)).then(first))!?.n ?? 0;
-  return formatBillNo(encounterId, voids);
+  const row = (await billNumberFacts([encounterId]))[0];
+  if (!row) throw new Error(`billNo: no encounter ${encounterId}`);
+  return formatBillNo(row.id, row.startedAt, row.voids);
 }
 
-function formatBillNo(encounterId: number, voids: number): string {
-  const base = `${UHID_PREFIX}/B/${UHID_YEAR}/${String(encounterId).padStart(5, "0")}`;
-  return voids > 0 ? `${base}-R${voids}` : base;
-}
-
-/** `billNo` for many encounters, with one grouped count of their voids. */
+/** `billNo` for many encounters, in one read of their start and their void count. */
 export async function billNos(encounterIds: number[]): Promise<Map<number, string>> {
-  const ids = [...new Set(encounterIds)];
-  const voids = ids.length
-    ? await db
-        .select({ encounterId: billVoid.encounterId, n: sql<number>`count(*)::int` })
-        .from(billVoid)
-        .where(inArray(billVoid.encounterId, ids))
-        .groupBy(billVoid.encounterId)
-    : [];
-  const voidsOf = new Map(voids.map((v) => [v.encounterId, Number(v.n)]));
-  return new Map(ids.map((id) => [id, formatBillNo(id, voidsOf.get(id) ?? 0)]));
+  const rows = await billNumberFacts([...new Set(encounterIds)]);
+  return new Map(rows.map((r) => [r.id, formatBillNo(r.id, r.startedAt, r.voids)]));
+}
+
+/** What a bill number is made of: the visit's start and how many bills on it were voided. */
+async function billNumberFacts(ids: number[]): Promise<{ id: number; startedAt: Date; voids: number }[]> {
+  if (ids.length === 0) return [];
+  const rows = await db
+      .select({
+        id: encounter.id,
+        startedAt: encounter.startedAt,
+        voids: sql<number>`(select count(*) from ${billVoid} where ${billVoid.encounterId} = ${encounter.id})::int`,
+      })
+      .from(encounter)
+      .where(inArray(encounter.id, ids));
+  return rows.map((r) => ({ id: r.id, startedAt: r.startedAt, voids: Number(r.voids) }));
 }
 
 const ONES = [
