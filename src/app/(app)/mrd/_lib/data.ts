@@ -412,6 +412,24 @@ export async function getCodingWorklist(now: Date = new Date()): Promise<MrdRow[
   return (await build(rows, now)).sort((a, b) => a.closedAt.getTime() - b.closedAt.getTime());
 }
 
+/**
+ * The coding backlog as a count and its oldest episode, without building each
+ * row: the same episodes `getCodingWorklist` lists (finished, no code yet),
+ * for the dashboard.
+ */
+export async function codingBacklog(): Promise<{ count: number; oldest: Date | null }> {
+  const [coded, rows] = await Promise.all([codedEncounterIds(), baseRows()]);
+  let count = 0;
+  let oldest: Date | null = null;
+  for (const r of rows) {
+    if (coded.has(r.encounterId)) continue;
+    count += 1;
+    const closedAt = r.dischargedAt ?? r.startedAt;
+    if (!oldest || closedAt.getTime() < oldest.getTime()) oldest = closedAt;
+  }
+  return { count, oldest };
+}
+
 /** Coded episodes — the case-record register, newest coding first. */
 export async function getCaseRecords(chapter?: string, now: Date = new Date()): Promise<MrdRow[]> {
   const coded = await codedEncounterIds();

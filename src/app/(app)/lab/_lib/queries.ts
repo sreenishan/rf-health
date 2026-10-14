@@ -132,6 +132,9 @@ export async function labRows(): Promise<LabRow[]> {
     });
 }
 
+/** Four hours on the bench is the point at which a sample is chased (Pending Samples, the dashboard). */
+export const STALE_MINUTES = 240;
+
 /**
  * How far back a critical value is still raised as an alert. The dashboard and
  * header alerts and the critical results list read the same window.

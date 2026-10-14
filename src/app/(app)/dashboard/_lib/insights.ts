@@ -11,48 +11,55 @@ import {
   ward,
 } from "@/lib/db";
 import { canAccess, landingFor } from "@/lib/access";
-import { dayKey } from "../../reports/_lib/range";
+import { addDays, dayKey, type DateRange } from "../../reports/_lib/range";
 import { beganAsOpdVisit } from "../../reports/_lib/report-data";
-import { CRITICAL_WINDOW_HOURS, criticalOrders, criticalValueText } from "../../lab/_lib/queries";
+import {
+  CRITICAL_WINDOW_HOURS,
+  criticalOrders,
+  criticalValueText,
+  type CriticalOrder,
+} from "../../lab/_lib/queries";
+import { waitLabel } from "../../appointments/_lib/scheduling";
+import { age, ago } from "./format";
 
 /**
- * The dashboard's trend lines and alerts. Trends are counted per calendar day
- * in hospital time (the server runs on IST), bucketed with the same `dayKey`
- * the Reports screens use, so a sparkline's last point always equals the
- * card's "today" figure.
+ * The dashboard's trend lines, appointment counts and alerts. Trends are
+ * counted per calendar day in hospital time (the server runs on IST), bucketed
+ * with the same `dayKey` the Reports screens use, so for a one-day period a
+ * sparkline's last point equals the tile's figure, and for a longer period
+ * its points add up to it.
  */
-
-const DAY_MS = 86_400_000;
-export const TREND_DAYS = 7;
 
 export type Trends = { opd: number[]; appointments: number[]; admissions: number[]; discharges: number[] };
 
-export async function getTrends(todayStart: Date): Promise<Trends> {
-  const from = new Date(todayStart.getTime() - (TREND_DAYS - 1) * DAY_MS);
-  const end = new Date(todayStart.getTime() + DAY_MS);
-  const keys = Array.from({ length: TREND_DAYS }, (_, i) => dayKey(new Date(from.getTime() + i * DAY_MS)));
+/** One count per day for `days` days from local midnight `from`, read in one round of queries. */
+export async function getTrends(from: Date, days: number): Promise<Trends> {
+  const end = addDays(from, days);
+  const keys = Array.from({ length: days }, (_, i) => dayKey(addDays(from, i)));
   const bucket = (dates: (Date | null)[]) => {
     const counts = new Map(keys.map((k) => [k, 0]));
     for (const d of dates) if (d && counts.has(dayKey(d))) counts.set(dayKey(d), counts.get(dayKey(d))! + 1);
     return keys.map((k) => counts.get(k)!);
   };
 
-  const opd = await db
-    .select({ at: encounter.startedAt })
-    .from(encounter)
-    .where(and(beganAsOpdVisit(), gte(encounter.startedAt, from), lt(encounter.startedAt, end)));
-  const appts = await db
-    .select({ at: appointment.slotAt })
-    .from(appointment)
-    .where(and(ne(appointment.status, "cancelled"), gte(appointment.slotAt, from), lt(appointment.slotAt, end)));
-  const admits = await db
-    .select({ at: admission.admittedAt })
-    .from(admission)
-    .where(and(gte(admission.admittedAt, from), lt(admission.admittedAt, end)));
-  const discharges = await db
-    .select({ at: admission.dischargedAt })
-    .from(admission)
-    .where(and(gte(admission.dischargedAt, from), lt(admission.dischargedAt, end)));
+  const [opd, appts, admits, discharges] = await Promise.all([
+    db
+      .select({ at: encounter.startedAt })
+      .from(encounter)
+      .where(and(beganAsOpdVisit(), gte(encounter.startedAt, from), lt(encounter.startedAt, end))),
+    db
+      .select({ at: appointment.slotAt })
+      .from(appointment)
+      .where(and(ne(appointment.status, "cancelled"), gte(appointment.slotAt, from), lt(appointment.slotAt, end))),
+    db
+      .select({ at: admission.admittedAt })
+      .from(admission)
+      .where(and(gte(admission.admittedAt, from), lt(admission.admittedAt, end))),
+    db
+      .select({ at: admission.dischargedAt })
+      .from(admission)
+      .where(and(gte(admission.dischargedAt, from), lt(admission.dischargedAt, end))),
+  ]);
 
   return {
     opd: bucket(opd.map((r) => r.at)),
@@ -62,17 +69,25 @@ export async function getTrends(todayStart: Date): Promise<Trends> {
   };
 }
 
-/** Today's OPD arrivals per clock hour, 0 to 23, counted as `getOpdActivity` counts them. */
-export async function getArrivalsByHour(todayStart: Date): Promise<number[]> {
+export type AppointmentCounts = {
+  /** Every booking in the period except cancelled ones: the Appointments "Booked" figure. */
+  total: number;
+  /** Bookings per status (cancelled included). */
+  byStatus: Record<string, number>;
+};
+
+/** Clinic bookings whose slot falls in the period, by status. */
+export async function getAppointmentCounts(range: DateRange): Promise<AppointmentCounts> {
   const rows = await db
-    .select({ at: encounter.startedAt })
-    .from(encounter)
-    .where(
-      and(beganAsOpdVisit(), gte(encounter.startedAt, todayStart), lt(encounter.startedAt, new Date(todayStart.getTime() + DAY_MS)))
-    );
-  const hours = Array.from({ length: 24 }, () => 0);
-  for (const r of rows) hours[r.at.getHours()]++;
-  return hours;
+    .select({ status: appointment.status, n: sql<number>`count(*)::int` })
+    .from(appointment)
+    .where(and(gte(appointment.slotAt, range.from), lt(appointment.slotAt, range.end)))
+    .groupBy(appointment.status);
+  const byStatus: Record<string, number> = {};
+  for (const r of rows) byStatus[r.status] = r.n;
+  // A cancelled booking no longer counts as one of the period's appointments.
+  const total = rows.reduce((n, r) => n + r.n, 0) - (byStatus.cancelled ?? 0);
+  return { total, byStatus };
 }
 
 export type Alert = {
@@ -98,6 +113,75 @@ const CRITICAL_ORDERS_SHOWN = 5;
 /** Every critical result of the last 48 hours: what the closing "more" alert opens. */
 const CRITICAL_LIST = "/lab/results?flag=critical";
 
+export type OverdueInpatient = {
+  admissionId: number;
+  patientName: string;
+  bedNumber: string;
+  wardName: string;
+  lastVitals: Date | null;
+  /** The latest vitals, or the admission when none were recorded since. */
+  since: Date;
+};
+
+/**
+ * The facts every alert is built from, read once: critical lab values of the
+ * last 48 hours, every inpatient in a bed with whether their vitals are
+ * overdue, and beds left in cleaning for over two hours. The header bell
+ * (`getAlerts`) lists them one by one; the dashboard groups them
+ * (`attentionRows`). Both read these same facts.
+ */
+export type AlertFacts = {
+  critical: CriticalOrder[];
+  /** Inpatients in a bed now (open admission with an open bed occupancy). */
+  inBed: number;
+  /** Of those, the ones whose vitals are overdue, oldest first. */
+  overdue: OverdueInpatient[];
+  cleaning: { id: number; bedNumber: string; wardName: string; since: Date | null }[];
+};
+
+export async function getAlertFacts(now: Date): Promise<AlertFacts> {
+  const [critical, inpatients, cleaning] = await Promise.all([
+    criticalOrders(new Date(now.getTime() - CRITICAL_WINDOW_HOURS * 3_600_000)),
+    // Inpatients in a bed now, with the time of their latest vitals.
+    db
+      .select({
+        admissionId: admission.id,
+        admittedAt: admission.admittedAt,
+        patientName: patient.name,
+        bedNumber: bed.bedNumber,
+        wardName: ward.name,
+        lastVitals: sql<Date | null>`(select max(${vitals.recordedAt}) from ${vitals} where ${vitals.encounterId} = ${encounter.id})`,
+      })
+      .from(admission)
+      .innerJoin(encounter, eq(encounter.id, admission.encounterId))
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .innerJoin(bedOccupancy, and(eq(bedOccupancy.admissionId, admission.id), isNull(bedOccupancy.toTs)))
+      .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
+      .innerJoin(ward, eq(ward.id, bed.wardId))
+      .where(isNull(admission.dischargedAt)),
+    db
+      .select({ id: bed.id, bedNumber: bed.bedNumber, since: bed.statusSince, wardName: ward.name })
+      .from(bed)
+      .innerJoin(ward, eq(ward.id, bed.wardId))
+      .where(and(inArray(bed.status, ["cleaning"]), lt(bed.statusSince, new Date(now.getTime() - CLEANING_DUE_MS)))),
+  ]);
+
+  const overdue = inpatients
+    .map((p) => ({ ...p, since: p.lastVitals ? new Date(p.lastVitals) : p.admittedAt }))
+    .filter((p) => now.getTime() - p.since.getTime() > VITALS_DUE_MS)
+    .sort((a, b) => a.since.getTime() - b.since.getTime())
+    .map((p) => ({
+      admissionId: p.admissionId,
+      patientName: p.patientName,
+      bedNumber: p.bedNumber,
+      wardName: p.wardName,
+      lastVitals: p.lastVitals ? new Date(p.lastVitals) : null,
+      since: p.since,
+    }));
+
+  return { critical, inBed: inpatients.length, overdue, cleaning };
+}
+
 /**
  * What needs someone now, most serious first: critical lab values from the
  * last 48 hours, full wards, inpatients whose vitals are overdue, and beds
@@ -111,17 +195,21 @@ const CRITICAL_LIST = "/lab/results?flag=critical";
  * patient's record, so for no role is a critical result only a count.
  * Acknowledging an alert is not tracked: each stays for its 48 hours.
  *
- * `role` is the viewer's role: the dashboard passes its own user's, the header
- * alerts the signed-in user's.
+ * `role` is the viewer's role (the header alerts pass the signed-in user's).
+ *
+ * This is the header bell's list: it names up to a few items one by one,
+ * while the dashboard groups the same facts into one row per kind of signal
+ * (`attentionRows`). Both are built from `getAlertFacts`.
  */
-export async function getAlerts(
-  now: Date,
+export function buildAlerts(
+  facts: AlertFacts,
   wards: { name: string; vacant: number; total: number }[],
-  role: string
-): Promise<Alert[]> {
+  role: string,
+  now: Date
+): Alert[] {
   const alerts: Alert[] = [];
 
-  const critical = await criticalOrders(new Date(now.getTime() - CRITICAL_WINDOW_HOURS * 3_600_000));
+  const { critical, overdue, cleaning } = facts;
   const shown = canAccess(role, CRITICAL_LIST.split("?")[0]) ? CRITICAL_ORDERS_SHOWN : critical.length;
   for (const c of critical.slice(0, shown)) {
     const [only] = c.values;
@@ -172,27 +260,6 @@ export async function getAlerts(
     }
   }
 
-  // Inpatients in a bed now, with the time of their latest vitals.
-  const inpatients = await db
-    .select({
-      admissionId: admission.id,
-      admittedAt: admission.admittedAt,
-      patientName: patient.name,
-      bedNumber: bed.bedNumber,
-      wardName: ward.name,
-      lastVitals: sql<Date | null>`(select max(${vitals.recordedAt}) from ${vitals} where ${vitals.encounterId} = ${encounter.id})`,
-    })
-    .from(admission)
-    .innerJoin(encounter, eq(encounter.id, admission.encounterId))
-    .innerJoin(patient, eq(patient.id, encounter.patientId))
-    .innerJoin(bedOccupancy, and(eq(bedOccupancy.admissionId, admission.id), isNull(bedOccupancy.toTs)))
-    .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
-    .innerJoin(ward, eq(ward.id, bed.wardId))
-    .where(isNull(admission.dischargedAt));
-  const overdue = inpatients
-    .map((p) => ({ ...p, since: p.lastVitals ? new Date(p.lastVitals) : p.admittedAt }))
-    .filter((p) => now.getTime() - p.since.getTime() > VITALS_DUE_MS)
-    .sort((a, b) => a.since.getTime() - b.since.getTime());
   for (const p of overdue.slice(0, 3)) {
     alerts.push({
       key: `vitals-${p.admissionId}`,
@@ -220,11 +287,6 @@ export async function getAlerts(
     });
   }
 
-  const cleaning = await db
-    .select({ id: bed.id, bedNumber: bed.bedNumber, since: bed.statusSince, wardName: ward.name })
-    .from(bed)
-    .innerJoin(ward, eq(ward.id, bed.wardId))
-    .where(and(inArray(bed.status, ["cleaning"]), lt(bed.statusSince, new Date(now.getTime() - CLEANING_DUE_MS))));
   if (cleaning.length > 0) {
     alerts.push({
       key: "cleaning",
@@ -243,6 +305,15 @@ export async function getAlerts(
   return alerts;
 }
 
+/** The header bell's alerts for this role (see `buildAlerts`). */
+export async function getAlerts(
+  now: Date,
+  wards: { name: string; vacant: number; total: number }[],
+  role: string
+): Promise<Alert[]> {
+  return buildAlerts(await getAlertFacts(now), wards, role, now);
+}
+
 /**
  * Where this alert takes someone in this role: their own screen for it when
  * there is one, and never a screen the role cannot open.
@@ -255,4 +326,129 @@ export function alertHrefFor(alert: Alert, role: string): string {
 function hoursAgo(now: Date, then: Date) {
   const h = Math.floor((now.getTime() - then.getTime()) / 3_600_000);
   return h >= 48 ? `${Math.floor(h / 24)} days ago` : `${h} h ago`;
+}
+
+/* ── The dashboard's Needs Attention ─────────────────────────────────────── */
+
+export type AttentionRow = {
+  key: string;
+  severity: "critical" | "warn";
+  title: string;
+  detail: string;
+  href: string;
+  /** What the link does, said as an action ("Open bed board"). */
+  verb: string;
+  at?: Date;
+  /** Named items behind a grouped row, longest waiting first. */
+  more?: { label: string; href: string }[];
+};
+
+/** Red cases still waiting at Casualty, as the casualty board counts them. */
+export type CasualtySignal = { redWaiting: number; longestRed: number };
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+/**
+ * Needs Attention on the dashboard: one row per kind of signal, critical
+ * first, each naming how many and how long, and opening the screen where it
+ * is dealt with. Built from the same facts as the header bell, which lists up
+ * to a few items one by one instead of grouping them.
+ *
+ * `boardWards` is the bed board's own ward list, so "full" here is the full
+ * the bed board shows.
+ */
+export function attentionRows(
+  facts: AlertFacts,
+  boardWards: { name: string; vacant: number; total: number }[],
+  now: Date,
+  casualty?: CasualtySignal
+): AttentionRow[] {
+  const rows: AttentionRow[] = [];
+  const { critical, overdue, cleaning, inBed } = facts;
+
+  if (critical.length > 0) {
+    const n = critical.length;
+    const unreleased = critical.filter((c) => !c.released).length;
+    rows.push({
+      key: "critical-results",
+      severity: "critical",
+      title: `${n} critical ${plural(n, "result", "results")} in the last ${CRITICAL_WINDOW_HOURS} hours`,
+      detail: `${unreleased > 0 ? `${unreleased} not yet released` : "all released"} · newest ${ago(now, critical[0].at)}`,
+      href: CRITICAL_LIST,
+      verb: "Open critical results",
+      at: critical[0].at,
+    });
+  }
+
+  for (const w of boardWards) {
+    if (w.total > 0 && w.vacant === 0) {
+      rows.push({
+        key: `ward-${w.name}`,
+        severity: "critical",
+        title: `${w.name} is full`,
+        detail: `All ${w.total} beds occupied or unavailable`,
+        href: "/beds",
+        verb: "Open bed board",
+      });
+    }
+  }
+
+  if (casualty && casualty.redWaiting > 0) {
+    const r = casualty.redWaiting;
+    rows.push({
+      key: "casualty-red",
+      severity: "critical",
+      title: `${r} red ${plural(r, "case", "cases")} waiting in Casualty`,
+      detail: `longest ${waitLabel(casualty.longestRed)} since arrival`,
+      href: "/emergency",
+      verb: "Open casualty board",
+    });
+  }
+
+  if (overdue.length > 0) {
+    const k = overdue.length;
+    // Ward tally in the bed board's ward order; any ward it does not list goes last.
+    const order = new Map(boardWards.map((w, i) => [w.name, i]));
+    const tally = new Map<string, number>();
+    for (const p of overdue) tally.set(p.wardName, (tally.get(p.wardName) ?? 0) + 1);
+    const wards = [...tally.entries()]
+      .sort((a, b) => (order.get(a[0]) ?? 99) - (order.get(b[0]) ?? 99) || a[0].localeCompare(b[0]))
+      .map(([name, count]) => `${name} ${count}`)
+      .join(" · ");
+    rows.push({
+      key: "vitals-overdue",
+      severity: "warn",
+      title: `${k} of ${inBed} ${plural(inBed, "inpatient", "inpatients")} ${plural(k, "has", "have")} vitals overdue`,
+      detail: `${wards} · longest ${age(now, overdue[0].since)} since the last recording or admission`,
+      href: "/nurse/inpatients",
+      verb: "Open nurse worklist",
+      at: overdue[0].since,
+      more: overdue.slice(0, 5).map((p) => ({
+        label: `${p.wardName} ${p.bedNumber} · ${p.patientName} · ${p.lastVitals ? "last recorded" : "none since admission"} ${hoursAgo(now, p.since)}`,
+        href: `/doctor/inpatients/${p.admissionId}`,
+      })),
+    });
+  }
+
+  if (cleaning.length > 0) {
+    const n = cleaning.length;
+    const oldest = cleaning.reduce<Date | null>(
+      (m, b) => (b.since && (!m || b.since.getTime() < m.getTime()) ? b.since : m),
+      null
+    );
+    const named = cleaning
+      .slice(0, 4)
+      .map((b) => `${b.wardName} ${b.bedNumber}`)
+      .join(", ");
+    rows.push({
+      key: "cleaning",
+      severity: "warn",
+      title: `${n} ${plural(n, "bed", "beds")} waiting on housekeeping over 2 hours`,
+      detail: `${named}${n > 4 ? ` and ${n - 4} more` : ""}${oldest ? ` · longest ${age(now, oldest)}` : ""}`,
+      href: "/beds",
+      verb: "Open bed board",
+    });
+  }
+
+  return rows;
 }

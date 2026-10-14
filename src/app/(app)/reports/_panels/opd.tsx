@@ -18,7 +18,7 @@ import { DayBars, Meter, PanelTitle, RankBar, SubHead, TrendCaption } from "../_
  */
 
 /** Lifecycle tone → the fill the queue bar and its legend share. */
-const TONE_FILL: Record<string, string> = {
+export const TONE_FILL: Record<string, string> = {
   neutral: "bg-ink-3",
   info: "bg-info",
   warn: "bg-warn",

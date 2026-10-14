@@ -47,12 +47,16 @@ export function dayKey(d: Date): string {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
-/** Parses the yyyy-mm-dd a date input submits. Anything else is ignored. */
+/**
+ * Parses the yyyy-mm-dd a date input submits. Anything else is ignored,
+ * including a date that does not exist (2026-02-30, 9999-12-32): Date would
+ * roll it over into another day, so it must read back as the same key.
+ */
 function parseKey(raw: string | undefined): Date | null {
   if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
   const [y, m, d] = raw.split("-").map(Number);
   const dt = new Date(y, m - 1, d);
-  return Number.isNaN(dt.getTime()) ? null : startOfDay(dt);
+  return Number.isNaN(dt.getTime()) || dayKey(dt) !== raw ? null : startOfDay(dt);
 }
 
 /**
@@ -88,6 +92,15 @@ export function resolveRange(params: { from?: string; to?: string }): DateRange 
         ? fmtDate(from)
         : `${fmtDate(from)} to ${fmtDate(to)}`,
   };
+}
+
+/**
+ * The period of the same length that ends the day before `r` starts: what a
+ * figure for `r` is compared with. Whole days only, so the previous period's
+ * figures are exactly what Reports shows for those dates.
+ */
+export function previousRange(r: DateRange): DateRange {
+  return resolveRange({ from: dayKey(addDays(r.from, -r.days)), to: dayKey(addDays(r.from, -1)) });
 }
 
 /** Every day in the period, oldest first — the spine the daily bars hang on. */
