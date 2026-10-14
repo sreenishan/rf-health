@@ -206,9 +206,15 @@ test("crafted submissions write nothing: no v_0, an unlisted choice, a non-numbe
   test.skip(!orders.has(NUMERIC), `${NUMERIC} is not on the service master`);
   await openOrder(page, NUMERIC);
   form = entryForm(page);
-  const value = form.locator('input[name="v_0"]');
-  await value.evaluate((el) => ((el as HTMLInputElement).type = "text"));
-  await value.fill("abc");
+  // After hydration, or React restores type="number" and the browser's own
+  // check blocks the submit before the server is ever asked.
+  await page.waitForLoadState("networkidle");
+  await form.locator('input[name="v_0"]').evaluate((el) => {
+    const input = el as HTMLInputElement;
+    input.type = "text";
+    input.value = "abc";
+    input.form!.noValidate = true;
+  });
   await form.getByRole("button", { name: "Save Results" }).click();
   await expect(page.getByText('Nothing was saved. Blood Glucose, Random must be a number, and "abc" is not one.')).toBeVisible();
   await expect(entryForm(page), "no result stored").toBeVisible();
