@@ -28,7 +28,7 @@ export function activeItem(items: NavItem[], pathname: string): NavItem | undefi
 const ADMIN_GROUPS: { label: string; hrefs: string[] }[] = [
   { label: "Overview", hrefs: ["/dashboard", "/reports"] },
   { label: "Front Desk", hrefs: ["/patients", "/appointments", "/follow-ups", "/opd", "/emergency", "/beds"] },
-  { label: "Clinical Services", hrefs: ["/lab", "/radiology", "/pharmacy", "/pharmacy/indents"] },
+  { label: "Clinical Services", hrefs: ["/surgeries", "/lab", "/radiology", "/pharmacy", "/pharmacy/indents"] },
   { label: "Finance & Records", hrefs: ["/billing", "/insurance", "/mrd"] },
   { label: "Administration", hrefs: ["/masters", "/audit"] },
 ];

@@ -59,6 +59,8 @@ export const WIPE_ORDER = [
   s.triage,
   s.followUp,
   s.appointment,
+  s.surgeryEvent,
+  s.surgery,
   s.admission,
   s.vitals,
   s.prescription,

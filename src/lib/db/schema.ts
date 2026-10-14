@@ -91,6 +91,85 @@ export const admission = pgTable("admission", {
   advanceAmount: integer("advance_amount").notNull().default(0),
 });
 
+/* ── Surgery / OT scheduling (migration 0008) ────────────────────────────── */
+
+/**
+ * A surgery case. tentative -> under_review -> a doctor's decision (fit,
+ * not_fit, deferred, investigations); deferred and investigations return to
+ * under_review; fit -> scheduled -> completed. Any state that is not final may
+ * be cancelled with a reason. Forward-only: a closed case is planned again as
+ * a new row. `encounterId` is the visit or admission it belongs to, when there
+ * is one. Vocabulary (statuses, decisions, theatres) lives in @/lib/surgery.
+ *
+ * `specialty` is the surgeon's specialty name when the case was planned, kept
+ * so the case reads the same if the specialty is later deactivated or stops
+ * performing surgery. `decision*`, `reviewOn`, `investigations*` hold the
+ * latest decision; every decision is also kept on its surgery_event.
+ */
+export const surgery = pgTable("surgery", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull().references(() => patient.id),
+  encounterId: integer("encounter_id").references(() => encounter.id),
+  procedureName: text("procedure_name").notNull(),
+  surgeonId: integer("surgeon_id").notNull().references(() => consultant.id),
+  specialty: text("specialty").notNull(),
+  /** A plan, not a booking: nothing is reserved until the case is scheduled. */
+  tentativeDate: ts("tentative_date"),
+  preferredTheatre: text("preferred_theatre"),
+  theatre: text("theatre"),
+  scheduledAt: ts("scheduled_at"),
+  durationMinutes: integer("duration_minutes"),
+  /** Free text as the clinician entered it. */
+  anaesthesia: text("anaesthesia"),
+  notes: text("notes"),
+  /** tentative | under_review | fit | not_fit | deferred | investigations | scheduled | completed | cancelled. */
+  status: text("status").notNull().default("tentative"),
+  /** Why it was cancelled. Set once, with the cancellation. */
+  statusReason: text("status_reason"),
+  /** fit | not_fit | deferred | investigations: the latest decision, recorded by a doctor. */
+  decision: text("decision"),
+  decisionNotes: text("decision_notes"),
+  decisionBy: integer("decision_by").references(() => appUser.id),
+  decisionAt: ts("decision_at"),
+  /** The day a deferred case is to be reviewed again. */
+  reviewOn: ts("review_on"),
+  /** What a doctor asked for before deciding, as entered. */
+  investigationsRequired: text("investigations_required"),
+  /** Existing lab or radiology orders of the patient linked to that request. */
+  investigationOrders: jsonb("investigation_orders")
+    .$type<{ kind: "lab" | "radiology"; orderId: number }[]>()
+    .notNull()
+    .default([]),
+  createdBy: integer("created_by").references(() => appUser.id),
+  createdAt: ts("created_at").notNull(),
+  /** When the status last moved. */
+  statusAt: ts("status_at"),
+});
+
+/**
+ * Every status move of a surgery (and every reschedule), with who made it.
+ * Insert-only. A decision keeps its notes in `reason` and its review-on date,
+ * investigations and linked orders in `detail`.
+ */
+export const surgeryEvent = pgTable("surgery_event", {
+  id: serial("id").primaryKey(),
+  surgeryId: integer("surgery_id").notNull().references(() => surgery.id),
+  fromStatus: text("from_status"),
+  toStatus: text("to_status").notNull(),
+  reason: text("reason"),
+  detail: jsonb("detail").$type<{
+    decision?: "fit" | "not_fit" | "deferred" | "investigations";
+    reviewOn?: string;
+    investigationsRequired?: string;
+    orders?: { kind: "lab" | "radiology"; orderId: number }[];
+  }>(),
+  at: ts("at").notNull(),
+  byUser: integer("by_user").references(() => appUser.id),
+});
+
+export type Surgery = typeof surgery.$inferSelect;
+export type SurgeryEvent = typeof surgeryEvent.$inferSelect;
+
 export const bedOccupancy = pgTable("bed_occupancy", {
   id: serial("id").primaryKey(),
   admissionId: integer("admission_id")

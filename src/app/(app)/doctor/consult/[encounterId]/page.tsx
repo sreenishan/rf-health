@@ -13,7 +13,6 @@ import {
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { encounterNoteTemplate, noteSpecialtySection } from "@/lib/specialties";
 import { signedByText, signerOf, signersById } from "@/lib/signers";
-import { inr } from "@/lib/money";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { TemplateForm } from "@/components/template-form";
