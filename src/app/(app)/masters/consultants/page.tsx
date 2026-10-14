@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { asc } from "drizzle-orm";
 import { db, consultant } from "@/lib/db";
-import { DEPARTMENTS } from "@/lib/constants";
+import { getSpecialties } from "@/lib/specialties";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Badge } from "@/components/ui/badge";
 import { saveConsultant } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
@@ -22,6 +22,11 @@ export default async function MastersConsultantsPage({
   const { edit } = await searchParams;
   const rows = await db.select().from(consultant).orderBy(asc(consultant.department), asc(consultant.name));
   const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
+  // Active specialties, plus the one an edited consultant is already filed
+  // under if it has since been deactivated, so saving never moves them silently.
+  const specialties = (await getSpecialties({ activeOnly: true })).map((s) => s.name);
+  const departments =
+    editing && !specialties.includes(editing.department) ? [...specialties, editing.department] : specialties;
 
   return (
     <>
@@ -80,11 +85,16 @@ export default async function MastersConsultantsPage({
                 <Field label="Name" required span={12}>
                   <Input name="name" defaultValue={editing?.name} required placeholder="Dr. …" />
                 </Field>
-                <Field label="Department" required span={12}>
-                  <Select name="department" defaultValue={editing?.department ?? DEPARTMENTS[0]} required>
-                    {DEPARTMENTS.map((d) => (
+                <Field
+                  label="Department"
+                  required
+                  span={12}
+                  hint={departments.length === 0 ? "No active specialty yet. Add one in Specialties first." : undefined}
+                >
+                  <Select name="department" defaultValue={editing?.department ?? departments[0]} required>
+                    {departments.map((d) => (
                       <option key={d} value={d}>
-                        {d}
+                        {specialties.includes(d) ? d : `${d} (inactive)`}
                       </option>
                     ))}
                   </Select>
@@ -100,7 +110,7 @@ export default async function MastersConsultantsPage({
                 </Field>
               </FieldGrid>
               <div className="mt-4 flex justify-end border-t border-line pt-3">
-                <Button type="submit">{editing ? "Save Changes" : "Add Consultant"}</Button>
+                <SubmitButton>{editing ? "Save Changes" : "Add Consultant"}</SubmitButton>
               </div>
             </form>
           </Panel>

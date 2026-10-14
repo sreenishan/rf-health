@@ -1,13 +1,9 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "./index";
 import * as s from "@/lib/db/schema";
-import {
-  DEPARTMENT_TEMPLATE,
-  SHIFTS,
-  UHID_PREFIX,
-  UHID_YEAR,
-  type Department,
-} from "@/lib/constants";
+import { SHIFTS } from "@/lib/constants";
+import { formatUhid } from "@/lib/numbering";
+import { SEED_TEMPLATE, type SeedSpecialty as Department } from "./specialties";
 import { splitRoomRent, splitShare } from "@/lib/money";
 import { first, one } from "@/lib/db";
 
@@ -172,9 +168,10 @@ function rateOf(name: string): number {
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
- * 2. PATIENTS — 60 registered, UHID RFH/2026/00001 … 00060
+ * 2. PATIENTS — 60 registered, UHID serials 00001 … 00060
  * Registration dates fan out over roughly the last 18 months (index 0 oldest,
- * the last few registered this week).
+ * the last few registered this week). Each UHID carries its own registration
+ * year (IST), so a patient registered in an earlier year carries that year.
  * ══════════════════════════════════════════════════════════════════════════ */
 
 type PatientSeed = {
@@ -1537,17 +1534,22 @@ export async function seedDemoData(db: Db): Promise<void> {
   /* ── Patients ──────────────────────────────────────────────────────────── */
   await db.insert(s.patient)
         .values(
-          PATIENTS.map((p, i) => ({
-            uhid: `${UHID_PREFIX}/${UHID_YEAR}/${String(i + 1).padStart(5, "0")}`,
-            name: p.name,
-            age: p.age,
-            sex: p.sex,
-            phone: p.phone,
-            address: p.address,
-            bloodGroup: p.bloodGroup,
-            allergies: p.allergies,
-            createdAt: registeredAt(now, i),
-          }))
+          PATIENTS.map((p, i) => {
+            const createdAt = registeredAt(now, i);
+            return {
+              // Numbered as the front desk numbers a registration: the year is
+              // the IST year of the registration itself (formatUhid).
+              uhid: formatUhid(i + 1, createdAt),
+              name: p.name,
+              age: p.age,
+              sex: p.sex,
+              phone: p.phone,
+              address: p.address,
+              bloodGroup: p.bloodGroup,
+              allergies: p.allergies,
+              createdAt,
+            };
+          })
         );
 
   /* ── Reference rows created by the structural seed ─────────────────────── */
@@ -1591,7 +1593,15 @@ export async function seedDemoData(db: Db): Promise<void> {
   };
 
   const userRows = await db.select().from(s.appUser);
-  const doctorUserId = userRows.find((u) => u.role === "doctor")?.id ?? null;
+  const doctorUser = userRows.find((u) => u.role === "doctor");
+  /**
+   * Who signed a seeded note. The demo has one doctor login, linked to one
+   * consultant: it signs that consultant's notes only. Every other seeded note
+   * records no signer ("Signer not recorded") rather than credit a doctor from
+   * another department with it.
+   */
+  const signerFor = (consultantId: number): number | null =>
+    doctorUser && doctorUser.consultantId === consultantId ? doctorUser.id : null;
 
   /* ── 24 inpatients ─────────────────────────────────────────────────────── */
 
@@ -1661,9 +1671,9 @@ export async function seedDemoData(db: Db): Promise<void> {
     await db.insert(s.clinicalNote)
             .values({
               encounterId: enc.id,
-              templateKey: DEPARTMENT_TEMPLATE[a.department],
+              templateKey: SEED_TEMPLATE[a.department],
               payload: notePayload(a.department, a.note),
-              authoredBy: doctorUserId,
+              authoredBy: signerFor(doctor.id),
               createdAt: clampPast(addMinutes(admittedAt, 45), now),
               signed: true,
             });
@@ -1788,9 +1798,9 @@ export async function seedDemoData(db: Db): Promise<void> {
       await db.insert(s.clinicalNote)
                 .values({
                   encounterId: enc.id,
-                  templateKey: DEPARTMENT_TEMPLATE[q.department],
+                  templateKey: SEED_TEMPLATE[q.department],
                   payload: notePayload(q.department, q.note),
-                  authoredBy: doctorUserId,
+                  authoredBy: signerFor(doctor.id),
                   createdAt: clampPast(addMinutes(startedAt, 25), now),
                   signed: true,
                 });
@@ -1870,9 +1880,9 @@ export async function seedDemoData(db: Db): Promise<void> {
     await db.insert(s.clinicalNote)
             .values({
               encounterId: enc.id,
-              templateKey: DEPARTMENT_TEMPLATE[d.department],
+              templateKey: SEED_TEMPLATE[d.department],
               payload: notePayload(d.department, d.note),
-              authoredBy: doctorUserId,
+              authoredBy: signerFor(doctor.id),
               createdAt: addMinutes(admittedAt, 50),
               signed: true,
             });
@@ -1882,7 +1892,7 @@ export async function seedDemoData(db: Db): Promise<void> {
               encounterId: enc.id,
               templateKey: "discharge-summary",
               payload: { ...d.summary },
-              authoredBy: doctorUserId,
+              authoredBy: signerFor(doctor.id),
               createdAt: addMinutes(dischargedAt, -60),
               signed: true,
             });

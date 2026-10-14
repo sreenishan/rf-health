@@ -6,16 +6,16 @@ import { ensureSeeded } from "@/lib/db/bootstrap";
 import { registerCasualtyArrival } from "@/app/actions/scheduling";
 import {
   ARRIVAL_MODES,
-  DEPARTMENTS,
   ENCOUNTER_STATUS,
   ENCOUNTER_STATUS_ORDER,
   TRIAGE_LEVELS,
-  type Department,
 } from "@/lib/constants";
+import { bookableSpecialties } from "@/lib/specialties";
 import { cn, fmtDateTime } from "@/lib/utils";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
-import { PageHeader, Panel } from "@/components/ui/panel";
+import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { withParams } from "../../appointments/_lib/scheduling";
 import { PatientPicker, StepTitle } from "../../appointments/_lib/scheduling-ui";
 import { requirePageAccess } from "@/lib/auth";
@@ -86,12 +86,34 @@ export default async function CasualtyIntakePage({
   const complaint = (sp.complaint ?? "").trim();
 
   const doctors = await db.select().from(consultant).orderBy(asc(consultant.name));
-  const byId = doctors.find((c) => String(c.id) === (sp.consultantId ?? ""));
-  const dept: Department = byId
-    ? (byId.department as Department)
-    : (DEPARTMENTS.find((d) => d === sp.department) ?? DEPARTMENTS[0]);
+  // Active specialties that have someone to receive the patient.
+  const departments = await bookableSpecialties(doctors);
+  // Not a consultant in a deactivated specialty (registerCasualtyArrival refuses them too).
+  const byId = doctors.find((c) => String(c.id) === (sp.consultantId ?? "") && departments.includes(c.department));
+  const dept = byId
+    ? byId.department
+    : (departments.find((d) => d === sp.department) ?? departments[0]);
   const inDept = doctors.filter((c) => c.department === dept);
   const chosen = byId ?? inDept[0];
+  if (!chosen) {
+    return (
+      <>
+        <PageHeader title="Casualty Arrival" />
+        <Panel>
+          <EmptyState
+            icon={<Siren strokeWidth={1.5} />}
+            title="No consultant to receive the patient"
+            message="No active specialty has a consultant yet. An administrator adds them in Masters, under Specialties and Consultants."
+            action={
+              <Link href="/emergency" className={buttonVariants({ variant: "secondary" })}>
+                Back to casualty
+              </Link>
+            }
+          />
+        </Panel>
+      </>
+    );
+  }
 
   const selectedPatient = await db
       .select()
@@ -235,7 +257,7 @@ export default async function CasualtyIntakePage({
             actions={<span className="text-[11px] text-ink-3">{dept}</span>}
           >
             <div className="mb-2 flex flex-wrap gap-1.5">
-              {DEPARTMENTS.map((d) => (
+              {departments.map((d) => (
                 <Link
                   key={d}
                   href={withParams("/emergency/new", {
@@ -325,10 +347,10 @@ export default async function CasualtyIntakePage({
               </span>
               , and places them on the casualty board by acuity.
             </p>
-            <Button type="submit" size="lg">
+            <SubmitButton size="lg">
               <Siren size={15} strokeWidth={2} />
               Register Arrival
-            </Button>
+            </SubmitButton>
           </div>
         </form>
       )}

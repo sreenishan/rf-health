@@ -13,6 +13,7 @@ import {
   setOptionalDateTime,
   switchRole,
 } from "./support/ui";
+import { istYear } from "../src/lib/numbering";
 
 /**
  * The §5 demo walkthrough, end to end, in the order a presenter performs it.
@@ -96,7 +97,10 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     await fillField(form, /^Address/, PATIENT.address);
     await selectField(form, /^Blood Group/, PATIENT.bloodGroup);
     await fillField(form, /^Known Allergies/, PATIENT.allergies);
+    // Required and never pre-ticked: the clerk confirms the patient's consent.
+    await form.getByRole("checkbox", { name: /I confirm that the patient has provided consent/ }).check();
 
+    const registeringFrom = new Date();
     await page.getByRole("button", { name: "Register Patient" }).click();
 
     // A previous run (without a Reset Demo since) left this same name and mobile
@@ -112,9 +116,16 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     // Lands on the profile, with a UHID allocated on save.
     await page.waitForURL(/\/patients\/\d+$/);
     await expect(page.getByRole("heading", { name: PATIENT.name })).toBeVisible();
+    await expect(page.locator("[data-consent-status]")).toContainText("Consent recorded:");
 
-    uhid = (await page.getByText(/^RFH\/\d{4}\/\d{5}$/).first().innerText()).trim();
-    expect(uhid, "UHID allocated on registration").toMatch(/^RFH\/2026\/\d{5}$/);
+    uhid =(await page.getByText(/^RFH\/\d{4}\/\d{5}$/).first().innerText()).trim();
+    expect(uhid, "UHID allocated on registration").toMatch(/^RFH\/\d{4}\/\d{5}$/);
+    // Its year is the IST year of the registration (either side of a midnight
+    // that fell while the form was being saved).
+    expect(
+      [istYear(registeringFrom), istYear(new Date())],
+      "UHID year is the IST year of registration"
+    ).toContain(Number(uhid.split("/")[1]));
   });
 
   /* ── 3 · Book an OPD visit against a TPA ───────────────────────────────── */
@@ -188,7 +199,7 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     encounterId = page.url().match(/\/doctor\/consult\/(\d+)/)![1];
 
     const notePanel = panel(page, /Consultation Note/);
-    const labPanel = panel(page, /^Lab Orders$/);
+    const labPanel = panel(page, /^Investigations$/);
     const rxPanel = panel(page, /^Prescription$/);
 
     /**
@@ -221,12 +232,17 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
       await labPanel.getByRole("combobox", { name: /investigation/i }).selectOption(chosen.value);
       await labPanel.getByRole("button", { name: "Add", exact: true }).click();
       // Assert on the running count, not on the name: the name also appears in
-      // the select's own option list, so matching it proves nothing was raised.
-      await expect(labPanel).toContainText(`${i + 1} raised`);
+      // the select's own option list, so matching it proves nothing was ordered.
+      await expect(labPanel).toContainText(`${i + 1} ordered`);
     }
 
-    // One prescription. Dose, frequency, duration and quantity ship pre-set.
+    // One prescription. Dose, frequency, duration and quantity start empty:
+    // the prescriber chooses each one.
     await fillField(rxPanel, /^Drug/, DRUG);
+    await selectField(rxPanel, /^Dose/, "1 tab");
+    await selectField(rxPanel, /^Frequency/, "1-0-1 · twice daily (BD)");
+    await selectField(rxPanel, /^Duration/, "5 days");
+    await fillField(rxPanel, /^Quantity/, "10");
     await rxPanel.getByRole("button", { name: /^Add to /i }).click();
     await expect(rxPanel).toContainText(DRUG);
 
@@ -386,20 +402,35 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     await expect(panel(page, /^Clinical Notes$/).getByText(roundText)).toBeVisible();
 
     // One more investigation, raised from the ward rather than the clinic.
-    const labPanel = panel(page, /^Lab Orders$/);
+    const labPanel = panel(page, /^Investigations$/);
     const options = await labServiceOptions(labPanel);
     const fresh = options.find((o) => o.name !== labOne && o.name !== labTwo);
     expect(fresh, "a third laboratory service to order").toBeTruthy();
     wardLab = fresh!.name;
-    const raisedBefore = (await labPanel.innerText()).match(/(\d+) raised/)?.[1] ?? "0";
+    const raisedBefore = (await labPanel.innerText()).match(/(\d+) ordered/)?.[1] ?? "0";
     await labPanel.getByRole("combobox", { name: /investigation/i }).selectOption(fresh!.value);
     await labPanel.getByRole("button", { name: "Add", exact: true }).click();
     // Count again rather than matching the name — the name is also in the
     // select's option list, so a name match would pass without an order.
-    await expect(labPanel).toContainText(`${Number(raisedBefore) + 1} raised`);
+    await expect(labPanel).toContainText(`${Number(raisedBefore) + 1} ordered`);
 
     // Discharge — the six summary fields, then release the bed.
     const dischargePanel = panel(page, /^Discharge$/);
+
+    // Owner decision: nothing on the chart is in the summary until the doctor
+    // puts it there. The consultation's provisional diagnosis is shown for
+    // reference in "On the chart" and goes in only through its Add button; the
+    // type is chosen.
+    const finalDiagnosis = control(dischargePanel, /^Final Diagnosis/);
+    await expect(control(dischargePanel, /^Discharge Type/)).toHaveValue("");
+    await expect(finalDiagnosis).toHaveValue("");
+    await expect(control(dischargePanel, /^Discharge Medication/)).toHaveValue("");
+    await expect(dischargePanel).toContainText(CONSULT_NOTE.diagnosis);
+    await dischargePanel
+      .getByRole("button", { name: `Add to Final Diagnosis: ${CONSULT_NOTE.diagnosis}`, exact: true })
+      .click();
+    await expect(finalDiagnosis).toHaveValue(CONSULT_NOTE.diagnosis);
+
     await selectField(dischargePanel, /^Discharge Type/, "Routine Discharge");
     await fillField(
       dischargePanel,

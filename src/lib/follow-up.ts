@@ -1,0 +1,319 @@
+import { aliasedTable, and, asc, desc, eq, gte, ilike, inArray, lt, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { appUser, appointment, consultant, db, encounter, first, followUp, patient } from "@/lib/db";
+import type { EncounterStatus } from "@/lib/constants";
+import type { Tone } from "@/components/ui/badge";
+import {
+  CANCELLED,
+  NO_SHOW,
+  addDays,
+  isoDate,
+  startOfDay,
+  withParams,
+  type AppointmentStatus,
+} from "@/app/(app)/appointments/_lib/scheduling";
+
+/**
+ * Follow-up management: one vocabulary and one set of queries for the
+ * consultation screen, the worklist, the patient record, the booking form and
+ * the dashboard, so "overdue" means the same thing everywhere.
+ *
+ * Lifecycle, forward-only:
+ *   recommended  the consultant asked for a review; nothing booked yet
+ *   booked       an appointment holds it (`appointmentId`)
+ *   attended     that appointment's patient arrived at the desk
+ *   cancelled    withdrawn from recommended or booked, with a reason
+ *
+ * Derived, never stored:
+ *   lapsed    booked, but its appointment was cancelled or missed. It needs
+ *             booking again, and the booking form accepts it (the follow-up
+ *             stays booked and points at the new appointment, with an audit row).
+ *   to book   recommended, or lapsed. These are the worklist's first three tabs.
+ *   overdue   to book, and due before today.
+ *   late      booked for an appointment on a day after the due day.
+ */
+
+export const FOLLOW_UP_STATUS = {
+  recommended: "Recommended",
+  booked: "Booked",
+  attended: "Attended",
+  cancelled: "Cancelled",
+} as const;
+export type FollowUpStatus = keyof typeof FOLLOW_UP_STATUS;
+
+export const RECOMMENDED = "recommended" satisfies FollowUpStatus;
+export const FU_BOOKED = "booked" satisfies FollowUpStatus;
+export const ATTENDED = "attended" satisfies FollowUpStatus;
+export const FU_CANCELLED = "cancelled" satisfies FollowUpStatus;
+
+/** Still open: can be booked (or is) and can be cancelled. */
+export const OPEN_FOLLOW_UP: FollowUpStatus[] = [RECOMMENDED, FU_BOOKED];
+
+export const FOLLOW_UP_TONE: Record<FollowUpStatus, Tone> = {
+  recommended: "neutral",
+  booked: "info",
+  attended: "ok",
+  cancelled: "critical",
+};
+
+/** Appointment outcomes that leave a booked follow-up without a visit. */
+export const LAPSED_APPOINTMENT: AppointmentStatus[] = [CANCELLED, NO_SHOW];
+
+/**
+ * Encounter stages a follow-up can be recorded at: the consultation has begun
+ * and the visit is still open. Earlier, nobody has seen the patient yet; later,
+ * the visit has turned into an admission or been billed.
+ */
+export const RECORDABLE_STAGES: EncounterStatus[] = ["in_consultation", "consulted"];
+
+/** "Due in" choices on the consultation screen, in days. */
+export const DUE_PRESETS = [7, 14, 30] as const;
+
+/** The reason a front-desk booking carries when it comes from a follow-up. */
+export const FOLLOW_UP_REASON = "Follow-up review";
+
+/* ── Days ────────────────────────────────────────────────────────────────── */
+
+/** `YYYY-MM-DD` as a local midnight, or undefined (unlike parseIsoDate, no fallback to today). */
+export function parseDay(raw: string | undefined | null): Date | undefined {
+  const value = (raw ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  const [y, m, d] = value.split("-").map(Number);
+  const day = new Date(y, m - 1, d);
+  return isoDate(day) === value ? day : undefined;
+}
+
+/** Today, tomorrow and the end of "this week" (the seven days from today). */
+export function followUpWindows(now: Date = new Date()) {
+  const today = startOfDay(now);
+  return { today, tomorrow: addDays(today, 1), weekEnd: addDays(today, 7) };
+}
+type Windows = ReturnType<typeof followUpWindows>;
+
+/* ── Worklist views ──────────────────────────────────────────────────────── */
+
+export const FOLLOW_UP_VIEWS = {
+  overdue: "Overdue",
+  week: "Due this week",
+  upcoming: "Upcoming",
+  booked: "Booked",
+  all: "All",
+} as const;
+export type FollowUpView = keyof typeof FOLLOW_UP_VIEWS;
+
+/** Recommended, or booked for an appointment that was cancelled or missed. Needs the appointment join. */
+const toBook: SQL = or(
+  eq(followUp.status, RECOMMENDED),
+  and(eq(followUp.status, FU_BOOKED), inArray(appointment.status, LAPSED_APPOINTMENT))
+)!;
+
+/** Booked, with the appointment still standing. */
+const bookedLive: SQL = and(eq(followUp.status, FU_BOOKED), notInArray(appointment.status, LAPSED_APPOINTMENT))!;
+
+function viewWhere(view: FollowUpView, w: Windows): SQL | undefined {
+  switch (view) {
+    case "overdue":
+      return and(toBook, lt(followUp.dueOn, w.today));
+    case "week":
+      return and(toBook, gte(followUp.dueOn, w.today), lt(followUp.dueOn, w.weekEnd));
+    case "upcoming":
+      return and(toBook, gte(followUp.dueOn, w.weekEnd));
+    case "booked":
+      return bookedLive;
+    case "all":
+      return undefined;
+  }
+}
+
+export type FollowUpFilters = {
+  consultantId?: number;
+  /** Due on or after this local midnight. */
+  from?: Date;
+  /** Due on or before this local midnight (the whole day is included). */
+  to?: Date;
+  /** Patient name, UHID or mobile. */
+  q?: string;
+};
+
+function filterWhere(f: FollowUpFilters): SQL | undefined {
+  const term = f.q?.trim().replace(/[%_]/g, "");
+  return and(
+    f.consultantId ? eq(followUp.consultantId, f.consultantId) : undefined,
+    f.from ? gte(followUp.dueOn, f.from) : undefined,
+    f.to ? lt(followUp.dueOn, addDays(f.to, 1)) : undefined,
+    term
+      ? inArray(
+          followUp.patientId,
+          db
+            .select({ id: patient.id })
+            .from(patient)
+            .where(or(ilike(patient.name, `%${term}%`), ilike(patient.uhid, `%${term}%`), ilike(patient.phone, `%${term}%`)))
+        )
+      : undefined
+  );
+}
+
+const countWhere = (cond: SQL | undefined) =>
+  cond ? sql<number>`(count(*) filter (where ${cond}))::int` : sql<number>`count(*)::int`;
+
+/**
+ * How many follow-ups fall in each worklist tab (plus "due today", the part of
+ * "due this week" that is today), under the same filters the list applies.
+ */
+export async function countFollowUps(now: Date = new Date(), filters: FollowUpFilters = {}) {
+  const w = followUpWindows(now);
+  const row = await db
+    .select({
+      overdue: countWhere(viewWhere("overdue", w)),
+      dueToday: countWhere(and(toBook, gte(followUp.dueOn, w.today), lt(followUp.dueOn, w.tomorrow))),
+      week: countWhere(viewWhere("week", w)),
+      upcoming: countWhere(viewWhere("upcoming", w)),
+      booked: countWhere(viewWhere("booked", w)),
+      all: countWhere(undefined),
+    })
+    .from(followUp)
+    .leftJoin(appointment, eq(appointment.id, followUp.appointmentId))
+    .where(filterWhere(filters))
+    .then(first);
+  return {
+    overdue: row?.overdue ?? 0,
+    dueToday: row?.dueToday ?? 0,
+    week: row?.week ?? 0,
+    upcoming: row?.upcoming ?? 0,
+    booked: row?.booked ?? 0,
+    all: row?.all ?? 0,
+  };
+}
+
+/**
+ * For the dashboard. Follow-ups still to be booked: past their due day
+ * (`overdue`, the worklist's Overdue tab), due today (`dueToday`), and due in
+ * the seven days from today (`dueThisWeek`, the Due this week tab; it includes
+ * today's). Computed by the same conditions as /follow-ups.
+ */
+export async function getFollowUpCounts(now: Date = new Date()): Promise<{ overdue: number; dueToday: number; dueThisWeek: number }> {
+  const c = await countFollowUps(now);
+  return { overdue: c.overdue, dueToday: c.dueToday, dueThisWeek: c.week };
+}
+
+/* ── Rows ────────────────────────────────────────────────────────────────── */
+
+const creator = aliasedTable(appUser, "follow_up_creator");
+
+const ROW = {
+  id: followUp.id,
+  status: followUp.status,
+  dueOn: followUp.dueOn,
+  instructions: followUp.instructions,
+  cancelReason: followUp.cancelReason,
+  createdAt: followUp.createdAt,
+  statusAt: followUp.statusAt,
+  encounterId: followUp.encounterId,
+  patientId: followUp.patientId,
+  patientName: patient.name,
+  uhid: patient.uhid,
+  consultantId: followUp.consultantId,
+  consultantName: consultant.name,
+  department: consultant.department,
+  appointmentId: followUp.appointmentId,
+  appointmentSlotAt: appointment.slotAt,
+  appointmentStatus: appointment.status,
+  visitAt: encounter.startedAt,
+  createdByName: creator.name,
+};
+
+function rowsQuery() {
+  return db
+    .select(ROW)
+    .from(followUp)
+    .innerJoin(patient, eq(patient.id, followUp.patientId))
+    .innerJoin(consultant, eq(consultant.id, followUp.consultantId))
+    .innerJoin(encounter, eq(encounter.id, followUp.encounterId))
+    .leftJoin(appointment, eq(appointment.id, followUp.appointmentId))
+    .leftJoin(creator, eq(creator.id, followUp.createdBy));
+}
+
+export type FollowUpRow = Awaited<ReturnType<typeof followUpsForPatient>>[number];
+
+/** One page of the worklist, in the order each tab is worked. */
+export async function listFollowUps(opts: {
+  view: FollowUpView;
+  filters: FollowUpFilters;
+  now?: Date;
+  limit: number;
+  offset: number;
+}) {
+  const w = followUpWindows(opts.now);
+  const order =
+    opts.view === "booked"
+      ? [asc(appointment.slotAt), asc(followUp.id)]
+      : opts.view === "all"
+        ? [desc(followUp.dueOn), desc(followUp.id)]
+        : [asc(followUp.dueOn), asc(followUp.id)];
+  return await rowsQuery()
+    .where(and(viewWhere(opts.view, w), filterWhere(opts.filters)))
+    .orderBy(...order)
+    .limit(opts.limit)
+    .offset(opts.offset);
+}
+
+/** Every follow-up of one patient, newest first. */
+export async function followUpsForPatient(patientId: number) {
+  return await rowsQuery()
+    .where(eq(followUp.patientId, patientId))
+    .orderBy(desc(followUp.createdAt), desc(followUp.id));
+}
+
+export async function followUpById(id: number) {
+  return await rowsQuery().where(eq(followUp.id, id)).then(first);
+}
+
+/** The follow-up an appointment was booked for, if any. */
+export async function followUpForAppointment(appointmentId: number) {
+  return await rowsQuery().where(eq(followUp.appointmentId, appointmentId)).then(first);
+}
+
+/* ── Derived state ───────────────────────────────────────────────────────── */
+
+type Derivable = {
+  status: string;
+  dueOn: Date;
+  appointmentStatus: string | null;
+  appointmentSlotAt: Date | null;
+};
+
+export function followUpFlags(f: Derivable, now: Date = new Date()) {
+  const { today } = followUpWindows(now);
+  const lapsed =
+    f.status === FU_BOOKED && !!f.appointmentStatus && LAPSED_APPOINTMENT.includes(f.appointmentStatus as AppointmentStatus);
+  const needsBooking = f.status === RECOMMENDED || lapsed;
+  return {
+    open: (OPEN_FOLLOW_UP as string[]).includes(f.status),
+    lapsed,
+    needsBooking,
+    overdue: needsBooking && f.dueOn.getTime() < today.getTime(),
+    late:
+      f.status === FU_BOOKED &&
+      !lapsed &&
+      !!f.appointmentSlotAt &&
+      startOfDay(f.appointmentSlotAt).getTime() > f.dueOn.getTime(),
+  };
+}
+
+/**
+ * The booking form, filled in for this follow-up: its patient, its consultant,
+ * its due day (or today, if that has passed: a slot in the past cannot be kept).
+ * The reason is filled in by the form itself, so no free text rides in the URL.
+ */
+export function followUpBookHref(
+  f: { id: number; patientId: number; consultantId: number; dueOn: Date },
+  now: Date = new Date()
+): string {
+  const { today } = followUpWindows(now);
+  const day = f.dueOn.getTime() < today.getTime() ? today : f.dueOn;
+  return withParams("/appointments/new", {
+    patientId: f.patientId,
+    consultantId: f.consultantId,
+    date: isoDate(day),
+    followUpId: f.id,
+  });
+}

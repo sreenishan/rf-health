@@ -8,13 +8,14 @@ import { cookies } from "next/headers";
  */
 const REASON_COOKIE = "rf_booking_reason";
 
-export async function keepBookingReason(reason: string) {
+export async function keepBookingReason(reason: string, patientId = 0) {
   const jar = await cookies();
   if (!reason) {
     jar.delete({ name: REASON_COOKIE, path: "/appointments/new" });
     return;
   }
-  jar.set(REASON_COOKIE, encodeURIComponent(reason), {
+  // Tied to the patient it was typed for, so it never reaches another patient's form.
+  jar.set(REASON_COOKIE, encodeURIComponent(JSON.stringify({ p: patientId, r: reason })), {
     path: "/appointments/new",
     maxAge: 300,
     httpOnly: true,
@@ -22,11 +23,12 @@ export async function keepBookingReason(reason: string) {
   });
 }
 
-export async function readBookingReason(): Promise<string> {
+export async function readBookingReason(patientId: number): Promise<string> {
   const raw = (await cookies()).get(REASON_COOKIE)?.value;
   if (!raw) return "";
   try {
-    return decodeURIComponent(raw);
+    const v = JSON.parse(decodeURIComponent(raw)) as { p?: unknown; r?: unknown };
+    return v.p === patientId && typeof v.r === "string" ? v.r : "";
   } catch {
     return "";
   }

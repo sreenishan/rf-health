@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { and, asc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import {
+  CalendarCheck,
   AlertOctagon,
   AlertTriangle,
   ArrowRight,
@@ -14,6 +15,7 @@ import {
   LogIn,
   Receipt,
   ScanLine,
+  Scissors,
   TestTube,
   UserPlus,
   Users,
@@ -24,6 +26,8 @@ import { ensureSeeded } from "@/lib/db/bootstrap";
 import { getCurrentUser, requirePageAccess } from "@/lib/auth";
 import { ENCOUNTER_STATUS, STATUS_TONE, type EncounterStatus } from "@/lib/constants";
 import { getHospitalBrand } from "@/lib/hospital";
+import { getFollowUpCounts } from "@/lib/follow-up";
+import { getSurgeryCounts } from "../surgeries/_lib/queries";
 import { getBillableEncounters } from "@/lib/billing";
 import { ageSex, cn, fmtTime } from "@/lib/utils";
 import { PageHeader, Panel } from "@/components/ui/panel";
@@ -61,7 +65,7 @@ function greeting(d: Date) {
 }
 
 export default async function DashboardPage() {
-  await requirePageAccess();
+  const viewer = await requirePageAccess();
   await ensureSeeded();
   const user = await getCurrentUser();
 
@@ -111,6 +115,8 @@ export default async function DashboardPage() {
     trends,
     arrivals,
     hospital,
+    followUps,
+    surgeries,
   ] = await Promise.all([
     getCensus(range),
     getOpdActivity(range),
@@ -159,8 +165,12 @@ export default async function DashboardPage() {
     getTrends(range.from),
     getArrivalsByHour(range.from),
     getHospitalBrand(),
+    // Follow-ups still to be booked, counted exactly as the /follow-ups worklist counts them.
+    getFollowUpCounts(now),
+    // Surgery cases, counted exactly as the /surgeries tabs count them.
+    getSurgeryCounts(now),
   ]);
-  const alerts = await getAlerts(now, census.wards);
+  const alerts = await getAlerts(now, census.wards, viewer.role);
 
   const statusCount = (s: EncounterStatus) => opd.statuses.find((x) => x.status === s)?.count ?? 0;
   const waiting = statusCount("waiting") + statusCount("vitals_done");
@@ -176,7 +186,8 @@ export default async function DashboardPage() {
 
   const admissionRequests = admissionRequestRows[0]?.n ?? 0;
 
-  const labToCollect = lab.filter((r) => r.stage === "ordered" && !r.encounter.endedAt).length;
+  // As the bench counts it: every order not yet drawn, closed visits included.
+  const labToCollect = lab.filter((r) => r.stage === "ordered").length;
   const labToResult = lab.filter((r) => r.stage === "collected").length;
   const labToValidate = lab.filter((r) => r.stage === "resulted").length;
   const radToPerform = rad.filter((r) => r.order.status === "ordered").length;
@@ -193,6 +204,11 @@ export default async function DashboardPage() {
     { label: "Imaging reports to write", count: radToReport, href: "/radiology", icon: ScanLine },
     { label: "Encounters to bill", count: toBill, href: "/billing", icon: Receipt },
     { label: "Records to code", count: toCode, href: "/mrd", icon: FileSearch },
+    { label: "Follow-ups overdue", count: followUps.overdue, href: "/follow-ups?view=overdue", icon: CalendarCheck },
+    { label: "Follow-ups due this week", count: followUps.dueThisWeek, href: "/follow-ups?view=week", icon: CalendarCheck },
+    { label: "Surgeries awaiting review", count: surgeries.awaitingReview, href: "/surgeries", icon: Scissors },
+    { label: "Surgeries ready to schedule", count: surgeries.readyToSchedule, href: "/surgeries?tab=ready", icon: Scissors },
+    { label: "Surgeries today", count: surgeries.today, href: `/surgeries?tab=scheduled&from=${dayKey(now)}&to=${dayKey(now)}`, icon: Scissors },
   ];
 
 

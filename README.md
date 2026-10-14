@@ -79,8 +79,10 @@ npm run db:restore -- backups/<folder> # into the dev database
 A backup is one JSON file per table plus a manifest, kept in `./backups`
 (git-ignored; copy it somewhere safe). The schema itself lives in `./drizzle`.
 Restore only runs into an empty, freshly migrated database and refuses
-otherwise, so it can never overwrite data. Take a production backup before
-every production migration and before any Reset Demo on the live site.
+otherwise, so it can never overwrite data. (The one exception is the default
+specialties migration 0009 inserts: restore replaces them with the backup's.)
+Take a production backup before every production migration and before any
+Reset Demo on the live site.
 
 ## Deploying
 
@@ -132,7 +134,7 @@ at any point.
 
 | # | Role | Action |
 |---|---|---|
-| 1 | Front Desk | Register a patient — UHID auto-generates as `RFH/2026/00XXX` |
+| 1 | Front Desk | Register a patient — UHID auto-generates as `RFH/<year>/00XXX` (the registration year, India time) |
 | 2 | Front Desk | Book an OPD visit against a department and consultant |
 | 3 | Nurse | Record vitals from the OPD queue → *Vitals Done* |
 | 4 | Doctor | Open the consultation, fill the specialty note, raise two lab orders and a prescription, advise admission, sign. **Print the prescription.** |
@@ -188,8 +190,19 @@ The five core tables — `patient`, `encounter`, `admission`, `bed_occupancy`,
 is disposable. Two additive side tables (`encounter_payer`, `bill_posting`) exist
 so those five keep exactly their specified shape.
 
-All money is stored as **integer rupees**. Clinical note templates are four JSON
+All money is stored as **integer rupees**. Clinical note templates are JSON
 files in `src/lib/templates/` read by one generic renderer — there is no template
-engine, versioning or admin editor behind them.
+engine, versioning or template editor behind them. Specialties are a database
+master (Masters, Specialties): each names the template its notes use (the
+specialty-neutral `general-consultation` unless it has its own), whether it
+performs surgery, and any clinical fields the administrator adds to its notes
+(never deleted, only deactivated; each note keeps a snapshot of the fields it
+was written with). A signed note always reads in the template it was written with.
+A new note starts empty: templates carry no default values, and normal findings
+go into a field only when the clinician clicks its "Normal" button. The discharge
+summary lists the chart's diagnosis and prescriptions under "On the chart" for
+reference; each goes in only through its own Add button, and the discharge type
+is always chosen. An unsaved note is kept as a draft for its own author only, for
+up to 8 hours, and is cleared on sign-out or switching user.
 
 See `docs/CONVENTIONS.md` for the code conventions used throughout.

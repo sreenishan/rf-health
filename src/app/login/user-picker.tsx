@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ChevronRight, Loader2, Search, X } from "lucide-react";
 import { loginAs } from "@/app/actions/session";
 import { cn } from "@/lib/utils";
+import { SubmitButton } from "@/components/ui/submit-button";
 
 export type PickerUser = {
   id: number;
@@ -44,7 +45,7 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
           placeholder="Search users or roles..."
           aria-label="Search users or roles"
           aria-controls="login-profiles"
-          className="login-focus h-[44px] w-full rounded-[10px] border border-brand-line bg-white pl-[40px] pr-[40px] text-[14px] text-brand-ink placeholder:text-brand-ink-3 hover:border-[#cfd7e0] focus:border-brand-blue focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+          className="login-focus h-[44px] w-full rounded-[10px] border border-brand-line bg-white pl-[40px] pr-[40px] text-[14px] text-brand-ink placeholder:text-brand-ink-3 hover:border-[#cfd7e0] focus:border-brand-accent focus:outline-none [&::-webkit-search-cancel-button]:hidden"
         />
         {query && (
           <button
@@ -71,7 +72,7 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
             <button
               type="button"
               onClick={() => setQuery("")}
-              className="login-focus mt-[8px] text-[13px] font-medium text-brand-blue hover:underline"
+              className="login-focus mt-[8px] text-[13px] font-medium text-brand-accent hover:underline"
             >
               Show all profiles
             </button>
@@ -86,15 +87,16 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
                     action={loginAs.bind(null, u.id, u.landing)}
                     onSubmit={() => setSelectedId(u.id)}
                   >
-                    <button
-                      type="submit"
+                    <SubmitButton
+                      unstyled
+                      spinner={false}
                       aria-label={`${u.name}, ${u.roleLabel}`}
                       aria-busy={selected || undefined}
                       className={cn(
                         "login-focus group flex min-h-[64px] w-full items-center gap-[14px] rounded-[12px] border bg-white px-[16px] py-[12px] text-left",
-                        "hover:border-brand-blue-border hover:bg-brand-blue-soft",
+                        "hover:border-brand-accent-border hover:bg-brand-accent-soft",
                         selected
-                          ? "border-brand-blue-border bg-brand-blue-soft shadow-[inset_3px_0_0_var(--color-brand-blue)]"
+                          ? "border-brand-accent-border bg-brand-accent-soft shadow-[inset_3px_0_0_var(--color-brand-accent)]"
                           : "border-brand-line",
                       )}
                     >
@@ -103,8 +105,8 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
                         className={cn(
                           "flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full text-[14px] font-semibold",
                           selected
-                            ? "bg-brand-blue text-white"
-                            : "bg-brand-canvas text-brand-navy-2 ring-1 ring-brand-line group-hover:bg-white group-hover:ring-brand-blue-border",
+                            ? "bg-brand-accent text-white"
+                            : "bg-brand-canvas text-brand-navy-2 ring-1 ring-brand-line group-hover:bg-white group-hover:ring-brand-accent-border",
                         )}
                       >
                         {u.name.replace(/^Dr\.\s+|^Sr\.\s+/, "").charAt(0)}
@@ -137,17 +139,17 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
                           size={16}
                           strokeWidth={2}
                           aria-hidden
-                          className="shrink-0 animate-spin text-brand-blue"
+                          className="shrink-0 animate-spin text-brand-accent"
                         />
                       ) : (
                         <ChevronRight
                           size={16}
                           strokeWidth={2}
                           aria-hidden
-                          className="shrink-0 text-[#a3b1bf] transition-transform duration-150 ease-out group-hover:translate-x-[2px] group-hover:text-brand-blue"
+                          className="shrink-0 text-[#a3b1bf] transition-transform duration-150 ease-out group-hover:translate-x-[2px] group-hover:text-brand-accent"
                         />
                       )}
-                    </button>
+                    </SubmitButton>
                   </form>
                 </li>
               );

@@ -13,7 +13,8 @@ import { inr } from "@/lib/money";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { StatusBadge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Input, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -115,7 +116,8 @@ export default async function ClaimRecordPage({
               bodyClassName="p-0"
             >
               <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-4 px-3 py-3">
-                <Fact label="Claim No." value={claimNo(encounterId)} />
+                {/* The number it gets if submitted now (its year is the claim's own). */}
+                <Fact label="Claim No." value={claimNo(encounterId, new Date())} />
                 <Fact label="Bill" value={billNo(encounterId)} />
                 <Fact label="Bill date" value={fmtDate(summary.billDate)} />
                 <Fact label="Bill gross" value={inr(summary.gross)} />
@@ -132,7 +134,7 @@ export default async function ClaimRecordPage({
                 {isBilled && claimable > 0 ? (
                   <form action={submitClaim}>
                     <input type="hidden" name="encounterId" value={encounterId} />
-                    <Button type="submit">Submit Claim · {inr(claimable)}</Button>
+                    <SubmitButton>Submit Claim · {inr(claimable)}</SubmitButton>
                   </form>
                 ) : (
                   <span className="shrink-0 text-[11.5px] font-medium text-warn">
@@ -225,23 +227,22 @@ export default async function ClaimRecordPage({
                       of <span className="tnum font-medium text-ink-2">{inr(cl.claimedAmount)}</span>.
                     </p>
                     <div className="flex items-center gap-2">
-                      <Button type="submit" name="outcome" value="settled">
+                      <SubmitButton name="outcome" value="settled">
                         Record Settlement
-                      </Button>
+                      </SubmitButton>
                       {cl.status === "submitted" && (
-                        <Button type="submit" name="outcome" value="queried" variant="secondary">
+                        <SubmitButton name="outcome" value="queried" variant="secondary">
                           Payer Raised Query
-                        </Button>
+                        </SubmitButton>
                       )}
-                      <Button
-                        type="submit"
+                      <SubmitButton
                         name="outcome"
                         value="rejected"
                         variant="secondary"
                         className="text-critical hover:border-critical-border hover:bg-critical-soft hover:text-critical"
                       >
                         Record Rejection
-                      </Button>
+                      </SubmitButton>
                     </div>
                   </div>
                 </form>

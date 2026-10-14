@@ -4,7 +4,7 @@ import { db, bed, ward } from "@/lib/db";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { saveBed } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
@@ -127,7 +127,7 @@ export default async function MastersBedsPage({
                 Occupied/vacant is written by admission and discharge, never edited here.
               </p>
               <div className="mt-3 flex justify-end border-t border-line pt-3">
-                <Button type="submit">{editing ? "Save Changes" : "Add Bed"}</Button>
+                <SubmitButton>{editing ? "Save Changes" : "Add Bed"}</SubmitButton>
               </div>
             </form>
           </Panel>

@@ -28,7 +28,8 @@ import {
   type Preauth,
 } from "@/lib/db";
 import { billNos, getBillTotals, getUnbilledItemsByEncounter } from "@/lib/billing";
-import { UHID_PREFIX, UHID_YEAR, type EncounterStatus } from "@/lib/constants";
+import { type EncounterStatus } from "@/lib/constants";
+import { formatClaimNo, formatPreauthNo } from "@/lib/numbering";
 import { DISCHARGE_TEMPLATE_KEY } from "@/lib/templates";
 import { bedDays } from "@/lib/money";
 
@@ -45,16 +46,20 @@ export type ClaimStatus = "submitted" | "queried" | "settled" | "rejected";
  * Document numbering
  * Both series mirror `billNo` in @/lib/billing, so a pre-auth, a claim and the
  * bill they belong to read as one run of documents on the same encounter.
+ * The year is the IST year of the row's own date (requested_at, submitted_at):
+ * the number is written onto the row when it is created and never recomputed.
+ * Before the row exists, a screen previews it for "now", the moment it would
+ * be raised.
  * ──────────────────────────────────────────────────────────────────────────── */
 
-/** RFH/PA/2026/00012 — the pre-authorisation request number. */
-export function preauthNo(encounterId: number): string {
-  return `${UHID_PREFIX}/PA/${UHID_YEAR}/${String(encounterId).padStart(5, "0")}`;
+/** RFH/PA/2026/00012 — the pre-authorisation request number, raised at `requestedAt`. */
+export function preauthNo(encounterId: number, requestedAt: Date): string {
+  return formatPreauthNo(encounterId, requestedAt);
 }
 
-/** RFH/CL/2026/00038 — the claim number. */
-export function claimNo(encounterId: number): string {
-  return `${UHID_PREFIX}/CL/${UHID_YEAR}/${String(encounterId).padStart(5, "0")}`;
+/** RFH/CL/2026/00038 — the claim number, submitted at `submittedAt`. */
+export function claimNo(encounterId: number, submittedAt: Date): string {
+  return formatClaimNo(encounterId, submittedAt);
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -217,8 +222,8 @@ async function claimByEncounter(): Promise<Map<number, Claim>> {
  * The working diagnosis a pre-auth is raised on
  * ──────────────────────────────────────────────────────────────────────────── */
 
-/** Payload keys that hold a diagnosis, across every clinical template. */
-const DIAGNOSIS_KEYS = ["diagnosis", "provisional_diagnosis", "final_diagnosis"];
+/** Payload keys that hold a diagnosis, across every clinical template; a confirmed (final) one before the provisional one. */
+const DIAGNOSIS_KEYS = ["diagnosis", "final_diagnosis", "provisional_diagnosis"];
 
 function pickDiagnosis(payload: Record<string, string>): string | null {
   for (const k of DIAGNOSIS_KEYS) {
@@ -231,7 +236,8 @@ function pickDiagnosis(payload: Record<string, string>): string | null {
 /**
  * The diagnosis to raise a pre-auth on, per encounter. A signed discharge
  * summary's final diagnosis always wins; otherwise the latest consultation
- * note's provisional diagnosis. One grouped read rather than a query per row.
+ * note's final diagnosis, or its provisional one when no final diagnosis is
+ * recorded. One grouped read rather than a query per row.
  */
 export async function noteDiagnoses(encounterIds: number[]): Promise<Map<number, string>> {
   const out = new Map<number, string>();

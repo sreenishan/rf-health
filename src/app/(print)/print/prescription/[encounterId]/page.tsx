@@ -1,20 +1,22 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import {
   db,
+  admission,
   clinicalNote,
   consultant,
   encounter,
-  labOrder,
   patient,
   prescription,
-  vitals, first } from "@/lib/db";
-import { getTemplateForDepartment } from "@/lib/templates";
-import { ageSex, fmtDate, fmtDateTime } from "@/lib/utils";
+  vitals, first, type Prescription } from "@/lib/db";
+import { encounterNoteTemplate } from "@/lib/specialties";
+import { documentSignedByText, signerOf, signersById } from "@/lib/signers";
+import { ageSex, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-layout";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { findNoteField, noteMode, opNo } from "@/app/(app)/doctor/_lib/notes";
+import { findNoteDiagnosis, findNoteField, noteMode, opNo } from "@/app/(app)/doctor/_lib/notes";
 import { DocBlock } from "@/app/(app)/doctor/_lib/doc-block";
+import { encounterInvestigations } from "@/app/(app)/doctor/_lib/investigations";
 import { latestByEncounter, vitalsParts } from "@/app/(app)/doctor/_lib/vitals";
 import { requireSignedIn } from "@/lib/auth";
 
@@ -41,49 +43,76 @@ export default async function PrescriptionDocument({
   const pt = row.patient;
   const doc = row.consultant;
 
-  const template = getTemplateForDepartment(enc.department);
-
   const notes = await db
       .select()
       .from(clinicalNote)
       .where(eq(clinicalNote.encounterId, id))
       .orderBy(asc(clinicalNote.createdAt));
+  // The template the visit's notes were written in.
+  const template = await encounterNoteTemplate(enc, notes);
   const note =
     notes.find((n) => n.templateKey === template.key && noteMode(template, n.payload) === "consult") ??
     notes.find((n) => n.templateKey === template.key);
 
   const diagnosis = note
-    ? findNoteField(template, note.payload, noteMode(template, note.payload), /diagnos/)
+    ? findNoteDiagnosis(template, note.payload, noteMode(template, note.payload))
     : null;
   const advice = note
     ? findNoteField(template, note.payload, noteMode(template, note.payload), /plan|advice/)
     : null;
 
+  // The note this document quotes (diagnosis, advice) was signed by the login
+  // on it. The medicines record no prescriber, so the document names none for
+  // them beyond the consultant of record.
+  const noteSignedBy = note
+    ? documentSignedByText(
+        noteMode(template, note.payload) === "round" ? "Ward round note" : "Consultation note",
+        signerOf(await signersById([note.authoredBy]), note.authoredBy),
+        note.createdAt
+      )
+    : undefined;
+
   const rxs = await db
       .select()
       .from(prescription)
       .where(eq(prescription.encounterId, id))
-      .orderBy(asc(prescription.orderedAt));
+      .orderBy(asc(prescription.orderedAt), asc(prescription.id));
 
-  const labs = await db
-      .select()
-      .from(labOrder)
-      .where(eq(labOrder.encounterId, id))
-      .orderBy(asc(labOrder.orderedAt));
+  // An admission keeps its OPD encounter, so drugs prescribed on the ward are on
+  // it too. They print in their own section with the date each was prescribed,
+  // never as medicines advised at the consultation.
+  const adm = await db
+      .select({ admittedAt: admission.admittedAt })
+      .from(admission)
+      .where(eq(admission.encounterId, id))
+      .orderBy(desc(admission.admittedAt)).then(first);
+  const inStay = (r: Prescription) => !!adm && r.orderedAt >= adm.admittedAt;
+  const advisedRxs = rxs.filter((r) => !inStay(r));
+  const stayRxs = rxs.filter(inStay);
+
+  // Laboratory tests and imaging studies, each study once.
+  const labs = await encounterInvestigations(id);
 
   const latestVitals = latestByEncounter(
     (await db.select().from(vitals).where(eq(vitals.encounterId, id)))
   ).get(id);
 
   const allergies = pt.allergies?.trim();
+  // The document's date is the note it quotes (else the visit), not the date of
+  // any one medicine; each medicine carries its own.
   const issuedAt = note?.createdAt ?? enc.startedAt;
+  const issuedWhat = !note
+    ? "Visit"
+    : noteMode(template, note.payload) === "round"
+      ? "Ward Round"
+      : "Consultation";
 
   return (
     <PrintLayout
       docTitle="PRESCRIPTION"
       meta={[
         { label: "OP No", value: opNo(enc.id, enc.startedAt) },
-        { label: "Date", value: fmtDate(issuedAt) },
+        { label: `${issuedWhat} Date`, value: fmtDate(issuedAt) },
         { label: "UHID", value: pt.uhid },
       ]}
       footerNote="Please carry this prescription on your review visit."
@@ -96,7 +125,7 @@ export default async function PrescriptionDocument({
           { label: "UHID", value: <span className="tnum">{pt.uhid}</span> },
           { label: "Consultant", value: doc.name },
           { label: "Department", value: enc.department },
-          { label: "Date & Time", value: fmtDateTime(issuedAt) },
+          { label: issuedWhat, value: fmtDateTime(issuedAt) },
         ]}
       />
 
@@ -130,33 +159,14 @@ export default async function PrescriptionDocument({
           </h3>
         </div>
 
-        {rxs.length > 0 ? (
-          <Table>
-            <THead>
-              <TR>
-                <TH className="w-[34px]">Sl.</TH>
-                <TH>Drug</TH>
-                <TH className="w-[84px]">Dose</TH>
-                <TH className="w-[76px]">Frequency</TH>
-                <TH className="w-[74px]">Duration</TH>
-                <TH className="w-[48px]" numeric>
-                  Qty
-                </TH>
-              </TR>
-            </THead>
-            <TBody>
-              {rxs.map((r, i) => (
-                <TR key={r.id}>
-                  <TD className="tnum text-ink-3">{i + 1}</TD>
-                  <TD className="font-medium">{r.drugName}</TD>
-                  <TD className="whitespace-nowrap">{r.dose}</TD>
-                  <TD className="tnum">{r.frequency}</TD>
-                  <TD>{r.duration}</TD>
-                  <TD numeric>{r.quantity}</TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
+        {rxs.length > 0 && (
+          <p className="mb-1 text-[9.5px] leading-snug text-ink-3">
+            Medicines on this visit, issued under the consultant of record, each with the date and
+            time it was prescribed. The prescribing doctor is not recorded for each medicine.
+          </p>
+        )}
+        {advisedRxs.length > 0 ? (
+          <RxTable rxs={advisedRxs} />
         ) : (
           <p className="pt-1 text-[11px] italic text-ink-2">
             No medication advised at this visit.
@@ -164,11 +174,30 @@ export default async function PrescriptionDocument({
         )}
       </section>
 
+      {adm && stayRxs.length > 0 && (
+        <section className="mt-4">
+          <h3 className="doc-section-title mb-1 border-b border-line pb-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-ink-2">
+            Medication During the Inpatient Stay
+          </h3>
+          <p className="mb-1 text-[9.5px] leading-snug text-ink-3">
+            Prescribed on the ward after admission on {fmtDateTime(adm.admittedAt)}. Medicines to
+            continue at home are on the discharge summary.
+          </p>
+          <RxTable rxs={stayRxs} />
+        </section>
+      )}
+
       {labs.length > 0 && (
-        <DocBlock title="Investigations Advised">
+        <DocBlock title="Investigations on this Visit">
+          {labs.some((l) => l.kind === "imaging") && (
+            <p className="mb-0.5 text-[9.5px] leading-snug text-ink-3">
+              Includes any study the Radiology desk registered on this visit. Who ordered each is not
+              recorded.
+            </p>
+          )}
           <ol className="list-inside list-decimal">
             {labs.map((l) => (
-              <li key={l.id}>{l.testName}</li>
+              <li key={l.key}>{l.name}</li>
             ))}
           </ol>
         </DocBlock>
@@ -180,7 +209,44 @@ export default async function PrescriptionDocument({
         </DocBlock>
       )}
 
-      <SignatureBlock consultant={doc} />
+      <SignatureBlock consultant={doc} signedBy={noteSignedBy} />
     </PrintLayout>
+  );
+}
+
+/** Medicines as a table, each with the date and time it was prescribed. */
+function RxTable({ rxs }: { rxs: Prescription[] }) {
+  return (
+    <Table>
+      <THead>
+        <TR>
+          <TH className="w-[34px]">Sl.</TH>
+          <TH>Drug</TH>
+          <TH className="w-[84px]">Dose</TH>
+          <TH className="w-[76px]">Frequency</TH>
+          <TH className="w-[74px]">Duration</TH>
+          <TH className="w-[48px]" numeric>
+            Qty
+          </TH>
+          <TH className="w-[82px]">Prescribed</TH>
+        </TR>
+      </THead>
+      <TBody>
+        {rxs.map((r, i) => (
+          <TR key={r.id}>
+            <TD className="tnum text-ink-3">{i + 1}</TD>
+            <TD className="font-medium">{r.drugName}</TD>
+            <TD className="whitespace-nowrap">{r.dose}</TD>
+            <TD className="tnum">{r.frequency}</TD>
+            <TD>{r.duration}</TD>
+            <TD numeric>{r.quantity}</TD>
+            <TD className="tnum whitespace-nowrap">
+              {fmtDate(r.orderedAt)}
+              <span className="block text-ink-3">{fmtTime(r.orderedAt)}</span>
+            </TD>
+          </TR>
+        ))}
+      </TBody>
+    </Table>
   );
 }

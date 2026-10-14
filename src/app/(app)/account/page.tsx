@@ -3,7 +3,7 @@ import { KeyRound } from "lucide-react";
 import { changePassword } from "@/app/actions/session";
 import { getCurrentUser, requirePageAccess } from "@/lib/auth";
 import { ROLE_LABEL } from "@/lib/constants";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { PageHeader, Panel, Stat } from "@/components/ui/panel";
 
@@ -41,10 +41,10 @@ export default async function AccountPage() {
               </Field>
             </FieldGrid>
             <div className="mt-[20px] flex justify-end border-t border-line pt-[16px]">
-              <Button type="submit">
+              <SubmitButton>
                 <KeyRound size={15} strokeWidth={2} />
                 Change Password
-              </Button>
+              </SubmitButton>
             </div>
           </form>
         </Panel>

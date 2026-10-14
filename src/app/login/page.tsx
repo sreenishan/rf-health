@@ -8,6 +8,7 @@ import { signIn } from "@/app/actions/session";
 import { isDemoMode, landingFor, oneClickAllowed } from "@/lib/auth";
 import { readFlash } from "@/lib/flash";
 import { Toaster } from "@/components/toaster";
+import { SubmitButton } from "@/components/ui/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -166,7 +167,7 @@ export default async function LoginPage({
             </div>
           </div>
           <p className="flex items-center gap-[8px] text-[13px] font-medium text-brand-ink-2">
-            <ShieldCheck size={16} strokeWidth={2} aria-hidden className="text-brand-blue" />
+            <ShieldCheck size={16} strokeWidth={2} aria-hidden className="text-brand-accent" />
             <span className="hidden sm:inline">Secure Healthcare Platform</span>
             <span className="sm:hidden">Secure</span>
           </p>
@@ -179,7 +180,7 @@ export default async function LoginPage({
             <aside className="relative hidden w-[40%] shrink-0 flex-col overflow-y-auto bg-brand-navy px-[40px] py-[48px] text-brand-navy-ink lg:flex xl:px-[48px] [@media(max-height:860px)]:py-[28px]">
               <div>
                 <p className="flex items-center gap-[8px] text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-navy-ink-2">
-                  <Activity size={14} strokeWidth={2} aria-hidden className="text-[#7fb0e8]" />
+                  <Activity size={14} strokeWidth={2} aria-hidden className="text-brand-navy-accent" />
                   Healthcare Management Platform
                 </p>
                 {/* The picker heading is the page h1 at every width (this panel is
@@ -198,7 +199,7 @@ export default async function LoginPage({
                   {FEATURES.map(({ icon: Icon, label }) => (
                     <li key={label} className="flex items-center gap-[10px] text-[13px] leading-[18px] text-brand-navy-ink xl:gap-[12px] xl:text-[14px]">
                       <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-[8px] border border-brand-navy-line bg-brand-navy-2">
-                        <Icon size={16} strokeWidth={1.75} aria-hidden className="text-[#9cc3ee]" />
+                        <Icon size={16} strokeWidth={1.75} aria-hidden className="text-brand-navy-accent" />
                       </span>
                       {label}
                     </li>
@@ -229,7 +230,7 @@ export default async function LoginPage({
             {/* Profile picker */}
             <section className="flex min-h-0 min-w-0 flex-1 flex-col px-[20px] py-[28px] sm:px-[40px] sm:py-[40px] xl:px-[64px] xl:py-[48px]">
               <div className="mx-auto flex min-h-0 w-full max-w-[680px] flex-1 flex-col">
-                <p className="text-[13px] font-medium text-brand-blue">Welcome back</p>
+                <p className="text-[13px] font-medium text-brand-accent">Welcome back</p>
                 <h1 className="mt-[4px] text-[26px] font-semibold leading-[1.2] tracking-[-0.02em] text-brand-ink sm:text-[30px]">
                   {demoMode ? "Select your workspace" : "Sign in"}
                 </h1>
@@ -259,7 +260,7 @@ export default async function LoginPage({
                       <UserPicker users={profiles} />
                     </div>
                     <details className="group mt-[16px] shrink-0" open={error === "invalid"}>
-                      <summary className="login-focus inline-flex cursor-pointer list-none items-center gap-[6px] rounded-[6px] text-[13px] font-medium text-brand-blue hover:underline">
+                      <summary className="login-focus inline-flex cursor-pointer list-none items-center gap-[6px] rounded-[6px] text-[13px] font-medium text-brand-accent hover:underline">
                         <KeyRound size={14} strokeWidth={2} aria-hidden />
                         Sign in with a username and password
                       </summary>
@@ -298,7 +299,7 @@ export default async function LoginPage({
 /** Username and password. Plain HTML form posting to the signIn action. */
 function PasswordForm({ username, compact = false }: { username?: string; compact?: boolean }) {
   const input =
-    "login-focus h-[44px] w-full rounded-[10px] border border-brand-line bg-white px-[14px] text-[14px] text-brand-ink placeholder:text-brand-ink-3 hover:border-[#cfd7e0] focus:border-brand-blue focus:outline-none";
+    "login-focus h-[44px] w-full rounded-[10px] border border-brand-line bg-white px-[14px] text-[14px] text-brand-ink placeholder:text-brand-ink-3 hover:border-[#cfd7e0] focus:border-brand-accent focus:outline-none";
   return (
     <form action={signIn} className={compact ? "mt-[12px] grid gap-[10px] sm:grid-cols-[1fr_1fr_auto] sm:items-end" : "grid gap-[14px]"}>
       <label className="block">
@@ -317,13 +318,13 @@ function PasswordForm({ username, compact = false }: { username?: string; compac
         <span className="mb-[6px] block text-[13px] font-medium text-brand-ink-2">Password</span>
         <input name="password" type="password" required autoComplete="current-password" className={input} />
       </label>
-      <button
-        type="submit"
-        className="login-focus inline-flex h-[44px] items-center justify-center gap-[8px] rounded-[10px] bg-brand-blue px-[20px] text-[14px] font-semibold text-white hover:bg-accent-hover"
+      <SubmitButton
+        unstyled
+        className="login-focus inline-flex h-[44px] items-center justify-center gap-[8px] rounded-[10px] bg-brand-accent px-[20px] text-[14px] font-semibold text-white hover:bg-accent-hover"
       >
         <LogIn size={16} strokeWidth={2} aria-hidden />
         Sign In
-      </button>
+      </SubmitButton>
     </form>
   );
 }

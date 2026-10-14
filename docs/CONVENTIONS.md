@@ -58,7 +58,8 @@ workstreams produce one coherent application rather than seven dialects.
 | Template JSON loader | `@/lib/templates` |
 | Money formatting + payer split maths | `@/lib/money` |
 | Dates, `cn`, age/sex | `@/lib/utils` |
-| Statuses, departments, wards, payers | `@/lib/constants` |
+| Statuses, wards, payers | `@/lib/constants` |
+| Specialties (departments): list, note template, performs surgery | `@/lib/specialties` (a database master; never list specialty names in code) |
 
 `src/lib/constants.ts`, `src/lib/db/schema.ts`, `src/lib/money.ts` and
 `src/components/ui/*` are **frozen**. If your screen genuinely needs a change
@@ -85,10 +86,13 @@ All colours, type and elevation are tokens in `globals.css`; never hardcode a
 palette on a page. Shared pieces carry the look, so a page built from them is
 on-brand by default.
 
-- **Palette.** Navy (`rail`) is structure: the sidebar only. Healthcare blue
-  (`accent`) is for primary actions, links, focus and selection. Status colours
-  carry meaning and nothing else: **ok green, info blue, warn amber, critical
-  red, done slate** (`<Badge tone>` / `<StatusBadge>`).
+- **Palette.** Navy (`rail`) is structure: the sidebar only (its active item
+  and focus use the light teal `rail-accent`). Healthcare teal #0F766E
+  (`accent`) is for primary actions, links, focus and selection, and is never a
+  status. White, gray and slate are structural. Status colours carry meaning
+  and nothing else: **ok green, info navy, warn amber, critical red, done
+  graphite**, plus housekeeping cyan (`clean`) on the bed board only
+  (`<Badge tone>` / `<StatusBadge>`). No other blue anywhere: use a token.
 - **Type.** Inter (self-hosted, works offline). Page title 26px, panel title
   14px, body/table 13.5px, labels 12.5px, micro-labels 11px uppercase. The root
   font is 13px, so size things in `px` (`h-[36px]`), not rem steps (`h-9`).

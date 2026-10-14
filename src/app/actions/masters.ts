@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq, isNull, ne, notExists, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, ne, notExists, or, sql } from "drizzle-orm";
 import {
   bed,
   bedOccupancy,
@@ -16,12 +16,24 @@ import {
   payer,
   service,
   session,
+  specialty,
   ward,
   type AppUser,
   type Payer, first, one } from "@/lib/db";
 import { flash } from "@/lib/flash";
 import { authorize, SESSION_COOKIE } from "@/lib/auth";
 import { hashPassword, passwordProblem } from "@/lib/passwords";
+import { getSpecialty } from "@/lib/specialties";
+import {
+  SPECIALTY_FIELD_TYPES,
+  addSpecialtyField,
+  isNoteTemplateKey,
+  moveSpecialtyField as moveField,
+  parseSpecialtyFields,
+  updateSpecialtyField,
+  type SpecialtyField,
+  type SpecialtyFieldType,
+} from "@/lib/templates";
 
 /**
  * Masters & administration — the one module in this application that edits.
@@ -248,14 +260,224 @@ export async function saveConsultant(formData: FormData): Promise<void> {
   };
   if (!values.name || !values.department) done("/masters/consultants", null);
 
+  // The department is a specialty from the master. An active one, unless an
+  // edit keeps the consultant where they already are.
+  const current = id
+    ? await db.select({ department: consultant.department }).from(consultant).where(eq(consultant.id, id)).then(first)
+    : undefined;
+  if (current?.department !== values.department && !(await getSpecialty(values.department))?.active) {
+    await flash("Choose an active specialty for this consultant.", "error");
+    redirect(id ? `/masters/consultants?edit=${id}` : "/masters/consultants");
+  }
+
   const savedId = id
     ? ((await db.update(consultant).set(values).where(eq(consultant.id, id))), id)
     : ((await db.insert(consultant).values(values).returning({ id: consultant.id }).then(one))!?.id ?? null);
 
   revalidatePath("/opd");
   revalidatePath("/appointments");
+  revalidatePath("/masters/specialties");
   await flash("Consultant saved.");
   done("/masters/consultants", savedId);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * SPECIALTIES
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+/** Postgres refused a duplicate value in a unique column or index (SQLSTATE 23505). */
+function isUniqueViolation(e: unknown): boolean {
+  const err = e as { code?: string; cause?: { code?: string } } | null;
+  return err?.code === "23505" || err?.cause?.code === "23505";
+}
+
+/**
+ * A specialty: which note template its consultations use, whether it performs
+ * surgery, and whether it is offered for booking and for new consultants.
+ *
+ * The name is set once, on creation, and never changes: consultants, visits
+ * and appointments are filed under it by name. It is unique ignoring case,
+ * checked here and enforced by a unique index on lower(name).
+ *
+ * Deactivating a specialty that still has consultants is allowed; the
+ * administrator is told how many are still filed under it.
+ */
+export async function saveSpecialty(formData: FormData): Promise<void> {
+  await authorize(["admin"]);
+  const id = idOf(formData);
+  const back = id ? `/masters/specialties?edit=${id}` : "/masters/specialties";
+  const templateKey = str(formData, "templateKey");
+  const performsSurgery = str(formData, "performsSurgery") === "on";
+  // Anything but an explicit "inactive" keeps the specialty active.
+  const active = str(formData, "active") !== "inactive";
+
+  if (!isNoteTemplateKey(templateKey)) {
+    await flash("Choose a note template from the list.", "error");
+    redirect(back);
+  }
+
+  let name: string;
+  let savedId: number | null;
+  if (id) {
+    const updated = await db
+        .update(specialty)
+        .set({ templateKey, performsSurgery, active })
+        .where(eq(specialty.id, id))
+        .returning({ name: specialty.name });
+    if (updated.length === 0) done("/masters/specialties", null);
+    name = updated[0].name;
+    savedId = id;
+  } else {
+    name = str(formData, "name").replace(/\s+/g, " ");
+    if (!name) done("/masters/specialties", null);
+
+    const clash = await db
+        .select({ name: specialty.name })
+        .from(specialty)
+        .where(sql`lower(${specialty.name}) = lower(${name})`)
+        .then(first);
+    let duplicate = !!clash;
+    savedId = null;
+    if (!duplicate) {
+      try {
+        savedId = (await db
+            .insert(specialty)
+            .values({ name, templateKey, performsSurgery, active })
+            .returning({ id: specialty.id })
+            .then(one)).id;
+      } catch (e) {
+        // Added by someone else between the check and the insert.
+        if (!isUniqueViolation(e)) throw e;
+        duplicate = true;
+      }
+    }
+    if (duplicate) {
+      await flash(`A specialty named "${clash?.name ?? name}" already exists.`, "error");
+      redirect(back);
+    }
+  }
+
+  revalidatePath("/masters/consultants");
+  revalidatePath("/appointments");
+  revalidatePath("/opd");
+
+  const filed = active
+    ? 0
+    : ((await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(consultant)
+        .where(eq(consultant.department, name))
+        .then(first))?.n ?? 0);
+  if (filed > 0) {
+    await flash(
+      `${name} saved as inactive. ${filed} ${filed === 1 ? "consultant is" : "consultants are"} still filed under it; it is no longer offered for booking.`,
+      "warning"
+    );
+  } else {
+    await flash("Specialty saved.");
+  }
+  done("/masters/specialties", savedId);
+}
+
+/* ── Specialty fields ────────────────────────────────────────────────────── */
+
+/**
+ * Read-modify-write of one specialty's field list, under a row lock so two
+ * administrators editing the same specialty never overwrite each other's
+ * changes. `change` returns the new list, or a refusal for the administrator.
+ * Returns the specialty's name, or the refusal; nothing is written on a refusal.
+ */
+async function changeSpecialtyFields(
+  specialtyId: number,
+  change: (fields: SpecialtyField[]) => { fields: SpecialtyField[] } | { error: string }
+): Promise<{ name: string } | { error: string }> {
+  return await db.transaction(async (tx) => {
+    const row = await tx
+        .select({ name: specialty.name, templateFields: specialty.templateFields })
+        .from(specialty)
+        .where(eq(specialty.id, specialtyId))
+        .for("update")
+        .then(first);
+    if (!row) return { error: "That specialty is not in the master." };
+    const result = change(parseSpecialtyFields(row.templateFields));
+    if ("error" in result) return result;
+    const written = await tx
+        .update(specialty)
+        .set({ templateFields: result.fields })
+        .where(eq(specialty.id, specialtyId))
+        .returning({ id: specialty.id });
+    // The row is locked, so it cannot have gone; roll back rather than guess.
+    if (written.length !== 1) throw new Error(`Specialty ${specialtyId}: field list not written`);
+    return { name: row.name };
+  });
+}
+
+/**
+ * Add a clinical field to a specialty's notes, or change one: its label, its
+ * unit (number) or options (list), whether it is required, and whether it is
+ * active. A field is never deleted and its key and type never change, so the
+ * notes already written with it keep their meaning; each of them also holds a
+ * snapshot of the definitions it was written with.
+ */
+export async function saveSpecialtyField(formData: FormData): Promise<void> {
+  await authorize(["admin"]);
+  const specialtyId = Number(str(formData, "specialtyId"));
+  if (!Number.isInteger(specialtyId) || specialtyId <= 0) done("/masters/specialties", null);
+  const key = str(formData, "key");
+  const list = `/masters/specialties?edit=${specialtyId}`;
+  const back = key ? `${list}&field=${encodeURIComponent(key)}` : list;
+
+  const draft = {
+    label: str(formData, "label"),
+    unit: str(formData, "unit"),
+    optionsText: String(formData.get("options") ?? ""),
+    required: str(formData, "required") === "on",
+    // Anything but an explicit "inactive" keeps the field active.
+    active: str(formData, "active") !== "inactive",
+  };
+  const type = str(formData, "type");
+
+  const result = await changeSpecialtyFields(specialtyId, (fields) => {
+    if (key) {
+      const r = updateSpecialtyField(fields, key, draft);
+      return r.ok ? { fields: r.fields } : { error: r.error };
+    }
+    if (!(SPECIALTY_FIELD_TYPES as readonly string[]).includes(type)) return { error: "Choose the field's type." };
+    const r = addSpecialtyField(fields, { ...draft, type: type as SpecialtyFieldType });
+    return r.ok ? { fields: r.fields } : { error: r.error };
+  });
+  if ("error" in result) {
+    await flash(result.error, "error");
+    redirect(back);
+  }
+
+  // Note forms read the fields on every render; nothing else caches them.
+  revalidatePath("/masters/specialties");
+  await flash(key ? "Field saved." : `Field added to ${result.name} notes.`);
+  redirect(list);
+}
+
+/** Move a specialty field one place up or down in its notes. */
+export async function moveSpecialtyField(formData: FormData): Promise<void> {
+  await authorize(["admin"]);
+  const specialtyId = Number(str(formData, "specialtyId"));
+  if (!Number.isInteger(specialtyId) || specialtyId <= 0) done("/masters/specialties", null);
+  const key = str(formData, "key");
+  const direction = str(formData, "direction") === "up" ? "up" : "down";
+  const list = `/masters/specialties?edit=${specialtyId}`;
+
+  const result = await changeSpecialtyFields(specialtyId, (fields) => {
+    const next = moveField(fields, key, direction);
+    return next ? { fields: next } : { error: "That field cannot move further." };
+  });
+  if ("error" in result) {
+    await flash(result.error, "error");
+    redirect(list);
+  }
+
+  revalidatePath("/masters/specialties");
+  await flash("Field order saved.");
+  redirect(list);
 }
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -373,22 +595,39 @@ const ROLES = [
   "admin",
 ] as const;
 
+function isRole(value: string): value is AppUser["role"] {
+  return (ROLES as readonly string[]).includes(value);
+}
+
 /**
  * A login: name, role (which also decides what the user may open), username,
  * and for a doctor the consultant their consultations are attributed to. A new
  * password is set only when one is typed; leaving it blank keeps the current one.
  *
  * Disabling a login (status "disabled") keeps the row, since records point at
- * it, but it can no longer sign in and its open sessions are deleted. You cannot
- * disable your own account, nor the last active administrator.
+ * it, but it can no longer sign in and its open sessions are deleted.
+ *
+ * The hospital always keeps an active administrator. When the login being saved
+ * is an active administrator now and would not be one afterwards (its role
+ * changed, or disabled), the save is refused if it is your own account or if no
+ * other active administrator would remain. That check and the write share one
+ * transaction holding every active administrator row (SELECT ... FOR UPDATE, in
+ * id order), and nothing is written (a new login included) unless the acting
+ * administrator is still one of those rows. So two administrators demoting each
+ * other at the same moment cannot both succeed, however many administrators
+ * there are: the second waits, then finds it is no longer an administrator and
+ * is refused. A role value that is not one of the roles is refused, not guessed.
  */
 export async function saveUser(formData: FormData): Promise<void> {
   const me = await authorize(["admin"]);
   const id = idOf(formData);
+  const back = id ? `/masters/users?edit=${id}` : "/masters/users";
   const rawRole = str(formData, "role");
-  const role = (ROLES as readonly string[]).includes(rawRole)
-    ? (rawRole as AppUser["role"])
-    : "front_desk";
+  if (!isRole(rawRole)) {
+    await flash("Choose a role from the list. Nothing was saved.", "error");
+    redirect(back);
+  }
+  const role = rawRole;
 
   const linked = Number(str(formData, "consultantId"));
   const consultantId =
@@ -396,7 +635,6 @@ export async function saveUser(formData: FormData): Promise<void> {
 
   const username = str(formData, "username").toLowerCase();
   const password = String(formData.get("password") ?? "");
-  const back = id ? `/masters/users?edit=${id}` : "/masters/users";
 
   // Anything but an explicit "disabled" keeps the login enabled.
   const active = str(formData, "active") !== "disabled";
@@ -419,27 +657,68 @@ export async function saveUser(formData: FormData): Promise<void> {
       redirect(back);
     }
   }
-  if (id && !active) {
-    if (id === me.id) {
-      await flash("You cannot disable your own account.", "error");
-      redirect(back);
-    }
-    const otherAdmins = await db
-        .select({ n: sql<number>`count(*)::int` })
-        .from(appUser)
-        .where(and(eq(appUser.role, "admin"), eq(appUser.active, true), ne(appUser.id, id)))
-        .then(first);
-    const target = await db.select({ role: appUser.role }).from(appUser).where(eq(appUser.id, id)).then(first);
-    if (target?.role === "admin" && (otherAdmins?.n ?? 0) === 0) {
-      await flash("This is the last active administrator, so it cannot be disabled. Enable or add another administrator first.", "error");
-      redirect(back);
-    }
+  if (id && id === me.id && !active) {
+    await flash("You cannot disable your own account.", "error");
+    redirect(back);
   }
   const withPassword = password ? { ...values, passwordHash: await hashPassword(password) } : values;
 
-  const savedId = id
-    ? ((await db.update(appUser).set(withPassword).where(eq(appUser.id, id))), id)
-    : ((await db.insert(appUser).values(withPassword).returning({ id: appUser.id }).then(one))!?.id ?? null);
+  // The checks and the write share one transaction holding every active
+  // administrator row. The acting administrator must still be one of them once
+  // the lock is held: one demoted or disabled while this save waited writes
+  // nothing. Otherwise two administrators demoting each other could both
+  // succeed whenever a third remains, and a stale form could put a login that
+  // was just demoted back to Administrator.
+  const outcome = await db.transaction(async (tx) => {
+    // Every active administrator, locked until this save commits.
+    const admins = await tx
+        .select({ id: appUser.id })
+        .from(appUser)
+        .where(and(eq(appUser.role, "admin"), eq(appUser.active, true)))
+        .orderBy(asc(appUser.id))
+        .for("update");
+    if (!admins.some((a) => a.id === me.id)) return { kind: "not-admin" as const };
+    if (!id) {
+      const inserted = await tx.insert(appUser).values(withPassword).returning({ id: appUser.id });
+      return { kind: "saved" as const, savedId: inserted[0]?.id ?? null };
+    }
+    const isAdminNow = admins.some((a) => a.id === id);
+    const staysAdmin = role === "admin" && active;
+    if (isAdminNow && !staysAdmin) {
+      const othersRemain = admins.some((a) => a.id !== id);
+      if (!othersRemain) return { kind: "last-admin" as const };
+      if (id === me.id) return { kind: "own-role" as const };
+    }
+    const updated = await tx
+        .update(appUser)
+        .set(withPassword)
+        .where(eq(appUser.id, id))
+        .returning({ id: appUser.id });
+    return updated.length === 1 ? { kind: "saved" as const, savedId: id } : { kind: "missing" as const };
+  });
+  if (outcome.kind === "not-admin") {
+    // Their landing screen: the users master is no longer theirs to open.
+    await flash("Your administrator access changed. Nothing was saved.", "error");
+    redirect("/");
+  }
+  if (outcome.kind === "last-admin") {
+    await flash(
+      id === me.id
+        ? "You are the only active administrator, so your role cannot be changed. Add another administrator first."
+        : "This is the last active administrator, so it must stay an active Administrator. Enable or add another administrator first.",
+      "error"
+    );
+    redirect(back);
+  }
+  if (outcome.kind === "own-role") {
+    await flash("You cannot change your own role. Another administrator can change it.", "error");
+    redirect(back);
+  }
+  if (outcome.kind === "missing") {
+    await flash("That user no longer exists. Nothing was saved.", "error");
+    redirect("/masters/users");
+  }
+  const savedId = outcome.savedId;
 
   // A password reset by the administrator signs that user out everywhere (the
   // usual reason for a reset is that someone else may know the old one). The

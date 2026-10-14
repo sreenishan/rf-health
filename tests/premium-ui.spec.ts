@@ -13,6 +13,11 @@ async function signInAsAdmin(page: Page) {
 
 test("Ctrl+K finds a patient by name and opens the record", async ({ page }) => {
   await signInAsAdmin(page);
+  // The first registered patient's UHID, read off the record: its year is the
+  // registration's own, so it depends on when the demo was seeded.
+  await page.goto("/patients/1");
+  const uhid = (await page.locator("body").innerText()).match(/RFH\/\d{4}\/00001/)?.[0] ?? "";
+  expect(uhid, "patient 1's UHID on the record").not.toBe("");
   await page.goto("/dashboard");
 
   await page.keyboard.press("Control+k");
@@ -25,8 +30,8 @@ test("Ctrl+K finds a patient by name and opens the record", async ({ page }) => 
 
   const box = dialog.getByRole("combobox");
   await expect(box).toBeFocused();
-  await box.fill("RFH/2026/00001");
-  const hit = dialog.getByRole("option", { name: /RFH\/2026\/00001/ });
+  await box.fill(uhid);
+  const hit = dialog.getByRole("option", { name: uhid });
   await expect(hit).toBeVisible();
 
   await page.keyboard.press("Enter");

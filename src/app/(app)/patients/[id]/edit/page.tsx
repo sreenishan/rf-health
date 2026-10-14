@@ -6,7 +6,8 @@ import { db, patient, first } from "@/lib/db";
 import { updatePatient } from "@/app/actions/patients";
 import { BLOOD_GROUPS, EDIT_REASONS, SEXES } from "@/lib/constants";
 import { SEX_LABEL } from "@/lib/utils";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, FormSection, Input, Select, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { requirePageAccess } from "@/lib/auth";
@@ -124,10 +125,10 @@ export default async function EditPatientPage({ params }: { params: Promise<{ id
             <Link href={`/patients/${p.id}`} className={buttonVariants({ variant: "secondary" })}>
               Cancel
             </Link>
-            <Button type="submit">
+            <SubmitButton>
               <Save size={15} strokeWidth={2} />
               Save Changes
-            </Button>
+            </SubmitButton>
           </div>
         </Panel>
       </form>

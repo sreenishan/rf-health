@@ -1,4 +1,4 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import {
   db,
@@ -8,15 +8,18 @@ import {
   clinicalNote,
   consultant,
   encounter,
-  labOrder,
+  labResult,
+  labSample,
   patient,
   ward, first } from "@/lib/db";
 import { bedDays } from "@/lib/money";
+import { documentSignedByText, signerOf, signersById } from "@/lib/signers";
 import { ageSex, fmtDate, fmtDateTime } from "@/lib/utils";
 import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-layout";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { DISCHARGE_FIELDS, DISCHARGE_TEMPLATE_KEY, ipNo } from "@/app/(app)/doctor/_lib/notes";
 import { DocBlock } from "@/app/(app)/doctor/_lib/doc-block";
+import { encounterInvestigations } from "@/app/(app)/doctor/_lib/investigations";
 import { requireSignedIn } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -64,12 +67,40 @@ export default async function DischargeSummaryDocument({
       .orderBy(desc(clinicalNote.createdAt)))
     .filter((n) => n.templateKey === DISCHARGE_TEMPLATE_KEY);
   const summary = summaries[0];
+  // Who signed the summary: the login on the note. The consultant of record
+  // keeps the signature block as "Consultant".
+  const signedBy = summary
+    ? documentSignedByText(
+        "Discharge summary",
+        signerOf(await signersById([summary.authoredBy]), summary.authoredBy),
+        summary.createdAt
+      )
+    : undefined;
 
-  const labs = await db
-      .select()
-      .from(labOrder)
-      .where(eq(labOrder.encounterId, id))
-      .orderBy(asc(labOrder.orderedAt));
+  // Laboratory tests and imaging studies, each study once.
+  const labs = await encounterInvestigations(id);
+  // Where each one got to, so an order that was never done is not printed as
+  // carried out: lab by sample and released result, imaging by its stage.
+  const labIds = labs.filter((l) => l.kind === "lab").map((l) => Number(l.key.slice(4)));
+  const [collected, results] = labIds.length
+    ? await Promise.all([
+        db.selectDistinct({ id: labSample.labOrderId }).from(labSample).where(inArray(labSample.labOrderId, labIds)),
+        db
+            .select({ id: labResult.labOrderId, validatedAt: labResult.validatedAt })
+            .from(labResult)
+            .where(inArray(labResult.labOrderId, labIds)),
+      ])
+    : [[], []];
+  const collectedIds = new Set(collected.map((r) => r.id));
+  const releasedIds = new Set(results.filter((r) => r.validatedAt).map((r) => r.id));
+  const statusOf = (l: (typeof labs)[number]): string => {
+    if (l.kind === "imaging") {
+      return l.stage === "reported" ? "Reported" : l.stage === "performed" ? "Performed, report pending" : "NOT DONE (ordered only)";
+    }
+    const lid = Number(l.key.slice(4));
+    if (releasedIds.has(lid)) return "Result released";
+    return collectedIds.has(lid) ? "Result pending" : "NOT DONE (sample not collected)";
+  };
 
   const dischargedAt = adm.dischargedAt ?? new Date();
   const stay = bedDays(adm.admittedAt, dischargedAt);
@@ -140,7 +171,7 @@ export default async function DischargeSummaryDocument({
       {labs.length > 0 && (
         <section className="avoid-break mt-4">
           <h3 className="doc-section-title mb-1 border-b border-line pb-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-ink-2">
-            Investigations Carried Out
+            Investigations Ordered
           </h3>
           <Table>
             <THead>
@@ -148,14 +179,16 @@ export default async function DischargeSummaryDocument({
                 <TH className="w-[34px]">Sl.</TH>
                 <TH>Investigation</TH>
                 <TH className="w-[132px]">Ordered On</TH>
+                <TH className="w-[170px]">Status</TH>
               </TR>
             </THead>
             <TBody>
               {labs.map((l, i) => (
-                <TR key={l.id}>
+                <TR key={l.key}>
                   <TD className="tnum text-ink-3">{i + 1}</TD>
-                  <TD>{l.testName}</TD>
+                  <TD>{l.name}</TD>
                   <TD className="tnum whitespace-nowrap">{fmtDateTime(l.orderedAt)}</TD>
+                  <TD>{statusOf(l)}</TD>
                 </TR>
               ))}
             </TBody>
@@ -169,7 +202,7 @@ export default async function DischargeSummaryDocument({
         </p>
       )}
 
-      <SignatureBlock consultant={doc} />
+      <SignatureBlock consultant={doc} signedBy={signedBy} />
     </PrintLayout>
   );
 }

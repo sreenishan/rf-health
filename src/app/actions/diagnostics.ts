@@ -250,8 +250,8 @@ const REPORTED = "reported" satisfies RadiologyStage;
 /**
  * Raise a study against an open encounter.
  *
- * The consultation screen raises laboratory investigations; imaging is raised
- * here, at the radiology desk, against any encounter that is still open. Name,
+ * The radiology desk's own way to raise a study, against any encounter that is
+ * still open (consultants order imaging through `addLabOrder`). Name,
  * modality and rate are copied off the service master at the moment of
  * ordering, so a later price revision never rewrites an order already raised.
  */

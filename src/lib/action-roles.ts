@@ -46,12 +46,18 @@ export const ACTION_ROLES = {
   decidePreauth: ["insurance"],
   submitClaim: ["insurance", "billing"],
   recordClaimOutcome: ["insurance", "billing"],
+  // follow-up.ts
+  recommendFollowUp: ["doctor"],
+  cancelFollowUp: ["doctor", "front_desk"],
   // masters.ts and reset.ts
   saveHospitalProfile: ["admin"],
   saveService: ["admin"],
   saveWard: ["admin"],
   saveBed: ["admin"],
   saveConsultant: ["admin"],
+  saveSpecialty: ["admin"],
+  saveSpecialtyField: ["admin"],
+  moveSpecialtyField: ["admin"],
   saveDrug: ["admin"],
   savePayer: ["admin"],
   saveIcdCode: ["admin"],
@@ -82,6 +88,18 @@ export const ACTION_ROLES = {
   markNoShow: ["front_desk"],
   rescheduleAppointment: ["front_desk"],
   registerCasualtyArrival: ["front_desk", "nurse"],
+  // surgery.ts (front desk and nurses read the surgery list; doctors run it).
+  // recordSurgeryDecision also refuses every role but doctor itself, the
+  // administrator included: pages ask canRecordSurgeryDecision in
+  // @/lib/surgery before offering the form, not canAct.
+  planSurgery: ["doctor"],
+  sendSurgeryForReview: ["doctor"],
+  recordSurgeryDecision: ["doctor"],
+  resumeSurgeryReview: ["doctor"],
+  scheduleSurgery: ["doctor"],
+  rescheduleSurgery: ["doctor"],
+  completeSurgery: ["doctor"],
+  cancelSurgery: ["doctor"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type ActionName = keyof typeof ACTION_ROLES;

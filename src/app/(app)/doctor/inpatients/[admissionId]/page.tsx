@@ -10,34 +10,39 @@ import {
   clinicalNote,
   consultant,
   encounter,
-  labOrder,
   nursingNote,
   patient,
   prescription,
-  service,
   vitals,
   ward, first } from "@/lib/db";
-import { getTemplateForDepartment } from "@/lib/templates";
+import { encounterNoteTemplate, noteSpecialtySection } from "@/lib/specialties";
+import { signedByText, signerOf, signersById } from "@/lib/signers";
+import { canAct } from "@/lib/action-roles";
+import { findTemplate } from "@/lib/templates";
 import { dayOfStay, inr } from "@/lib/money";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { TemplateForm } from "@/components/template-form";
+import { NoteDraftKeeper, NoteDraftSpent } from "@/components/note-draft-keeper";
 import { TemplateView } from "@/components/template-view";
 import { NoteAddenda } from "@/components/note-addenda";
 import { Badge, StatusBadge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Select } from "@/components/ui/field";
 import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { addLabOrder, dischargePatient, saveRoundNote } from "@/app/actions/clinical";
+import { dischargePatient, saveRoundNote } from "@/app/actions/clinical";
 import {
+  DISCHARGE_FIELDS,
   DISCHARGE_TEMPLATE,
   DISCHARGE_TEMPLATE_KEY,
   DISCHARGE_TYPES,
-  findNoteField,
+  findNoteDiagnosis,
   noteMode,
   rxLine,
 } from "../../_lib/notes";
+import { ChartCarryOver, type CarryGroup } from "../../_lib/chart-carry-over";
 import { VitalsInstrument, latestByEncounter, vitalsTakenAt } from "../../_lib/vitals";
 import {
   Figure,
@@ -46,11 +51,9 @@ import {
   NoteBands,
   NoteReadBands,
   PadEmpty,
-  PadList,
-  PadRow,
-  RaiseBlock,
-  SigToken,
 } from "../../_lib/clinical-ui";
+import { encounterInvestigations } from "../../_lib/investigations";
+import { InvestigationsPanel, PrescriptionPanel, investigationsTotal } from "../../_lib/order-pad";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -60,7 +63,7 @@ export default async function InpatientChartPage({
 }: {
   params: Promise<{ admissionId: string }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const { admissionId } = await params;
   const id = Number(admissionId);
 
@@ -88,13 +91,19 @@ export default async function InpatientChartPage({
       .where(eq(bedOccupancy.admissionId, id))
       .orderBy(desc(bedOccupancy.fromTs)).then(first);
 
-  const template = getTemplateForDepartment(enc.department);
-
   const notes = await db
       .select()
       .from(clinicalNote)
       .where(eq(clinicalNote.encounterId, enc.id))
       .orderBy(asc(clinicalNote.createdAt));
+
+  // The template this stay's notes are written in: the one its first note used,
+  // else the specialty's current one. New round notes follow it.
+  const template = await encounterNoteTemplate(enc, notes);
+  // Who signed each note: the login on the note, never the consultant of record.
+  const signers = await signersById(notes.map((n) => n.authoredBy));
+  // The specialty's own fields, asked for after the round sections.
+  const specialtySection = adm.dischargedAt ? null : await noteSpecialtySection(enc.department);
 
   const vitalRows = await db
       .select()
@@ -109,40 +118,66 @@ export default async function InpatientChartPage({
       .where(eq(nursingNote.admissionId, id))
       .orderBy(desc(nursingNote.recordedAt));
 
-  const labs = await db
-      .select()
-      .from(labOrder)
-      .where(eq(labOrder.encounterId, enc.id))
-      .orderBy(asc(labOrder.orderedAt));
+  const investigations = await encounterInvestigations(enc.id);
 
   const rxs = await db
       .select()
       .from(prescription)
       .where(eq(prescription.encounterId, enc.id))
-      .orderBy(asc(prescription.orderedAt));
-
-  const labServices = await db
-      .select()
-      .from(service)
-      .where(eq(service.category, "Laboratory"))
-      .orderBy(asc(service.name));
+      .orderBy(asc(prescription.orderedAt), asc(prescription.id));
 
   const here = `/doctor/inpatients/${id}`;
   const discharged = adm.dischargedAt !== null;
+  // Orders and prescriptions are taken until the stay ends; the server refuses
+  // them on a billed or ended encounter in any case.
+  const chartOpen = !discharged && enc.status !== "billed" && !enc.endedAt;
+  const closedNote = "This stay has ended, so nothing more can be added to it.";
   const stay = dayOfStay(adm.admittedAt, adm.dischargedAt ?? new Date());
-  const labTotal = labs.reduce((s, l) => s + l.rate, 0);
+  const labTotal = investigationsTotal(investigations);
 
-  // Carry what is already on the chart into the discharge summary rather than
-  // asking the consultant to retype it.
+  // What the chart already holds, offered beside the discharge form. Nothing is
+  // pre-filled (owner decision): every drug on the encounter is listed, stopped
+  // ones included since a prescription cannot be stopped in the record, so the
+  // clinician adds each discharge line they mean.
   const consultNote = notes.find(
     (n) => n.templateKey === template.key && noteMode(template, n.payload) === "consult"
   );
   const dx = consultNote
-    ? findNoteField(template, consultNote.payload, "consult", /diagnos/)
+    ? findNoteDiagnosis(template, consultNote.payload, "consult")
     : null;
-  const dischargeInitial: Record<string, string> = {};
-  if (dx) dischargeInitial.diagnosis = dx.value;
-  if (rxs.length) dischargeInitial.discharge_medication = rxs.map(rxLine).join("\n");
+  const dischargeLabel = (key: string) => DISCHARGE_FIELDS.find((f) => f.key === key)?.label ?? key;
+  const chartReference: CarryGroup[] = [];
+  if (dx && consultNote) {
+    chartReference.push({
+      title: `${dx.label} on the consultation note`,
+      field: "diagnosis",
+      fieldLabel: dischargeLabel("diagnosis"),
+      lines: [
+        {
+          key: `dx-${consultNote.id}`,
+          text: dx.value,
+          caption: `${signedByText(signerOf(signers, consultNote.authoredBy))} · ${fmtDateTime(consultNote.createdAt)}`,
+        },
+      ],
+    });
+  }
+  if (rxs.length) {
+    chartReference.push({
+      title: "Prescribed on this encounter",
+      field: "discharge_medication",
+      fieldLabel: dischargeLabel("discharge_medication"),
+      lines: rxs.map((r) => ({
+        key: `rx-${r.id}`,
+        text: rxLine(r),
+        caption: `Prescribed ${fmtDateTime(r.orderedAt)}${
+          r.orderedAt >= adm.admittedAt ? " · during the stay" : " · before admission"
+        } · Qty ${r.quantity}`,
+      })),
+    });
+  }
+  // Drafts are per user (see NoteDraftKeeper).
+  const roundDraftKey = `round-${user.id}-${adm.id}`;
+  const dischargeDraftKey = `discharge-${user.id}-${adm.id}`;
 
   return (
     <>
@@ -189,8 +224,8 @@ export default async function InpatientChartPage({
         <Figure label="Notes signed" value={notes.length} hint="on this encounter" />
         <Figure
           label="Investigations"
-          value={labs.length}
-          hint={labs.length ? inr(labTotal) : "none raised"}
+          value={investigations.length}
+          hint={investigations.length ? inr(labTotal) : "none ordered"}
         />
         <FigureDivider />
         <Stat label="Admitted" value={fmtDateTime(adm.admittedAt)} />
@@ -232,7 +267,8 @@ export default async function InpatientChartPage({
             ) : (
               notes.map((n) => {
                 const isDischarge = n.templateKey === DISCHARGE_TEMPLATE_KEY;
-                const t = isDischarge ? DISCHARGE_TEMPLATE : template;
+                // Every saved note reads in the template it was written with.
+                const t = isDischarge ? DISCHARGE_TEMPLATE : (findTemplate(n.templateKey) ?? template);
                 const mode = isDischarge ? "consult" : noteMode(t, n.payload);
                 const heading = isDischarge
                   ? "Discharge Summary"
@@ -242,9 +278,16 @@ export default async function InpatientChartPage({
                 return (
                   <article key={n.id} className="border-t border-line first:border-t-0">
                     <header className="flex flex-wrap items-baseline justify-between gap-2 px-3.5 py-2">
-                      <h3 className="text-[13px] font-semibold tracking-[-0.005em] text-ink">
-                        {heading}
-                      </h3>
+                      <div className="min-w-0">
+                        <h3 className="text-[13px] font-semibold tracking-[-0.005em] text-ink">
+                          {heading}
+                        </h3>
+                        {n.signed && (
+                          <p className="mt-0.5 text-[11.5px] text-ink-2">
+                            {signedByText(signerOf(signers, n.authoredBy))}
+                          </p>
+                        )}
+                      </div>
                       <span className="flex items-center gap-2 text-[11px] tnum text-ink-3">
                         {fmtDateTime(n.createdAt)}
                         {n.signed && (
@@ -277,8 +320,12 @@ export default async function InpatientChartPage({
               >
                 <form action={saveRoundNote}>
                   <input type="hidden" name="admissionId" value={adm.id} />
+                  <input type="hidden" name="templateKey" value={template.key} />
+                  {/* Keeps the round note through an order raised meanwhile or a
+                      refused save; the count of this doctor's own notes retires it once they sign. */}
+                  <NoteDraftKeeper draftKey={roundDraftKey} version={notes.filter((n) => n.authoredBy === user.id).length} />
                   <NoteBands>
-                    <TemplateForm template={template} mode="round" />
+                    <TemplateForm template={template} mode="round" specialty={specialtySection} />
                   </NoteBands>
                   <NoteActionBar
                     note={
@@ -288,7 +335,7 @@ export default async function InpatientChartPage({
                       </>
                     }
                   >
-                    <Button type="submit">Save Round Note</Button>
+                    <SubmitButton>Save Round Note</SubmitButton>
                   </NoteActionBar>
                 </form>
               </Panel>
@@ -304,10 +351,15 @@ export default async function InpatientChartPage({
               >
                 <form action={dischargePatient}>
                   <input type="hidden" name="admissionId" value={adm.id} />
-                  <div className="border-b border-line px-[20px].5 py-3">
+                  {/* Keeps the summary through an order raised meanwhile or a refused discharge. */}
+                  <NoteDraftKeeper draftKey={dischargeDraftKey} />
+                  <div className="border-b border-line px-3.5 py-3">
                     <FieldGrid>
                       <Field label="Discharge Type" span={5} required>
-                        <Select name="dischargeType" defaultValue={DISCHARGE_TYPES[0]} required>
+                        <Select name="dischargeType" defaultValue="" required>
+                          <option value="" disabled>
+                            Select…
+                          </option>
                           {DISCHARGE_TYPES.map((d) => (
                             <option key={d} value={d}>
                               {d}
@@ -317,8 +369,11 @@ export default async function InpatientChartPage({
                       </Field>
                     </FieldGrid>
                   </div>
+                  {chartReference.length > 0 && (
+                    <ChartCarryOver heading="On the chart" groups={chartReference} />
+                  )}
                   <NoteBands>
-                    <TemplateForm template={DISCHARGE_TEMPLATE} initial={dischargeInitial} />
+                    <TemplateForm template={DISCHARGE_TEMPLATE} />
                   </NoteBands>
                   <NoteActionBar
                     note={
@@ -329,10 +384,10 @@ export default async function InpatientChartPage({
                       </>
                     }
                   >
-                    <Button type="submit" size="lg">
+                    <SubmitButton size="lg">
                       <Printer size={14} />
                       Complete Discharge &amp; Print Summary
-                    </Button>
+                    </SubmitButton>
                   </NoteActionBar>
                 </form>
               </Panel>
@@ -341,6 +396,8 @@ export default async function InpatientChartPage({
 
           {discharged && (
             <Panel title="Discharged" bodyClassName="p-0">
+              <NoteDraftSpent draftKey={roundDraftKey} />
+              <NoteDraftSpent draftKey={dischargeDraftKey} />
               <div className="flex flex-wrap items-center gap-x-8 gap-y-3 px-3.5 py-3">
                 <Figure
                   label="Length of stay"
@@ -350,8 +407,8 @@ export default async function InpatientChartPage({
                 <Figure label="Notes on chart" value={notes.length} hint="all signed" />
                 <Figure
                   label="Investigations"
-                  value={labs.length}
-                  hint={labs.length ? inr(labTotal) : "none raised"}
+                  value={investigations.length}
+                  hint={investigations.length ? inr(labTotal) : "none ordered"}
                 />
                 <Stat label="Discharge type" value={adm.dischargeType ?? "–"} />
               </div>
@@ -451,99 +508,25 @@ export default async function InpatientChartPage({
             )}
           </Panel>
 
-          <Panel
-            title="Lab Orders"
-            actions={
-              labs.length > 0 && (
-                <span className="text-[11px] tnum text-ink-3">
-                  {labs.length} raised · {inr(labTotal)}
-                </span>
-              )
-            }
-            bodyClassName="p-0"
-          >
-            {labs.length > 0 ? (
-              <PadList>
-                {labs.map((l, i) => (
-                  <PadRow key={l.id} index={i + 1}>
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-[12.5px] font-medium leading-snug text-ink">
-                        {l.testName}
-                      </span>
-                      <span className="shrink-0 text-[12.5px] tnum text-ink">{inr(l.rate)}</span>
-                    </div>
-                    <p className="mt-0.5 text-[11px] tnum text-ink-3">
-                      Raised {fmtDate(l.orderedAt)}
-                    </p>
-                  </PadRow>
-                ))}
-              </PadList>
-            ) : (
-              <PadEmpty>No investigations raised on this admission yet.</PadEmpty>
-            )}
+          <InvestigationsPanel
+            encounterId={enc.id}
+            returnTo={here}
+            rows={investigations}
+            canOrder={chartOpen && canAct(user.role, "addLabOrder")}
+            closedNote={chartOpen ? undefined : closedNote}
+            empty="No investigations ordered on this admission yet."
+            raised="datetime"
+          />
 
-            {!discharged && (
-              <form key={`lab-${labs.length}`} action={addLabOrder}>
-                <input type="hidden" name="encounterId" value={enc.id} />
-                <input type="hidden" name="returnTo" value={here} />
-                <RaiseBlock title="Raise an investigation">
-                  <div className="flex items-end gap-2">
-                    <div className="min-w-0 flex-1">
-                      <Select name="serviceId" defaultValue="" required aria-label="Investigation">
-                        <option value="" disabled>
-                          Select a test…
-                        </option>
-                        {labServices.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name} · {inr(s.rate)}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                    <Button type="submit" variant="secondary">
-                      Add
-                    </Button>
-                  </div>
-                </RaiseBlock>
-              </form>
-            )}
-          </Panel>
-
-          <Panel
-            title="Current Medication"
-            actions={
-              rxs.length > 0 && (
-                <span className="text-[11px] tnum text-ink-3">
-                  {rxs.length} drug{rxs.length === 1 ? "" : "s"}
-                </span>
-              )
-            }
-            bodyClassName="p-0"
-          >
-            {rxs.length > 0 ? (
-              <PadList>
-                {rxs.map((r, i) => (
-                  <PadRow key={r.id} index={i + 1}>
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-[12.5px] font-medium leading-snug text-ink">
-                        {r.drugName}
-                      </span>
-                      <span className="microlabel shrink-0 tnum">Qty {r.quantity}</span>
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px] text-ink-2">
-                      <span className="tnum">{r.dose}</span>
-                      <SigToken>{r.frequency}</SigToken>
-                      <span className="text-ink-3">for {r.duration}</span>
-                    </div>
-                  </PadRow>
-                ))}
-              </PadList>
-            ) : (
-              <PadEmpty>
-                Nothing prescribed on this encounter. Prescribe from the consultation screen.
-              </PadEmpty>
-            )}
-          </Panel>
+          <PrescriptionPanel
+            title="Prescriptions"
+            encounterId={enc.id}
+            returnTo={here}
+            rxs={rxs}
+            canPrescribe={chartOpen && canAct(user.role, "addPrescription")}
+            closedNote={chartOpen ? undefined : closedNote}
+            empty="Nothing prescribed on this encounter yet."
+          />
         </div>
       </div>
     </>

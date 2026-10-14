@@ -37,12 +37,8 @@ import {
   type Prescription,
   type Ward,
   billVoid, first } from "@/lib/db";
-import {
-  BILL_CATEGORIES,
-  UHID_PREFIX,
-  UHID_YEAR,
-  type EncounterStatus,
-} from "@/lib/constants";
+import { BILL_CATEGORIES, type EncounterStatus } from "@/lib/constants";
+import { formatBillNo } from "@/lib/numbering";
 import { bedDays, splitRoomRent, splitShare } from "@/lib/money";
 
 /* ── Status handles ──────────────────────────────────────────────────────────
@@ -56,6 +52,9 @@ export type BillCategory = (typeof BILL_CATEGORIES)[number];
 
 /** Room rent is the one category whose split obeys the payer's room-rate cap. */
 export const ROOM_RENT: BillCategory = "Room Rent";
+
+/** The category a visit's consultation is charged under, posted or manual. */
+const CONSULTATION: BillCategory = "Consultation";
 
 /** The chargeable sources the posting ledger tracks (see `bill_posting`). */
 export type SourceKind = "consultation" | "lab" | "radiology" | "bed_day";
@@ -172,17 +171,28 @@ export function billableStatus(type: string): EncounterStatus | null {
  * Why the final bill cannot be generated yet, or null when it can. The server
  * action refuses with this sentence and the screen shows it in place of the
  * button, so the two can never disagree.
+ *
+ * `missingTariff` (from missingConsultationTariff): the visit's specialty has
+ * no consultation tariff and no consultation line is on the bill, so its
+ * consultation has not been charged. Refused rather than billed without it, or
+ * at another specialty's rate. The sentence names both ways to charge it (a
+ * manual Consultation line, or the tariff added and then posted) and asks for
+ * one of them only, so the consultation is never charged twice.
  */
 export function finalBillRefusal(
-  enc: Pick<Encounter, "type" | "status">,
+  enc: Pick<Encounter, "type" | "status" | "department">,
   unbilledCount: number,
-  lineCount: number
+  lineCount: number,
+  missingTariff: string | null = null
 ): string | null {
   if (enc.status === STATUS_BILLED) return "This visit has already been billed.";
   if (enc.status !== billableStatus(enc.type)) {
     return enc.type === "ipd"
       ? "Discharge the patient before generating the final bill."
       : "Complete the consultation before generating the final bill.";
+  }
+  if (missingTariff) {
+    return `No consultation tariff is set for ${enc.department}, so the consultation has not been charged. Either add it as a manual line in category Consultation, or have an administrator add the service "${missingTariff}" (category Consultation) in Masters, Services and then post it. Use one of the two, not both, so the consultation is charged once.`;
   }
   if (unbilledCount > 0) return "Post every outstanding charge before generating the final bill.";
   if (lineCount === 0) return "Post at least one charge to generate the bill.";
@@ -343,12 +353,14 @@ function unbilledItemsOf(
   // Imaging sits under Laboratory in the service master, so it is billed under
   // the same category.
   //
-  // A consultant can also order imaging from the consultation screen, where it
-  // becomes a lab order and is billed above; the radiology desk then registers
-  // that same study as a radiology order to perform and report it (the demo
-  // data carries such a pair for every imaging lab order). So per study name,
-  // the lab orders already charge for that many studies, and only radiology
-  // orders beyond them are charged here, less any already posted:
+  // A consultant's imaging order (consultation screen or inpatient chart) is a
+  // radiology order and nothing else, so it is charged here, once. Imaging
+  // ordered by a consultant before that became a lab order, billed above, and
+  // the radiology desk registered the same study as a radiology order to
+  // perform and report it (the demo data carries such a pair for every imaging
+  // lab order). So per study name, the lab orders already charge for that many
+  // studies, and only radiology orders beyond them are charged here, less any
+  // already posted:
   //   still to charge = radiology orders − lab orders − radiology already posted.
   const labCount = new Map<string, number>();
   for (const l of labs) labCount.set(l.testName, (labCount.get(l.testName) ?? 0) + 1);
@@ -432,16 +444,61 @@ async function getConsultationServices(): Promise<{ name: string; rate: number }
       .where(eq(service.category, "Consultation"));
 }
 
-/** Service-master row for a department's consultation, e.g. "Orthopaedics — Consultation". */
+/**
+ * The one service-master name a specialty's consultation is billed under:
+ * "<Specialty> Consultation", e.g. "Orthopaedics Consultation".
+ */
+export function consultationServiceName(department: string): string {
+  return `${department} Consultation`;
+}
+
+/**
+ * Service-master row for a department's consultation. Exact name only, never a
+ * prefix or partial match: administrators add specialties, and a prefix match
+ * would bill a new "Obstetrics" visit at the "Obstetrics & Gynaecology
+ * Consultation" rate. No such row: no consultation line is derived, and the
+ * final bill is refused until the tariff exists (see missingConsultationTariff
+ * and finalBillRefusal), so the gap is never billed silently.
+ */
 function consultationServiceFor(
   rows: { name: string; rate: number }[],
   department: string
 ): { name: string; rate: number } | null {
-  return (
-    rows.find((r) => r.name === `${department} Consultation`) ??
-    rows.find((r) => r.name.startsWith(department)) ??
-    null
-  );
+  return rows.find((r) => r.name === consultationServiceName(department)) ?? null;
+}
+
+/**
+ * The consultation tariff this encounter needs and the service master lacks:
+ * the exact service name to add, or null when its consultation is already
+ * charged or a "<Specialty> Consultation" row exists. Charged means posted from
+ * the tariff, or any line in category Consultation on the bill: a manual line
+ * is how a clerk charges the consultation of a specialty with no tariff.
+ */
+export async function missingConsultationTariff(
+  enc: Pick<Encounter, "id" | "department">
+): Promise<string | null> {
+  const posted = await db
+    .select({ id: billPosting.id })
+    .from(billPosting)
+    .where(and(eq(billPosting.encounterId, enc.id), eq(billPosting.sourceKind, "consultation")))
+    .limit(1)
+    .then(first);
+  if (posted) return null;
+  const charged = await db
+    .select({ id: billLine.id })
+    .from(billLine)
+    .where(and(eq(billLine.encounterId, enc.id), eq(billLine.category, CONSULTATION)))
+    .limit(1)
+    .then(first);
+  if (charged) return null;
+  const name = consultationServiceName(enc.department);
+  const tariff = await db
+    .select({ id: service.id })
+    .from(service)
+    .where(and(eq(service.category, CONSULTATION), eq(service.name, name)))
+    .limit(1)
+    .then(first);
+  return tariff ? null : name;
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -822,32 +879,37 @@ async function postedTotals(): Promise<Map<number, number>> {
 /**
  * RFH/B/2026/00042 — mirrors the UHID pattern so the two read as one series.
  * A bill reissued after a void carries its revision: RFH/B/2026/00042-R1.
+ *
+ * The year is the IST year of the visit's started_at (formatBillNo), which
+ * never changes, so the number is the same on every render and a reissue in a
+ * later year keeps the visit's year. Never today's year.
  */
 export async function billNo(encounterId: number): Promise<string> {
-  const voids = (await db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(billVoid)
-      .where(eq(billVoid.encounterId, encounterId)).then(first))!?.n ?? 0;
-  return formatBillNo(encounterId, voids);
+  const row = (await billNumberFacts([encounterId]))[0];
+  if (!row) throw new Error(`billNo: no encounter ${encounterId}`);
+  return formatBillNo(row.id, row.startedAt, row.voids);
 }
 
-function formatBillNo(encounterId: number, voids: number): string {
-  const base = `${UHID_PREFIX}/B/${UHID_YEAR}/${String(encounterId).padStart(5, "0")}`;
-  return voids > 0 ? `${base}-R${voids}` : base;
-}
-
-/** `billNo` for many encounters, with one grouped count of their voids. */
+/** `billNo` for many encounters, in one read of their start and their void count. */
 export async function billNos(encounterIds: number[]): Promise<Map<number, string>> {
-  const ids = [...new Set(encounterIds)];
-  const voids = ids.length
-    ? await db
-        .select({ encounterId: billVoid.encounterId, n: sql<number>`count(*)::int` })
-        .from(billVoid)
-        .where(inArray(billVoid.encounterId, ids))
-        .groupBy(billVoid.encounterId)
-    : [];
-  const voidsOf = new Map(voids.map((v) => [v.encounterId, Number(v.n)]));
-  return new Map(ids.map((id) => [id, formatBillNo(id, voidsOf.get(id) ?? 0)]));
+  const rows = await billNumberFacts([...new Set(encounterIds)]);
+  return new Map(rows.map((r) => [r.id, formatBillNo(r.id, r.startedAt, r.voids)]));
+}
+
+/** What a bill number is made of: the visit's start and how many bills on it were voided. */
+async function billNumberFacts(ids: number[]): Promise<{ id: number; startedAt: Date; voids: number }[]> {
+  if (ids.length === 0) return [];
+  const rows = await db
+      .select({
+        id: encounter.id,
+        startedAt: encounter.startedAt,
+        // Spelled out with an alias: in a single-table select drizzle drops table
+        // names from columns, which would compare bill_void with itself.
+        voids: sql<number>`(select count(*) from "bill_void" bv where bv."encounter_id" = "encounter"."id")::int`,
+      })
+      .from(encounter)
+      .where(inArray(encounter.id, ids));
+  return rows.map((r) => ({ id: r.id, startedAt: r.startedAt, voids: Number(r.voids) }));
 }
 
 const ONES = [

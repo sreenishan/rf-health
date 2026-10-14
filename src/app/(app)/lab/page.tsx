@@ -1,16 +1,18 @@
 import Link from "next/link";
 import { FlaskConical, ScanLine, TestTube } from "lucide-react";
 import { collectSample } from "@/app/actions/diagnostics";
-import { SPECIMENS } from "@/lib/constants";
+import { SPECIMENS, type EncounterStatus } from "@/lib/constants";
 import { ageSex, fmtDate, fmtTime } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { templateFor, waitedFor } from "./_lib/analytes";
-import { imagingOrderCount, labRows } from "./_lib/queries";
+import { imagingAwaitingCount, labRows } from "./_lib/queries";
 import { requirePageAccess } from "@/lib/auth";
+import { canAccess } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +24,11 @@ export const dynamic = "force-dynamic";
  * Collection happens in the row itself — specimen, then collect — since walking
  * a technician to a detail screen to record one fact would cost more than it
  * tells them.
+ *
+ * What is waiting is decided by the order alone. A visit that has since been
+ * billed or ended still owes the patient the investigation the consultant
+ * asked for, so its order stays here, marked "Visit closed", and is collected
+ * like any other (collectSample does not look at the visit's state).
  */
 
 function Figure({ label, value }: { label: string; value: number }) {
@@ -42,18 +49,24 @@ const Divider = () => <span aria-hidden className="h-8 w-px shrink-0 bg-line" />
 /** Four hours on the bench is the point at which a sample is chased. */
 const STALE_MINUTES = 240;
 
+const STATUS_BILLED: EncounterStatus = "billed";
+
+/** Billed, or ended (discharged): no new orders land on it, but its own still get collected. */
+function visitClosed(enc: { status: string; endedAt: Date | null }): boolean {
+  return enc.status === STATUS_BILLED || !!enc.endedAt;
+}
+
 export default async function PendingSamplesPage() {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const rows = await labRows();
   const now = new Date();
 
-  // Collection is worked off open encounters only. An order on an encounter
-  // that has already been closed and billed is history, not bench work.
-  const pending = rows.filter((r) => r.stage === "ordered" && !r.encounter.endedAt);
+  // Every order not yet drawn, whatever has happened to its visit since.
+  const pending = rows.filter((r) => r.stage === "ordered");
   const collected = rows.filter((r) => r.stage === "collected");
   const awaitingValidation = rows.filter((r) => r.stage === "resulted");
   const released = rows.filter((r) => r.stage === "validated");
-  const imaging = await imagingOrderCount();
+  const imaging = await imagingAwaitingCount();
 
   const overdue = pending.filter(
     (r) => now.getTime() - r.order.orderedAt.getTime() > STALE_MINUTES * 60_000
@@ -121,7 +134,7 @@ export default async function PendingSamplesPage() {
                 <TH>Patient</TH>
                 <TH className="w-[68px] whitespace-nowrap">Age / Sex</TH>
                 <TH className="w-[264px]">Investigation</TH>
-                <TH className="w-[168px]">Ordered By</TH>
+                <TH className="w-[168px]">Consultant</TH>
                 <TH className="w-[78px]">Ordered</TH>
                 <TH className="w-[92px]">Waiting</TH>
                 <TH className="w-[300px]">Collect Sample</TH>
@@ -147,7 +160,14 @@ export default async function PendingSamplesPage() {
                     <TD className="tnum text-[12px] text-ink-2">
                       {ageSex(r.patient.age, r.patient.sex)}
                     </TD>
-                    <TD className="text-ink">{r.order.testName}</TD>
+                    <TD className="text-ink">
+                      {r.order.testName}
+                      {visitClosed(r.encounter) && (
+                        <Badge tone="done" className="mt-1 flex w-fit px-1.5 py-0 text-[11px]">
+                          Visit closed
+                        </Badge>
+                      )}
+                    </TD>
                     <TD className="text-[12px] text-ink-2">{r.consultant.name}</TD>
                     <TD className="tnum text-[12px] text-ink-2">{fmtTime(r.order.orderedAt)}</TD>
                     <TD
@@ -183,9 +203,9 @@ export default async function PendingSamplesPage() {
                             </option>
                           ))}
                         </Select>
-                        <Button type="submit" size="sm">
+                        <SubmitButton size="sm">
                           Collect
-                        </Button>
+                        </SubmitButton>
                       </form>
                     </TD>
                   </TR>
@@ -200,12 +220,15 @@ export default async function PendingSamplesPage() {
         <Panel className="mt-3" bodyClassName="px-[20px] py-[14px]">
           <p className="flex items-center gap-2 text-[12px] text-ink-2">
             <ScanLine size={14} strokeWidth={2} className="shrink-0 text-ink-3" />
-            {imaging} imaging investigation{imaging === 1 ? "" : "s"} raised from consultations.
-            Chest films, ultrasound and ECG carry no specimen and are performed and reported by
+            {imaging} imaging stud{imaging === 1 ? "y is" : "ies are"} waiting at Radiology.
+            Imaging ordered from a consultation goes to the radiology worklist, not this bench:
+            chest films, ultrasound and ECG carry no specimen and are performed and reported by
             Radiology.
-            <Link href="/radiology" className="font-medium text-accent hover:underline">
-              Open the radiology worklist
-            </Link>
+            {canAccess(user.role, "/radiology") && (
+              <Link href="/radiology" className="font-medium text-accent hover:underline">
+                Open the radiology worklist
+              </Link>
+            )}
           </p>
         </Panel>
       )}

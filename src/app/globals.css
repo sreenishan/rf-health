@@ -2,7 +2,7 @@
 
 /* ═══════════════════════════════════════════════════════════════════════════
    RF HEALTH design system.
-   Enterprise clinical software: navy structure, one healthcare-blue accent for
+   Enterprise clinical software: navy structure, one healthcare-teal accent for
    action and selection, semantic status colours only. Dense but calm; built
    for a 1440px laptop and balanced up to 4K by a capped content width.
    Every screen draws from these tokens; no page defines its own palette.
@@ -15,11 +15,15 @@
     "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 
-  /* Accent: healthcare blue. Primary actions, links, focus and selection. */
-  --color-accent: #1b64c8;
-  --color-accent-hover: #1553a8;
-  --color-accent-soft: #eef4fc;
-  --color-accent-border: #bcd3f2;
+  /* Accent: healthcare teal. Primary actions, links, focus and selection, and
+     nothing else: a status never borrows it. Contrast (WCAG): accent text
+     5.47:1 on white, 5.01:1 on surface-2, 5.00:1 on accent-soft; white on the
+     accent 5.47:1, on the hover 7.58:1. The 2px focus outline is the accent
+     too, so it clears 3:1 on every light ground. */
+  --color-accent: #0f766e;
+  --color-accent-hover: #115e59;
+  --color-accent-soft: #ecf7f5;
+  --color-accent-border: #abdcd4;
 
   /* Structure: deep navy. The sidebar, and nothing else, sits on it. */
   --color-rail: #082330;
@@ -27,7 +31,10 @@
   --color-rail-line: #16394a;
   --color-rail-ink: #f5f8fa;
   --color-rail-ink-2: #8fafc0;
-  --color-rail-accent: #5fc2e6;
+  /* Light teal that reads on navy: the active-item indicator, its icon, the
+     rail's focus outline. 8.70:1 on rail, 7.51:1 on rail-2, 8.01:1 on
+     rail-pop, so it also holds as a text colour. */
+  --color-rail-accent: #4fd1c5;
   /* Rail-only surfaces: a popover raised off the rail, and the hover edge of
      a rail control. */
   --color-rail-pop: #0c2a39;
@@ -38,9 +45,15 @@
   --color-ok-soft: #f0f9f3;
   --color-ok-border: #bfe5cc;
 
-  --color-info: #1d5fc0; /* occupied, in progress, scheduled */
-  --color-info-soft: #eef4fc;
-  --color-info-border: #c3d7f3;
+  /* Info is the brand's own deep navy (the rail family), not a bright blue
+     and not the teal: an occupied bed or a patient in consultation is a live
+     state, not a control. Info and done touch as unlabelled segments in the
+     OPD stage bars, so info sits deep and done is a neutral graphite: 1.67:1
+     between them (OKLab 0.15), info 2.54:1 from the accent and 2.77:1 from ok.
+     Label first, colour second. 13.89:1 on white, 11.91:1 on info-soft. */
+  --color-info: #042e50; /* occupied, in progress, arrived, admitted */
+  --color-info-soft: #e9eef5;
+  --color-info-border: #bdcbdc;
 
   --color-warn: #a45309; /* pending, waiting, reserved */
   --color-warn-soft: #fdf8ec;
@@ -52,15 +65,17 @@
   --color-critical-hover: #9a1d1d; /* danger button hover */
 
   /* Housekeeping: a bed being cleaned between patients. Its own hue, because
-     green, blue and amber already mean vacant, occupied and pending. */
+     green, navy and amber already mean vacant, occupied and pending. */
   --color-clean: #0e7490;
   --color-clean-soft: #ecfbfe;
   --color-clean-border: #a5e8f5;
 
-  /* Closed-out records (billed, archived): settled, not alarming. */
-  --color-done: #334a63;
-  --color-done-soft: #f0f3f7;
-  --color-done-border: #d3dbe5;
+  /* Closed-out records (billed, archived): settled, not alarming. A neutral
+     graphite rather than a slate, so it parts from info's navy above and from
+     the ink-3 neutral dot (1.50:1). 8.31:1 on white, 7.48:1 on done-soft. */
+  --color-done: #4d4e52;
+  --color-done-soft: #f2f3f5;
+  --color-done-border: #d6d8dd;
 
   /* Neutrals: cool blue-grey, so white surfaces separate cleanly from the
      canvas and text reads as navy-charcoal rather than pure black. */
@@ -92,9 +107,10 @@
   --color-brand-navy-line: var(--color-rail-line);
   --color-brand-navy-ink: var(--color-rail-ink);
   --color-brand-navy-ink-2: #93acb7;
-  --color-brand-blue: var(--color-accent);
-  --color-brand-blue-soft: #f1f6fd;
-  --color-brand-blue-border: var(--color-accent-border);
+  --color-brand-navy-accent: var(--color-rail-accent);
+  --color-brand-accent: var(--color-accent);
+  --color-brand-accent-soft: #f1f9f7;
+  --color-brand-accent-border: var(--color-accent-border);
   --color-brand-canvas: var(--color-surface-2);
   --color-brand-ink: var(--color-ink);
   --color-brand-ink-2: #4a5a6b;
@@ -107,6 +123,8 @@
 }
 
 html {
+  /* Native checkboxes, radios and ranges in the brand colour, not the browser default blue. */
+  accent-color: var(--color-accent);
   /* 13px base — density is the goal on a screen staff read for nine hours. */
   font-size: 13px;
 }
@@ -253,10 +271,10 @@ table {
   outline: none;
 }
 
-/* Sign-in cards keep their own radius and the brand blue when focused; the
+/* Sign-in cards keep their own radius and the brand teal when focused; the
    global rule above is unlayered, so utilities alone cannot override it. */
 .login-focus:focus-visible {
-  outline-color: var(--color-brand-blue);
+  outline-color: var(--color-brand-accent);
   outline-offset: 2px;
   border-radius: 12px;
 }
@@ -444,4 +462,18 @@ table {
 .print-footer,
 .print-page-numbers {
   display: none;
+}
+
+/*
+ * Scrollable without a visible scrollbar (track, thumb and arrow buttons):
+ * Firefox via scrollbar-width, legacy Edge via -ms-overflow-style, Chrome/Edge/
+ * Safari via the WebKit pseudo-element. Wheel, trackpad, touch and keyboard
+ * scrolling are unaffected, and no gutter is reserved, so nothing shifts.
+ */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }

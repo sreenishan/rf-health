@@ -11,10 +11,10 @@ import { getCurrentUser } from "@/lib/auth";
 export type Change = { field: string; from: string | null; to: string | null };
 
 export async function recordAudit(entry: {
-  entity: "patient" | "appointment" | "clinical_note" | "bill";
+  entity: "patient" | "appointment" | "clinical_note" | "bill" | "follow_up" | "surgery";
   entityId: number;
   patientId: number | null;
-  action: "updated" | "rescheduled" | "addendum" | "voided";
+  action: "updated" | "rescheduled" | "addendum" | "voided" | "rebooked";
   summary: string;
   changes?: Change[];
   reason?: string | null;
@@ -51,6 +51,8 @@ export const ENTITY_LABEL: Record<string, string> = {
   appointment: "Appointment",
   clinical_note: "Clinical note",
   bill: "Bill",
+  follow_up: "Follow-up",
+  surgery: "Surgery",
 };
 
 export const ACTION_LABEL: Record<string, string> = {
@@ -58,6 +60,7 @@ export const ACTION_LABEL: Record<string, string> = {
   rescheduled: "Rescheduled",
   addendum: "Addendum",
   voided: "Voided",
+  rebooked: "Rebooked",
 };
 
 export type AuditEntry = {

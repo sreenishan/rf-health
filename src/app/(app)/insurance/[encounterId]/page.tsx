@@ -13,7 +13,8 @@ import { bedDays, inr } from "@/lib/money";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { StatusBadge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Input, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -119,7 +120,8 @@ export default async function PreauthRecordPage({
                   <div>
                     <Cap>Request No.</Cap>
                     <p className="tnum flex h-8 items-center rounded-[5px] border border-line bg-surface-3 px-2.5 text-[12.5px] text-ink-2">
-                      {preauthNo(encounterId)}
+                      {/* The number it gets if raised now (its year is the request's own). */}
+                      {preauthNo(encounterId, new Date())}
                     </p>
                   </div>
                   <div className="min-w-0">
@@ -154,7 +156,7 @@ export default async function PreauthRecordPage({
                     The diagnosis is carried from the clinical note. A request is raised once, and
                     the payer&rsquo;s decision is recorded against it here.
                   </p>
-                  <Button type="submit">Raise Pre-Authorisation</Button>
+                  <SubmitButton>Raise Pre-Authorisation</SubmitButton>
                 </div>
               </form>
             </Panel>
@@ -252,21 +254,20 @@ export default async function PreauthRecordPage({
                       <span className="tnum font-medium text-ink-2">{inr(pa.estimatedAmount)}</span>.
                     </p>
                     <div className="flex items-center gap-2">
-                      <Button type="submit" name="decision" value="approved">
+                      <SubmitButton name="decision" value="approved">
                         Approve in Full
-                      </Button>
-                      <Button type="submit" name="decision" value="partially_approved" variant="secondary">
+                      </SubmitButton>
+                      <SubmitButton name="decision" value="partially_approved" variant="secondary">
                         Approve Partially
-                      </Button>
-                      <Button
-                        type="submit"
+                      </SubmitButton>
+                      <SubmitButton
                         name="decision"
                         value="rejected"
                         variant="secondary"
                         className="text-critical hover:border-critical-border hover:bg-critical-soft hover:text-critical"
                       >
                         Record Rejection
-                      </Button>
+                      </SubmitButton>
                     </div>
                   </div>
                 </form>

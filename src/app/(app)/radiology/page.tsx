@@ -3,7 +3,8 @@ import { FileCheck, ScanLine } from "lucide-react";
 import { markStudyPerformed, raiseRadiologyOrder } from "@/app/actions/diagnostics";
 import { inr } from "@/lib/money";
 import { ageSex, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
@@ -21,9 +22,9 @@ export const dynamic = "force-dynamic";
  * A study leaves this screen only forwards — once reported it lives on the
  * reported studies screen and is printable from there.
  *
- * The bar at the top is how a study gets raised. A consultant's consultation
- * screen raises laboratory investigations; imaging is registered here at the
- * department desk, against any encounter that is still open.
+ * Studies arrive two ways: a consultant orders one from the consultation
+ * screen or the inpatient chart (it lands here as ordered), or the department
+ * desk raises one with the bar at the top, against any encounter still open.
  */
 
 function Figure({ label, value }: { label: string; value: number }) {
@@ -140,7 +141,7 @@ export default async function RadiologyWorklistPage() {
             />
           </div>
 
-          <Button type="submit">Raise Order</Button>
+          <SubmitButton>Raise Order</SubmitButton>
         </form>
       </Panel>
 
@@ -246,7 +247,7 @@ export default async function RadiologyWorklistPage() {
                 <TH className="w-[248px]">Study</TH>
                 <TH className="w-[96px]">Modality</TH>
                 <TH>Clinical History</TH>
-                <TH className="w-[150px]">Ordered By</TH>
+                <TH className="w-[150px]">Consultant</TH>
                 <TH className="w-[78px]">Ordered</TH>
                 <TH className="w-[88px]">Waiting</TH>
                 <TH className="w-[136px]" />
@@ -283,9 +284,9 @@ export default async function RadiologyWorklistPage() {
                     <form action={markStudyPerformed}>
                       <input type="hidden" name="orderId" value={r.order.id} />
                       <input type="hidden" name="returnTo" value="/radiology" />
-                      <Button type="submit" variant="secondary" size="sm">
+                      <SubmitButton variant="secondary" size="sm">
                         Mark Performed
-                      </Button>
+                      </SubmitButton>
                     </form>
                   </TD>
                 </TR>

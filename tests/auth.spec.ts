@@ -95,16 +95,25 @@ test("with demo mode off, one-click sign-in is gone and refused", async ({ page,
   }
 });
 
-test("server actions refuse a role even on a screen it can open", async ({ page }) => {
-  // A doctor can view the appointment book, but booking is front-desk work.
-  await signInWithPassword(page, "ramesh", DEMO_PASSWORD);
-  await page.waitForURL(/\/doctor$/);
+test("server actions refuse a role even on a screen it can open", async ({ page, context }) => {
+  // A doctor can view the appointment book, but booking is front-desk work, and
+  // the booking form itself is not shown to a doctor. So the front desk opens
+  // the form, then this browser signs in as the doctor (in another tab, which
+  // replaces the session), and the stale form is sent as the doctor.
+  await signInWithPassword(page, "sujatha", DEMO_PASSWORD);
+  await page.waitForURL(/\/opd$/);
   const d = new Date();
   d.setDate(d.getDate() + 6);
   const pad = (n: number) => String(n).padStart(2, "0");
   const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   await page.goto(`/appointments/new?date=${date}&consultantId=1&slot=12:30&patientId=3`);
   await page.locator('[name="reason"]').fill("Follow-up review");
+
+  const other = await context.newPage();
+  await signInWithPassword(other, "ramesh", DEMO_PASSWORD);
+  await other.waitForURL(/\/doctor$/);
+  await other.close();
+
   await page.getByRole("button", { name: "Book Slot" }).click();
   await expect(page.getByText("Your role does not allow that action.")).toBeVisible();
   expect(page.url()).not.toMatch(/booked=\d+/);

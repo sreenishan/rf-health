@@ -4,7 +4,8 @@ import Link from "next/link";
 import { db, consultant, encounter, patient, vitals } from "@/lib/db";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { ageSex, fmtDate, fmtTime } from "@/lib/utils";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { StatusBadge } from "@/components/ui/badge";
 import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -164,14 +165,13 @@ export default async function DoctorQueuePage() {
                     <TD>
                       <form action={openConsultation}>
                         <input type="hidden" name="encounterId" value={r.id} />
-                        <Button
-                          type="submit"
+                        <SubmitButton
                           size="sm"
                           variant={done ? "secondary" : "primary"}
                           className="w-full"
                         >
                           {done ? "View Note" : "Open Consultation"}
-                        </Button>
+                        </SubmitButton>
                       </form>
                     </TD>
                   </TR>

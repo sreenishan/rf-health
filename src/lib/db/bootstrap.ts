@@ -20,7 +20,10 @@ const g = globalThis as unknown as { __hmsSeeding?: Promise<void> };
  */
 const gm = globalThis as unknown as { __hmsMigrated?: Promise<void> };
 async function migrateOnce() {
-  if (process.env.VERCEL) return;
+  // HMS_SKIP_MIGRATE=1: never migrate from a request (e.g. a test server pointed
+  // at a disposable schema copy, where writing the real migration history
+  // would be wrong).
+  if (process.env.VERCEL || process.env.HMS_SKIP_MIGRATE === "1") return;
   gm.__hmsMigrated ??= migrate(db, { migrationsFolder: path.join(process.cwd(), "drizzle") });
   await gm.__hmsMigrated;
 }
@@ -54,7 +57,10 @@ export const WIPE_ORDER = [
   s.nursingNote,
   s.wardIndent,
   s.triage,
+  s.followUp,
   s.appointment,
+  s.surgeryEvent,
+  s.surgery,
   s.admission,
   s.vitals,
   s.prescription,
@@ -66,6 +72,9 @@ export const WIPE_ORDER = [
   // A reserved bed points at the encounter it is held for, so beds clear first.
   s.bed,
   s.encounter,
+  // Points at both the patient and the user who recorded it, so it clears
+  // before either (a restore inserts in the reverse order, users first).
+  s.patientConsent,
   s.appUser,
   s.patient,
   s.ward,
@@ -75,6 +84,8 @@ export const WIPE_ORDER = [
   s.drug,
   s.icdCode,
   s.hospitalProfile,
+  // Nothing references a specialty by key (records hold its name), so it is last.
+  s.specialty,
 ] as const;
 
 async function wipe() {

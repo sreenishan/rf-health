@@ -16,7 +16,7 @@ import { admitPatient } from "@/app/actions/admission";
 import { reserveBed } from "@/app/actions/beds";
 import { inr } from "@/lib/money";
 import { cn, fmtDateTime } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { StatusBadge } from "@/components/ui/badge";
 import { Field, FieldGrid, FormSection, Input, Select } from "@/components/ui/field";
 import { PageHeader, Panel, Stat } from "@/components/ui/panel";
@@ -58,7 +58,7 @@ const HIDE_WHEN_PICKED = "group-has-[.bedpick-any:checked]:hidden";
  */
 const BLOCKED_HATCH = {
   backgroundImage:
-    "repeating-linear-gradient(45deg, rgb(29 78 216 / 0.13) 0 1px, rgb(0 0 0 / 0) 1px 6px)",
+    "repeating-linear-gradient(45deg, color-mix(in srgb, var(--color-info) 13%, transparent) 0 1px, rgb(0 0 0 / 0) 1px 6px)",
 };
 
 /** How far back "Admitted On" may reach; admitPatient enforces the same bound. */
@@ -330,13 +330,13 @@ export default async function AdmitPage({
                 <input type="hidden" name="returnTo" value={`/admissions/${encounterId}/admit`} />
                 {/* Holds the selected bed without admitting: the attendant and
                     advance are not needed yet, so the form is not validated. */}
-                <Button type="submit" variant="secondary" size="lg" formAction={reserveBed} formNoValidate>
+                <SubmitButton variant="secondary" size="lg" formAction={reserveBed} formNoValidate>
                   <CalendarClock size={15} strokeWidth={2} />
                   Reserve Selected Bed
-                </Button>
-                <Button type="submit" size="lg">
+                </SubmitButton>
+                <SubmitButton size="lg">
                   Confirm Admission
-                </Button>
+                </SubmitButton>
               </div>
             </div>
           </Panel>
@@ -536,7 +536,7 @@ function WardPicker({
                 <span className="tnum shrink-0 text-[12.5px] font-semibold leading-[13px]">
                   {b.bedNumber}
                 </span>
-                <span className="tnum mt-[3px] shrink-0 text-[10px] leading-[11px] opacity-70">
+                <span className="tnum mt-[3px] shrink-0 text-[10px] leading-[11px]">
                   {inr(ward.dailyRate)}/day
                 </span>
               </span>

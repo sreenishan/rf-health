@@ -1,4 +1,5 @@
 import { templateSections, type ClinicalTemplate } from "@/lib/templates";
+import { NOTE_MODE_KEY } from "@/lib/templates/payload";
 import type { Prescription } from "@/lib/db";
 
 /**
@@ -42,13 +43,16 @@ export { collectTemplatePayload } from "@/lib/templates/payload";
 
 /**
  * A first consultation and a ward round are stored against the same template
- * key, so which set of sections a saved note belongs to is read back from the
- * keys it actually carries. Whichever variant matches more of them wins.
+ * key. A note records which it is (`NOTE_MODE_KEY`); a note saved before that
+ * was recorded is read back from the template keys it carries, whichever
+ * variant matches more of them.
  */
 export function noteMode(
   template: ClinicalTemplate,
   payload: Record<string, string>
 ): "consult" | "round" {
+  const recorded = payload[NOTE_MODE_KEY];
+  if (recorded === "consult" || recorded === "round") return recorded;
   const score = (mode: "consult" | "round") =>
     templateSections(template, mode)
       .flatMap((s) => s.fields)
@@ -75,6 +79,19 @@ export function findNoteField(
     }
   }
   return null;
+}
+
+/**
+ * A note's diagnosis: the final (confirmed) diagnosis when the template has
+ * one and it is filled in, otherwise the first diagnosis field that is (the
+ * provisional diagnosis).
+ */
+export function findNoteDiagnosis(
+  template: ClinicalTemplate,
+  payload: Record<string, string>,
+  mode: "consult" | "round"
+): { label: string; value: string } | null {
+  return findNoteField(template, payload, mode, /^final_diagnosis$/) ?? findNoteField(template, payload, mode, /diagnos/);
 }
 
 /* ── Document numbering ──────────────────────────────────────────────────── */
@@ -144,7 +161,11 @@ export const DURATION_OPTIONS = [
   "Continue",
 ] as const;
 
-/** One prescription rendered as a discharge-summary medication line. */
-export function rxLine(rx: Prescription, index: number): string {
-  return `${index + 1}. ${rx.drugName} · ${rx.dose} · ${rx.frequency} · ${rx.duration} (Qty ${rx.quantity})`;
+/**
+ * One prescription as a discharge-medication line, offered on the discharge
+ * form for the clinician to add (never pre-filled). The quantity is what was
+ * issued in hospital, not a take-home instruction, so it is left out.
+ */
+export function rxLine(rx: Prescription): string {
+  return `${rx.drugName} · ${rx.dose} · ${rx.frequency} · ${rx.duration}`;
 }

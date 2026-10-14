@@ -5,10 +5,13 @@ import { db, patient, first } from "@/lib/db";
 import { registerPatient } from "@/app/actions/patients";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { Field, FieldGrid, FormSection, Input, Select, Textarea } from "@/components/ui/field";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { BLOOD_GROUPS, SEXES, UHID_PREFIX, UHID_YEAR } from "@/lib/constants";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
+import { BLOOD_GROUPS, SEXES } from "@/lib/constants";
+import { formatUhid } from "@/lib/numbering";
 import { SEX_LABEL, ageSex } from "@/lib/utils";
 import { readRegistrationDraft } from "@/lib/registration-draft";
+import { REGISTRATION_CONSENT } from "@/lib/consent";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -19,14 +22,17 @@ export const dynamic = "force-dynamic";
  * The number `registerPatient` will most likely allocate, read without taking
  * it: the patient id sequence's next value, skipping any UHID already in use
  * (as the action does). Another counter saving first can still take it, which
- * is why the panel calls it the expected number, not a reserved one.
+ * is why the panel calls it the expected number, not a reserved one. The year
+ * is this year in India time, as the action takes it from the moment of saving
+ * (a save after midnight on 31 December carries the new year).
  */
 async function nextUhid(): Promise<string> {
   const { rows } = await db.execute<{ n: number }>(
     sql`select coalesce(pg_sequence_last_value(pg_get_serial_sequence('patient', 'id')::regclass), 0)::int + 1 as n`
   );
   let serial = Number(rows[0]?.n) || 1;
-  const format = (n: number) => `${UHID_PREFIX}/${UHID_YEAR}/${String(n).padStart(5, "0")}`;
+  const now = new Date();
+  const format = (n: number) => formatUhid(n, now);
   while ((await db.select({ id: patient.id }).from(patient).where(eq(patient.uhid, format(serial))).then(first))) {
     serial += 1;
   }
@@ -44,14 +50,15 @@ async function nextUhid(): Promise<string> {
 export default async function NewPatientPage({
   searchParams,
 }: {
-  searchParams: Promise<{ duplicate?: string }>;
+  searchParams: Promise<{ duplicate?: string; consent?: string }>;
 }) {
   await requirePageAccess();
   const uhid = await nextUhid();
+  const sp = await searchParams;
 
   // Back from a save that stopped on a likely duplicate: show the match and put
   // what the clerk typed back into the form.
-  const duplicateId = Number((await searchParams).duplicate);
+  const duplicateId = Number(sp.duplicate);
   const match = Number.isInteger(duplicateId)
     ? await db
         .select({ id: patient.id, uhid: patient.uhid, name: patient.name, age: patient.age, sex: patient.sex, phone: patient.phone })
@@ -59,7 +66,14 @@ export default async function NewPatientPage({
         .where(eq(patient.id, duplicateId))
         .then(first)
     : undefined;
-  const draft = match ? await readRegistrationDraft() : null;
+  // Back from a save refused because the consent box was not ticked: the same
+  // values come back, the box stays unticked, and the reason is shown by it.
+  const consentRefused = !match && sp.consent === "required";
+  const draft = match || consentRefused ? await readRegistrationDraft() : null;
+  // The box is never ticked for the clerk. The one exception is their own tick
+  // on the submission the duplicate warning held back, which is put back so
+  // "Register as a new patient" sends what they confirmed.
+  const consentTicked = !!match && draft?.consent === true;
 
   return (
     <>
@@ -77,9 +91,9 @@ export default async function NewPatientPage({
         {/* Pressing Enter submits the form's first submit button. Keep that the
             plain save (which asks again about a likely duplicate), never the
             "Register as a new patient" confirmation in the warning below. */}
-        <button type="submit" tabIndex={-1} aria-hidden="true" className="sr-only">
+        <SubmitButton unstyled tabIndex={-1} aria-hidden="true" className="sr-only">
           Register Patient
-        </button>
+        </SubmitButton>
         {match && (
           <div
             role="alert"
@@ -99,9 +113,9 @@ export default async function NewPatientPage({
               <Link href={`/patients/${match.id}`} className={buttonVariants({ variant: "secondary" })}>
                 Open {match.uhid}
               </Link>
-              <Button type="submit" name="confirmDuplicate" value="1">
+              <SubmitButton name="confirmDuplicate" value="1">
                 Register as a new patient
-              </Button>
+              </SubmitButton>
             </div>
           </div>
         )}
@@ -114,7 +128,7 @@ export default async function NewPatientPage({
                     <Input
                       name="name"
                       required
-                      autoFocus
+                      autoFocus={!consentRefused}
                       defaultValue={draft?.name}
                       autoComplete="off"
                       placeholder="e.g. Lakshmi Narayana Reddy"
@@ -204,15 +218,54 @@ export default async function NewPatientPage({
                 </FieldGrid>
               </FormSection>
 
+              {/* Required and never pre-ticked: the clerk confirms it for each
+                  registration. The value is the wording's version id, which
+                  the server records with the wording itself. */}
+              <FormSection title="Consent">
+                {consentRefused && (
+                  <p
+                    id="consent-error"
+                    role="alert"
+                    className="mb-[12px] flex items-start gap-[8px] rounded-[8px] border border-critical-border bg-critical-soft px-[12px] py-[10px] text-[13px] leading-[19px] text-critical"
+                  >
+                    <AlertTriangle size={15} strokeWidth={2} aria-hidden className="mt-[2px] shrink-0" />
+                    The patient was not registered. Confirm the patient&rsquo;s consent by ticking the box below, then
+                    register again.
+                  </p>
+                )}
+                <label className="flex cursor-pointer items-start gap-[12px] rounded-[10px] border border-control-border bg-white p-[16px] hover:border-control-border-hover has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
+                  <input
+                    type="checkbox"
+                    name="consent"
+                    value={REGISTRATION_CONSENT.version}
+                    required
+                    defaultChecked={consentTicked}
+                    autoFocus={consentRefused}
+                    // Remount on refusal so autoFocus runs: a redirect to ?consent=required
+                    // re-renders this input in place, and React ignores a changed autoFocus.
+                    key={consentRefused ? "consent-refused" : "consent"}
+                    aria-invalid={consentRefused || undefined}
+                    aria-describedby={consentRefused ? "consent-error" : undefined}
+                    className="mt-[2px] h-[16px] w-[16px] shrink-0 accent-[var(--color-accent)]"
+                  />
+                  <span className="text-[13.5px] leading-[20px] text-ink">
+                    {REGISTRATION_CONSENT.text}
+                    <span className="ml-0.5 text-critical" aria-hidden>
+                      *
+                    </span>
+                  </span>
+                </label>
+              </FormSection>
+
               <div className="mt-5 flex items-center justify-between gap-4 border-t border-line pt-3.5">
                 <p className="text-[11px] text-ink-3">
                   <span className="text-critical">*</span> Required. Blood group and allergies are
                   optional, but they follow the patient onto every clinical screen.
                 </p>
-                <Button type="submit" size="lg">
+                <SubmitButton size="lg">
                   <UserPlus size={15} strokeWidth={2} />
                   Register Patient
-                </Button>
+                </SubmitButton>
               </div>
             </Panel>
           </div>
@@ -230,14 +283,14 @@ export default async function NewPatientPage({
               <p className="mt-2.5 text-[11.5px] leading-snug text-ink-3">
                 Allocated on save, inside the same transaction that writes the record, so two
                 counters can never be handed the same number. If another counter saves first, this
-                patient gets the next one.
+                patient gets the next one. The year in the number is the year of registration.
               </p>
             </Panel>
 
             <Panel title="After Saving" bodyClassName="p-[20px]">
               <ol className="flex flex-col gap-2.5">
                 {[
-                  "The patient's record opens, with the new UHID on it.",
+                  "The patient's record opens, with the new UHID and the consent you confirmed on it.",
                   "Book an OPD visit from that record: department, consultant, payer.",
                   "The visit joins today's OPD queue as Waiting.",
                 ].map((step, i) => (

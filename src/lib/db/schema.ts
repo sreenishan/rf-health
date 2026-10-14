@@ -1,4 +1,5 @@
 import { pgTable, integer, text, boolean, jsonb, serial, timestamp } from "drizzle-orm/pg-core";
+import type { SpecialtyField } from "../templates/specialty-fields";
 
 /**
  * MONEY CONVENTION — read before touching any billing code.
@@ -30,6 +31,29 @@ export const patient = pgTable("patient", {
   bloodGroup: text("blood_group"),
   allergies: text("allergies"),
   createdAt: ts("created_at").notNull(),
+});
+
+/**
+ * The patient's consent, as confirmed by the clerk who recorded it. Additive:
+ * not one of the five core tables, which keep their shape. Written in the same
+ * transaction as the patient at registration (see registerPatient), and only
+ * ever inserted. `textVersion` names the wording shown on the form and
+ * `consentText` keeps that wording verbatim, so a later change of wording never
+ * rewrites what an earlier patient agreed to. A patient with no row (every
+ * seeded patient, and anyone registered before this existed) has no consent on
+ * record; nothing is backfilled.
+ */
+export const patientConsent = pgTable("patient_consent", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id")
+    .notNull()
+    .references(() => patient.id),
+  purpose: text("purpose").notNull().default("registration"),
+  textVersion: text("text_version").notNull(),
+  consentText: text("consent_text").notNull(),
+  given: boolean("given").notNull(),
+  recordedAt: ts("recorded_at").notNull(),
+  recordedBy: integer("recorded_by").references(() => appUser.id),
 });
 
 export const encounter = pgTable("encounter", {
@@ -67,6 +91,85 @@ export const admission = pgTable("admission", {
   advanceAmount: integer("advance_amount").notNull().default(0),
 });
 
+/* ── Surgery / OT scheduling (migration 0008) ────────────────────────────── */
+
+/**
+ * A surgery case. tentative -> under_review -> a doctor's decision (fit,
+ * not_fit, deferred, investigations); deferred and investigations return to
+ * under_review; fit -> scheduled -> completed. Any state that is not final may
+ * be cancelled with a reason. Forward-only: a closed case is planned again as
+ * a new row. `encounterId` is the visit or admission it belongs to, when there
+ * is one. Vocabulary (statuses, decisions, theatres) lives in @/lib/surgery.
+ *
+ * `specialty` is the surgeon's specialty name when the case was planned, kept
+ * so the case reads the same if the specialty is later deactivated or stops
+ * performing surgery. `decision*`, `reviewOn`, `investigations*` hold the
+ * latest decision; every decision is also kept on its surgery_event.
+ */
+export const surgery = pgTable("surgery", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull().references(() => patient.id),
+  encounterId: integer("encounter_id").references(() => encounter.id),
+  procedureName: text("procedure_name").notNull(),
+  surgeonId: integer("surgeon_id").notNull().references(() => consultant.id),
+  specialty: text("specialty").notNull(),
+  /** A plan, not a booking: nothing is reserved until the case is scheduled. */
+  tentativeDate: ts("tentative_date"),
+  preferredTheatre: text("preferred_theatre"),
+  theatre: text("theatre"),
+  scheduledAt: ts("scheduled_at"),
+  durationMinutes: integer("duration_minutes"),
+  /** Free text as the clinician entered it. */
+  anaesthesia: text("anaesthesia"),
+  notes: text("notes"),
+  /** tentative | under_review | fit | not_fit | deferred | investigations | scheduled | completed | cancelled. */
+  status: text("status").notNull().default("tentative"),
+  /** Why it was cancelled. Set once, with the cancellation. */
+  statusReason: text("status_reason"),
+  /** fit | not_fit | deferred | investigations: the latest decision, recorded by a doctor. */
+  decision: text("decision"),
+  decisionNotes: text("decision_notes"),
+  decisionBy: integer("decision_by").references(() => appUser.id),
+  decisionAt: ts("decision_at"),
+  /** The day a deferred case is to be reviewed again. */
+  reviewOn: ts("review_on"),
+  /** What a doctor asked for before deciding, as entered. */
+  investigationsRequired: text("investigations_required"),
+  /** Existing lab or radiology orders of the patient linked to that request. */
+  investigationOrders: jsonb("investigation_orders")
+    .$type<{ kind: "lab" | "radiology"; orderId: number }[]>()
+    .notNull()
+    .default([]),
+  createdBy: integer("created_by").references(() => appUser.id),
+  createdAt: ts("created_at").notNull(),
+  /** When the status last moved. */
+  statusAt: ts("status_at"),
+});
+
+/**
+ * Every status move of a surgery (and every reschedule), with who made it.
+ * Insert-only. A decision keeps its notes in `reason` and its review-on date,
+ * investigations and linked orders in `detail`.
+ */
+export const surgeryEvent = pgTable("surgery_event", {
+  id: serial("id").primaryKey(),
+  surgeryId: integer("surgery_id").notNull().references(() => surgery.id),
+  fromStatus: text("from_status"),
+  toStatus: text("to_status").notNull(),
+  reason: text("reason"),
+  detail: jsonb("detail").$type<{
+    decision?: "fit" | "not_fit" | "deferred" | "investigations";
+    reviewOn?: string;
+    investigationsRequired?: string;
+    orders?: { kind: "lab" | "radiology"; orderId: number }[];
+  }>(),
+  at: ts("at").notNull(),
+  byUser: integer("by_user").references(() => appUser.id),
+});
+
+export type Surgery = typeof surgery.$inferSelect;
+export type SurgeryEvent = typeof surgeryEvent.$inferSelect;
+
 export const bedOccupancy = pgTable("bed_occupancy", {
   id: serial("id").primaryKey(),
   admissionId: integer("admission_id")
@@ -97,6 +200,36 @@ export const billLine = pgTable("bill_line", {
 /* ────────────────────────────────────────────────────────────────────────────
  * SUPPORTING TABLES (§4) — disposable, build simply, no ceremony.
  * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Specialties master (Masters, Specialties; migration 0009). Consultants,
+ * encounters and appointments keep `department` as text holding the specialty's
+ * name, with no foreign key, so existing rows and history stay untouched; for
+ * the same reason a name never changes after it is created. Names are unique
+ * ignoring case (a unique index on lower(name) in the migration).
+ *
+ * The only specialty-specific behaviour lives here: which note template the
+ * specialty's consultations use, whether it performs surgery, and the clinical
+ * fields the administrator added to its notes. An inactive specialty is no
+ * longer offered when booking or adding consultants, and its fields are no
+ * longer asked for.
+ */
+export const specialty = pgTable("specialty", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  /** A key registered in @/lib/templates; the generic consultation note by default. */
+  templateKey: text("template_key").notNull().default("general-consultation"),
+  performsSurgery: boolean("performs_surgery").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+  /**
+   * The specialty's own note fields, in order (see @/lib/templates/specialty-fields).
+   * Fields are deactivated, never removed, and a key is never reused; each note
+   * also keeps a snapshot of the definitions it was written with. Read through
+   * `parseSpecialtyFields`, never trusted as is.
+   */
+  templateFields: jsonb("template_fields").notNull().default([]).$type<SpecialtyField[]>(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
 
 export const consultant = pgTable("consultant", {
   id: serial("id").primaryKey(),
@@ -156,6 +289,12 @@ export const clinicalNote = pgTable("clinical_note", {
     .notNull()
     .references(() => encounter.id),
   templateKey: text("template_key").notNull(),
+  /**
+   * Field values by key, all strings. A note with specialty fields also holds
+   * `_specialty` (the section title) and `_fields` (the JSON text of the field
+   * definitions it was written with); see readFieldSnapshot. Keys starting with
+   * "_" are never field values.
+   */
   payload: jsonb("payload").notNull().$type<Record<string, string>>(),
   authoredBy: integer("authored_by").references(() => appUser.id),
   createdAt: ts("created_at").notNull(),
@@ -344,6 +483,34 @@ export const appointment = pgTable("appointment", {
   encounterId: integer("encounter_id").references(() => encounter.id),
   createdAt: ts("created_at").notNull(),
 });
+
+/**
+ * A review the consultant asked for at the end of a consultation, and how it
+ * was kept. Forward-only: recommended → booked (an appointment holds it) →
+ * attended (that appointment's patient arrived), or recommended | booked →
+ * cancelled with a reason. `dueOn` is the local (IST) midnight of the due day,
+ * as every other "day" in the app is stored. Overdue is derived, never stored.
+ * One follow-up per appointment (partial unique index in migration 0007).
+ */
+export const followUp = pgTable("follow_up", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull().references(() => patient.id),
+  /** The consultation that recommended it. */
+  encounterId: integer("encounter_id").notNull().references(() => encounter.id),
+  consultantId: integer("consultant_id").notNull().references(() => consultant.id),
+  dueOn: ts("due_on").notNull(),
+  instructions: text("instructions").notNull(),
+  /** recommended | booked | attended | cancelled */
+  status: text("status").notNull().default("recommended"),
+  appointmentId: integer("appointment_id").references(() => appointment.id),
+  cancelReason: text("cancel_reason"),
+  createdBy: integer("created_by").references(() => appUser.id),
+  createdAt: ts("created_at").notNull(),
+  /** When the status last moved (booked, attended, cancelled). */
+  statusAt: ts("status_at"),
+});
+
+export type FollowUp = typeof followUp.$inferSelect;
 
 /** Casualty triage. An emergency arrival is still an encounter; this is the
  *  acuity assessment recorded against it at the door. */
@@ -538,6 +705,7 @@ export type Admission = typeof admission.$inferSelect;
 export type BedOccupancy = typeof bedOccupancy.$inferSelect;
 export type BillLine = typeof billLine.$inferSelect;
 export type Consultant = typeof consultant.$inferSelect;
+export type Specialty = typeof specialty.$inferSelect;
 export type Ward = typeof ward.$inferSelect;
 export type Bed = typeof bed.$inferSelect;
 export type Service = typeof service.$inferSelect;

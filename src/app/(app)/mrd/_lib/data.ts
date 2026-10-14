@@ -28,6 +28,7 @@ import {
   type Patient,
 } from "@/lib/db";
 import { DISCHARGE_TEMPLATE_KEY, getTemplate, templateSections } from "@/lib/templates";
+import { signedByText, signerOf, signersById } from "@/lib/signers";
 import { bedDays } from "@/lib/money";
 import { DIAGNOSIS_TYPES, type EncounterStatus } from "@/lib/constants";
 
@@ -148,20 +149,27 @@ async function codedEncounterIds(): Promise<Set<number>> {
 /**
  * Payload keys worth putting in front of a coder, in the order they help.
  * The diagnosis is what the primary code comes from; the history and the
- * procedures are where the secondary codes come from.
+ * procedures are where the secondary codes come from. Covers the specialty
+ * templates and the general consultation template, whose clinical impression
+ * (`assessment`) and past operations (`surgical_history`) a coder needs too.
  */
 const CODING_KEYS = [
   "diagnosis",
+  "final_diagnosis",
   "provisional_diagnosis",
+  "assessment",
   "procedures",
   "chief_complaint",
   "past_history",
+  "surgical_history",
 ];
 
 export type NoteExcerpt = {
   noteId: number;
   noteTitle: string;
   signed: boolean;
+  /** "Signed by …" from the note's own author; never the consultant of record. */
+  signedBy: string;
   createdAt: Date;
   fields: { key: string; label: string; text: string; isDiagnosis: boolean }[];
 };
@@ -201,12 +209,14 @@ export async function noteExcerpts(encounterId: number): Promise<NoteExcerpt[]> 
       .from(clinicalNote)
       .where(eq(clinicalNote.encounterId, encounterId))
       .orderBy(desc(clinicalNote.id));
+  const signers = await signersById(notes.map((n) => n.authoredBy));
 
   return notes
     .map((n) => ({
       noteId: n.id,
       noteTitle: templateTitle(n.templateKey),
       signed: n.signed,
+      signedBy: signedByText(signerOf(signers, n.authoredBy)),
       createdAt: n.createdAt,
       fields: CODING_KEYS.filter((k) => typeof n.payload?.[k] === "string" && n.payload[k].trim())
         .map((k) => ({
@@ -224,7 +234,8 @@ function diagnosisLine(payloads: { templateKey: string; payload: Record<string, 
   const summary = payloads.find((p) => p.templateKey === DISCHARGE_TEMPLATE_KEY);
   const ordered = summary ? [summary, ...payloads.filter((p) => p !== summary)] : payloads;
   for (const p of ordered) {
-    for (const k of ["diagnosis", "provisional_diagnosis"]) {
+    // A confirmed (final) diagnosis before the provisional one.
+    for (const k of ["diagnosis", "final_diagnosis", "provisional_diagnosis"]) {
       const v = p.payload?.[k];
       if (typeof v === "string" && v.trim()) return v.trim();
     }

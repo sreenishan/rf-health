@@ -104,14 +104,14 @@
     {
       "title": "Local Examination",
       "fields": [
-        { "key": "inspection", "label": "Inspection / Attitude of Limb", "type": "text", "span": 6, "default": "Limb in normal attitude, skin over the part intact, no wound" },
-        { "key": "swelling", "label": "Swelling", "type": "select", "span": 3, "options": ["Absent", "Mild", "Moderate", "Gross"], "default": "Absent" },
-        { "key": "deformity", "label": "Deformity", "type": "select", "span": 3, "options": ["Absent", "Present"], "default": "Absent" },
-        { "key": "tenderness", "label": "Local Tenderness", "type": "text", "span": 6, "default": "No local tenderness elicited" },
-        { "key": "crepitus", "label": "Crepitus", "type": "select", "span": 3, "options": ["Absent", "Present"], "default": "Absent" },
-        { "key": "abnormal_mobility", "label": "Abnormal Mobility", "type": "select", "span": 3, "options": ["Absent", "Present"], "default": "Absent" },
-        { "key": "rom", "label": "Range of Motion (ROM)", "type": "text", "span": 6, "default": "Full and painless, active and passive" },
-        { "key": "distal_nvs", "label": "Distal Neurovascular Status (DNVS)", "type": "text", "span": 6, "default": "Distal pulses palpable, sensations intact, distal movements present" }
+        { "key": "inspection", "label": "Inspection / Attitude of Limb", "type": "text", "span": 6, "normalText": "Limb in normal attitude, skin over the part intact, no wound" },
+        { "key": "swelling", "label": "Swelling", "type": "select", "span": 3, "options": ["Absent", "Mild", "Moderate", "Gross"] },
+        { "key": "deformity", "label": "Deformity", "type": "select", "span": 3, "options": ["Absent", "Present"] },
+        { "key": "tenderness", "label": "Local Tenderness", "type": "text", "span": 6, "normalText": "No local tenderness elicited" },
+        { "key": "crepitus", "label": "Crepitus", "type": "select", "span": 3, "options": ["Absent", "Present"] },
+        { "key": "abnormal_mobility", "label": "Abnormal Mobility", "type": "select", "span": 3, "options": ["Absent", "Present"] },
+        { "key": "rom", "label": "Range of Motion (ROM)", "type": "text", "span": 6, "normalText": "Full and painless, active and passive" },
+        { "key": "distal_nvs", "label": "Distal Neurovascular Status (DNVS)", "type": "text", "span": 6, "normalText": "Distal pulses palpable, sensations intact, distal movements present" }
       ]
     },
     {
@@ -209,8 +209,8 @@
           "placeholder": "e.g. Pain over operated site tolerable on oral analgesia, slept well, passed urine, no fever"
         },
         { "key": "pain_score", "label": "Pain Score (VAS 0–10)", "type": "number", "span": 4, "placeholder": "e.g. 3" },
-        { "key": "general_condition", "label": "General Condition", "type": "select", "span": 4, "options": ["Improving", "Stable", "Static", "Deteriorating"], "default": "Improving" },
-        { "key": "febrile_status", "label": "Febrile Status", "type": "select", "span": 4, "options": ["Afebrile", "Febrile"], "default": "Afebrile" }
+        { "key": "general_condition", "label": "General Condition", "type": "select", "span": 4, "options": ["Improving", "Stable", "Static", "Deteriorating"] },
+        { "key": "febrile_status", "label": "Febrile Status", "type": "select", "span": 4, "options": ["Afebrile", "Febrile"] }
       ]
     },
     {
@@ -228,12 +228,11 @@
             "Purulent discharge, pus culture sent",
             "Wound healthy, sutures intact",
             "No wound, closed injury"
-          ],
-          "default": "Dressing dry and intact"
+          ]
         },
-        { "key": "swelling", "label": "Swelling", "type": "select", "span": 3, "options": ["Reducing", "Static", "Increasing", "Absent"], "default": "Reducing" },
-        { "key": "calf_tenderness", "label": "Calf Tenderness", "type": "select", "span": 3, "options": ["Absent", "Present"], "default": "Absent" },
-        { "key": "distal_nvs", "label": "Distal Neurovascular Status (DNVS)", "type": "text", "span": 6, "default": "Distal pulses palpable, sensations intact, toe movements present" },
+        { "key": "swelling", "label": "Swelling", "type": "select", "span": 3, "options": ["Reducing", "Static", "Increasing", "Absent"] },
+        { "key": "calf_tenderness", "label": "Calf Tenderness", "type": "select", "span": 3, "options": ["Absent", "Present"] },
+        { "key": "distal_nvs", "label": "Distal Neurovascular Status (DNVS)", "type": "text", "span": 6, "normalText": "Distal pulses palpable, sensations intact, toe movements present" },
         {
           "key": "immobilisation_status",
           "label": "Slab / Cast / Traction",
@@ -247,8 +246,7 @@
             "Skin traction in situ, weights hanging free",
             "Brace in situ",
             "Not applicable"
-          ],
-          "default": "Slab intact and comfortable"
+          ]
         }
       ]
     },
@@ -267,10 +265,9 @@
             "Walking with walker, non weight bearing",
             "Walking with walker, partial weight bearing",
             "Independent ambulation"
-          ],
-          "default": "Walking with walker, non weight bearing"
+          ]
         },
-        { "key": "physiotherapy", "label": "Physiotherapy", "type": "text", "span": 6, "default": "Static quadriceps, ankle pump and deep breathing exercises" },
+        { "key": "physiotherapy", "label": "Physiotherapy", "type": "text", "span": 6, "placeholder": "e.g. Static quadriceps, ankle pump and deep breathing exercises" },
         {
           "key": "plan",
           "label": "Plan for Today",

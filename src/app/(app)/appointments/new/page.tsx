@@ -1,15 +1,20 @@
 import Link from "next/link";
-import { AlertTriangle, CalendarPlus, ChevronLeft, ChevronRight } from "lucide-react";
-import { and, asc, eq, gte, lt } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { canAct } from "@/lib/action-roles";
+import { AlertTriangle, CalendarCheck, CalendarPlus, ChevronLeft, ChevronRight } from "lucide-react";
+import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import { appointment, consultant, db, patient, first } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { bookAppointment } from "@/app/actions/scheduling";
-import { DEPARTMENTS, SLOT_TIMES, type Department } from "@/lib/constants";
+import { SLOT_TIMES } from "@/lib/constants";
+import { bookableSpecialties } from "@/lib/specialties";
 import { cn, fmtDate } from "@/lib/utils";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
-import { PageHeader, Panel } from "@/components/ui/panel";
+import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import {
+  HOLDS_SLOT,
   SESSIONS,
   addDays,
   dayBounds,
@@ -17,13 +22,17 @@ import {
   isSlot,
   isoDate,
   parseIsoDate,
+  slotAt,
   slotKey,
   slotLabel,
+  startOfDay,
   withParams,
 } from "../_lib/scheduling";
 import { PatientPicker, StepTitle } from "../_lib/scheduling-ui";
-import { requirePageAccess } from "@/lib/auth";
+import { canAccess, requirePageAccess } from "@/lib/auth";
 import { readBookingReason } from "@/lib/booking-draft";
+import { FOLLOW_UP_REASON, FOLLOW_UP_STATUS, followUpById, followUpFlags, type FollowUpStatus } from "@/lib/follow-up";
+import { FollowUpOutcome } from "../../follow-ups/_lib/follow-up-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -51,11 +60,15 @@ export default async function BookAppointmentPage({
     slot?: string;
     patientId?: string;
     q?: string;
-    reason?: string;
+    refused?: string;
     taken?: string;
+    passed?: string;
+    followUpId?: string;
   }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
+  // Doctors reach /appointments from their menu, but only the front desk books.
+  if (!canAct(user.role, "bookAppointment")) redirect("/no-access");
   await ensureSeeded();
   const sp = await searchParams;
 
@@ -65,28 +78,49 @@ export default async function BookAppointmentPage({
   const { start, end } = dayBounds(day);
   const q = (sp.q ?? "").trim();
   // Back from a refused booking: the typed reason comes from a short-lived
-  // cookie (never the URL); `?reason=` is still honoured for old links.
-  const reason = (sp.reason ?? (await readBookingReason())).trim();
+  // cookie (never the URL). Read only when coming back from a refusal, and only for the same patient.
+  const typedReason = (sp.refused ? await readBookingReason(Number(sp.patientId) || 0) : "").trim();
 
   const doctors = await db.select().from(consultant).orderBy(asc(consultant.name));
+  // Active specialties that have someone to book with.
+  const departments = await bookableSpecialties(doctors);
 
   // Consultant first, department second: a chosen consultant already names the
-  // clinic, and picking a department resets to its first consultant.
-  const byId = doctors.find((c) => String(c.id) === (sp.consultantId ?? ""));
-  const dept: Department = byId
-    ? (byId.department as Department)
-    : (DEPARTMENTS.find((d) => d === sp.department) ?? DEPARTMENTS[0]);
+  // clinic, and picking a department resets to its first consultant. A
+  // consultant in a deactivated specialty is not preselected (bookAppointment
+  // refuses them too).
+  const byId = doctors.find((c) => String(c.id) === (sp.consultantId ?? "") && departments.includes(c.department));
+  const dept = byId
+    ? byId.department
+    : (departments.find((d) => d === sp.department) ?? departments[0]);
   const inDept = doctors.filter((c) => c.department === dept);
   const chosen = byId ?? inDept[0];
+  if (!chosen) return <NoConsultants />;
 
   const selectedPatient = await db
       .select()
       .from(patient)
       .where(eq(patient.id, Number(sp.patientId ?? 0))).then(first);
 
+  // Booking a follow-up (the Book link on /follow-ups): the form is the same,
+  // with the follow-up named above it and its id posted with the booking, which
+  // links the two in one transaction. Only while the chosen patient is the
+  // follow-up's own; changing the patient makes this a plain booking.
+  const followUpId = Number(sp.followUpId);
+  const fu =
+    Number.isInteger(followUpId) && followUpId > 0 && selectedPatient
+      ? await followUpById(followUpId)
+      : undefined;
+  const forFollowUp = fu && selectedPatient && fu.patientId === selectedPatient.id ? fu : undefined;
+  const fuFlags = forFollowUp ? followUpFlags(forFollowUp) : undefined;
+  // Already booked, attended or cancelled: say so and offer nothing to submit.
+  const fuClosed = !!fuFlags && !fuFlags.needsBooking;
+  const reason = typedReason || (forFollowUp ? FOLLOW_UP_REASON : "");
+
   // That consultant's day, so the picker never offers a slot the grid has
   // already filled. The server action re-reads it anyway — this is the
-  // courtesy, not the guarantee.
+  // courtesy, not the guarantee. Only appointments that hold their slot count:
+  // a cancelled one has given it up and the slot is free to book again.
   const dayRows = await db
       .select({
         slotAt: appointment.slotAt,
@@ -99,27 +133,43 @@ export default async function BookAppointmentPage({
         and(
           eq(appointment.consultantId, chosen.id),
           gte(appointment.slotAt, start),
-          lt(appointment.slotAt, end)
+          lt(appointment.slotAt, end),
+          inArray(appointment.status, HOLDS_SLOT)
         )
       );
 
   const taken = new Map<string, string>();
   for (const r of dayRows) taken.set(slotKey(r.slotAt), r.patientName);
 
-  const free = SLOT_TIMES.filter((s) => !taken.has(s));
-  const wanted = sp.slot && isSlot(sp.slot) && !taken.has(sp.slot) ? sp.slot : undefined;
-  const preselected = wanted ?? free[0];
+  // A slot whose time has passed (earlier today, or all of an earlier day) is
+  // shown but cannot be chosen; bookAppointment refuses it too.
+  const passed = (s: string) => slotAt(day, s).getTime() <= today.getTime();
+  const free = SLOT_TIMES.filter((s) => !taken.has(s) && !passed(s));
+  const bookedCount = SLOT_TIMES.filter((s) => taken.has(s)).length;
+
+  // Back from a refused booking: the slot that went to someone else, or whose
+  // time passed while the form was open.
+  const refused = sp.taken && isSlot(sp.taken) ? sp.taken : undefined;
+  const refusedPassed = sp.passed && isSlot(sp.passed) ? sp.passed : undefined;
+  // A slot asked for by name (a cell on the day grid) is chosen only while it
+  // is free. When it is not, the page says so and chooses no other slot in its
+  // place; nor after a refusal. Otherwise the first free slot is offered.
+  const requested = sp.slot && isSlot(sp.slot) ? sp.slot : undefined;
+  const wanted = requested && free.some((s) => s === requested) ? requested : undefined;
+  const unavailable = requested && !wanted ? requested : undefined;
+  const preselected = wanted ?? (refused || refusedPassed || unavailable ? undefined : free[0]);
 
   /** Everything chosen so far, carried through every link on this page. */
   const carry = {
     date: iso,
     consultantId: chosen.id,
-    slot: wanted,
+    // The slot as asked for, so a "not available" notice survives picking the patient.
+    slot: requested,
     patientId: selectedPatient?.id,
-    reason,
+    followUpId: forFollowUp?.id,
   };
-
-  const refused = sp.taken && isSlot(sp.taken) ? sp.taken : undefined;
+  /** The patient picker drops the follow-up: another patient is a plain booking. */
+  const pickerCarry = { ...carry, followUpId: undefined };
 
   return (
     <>
@@ -158,12 +208,80 @@ export default async function BookAppointmentPage({
           </span>
         </div>
       )}
+      {refusedPassed && (
+        <div className="mb-4 flex items-start gap-2 rounded border border-critical-border bg-critical-soft px-3 py-2 text-[12px] text-critical">
+          <AlertTriangle size={14} strokeWidth={2.5} className="mt-px shrink-0" />
+          <span>
+            <span className="font-semibold">
+              {slotLabel(refusedPassed)} on {fmtDate(day)} has passed.
+            </span>{" "}
+            Nothing has been booked. Pick a later time below.
+          </span>
+        </div>
+      )}
+      {/* Asked for a slot (a cell on the day grid) that is not free any more:
+          say so rather than quietly choosing another one. */}
+      {unavailable && (
+        <div className="mb-4 flex items-start gap-2 rounded border border-warn-border bg-warn-soft px-3 py-2 text-[12px] text-warn">
+          <AlertTriangle size={14} strokeWidth={2.5} className="mt-px shrink-0" />
+          <span>
+            <span className="font-semibold">{slotLabel(unavailable)} is not available.</span>{" "}
+            {taken.has(unavailable)
+              ? `${chosen.name} already has ${taken.get(unavailable)} in that slot.`
+              : `That time on ${fmtDate(day)} has passed.`}{" "}
+            Pick another time below.
+          </span>
+        </div>
+      )}
+
+      {forFollowUp && fuFlags && (
+        <Panel
+          className="mb-4"
+          bodyClassName="px-[20px] py-[14px]"
+          title={
+            <span className="flex items-center gap-[8px] text-[14px] font-semibold text-ink">
+              <CalendarCheck size={16} strokeWidth={1.75} className="text-ink-3" aria-hidden />
+              Booking a follow-up
+            </span>
+          }
+          actions={
+            canAccess(user.role, `/follow-ups/${forFollowUp.id}`) ? (
+              <Link href={`/follow-ups/${forFollowUp.id}`} className="text-[12.5px] font-medium text-accent hover:underline">
+                Open follow-up
+              </Link>
+            ) : undefined
+          }
+        >
+          <p className="text-[12.5px] text-ink-3">
+            Recommended by {forFollowUp.consultantName} on {fmtDate(forFollowUp.createdAt)}, due{" "}
+            <span className="font-semibold text-ink">{fmtDate(forFollowUp.dueOn)}</span>.
+          </p>
+          <p className="mt-[6px] whitespace-pre-line text-[13.5px] leading-[20px] text-ink">{forFollowUp.instructions}</p>
+          {fuClosed && (
+            <div className="mt-[12px] flex items-start gap-2 rounded border border-critical-border bg-critical-soft px-3 py-2 text-[12px] text-critical">
+              <AlertTriangle size={14} strokeWidth={2.5} className="mt-px shrink-0" />
+              <span>
+                <span className="font-semibold">
+                  This follow-up is already {FOLLOW_UP_STATUS[forFollowUp.status as FollowUpStatus]?.toLowerCase() ?? forFollowUp.status}.
+                </span>{" "}
+                <FollowUpOutcome f={forFollowUp} canOpenAppointments={canAccess(user.role, "/appointments/0")} />. Nothing
+                can be booked against it again.
+              </span>
+            </div>
+          )}
+          {fuFlags.lapsed && (
+            <p className="mt-[10px] text-[12px] text-warn">
+              Its last appointment did not take place. Booking now puts the follow-up on the new appointment.
+            </p>
+          )}
+        </Panel>
+      )}
 
       {!selectedPatient ? (
         <PatientPicker
           step={1}
           path="/appointments/new"
-          carry={carry}
+          carry={pickerCarry}
           q={q}
           note={`· for ${chosen.name}, ${fmtDate(day)}${wanted ? ` at ${slotLabel(wanted)}` : ""}`}
         />
@@ -171,11 +289,12 @@ export default async function BookAppointmentPage({
         <form action={bookAppointment}>
           <input type="hidden" name="date" value={iso} />
           <input type="hidden" name="consultantId" value={chosen.id} />
+          {forFollowUp && <input type="hidden" name="followUpId" value={forFollowUp.id} />}
 
           <PatientPicker
             step={1}
             path="/appointments/new"
-            carry={carry}
+            carry={pickerCarry}
             q={q}
             selected={selectedPatient}
           />
@@ -187,13 +306,13 @@ export default async function BookAppointmentPage({
             title={<StepTitle n={2} label="Consultant" />}
             actions={
               <span className="text-[11px] text-ink-3">
-                {SLOT_TIMES.length - free.length} of {SLOT_TIMES.length} slots booked with{" "}
+                {bookedCount} of {SLOT_TIMES.length} slots booked with{" "}
                 {chosen.name} on {fmtDate(day)}
               </span>
             }
           >
             <div className="mb-2 flex flex-wrap gap-1.5">
-              {DEPARTMENTS.map((d) => (
+              {departments.map((d) => (
                 <Link
                   key={d}
                   href={withParams("/appointments/new", {
@@ -267,6 +386,7 @@ export default async function BookAppointmentPage({
                 <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
                   {session.slots.map((slot) => {
                     const holder = taken.get(slot);
+                    const gone = !holder && passed(slot);
                     return (
                       <label key={slot} className="min-w-0">
                         <input
@@ -274,14 +394,14 @@ export default async function BookAppointmentPage({
                           name="slot"
                           value={slot}
                           required
-                          disabled={!!holder}
+                          disabled={!!holder || gone}
                           defaultChecked={slot === preselected}
                           className="peer sr-only"
                         />
                         <span
                           className={cn(
                             CHIP,
-                            holder
+                            holder || gone
                               ? "cursor-not-allowed border-line bg-surface-2 text-ink-3"
                               : "cursor-pointer border-line-2 bg-white text-ink shadow-[var(--shadow-card)] hover:border-accent-border hover:bg-accent-soft",
                             "peer-checked:border-accent peer-checked:bg-accent-soft peer-checked:text-accent",
@@ -290,7 +410,7 @@ export default async function BookAppointmentPage({
                         >
                           <span className="tnum text-[12px] font-semibold">{slotLabel(slot)}</span>
                           <span className="mt-[3px] w-full truncate text-center text-[10px] text-ink-3">
-                            {holder ?? "Free"}
+                            {holder ?? (gone ? "Passed" : "Free")}
                           </span>
                         </span>
                       </label>
@@ -301,8 +421,11 @@ export default async function BookAppointmentPage({
             ))}
             {free.length === 0 && (
               <p className="mt-1 text-[11.5px] text-warn">
-                {chosen.name} is fully booked on {fmtDate(day)}. Move to the next day, or pick
-                another consultant in {dept}.
+                {day.getTime() < startOfDay(today).getTime()
+                  ? `${fmtDate(day)} has passed. Move to today or a later day.`
+                  : bookedCount === SLOT_TIMES.length
+                    ? `${chosen.name} is fully booked on ${fmtDate(day)}. Move to the next day, or pick another consultant in ${dept}.`
+                    : `${chosen.name} has no free slot left on ${fmtDate(day)}. Move to the next day, or pick another consultant in ${dept}.`}
               </p>
             )}
           </Panel>
@@ -334,13 +457,34 @@ export default async function BookAppointmentPage({
               <span className="font-semibold text-ink">{chosen.name}</span>. The OPD encounter is
               opened when they report to the desk, not now.
             </p>
-            <Button type="submit" size="lg" disabled={free.length === 0}>
+            <SubmitButton size="lg" disabled={free.length === 0 || fuClosed}>
               <CalendarPlus size={15} strokeWidth={2} />
               Book Slot
-            </Button>
+            </SubmitButton>
           </div>
         </form>
       )}
+    </>
+  );
+}
+
+/** No active specialty has a consultant: nothing can be booked yet. */
+function NoConsultants() {
+  return (
+    <>
+      <PageHeader title="Book Appointment" />
+      <Panel>
+        <EmptyState
+          icon={<CalendarPlus strokeWidth={1.5} />}
+          title="No consultant to book with"
+          message="No active specialty has a consultant yet. An administrator adds them in Masters, under Specialties and Consultants."
+          action={
+            <Link href="/appointments" className={buttonVariants({ variant: "secondary" })}>
+              Back to appointments
+            </Link>
+          }
+        />
+      </Panel>
     </>
   );
 }

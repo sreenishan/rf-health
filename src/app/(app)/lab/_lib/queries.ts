@@ -1,4 +1,4 @@
-import { asc, eq, getTableName, sql } from "drizzle-orm";
+import { and, asc, eq, getTableName, gte, sql } from "drizzle-orm";
 import {
   db,
   appUser,
@@ -8,6 +8,7 @@ import {
   labResult,
   labSample,
   patient,
+  radiologyOrder,
   type Consultant,
   type Encounter,
   type LabOrder,
@@ -131,12 +132,90 @@ export async function labRows(): Promise<LabRow[]> {
     });
 }
 
-/** How many imaging investigations were raised from a consultation. */
-export async function imagingOrderCount(): Promise<number> {
-  return (await db
-      .select({ testName: labOrder.testName })
-      .from(labOrder))
-    .filter((r) => isImaging(r.testName)).length;
+/**
+ * How far back a critical value is still raised as an alert. The dashboard and
+ * header alerts and the critical results list read the same window.
+ */
+export const CRITICAL_WINDOW_HOURS = 48;
+
+export type CriticalOrder = {
+  orderId: number;
+  testName: string;
+  patientId: number;
+  patientName: string;
+  uhid: string;
+  /** When the newest of its critical values was entered. */
+  at: Date;
+  /** Released by a pathologist (every analyte row carries the stamp). */
+  released: boolean;
+  /** Its critical analytes, in entry order, exactly as entered. */
+  values: { analyte: string; value: string; unit: string | null }[];
+};
+
+/**
+ * Every lab order with at least one critical value entered since `since`: one
+ * entry per order listing all of its critical analytes, newest first. Nothing
+ * is capped here; a caller that shows fewer must say how many it left out.
+ */
+export async function criticalOrders(since: Date): Promise<CriticalOrder[]> {
+  const rows = await db
+      .select({
+        analyte: labResult.analyte,
+        value: labResult.value,
+        unit: labResult.unit,
+        at: labResult.enteredAt,
+        validatedAt: labResult.validatedAt,
+        orderId: labOrder.id,
+        testName: labOrder.testName,
+        patientId: patient.id,
+        patientName: patient.name,
+        uhid: patient.uhid,
+      })
+      .from(labResult)
+      .innerJoin(labOrder, eq(labOrder.id, labResult.labOrderId))
+      .innerJoin(encounter, eq(encounter.id, labOrder.encounterId))
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .where(and(eq(labResult.flag, "critical"), gte(labResult.enteredAt, since)))
+      .orderBy(asc(labResult.id));
+
+  const byOrder = new Map<number, CriticalOrder>();
+  for (const r of rows) {
+    let order = byOrder.get(r.orderId);
+    if (!order) {
+      order = {
+        orderId: r.orderId,
+        testName: r.testName,
+        patientId: r.patientId,
+        patientName: r.patientName,
+        uhid: r.uhid,
+        at: r.at,
+        released: !!r.validatedAt,
+        values: [],
+      };
+      byOrder.set(r.orderId, order);
+    }
+    order.values.push({ analyte: r.analyte, value: r.value, unit: r.unit });
+    if (r.at.getTime() > order.at.getTime()) order.at = r.at;
+  }
+  return [...byOrder.values()].sort((a, b) => b.at.getTime() - a.at.getTime() || b.orderId - a.orderId);
+}
+
+/** "Potassium 6.9 mmol/L": one critical value as the alerts and the list print it. */
+export function criticalValueText(v: CriticalOrder["values"][number]): string {
+  return `${v.analyte} ${v.value}${v.unit ? ` ${v.unit}` : ""}`;
+}
+
+/**
+ * How many imaging studies are waiting to be performed at Radiology. A
+ * consultant's imaging order is a `radiology_order` and never reaches the
+ * laboratory tables, so this counts the radiology worklist, not lab orders.
+ */
+export async function imagingAwaitingCount(): Promise<number> {
+  const [row] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(radiologyOrder)
+      .where(eq(radiologyOrder.status, "ordered"));
+  return row?.n ?? 0;
 }
 
 export type LabContext = LabRow & { results: LabResult[]; validatedById: number | null };

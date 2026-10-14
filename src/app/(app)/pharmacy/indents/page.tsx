@@ -6,7 +6,8 @@ import { INDENT_STATUS } from "@/lib/constants";
 import { inr } from "@/lib/money";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -221,9 +222,9 @@ export default async function WardIndentsPage({
                               aria-label={`Quantity to issue for ${r.drug.name}`}
                               className="tnum w-[62px] shrink-0 px-1.5 text-right"
                             />
-                            <Button type="submit" size="sm">
+                            <SubmitButton size="sm">
                               Issue
-                            </Button>
+                            </SubmitButton>
                           </form>
                         ) : (
                           <span className="block text-right text-[11.5px] text-ink-3">
@@ -381,9 +382,9 @@ export default async function WardIndentsPage({
                     className="tnum text-right"
                   />
                 </div>
-                <Button type="submit" className="w-full">
+                <SubmitButton className="w-full">
                   Raise Indent
-                </Button>
+                </SubmitButton>
                 <p className="text-[11px] leading-snug text-ink-3">
                   The ward asks, the store issues. An indent moves requested → issued once and
                   stops there; ward stock is not billed to a patient.

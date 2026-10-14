@@ -1,0 +1,199 @@
+{
+  "key": "general-consultation",
+  "department": "All",
+  "title": "General Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaints",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Presenting Complaints",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Each complaint with its duration, in the patient's own words"
+        },
+        {
+          "key": "hopi",
+          "label": "History of Present Illness",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Onset, course, aggravating and relieving factors, associated symptoms, treatment taken so far"
+        }
+      ]
+    },
+    {
+      "title": "History",
+      "fields": [
+        {
+          "key": "past_history",
+          "label": "Past Medical History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Chronic illnesses, previous admissions, current medication"
+        },
+        {
+          "key": "surgical_history",
+          "label": "Past Surgical History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Operations and procedures, with the year"
+        },
+        {
+          "key": "family_history",
+          "label": "Family History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Relevant illnesses in the family"
+        },
+        {
+          "key": "social_history",
+          "label": "Social History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Occupation, smoking, alcohol, diet, living situation"
+        }
+      ]
+    },
+    {
+      "title": "Allergies",
+      "fields": [
+        {
+          "key": "allergies_reviewed",
+          "label": "Allergies Reviewed",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Reviewed, no known allergies",
+            "Reviewed, allergies as recorded",
+            "Not reviewed at this visit"
+          ]
+        },
+        {
+          "key": "allergy_notes",
+          "label": "Allergy Details",
+          "type": "text",
+          "span": 8,
+          "placeholder": "Allergen and reaction, if any"
+        }
+      ]
+    },
+    {
+      "title": "Examination Findings",
+      "fields": [
+        {
+          "key": "general_examination",
+          "label": "General Examination",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "General condition and relevant general findings"
+        },
+        {
+          "key": "systemic_examination",
+          "label": "Systemic Examination",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Findings of the systems examined"
+        }
+      ]
+    },
+    {
+      "title": "Assessment & Diagnosis",
+      "fields": [
+        {
+          "key": "assessment",
+          "label": "Assessment",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Clinical impression and reasoning"
+        },
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 6,
+          "required": true
+        },
+        {
+          "key": "final_diagnosis",
+          "label": "Final Diagnosis",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Once confirmed"
+        }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "plan",
+          "label": "Treatment Plan",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Treatment, procedures, referral or admission decision"
+        },
+        {
+          "key": "investigations",
+          "label": "Investigations Advised",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Tests to be done, and why"
+        },
+        {
+          "key": "advice",
+          "label": "Advice and Follow-up",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Advice to the patient and when to return"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "How the patient reports feeling since the last round"
+        },
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "options": ["Improving", "Stable", "Static", "Deteriorating"]
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "round_findings",
+          "label": "Examination Findings",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Findings at this round"
+        }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "round_plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Treatment changes, investigations, discharge planning"
+        }
+      ]
+    }
+  ]
+}

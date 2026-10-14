@@ -15,7 +15,8 @@ import { getTemplate } from "@/lib/templates";
 import { dayOfStay, inr } from "@/lib/money";
 import { fmtDateTime } from "@/lib/utils";
 import { Badge, StatusBadge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, Stat } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -144,10 +145,10 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                           ))}
                         </Select>
                       </label>
-                      <Button type="submit" variant="outline">
+                      <SubmitButton variant="outline">
                         <CalendarClock size={15} strokeWidth={2} />
                         Reserve Bed
-                      </Button>
+                      </SubmitButton>
                     </div>
                   )}
                 </form>
@@ -182,10 +183,10 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                         ))}
                       </Select>
                     </label>
-                    <Button type="submit" variant="secondary">
+                    <SubmitButton variant="secondary">
                       <Wrench size={15} strokeWidth={2} />
                       Send to Maintenance
-                    </Button>
+                    </SubmitButton>
                   </div>
                 </form>
               )}
@@ -222,10 +223,10 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                   {canRelease && (
                     <form action={releaseBed}>
                       <input type="hidden" name="bedId" value={bed.id} />
-                      <Button type="submit" variant="secondary">
+                      <SubmitButton variant="secondary">
                         <Unlock size={15} strokeWidth={2} />
                         Release Reservation
-                      </Button>
+                      </SubmitButton>
                     </form>
                   )}
                 </div>
@@ -242,10 +243,10 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
               {canClean ? (
                 <form action={markBedClean}>
                   <input type="hidden" name="bedId" value={bed.id} />
-                  <Button type="submit">
+                  <SubmitButton>
                     <Sparkles size={15} strokeWidth={2} />
                     Mark Clean &amp; Ready
-                  </Button>
+                  </SubmitButton>
                 </form>
               ) : (
                 readOnlyNote
@@ -261,10 +262,10 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
               {canReturn ? (
                 <form action={returnBedToService}>
                   <input type="hidden" name="bedId" value={bed.id} />
-                  <Button type="submit">
+                  <SubmitButton>
                     <BedDouble size={15} strokeWidth={2} />
                     Return to Service
-                  </Button>
+                  </SubmitButton>
                 </form>
               ) : (
                 readOnlyNote
@@ -410,7 +411,8 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                         {fmtDateTime(n.createdAt)}
                       </TD>
                       <TD>{noteTitle(n.templateKey, o.department)}</TD>
-                      <TD className="text-ink-2">{n.authorName ?? o.consultantName}</TD>
+                      {/* The note's own author. Never the consultant of record standing in. */}
+                      <TD className="text-ink-2">{n.authorName ?? "Not recorded"}</TD>
                       <TD>
                         {n.signed ? (
                           <Badge tone="ok">Signed</Badge>

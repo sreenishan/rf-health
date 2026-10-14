@@ -288,7 +288,7 @@ function SidebarBody({
 
       <Workspace hospital={hospital} collapsed={collapsed} demoMode={demoMode} />
 
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-[18px]">
+      <div className="scrollbar-none min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain py-[18px]">
         <SidebarNav items={nav} role={role} roleLabel={roleLabel} collapsed={collapsed} />
       </div>
 

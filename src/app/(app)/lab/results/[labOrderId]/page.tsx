@@ -7,7 +7,8 @@ import { SPECIMENS } from "@/lib/constants";
 import { inr } from "@/lib/money";
 import { cn, ageSex, fmtDateTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Input, Select } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -115,7 +116,7 @@ export default async function LabOrderPage({
                     ))}
                   </Select>
                 </div>
-                <Button type="submit">Collect Sample</Button>
+                <SubmitButton>Collect Sample</SubmitButton>
               </form>
             </Panel>
           )}
@@ -204,7 +205,7 @@ export default async function LabOrderPage({
                     Entered results are saved once and cannot be edited. They stay inside the
                     laboratory until a pathologist releases them.
                   </p>
-                  <Button type="submit">Save Results</Button>
+                  <SubmitButton>Save Results</SubmitButton>
                 </div>
               </Panel>
             </form>
@@ -316,9 +317,9 @@ export default async function LabOrderPage({
                 </p>
                 <form action={releaseLabReport} className="mt-3">
                   <input type="hidden" name="labOrderId" value={order.id} />
-                  <Button type="submit" className="w-full">
+                  <SubmitButton className="w-full">
                     Release Report
-                  </Button>
+                  </SubmitButton>
                 </form>
                 {user && (
                   <p className="mt-2 text-[11px] leading-snug text-ink-3">
@@ -341,7 +342,7 @@ export default async function LabOrderPage({
               <RailRow label="Test" value={order.testName} />
               <RailRow label="Rate" value={inr(order.rate)} />
               <RailRow label="Ordered" value={fmtDateTime(order.orderedAt)} />
-              <RailRow label="Ordered by" value={consultant.name} />
+              <RailRow label="Consultant" value={consultant.name} />
               <RailRow label="Department" value={enc.department} />
               <RailRow label="Encounter" value={`${enc.type.toUpperCase()} · #${enc.id}`} />
             </RailList>

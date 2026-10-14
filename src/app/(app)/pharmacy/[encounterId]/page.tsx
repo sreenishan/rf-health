@@ -6,7 +6,8 @@ import { dispenseLine } from "@/app/actions/pharmacy";
 import { inr } from "@/lib/money";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { Badge, StatusBadge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Input, Select } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
@@ -493,9 +494,9 @@ function IssueControl({
         aria-label={`Quantity of ${line.rx.drugName}`}
         className="tnum w-[58px] shrink-0 px-1.5 text-right"
       />
-      <Button type="submit" size="sm" className="shrink-0">
+      <SubmitButton size="sm" className="shrink-0">
         Issue
-      </Button>
+      </SubmitButton>
     </form>
   );
 }

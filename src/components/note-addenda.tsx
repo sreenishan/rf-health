@@ -4,7 +4,7 @@ import { db, appUser, noteAddendum } from "@/lib/db";
 import { addNoteAddendum } from "@/app/actions/clinical";
 import { getCurrentUser } from "@/lib/auth";
 import { fmtDateTime } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Textarea } from "@/components/ui/field";
 
 /**
@@ -57,9 +57,9 @@ export async function NoteAddenda({ noteId, returnTo }: { noteId: number; return
               />
             </label>
             <div className="mt-[8px] flex justify-end">
-              <Button type="submit" size="sm" variant="outline">
+              <SubmitButton size="sm" variant="outline">
                 Sign Addendum
-              </Button>
+              </SubmitButton>
             </div>
           </form>
         </details>

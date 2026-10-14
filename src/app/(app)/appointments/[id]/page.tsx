@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
+  AlertTriangle,
   ArrowRight,
   CalendarClock,
   CalendarPlus,
@@ -29,6 +30,8 @@ import {
   rescheduleAppointment,
 } from "@/app/actions/scheduling";
 import { auditEntries } from "@/lib/audit";
+import { getSpecialties } from "@/lib/specialties";
+import { describeVisit, openVisitsToday } from "@/lib/open-visits";
 import { AuditTrail } from "@/components/audit-trail";
 import {
   CANCEL_REASONS,
@@ -40,7 +43,8 @@ import {
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { StatusBadge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import {
@@ -50,6 +54,7 @@ import {
   CANCELLED,
   NO_SHOW,
   SEEN,
+  isSameDay,
   isoDate,
   slotKey,
   slotLabel,
@@ -59,6 +64,8 @@ import {
 import { AppointmentBadge, StepTitle } from "../_lib/scheduling-ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
+import { followUpBookHref, followUpFlags, followUpForAppointment } from "@/lib/follow-up";
+import { FollowUpBadges } from "../../follow-ups/_lib/follow-up-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -80,9 +87,17 @@ const PAYER_TYPE_LABEL: Record<string, string> = {
   corporate: "Corporate",
 };
 
-export default async function AppointmentPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function AppointmentPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  /** Back from an arrival held for confirmation: a visit with another consultant is open. */
+  searchParams: Promise<{ confirmSecond?: string; payerId?: string }>;
+}) {
   const user = await requirePageAccess();
   const { id } = await params;
+  const sp = await searchParams;
   const appointmentId = Number(id);
   if (!Number.isInteger(appointmentId)) notFound();
 
@@ -117,17 +132,28 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
 
   const payers = await db.select().from(payer).orderBy(asc(payer.id));
   const doctors = await db.select().from(consultant).orderBy(asc(consultant.department), asc(consultant.name));
+  // Rescheduling may move to any consultant in an active specialty, or stay with this one.
+  const offered = new Set((await getSpecialties({ activeOnly: true })).map((s) => s.name));
   const history = await auditEntries({ entity: "appointment", entityId: appt.id });
   const status = appt.status as AppointmentStatus;
   const awaiting = AWAITING.includes(status);
   const slotPassed = appt.slotAt.getTime() < Date.now();
-  const bookAgain = withParams("/appointments/new", {
-    date: isoDate(new Date()),
-    consultantId: row.consultant.id,
-    patientId: row.patient.id,
-    reason: appt.reason ?? undefined,
-  });
+  // Booked for a follow-up: say which, and book it again from here if this
+  // appointment was cancelled or missed, so the follow-up moves with it.
+  const linkedFollowUp = await followUpForAppointment(appt.id);
+  const followUpLapsed = !!linkedFollowUp && followUpFlags(linkedFollowUp).lapsed;
+  const bookAgain =
+    linkedFollowUp && followUpLapsed
+      ? followUpBookHref(linkedFollowUp)
+      : withParams("/appointments/new", {
+          date: isoDate(new Date()),
+          consultantId: row.consultant.id,
+          patientId: row.patient.id,
+          reason: appt.reason ?? undefined,
+        });
   const defaultPayer = payers.find((p) => p.type === "cash") ?? payers[0];
+  // Back from an arrival held for confirmation, the payer chosen is kept.
+  const arrivalPayer = payers.find((p) => String(p.id) === sp.payerId) ?? defaultPayer;
 
   // Doctors read appointments too; the desk work is the front desk's. Each
   // control is offered only to the roles its server action accepts.
@@ -140,6 +166,17 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
   const canSeen = canAct(role, "markSeen");
   const canBook = canAct(role, "bookAppointment") && canAccess(role, "/appointments/new");
   const canBeforeVisit = canConfirm || canNoShow;
+
+  // Same-day visits (owner decision, see @/lib/open-visits), read only while
+  // the arrival form is on screen. With this consultant, arrival of today's
+  // appointment joins the open visit, and an appointment for another day is not
+  // marked arrived at all (markArrived refuses it); with another consultant, a
+  // second visit needs confirming.
+  const openToday = awaiting && canArrive ? await openVisitsToday(row.patient.id) : [];
+  const sameOpen = openToday.find((v) => v.consultantId === appt.consultantId);
+  const slotToday = isSameDay(appt.slotAt, new Date());
+  const arrivalBlocked = !!sameOpen && !slotToday;
+  const othersOpen = sp.confirmSecond === "1" && !sameOpen ? openToday.filter((v) => v.consultantId !== appt.consultantId) : [];
   // The OPD queue for the desk; a doctor's own queue is their equivalent.
   const queue = canAccess(role, "/opd")
     ? { href: "/opd", label: "OPD Queue", open: "Open OPD queue" }
@@ -191,6 +228,26 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
           <AppointmentBadge status={appt.status} />
         </span>
       </StatStrip>
+
+      {linkedFollowUp && (
+        <Panel className="mb-4" bodyClassName="px-[20px] py-[14px]" title="Follow-up">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[13px] text-ink-2">
+              Booked for the follow-up {linkedFollowUp.consultantName} recommended on{" "}
+              {fmtDate(linkedFollowUp.createdAt)}, due{" "}
+              <span className="font-semibold text-ink">{fmtDate(linkedFollowUp.dueOn)}</span>.
+            </p>
+            <span className="flex flex-wrap items-center gap-3">
+              <FollowUpBadges f={linkedFollowUp} />
+              {canAccess(role, `/follow-ups/${linkedFollowUp.id}`) && (
+                <Link href={`/follow-ups/${linkedFollowUp.id}`} className="text-[12.5px] font-medium text-accent hover:underline">
+                  Open follow-up
+                </Link>
+              )}
+            </span>
+          </div>
+        </Panel>
+      )}
 
       {/* ── The visit this appointment opened ───────────────────────────────
           Shown the moment arrival is recorded: the encounter is the thing every
@@ -252,43 +309,107 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
             </span>
           }
         >
-          <form action={markArrived}>
-            <input type="hidden" name="appointmentId" value={appt.id} />
-            <FieldGrid>
-              <Field
-                label="Billed to"
-                required
-                span={6}
-                hint="Set once, here. Every charge on this visit splits against this payer. The billing counter never asks again."
-              >
-                <Select name="payerId" required defaultValue={String(defaultPayer.id)}>
-                  {payers.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ·{" "}
-                      {p.type === "cash"
-                        ? "patient pays in full"
-                        : `${PAYER_TYPE_LABEL[p.type]}, ${p.copayPercent}% patient co-pay`}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <div className="col-span-12 md:col-span-6 flex items-end justify-end">
-                <Button type="submit" size="lg">
-                  <LogIn size={15} strokeWidth={2} />
-                  Mark Arrived
-                </Button>
-              </div>
-            </FieldGrid>
-            <p className="mt-3 border-t border-line pt-2.5 text-[11.5px] text-ink-3">
-              Marking arrival opens the OPD encounter for{" "}
-              <span className="font-semibold text-ink">{row.patient.name}</span> under{" "}
-              <span className="font-semibold text-ink">{row.consultant.name}</span> at{" "}
-              <span className="font-semibold text-ink">
-                {ENCOUNTER_STATUS[ENCOUNTER_STATUS_ORDER[0]]}
-              </span>
-              , and puts them on today&rsquo;s queue.
+          {arrivalBlocked && sameOpen ? (
+            // Another day's appointment while a visit with this consultant is
+            // open today: not marked arrived here (markArrived refuses it), so
+            // its follow-up is not closed by an unrelated visit.
+            <p className="text-[12.5px] leading-[18px] text-ink-2">
+              <span className="font-semibold text-ink">{row.patient.name}</span> already has an open visit with{" "}
+              <span className="font-semibold text-ink">{row.consultant.name}</span> today ({describeVisit(sameOpen)}).
+              This appointment is for {fmtDate(appt.slotAt)}, so it is not marked arrived or linked to that visit. If
+              the patient came for this appointment, reschedule it to today first; otherwise it stays booked for its
+              own day.
             </p>
-          </form>
+          ) : (
+            <form action={markArrived}>
+              {/* Pressing Enter submits the form's first submit button. Keep that
+                  the plain arrival (which asks again about another open visit),
+                  never the confirmation in the warning below. */}
+              <SubmitButton unstyled tabIndex={-1} aria-hidden="true" className="sr-only">
+                Mark Arrived
+              </SubmitButton>
+              <input type="hidden" name="appointmentId" value={appt.id} />
+              {othersOpen.length > 0 && (
+                <div
+                  role="alert"
+                  className="mb-[16px] flex flex-col gap-[12px] rounded-[12px] border border-warn-border bg-warn-soft px-[16px] py-[14px] sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex min-w-0 items-start gap-[10px]">
+                    <AlertTriangle size={18} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0 text-warn" />
+                    <div className="min-w-0">
+                      <p className="text-[13.5px] font-semibold text-ink">
+                        {row.patient.name} already has an open visit today
+                      </p>
+                      <ul className="mt-[2px] text-[13px] leading-[19px] text-ink-2">
+                        {othersOpen.map((v) => (
+                          <li key={v.id}>{describeVisit(v)}</li>
+                        ))}
+                      </ul>
+                      <p className="mt-[4px] text-[13px] leading-[19px] text-ink-2">
+                        Arrival has not been recorded yet. Mark arrived as a second visit with{" "}
+                        {row.consultant.name} only if the patient is to be seen in both clinics today.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap gap-[8px]">
+                    {/* The visits this warning named: the confirmation holds only
+                        while they are still the only ones open. */}
+                    <input type="hidden" name="acknowledgedVisits" value={othersOpen.map((v) => v.id).join(",")} />
+                    <SubmitButton name="confirmSecondVisit" value="1">
+                      Mark arrived as a second visit
+                    </SubmitButton>
+                  </div>
+                </div>
+              )}
+              <FieldGrid>
+                <Field
+                  label="Billed to"
+                  required
+                  span={6}
+                  hint={
+                    sameOpen
+                      ? "Not used when arrival joins the visit already open: that visit keeps its own payer."
+                      : "Set once, here. Every charge on this visit splits against this payer. The billing counter never asks again."
+                  }
+                >
+                  <Select name="payerId" required defaultValue={String(arrivalPayer.id)}>
+                    {payers.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ·{" "}
+                        {p.type === "cash"
+                          ? "patient pays in full"
+                          : `${PAYER_TYPE_LABEL[p.type]}, ${p.copayPercent}% patient co-pay`}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <div className="col-span-12 md:col-span-6 flex items-end justify-end">
+                  <SubmitButton size="lg">
+                    <LogIn size={15} strokeWidth={2} />
+                    Mark Arrived
+                  </SubmitButton>
+                </div>
+              </FieldGrid>
+              {sameOpen ? (
+                <p className="mt-3 border-t border-line pt-2.5 text-[11.5px] text-ink-3">
+                  <span className="font-semibold text-ink">{row.patient.name}</span> already has an open visit
+                  with <span className="font-semibold text-ink">{row.consultant.name}</span> today (
+                  {describeVisit(sameOpen)}). Marking arrival links this appointment to that visit; no second
+                  visit is opened.
+                </p>
+              ) : (
+                <p className="mt-3 border-t border-line pt-2.5 text-[11.5px] text-ink-3">
+                  Marking arrival opens the OPD encounter for{" "}
+                  <span className="font-semibold text-ink">{row.patient.name}</span> under{" "}
+                  <span className="font-semibold text-ink">{row.consultant.name}</span> at{" "}
+                  <span className="font-semibold text-ink">
+                    {ENCOUNTER_STATUS[ENCOUNTER_STATUS_ORDER[0]]}
+                  </span>
+                  , and puts them on today&rsquo;s queue.
+                </p>
+              )}
+            </form>
+          )}
         </Panel>
       )}
 
@@ -310,19 +431,19 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
                   {status === BOOKED && canConfirm && (
                     <form action={confirmAppointment}>
                       <input type="hidden" name="appointmentId" value={appt.id} />
-                      <Button type="submit" variant="outline">
+                      <SubmitButton variant="outline">
                         <CheckCircle2 size={15} strokeWidth={2} />
                         Confirm Appointment
-                      </Button>
+                      </SubmitButton>
                     </form>
                   )}
                   {slotPassed && canNoShow && (
                     <form action={markNoShow}>
                       <input type="hidden" name="appointmentId" value={appt.id} />
-                      <Button type="submit" variant="secondary">
+                      <SubmitButton variant="secondary">
                         <UserX size={15} strokeWidth={2} />
                         Mark No-show
-                      </Button>
+                      </SubmitButton>
                     </form>
                   )}
                 </div>
@@ -354,10 +475,10 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
                       ))}
                     </Select>
                   </label>
-                  <Button type="submit" variant="danger">
+                  <SubmitButton variant="danger">
                     <XCircle size={15} strokeWidth={2} />
                     Cancel Appointment
-                  </Button>
+                  </SubmitButton>
                 </div>
               </form>
             )}
@@ -383,7 +504,7 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
               </Field>
               <Field label="Consultant" required span={4}>
                 <Select name="consultantId" required defaultValue={String(appt.consultantId)}>
-                  {doctors.map((c) => (
+                  {doctors.filter((c) => c.id === appt.consultantId || offered.has(c.department)).map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} · {c.department}
                     </option>
@@ -414,10 +535,10 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
                 The new slot must be free. A confirmed appointment returns to Booked until the
                 patient confirms the new time.
               </p>
-              <Button type="submit" variant="secondary">
+              <SubmitButton variant="secondary">
                 <CalendarClock size={15} strokeWidth={2} />
                 Move Appointment
-              </Button>
+              </SubmitButton>
             </div>
           </form>
         </Panel>
@@ -479,10 +600,10 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
               {canSeen && (
                 <form action={markSeen}>
                   <input type="hidden" name="appointmentId" value={appt.id} />
-                  <Button type="submit" size="md">
+                  <SubmitButton size="md">
                     <Stethoscope size={14} strokeWidth={2} />
                     Mark Seen
-                  </Button>
+                  </SubmitButton>
                 </form>
               )}
             </div>

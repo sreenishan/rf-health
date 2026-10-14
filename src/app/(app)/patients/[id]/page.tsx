@@ -2,8 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   BedDouble,
+  CalendarCheck,
   CalendarPlus,
   ClipboardList,
+  ClipboardPlus,
   FileText,
   FlaskConical,
   History,
@@ -12,6 +14,7 @@ import {
   Printer,
   Receipt,
   ScanLine,
+  Scissors,
   Stethoscope,
   TriangleAlert,
 } from "lucide-react";
@@ -30,6 +33,7 @@ import { LAB_ORDER_STATUS, RADIOLOGY_STATUS } from "@/lib/constants";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { auditEntries } from "@/lib/audit";
+import { registrationConsent, type ConsentOnRecord } from "@/lib/consent";
 import { AuditTrail } from "@/components/audit-trail";
 import { PatientHeader } from "@/components/patient-header";
 import { EmptyState, Panel, Stat } from "@/components/ui/panel";
@@ -40,6 +44,10 @@ import { cn, fmtDate, fmtDateTime, SEX_LABEL } from "@/lib/utils";
 import { dayOfStay } from "@/lib/money";
 import { LAB_STAGE_TONE, labRows } from "../../lab/_lib/queries";
 import { radiologyRows } from "../../radiology/_lib/queries";
+import { followUpsForPatient } from "@/lib/follow-up";
+import { FollowUpHistoryTable } from "../../follow-ups/_lib/follow-up-ui";
+import { patientSurgeries, plannableSurgeons } from "../../surgeries/_lib/queries";
+import { PatientSurgeries } from "../../surgeries/_lib/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +59,8 @@ export const dynamic = "force-dynamic";
  *   Visits          every encounter, OPD and inpatient
  *   Prescriptions   everything prescribed, across visits
  *   Investigations  lab and imaging orders, their stage, and the report
+ *   Follow-ups      reviews consultants asked for, and how each was kept
+ *   Surgeries       every surgery planned, scheduled, completed or cancelled
  *   Documents       every printable document that exists for this patient
  *   History         every correction made to this patient's records
  *
@@ -63,6 +73,8 @@ const TABS = [
   { key: "visits", label: "Visits", icon: Stethoscope },
   { key: "prescriptions", label: "Prescriptions", icon: Pill },
   { key: "investigations", label: "Investigations", icon: FlaskConical },
+  { key: "follow-ups", label: "Follow-ups", icon: CalendarCheck },
+  { key: "surgeries", label: "Surgeries", icon: Scissors },
   { key: "documents", label: "Documents", icon: FileText },
   { key: "history", label: "History", icon: History },
 ] as const;
@@ -189,6 +201,8 @@ export default async function PatientProfilePage({
   docs.sort((a, b) => b.at.getTime() - a.at.getTime());
 
   const history = await auditEntries({ patientId: p.id });
+  const consent = tab === "overview" ? await registrationConsent(p.id) : null;
+  const followUps = await followUpsForPatient(p.id);
   // Every role reaches this record, so each control is offered only to the
   // roles that can open its screen or run its action.
   const canEdit = canAccess(me.role, `/patients/${p.id}/edit`);
@@ -196,12 +210,20 @@ export default async function PatientProfilePage({
   const canConsult = canAccess(me.role, "/doctor/consult/0");
   const canOpenBeds = canAccess(me.role, "/beds/0");
   const canOpenRegister = canAccess(me.role, "/patients");
+  const surgeries = await patientSurgeries(p.id);
+  // Planning also needs a consultant in a specialty that performs surgery
+  // (Masters, Specialties); with none, nobody is offered "Plan Surgery".
+  const canPlanSurgery =
+    canAct(me.role, "planSurgery") && canAccess(me.role, "/surgeries/new") && (await plannableSurgeons()).length > 0;
+  const canOpenSurgeries = canAccess(me.role, "/surgeries");
 
   const counts: Record<TabKey, number | null> = {
     overview: null,
     visits: encounters.length,
     prescriptions: rx.length,
     investigations: labs.length + imaging.length,
+    "follow-ups": followUps.length,
+    surgeries: surgeries.length,
     documents: docs.length,
     history: history.length,
   };
@@ -229,6 +251,12 @@ export default async function PatientProfilePage({
         </Link>
       )}
       {bookOpd}
+      {canPlanSurgery && (
+        <Link href={`/surgeries/new?patientId=${p.id}`} className={buttonVariants({ variant: "secondary", size: "lg" })}>
+          <ClipboardPlus size={15} strokeWidth={2} />
+          Plan Surgery
+        </Link>
+      )}
     </>
   );
 
@@ -293,6 +321,7 @@ export default async function PatientProfilePage({
           bookOpd={bookOpd}
           canConsult={canConsult}
           canOpenBeds={canOpenBeds}
+          consent={consent}
         />
       )}
 
@@ -367,7 +396,7 @@ export default async function PatientProfilePage({
                   <tr>
                     <TH>Test</TH>
                     <TH>Ordered</TH>
-                    <TH>Ordered By</TH>
+                    <TH>Consultant</TH>
                     <TH>Stage</TH>
                     <TH>Findings</TH>
                     <TH className="text-right">Report</TH>
@@ -456,6 +485,64 @@ export default async function PatientProfilePage({
             )}
           </Panel>
         </div>
+      )}
+
+      {tab === "follow-ups" && (
+        <Panel
+          title="Follow-ups"
+          bodyClassName="p-0"
+          actions={<span className="text-[12.5px] text-ink-3">Recommended at consultations, newest first</span>}
+        >
+          {followUps.length === 0 ? (
+            <EmptyState
+              icon={<CalendarCheck strokeWidth={1.5} />}
+              title="No follow-ups recommended"
+              message="A consultant records a follow-up at the end of a consultation. It appears here with its appointment and how it was kept."
+              action={
+                canAccess(me.role, "/follow-ups") ? (
+                  <Link href="/follow-ups" className={buttonVariants({ variant: "secondary" })}>
+                    Open follow-up list
+                  </Link>
+                ) : (
+                  emptyAction
+                )
+              }
+            />
+          ) : (
+            <FollowUpHistoryTable
+              rows={followUps}
+              canOpenAppointments={canAccess(me.role, "/appointments/0")}
+              canOpenFollowUps={canAccess(me.role, "/follow-ups/0")}
+            />
+          )}
+        </Panel>
+      )}
+
+      {tab === "surgeries" && (
+        <PatientSurgeries
+          patientName={p.name}
+          rows={surgeries}
+          canOpen={canAccess(me.role, "/surgeries/0")}
+          planAction={
+            canPlanSurgery ? (
+              <Link href={`/surgeries/new?patientId=${p.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
+                <ClipboardPlus size={14} strokeWidth={2} aria-hidden />
+                Plan Surgery
+              </Link>
+            ) : null
+          }
+          otListAction={
+            canOpenSurgeries ? (
+              <Link href="/surgeries" className={buttonVariants({ variant: "secondary" })}>
+                Open OT list
+              </Link>
+            ) : (
+              <Link href={`/patients/${p.id}?tab=visits`} className={buttonVariants({ variant: "secondary" })}>
+                See visits
+              </Link>
+            )
+          }
+        />
       )}
 
       {tab === "history" && (
@@ -594,6 +681,7 @@ function Overview({
   bookOpd,
   canConsult,
   canOpenBeds,
+  consent,
 }: {
   p: typeof patient.$inferSelect;
   encounters: EncounterRow[];
@@ -602,6 +690,8 @@ function Overview({
   bookOpd: React.ReactNode;
   canConsult: boolean;
   canOpenBeds: boolean;
+  /** Registration consent on record, or null: shown as "Consent not recorded". */
+  consent: ConsentOnRecord | null;
 }) {
   const opdCount = encounters.filter((e) => e.type === "opd").length;
   const ipdCount = encounters.length - opdCount;
@@ -690,6 +780,20 @@ function Overview({
             <div className="py-[8px]">
               <div className="microlabel">Address</div>
               <p className="mt-[4px] text-[13px] leading-snug text-ink">{p.address}</p>
+            </div>
+            {/* What the clerk confirmed at registration. No row (seeded
+                patients, registrations before consent was asked) is shown as
+                exactly that, never as consent. */}
+            <div className="py-[8px]" data-consent-status>
+              <div className="microlabel">Consent</div>
+              {consent ? (
+                <p className="mt-[4px] text-[13px] leading-snug text-ink">
+                  Consent recorded: {fmtDateTime(consent.recordedAt)}, by {consent.recordedByName ?? "an unknown user"},
+                  version {consent.version}
+                </p>
+              ) : (
+                <p className="mt-[4px] text-[13px] leading-snug text-ink-3">Consent not recorded</p>
+              )}
             </div>
           </div>
         </Panel>

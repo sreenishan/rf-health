@@ -3,18 +3,26 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq, getTableName, sql } from "drizzle-orm";
-import { db, auditLog, patient, encounter, encounterPayer, type Patient, first, one } from "@/lib/db";
-import {
-  ENCOUNTER_STATUS_ORDER,
-  UHID_PREFIX,
-  UHID_YEAR,
-  type EncounterStatus,
-} from "@/lib/constants";
+import { db, auditLog, patient, patientConsent, encounter, encounterPayer, type Patient, first, one } from "@/lib/db";
+import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
+import { formatUhid } from "@/lib/numbering";
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
 import { diffFields } from "@/lib/audit";
 import { clearRegistrationDraft, saveRegistrationDraft } from "@/lib/registration-draft";
+import { REGISTRATION_CONSENT } from "@/lib/consent";
 import { BLOOD_GROUPS, EDIT_REASONS, SEXES } from "@/lib/constants";
+import { consultant } from "@/lib/db";
+import { specialtyIsActive } from "@/lib/specialties";
+import {
+  acknowledgedVisits,
+  awaitingAppointmentsToday,
+  lockPatient,
+  openVisitsToday,
+  secondVisitConfirmed,
+} from "@/lib/open-visits";
+import { isDeadlock } from "@/lib/db/errors";
+import { withParams } from "@/app/(app)/appointments/_lib/scheduling";
 
 /**
  * Registration (§ step 2) and OPD booking (§ step 3).
@@ -23,11 +31,6 @@ import { BLOOD_GROUPS, EDIT_REASONS, SEXES } from "@/lib/constants";
  * is deliberately no update, cancel or delete path here — an encounter moves
  * forward through its lifecycle and nowhere else.
  */
-
-/** RFH/2026/00042 — the serial is always five digits, zero padded. */
-function formatUhid(serial: number): string {
-  return `${UHID_PREFIX}/${UHID_YEAR}/${String(serial).padStart(5, "0")}`;
-}
 
 /**
  * The head of the forward-only lifecycle. Derived from the canonical ordering
@@ -44,6 +47,9 @@ function field(fd: FormData, key: string): string {
  *
  * The UHID serial follows the patient id, so the fifty-first registration is
  * RFH/2026/00051 and the number a clerk reads off a file matches the record.
+ * The year is the registration's own, in India time (formatUhid): a patient
+ * registered at 00:10 IST on 1 January is a new year's UHID. Stored once,
+ * never recomputed.
  *
  * The id is drawn first from the table's own sequence (`nextval`) and the row
  * is inserted with that id and the UHID made from it. A sequence hands every
@@ -51,9 +57,15 @@ function field(fd: FormData, key: string): string {
  * different serials; reading max(id) + 1 instead would give both the same one,
  * even inside a transaction, because Postgres runs READ COMMITTED and neither
  * sees the other's uncommitted row.
+ *
+ * Consent: refused unless the clerk ticked the consent box. When ticked, the
+ * consent row (wording, version, who, when) is written in the same transaction
+ * as the patient. This is the only place the application creates a patient
+ * (scheduling and casualty pick an existing one), so it is the only place
+ * consent is taken.
  */
 export async function registerPatient(formData: FormData) {
-  await authorize(["front_desk"]);
+  const user = await authorize(["front_desk"]);
   const name = field(formData, "name");
   const age = Number(field(formData, "age"));
   const sex = field(formData, "sex") as Patient["sex"];
@@ -62,26 +74,45 @@ export async function registerPatient(formData: FormData) {
   const bloodGroup = field(formData, "bloodGroup") || null;
   const allergies = field(formData, "allergies") || null;
 
+  // The consent box carries the version id of the wording it showed. Anything
+  // else (unticked, a form from before consent was asked, another wording) is
+  // no consent, and no patient is written without it.
+  const consentGiven = formData.get("consent") === REGISTRATION_CONSENT.version;
+  const draft = (consent: boolean) => ({
+    name,
+    age: field(formData, "age"),
+    sex: field(formData, "sex"),
+    phone,
+    address,
+    bloodGroup: bloodGroup ?? "",
+    allergies: allergies ?? "",
+    consent,
+  });
+
+  // The browser's `required` stops an unticked submit; this is the server's own
+  // refusal for anything that gets past it. What was typed comes back with the
+  // form (cookie, never the URL); the box stays unticked for the clerk to tick.
+  if (!consentGiven) {
+    await saveRegistrationDraft(draft(false));
+    redirect("/patients/new?consent=required");
+  }
+
   // Likely the same person already registered (same name, same mobile number)?
   // Ask before creating a second record. Nothing is blocked or merged: the
   // clerk sees the match and either opens it or confirms a new registration.
   if (formData.get("confirmDuplicate") !== "1") {
     const match = await findLikelyDuplicate(name, phone);
     if (match) {
-      await saveRegistrationDraft({
-        name,
-        age: field(formData, "age"),
-        sex: field(formData, "sex"),
-        phone,
-        address,
-        bloodGroup: bloodGroup ?? "",
-        allergies: allergies ?? "",
-      });
+      // The clerk did tick consent on this submission; the form puts their
+      // tick back so "Register as a new patient" submits what they confirmed.
+      await saveRegistrationDraft(draft(true));
       redirect(`/patients/new?duplicate=${match.id}`);
     }
   }
 
   const id = await db.transaction(async (tx) => {
+      // The registration time: the record's created_at and its UHID's year.
+      const now = new Date();
       // A sequence value is never handed out twice, so no other registration
       // can be given this serial. The UHID check passes over a number whose
       // UHID some earlier row already carries (a seed or import that numbered
@@ -96,7 +127,7 @@ export async function registerPatient(formData: FormData) {
         const taken = await tx
               .select({ id: patient.id })
               .from(patient)
-              .where(eq(patient.uhid, formatUhid(serial))).then(first);
+              .where(eq(patient.uhid, formatUhid(serial, now))).then(first);
         if (!taken) break;
       }
 
@@ -104,7 +135,7 @@ export async function registerPatient(formData: FormData) {
             .insert(patient)
             .values({
               id: serial,
-              uhid: formatUhid(serial),
+              uhid: formatUhid(serial, now),
               name,
               age,
               sex,
@@ -112,9 +143,21 @@ export async function registerPatient(formData: FormData) {
               address,
               bloodGroup,
               allergies,
-              createdAt: new Date(),
+              createdAt: now,
             })
             .returning({ id: patient.id }).then(one);
+
+      // The consent the clerk just confirmed, in the same transaction: the
+      // patient and their consent commit together or not at all.
+      await tx.insert(patientConsent).values({
+        patientId: created.id,
+        purpose: REGISTRATION_CONSENT.purpose,
+        textVersion: REGISTRATION_CONSENT.version,
+        consentText: REGISTRATION_CONSENT.text,
+        given: true,
+        recordedAt: now,
+        recordedBy: user.id,
+      });
 
       return created.id;
     });
@@ -154,15 +197,70 @@ async function findLikelyDuplicate(name: string, phone: string) {
  * The `encounter_payer` row is written in the same transaction as the encounter:
  * billing resolves every charge through it, so an encounter without a payer is
  * an encounter that cannot be billed.
+ *
+ * Same-day visits (owner decision, see @/lib/open-visits). The patient's row is
+ * locked first, then today's open visits are read:
+ * - one with this consultant: refused, nothing written (this is also what makes
+ *   a double click book one visit, not two: the second submission waits on the
+ *   lock and then finds the first visit open);
+ * - an appointment today with this consultant, still booked or confirmed:
+ *   refused, nothing written. The patient reports for that appointment (Mark
+ *   arrived), so the appointment and any follow-up it carries are kept, rather
+ *   than a walk-in opened beside it;
+ * - one with another consultant: refused back to the form with a warning naming
+ *   it, unless the form posts confirmSecondVisit=1 from that warning together
+ *   with the ids of the visits it named (acknowledgedVisits), and those still
+ *   cover every open visit.
  */
 export async function bookOpdVisit(formData: FormData) {
   await authorize(["front_desk"]);
   const patientId = Number(field(formData, "patientId"));
-  const department = field(formData, "department");
   const consultantId = Number(field(formData, "consultantId"));
   const payerId = Number(field(formData, "payerId"));
+  const confirmedSecond = field(formData, "confirmSecondVisit") === "1";
+  const acknowledged = acknowledgedVisits(field(formData, "acknowledgedVisits"));
+  if (!Number.isInteger(patientId) || patientId <= 0) redirect("/patients");
 
-  await db.transaction(async (tx) => {
+  // The visit is filed under the consultant's own specialty, as an appointment
+  // is (bookAppointment), never the posted department: a stale page could name
+  // a clinic this doctor does not hold, and the specialty decides the note
+  // template, the consultation fee and whether the visit can go to surgery.
+  const doctor = await db
+      .select({ department: consultant.department })
+      .from(consultant)
+      .where(eq(consultant.id, consultantId))
+      .then(first);
+  if (!doctor || !(await specialtyIsActive(doctor.department))) {
+    await flash("Choose a consultant in a specialty that is offered for booking.", "error");
+    redirect(`/patients/${patientId}/book-opd`);
+  }
+  const department = doctor.department;
+
+  // Back to the form with what was chosen (ids only, nothing clinical).
+  const back = (extra: Record<string, string | number | undefined>) =>
+    withParams(`/patients/${patientId}/book-opd`, { department, consultantId, payerId: payerId || undefined, ...extra });
+
+  type Outcome =
+    | { kind: "no_patient" }
+    | { kind: "same_consultant"; encounterId: number }
+    | { kind: "appointment"; appointmentId: number }
+    | { kind: "confirm" }
+    | { kind: "retry" }
+    | { kind: "booked"; second: boolean };
+
+  let outcome: Outcome;
+  try {
+    outcome = await db.transaction(async (tx): Promise<Outcome> => {
+        if (!(await lockPatient(tx, patientId))) return { kind: "no_patient" };
+
+        const now = new Date();
+        const open = await openVisitsToday(patientId, tx, now);
+        const same = open.find((v) => v.consultantId === consultantId);
+        if (same) return { kind: "same_consultant", encounterId: same.id };
+        const booked = (await awaitingAppointmentsToday(patientId, tx, now)).find((a) => a.consultantId === consultantId);
+        if (booked) return { kind: "appointment", appointmentId: booked.id };
+        if (!secondVisitConfirmed(open, confirmedSecond, acknowledged)) return { kind: "confirm" };
+
         const created = await tx
               .insert(encounter)
               .values({
@@ -170,18 +268,39 @@ export async function bookOpdVisit(formData: FormData) {
                 type: "opd",
                 department,
                 consultantId,
-                startedAt: new Date(),
+                startedAt: now,
                 status: INITIAL_STATUS,
               })
               .returning({ id: encounter.id }).then(one);
 
         await tx.insert(encounterPayer).values({ encounterId: created.id, payerId });
+        return { kind: "booked", second: open.length > 0 };
       });
+  } catch (e) {
+    // Crossed with another write on this patient and lost: nothing was written.
+    if (!isDeadlock(e)) throw e;
+    outcome = { kind: "retry" };
+  }
+
+  if (outcome.kind === "no_patient") redirect("/patients");
+  // Refusals come back to the form, which names the open visit (or today's
+  // appointment) on the page.
+  if (outcome.kind === "same_consultant") redirect(back({ openVisit: outcome.encounterId }));
+  if (outcome.kind === "appointment") redirect(back({ appointment: outcome.appointmentId }));
+  if (outcome.kind === "confirm") redirect(back({ confirmSecond: 1 }));
+  if (outcome.kind === "retry") {
+    await flash("This patient's record was being changed at the same moment. Nothing was booked; book the visit again.", "error");
+    redirect(back({}));
+  }
 
   revalidatePath("/opd");
   revalidatePath("/patients");
   revalidatePath(`/patients/${patientId}`);
-  await flash("OPD visit booked. The patient has joined today's queue.");
+  await flash(
+    outcome.second
+      ? "Second OPD visit booked. The patient has joined today's queue for this consultant as well."
+      : "OPD visit booked. The patient has joined today's queue."
+  );
   redirect("/opd");
 }
 

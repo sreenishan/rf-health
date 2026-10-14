@@ -25,25 +25,17 @@ export const HOSPITAL = {
   gstin: "27AABCC1234D1ZQ",
 } as const;
 
-/** UHID pattern: RFH/2026/00XXX */
+/**
+ * UHID pattern: RFH/<year>/00XXX. The year is the record's own (registration
+ * for a UHID); build every number through `@/lib/numbering`, never from today.
+ */
 export const UHID_PREFIX = "RFH";
-export const UHID_YEAR = 2026;
 
-export const DEPARTMENTS = [
-  "General Medicine",
-  "Orthopaedics",
-  "Obstetrics & Gynaecology",
-  "Paediatrics",
-] as const;
-export type Department = (typeof DEPARTMENTS)[number];
-
-/** Maps a department to its clinical-note template file in /lib/templates. */
-export const DEPARTMENT_TEMPLATE: Record<Department, string> = {
-  "General Medicine": "general-medicine",
-  Orthopaedics: "orthopaedics",
-  "Obstetrics & Gynaecology": "obstetrics-gynaecology",
-  Paediatrics: "paediatrics",
-};
+/*
+ * Specialties (departments) are not constants: they are a database master
+ * (Masters, Specialties). Read them, their note template and their surgery flag
+ * through `@/lib/specialties`; never list specialty names in code.
+ */
 
 /**
  * Room tariff master, at 2026 Pune multi-specialty rates. Ordered cheapest
