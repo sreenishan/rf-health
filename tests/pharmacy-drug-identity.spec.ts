@@ -164,7 +164,7 @@ test("a drug prescribed from the pick list is dispensed as exactly that item", a
   await expect(row).toContainText("tablets");
   const picker = row.locator('select[name="batchId"]');
   const batchId = await picker.inputValue();
-  const optionBefore = await picker.locator("option:checked").innerText();
+  const optionBefore = (await picker.locator("option:checked").textContent()) ?? "";
   expect(optionBefore, "the suggested batch is in date").not.toContain("EXPIRED");
   const batchNo = optionBefore.split("·")[0].trim();
 
@@ -177,7 +177,7 @@ test("a drug prescribed from the pick list is dispensed as exactly that item", a
   await expect(issued).toContainText(batchNo);
   // One still due, from the same batch, which now holds five fewer.
   const after = sheetRow(page, CETIRIZINE).locator(`select[name="batchId"] option[value="${batchId}"]`);
-  expect(qtyIn(await after.innerText())).toBe(qtyIn(optionBefore) - 5);
+  expect(qtyIn((await after.textContent()) ?? "")).toBe(qtyIn(optionBefore) - 5);
 });
 
 test("Iron + Folic Acid is never issued as Folic Acid 5mg, and forged submits issue nothing", async ({ page }) => {
@@ -198,7 +198,7 @@ test("Iron + Folic Acid is never issued as Folic Acid 5mg, and forged submits is
   const ironRxId = await iron.locator('input[name="prescriptionId"]').inputValue();
   const folic = sheetRow(page, FOLIC_ACID);
   const folicBatch = await folic.locator('select[name="batchId"]').inputValue();
-  const folicBefore = await folic.locator('select[name="batchId"] option:checked').innerText();
+  const folicBefore = (await folic.locator('select[name="batchId"] option:checked').textContent()) ?? "";
   const before = await panel(page, /^Issued$/).getByRole("row").filter({ hasText: FOLIC_ACID }).count();
 
   await test.step("a Folic Acid form re-pointed at the Iron + Folic Acid line is refused", async () => {
@@ -227,8 +227,8 @@ test("Iron + Folic Acid is never issued as Folic Acid 5mg, and forged submits is
     await expect(panel(page, /^Issued$/).getByRole("row").filter({ hasText: FOLIC_ACID })).toHaveCount(before);
     const folicAfter = await sheetRow(page, FOLIC_ACID)
       .locator(`select[name="batchId"] option[value="${folicBatch}"]`)
-      .innerText();
-    expect(qtyIn(folicAfter)).toBe(qtyIn(folicBefore));
+      .textContent();
+    expect(qtyIn(folicAfter ?? "")).toBe(qtyIn(folicBefore));
   });
 });
 
@@ -284,7 +284,7 @@ test("an older prescription is issued only after the pharmacist chooses its stoc
   const choice = line.locator('select[name="drugId"]');
   await expect(choice, "nothing chosen for the pharmacist").toHaveValue("");
   const exact = choice.locator('optgroup[label="Same name, form and strength"] option').first();
-  const item = (await exact.innerText()).trim();
+  const item = ((await exact.textContent()) ?? "").trim();
   await choice.selectOption(await exact.getAttribute("value"));
   await line.getByRole("button", { name: "Use this item" }).click();
   await expect(page.getByText(`Stock item recorded: ${item}.`).first()).toBeVisible();

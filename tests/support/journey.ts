@@ -276,7 +276,7 @@ export async function prescribe(page: Page, d: Drug): Promise<void> {
  */
 export async function chooseDrug(pad: Locator, name: string): Promise<boolean> {
   const select = pad.getByRole("combobox", { name: "Drug", exact: true });
-  const labels = (await select.locator("option").allInnerTexts()).map((t) => t.trim());
+  const labels = (await select.locator("option").allTextContents()).map((t) => t.trim());
   if (labels.includes(name)) {
     await select.selectOption({ label: name });
     return true;
