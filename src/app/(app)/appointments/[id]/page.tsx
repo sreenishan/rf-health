@@ -42,6 +42,7 @@ import {
 } from "@/lib/constants";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
+import { InpatientNotice } from "@/components/inpatient-notice";
 import { StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -309,6 +310,12 @@ export default async function AppointmentPage({
             </span>
           }
         >
+          {/* An inpatient right now: warned, not refused (owner roadmap P0-13). */}
+          <InpatientNotice
+            patientId={row.patient.id}
+            patientName={row.patient.name}
+            consequence="Marking this appointment arrived opens a separate OPD visit beside the inpatient stay. Check with the ward before recording the arrival."
+          />
           {arrivalBlocked && sameOpen ? (
             // Another day's appointment while a visit with this consultant is
             // open today: not marked arrived here (markArrived refuses it), so
