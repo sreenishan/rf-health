@@ -26,6 +26,7 @@ import { addNursingNote, addWardVitals } from "@/app/actions/nursing";
 import { VitalsFields, VitalsTable } from "../../_components/vitals";
 import { VitalsInstrument, vitalsTakenAt } from "../../../doctor/_lib/vitals";
 import { Figure, FigureDivider, NoteActionBar } from "../../../doctor/_lib/clinical-ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +49,7 @@ export default async function WardChartPage({
 }: {
   params: Promise<{ admissionId: string }>;
 }) {
+  await requirePageAccess();
   const { admissionId } = await params;
   const id = Number(admissionId);
   if (!Number.isFinite(id)) notFound();
@@ -154,8 +156,8 @@ export default async function WardChartPage({
         />
       </Panel>
 
-      <div className="grid grid-cols-2 gap-4">
-        <div id="note-form">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <div id="note-form" className="scroll-mt-[80px] lg:scroll-mt-[220px]">
           <Panel
             title="Chart an Observation"
             actions={
@@ -205,7 +207,7 @@ export default async function WardChartPage({
           </Panel>
         </div>
 
-        <div id="vitals-form">
+        <div id="vitals-form" className="scroll-mt-[80px] lg:scroll-mt-[220px]">
           <Panel
             title="Record Vitals"
             actions={

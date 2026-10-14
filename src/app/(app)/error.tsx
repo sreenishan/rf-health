@@ -13,20 +13,21 @@ export default function RouteError({ reset }: { error: Error; reset: () => void 
     <div className="flex min-h-[50vh] items-center justify-center">
       <div className="w-full max-w-[460px] rounded-[12px] border border-line bg-white px-[28px] py-[32px] text-center shadow-[var(--shadow-card)]">
         <div className="mx-auto mb-[16px] flex h-[48px] w-[48px] items-center justify-center rounded-[12px] border border-critical-border bg-critical-soft text-critical">
-          <AlertCircle size={22} strokeWidth={1.75} />
+          <AlertCircle size={22} strokeWidth={1.75} aria-hidden />
         </div>
         <h1 className="text-[16px] font-semibold text-ink">Unable to load this page</h1>
         <p className="mt-[6px] text-[13px] leading-[20px] text-ink-3">
-          Something went wrong while retrieving the data. Try again, or return to the patient
-          register.
+          Something went wrong while retrieving the data. Try again, or return to your
+          workspace.
         </p>
         <div className="mt-[20px] flex flex-wrap items-center justify-center gap-[8px]">
           <Button onClick={reset}>
-            <RotateCcw size={14} strokeWidth={2} />
+            <RotateCcw size={14} strokeWidth={2} aria-hidden />
             Try Again
           </Button>
-          <Link href="/patients" className={buttonVariants({ variant: "secondary" })}>
-            Go to Patients
+          {/* "/" sends every role to its own landing page (not every role can open /patients). */}
+          <Link href="/" className={buttonVariants({ variant: "secondary" })}>
+            Back to my workspace
           </Link>
         </div>
       </div>

@@ -14,6 +14,7 @@ import {
 } from "@/lib/constants";
 import { ageSex, fmtDate, fmtTime } from "@/lib/utils";
 import { QuickViewButton } from "@/components/patient-quick-view";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +44,7 @@ function Figure({ label, value }: { label: string; value: number }) {
 const Divider = () => <span aria-hidden className="h-8 w-px shrink-0 bg-line" />;
 
 export default async function OpdQueuePage() {
+  await requirePageAccess();
   await ensureSeeded();
 
   const now = new Date();

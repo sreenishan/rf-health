@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
   billLine,
   billPosting,
@@ -13,7 +13,7 @@ import {
   prescription,
   wardIndent,
 } from "@/lib/db";
-import { computeLineShares, getBillingContext } from "@/lib/billing";
+import { computeLineShares, getBillingContext, lockUnbilledEncounter, STATUS_BILLED } from "@/lib/billing";
 import { authorize, getCurrentUser } from "@/lib/auth";
 import {
   batchState,
@@ -48,6 +48,11 @@ import { flash } from "@/lib/flash";
 
 /** Thrown inside a transaction to roll it back when the shelf moved under us. */
 class BatchMoved extends Error {}
+
+/** Thrown inside a transaction to roll it back, carrying the sentence to show. */
+class DispenseRefused extends Error {}
+
+const BILL_IS_FINAL = "This visit has been billed. Nothing more can be dispensed against it.";
 
 function refreshStock() {
   revalidatePath("/pharmacy");
@@ -86,6 +91,9 @@ function qtyFrom(formData: FormData, field = "qty"): number {
  *   2. an expired batch cannot issue at all.
  * A third check — the optimistic `qty_on_hand` match inside the update — catches
  * the batch being drawn down by another counter between the read and the write.
+ * Inside the transaction the issue is also refused when the visit has been
+ * billed, when the prescription belongs to another visit, or when it would take
+ * the total issued past the quantity prescribed.
  *
  * On success three rows are written beside the decrement: the `dispense` itself,
  * a Pharmacy `bill_line` on the patient's bill, and the `bill_posting` ledger row
@@ -105,7 +113,8 @@ export async function dispenseLine(formData: FormData): Promise<void> {
       .where(eq(prescription.id, prescriptionId))
       .limit(1);
   const [batch] = await db.select().from(drugBatch).where(eq(drugBatch.id, batchId)).limit(1);
-  if (!rx || !batch || qty < 1) {
+  // A prescription is dispensed only against the visit it was written on.
+  if (!rx || rx.encounterId !== encounterId || !batch || qty < 1) {
     refreshEncounter(encounterId);
     redirect(back);
   }
@@ -136,6 +145,11 @@ export async function dispenseLine(formData: FormData): Promise<void> {
     refreshEncounter(encounterId);
     redirect(back);
   }
+  if (ctx.encounter.status === STATUS_BILLED) {
+    refreshEncounter(encounterId);
+    await flash(BILL_IS_FINAL, "error");
+    redirect(back);
+  }
 
   const user = await getCurrentUser();
   const rate = d.unitRate;
@@ -143,6 +157,37 @@ export async function dispenseLine(formData: FormData): Promise<void> {
 
   try {
     await db.transaction(async (tx) => {
+            // The issue is a charge, so it takes the same encounter lock as every
+            // other charge: refused once the visit is billed, and two counters
+            // dispensing on one visit queue behind each other, which keeps the
+            // prescription total below exact.
+            if (!(await lockUnbilledEncounter(tx, encounterId))) throw new DispenseRefused(BILL_IS_FINAL);
+
+            // Re-read inside the transaction: the prescription must belong to this
+            // visit, and what has been issued against it plus this issue may not
+            // exceed what the doctor prescribed.
+            const [script] = await tx
+                    .select({ encounterId: prescription.encounterId, quantity: prescription.quantity })
+                    .from(prescription)
+                    .where(eq(prescription.id, prescriptionId))
+                    .limit(1);
+            if (!script || script.encounterId !== encounterId) {
+              throw new DispenseRefused("That prescription does not belong to this visit.");
+            }
+            const [issuedSoFar] = await tx
+                    .select({ qty: sql<number>`coalesce(sum(${dispense.qty}), 0)::int` })
+                    .from(dispense)
+                    .where(eq(dispense.prescriptionId, prescriptionId));
+            const already = Number(issuedSoFar?.qty ?? 0);
+            if (already + qty > script.quantity) {
+              const left = Math.max(0, script.quantity - already);
+              throw new DispenseRefused(
+                left > 0
+                  ? `Only ${left} more can be issued against this prescription (${script.quantity} prescribed, ${already} already issued).`
+                  : `This prescription has already been dispensed in full (${script.quantity} prescribed).`
+              );
+            }
+
             // Optimistic decrement: the WHERE pins the quantity we validated against,
             // so a batch drawn down elsewhere in the meantime changes nothing.
             const moved = await tx
@@ -197,6 +242,12 @@ export async function dispenseLine(formData: FormData): Promise<void> {
       refreshStock();
       refreshEncounter(encounterId);
       redirect(refusal(back, "gone", where));
+    }
+    if (e instanceof DispenseRefused) {
+      refreshStock();
+      refreshEncounter(encounterId);
+      await flash(e.message, "error");
+      redirect(back);
     }
     throw e;
   }

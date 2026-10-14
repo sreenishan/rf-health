@@ -20,6 +20,8 @@ import {
   type RefusalCode,
 } from "../_lib/data";
 import { Cap, DASH, Figure, RefusalNotice } from "../_lib/ui";
+import { canAccess, requirePageAccess } from "@/lib/auth";
+import { canAct } from "@/lib/action-roles";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +43,11 @@ export default async function WardIndentsPage({
 }: {
   searchParams: Promise<{ refused?: string; indent?: string; qty?: string }>;
 }) {
+  const user = await requirePageAccess();
   await ensureSeeded();
+  // Nurses raise indents here; only the store issues them or opens its stock.
+  const canOpenStock = canAccess(user.role, "/pharmacy/stock");
+  const canIssue = canAct(user.role, "issueIndent");
 
   const { refused, indent: refusedIndent, qty: refusedQty } = await searchParams;
   const now = new Date();
@@ -67,9 +73,11 @@ export default async function WardIndentsPage({
             : "No ward is waiting on the store"
         }
         actions={
-          <Link href="/pharmacy/stock" className={buttonVariants({ variant: "secondary" })}>
-            Stock on Hand
-          </Link>
+          canOpenStock ? (
+            <Link href="/pharmacy/stock" className={buttonVariants({ variant: "secondary" })}>
+              Stock on Hand
+            </Link>
+          ) : undefined
         }
       />
 
@@ -123,9 +131,11 @@ export default async function WardIndentsPage({
                 title="No indent is open"
                 message="Wards raise an indent when ward stock runs low. Raise one on the right and it appears here for the store to issue against."
                 action={
-                  <Link href="/pharmacy/stock" className={buttonVariants({ variant: "primary" })}>
-                    Check stock on hand
-                  </Link>
+                  canOpenStock ? (
+                    <Link href="/pharmacy/stock" className={buttonVariants({ variant: "primary" })}>
+                      Check stock on hand
+                    </Link>
+                  ) : undefined
                 }
               />
             ) : (
@@ -194,7 +204,11 @@ export default async function WardIndentsPage({
                         {fmtDate(r.requestedAt)}
                       </TD>
                       <TD>
-                        {r.suggested ? (
+                        {!canIssue ? (
+                          <span className="block text-right text-[11.5px] text-ink-3">
+                            Awaiting the store
+                          </span>
+                        ) : r.suggested ? (
                           <form action={issueIndent} className="flex items-center justify-end gap-1.5">
                             <input type="hidden" name="indentId" value={r.id} />
                             <Input

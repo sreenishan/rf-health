@@ -9,6 +9,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,7 @@ export default async function AuditLogPage({
 }: {
   searchParams: Promise<{ user?: string; entity?: string; page?: string }>;
 }) {
+  await requirePageAccess();
   const sp = await searchParams;
   const userId = Number(sp.user) || undefined;
   const entity = sp.entity && sp.entity in ENTITY_LABEL ? sp.entity : undefined;
@@ -119,6 +121,13 @@ export default async function AuditLogPage({
                 ? "Nothing matches these filters. Try all users or all record types."
                 : "Corrections appear here as soon as someone edits patient details, reschedules an appointment, adds a note addendum or voids a bill."
             }
+            action={
+              userId || entity ? (
+                <Link href="/audit" className={buttonVariants({ variant: "secondary" })}>
+                  Clear filters
+                </Link>
+              ) : undefined
+            }
           />
         ) : (
           <Table className="min-w-[980px]">
@@ -179,22 +188,36 @@ export default async function AuditLogPage({
               Page {page} of {pages}
             </span>
             <span className="flex gap-[6px]">
-              <Link
-                href={href(page - 1)}
-                aria-disabled={page === 1}
-                className={cn(buttonVariants({ variant: "secondary", size: "sm" }), page === 1 && "pointer-events-none opacity-40")}
-              >
-                <ChevronLeft size={14} strokeWidth={2} />
-                Newer
-              </Link>
-              <Link
-                href={href(page + 1)}
-                aria-disabled={page === pages}
-                className={cn(buttonVariants({ variant: "secondary", size: "sm" }), page === pages && "pointer-events-none opacity-40")}
-              >
-                Older
-                <ChevronRight size={14} strokeWidth={2} />
-              </Link>
+              {/* At either end the control is plain text, not a dead link, so
+                  keyboard focus never lands on something that does nothing. */}
+              {page === 1 ? (
+                <span
+                  aria-disabled="true"
+                  className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "opacity-40")}
+                >
+                  <ChevronLeft size={14} strokeWidth={2} aria-hidden />
+                  Newer
+                </span>
+              ) : (
+                <Link href={href(page - 1)} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                  <ChevronLeft size={14} strokeWidth={2} aria-hidden />
+                  Newer
+                </Link>
+              )}
+              {page === pages ? (
+                <span
+                  aria-disabled="true"
+                  className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "opacity-40")}
+                >
+                  Older
+                  <ChevronRight size={14} strokeWidth={2} aria-hidden />
+                </span>
+              ) : (
+                <Link href={href(page + 1)} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                  Older
+                  <ChevronRight size={14} strokeWidth={2} aria-hidden />
+                </Link>
+              )}
             </span>
           </nav>
         )}

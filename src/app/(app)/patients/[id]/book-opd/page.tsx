@@ -5,10 +5,11 @@ import { and, asc, eq, gte, lt, sql } from "drizzle-orm";
 import { db, patient, consultant, encounter, payer, first } from "@/lib/db";
 import { bookOpdVisit } from "@/app/actions/patients";
 import { PatientHeader } from "@/components/patient-header";
-import { PageHeader, Panel } from "@/components/ui/panel";
+import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Field, FieldGrid, Select } from "@/components/ui/field";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { canAct } from "@/lib/action-roles";
 import {
   DEPARTMENTS,
   ENCOUNTER_STATUS,
@@ -16,6 +17,7 @@ import {
   type Department,
 } from "@/lib/constants";
 import { cn, fmtDate } from "@/lib/utils";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +59,7 @@ export default async function BookOpdPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ department?: string }>;
 }) {
+  const user = await requirePageAccess();
   const { id } = await params;
   const { department } = await searchParams;
 
@@ -65,6 +68,45 @@ export default async function BookOpdPage({
 
   const p = await db.select().from(patient).where(eq(patient.id, patientId)).then(first);
   if (!p) notFound();
+
+  // Roles that can open the register (a doctor, billing) reach this address
+  // too, but only the front desk books. Say so instead of showing a form the
+  // server would refuse.
+  if (!canAct(user.role, "bookOpdVisit")) {
+    return (
+      <>
+        <PageHeader
+          title="Book OPD Visit"
+          breadcrumb={
+            <>
+              <Link href="/patients" className="hover:text-accent hover:underline">
+                Patients
+              </Link>
+              <span className="mx-1.5">/</span>
+              <Link href={`/patients/${p.id}`} className="hover:text-accent hover:underline">
+                <span className="tnum">{p.uhid}</span>
+              </Link>
+              <span className="mx-1.5">/</span>
+              <span>Book OPD Visit</span>
+            </>
+          }
+        />
+        <PatientHeader patient={p} />
+        <Panel>
+          <EmptyState
+            icon={<CalendarPlus strokeWidth={1.5} />}
+            title="OPD visits are booked at the front desk"
+            message={`Your role can view ${p.name}'s record but cannot book a visit. Ask the front desk to book the OPD visit and the patient will join today's queue.`}
+            action={
+              <Link href={`/patients/${p.id}`} className={buttonVariants({ variant: "secondary" })}>
+                Back to patient record
+              </Link>
+            }
+          />
+        </Panel>
+      </>
+    );
+  }
 
   const selected: Department =
     DEPARTMENTS.find((d) => d === department) ?? DEPARTMENTS[0];

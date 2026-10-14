@@ -2,9 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db, claim, encounter, encounterPayer, payer, preauth } from "@/lib/db";
-import { getBillSummary } from "@/lib/billing";
+import { getBillSummary, STATUS_BILLED } from "@/lib/billing";
+import type { CLAIM_STATUS } from "@/lib/constants";
 import { claimNo, getClaim, getPreauth, preauthNo } from "@/app/(app)/insurance/_lib/data";
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
@@ -21,6 +22,15 @@ import { authorize } from "@/lib/auth";
  * claimed amount is re-derived here from the payer share the billing desk
  * posted on the encounter's `bill_line` rows; the form carries no amount at all.
  */
+
+/* Claim status handles, annotated against CLAIM_STATUS so a rename breaks the build. */
+type ClaimStatus = keyof typeof CLAIM_STATUS;
+const CLAIM_SUBMITTED: ClaimStatus = "submitted";
+const CLAIM_QUERIED: ClaimStatus = "queried";
+const CLAIM_SETTLED: ClaimStatus = "settled";
+const CLAIM_REJECTED: ClaimStatus = "rejected";
+/** A claim still awaiting the payer's final word; only these can be settled or rejected. */
+const CLAIM_OPEN: ClaimStatus[] = [CLAIM_SUBMITTED, CLAIM_QUERIED];
 
 function refresh(encounterId: number) {
   revalidatePath("/insurance");
@@ -150,24 +160,56 @@ export async function submitClaim(formData: FormData): Promise<void> {
       .from(encounter)
       .where(eq(encounter.id, encounterId))
       .limit(1);
+  const back = `/insurance/claims/${encounterId}`;
+
+  // A claim is raised on a final bill only: the amount claimed is that bill's
+  // payer share, which is not settled until the bill is.
+  if (enc && enc.status !== STATUS_BILLED) {
+    await flash("Generate the final bill before raising a claim.", "error");
+    redirect(back);
+  }
+
   const p = await payerFor(encounterId);
   const claimedAmount = (await getBillSummary(encounterId)).payerTotal;
 
   if (enc && p && p.type !== "cash" && claimedAmount > 0 && !(await getClaim(encounterId))) {
-    await db.insert(claim)
-            .values({
-              encounterId,
-              payerId: p.id,
-              claimNo: claimNo(encounterId),
-              claimedAmount,
-              status: "submitted",
-              submittedAt: new Date(),
-            });
+    const filed = await db.transaction(async (tx) => {
+          // Hold the encounter row, still billed, while the claim is written: a
+          // void racing this either commits first (and the claim is refused) or
+          // waits and then finds the claim. A second submit queues here too.
+          const [billed] = await tx
+                .select({ id: encounter.id })
+                .from(encounter)
+                .where(and(eq(encounter.id, encounterId), eq(encounter.status, STATUS_BILLED)))
+                .for("update");
+          if (!billed) return false;
+          const [already] = await tx
+                .select({ id: claim.id })
+                .from(claim)
+                .where(eq(claim.encounterId, encounterId))
+                .limit(1);
+          if (already) return true;
+          await tx.insert(claim)
+                .values({
+                  encounterId,
+                  payerId: p.id,
+                  claimNo: claimNo(encounterId),
+                  claimedAmount,
+                  status: CLAIM_SUBMITTED,
+                  submittedAt: new Date(),
+                });
+          return true;
+        });
+    if (!filed) {
+      refresh(encounterId);
+      await flash("Generate the final bill before raising a claim.", "error");
+      redirect(back);
+    }
   }
 
   refresh(encounterId);
   await flash("Claim submitted to the payer.");
-  redirect(`/insurance/claims/${encounterId}`);
+  redirect(back);
 }
 
 /**
@@ -192,13 +234,13 @@ export async function recordClaimOutcome(formData: FormData): Promise<void> {
   const remarks = text(formData.get("remarks"));
 
   const existing = await getClaim(encounterId);
-  const open = existing && (existing.status === "submitted" || existing.status === "queried");
+  const open = existing && (CLAIM_OPEN as string[]).includes(existing.status);
 
   if (existing && open) {
-    if (outcome === "queried" && existing.status === "submitted") {
+    if (outcome === "queried" && existing.status === CLAIM_SUBMITTED) {
       await db.update(claim)
-                .set({ status: "queried", remarks: remarks || null })
-                .where(and(eq(claim.id, existing.id), eq(claim.status, "submitted")));
+                .set({ status: CLAIM_QUERIED, remarks: remarks || null })
+                .where(and(eq(claim.id, existing.id), eq(claim.status, CLAIM_SUBMITTED)));
     } else if (outcome === "settled") {
       const settledAmount = rupees(formData.get("settledAmount"), existing.claimedAmount);
       const disallowedAmount = rupees(
@@ -207,23 +249,23 @@ export async function recordClaimOutcome(formData: FormData): Promise<void> {
       );
       await db.update(claim)
                 .set({
-                  status: "settled",
+                  status: CLAIM_SETTLED,
                   settledAmount,
                   disallowedAmount,
                   settledAt: new Date(),
                   remarks: remarks || null,
                 })
-                .where(eq(claim.id, existing.id));
+                .where(and(eq(claim.id, existing.id), inArray(claim.status, CLAIM_OPEN)));
     } else if (outcome === "rejected") {
       await db.update(claim)
                 .set({
-                  status: "rejected",
+                  status: CLAIM_REJECTED,
                   settledAmount: 0,
                   disallowedAmount: existing.claimedAmount,
                   settledAt: new Date(),
                   remarks: remarks || null,
                 })
-                .where(eq(claim.id, existing.id));
+                .where(and(eq(claim.id, existing.id), inArray(claim.status, CLAIM_OPEN)));
     }
   }
 

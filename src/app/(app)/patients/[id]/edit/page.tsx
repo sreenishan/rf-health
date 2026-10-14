@@ -9,6 +9,7 @@ import { SEX_LABEL } from "@/lib/utils";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldGrid, FormSection, Input, Select, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export const dynamic = "force-dynamic";
  * record's history.
  */
 export default async function EditPatientPage({ params }: { params: Promise<{ id: string }> }) {
+  await requirePageAccess();
   const { id } = await params;
   const p = await db.select().from(patient).where(eq(patient.id, Number(id))).then(first);
   if (!p) notFound();
@@ -42,6 +44,15 @@ export default async function EditPatientPage({ params }: { params: Promise<{ id
 
       <form action={updatePatient} className="max-w-[960px]">
         <input type="hidden" name="id" value={p.id} />
+        {/* What this form was loaded with. The action writes only the fields
+            changed here, and refuses if the record moved on since it loaded. */}
+        <input type="hidden" name="orig_name" value={p.name} />
+        <input type="hidden" name="orig_age" value={p.age} />
+        <input type="hidden" name="orig_sex" value={p.sex} />
+        <input type="hidden" name="orig_phone" value={p.phone} />
+        <input type="hidden" name="orig_address" value={p.address} />
+        <input type="hidden" name="orig_bloodGroup" value={p.bloodGroup ?? ""} />
+        <input type="hidden" name="orig_allergies" value={p.allergies ?? ""} />
         <Panel>
           <FormSection title="Patient Identity">
             <FieldGrid>

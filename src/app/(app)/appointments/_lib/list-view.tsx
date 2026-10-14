@@ -40,11 +40,14 @@ export async function ListView({
   date,
   range: rawRange,
   status: rawStatus,
+  canBook,
   toggle,
 }: {
   date?: string;
   range?: string;
   status?: string;
+  /** Only roles that can book see the Book Appointment button. */
+  canBook: boolean;
   toggle: React.ReactNode;
 }) {
   const range: RangeKey = rawRange && rawRange in RANGES ? (rawRange as RangeKey) : "today";
@@ -117,10 +120,12 @@ export async function ListView({
         actions={
           <>
             {toggle}
-            <Link href={withParams("/appointments/new", { date: iso })} className={buttonVariants({ size: "md" })}>
-              <CalendarPlus size={14} strokeWidth={2} />
-              Book Appointment
-            </Link>
+            {canBook && (
+              <Link href={withParams("/appointments/new", { date: iso })} className={buttonVariants({ size: "md" })}>
+                <CalendarPlus size={14} strokeWidth={2} />
+                Book Appointment
+              </Link>
+            )}
           </>
         }
       />

@@ -2,9 +2,11 @@ import Link from "next/link";
 import { ArrowLeft, Files } from "lucide-react";
 import { cn, fmtDate } from "@/lib/utils";
 import { PageHeader, Panel, EmptyState, StatStrip, Stat } from "@/components/ui/panel";
-import { Table, THead, TBody, TR, TH, TD, TDCode } from "@/components/ui/table";
+import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { buttonVariants } from "@/components/ui/button";
 import { getCaseRecords, recordChapters } from "../_lib/data";
 import { Code, DiagnosisTypeBadge, CaseSheetMark } from "../_lib/ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +19,7 @@ export default async function CaseRecordsPage({
 }: {
   searchParams: Promise<{ chapter?: string }>;
 }) {
+  await requirePageAccess();
   const { chapter } = await searchParams;
   const all = await getCaseRecords();
   const chapters = recordChapters(all);
@@ -78,6 +81,17 @@ export default async function CaseRecordsPage({
             icon={<Files size={20} />}
             title="No case records"
             message="Nothing has been coded yet under this filter."
+            action={
+              chapter ? (
+                <Link href="/mrd/records" className={buttonVariants({ variant: "secondary" })}>
+                  Show all chapters
+                </Link>
+              ) : (
+                <Link href="/mrd" className={buttonVariants({ variant: "secondary" })}>
+                  Go to Coding Worklist
+                </Link>
+              )
+            }
           />
         ) : (
           <Table>
@@ -97,9 +111,10 @@ export default async function CaseRecordsPage({
                 <TR key={r.encounterId}>
                   <TD>
                     <span className="font-medium text-ink">{r.patientName}</span>
+                    <span className="block font-mono text-[11.5px] font-normal tnum text-ink-3">{r.uhid}</span>
                   </TD>
-                  <TDCode>{r.uhid}</TDCode>
                   <TD className="uppercase text-ink-3">{r.encounterType}</TD>
+                  <TD className="text-ink-2">{r.department}</TD>
                   <TD numeric>{r.stayDays > 0 ? `${r.stayDays} d` : "–"}</TD>
                   <TD>
                     {r.primary ? (

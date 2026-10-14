@@ -70,8 +70,14 @@ export function TR({
 export function TH({
   className,
   numeric,
+  srLabel,
+  children,
   ...p
-}: React.ThHTMLAttributes<HTMLTableCellElement> & { numeric?: boolean }) {
+}: React.ThHTMLAttributes<HTMLTableCellElement> & {
+  numeric?: boolean;
+  /** Screen-reader-only heading for a column with no visible title (row actions). */
+  srLabel?: string;
+}) {
   return (
     <th
       scope="col"
@@ -83,7 +89,10 @@ export function TH({
         className
       )}
       {...p}
-    />
+    >
+      {children}
+      {srLabel && <span className="sr-only">{srLabel}</span>}
+    </th>
   );
 }
 

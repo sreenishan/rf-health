@@ -112,6 +112,9 @@ test("audit log: the administrator sees every correction", async ({ page }) => {
   }
   await page.locator('select[name="entity"]').selectOption("bill");
   await page.getByRole("button", { name: "Apply" }).click();
+  // Wait for the filtered page itself, not the loading skeleton in between.
+  await page.waitForURL(/entity=bill/);
+  await expect(page.getByRole("table")).toBeVisible();
   // Only bill records once filtered, every one of them a void.
   const rows = page.locator("tbody tr");
   expect(await rows.count()).toBeGreaterThan(0);

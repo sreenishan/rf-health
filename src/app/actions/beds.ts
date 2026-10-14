@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq, isNull } from "drizzle-orm";
 import { bed, bedOccupancy, db, encounter, first } from "@/lib/db";
+import { isDeadlock } from "@/lib/db/errors";
 import { MAINTENANCE_REASONS } from "@/lib/constants";
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
@@ -62,7 +63,9 @@ export async function reserveBed(formData: FormData) {
   await authorize(["front_desk", "nurse"]);
   const bedId = num(formData, "bedId");
   const encounterId = num(formData, "encounterId");
-  const back = String(formData.get("returnTo") ?? "") || (bedId ? `/beds/${bedId}` : "/beds");
+  // Only a path on this site: "//host" or "/\host" would leave it.
+  const returnTo = String(formData.get("returnTo") ?? "");
+  const back = /^\/(?![/\\])[^\\\x00-\x20\x7f]*$/.test(returnTo) ? returnTo : bedId ? `/beds/${bedId}` : "/beds";
   if (!bedId || !encounterId) {
     redirect(encounterId ? `/admissions/${encounterId}/admit?bed=missing` : back);
   }
@@ -81,6 +84,9 @@ export async function reserveBed(formData: FormData) {
                   .set({ status: "reserved", reservedEncounterId: encounterId, statusNote: null, statusSince: new Date() })
                   .where(and(eq(bed.id, bedId), eq(bed.status, "vacant")))).rowCount! > 0
       );
+    }).catch((e) => {
+      if (isDeadlock(e)) return false;
+      throw e;
     });
 
   refresh(bedId);

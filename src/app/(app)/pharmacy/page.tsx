@@ -14,6 +14,7 @@ import {
   stockTotals,
 } from "./_lib/data";
 import { Figure } from "./_lib/ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,7 @@ export const dynamic = "force-dynamic";
  * bill is shown rather than asserted.
  */
 export default async function DispensingWorklistPage() {
+  await requirePageAccess();
   await ensureSeeded();
 
   const now = new Date();

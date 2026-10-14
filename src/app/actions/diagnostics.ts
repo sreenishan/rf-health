@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import {
   db,
   encounter,
@@ -13,8 +13,9 @@ import {
   radiologyOrder,
   radiologyReport,
   service, first } from "@/lib/db";
-import { authorize, getCurrentUser } from "@/lib/auth";
-import { RADIOLOGY_STATUS, SPECIMENS } from "@/lib/constants";
+import { authorize } from "@/lib/auth";
+import { lockUnbilledEncounter } from "@/lib/billing";
+import { SPECIMENS } from "@/lib/constants";
 import {
   deriveFlag,
   refText,
@@ -23,6 +24,7 @@ import {
   type Specimen,
 } from "@/app/(app)/lab/_lib/analytes";
 import { nextSampleSerial } from "@/app/(app)/lab/_lib/queries";
+import { reportingConsultants } from "@/app/(app)/radiology/_lib/queries";
 import { inferModality, type RadiologyStage } from "@/app/(app)/radiology/_lib/studies";
 import { flash } from "@/lib/flash";
 
@@ -33,59 +35,94 @@ import { flash } from "@/lib/flash";
  * entered once, a report is released once, a study is performed then reported.
  * Nothing here updates a value that already exists, and every status write is
  * guarded so a stale tab or a double submit cannot drag a record backwards.
+ *
+ * Postgres runs READ COMMITTED: a check made by one statement can be stale by
+ * the next. So each "once" is decided by a write whose WHERE states what must
+ * still be true, inside the transaction that does the work, and the success
+ * message is shown only when that write actually happened.
  */
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 const num = (fd: FormData, key: string) => Number(fd.get(key));
 const str = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
+const isId = (n: number) => Number.isInteger(n) && n > 0;
 
-/** Internal navigation target, defaulting safely if the field is absent. */
+/**
+ * Internal navigation target, defaulting safely if the field is absent. Only a
+ * same-site path is accepted: "//host" and "/\host" are read by browsers as
+ * another site, and a tab or newline inside the value is stripped by the URL
+ * parser, which can turn "/<tab>/host" into "//host".
+ */
 function backTo(fd: FormData, fallback: string): string {
   const to = str(fd, "returnTo");
-  return to.startsWith("/") ? to : fallback;
+  return /^\/(?![/\\])[^\\\x00-\x20\x7f]*$/.test(to) ? to : fallback;
 }
 
 /* ══ Laboratory ═══════════════════════════════════════════════════════════ */
 
 /**
+ * Take the order's row for the rest of this transaction. lab_order has no
+ * status column to move, so the claim is a write that changes nothing: it makes
+ * a second collection or result entry for the same order wait until this one
+ * commits, and the checks that follow it (fresh statements) then see what the
+ * first one wrote. Returns the order, or undefined if there is none.
+ */
+async function claimLabOrder(tx: Tx, labOrderId: number) {
+  return await tx
+      .update(labOrder)
+      .set({ testName: sql`${labOrder.testName}` })
+      .where(eq(labOrder.id, labOrderId))
+      .returning().then(first);
+}
+
+/**
  * §Sample collection. Records what was drawn, the sticker number that goes on
  * the tube, and who drew it. An order that already has a sample is left exactly
  * as it is — the tube is not re-labelled.
+ *
+ * The sticker serial is the new row's own id, drawn from the table's sequence
+ * inside the same transaction, so two collections can never share a number.
  */
 export async function collectSample(fd: FormData) {
-  await authorize(["lab"]);
+  const user = await authorize(["lab"]);
   const labOrderId = num(fd, "labOrderId");
-  const order = await db.select().from(labOrder).where(eq(labOrder.id, labOrderId)).then(first);
+  const to = backTo(fd, "/lab");
 
-  if (order) {
-    const existing = await db
-          .select({ id: labSample.id })
-          .from(labSample)
-          .where(eq(labSample.labOrderId, labOrderId)).then(first);
+  const collected = isId(labOrderId) && await db.transaction(async (tx) => {
+      const order = await claimLabOrder(tx, labOrderId);
+      if (!order) return false;
 
-    if (!existing) {
+      const existing = await tx
+            .select({ id: labSample.id })
+            .from(labSample)
+            .where(eq(labSample.labOrderId, labOrderId)).then(first);
+      if (existing) return false;
+
       const picked = str(fd, "specimen");
       const specimen: Specimen = (SPECIMENS as readonly string[]).includes(picked)
         ? (picked as Specimen)
         : templateFor(order.testName).specimen;
 
-      const user = await getCurrentUser();
       const now = new Date();
+      const serial = await nextSampleSerial(tx, now);
 
-      await db.insert(labSample)
+      await tx.insert(labSample)
                 .values({
+                  id: serial,
                   labOrderId,
-                  sampleNo: sampleNo((await nextSampleSerial()), now),
+                  sampleNo: sampleNo(serial, now),
                   specimen,
                   collectedAt: now,
-                  collectedBy: user?.id ?? null,
+                  collectedBy: user.id,
                 });
-    }
-  }
+      return true;
+    });
 
-  const to = backTo(fd, "/lab");
   revalidatePath("/lab");
   revalidatePath("/lab/results");
-  await flash("Sample collected.");
+  if (collected) await flash("Sample collected.");
+  else await flash("Already recorded. This order's sample was collected earlier.", "info");
   redirect(to);
 }
 
@@ -95,57 +132,73 @@ export async function collectSample(fd: FormData) {
  * from the template and derived here, server-side, so what is stored against
  * the order is exactly what the printed report will later show.
  *
- * Entered once. A panel that already has results is not overwritten.
+ * Entered once. A panel that already has results is not overwritten, and two
+ * submissions of the same panel cannot both land: the order is claimed first.
  */
 export async function enterResults(fd: FormData) {
-  await authorize(["lab"]);
+  const user = await authorize(["lab"]);
   const labOrderId = num(fd, "labOrderId");
-  const order = await db.select().from(labOrder).where(eq(labOrder.id, labOrderId)).then(first);
-  if (!order) redirect("/lab/results");
+  if (!isId(labOrderId)) redirect("/lab/results");
 
-  const sample = await db
-      .select({ id: labSample.id })
-      .from(labSample)
-      .where(eq(labSample.labOrderId, labOrderId)).then(first);
+  const outcome = await db.transaction(async (tx) => {
+      const order = await claimLabOrder(tx, labOrderId);
+      if (!order) return "missing" as const;
 
-  const already = await db
-      .select({ id: labResult.id })
-      .from(labResult)
-      .where(eq(labResult.labOrderId, labOrderId)).then(first);
+      const sample = await tx
+          .select({ id: labSample.id })
+          .from(labSample)
+          .where(eq(labSample.labOrderId, labOrderId)).then(first);
+      if (!sample) return "no-sample" as const;
 
-  if (sample && !already) {
-    // Several reference intervals differ by sex — haemoglobin, creatinine, HDL.
-    // The flag is derived against the range that applies to this patient.
-    const enc = await db.select().from(encounter).where(eq(encounter.id, order.encounterId)).then(first);
-    const subject = enc
-      ? (await db.select({ sex: patient.sex }).from(patient).where(eq(patient.id, enc.patientId)).then(first))
-      : undefined;
-    const sex = subject?.sex ?? "M";
+      const already = await tx
+          .select({ id: labResult.id })
+          .from(labResult)
+          .where(eq(labResult.labOrderId, labOrderId)).then(first);
+      if (already) return "already" as const;
 
-    const analytes = templateFor(order.testName).analytes;
-    const user = await getCurrentUser();
-    const now = new Date();
+      // Several reference intervals differ by sex — haemoglobin, creatinine, HDL.
+      // The flag is derived against the range that applies to this patient.
+      const enc = await tx.select().from(encounter).where(eq(encounter.id, order.encounterId)).then(first);
+      const subject = enc
+        ? (await tx.select({ sex: patient.sex }).from(patient).where(eq(patient.id, enc.patientId)).then(first))
+        : undefined;
+      const sex = subject?.sex ?? "M";
 
-    const rows = analytes
-      .map((a, i) => ({ a, value: str(fd, `v_${i}`) }))
-      .filter((r) => r.value !== "")
-      .map(({ a, value }) => ({
-        labOrderId,
-        analyte: a.name,
-        value,
-        unit: a.kind === "numeric" ? (a.unit ?? null) : null,
-        refRange: refText(a, sex),
-        flag: deriveFlag(a, value, sex),
-        enteredAt: now,
-        enteredBy: user?.id ?? null,
-      }));
+      const analytes = templateFor(order.testName).analytes;
+      const now = new Date();
 
-    if (rows.length) await db.insert(labResult).values(rows);
-  }
+      const rows = analytes
+        .map((a, i) => ({ a, value: str(fd, `v_${i}`) }))
+        .filter((r) => r.value !== "")
+        .map(({ a, value }) => ({
+          labOrderId,
+          analyte: a.name,
+          value,
+          unit: a.kind === "numeric" ? (a.unit ?? null) : null,
+          refRange: refText(a, sex),
+          flag: deriveFlag(a, value, sex),
+          enteredAt: now,
+          enteredBy: user.id,
+        }));
+
+      if (rows.length === 0) return "empty" as const;
+      await tx.insert(labResult).values(rows);
+      return "saved" as const;
+    });
+
+  if (outcome === "missing") redirect("/lab/results");
 
   revalidatePath("/lab/results");
   revalidatePath(`/lab/results/${labOrderId}`);
-  await flash("Results saved. The report now awaits pathologist release.");
+  if (outcome === "saved") {
+    await flash("Results saved. The report now awaits pathologist release.");
+  } else if (outcome === "already") {
+    await flash("Already recorded. Results for this order were entered earlier.", "info");
+  } else if (outcome === "no-sample") {
+    await flash("Collect the sample before entering results.", "info");
+  } else {
+    await flash("Nothing was saved. Enter at least one value.", "info");
+  }
   redirect(`/lab/results/${labOrderId}`);
 }
 
@@ -158,38 +211,41 @@ export async function enterResults(fd: FormData) {
  * rewrite who released it or when.
  */
 export async function releaseLabReport(fd: FormData) {
-  await authorize(["lab"]);
+  const user = await authorize(["lab"]);
   const labOrderId = num(fd, "labOrderId");
+  if (!isId(labOrderId)) redirect("/lab/results");
 
-  const entered = await db
-      .select({ id: labResult.id })
-      .from(labResult)
-      .where(eq(labResult.labOrderId, labOrderId));
-
-  if (entered.length > 0) {
-    const user = await getCurrentUser();
-    await db.update(labResult)
-            .set({ validatedAt: new Date(), validatedBy: user?.id ?? null })
-            .where(and(eq(labResult.labOrderId, labOrderId), isNull(labResult.validatedAt)));
-  }
+  const stamped = (await db
+      .update(labResult)
+      .set({ validatedAt: new Date(), validatedBy: user.id })
+      .where(and(eq(labResult.labOrderId, labOrderId), isNull(labResult.validatedAt)))).rowCount ?? 0;
 
   revalidatePath("/lab/results");
   revalidatePath("/lab/reports");
   revalidatePath(`/lab/results/${labOrderId}`);
-  await flash("Lab report released.");
-  redirect(`/print/lab-report/${labOrderId}`);
+
+  if (stamped > 0) {
+    await flash("Lab report released.");
+    redirect(`/print/lab-report/${labOrderId}`);
+  }
+
+  const released = await db
+      .select({ id: labResult.id })
+      .from(labResult)
+      .where(and(eq(labResult.labOrderId, labOrderId), isNotNull(labResult.validatedAt))).then(first);
+  if (released) {
+    await flash("Already recorded. This report was released earlier.", "info");
+    redirect(`/print/lab-report/${labOrderId}`);
+  }
+  await flash("There are no results to release yet.", "info");
+  redirect(`/lab/results/${labOrderId}`);
 }
 
 /* ══ Radiology ════════════════════════════════════════════════════════════ */
 
-const RADIOLOGY_ORDER = Object.keys(RADIOLOGY_STATUS) as RadiologyStage[];
-
-/** The new status, but only where it lies strictly ahead of the current one. */
-function advance(current: string, to: RadiologyStage): RadiologyStage | null {
-  return RADIOLOGY_ORDER.indexOf(to) > RADIOLOGY_ORDER.indexOf(current as RadiologyStage)
-    ? to
-    : null;
-}
+const ORDERED = "ordered" satisfies RadiologyStage;
+const PERFORMED = "performed" satisfies RadiologyStage;
+const REPORTED = "reported" satisfies RadiologyStage;
 
 /**
  * Raise a study against an open encounter.
@@ -205,22 +261,31 @@ export async function raiseRadiologyOrder(fd: FormData) {
   const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
   const svc = await db.select().from(service).where(eq(service.id, num(fd, "serviceId"))).then(first);
 
-  // A closed encounter has been billed — nothing further may be ordered on it.
-  if (enc && !enc.endedAt && svc) {
-    await db.insert(radiologyOrder)
-            .values({
-              encounterId,
-              studyName: svc.name,
-              modality: inferModality(svc.name),
-              rate: svc.rate,
-              clinicalHistory: str(fd, "clinicalHistory") || null,
-              orderedAt: new Date(),
-              status: "ordered",
-            });
-  }
+  // A closed encounter has been billed: nothing further may be ordered on it.
+  // The order is a charge, so it takes the same encounter lock as posting and
+  // the final bill: it either lands before the bill closes or is refused.
+  const placed =
+    !!enc &&
+    !enc.endedAt &&
+    !!svc &&
+    (await db.transaction(async (tx) => {
+      if (!(await lockUnbilledEncounter(tx, encounterId))) return false;
+      await tx.insert(radiologyOrder)
+              .values({
+                encounterId,
+                studyName: svc.name,
+                modality: inferModality(svc.name),
+                rate: svc.rate,
+                clinicalHistory: str(fd, "clinicalHistory") || null,
+                orderedAt: new Date(),
+                status: ORDERED,
+              });
+      return true;
+    }));
 
   revalidatePath("/radiology");
-  await flash("Imaging study ordered.");
+  if (placed) await flash("Imaging study ordered.");
+  else await flash("No study was ordered: this visit is closed, or the study was not found.", "error");
   redirect("/radiology");
 }
 
@@ -228,58 +293,119 @@ export async function raiseRadiologyOrder(fd: FormData) {
 export async function markStudyPerformed(fd: FormData) {
   await authorize(["radiology"]);
   const orderId = num(fd, "orderId");
-  const order = await db.select().from(radiologyOrder).where(eq(radiologyOrder.id, orderId)).then(first);
-
-  if (order && advance(order.status, "performed")) {
-    await db.update(radiologyOrder)
-            .set({ status: "performed", performedAt: new Date() })
-            .where(eq(radiologyOrder.id, orderId));
-  }
-
   const to = backTo(fd, "/radiology");
+
+  const moved = isId(orderId)
+    ? ((await db
+        .update(radiologyOrder)
+        .set({ status: PERFORMED, performedAt: new Date() })
+        .where(and(eq(radiologyOrder.id, orderId), eq(radiologyOrder.status, ORDERED)))).rowCount ?? 0)
+    : 0;
+
   revalidatePath("/radiology");
-  await flash("Study marked as performed.");
+  if (moved > 0) await flash("Study marked as performed.");
+  else await flash("Already recorded. This study was marked performed earlier.", "info");
   redirect(to);
 }
+
+/** Thrown inside a transaction to roll it back without it being an error. */
+class RolledBack extends Error {}
 
 /**
  * The radiologist's report. Written once against a study that has actually been
  * performed, and it is that write which moves the study to reported — so a
  * study can never read as reported with nothing to print.
+ *
+ * The status move performed → reported is made first, conditional on the study
+ * still being performed; only the submission that wins it writes a report, and
+ * the two land together or not at all.
+ *
+ * Who signs. `radiology_report.reported_by` names a consultant and there is no
+ * column for the login that pressed Sign, so the name on the report is checked
+ * against the session: a login linked to a consultant signs in its own name
+ * only. A login with no consultant link (the radiology desk transcribing a
+ * dictated report) and the administrator choose the reporting radiologist, who
+ * must be one of the radiologists the form offers.
  */
 export async function saveRadiologyReport(fd: FormData) {
-  await authorize(["radiology"]);
+  const user = await authorize(["radiology"]);
   const orderId = num(fd, "orderId");
-  const order = await db.select().from(radiologyOrder).where(eq(radiologyOrder.id, orderId)).then(first);
-  if (!order) redirect("/radiology");
-
-  const existing = await db
-      .select({ id: radiologyReport.id })
-      .from(radiologyReport)
-      .where(eq(radiologyReport.radiologyOrderId, orderId)).then(first);
+  if (!isId(orderId)) redirect("/radiology");
+  const back = `/radiology/report/${orderId}`;
 
   const findings = str(fd, "findings");
   const impression = str(fd, "impression");
+  if (!findings || !impression) {
+    await flash("Write the findings and the impression before signing.", "error");
+    redirect(back);
+  }
 
-  if (!existing && findings && impression && advance(order.status, "reported")) {
-    const reportedBy = num(fd, "reportedBy");
-    await db.insert(radiologyReport)
-            .values({
-              radiologyOrderId: orderId,
-              technique: str(fd, "technique") || null,
-              findings,
-              impression,
-              reportedAt: new Date(),
-              reportedBy: Number.isInteger(reportedBy) && reportedBy > 0 ? reportedBy : null,
-            });
+  const chosen = num(fd, "reportedBy");
+  let reportedBy: number;
+  if (user.role !== "admin" && user.consultantId) {
+    if (isId(chosen) && chosen !== user.consultantId) {
+      await flash("You can sign a report only in your own name.", "error");
+      redirect(back);
+    }
+    reportedBy = user.consultantId;
+  } else {
+    const radiologists = await reportingConsultants();
+    if (!radiologists.some((c) => c.id === chosen)) {
+      await flash("Choose the reporting radiologist.", "error");
+      redirect(back);
+    }
+    reportedBy = chosen;
+  }
 
-    await db.update(radiologyOrder)
-            .set({ status: "reported" })
-            .where(eq(radiologyOrder.id, orderId));
+  let signed = false;
+  try {
+    signed = await db.transaction(async (tx) => {
+        const claimed = await tx
+              .update(radiologyOrder)
+              .set({ status: REPORTED })
+              .where(and(eq(radiologyOrder.id, orderId), eq(radiologyOrder.status, PERFORMED)))
+              .returning({ id: radiologyOrder.id }).then(first);
+        if (!claimed) return false;
+
+        const existing = await tx
+              .select({ id: radiologyReport.id })
+              .from(radiologyReport)
+              .where(eq(radiologyReport.radiologyOrderId, orderId)).then(first);
+        if (existing) throw new RolledBack();
+
+        await tx.insert(radiologyReport)
+                .values({
+                  radiologyOrderId: orderId,
+                  technique: str(fd, "technique") || null,
+                  findings,
+                  impression,
+                  reportedAt: new Date(),
+                  reportedBy,
+                });
+        return true;
+      });
+  } catch (e) {
+    if (!(e instanceof RolledBack)) throw e;
   }
 
   revalidatePath("/radiology");
   revalidatePath("/radiology/reports");
-  await flash("Radiology report signed.");
+  revalidatePath(back);
+
+  if (signed) {
+    await flash("Radiology report signed.");
+    redirect(`/print/radiology-report/${orderId}`);
+  }
+
+  const order = await db
+      .select({ status: radiologyOrder.status })
+      .from(radiologyOrder)
+      .where(eq(radiologyOrder.id, orderId)).then(first);
+  if (!order) redirect("/radiology");
+  if (order.status === ORDERED) {
+    await flash("Mark the study performed before writing its report.", "error");
+    redirect(back);
+  }
+  await flash("Already recorded. This study was reported earlier.", "info");
   redirect(`/print/radiology-report/${orderId}`);
 }

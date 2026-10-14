@@ -8,6 +8,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { buttonVariants } from "@/components/ui/button";
 import { ageSex, cn, fmtDate } from "@/lib/utils";
 import { QuickViewButton } from "@/components/patient-quick-view";
+import { canAccess, requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +41,10 @@ type Params = { q?: string; filter?: string; sort?: string; dir?: string; page?:
  * register stays fast and shareable with no client state to go stale.
  */
 export default async function PatientsPage({ searchParams }: { searchParams: Promise<Params> }) {
+  const user = await requirePageAccess();
   await ensureSeeded();
+  // Registering is the front desk's job; other roles search the register only.
+  const canRegister = canAccess(user.role, "/patients/new");
 
   const sp = await searchParams;
   const query = (sp.q ?? "").trim();
@@ -148,12 +152,12 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
     );
   };
 
-  const registerAction = (
+  const registerAction = canRegister ? (
     <Link href="/patients/new" className={buttonVariants({ size: "lg" })}>
       <UserPlus size={16} strokeWidth={2} />
       Register Patient
     </Link>
-  );
+  ) : undefined;
 
   const narrowed = query !== "" || filter !== "all";
   const first = matchedCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
@@ -271,10 +275,12 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
                     Clear Filters
                   </Link>
                 )}
-                <Link href="/patients/new" className={buttonVariants()}>
-                  <UserPlus size={15} strokeWidth={2} />
-                  Register Patient
-                </Link>
+                {canRegister && (
+                  <Link href="/patients/new" className={buttonVariants()}>
+                    <UserPlus size={15} strokeWidth={2} />
+                    Register Patient
+                  </Link>
+                )}
               </div>
             }
           />

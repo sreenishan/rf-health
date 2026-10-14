@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { asc, eq } from "drizzle-orm";
 import { db, bed, ward } from "@/lib/db";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
@@ -7,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { saveBed } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
+import { requirePageAccess } from "@/lib/auth";
 
 /** The stored bed status as the master list shows it. */
 const BED_STATUS_LABEL: Record<string, string> = {
@@ -31,6 +33,7 @@ export default async function MastersBedsPage({
 }: {
   searchParams: Promise<{ edit?: string }>;
 }) {
+  await requirePageAccess();
   const { edit } = await searchParams;
   const wards = await db.select().from(ward).orderBy(asc(ward.dailyRate));
   const rows = await db
@@ -49,7 +52,7 @@ export default async function MastersBedsPage({
         <div className="col-span-12 2xl:col-span-8">
           <Panel title={`Beds (${rows.length})`} bodyClassName="p-0">
             {rows.length === 0 ? (
-              <EmptyState title="No beds" message="Add the first bed on the right." />
+              <EmptyState title="No beds" message="Add the first bed with the Add Bed form." />
             ) : (
               <Table>
                 <THead>
@@ -57,7 +60,9 @@ export default async function MastersBedsPage({
                     <TH>Bed No.</TH>
                     <TH>Ward</TH>
                     <TH>Status</TH>
-                    <TH></TH>
+                    <TH>
+                      <span className="sr-only">Actions</span>
+                    </TH>
                   </TR>
                 </THead>
                 <TBody>
@@ -71,12 +76,13 @@ export default async function MastersBedsPage({
                         </Badge>
                       </TD>
                       <TD>
-                        <a
+                        <Link
                           href={`/masters/beds?edit=${r.bed.id}`}
-                          className="text-[11.5px] font-medium text-accent hover:underline"
+                          aria-label={`Edit ${r.bed.bedNumber}`}
+                          className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
                         >
                           Edit
-                        </a>
+                        </Link>
                       </TD>
                     </TR>
                   ))}

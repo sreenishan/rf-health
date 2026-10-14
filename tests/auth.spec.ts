@@ -4,8 +4,9 @@ import { DEMO_PASSWORD } from "../src/lib/seed/credentials";
 /**
  * Sign-in and access control.
  *
- * Read-only against clinical data. One test switches demo mode off and always
- * switches it back on in `finally`, so the demo is left as it was found.
+ * Read-only against clinical data. One test switches demo mode off, and one
+ * disables a login; each undoes its change in `finally`, so the demo is left
+ * as it was found.
  */
 
 async function signInWithPassword(page: Page, username: string, password: string) {
@@ -35,6 +36,20 @@ test("a wrong password is refused without saying which part was wrong", async ({
   await expect(page.getByText("That username and password do not match")).toBeVisible();
   await expect(page.getByLabel("Username")).toHaveValue("sujatha");
   expect(page.url()).not.toContain("not-the-password");
+});
+
+test("repeated wrong passwords for one username are throttled", async ({ page }) => {
+  // A username no account has, unique per run: failures count for unknown
+  // usernames too (so guessing cannot tell them apart), and no real login is
+  // locked out by this test.
+  const username = `nobody.${Date.now().toString(36)}`;
+  for (let i = 0; i < 5; i++) {
+    await signInWithPassword(page, username, `wrong-${i}`);
+    await page.waitForURL(/\/login\?error=invalid/);
+  }
+  await signInWithPassword(page, username, "wrong-again");
+  await expect(page.getByText("Too many unsuccessful sign-ins for this username")).toBeVisible();
+  expect(page.url()).not.toContain("error=invalid");
 });
 
 test("a role cannot open another role's screens", async ({ page }) => {
@@ -93,4 +108,50 @@ test("server actions refuse a role even on a screen it can open", async ({ page 
   await page.getByRole("button", { name: "Book Slot" }).click();
   await expect(page.getByText("Your role does not allow that action.")).toBeVisible();
   expect(page.url()).not.toMatch(/booked=\d+/);
+});
+
+test("a disabled account cannot sign in, and its open session ends", async ({ page, browser }) => {
+  // Deepak Hegde (pharmacy): no other test signs in as him.
+  const setStatus = async (status: "active" | "disabled") => {
+    await page.goto("/masters/users");
+    await page.getByRole("link", { name: "Edit Deepak Hegde" }).click();
+    // The edit form replaces the add form (it is keyed by the user); choosing a
+    // value before it arrives would be lost when it remounts.
+    await page.waitForURL(/\/masters\/users\?edit=\d+$/);
+    await expect(page.getByRole("button", { name: "Save Changes" })).toBeVisible();
+    await page.getByLabel("Account status").selectOption(status);
+    await page.getByRole("button", { name: "Save Changes" }).click();
+    await expect(page.getByText("User saved.")).toBeVisible();
+  };
+
+  await signInAsAdmin(page);
+  // Deepak is signed in elsewhere before the account is disabled.
+  const other = await (await browser.newContext()).newPage();
+  await signInWithPassword(other, "deepak", DEMO_PASSWORD);
+  await other.waitForURL(/\/pharmacy$/);
+
+  try {
+    await setStatus("disabled");
+    await expect(
+      page.getByRole("row").filter({ hasText: "Deepak Hegde" }).getByText("Disabled", { exact: true })
+    ).toBeVisible();
+
+    // The open session stops working on its next request.
+    await other.goto("/pharmacy");
+    await other.waitForURL(/\/login/);
+
+    // No one-click card, and the right password is refused like a wrong one.
+    await expect(other.getByRole("button", { name: /, Pharmacy$/ })).toHaveCount(0);
+    await signInWithPassword(other, "deepak", DEMO_PASSWORD);
+    await other.waitForURL(/\/login\?error=invalid/);
+    await expect(other.getByText("That username and password do not match")).toBeVisible();
+  } finally {
+    await setStatus("active");
+  }
+
+  // Re-enabled: the card is back and the password works again.
+  await other.goto("/login");
+  await expect(other.getByRole("button", { name: /, Pharmacy$/ })).toHaveCount(1);
+  await signInWithPassword(other, "deepak", DEMO_PASSWORD);
+  await other.waitForURL(/\/pharmacy$/);
 });

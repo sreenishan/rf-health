@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckCircle2, Printer, ShieldCheck } from "lucide-react";
 import { collectSample, enterResults, releaseLabReport } from "@/app/actions/diagnostics";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, requirePageAccess } from "@/lib/auth";
 import { SPECIMENS } from "@/lib/constants";
 import { inr } from "@/lib/money";
 import { cn, ageSex, fmtDateTime } from "@/lib/utils";
@@ -35,6 +35,7 @@ export default async function LabOrderPage({
 }: {
   params: Promise<{ labOrderId: string }>;
 }) {
+  await requirePageAccess();
   const { labOrderId: raw } = await params;
   const labOrderId = Number(raw);
   if (!Number.isInteger(labOrderId)) notFound();
@@ -77,7 +78,7 @@ export default async function LabOrderPage({
 
       <PatientHeader patient={patient} right={<StageBadge stage={stage} />} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px] items-start gap-4">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px] items-start gap-4">
         <div className="min-w-0 space-y-4">
           {/* ── State 1: nothing drawn yet ─────────────────────────────────── */}
           {stage === "ordered" && (
@@ -158,7 +159,7 @@ export default async function LabOrderPage({
                               name={`v_${i}`}
                               required
                               defaultValue={a.normal?.[0] ?? a.options[0]}
-                              className="h-7 w-[194px] text-[12px]"
+                              className="h-[32px] pointer-coarse:h-[36px] w-[194px] text-[12px]"
                             >
                               {a.options.map((o) => (
                                 <option key={o} value={o}>
@@ -175,7 +176,7 @@ export default async function LabOrderPage({
                               required
                               autoComplete="off"
                               placeholder={a.placeholder}
-                              className="h-7 w-[124px] text-right tnum"
+                              className="h-[32px] pointer-coarse:h-[36px] w-[124px] text-right tnum"
                             />
                           ) : (
                             <Input
@@ -184,7 +185,7 @@ export default async function LabOrderPage({
                               type="text"
                               autoComplete="off"
                               placeholder={a.placeholder}
-                              className="h-7 w-[194px] text-[12px]"
+                              className="h-[32px] pointer-coarse:h-[36px] w-[194px] text-[12px]"
                             />
                           )}
                         </TD>
@@ -285,7 +286,7 @@ export default async function LabOrderPage({
         </div>
 
         {/* ── The rail ─────────────────────────────────────────────────────── */}
-        <aside className="sticky top-[68px] space-y-3">
+        <aside className="space-y-3">
           <Panel
             title={<h2 className="text-[12px] font-semibold text-ink">Validation</h2>}
             bodyClassName="px-[20px] pb-[16px] pt-[14px]"

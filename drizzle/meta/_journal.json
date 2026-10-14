@@ -15,6 +15,34 @@
       "when": 1790531173233,
       "tag": "0001_rls_and_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791896329523,
+      "tag": "0002_integrity_constraints",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1791898399711,
+      "tag": "0003_sign_in_failure",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1791901655602,
+      "tag": "0004_bed_day_posting_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1791904254588,
+      "tag": "0005_app_user_active",
+      "breakpoints": true
     }
   ]
 }

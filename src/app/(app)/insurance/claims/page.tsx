@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { FileSpreadsheet } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
-import { billNo } from "@/lib/billing";
 import { inr } from "@/lib/money";
 import { fmtDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +9,7 @@ import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel"
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { getClaimWorklist, recoveryPosition } from "../_lib/data";
 import { ClaimBadge, Figure } from "../_lib/ui";
+import { canAccess, requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +27,12 @@ export const dynamic = "force-dynamic";
  * screen shows only what came in.
  */
 export default async function ClaimsPage() {
+  const user = await requirePageAccess();
   await ensureSeeded();
+  // Billing works claims too but cannot open pre-authorisation; its own
+  // starting point is the billing desk, where final bills are made.
+  const canOpenPreauth = canAccess(user.role, "/insurance");
+  const canOpenBilling = canAccess(user.role, "/billing");
 
   const rows = await getClaimWorklist();
   const pos = recoveryPosition(rows);
@@ -42,9 +47,11 @@ export default async function ClaimsPage() {
             : "No cashless bill has been raised yet"
         }
         actions={
-          <Link href="/insurance" className={buttonVariants({ variant: "secondary" })}>
-            Pre-Authorisation
-          </Link>
+          canOpenPreauth ? (
+            <Link href="/insurance" className={buttonVariants({ variant: "secondary" })}>
+              Pre-Authorisation
+            </Link>
+          ) : undefined
         }
       />
 
@@ -85,9 +92,15 @@ export default async function ClaimsPage() {
             title="No claim to raise"
             message="A claim can be raised once a final bill exists on an encounter carried by a TPA or a corporate scheme. Bills are finalised at the billing desk; the payer's share of each one becomes the claimed amount here."
             action={
-              <Link href="/insurance" className={buttonVariants({ variant: "primary" })}>
-                Go to pre-authorisation
-              </Link>
+              canOpenPreauth ? (
+                <Link href="/insurance" className={buttonVariants({ variant: "primary" })}>
+                  Go to pre-authorisation
+                </Link>
+              ) : canOpenBilling ? (
+                <Link href="/billing" className={buttonVariants({ variant: "primary" })}>
+                  Go to billable encounters
+                </Link>
+              ) : undefined
             }
           />
         ) : (
@@ -143,7 +156,7 @@ export default async function ClaimsPage() {
                       href={`/print/bill/${r.encounterId}`}
                       className="tnum text-[12px] text-ink-2 hover:text-accent hover:underline"
                     >
-                      {billNo(r.encounterId)}
+                      {r.billNo}
                     </Link>
                     <span className="tnum block text-[11px] leading-tight text-ink-3">
                       {r.claim ? r.claim.claimNo : fmtDate(r.billDate)}

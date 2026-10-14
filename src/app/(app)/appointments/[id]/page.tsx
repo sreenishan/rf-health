@@ -57,6 +57,8 @@ import {
   type AppointmentStatus,
 } from "../_lib/scheduling";
 import { AppointmentBadge, StepTitle } from "../_lib/scheduling-ui";
+import { canAccess, requirePageAccess } from "@/lib/auth";
+import { canAct } from "@/lib/action-roles";
 
 export const dynamic = "force-dynamic";
 
@@ -79,6 +81,7 @@ const PAYER_TYPE_LABEL: Record<string, string> = {
 };
 
 export default async function AppointmentPage({ params }: { params: Promise<{ id: string }> }) {
+  const user = await requirePageAccess();
   const { id } = await params;
   const appointmentId = Number(id);
   if (!Number.isInteger(appointmentId)) notFound();
@@ -125,6 +128,24 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
     reason: appt.reason ?? undefined,
   });
   const defaultPayer = payers.find((p) => p.type === "cash") ?? payers[0];
+
+  // Doctors read appointments too; the desk work is the front desk's. Each
+  // control is offered only to the roles its server action accepts.
+  const role = user.role;
+  const canArrive = canAct(role, "markArrived");
+  const canConfirm = canAct(role, "confirmAppointment");
+  const canNoShow = canAct(role, "markNoShow");
+  const canCancel = canAct(role, "cancelAppointment");
+  const canReschedule = canAct(role, "rescheduleAppointment");
+  const canSeen = canAct(role, "markSeen");
+  const canBook = canAct(role, "bookAppointment") && canAccess(role, "/appointments/new");
+  const canBeforeVisit = canConfirm || canNoShow;
+  // The OPD queue for the desk; a doctor's own queue is their equivalent.
+  const queue = canAccess(role, "/opd")
+    ? { href: "/opd", label: "OPD Queue", open: "Open OPD queue" }
+    : canAccess(role, "/doctor")
+      ? { href: "/doctor", label: "My Queue", open: "Open my queue" }
+      : null;
 
   return (
     <>
@@ -180,9 +201,11 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
           bodyClassName="px-[20px] py-[16px]"
           title="OPD Encounter"
           actions={
-            <Link href="/opd" className="text-[11px] font-medium text-accent hover:underline">
-              Open OPD queue
-            </Link>
+            queue ? (
+              <Link href={queue.href} className="text-[11px] font-medium text-accent hover:underline">
+                {queue.open}
+              </Link>
+            ) : undefined
           }
         >
           <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
@@ -209,7 +232,16 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
       )}
 
       {/* ── Forward actions ─────────────────────────────────────────────── */}
-      {awaiting && (
+      {awaiting && !canArrive && !canBeforeVisit && !canCancel && !canReschedule && (
+        <Panel className="mb-[20px]" bodyClassName="px-[20px] py-[16px]" title="Front Desk">
+          <p className="text-[12.5px] leading-[18px] text-ink-3">
+            The front desk records arrival, confirms, cancels or reschedules this appointment.
+            Once {row.patient.name} arrives, the visit joins today&rsquo;s OPD queue.
+          </p>
+        </Panel>
+      )}
+
+      {awaiting && canArrive && (
         <Panel
           className="mb-[20px]"
           bodyClassName="px-[20px] py-[16px]"
@@ -260,69 +292,80 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
         </Panel>
       )}
 
-      {awaiting && (
+      {awaiting && (canBeforeVisit || canCancel) && (
         <Panel bodyClassName="px-[20px] py-[16px]" title="Before the Visit">
           <div className="grid gap-[20px] lg:grid-cols-2">
-            <div>
-              <h3 className="text-[13.5px] font-semibold text-ink">Confirm or record a no-show</h3>
-              <p className="mt-[4px] text-[12.5px] leading-[18px] text-ink-3">
-                {status === BOOKED
-                  ? "Confirm once the patient has said they will come, usually after a reminder call."
-                  : "The patient has confirmed this appointment."}{" "}
-                {slotPassed
-                  ? "The slot time has passed, so it can be closed as a no-show."
-                  : "A no-show can only be recorded after the slot time."}
-              </p>
-              <div className="mt-[12px] flex flex-wrap gap-[8px]">
-                {status === BOOKED && (
-                  <form action={confirmAppointment}>
-                    <input type="hidden" name="appointmentId" value={appt.id} />
-                    <Button type="submit" variant="outline">
-                      <CheckCircle2 size={15} strokeWidth={2} />
-                      Confirm Appointment
-                    </Button>
-                  </form>
-                )}
-                {slotPassed && (
-                  <form action={markNoShow}>
-                    <input type="hidden" name="appointmentId" value={appt.id} />
-                    <Button type="submit" variant="secondary">
-                      <UserX size={15} strokeWidth={2} />
-                      Mark No-show
-                    </Button>
-                  </form>
-                )}
+            {canBeforeVisit && (
+              <div>
+                <h3 className="text-[13.5px] font-semibold text-ink">Confirm or record a no-show</h3>
+                <p className="mt-[4px] text-[12.5px] leading-[18px] text-ink-3">
+                  {status === BOOKED
+                    ? "Confirm once the patient has said they will come, usually after a reminder call."
+                    : "The patient has confirmed this appointment."}{" "}
+                  {slotPassed
+                    ? "The slot time has passed, so it can be closed as a no-show."
+                    : "A no-show can only be recorded after the slot time."}
+                </p>
+                <div className="mt-[12px] flex flex-wrap gap-[8px]">
+                  {status === BOOKED && canConfirm && (
+                    <form action={confirmAppointment}>
+                      <input type="hidden" name="appointmentId" value={appt.id} />
+                      <Button type="submit" variant="outline">
+                        <CheckCircle2 size={15} strokeWidth={2} />
+                        Confirm Appointment
+                      </Button>
+                    </form>
+                  )}
+                  {slotPassed && canNoShow && (
+                    <form action={markNoShow}>
+                      <input type="hidden" name="appointmentId" value={appt.id} />
+                      <Button type="submit" variant="secondary">
+                        <UserX size={15} strokeWidth={2} />
+                        Mark No-show
+                      </Button>
+                    </form>
+                  )}
+                </div>
               </div>
-            </div>
-            <form action={cancelAppointment} className="border-t border-line pt-[20px] lg:border-l lg:border-t-0 lg:pl-[20px] lg:pt-0">
-              <input type="hidden" name="appointmentId" value={appt.id} />
-              <h3 className="text-[13.5px] font-semibold text-ink">Cancel appointment</h3>
-              <p className="mt-[4px] text-[12.5px] leading-[18px] text-ink-3">
-                The slot becomes free for another booking. The appointment and its reason stay on
-                record.
-              </p>
-              <div className="mt-[12px] flex flex-wrap items-end gap-[8px]">
-                <label className="min-w-[220px] flex-1">
-                  <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Reason</span>
-                  <Select name="cancelReason" required defaultValue={CANCEL_REASONS[0]}>
-                    {CANCEL_REASONS.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
-                <Button type="submit" variant="danger">
-                  <XCircle size={15} strokeWidth={2} />
-                  Cancel Appointment
-                </Button>
-              </div>
-            </form>
+            )}
+            {canCancel && (
+              <form
+                action={cancelAppointment}
+                className={
+                  canBeforeVisit
+                    ? "border-t border-line pt-[20px] lg:border-l lg:border-t-0 lg:pl-[20px] lg:pt-0"
+                    : undefined
+                }
+              >
+                <input type="hidden" name="appointmentId" value={appt.id} />
+                <h3 className="text-[13.5px] font-semibold text-ink">Cancel appointment</h3>
+                <p className="mt-[4px] text-[12.5px] leading-[18px] text-ink-3">
+                  The slot becomes free for another booking. The appointment and its reason stay on
+                  record.
+                </p>
+                <div className="mt-[12px] flex flex-wrap items-end gap-[8px]">
+                  <label className="min-w-[220px] flex-1">
+                    <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Reason</span>
+                    <Select name="cancelReason" required defaultValue={CANCEL_REASONS[0]}>
+                      {CANCEL_REASONS.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </Select>
+                  </label>
+                  <Button type="submit" variant="danger">
+                    <XCircle size={15} strokeWidth={2} />
+                    Cancel Appointment
+                  </Button>
+                </div>
+              </form>
+            )}
           </div>
         </Panel>
       )}
 
-      {awaiting && (
+      {awaiting && canReschedule && (
         <Panel
           className="mt-[20px]"
           title={
@@ -402,10 +445,12 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
                 ? `Cancelled${appt.statusAt ? ` on ${fmtDateTime(appt.statusAt)}` : ""}: ${appt.cancelReason ?? "no reason recorded"}.`
                 : `${row.patient.name} did not report for the ${slotLabel(slotKey(appt.slotAt))} slot.`}
             </p>
-            <Link href={bookAgain} className={buttonVariants({ variant: "secondary", size: "md" })}>
-              <CalendarPlus size={14} strokeWidth={2} />
-              Book Again
-            </Link>
+            {canBook && (
+              <Link href={bookAgain} className={buttonVariants({ variant: "secondary", size: "md" })}>
+                <CalendarPlus size={14} strokeWidth={2} />
+                Book Again
+              </Link>
+            )}
           </div>
         </Panel>
       )}
@@ -422,20 +467,24 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
               encounter.
             </p>
             <div className="flex items-center gap-2">
-              <Link
-                href="/opd"
-                className={buttonVariants({ variant: "secondary", size: "md" })}
-              >
-                <ClipboardList size={14} strokeWidth={2} />
-                OPD Queue
-              </Link>
-              <form action={markSeen}>
-                <input type="hidden" name="appointmentId" value={appt.id} />
-                <Button type="submit" size="md">
-                  <Stethoscope size={14} strokeWidth={2} />
-                  Mark Seen
-                </Button>
-              </form>
+              {queue && (
+                <Link
+                  href={queue.href}
+                  className={buttonVariants({ variant: "secondary", size: "md" })}
+                >
+                  <ClipboardList size={14} strokeWidth={2} />
+                  {queue.label}
+                </Link>
+              )}
+              {canSeen && (
+                <form action={markSeen}>
+                  <input type="hidden" name="appointmentId" value={appt.id} />
+                  <Button type="submit" size="md">
+                    <Stethoscope size={14} strokeWidth={2} />
+                    Mark Seen
+                  </Button>
+                </form>
+              )}
             </div>
           </div>
         </Panel>

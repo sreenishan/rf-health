@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { asc, ilike, or } from "drizzle-orm";
 import { db, icdCode } from "@/lib/db";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
@@ -6,6 +7,7 @@ import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { saveIcdCode } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +16,7 @@ export default async function MastersIcdPage({
 }: {
   searchParams: Promise<{ edit?: string; q?: string; clash?: string }>;
 }) {
+  await requirePageAccess();
   const { edit, q = "", clash } = await searchParams;
 
   const rows = await db
@@ -44,7 +47,8 @@ export default async function MastersIcdPage({
                   name="q"
                   defaultValue={q}
                   placeholder="Search code or title…"
-                  className="h-7 w-56"
+                  aria-label="Search ICD-10 codes by code or title"
+                  className="h-[36px] w-56"
                 />
                 <Button type="submit" size="sm" variant="secondary">
                   Search
@@ -56,7 +60,7 @@ export default async function MastersIcdPage({
             {rows.length === 0 ? (
               <EmptyState
                 title="No codes"
-                message={q ? `Nothing matches "${q}".` : "Add the first code on the right."}
+                message={q ? `Nothing matches "${q}".` : "Add the first code with the Add ICD-10 Code form."}
               />
             ) : (
               <Table>
@@ -65,7 +69,9 @@ export default async function MastersIcdPage({
                     <TH>Code</TH>
                     <TH>Title</TH>
                     <TH>Chapter</TH>
-                    <TH></TH>
+                    <TH>
+                      <span className="sr-only">Actions</span>
+                    </TH>
                   </TR>
                 </THead>
                 <TBody>
@@ -75,12 +81,13 @@ export default async function MastersIcdPage({
                       <TD>{r.title}</TD>
                       <TD className="text-ink-3">{r.chapter}</TD>
                       <TD>
-                        <a
+                        <Link
                           href={`/masters/icd?edit=${r.id}`}
-                          className="text-[11.5px] font-medium text-accent hover:underline"
+                          aria-label={`Edit ${r.code}`}
+                          className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
                         >
                           Edit
-                        </a>
+                        </Link>
                       </TD>
                     </TR>
                   ))}

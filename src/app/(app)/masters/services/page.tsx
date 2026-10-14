@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { asc, eq } from "drizzle-orm";
 import { db, service } from "@/lib/db";
 import { BILL_CATEGORIES } from "@/lib/constants";
@@ -9,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { saveService } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +19,7 @@ export default async function MastersServicesPage({
 }: {
   searchParams: Promise<{ edit?: string }>;
 }) {
+  await requirePageAccess();
   const { edit } = await searchParams;
   const rows = await db.select().from(service).orderBy(asc(service.category), asc(service.name));
   const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
@@ -30,7 +33,7 @@ export default async function MastersServicesPage({
         <div className="col-span-12 2xl:col-span-8">
           <Panel title={`Service Master (${rows.length} items)`} bodyClassName="p-0">
             {rows.length === 0 ? (
-              <EmptyState title="No services" message="Add the first chargeable service on the right." />
+              <EmptyState title="No services" message="Add the first chargeable service with the Add Service form." />
             ) : (
               <Table>
                 <THead>
@@ -38,7 +41,9 @@ export default async function MastersServicesPage({
                     <TH>Service</TH>
                     <TH>Category</TH>
                     <TH numeric>Rate</TH>
-                    <TH></TH>
+                    <TH>
+                      <span className="sr-only">Actions</span>
+                    </TH>
                   </TR>
                 </THead>
                 <TBody>
@@ -50,12 +55,13 @@ export default async function MastersServicesPage({
                       </TD>
                       <TD numeric>{inr(r.rate)}</TD>
                       <TD>
-                        <a
+                        <Link
                           href={`/masters/services?edit=${r.id}`}
-                          className="text-[11.5px] font-medium text-accent hover:underline"
+                          aria-label={`Edit ${r.name}`}
+                          className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
                         >
                           Edit
-                        </a>
+                        </Link>
                       </TD>
                     </TR>
                   ))}

@@ -51,6 +51,7 @@ import {
   RaiseBlock,
   SigToken,
 } from "../../_lib/clinical-ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -59,6 +60,7 @@ export default async function InpatientChartPage({
 }: {
   params: Promise<{ admissionId: string }>;
 }) {
+  await requirePageAccess();
   const { admissionId } = await params;
   const id = Number(admissionId);
 

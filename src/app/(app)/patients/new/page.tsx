@@ -1,22 +1,31 @@
 import Link from "next/link";
-import { UserPlus } from "lucide-react";
+import { AlertTriangle, UserPlus } from "lucide-react";
 import { eq, sql } from "drizzle-orm";
 import { db, patient, first } from "@/lib/db";
 import { registerPatient } from "@/app/actions/patients";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { Field, FieldGrid, FormSection, Input, Select, Textarea } from "@/components/ui/field";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { BLOOD_GROUPS, SEXES, UHID_PREFIX, UHID_YEAR } from "@/lib/constants";
-import { SEX_LABEL } from "@/lib/utils";
+import { SEX_LABEL, ageSex } from "@/lib/utils";
+import { readRegistrationDraft } from "@/lib/registration-draft";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 
 
-/** Mirrors the allocation in `registerPatient` — read-only, for the preview. */
+/**
+ * The number `registerPatient` will most likely allocate, read without taking
+ * it: the patient id sequence's next value, skipping any UHID already in use
+ * (as the action does). Another counter saving first can still take it, which
+ * is why the panel calls it the expected number, not a reserved one.
+ */
 async function nextUhid(): Promise<string> {
-  const top = await db.select({ maxId: sql<number | null>`max(${patient.id})` }).from(patient).then(first);
-  let serial = (top?.maxId ?? 0) + 1;
+  const { rows } = await db.execute<{ n: number }>(
+    sql`select coalesce(pg_sequence_last_value(pg_get_serial_sequence('patient', 'id')::regclass), 0)::int + 1 as n`
+  );
+  let serial = Number(rows[0]?.n) || 1;
   const format = (n: number) => `${UHID_PREFIX}/${UHID_YEAR}/${String(n).padStart(5, "0")}`;
   while ((await db.select({ id: patient.id }).from(patient).where(eq(patient.uhid, format(serial))).then(first))) {
     serial += 1;
@@ -32,8 +41,25 @@ async function nextUhid(): Promise<string> {
  * The form is grouped the way the counter asks the questions — who they are,
  * how to reach them, what must be flagged on every clinical screen after this.
  */
-export default async function NewPatientPage() {
+export default async function NewPatientPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ duplicate?: string }>;
+}) {
+  await requirePageAccess();
   const uhid = await nextUhid();
+
+  // Back from a save that stopped on a likely duplicate: show the match and put
+  // what the clerk typed back into the form.
+  const duplicateId = Number((await searchParams).duplicate);
+  const match = Number.isInteger(duplicateId)
+    ? await db
+        .select({ id: patient.id, uhid: patient.uhid, name: patient.name, age: patient.age, sex: patient.sex, phone: patient.phone })
+        .from(patient)
+        .where(eq(patient.id, duplicateId))
+        .then(first)
+    : undefined;
+  const draft = match ? await readRegistrationDraft() : null;
 
   return (
     <>
@@ -48,6 +74,37 @@ export default async function NewPatientPage() {
       />
 
       <form action={registerPatient}>
+        {/* Pressing Enter submits the form's first submit button. Keep that the
+            plain save (which asks again about a likely duplicate), never the
+            "Register as a new patient" confirmation in the warning below. */}
+        <button type="submit" tabIndex={-1} aria-hidden="true" className="sr-only">
+          Register Patient
+        </button>
+        {match && (
+          <div
+            role="alert"
+            className="mb-[16px] flex flex-col gap-[12px] rounded-[12px] border border-warn-border bg-warn-soft px-[16px] py-[14px] sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex min-w-0 items-start gap-[10px]">
+              <AlertTriangle size={18} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0 text-warn" />
+              <div className="min-w-0">
+                <p className="text-[13.5px] font-semibold text-ink">This patient may already be registered</p>
+                <p className="mt-[2px] text-[13px] leading-[19px] text-ink-2">
+                  {match.name} ({match.uhid}), {ageSex(match.age, match.sex)}, mobile {match.phone}, has the same name
+                  and mobile number. Open that record, or register a new patient if this is a different person.
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-[8px]">
+              <Link href={`/patients/${match.id}`} className={buttonVariants({ variant: "secondary" })}>
+                Open {match.uhid}
+              </Link>
+              <Button type="submit" name="confirmDuplicate" value="1">
+                Register as a new patient
+              </Button>
+            </div>
+          </div>
+        )}
         <div className="grid grid-cols-12 items-start gap-4">
           <div className="col-span-12 xl:col-span-8">
             <Panel bodyClassName="p-[20px]">
@@ -58,6 +115,7 @@ export default async function NewPatientPage() {
                       name="name"
                       required
                       autoFocus
+                      defaultValue={draft?.name}
                       autoComplete="off"
                       placeholder="e.g. Lakshmi Narayana Reddy"
                     />
@@ -70,11 +128,12 @@ export default async function NewPatientPage() {
                       min={0}
                       max={120}
                       required
+                      defaultValue={draft?.age}
                       placeholder="Years"
                     />
                   </Field>
                   <Field label="Sex" required span={3}>
-                    <Select name="sex" required defaultValue="">
+                    <Select name="sex" required defaultValue={draft?.sex ?? ""}>
                       <option value="" disabled>
                         Select
                       </option>
@@ -101,6 +160,7 @@ export default async function NewPatientPage() {
                       type="tel"
                       inputMode="tel"
                       required
+                      defaultValue={draft?.phone}
                       autoComplete="off"
                       placeholder="e.g. 98490 12345"
                     />
@@ -109,6 +169,7 @@ export default async function NewPatientPage() {
                     <Textarea
                       name="address"
                       required
+                      defaultValue={draft?.address}
                       rows={2}
                       placeholder="e.g. Plot 42, Vivekananda Nagar, Mill Road, Pune 500072"
                     />
@@ -119,7 +180,7 @@ export default async function NewPatientPage() {
               <FormSection title="Clinical Flags">
                 <FieldGrid>
                   <Field label="Blood Group" span={3}>
-                    <Select name="bloodGroup" defaultValue="">
+                    <Select name="bloodGroup" defaultValue={draft?.bloodGroup ?? ""}>
                       <option value="">Not recorded</option>
                       {BLOOD_GROUPS.map((b) => (
                         <option key={b} value={b}>
@@ -136,6 +197,7 @@ export default async function NewPatientPage() {
                     <Input
                       name="allergies"
                       autoComplete="off"
+                      defaultValue={draft?.allergies}
                       placeholder="e.g. Penicillin, Sulpha drugs"
                     />
                   </Field>
@@ -161,13 +223,14 @@ export default async function NewPatientPage() {
               they commit rather than discovered afterwards. */}
           <div className="col-span-12 flex flex-col gap-4 xl:col-span-4">
             <Panel title="UHID Allocation" bodyClassName="p-[20px]">
-              <div className="microlabel">Next in sequence</div>
+              <div className="microlabel">Expected next number</div>
               <p className="mt-1 text-[19px] font-semibold leading-none tracking-[-0.01em] text-ink tnum">
                 {uhid}
               </p>
               <p className="mt-2.5 text-[11.5px] leading-snug text-ink-3">
                 Allocated on save, inside the same transaction that writes the record, so two
-                counters registering at the same instant can never be handed the same number.
+                counters can never be handed the same number. If another counter saves first, this
+                patient gets the next one.
               </p>
             </Panel>
 

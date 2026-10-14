@@ -16,7 +16,14 @@ import { getTableName, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { WIPE_ORDER } from "@/lib/db/bootstrap";
 
-const TABLES = WIPE_ORDER.map((t) => getTableName(t));
+/**
+ * Every table except the short-lived security ones: a live session id is a
+ * credential (anyone holding the backup could sign in as that user until it
+ * expires), and failed sign-ins only matter for the next few minutes. Both
+ * start empty after a restore, which simply means everyone signs in again.
+ */
+const EPHEMERAL = new Set(["session", "sign_in_failure"]);
+const TABLES = WIPE_ORDER.map((t) => getTableName(t)).filter((t) => !EPHEMERAL.has(t));
 
 async function backup(label: string) {
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);

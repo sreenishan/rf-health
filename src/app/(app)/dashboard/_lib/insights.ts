@@ -12,7 +12,9 @@ import {
   vitals,
   ward,
 } from "@/lib/db";
+import { canAccess, landingFor } from "@/lib/access";
 import { dayKey } from "../../reports/_lib/range";
+import { beganAsOpdVisit } from "../../reports/_lib/report-data";
 
 /**
  * The dashboard's trend lines and alerts. Trends are counted per calendar day
@@ -39,7 +41,7 @@ export async function getTrends(todayStart: Date): Promise<Trends> {
   const opd = await db
     .select({ at: encounter.startedAt })
     .from(encounter)
-    .where(and(eq(encounter.type, "opd"), gte(encounter.startedAt, from), lt(encounter.startedAt, end)));
+    .where(and(beganAsOpdVisit(), gte(encounter.startedAt, from), lt(encounter.startedAt, end)));
   const appts = await db
     .select({ at: appointment.slotAt })
     .from(appointment)
@@ -61,13 +63,13 @@ export async function getTrends(todayStart: Date): Promise<Trends> {
   };
 }
 
-/** Today's OPD arrivals per clock hour, 0 to 23. */
+/** Today's OPD arrivals per clock hour, 0 to 23, counted as `getOpdActivity` counts them. */
 export async function getArrivalsByHour(todayStart: Date): Promise<number[]> {
   const rows = await db
     .select({ at: encounter.startedAt })
     .from(encounter)
     .where(
-      and(eq(encounter.type, "opd"), gte(encounter.startedAt, todayStart), lt(encounter.startedAt, new Date(todayStart.getTime() + DAY_MS)))
+      and(beganAsOpdVisit(), gte(encounter.startedAt, todayStart), lt(encounter.startedAt, new Date(todayStart.getTime() + DAY_MS)))
     );
   const hours = Array.from({ length: 24 }, () => 0);
   for (const r of rows) hours[r.at.getHours()]++;
@@ -79,7 +81,10 @@ export type Alert = {
   severity: "critical" | "warn";
   title: string;
   detail: string;
+  /** Where the dashboard (administrator) opens it. */
   href: string;
+  /** A role's own screen for the same alert, where `href` is not one it can open. */
+  hrefByRole?: Record<string, string>;
   at?: Date;
   /** Header notification text: no patient names, only UHIDs or locations. */
   brief: string;
@@ -106,6 +111,7 @@ export async function getAlerts(now: Date, wards: { name: string; vacant: number
       unit: labResult.unit,
       at: labResult.enteredAt,
       orderId: labOrder.id,
+      patientId: patient.id,
       patientName: patient.name,
       uhid: patient.uhid,
     })
@@ -123,6 +129,8 @@ export async function getAlerts(now: Date, wards: { name: string; vacant: number
       title: `Critical ${c.analyte}: ${c.value}${c.unit ? ` ${c.unit}` : ""}`,
       detail: `${c.patientName} · ${c.uhid}`,
       href: `/lab/results/${c.orderId}`,
+      // A doctor reads the result on the patient's record, not the lab bench.
+      hrefByRole: { doctor: `/patients/${c.patientId}?tab=investigations` },
       at: c.at,
       brief: `Critical ${c.analyte} · ${c.uhid}`,
       audience: "lab",
@@ -171,6 +179,8 @@ export async function getAlerts(now: Date, wards: { name: string; vacant: number
       title: `Vitals overdue · ${p.patientName}`,
       detail: `${p.wardName} ${p.bedNumber} · ${p.lastVitals ? "last recorded" : "none since admission"} ${hoursAgo(now, p.since)}`,
       href: `/doctor/inpatients/${p.admissionId}`,
+      // Nurses record vitals on their own ward chart.
+      hrefByRole: { nurse: `/nurse/inpatients/${p.admissionId}` },
       at: p.since,
       brief: `Vitals overdue · ${p.wardName} ${p.bedNumber}`,
       audience: "ward",
@@ -182,7 +192,8 @@ export async function getAlerts(now: Date, wards: { name: string; vacant: number
       severity: "warn",
       title: `${overdue.length - 3} more inpatients with vitals overdue`,
       detail: "Over 8 hours since the last recording",
-      href: "/nurse",
+      href: "/nurse/inpatients",
+      hrefByRole: { doctor: "/doctor/inpatients" },
       brief: `${overdue.length - 3} more inpatients with vitals overdue`,
       audience: "ward",
     });
@@ -209,6 +220,15 @@ export async function getAlerts(now: Date, wards: { name: string; vacant: number
   }
 
   return alerts;
+}
+
+/**
+ * Where this alert takes someone in this role: their own screen for it when
+ * there is one, and never a screen the role cannot open.
+ */
+export function alertHrefFor(alert: Alert, role: string): string {
+  const href = alert.hrefByRole?.[role] ?? alert.href;
+  return canAccess(role, href.split("?")[0]) ? href : landingFor(role);
 }
 
 function hoursAgo(now: Date, then: Date) {

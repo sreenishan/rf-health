@@ -1,10 +1,11 @@
 /**
  * Shown while a route's server component resolves (and, in `next dev`, while
  * it compiles on first visit). Skeleton blocks in the shape of a standard page
- * (header, figures, table) rather than a spinner.
+ * (header, figures, table) rather than a spinner. The pulse runs only when the
+ * user has not asked for reduced motion.
  */
 function Bone({ className }: { className: string }) {
-  return <div className={`animate-pulse rounded-[6px] bg-[#e6ebf1] ${className}`} />;
+  return <div className={`rounded-[6px] bg-skeleton motion-safe:animate-pulse ${className}`} />;
 }
 
 export default function Loading() {

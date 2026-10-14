@@ -11,6 +11,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { openConsultation } from "@/app/actions/clinical";
 import { VitalsInline, latestByEncounter } from "./_lib/vitals";
 import { Figure } from "./_lib/clinical-ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export const dynamic = "force-dynamic";
 const PENDING: EncounterStatus[] = ["waiting", "vitals_done", "in_consultation"];
 
 export default async function DoctorQueuePage() {
+  await requirePageAccess();
   const dayStart = new Date();
   dayStart.setHours(0, 0, 0, 0);
   const dayEnd = new Date(dayStart);

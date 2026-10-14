@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { asc, eq, sql } from "drizzle-orm";
 import { db, ward, bed } from "@/lib/db";
 import { inr } from "@/lib/money";
@@ -7,6 +8,7 @@ import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { saveWard } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +17,7 @@ export default async function MastersWardsPage({
 }: {
   searchParams: Promise<{ edit?: string }>;
 }) {
+  await requirePageAccess();
   const { edit } = await searchParams;
   const rows = await db.select().from(ward).orderBy(asc(ward.dailyRate));
   const bedCounts = await db
@@ -33,7 +36,7 @@ export default async function MastersWardsPage({
         <div className="col-span-12 2xl:col-span-8">
           <Panel title={`Wards (${rows.length})`} bodyClassName="p-0">
             {rows.length === 0 ? (
-              <EmptyState title="No wards" message="Add the first ward on the right." />
+              <EmptyState title="No wards" message="Add the first ward with the Add Ward form." />
             ) : (
               <Table>
                 <THead>
@@ -42,7 +45,9 @@ export default async function MastersWardsPage({
                     <TH>Room Type</TH>
                     <TH numeric>Daily Rate</TH>
                     <TH numeric>Beds</TH>
-                    <TH></TH>
+                    <TH>
+                      <span className="sr-only">Actions</span>
+                    </TH>
                   </TR>
                 </THead>
                 <TBody>
@@ -53,12 +58,13 @@ export default async function MastersWardsPage({
                       <TD numeric>{inr(r.dailyRate)}</TD>
                       <TD numeric>{counts.get(r.id) ?? 0}</TD>
                       <TD>
-                        <a
+                        <Link
                           href={`/masters/wards?edit=${r.id}`}
-                          className="text-[11.5px] font-medium text-accent hover:underline"
+                          aria-label={`Edit ${r.name}`}
+                          className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
                         >
                           Edit
-                        </a>
+                        </Link>
                       </TD>
                     </TR>
                   ))}

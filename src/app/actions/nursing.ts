@@ -64,17 +64,37 @@ export async function recordOpdVitals(formData: FormData) {
   redirect("/nurse");
 }
 
+/**
+ * The admission a ward chart belongs to, while it is still open. A discharged
+ * stay's chart is closed: the nurse is told so and sent back to it, and nothing
+ * is written.
+ */
+async function openStay(admissionId: number, chart: string) {
+  const row = await db
+      .select({ encounterId: admission.encounterId, dischargedAt: admission.dischargedAt })
+      .from(admission)
+      .where(eq(admission.id, admissionId)).then(first);
+
+  if (!row) redirect("/nurse/inpatients");
+  if (row.dischargedAt) {
+    await flash("This patient has been discharged. The ward chart is closed to new entries.", "error");
+    redirect(chart);
+  }
+  return row;
+}
+
 /** A shift observation on a ward chart. */
 export async function addNursingNote(formData: FormData) {
   await authorize(["nurse"]);
   const admissionId = Number(formData.get("admissionId"));
   const note = String(formData.get("note") ?? "").trim();
   const shift = String(formData.get("shift") ?? "");
+  const chart = `/nurse/inpatients/${admissionId}`;
 
+  await openStay(admissionId, chart);
   await db.insert(nursingNote)
         .values({ admissionId, note, shift, recordedAt: new Date() });
 
-  const chart = `/nurse/inpatients/${admissionId}`;
   revalidatePath(chart);
   await flash("Nursing note added to the chart.");
   redirect(chart);
@@ -92,17 +112,11 @@ export async function addNursingNote(formData: FormData) {
 export async function addWardVitals(formData: FormData) {
   await authorize(["nurse"]);
   const admissionId = Number(formData.get("admissionId"));
+  const chart = `/nurse/inpatients/${admissionId}`;
 
-  const row = await db
-      .select({ encounterId: admission.encounterId })
-      .from(admission)
-      .where(eq(admission.id, admissionId)).then(first);
-
-  if (!row) redirect("/nurse/inpatients");
-
+  const row = await openStay(admissionId, chart);
   await db.insert(vitals).values(vitalsRow(formData, row.encounterId));
 
-  const chart = `/nurse/inpatients/${admissionId}`;
   revalidatePath(chart);
   await flash("Vitals added to the chart.");
   redirect(chart);

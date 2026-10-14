@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { getAlerts, type Alert } from "@/app/(app)/dashboard/_lib/insights";
+import { alertHrefFor, getAlerts, type Alert } from "@/app/(app)/dashboard/_lib/insights";
 import { getCensus } from "@/app/(app)/reports/_lib/report-data";
 import { dayKey, resolveRange } from "@/app/(app)/reports/_lib/range";
 
@@ -30,7 +30,7 @@ export async function GET() {
   const census = await getCensus(resolveRange({ from: dayKey(now), to: dayKey(now) }));
   const alerts = (await getAlerts(now, census.wards))
     .filter((a) => wants.includes(a.audience))
-    .map((a) => ({ key: a.key, severity: a.severity, text: a.brief, href: a.href, at: a.at?.toISOString() ?? null }));
+    .map((a) => ({ key: a.key, severity: a.severity, text: a.brief, href: alertHrefFor(a, user.role), at: a.at?.toISOString() ?? null }));
 
   return NextResponse.json({ alerts }, { headers: { "Cache-Control": "no-store" } });
 }

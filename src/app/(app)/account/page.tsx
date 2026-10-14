@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { KeyRound } from "lucide-react";
 import { changePassword } from "@/app/actions/session";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, requirePageAccess } from "@/lib/auth";
 import { ROLE_LABEL } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 
 /** Your own account: who you are signed in as, and changing your password. */
 export default async function AccountPage() {
+  await requirePageAccess();
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 

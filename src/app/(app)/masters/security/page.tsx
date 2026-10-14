@@ -1,6 +1,6 @@
 import { ShieldCheck } from "lucide-react";
 import { saveSecurity } from "@/app/actions/masters";
-import { isDemoMode } from "@/lib/auth";
+import { isDemoMode, requirePageAccess } from "@/lib/auth";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { Button } from "@/components/ui/button";
 import { PageHeader, Panel } from "@/components/ui/panel";
@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic";
 
 /** Sign-in settings: demo mode, and the rules every sign-in follows. */
 export default async function SecurityPage() {
+  await requirePageAccess();
   await ensureSeeded();
   const demoMode = await isDemoMode();
 

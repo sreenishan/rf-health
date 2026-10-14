@@ -6,6 +6,7 @@ import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
 import { reportedRows } from "../_lib/queries";
 import { ModalityTag } from "../_lib/ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export const dynamic = "force-dynamic";
  * the full report is one click away on the letterhead.
  */
 export default async function ReportedStudiesPage() {
+  await requirePageAccess();
   const now = new Date();
   const rows = await reportedRows();
   const today = rows.filter((r) => r.report && sameDay(r.report.reportedAt, now)).length;

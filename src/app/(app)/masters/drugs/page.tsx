@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { asc } from "drizzle-orm";
 import { db, drug } from "@/lib/db";
 import { DRUG_FORMS } from "@/lib/constants";
@@ -9,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { saveDrug } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +19,7 @@ export default async function MastersDrugsPage({
 }: {
   searchParams: Promise<{ edit?: string }>;
 }) {
+  await requirePageAccess();
   const { edit } = await searchParams;
   const rows = await db.select().from(drug).orderBy(asc(drug.name));
   const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
@@ -30,7 +33,7 @@ export default async function MastersDrugsPage({
         <div className="col-span-12 2xl:col-span-8">
           <Panel title={`Drug Formulary (${rows.length})`} bodyClassName="p-0">
             {rows.length === 0 ? (
-              <EmptyState title="No drugs" message="Add the first formulary entry on the right." />
+              <EmptyState title="No drugs" message="Add the first formulary entry with the Add Drug form." />
             ) : (
               <Table>
                 <THead>
@@ -40,7 +43,9 @@ export default async function MastersDrugsPage({
                     <TH>Strength</TH>
                     <TH numeric>Rate</TH>
                     <TH numeric>Reorder At</TH>
-                    <TH></TH>
+                    <TH>
+                      <span className="sr-only">Actions</span>
+                    </TH>
                   </TR>
                 </THead>
                 <TBody>
@@ -54,12 +59,13 @@ export default async function MastersDrugsPage({
                       <TD numeric>{inr(r.unitRate)}</TD>
                       <TD numeric>{r.reorderLevel}</TD>
                       <TD>
-                        <a
+                        <Link
                           href={`/masters/drugs?edit=${r.id}`}
-                          className="text-[11.5px] font-medium text-accent hover:underline"
+                          aria-label={`Edit ${r.name}`}
+                          className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
                         >
                           Edit
-                        </a>
+                        </Link>
                       </TD>
                     </TR>
                   ))}

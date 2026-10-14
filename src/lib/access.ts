@@ -74,10 +74,12 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/patients", label: "Patients", icon: "Users" },
     { href: "/appointments", label: "Appointments", icon: "CalendarDays" },
     { href: "/opd", label: "OPD Queue", icon: "ClipboardList" },
+    { href: "/emergency", label: "Casualty", icon: "Siren" },
     { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },
     { href: "/lab", label: "Laboratory", icon: "TestTube" },
     { href: "/radiology", label: "Radiology", icon: "ScanLine" },
     { href: "/pharmacy", label: "Pharmacy", icon: "Pill" },
+    { href: "/pharmacy/indents", label: "Ward Indents", icon: "PackageCheck" },
     { href: "/insurance", label: "Insurance", icon: "ShieldCheck" },
     { href: "/mrd", label: "Medical Records", icon: "FileSearch" },
     { href: "/billing", label: "Billing", icon: "Receipt" },
@@ -106,7 +108,7 @@ export function landingFor(role: string): string {
 }
 
 /** Screens every signed-in user may open, whatever their menu. */
-const OPEN_TO_ALL = [/^\/patients\/\d+$/, /^\/account$/];
+const OPEN_TO_ALL = [/^\/patients\/\d+$/, /^\/account$/, /^\/no-access$/];
 
 /** Screens narrower than their menu section. The administrator is always allowed. */
 const NARROWER: { pattern: RegExp; roles: Role[] }[] = [

@@ -27,7 +27,7 @@ import {
   type Claim,
   type Preauth,
 } from "@/lib/db";
-import { getBillSummary, getUnbilledItems } from "@/lib/billing";
+import { billNos, getBillTotals, getUnbilledItemsByEncounter } from "@/lib/billing";
 import { UHID_PREFIX, UHID_YEAR, type EncounterStatus } from "@/lib/constants";
 import { DISCHARGE_TEMPLATE_KEY } from "@/lib/templates";
 import { bedDays } from "@/lib/money";
@@ -85,17 +85,35 @@ export type RunningBill = {
  * unbilled diff the billing desk works from.
  */
 export async function getRunningBill(encounterId: number): Promise<RunningBill> {
-  const summary = await getBillSummary(encounterId);
-  const items = await getUnbilledItems(encounterId);
-  const accrued = items.reduce((n, i) => n + i.amount, 0);
-  return {
-    posted: summary.gross,
-    accrued,
-    accruedCount: items.length,
-    total: summary.gross + accrued,
-    payerShare: summary.payerTotal,
-    patientShare: summary.patientTotal,
-  };
+  return (await getRunningBills([encounterId])).get(encounterId)!;
+}
+
+/**
+ * `getRunningBill` for a whole worklist: the posted totals and the unbilled
+ * diff are each read once for every encounter (grouped queries in
+ * @/lib/billing) rather than with several queries per row. Every requested
+ * encounter is in the map.
+ */
+export async function getRunningBills(encounterIds: number[]): Promise<Map<number, RunningBill>> {
+  const [totals, unbilled] = await Promise.all([
+    getBillTotals(encounterIds),
+    getUnbilledItemsByEncounter(encounterIds),
+  ]);
+  const out = new Map<number, RunningBill>();
+  for (const id of new Set(encounterIds)) {
+    const posted = totals.get(id)!;
+    const items = unbilled.get(id) ?? [];
+    const accrued = items.reduce((n, i) => n + i.amount, 0);
+    out.set(id, {
+      posted: posted.gross,
+      accrued,
+      accruedCount: items.length,
+      total: posted.gross + accrued,
+      payerShare: posted.payerTotal,
+      patientShare: posted.patientTotal,
+    });
+  }
+  return out;
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -315,11 +333,12 @@ export async function getPreauthWorklist(now: Date = new Date()): Promise<Preaut
   const live = rows.filter(
     (r) => r.encounterStatus === STATUS_ADMITTED || preauths.has(r.encounterId)
   );
-  const diagnoses = await noteDiagnoses(live.map((r) => r.encounterId));
+  const liveIds = live.map((r) => r.encounterId);
+  const [diagnoses, bills] = await Promise.all([noteDiagnoses(liveIds), getRunningBills(liveIds)]);
 
-  const out: PreauthWorkRow[] = await Promise.all(live.map(async (r) => {
+  const out: PreauthWorkRow[] = live.map((r) => {
       const pa = preauths.get(r.encounterId) ?? null;
-      const bill = await getRunningBill(r.encounterId);
+      const bill = bills.get(r.encounterId)!;
       return {
         encounterId: r.encounterId,
         patientId: r.patientId,
@@ -341,7 +360,7 @@ export async function getPreauthWorklist(now: Date = new Date()): Promise<Preaut
         bill,
         cover: coverage(pa?.approvedAmount ?? null, bill.total),
       };
-    }));
+    });
 
   return out.sort((a, b) => rank(a) - rank(b) || b.bill.total - a.bill.total);
 }
@@ -368,6 +387,8 @@ export type ClaimWorkRow = {
   payerName: string;
   payerType: string;
   policyNo: string | null;
+  /** The bill number, as `billNo` in @/lib/billing gives it. */
+  billNo: string;
   billDate: Date;
   gross: number;
   /**
@@ -406,12 +427,18 @@ export async function getClaimWorklist(): Promise<ClaimWorkRow[]> {
       .where(eq(encounter.status, STATUS_BILLED))
       .orderBy(desc(encounter.id));
 
-  const claims = await claimByEncounter();
+  const insured = rows.filter((r) => r.payerType !== "cash");
+  // The bill figures for every row in one grouped read, computed as the bill
+  // summary computes them (gross, payer and patient shares, bill date).
+  const insuredIds = insured.map((r) => r.encounterId);
+  const [claims, bills, numbers] = await Promise.all([
+    claimByEncounter(),
+    getBillTotals(insuredIds),
+    billNos(insuredIds),
+  ]);
 
-  const out: ClaimWorkRow[] = await Promise.all(rows
-      .filter((r) => r.payerType !== "cash")
-      .map(async (r) => {
-        const summary = await getBillSummary(r.encounterId);
+  const out: ClaimWorkRow[] = insured.map((r) => {
+        const summary = bills.get(r.encounterId)!;
         const c = claims.get(r.encounterId) ?? null;
         return {
           encounterId: r.encounterId,
@@ -423,6 +450,7 @@ export async function getClaimWorklist(): Promise<ClaimWorkRow[]> {
           payerName: r.payerName,
           payerType: r.payerType,
           policyNo: r.policyNo,
+          billNo: numbers.get(r.encounterId)!,
           billDate: summary.billDate,
           gross: summary.gross,
           claimable: summary.payerTotal,
@@ -430,7 +458,7 @@ export async function getClaimWorklist(): Promise<ClaimWorkRow[]> {
           claim: c,
           recovery: recovery(c),
         };
-      }));
+      });
 
   return out.sort(
     (a, b) => claimRank(a) - claimRank(b) || b.recovery.outstanding - a.recovery.outstanding

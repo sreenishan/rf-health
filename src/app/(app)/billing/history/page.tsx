@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Files } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
-import { billNo, getBilledEncounters } from "@/lib/billing";
+import { getBilledEncounters } from "@/lib/billing";
 import { inr } from "@/lib/money";
 import { fmtDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -9,11 +9,13 @@ import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
 import { Figure } from "../_lib/figures";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 /** Every bill this hospital has raised, newest first, each one re-printable. */
 export default async function BillHistoryPage() {
+  await requirePageAccess();
   await ensureSeeded();
   const rows = await getBilledEncounters();
 
@@ -104,7 +106,7 @@ export default async function BillHistoryPage() {
                 return (
                   <TR key={r.encounterId}>
                     <TDCode className="whitespace-nowrap font-medium text-ink">
-                      {billNo(r.encounterId)}
+                      {r.billNo}
                       <span className="mt-[3px] block">
                         <Badge tone="neutral">{r.type.toUpperCase()}</Badge>
                       </span>

@@ -3,9 +3,10 @@ import { FileSearch } from "lucide-react";
 import { fmtDate } from "@/lib/utils";
 import { PageHeader, Panel, EmptyState, StatStrip, Stat } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { getCodingWorklist, getCaseRecords, mrdPosition } from "./_lib/data";
 import { CaseSheetMark } from "./_lib/ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ export const dynamic = "force-dynamic";
  * oldest discharge first. This is the desk's entire job: work the list to zero.
  */
 export default async function MrdWorklistPage() {
+  await requirePageAccess();
   const now = new Date();
   const worklist = await getCodingWorklist(now);
   const records = await getCaseRecords(undefined, now);
@@ -29,8 +31,8 @@ export default async function MrdWorklistPage() {
             title="No ICD-10 master loaded"
             message="Coding needs a code list to search against. Load the ICD-10 master from Masters before this worklist can be worked."
             action={
-              <Link href="/masters/icd">
-                <Button variant="secondary">Go to ICD-10 Master</Button>
+              <Link href="/masters/icd" className={buttonVariants({ variant: "secondary" })}>
+                Go to ICD-10 Master
               </Link>
             }
           />
@@ -45,8 +47,8 @@ export default async function MrdWorklistPage() {
         title="Coding Worklist"
         subtitle={`${worklist.length} episode${worklist.length === 1 ? "" : "s"} awaiting a code`}
         actions={
-          <Link href="/mrd/records">
-            <Button variant="secondary">Case Records</Button>
+          <Link href="/mrd/records" className={buttonVariants({ variant: "secondary" })}>
+            Case Records
           </Link>
         }
       />
@@ -68,6 +70,11 @@ export default async function MrdWorklistPage() {
             icon={<FileSearch size={20} />}
             title="Nothing waiting to be coded"
             message="Every discharged and billed episode already carries a diagnosis code."
+            action={
+              <Link href="/mrd/records" className={buttonVariants({ variant: "secondary" })}>
+                View Case Records
+              </Link>
+            }
           />
         ) : (
           <Table>
@@ -80,7 +87,9 @@ export default async function MrdWorklistPage() {
                 <TH numeric>Stay</TH>
                 <TH>Diagnosis</TH>
                 <TH>Case Sheet</TH>
-                <TH></TH>
+                <TH>
+                  <span className="sr-only">Actions</span>
+                </TH>
               </TR>
             </THead>
             <TBody>
@@ -103,10 +112,12 @@ export default async function MrdWorklistPage() {
                     <CaseSheetMark sheet={r.sheet} />
                   </TD>
                   <TD>
-                    <Link href={`/mrd/${r.encounterId}`}>
-                      <Button size="sm" variant="secondary">
-                        Code
-                      </Button>
+                    <Link
+                      href={`/mrd/${r.encounterId}`}
+                      aria-label={`Code ${r.patientName}, ${r.uhid}`}
+                      className={buttonVariants({ size: "sm", variant: "secondary" })}
+                    >
+                      Code
                     </Link>
                   </TD>
                 </TR>

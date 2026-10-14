@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { asc } from "drizzle-orm";
 import { db, appUser, consultant } from "@/lib/db";
 import { ROLE_LABEL } from "@/lib/constants";
@@ -8,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { saveUser } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -18,11 +20,13 @@ export default async function MastersUsersPage({
 }: {
   searchParams: Promise<{ edit?: string }>;
 }) {
+  const me = await requirePageAccess();
   const { edit } = await searchParams;
   const rows = await db.select().from(appUser).orderBy(asc(appUser.role), asc(appUser.name));
   const consultants = await db.select().from(consultant).orderBy(asc(consultant.name));
   const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
   const consultantName = new Map(consultants.map((c) => [c.id, c.name]));
+  const disabledCount = rows.filter((r) => !r.active).length;
 
   return (
     <>
@@ -31,9 +35,13 @@ export default async function MastersUsersPage({
 
       <div className="grid grid-cols-12 gap-4">
         <div className="col-span-12 2xl:col-span-8">
-          <Panel title={`Logins (${rows.length})`} bodyClassName="p-0">
+          <Panel
+            title={`Logins (${rows.length})`}
+            actions={disabledCount > 0 ? <span className="text-[12.5px] text-ink-3">{disabledCount} disabled</span> : undefined}
+            bodyClassName="p-0"
+          >
             {rows.length === 0 ? (
-              <EmptyState title="No users" message="Add the first login on the right." />
+              <EmptyState title="No users" message="Add the first login with the Add User form." />
             ) : (
               <Table>
                 <THead>
@@ -42,13 +50,22 @@ export default async function MastersUsersPage({
                     <TH>Username</TH>
                     <TH>Role</TH>
                     <TH>Linked Consultant</TH>
-                    <TH></TH>
+                    <TH>
+                      <span className="sr-only">Actions</span>
+                    </TH>
                   </TR>
                 </THead>
                 <TBody>
                   {rows.map((r) => (
                     <TR key={r.id}>
-                      <TD className="font-medium">{r.name}</TD>
+                      <TD className="font-medium">
+                        <span className={r.active ? undefined : "text-ink-3"}>{r.name}</span>
+                        {!r.active && (
+                          <Badge tone="critical" dot className="ml-[8px]">
+                            Disabled
+                          </Badge>
+                        )}
+                      </TD>
                       <TD className="font-mono text-[12.5px] text-ink-2">
                         {r.username ?? "–"}
                         {!r.passwordHash && <span className="ml-[6px] font-sans text-[11.5px] text-warn">no password</span>}
@@ -60,12 +77,13 @@ export default async function MastersUsersPage({
                         {r.consultantId ? (consultantName.get(r.consultantId) ?? "–") : "–"}
                       </TD>
                       <TD>
-                        <a
+                        <Link
                           href={`/masters/users?edit=${r.id}`}
-                          className="text-[11.5px] font-medium text-accent hover:underline"
+                          aria-label={`Edit ${r.name}`}
+                          className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
                         >
                           Edit
-                        </a>
+                        </Link>
                       </TD>
                     </TR>
                   ))}
@@ -108,6 +126,21 @@ export default async function MastersUsersPage({
                         {ROLE_LABEL[r]}
                       </option>
                     ))}
+                  </Select>
+                </Field>
+                <Field
+                  label="Account status"
+                  required
+                  span={12}
+                  hint={
+                    editing?.id === me.id
+                      ? "This is your own account, so it cannot be disabled here."
+                      : "A disabled login cannot sign in, and is signed out everywhere when saved."
+                  }
+                >
+                  <Select name="active" defaultValue={editing && !editing.active ? "disabled" : "active"} required>
+                    <option value="active">Active</option>
+                    <option value="disabled">Disabled</option>
                   </Select>
                 </Field>
                 <Field

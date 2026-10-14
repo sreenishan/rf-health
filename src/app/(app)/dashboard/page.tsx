@@ -21,8 +21,9 @@ import {
 } from "lucide-react";
 import { db, appointment, consultant, encounter, patient } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
-import { getCurrentUser } from "@/lib/auth";
-import { ENCOUNTER_STATUS, HOSPITAL, STATUS_TONE, type EncounterStatus } from "@/lib/constants";
+import { getCurrentUser, requirePageAccess } from "@/lib/auth";
+import { ENCOUNTER_STATUS, STATUS_TONE, type EncounterStatus } from "@/lib/constants";
+import { getHospitalBrand } from "@/lib/hospital";
 import { getBillableEncounters } from "@/lib/billing";
 import { ageSex, cn, fmtTime } from "@/lib/utils";
 import { PageHeader, Panel } from "@/components/ui/panel";
@@ -60,31 +61,14 @@ function greeting(d: Date) {
 }
 
 export default async function DashboardPage() {
+  await requirePageAccess();
   await ensureSeeded();
   const user = await getCurrentUser();
 
   const now = new Date();
   const range = resolveRange({ from: dayKey(now), to: dayKey(now) });
 
-  const census = await getCensus(range);
-  const opd = await getOpdActivity(range);
-  const newRegistrations = await getNewRegistrations(range);
-
-  const statusCount = (s: EncounterStatus) => opd.statuses.find((x) => x.status === s)?.count ?? 0;
-  const waiting = statusCount("waiting") + statusCount("vitals_done");
-  const inConsultation = statusCount("in_consultation");
-
-  // Appointments booked into today's clinic slots.
-  const appts = await db
-      .select({ status: appointment.status, n: sql<number>`count(*)::int` })
-      .from(appointment)
-      .where(and(gte(appointment.slotAt, range.from), lt(appointment.slotAt, range.end)))
-      .groupBy(appointment.status);
-  const apptBy = (s: string) => appts.find((a) => a.status === s)?.n ?? 0;
-  // A cancelled booking no longer counts as one of today's appointments.
-  const apptTotal = appts.reduce((n, a) => n + a.n, 0) - apptBy("cancelled");
-
-  // Still to arrive today; late in the day, the first bookings of tomorrow.
+  // Still to arrive in a window: today from now, or tomorrow when today is done.
   const bookedBetween = async (from: Date, to: Date) =>
     await db
             .select({
@@ -108,14 +92,39 @@ export default async function DashboardPage() {
             )
             .orderBy(asc(appointment.slotAt))
             .limit(6);
-  const upcomingToday = await bookedBetween(now, range.end);
-  const upcomingIsTomorrow = upcomingToday.length === 0;
-  const upcoming = upcomingIsTomorrow
-    ? (await bookedBetween(range.end, new Date(range.end.getTime() + 86_400_000)))
-    : upcomingToday;
 
-  // The front of today's OPD queue, in booking order.
-  const queue = await db
+  // Every panel reads independently of the others, so the reads run together
+  // rather than one round trip after another (only the alerts need the census).
+  const [
+    census,
+    opd,
+    newRegistrations,
+    appts,
+    upcomingToday,
+    upcomingTomorrow,
+    queue,
+    admissionRequestRows,
+    lab,
+    rad,
+    billable,
+    coding,
+    trends,
+    arrivals,
+    hospital,
+  ] = await Promise.all([
+    getCensus(range),
+    getOpdActivity(range),
+    getNewRegistrations(range),
+    // Appointments booked into today's clinic slots.
+    db
+      .select({ status: appointment.status, n: sql<number>`count(*)::int` })
+      .from(appointment)
+      .where(and(gte(appointment.slotAt, range.from), lt(appointment.slotAt, range.end)))
+      .groupBy(appointment.status),
+    bookedBetween(now, range.end),
+    bookedBetween(range.end, new Date(range.end.getTime() + 86_400_000)),
+    // The front of today's OPD queue, in booking order.
+    db
       .select({
         id: encounter.id,
         status: encounter.status,
@@ -140,24 +149,40 @@ export default async function DashboardPage() {
         )
       )
       .orderBy(asc(encounter.startedAt))
-      .limit(6);
+      .limit(6),
+    db.select({ n: sql<number>`count(*)::int` }).from(encounter).where(eq(encounter.status, "admission_advised")),
+    // Work queues, counted exactly as each module's own screen counts them.
+    labRows(),
+    radiologyRows(),
+    getBillableEncounters(),
+    getCodingWorklist(now),
+    getTrends(range.from),
+    getArrivalsByHour(range.from),
+    getHospitalBrand(),
+  ]);
+  const alerts = await getAlerts(now, census.wards);
 
-  const admissionRequests =
-    (await db
-            .select({ n: sql<number>`count(*)::int` })
-            .from(encounter)
-            .where(eq(encounter.status, "admission_advised")))[0]?.n ?? 0;
+  const statusCount = (s: EncounterStatus) => opd.statuses.find((x) => x.status === s)?.count ?? 0;
+  const waiting = statusCount("waiting") + statusCount("vitals_done");
+  const inConsultation = statusCount("in_consultation");
 
-  // Work queues, counted exactly as each module's own screen counts them.
-  const lab = await labRows();
+  const apptBy = (s: string) => appts.find((a) => a.status === s)?.n ?? 0;
+  // A cancelled booking no longer counts as one of today's appointments.
+  const apptTotal = appts.reduce((n, a) => n + a.n, 0) - apptBy("cancelled");
+
+  // Still to arrive today; late in the day, the first bookings of tomorrow.
+  const upcomingIsTomorrow = upcomingToday.length === 0;
+  const upcoming = upcomingIsTomorrow ? upcomingTomorrow : upcomingToday;
+
+  const admissionRequests = admissionRequestRows[0]?.n ?? 0;
+
   const labToCollect = lab.filter((r) => r.stage === "ordered" && !r.encounter.endedAt).length;
   const labToResult = lab.filter((r) => r.stage === "collected").length;
   const labToValidate = lab.filter((r) => r.stage === "resulted").length;
-  const rad = await radiologyRows();
   const radToPerform = rad.filter((r) => r.order.status === "ordered").length;
   const radToReport = rad.filter((r) => r.order.status === "performed").length;
-  const toBill = (await getBillableEncounters()).length;
-  const toCode = (await getCodingWorklist(now)).length;
+  const toBill = billable.length;
+  const toCode = coding.length;
 
   const pending: { label: string; count: number; href: string; icon: LucideIcon }[] = [
     { label: "Admission requests", count: admissionRequests, href: "/admissions", icon: LogIn },
@@ -170,9 +195,6 @@ export default async function DashboardPage() {
     { label: "Records to code", count: toCode, href: "/mrd", icon: FileSearch },
   ];
 
-  const trends = await getTrends(range.from);
-  const arrivals = await getArrivalsByHour(range.from);
-  const alerts = await getAlerts(now, census.wards);
 
   const stages = opd.statuses.filter((s) => s.count > 0);
   const firstName = user?.name ?? "";
@@ -183,7 +205,7 @@ export default async function DashboardPage() {
         title={`${greeting(now)}${firstName ? `, ${firstName}` : ""}`}
         subtitle={
           <>
-            {HOSPITAL.name} · Today&apos;s hospital overview ·{" "}
+            {hospital.name} · Today&apos;s hospital overview ·{" "}
             {now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
           </>
         }
@@ -487,7 +509,7 @@ function StatCard({
           </div>
         )}
       </div>
-      <p className="mt-[8px] truncate text-[12.5px] text-ink-3">{context}</p>
+      <p className="mt-[8px] text-[12.5px] text-ink-3 sm:truncate">{context}</p>
     </Link>
   );
 }
@@ -563,11 +585,12 @@ function AlertsPanel({ alerts, now }: { alerts: Alert[]; now: Date }) {
                   <Icon size={15} strokeWidth={2} aria-hidden />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13.5px] font-semibold text-ink">
+                  {/* Wraps rather than truncates: the patient's name must stay readable on a phone. */}
+                  <span className="block break-words text-[13.5px] font-semibold text-ink">
                     <span className="sr-only">{a.severity === "critical" ? "Critical: " : "Follow up: "}</span>
                     {a.title}
                   </span>
-                  <span className="block truncate text-[12.5px] text-ink-3">{a.detail}</span>
+                  <span className="block text-[12.5px] text-ink-3 sm:truncate">{a.detail}</span>
                 </span>
                 {a.at && <span className="hidden shrink-0 pt-[2px] text-[12px] text-ink-3 tnum sm:block">{ago(now, a.at)}</span>}
                 <ArrowRight size={14} strokeWidth={2} className="mt-[4px] hidden shrink-0 text-line-2 group-hover:text-accent sm:block" />

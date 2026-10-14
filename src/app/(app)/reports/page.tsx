@@ -17,6 +17,7 @@ import { ClinicalMixPanel } from "./_panels/clinical-mix";
 import { DiagnosticsPanel } from "./_panels/diagnostics";
 import { OpdPanel } from "./_panels/opd";
 import { RevenuePanel } from "./_panels/revenue";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -42,16 +43,20 @@ export default async function ReportsPage({
 }: {
   searchParams: Promise<{ from?: string; to?: string }>;
 }) {
+  await requirePageAccess();
   await ensureSeeded();
 
   const range = resolveRange(await searchParams);
 
-  const census = await getCensus(range);
-  const opd = await getOpdActivity(range);
-  const revenue = await getRevenue(range);
-  const diagnostics = await getDiagnostics(range);
-  const mix = await getClinicalMix(range);
-  const registrations = await getNewRegistrations(range);
+  // Six independent sections: read together, not one round trip after another.
+  const [census, opd, revenue, diagnostics, mix, registrations] = await Promise.all([
+    getCensus(range),
+    getOpdActivity(range),
+    getRevenue(range),
+    getDiagnostics(range),
+    getClinicalMix(range),
+    getNewRegistrations(range),
+  ]);
 
   const now = new Date();
 

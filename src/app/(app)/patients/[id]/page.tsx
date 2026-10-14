@@ -27,7 +27,8 @@ import {
   prescription,
   ward, first } from "@/lib/db";
 import { LAB_ORDER_STATUS, RADIOLOGY_STATUS } from "@/lib/constants";
-import { canAccess, getCurrentUser } from "@/lib/auth";
+import { canAccess, requirePageAccess } from "@/lib/auth";
+import { canAct } from "@/lib/action-roles";
 import { auditEntries } from "@/lib/audit";
 import { AuditTrail } from "@/components/audit-trail";
 import { PatientHeader } from "@/components/patient-header";
@@ -104,6 +105,7 @@ export default async function PatientProfilePage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ tab?: string }>;
 }) {
+  const me = await requirePageAccess();
   const { id } = await params;
   const { tab: rawTab } = await searchParams;
   const patientId = Number(id);
@@ -187,8 +189,13 @@ export default async function PatientProfilePage({
   docs.sort((a, b) => b.at.getTime() - a.at.getTime());
 
   const history = await auditEntries({ patientId: p.id });
-  const me = await getCurrentUser();
-  const canEdit = !!me && canAccess(me.role, `/patients/${p.id}/edit`);
+  // Every role reaches this record, so each control is offered only to the
+  // roles that can open its screen or run its action.
+  const canEdit = canAccess(me.role, `/patients/${p.id}/edit`);
+  const canBook = canAct(me.role, "bookOpdVisit") && canAccess(me.role, `/patients/${p.id}/book-opd`);
+  const canConsult = canAccess(me.role, "/doctor/consult/0");
+  const canOpenBeds = canAccess(me.role, "/beds/0");
+  const canOpenRegister = canAccess(me.role, "/patients");
 
   const counts: Record<TabKey, number | null> = {
     overview: null,
@@ -199,12 +206,20 @@ export default async function PatientProfilePage({
     history: history.length,
   };
 
-  const bookOpd = (
+  const bookOpd = canBook ? (
     <Link href={`/patients/${p.id}/book-opd`} className={buttonVariants({ size: "lg" })}>
       <CalendarPlus size={15} strokeWidth={2} />
       Book OPD Visit
     </Link>
-  );
+  ) : null;
+  // The next step from an empty tab: everything on it starts with a visit.
+  // Offered only to roles that can book one.
+  const emptyAction = canBook ? (
+    <Link href={`/patients/${p.id}/book-opd`} className={buttonVariants({ variant: "secondary" })}>
+      <CalendarPlus size={14} strokeWidth={2} aria-hidden />
+      Book OPD Visit
+    </Link>
+  ) : undefined;
   const headerActions = (
     <>
       {canEdit && (
@@ -220,9 +235,13 @@ export default async function PatientProfilePage({
   return (
     <>
       <div className="mb-[10px] text-[12.5px] text-ink-3">
-        <Link href="/patients" className="hover:text-accent hover:underline">
-          Patients
-        </Link>
+        {canOpenRegister ? (
+          <Link href="/patients" className="hover:text-accent hover:underline">
+            Patients
+          </Link>
+        ) : (
+          <span>Patient record</span>
+        )}
         <span className="mx-1.5">/</span>
         <span className="font-mono tnum">{p.uhid}</span>
       </div>
@@ -272,6 +291,8 @@ export default async function PatientProfilePage({
           openStay={openStay}
           currentBed={currentBed}
           bookOpd={bookOpd}
+          canConsult={canConsult}
+          canOpenBeds={canOpenBeds}
         />
       )}
 
@@ -285,7 +306,7 @@ export default async function PatientProfilePage({
               action={bookOpd}
             />
           ) : (
-            <VisitsTable encounters={encounters} stayByEnc={stayByEnc} />
+            <VisitsTable encounters={encounters} stayByEnc={stayByEnc} canConsult={canConsult} />
           )}
         </Panel>
       )}
@@ -297,6 +318,7 @@ export default async function PatientProfilePage({
               icon={<Pill strokeWidth={1.5} />}
               title="Nothing prescribed yet"
               message="Medicines a consultant prescribes during a visit appear here, with the visit they belong to."
+              action={emptyAction}
             />
           ) : (
             <Table className="min-w-[860px]">
@@ -338,7 +360,7 @@ export default async function PatientProfilePage({
         <div className="space-y-[20px]">
           <Panel title="Laboratory" bodyClassName="p-0" actions={<span className="text-[12.5px] text-ink-3">{labs.length} ordered</span>}>
             {labs.length === 0 ? (
-              <EmptyState icon={<FlaskConical strokeWidth={1.5} />} title="No lab tests ordered" message="Tests a consultant orders appear here as they move from sample to released report." />
+              <EmptyState icon={<FlaskConical strokeWidth={1.5} />} title="No lab tests ordered" message="Tests a consultant orders appear here as they move from sample to released report." action={emptyAction} />
             ) : (
               <Table className="min-w-[820px]">
                 <THead>
@@ -391,7 +413,7 @@ export default async function PatientProfilePage({
 
           <Panel title="Imaging" bodyClassName="p-0" actions={<span className="text-[12.5px] text-ink-3">{imaging.length} ordered</span>}>
             {imaging.length === 0 ? (
-              <EmptyState icon={<ScanLine strokeWidth={1.5} />} title="No imaging ordered" message="X-rays, ultrasound, CT, MRI, ECG and echo studies appear here with their report." />
+              <EmptyState icon={<ScanLine strokeWidth={1.5} />} title="No imaging ordered" message="X-rays, ultrasound, CT, MRI, ECG and echo studies appear here with their report." action={emptyAction} />
             ) : (
               <Table className="min-w-[820px]">
                 <THead>
@@ -456,6 +478,7 @@ export default async function PatientProfilePage({
               icon={<FileText strokeWidth={1.5} />}
               title="No documents yet"
               message="Prescriptions, lab and imaging reports, discharge summaries and final bills appear here once they exist."
+              action={emptyAction}
             />
           ) : (
             <ul className="divide-y divide-line">
@@ -502,11 +525,14 @@ function VisitsTable({
   encounters,
   stayByEnc,
   compact = false,
+  canConsult,
 }: {
   encounters: EncounterRow[];
   stayByEnc: Map<number, { dischargedAt: Date | null; admittedAt: Date }>;
   /** Narrow column on the Overview: tighter rows, short link text. */
   compact?: boolean;
+  /** Only roles that can open the consultation screen get the link. */
+  canConsult: boolean;
 }) {
   return (
     <Table density={compact ? "compact" : "default"} className={compact ? undefined : "min-w-[860px]"}>
@@ -536,9 +562,13 @@ function VisitsTable({
               </TD>
               <TD className="whitespace-nowrap text-right">
                 {e.type === "opd" ? (
-                  <Link href={`/doctor/consult/${e.id}`} className="font-medium text-accent hover:underline">
-                    {compact ? "Open" : "Open consultation"}
-                  </Link>
+                  canConsult ? (
+                    <Link href={`/doctor/consult/${e.id}`} className="font-medium text-accent hover:underline">
+                      {compact ? "Open" : "Open consultation"}
+                    </Link>
+                  ) : (
+                    <span className="text-[13px] text-ink-3">OPD visit</span>
+                  )
                 ) : stay ? (
                   <span className="text-[13px] text-ink-3">
                     Stay {fmtDate(stay.admittedAt)}
@@ -562,12 +592,16 @@ function Overview({
   openStay,
   currentBed,
   bookOpd,
+  canConsult,
+  canOpenBeds,
 }: {
   p: typeof patient.$inferSelect;
   encounters: EncounterRow[];
   openStay?: { admittedAt: Date };
   currentBed?: { bedId: number; bedNumber: string; wardName: string };
   bookOpd: React.ReactNode;
+  canConsult: boolean;
+  canOpenBeds: boolean;
 }) {
   const opdCount = encounters.filter((e) => e.type === "opd").length;
   const ipdCount = encounters.length - opdCount;
@@ -593,9 +627,11 @@ function Overview({
                 Admitted in <span className="font-semibold">{currentBed.wardName} · {currentBed.bedNumber}</span>
                 <span className="text-ink-3">· Day {dayOfStay(openStay.admittedAt)} of stay</span>
               </p>
-              <Link href={`/beds/${currentBed.bedId}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
-                Ward record
-              </Link>
+              {canOpenBeds && (
+                <Link href={`/beds/${currentBed.bedId}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
+                  Ward record
+                </Link>
+              )}
             </div>
           ) : activeOpd ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -604,9 +640,11 @@ function Overview({
                 In today&rsquo;s OPD with <span className="font-semibold">{activeOpd.consultantName}</span>
                 <StatusBadge status={activeOpd.status} />
               </p>
-              <Link href={`/doctor/consult/${activeOpd.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
-                Open consultation
-              </Link>
+              {canConsult && (
+                <Link href={`/doctor/consult/${activeOpd.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
+                  Open consultation
+                </Link>
+              )}
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -637,7 +675,7 @@ function Overview({
               action={bookOpd}
             />
           ) : (
-            <VisitsTable encounters={encounters.slice(0, 5)} stayByEnc={new Map()} compact />
+            <VisitsTable encounters={encounters.slice(0, 5)} stayByEnc={new Map()} compact canConsult={canConsult} />
           )}
         </Panel>
       </div>

@@ -3,12 +3,14 @@ import { FlaskConical, ScanLine, TestTube } from "lucide-react";
 import { collectSample } from "@/app/actions/diagnostics";
 import { SPECIMENS } from "@/lib/constants";
 import { ageSex, fmtDate, fmtTime } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { templateFor, waitedFor } from "./_lib/analytes";
 import { imagingOrderCount, labRows } from "./_lib/queries";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +43,7 @@ const Divider = () => <span aria-hidden className="h-8 w-px shrink-0 bg-line" />
 const STALE_MINUTES = 240;
 
 export default async function PendingSamplesPage() {
+  await requirePageAccess();
   const rows = await labRows();
   const now = new Date();
 
@@ -155,6 +158,11 @@ export default async function PendingSamplesPage() {
                       }
                     >
                       {waitedFor(r.order.orderedAt, now)}
+                      {stale && (
+                        <Badge tone="critical" className="mt-1 flex w-fit px-1.5 py-0 text-[11px]">
+                          Overdue
+                        </Badge>
+                      )}
                     </TD>
                     <TD>
                       <form action={collectSample} className="flex items-center gap-1.5">
@@ -167,7 +175,7 @@ export default async function PendingSamplesPage() {
                           id={`specimen-${r.order.id}`}
                           name="specimen"
                           defaultValue={templateFor(r.order.testName).specimen}
-                          className="h-7 w-[188px] text-[12px]"
+                          className="h-[32px] pointer-coarse:h-[36px] w-[188px] text-[12px]"
                         >
                           {SPECIMENS.map((s) => (
                             <option key={s} value={s}>

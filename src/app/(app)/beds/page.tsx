@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, LogOut } from "lucide-react";
 import { dayOfStay, inr } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import {
   TILE_WELL,
   TileRail,
 } from "./board-ui";
+import { canAccess, requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,10 @@ export default async function BedBoardPage({
 }: {
   searchParams: Promise<{ admitted?: string }>;
 }) {
+  const user = await requirePageAccess();
   const { admitted } = await searchParams;
+  // Doctors and nurses read the board too; only some roles work admissions.
+  const canOpenAdmissions = canAccess(user.role, "/admissions");
   const admittedBedId = Number(admitted);
 
   const board = await loadBedBoard();
@@ -43,12 +47,14 @@ export default async function BedBoardPage({
         title="Bed Board"
         subtitle={`${totals.occupied} of ${totals.total} beds occupied · ${totals.vacant} ready for admission across ${board.length} wards`}
         actions={
-          <Link
-            href="/admissions"
-            className={buttonVariants({ variant: "secondary", size: "md" })}
-          >
-            Admission Requests
-          </Link>
+          canOpenAdmissions ? (
+            <Link
+              href="/admissions"
+              className={buttonVariants({ variant: "secondary", size: "md" })}
+            >
+              Admission Requests
+            </Link>
+          ) : undefined
         }
       />
 
@@ -214,7 +220,7 @@ function BedTile({
   return (
     <Link
       href={`/beds/${bed.id}`}
-      title={`${bed.bedNumber} · ${o.patientName} (${o.uhid})`}
+      title={`${bed.bedNumber} · ${BED_STATE_LABEL[bed.state]} · ${o.patientName} (${o.uhid})`}
       className={cn(
         TILE_BASE,
         t.shell,
@@ -227,12 +233,17 @@ function BedTile({
         <span className={cn("tnum text-[12.5px] font-semibold leading-[13px]", t.number)}>
           {bed.bedNumber}
         </span>
+        <span className="sr-only">{BED_STATE_LABEL[bed.state]}</span>
         <span
           className={cn(
-            "tnum shrink-0 rounded-[3px] px-1 text-[10px] font-semibold leading-[13px]",
+            "tnum inline-flex shrink-0 items-center gap-[3px] rounded-[3px] px-1 text-[10px] font-semibold leading-[13px]",
             t.chip
           )}
         >
+          {/* A shape as well as a colour: discharge pending is never told by amber alone. */}
+          {bed.state === "discharge_pending" && (
+            <LogOut size={10} strokeWidth={2.5} aria-hidden className="shrink-0" />
+          )}
           Day {dayOfStay(o.admittedAt)}
         </span>
       </span>

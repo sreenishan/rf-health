@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Check, ChevronsUpDown, Menu, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react";
@@ -13,6 +13,7 @@ import { Toaster } from "@/components/toaster";
 import { CommandPalette, OPEN_PALETTE_EVENT } from "@/components/command-palette";
 import { HelpMenu, NotificationsMenu } from "@/components/header-menus";
 import { PatientQuickView } from "@/components/patient-quick-view";
+import { useFocusTrap } from "@/components/ui/use-focus-trap";
 import type { Flash } from "@/lib/flash";
 
 type U = { id: number; name: string; role: string };
@@ -53,6 +54,13 @@ export function ShellFrame({
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const pathname = usePathname();
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const drawerCloseRef = useRef<HTMLButtonElement>(null);
+
+  // A modal drawer: focus starts on its close button, Tab stays inside, and
+  // closing it hands focus back to the menu button that opened it.
+  useFocusTrap(drawerOpen, drawerRef, { initialFocus: drawerCloseRef, returnFocus: menuButtonRef });
 
   // Close the drawer whenever the route changes.
   useEffect(() => setDrawerOpen(false), [pathname]);
@@ -78,6 +86,14 @@ export function ShellFrame({
 
   return (
     <div className="min-h-dvh bg-surface-2">
+      {/* Keyboard users skip the sidebar and header straight to the page. */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-1/2 focus:top-[64px] focus:-translate-x-1/2 focus:z-[70] focus:rounded-[8px] focus:border focus:border-line focus:bg-white focus:px-[14px] focus:py-[10px] focus:text-[13px] focus:font-semibold focus:text-accent focus:shadow-[var(--shadow-pop)]"
+      >
+        Skip to content
+      </a>
+
       {/* ── Desktop sidebar ──────────────────────────────────────────────── */}
       <aside
         data-app-sidebar
@@ -100,12 +116,14 @@ export function ShellFrame({
 
       {/* ── Mobile / tablet drawer (rendered only while open) ────────────── */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+        <div ref={drawerRef} className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+          {/* Pointer-only scrim: the close button inside the drawer is the keyboard route. */}
           <button
             type="button"
             aria-label="Close navigation"
+            tabIndex={-1}
             onClick={() => setDrawerOpen(false)}
-            className="scrim-in absolute inset-0 bg-[rgb(7_24_34/0.5)]"
+            className="scrim-in absolute inset-0 bg-scrim/50"
           />
           <aside
             data-app-sidebar
@@ -120,6 +138,7 @@ export function ShellFrame({
               collapsed={false}
               headerAction={
                 <button
+                  ref={drawerCloseRef}
                   type="button"
                   onClick={() => setDrawerOpen(false)}
                   aria-label="Close navigation"
@@ -142,13 +161,15 @@ export function ShellFrame({
       >
         <header
           data-app-header
-          className="sticky top-0 z-20 border-b border-line bg-white/95 backdrop-blur-[6px]"
+          className="sticky top-0 z-20 border-b border-line bg-white"
         >
           <div className="mx-auto flex h-[60px] w-full max-w-[1680px] items-center gap-[12px] min-[2400px]:max-w-[2000px] px-[16px] sm:px-[24px] xl:px-[32px]">
             <button
+              ref={menuButtonRef}
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open navigation"
+              aria-expanded={drawerOpen}
               className="-ml-[6px] flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-[8px] text-ink-2 hover:bg-surface-2 hover:text-ink lg:hidden"
             >
               <Menu size={20} strokeWidth={1.75} />
@@ -156,7 +177,7 @@ export function ShellFrame({
 
             {/* Where am I: role, then section. The page title itself lives in
                 the page header below, so it is never said twice at the same size. */}
-            <nav aria-label="Breadcrumb" className="min-w-0 flex-1 lg:flex-none">
+            <nav aria-label="Breadcrumb" className="min-w-0 flex-1 xl:flex-none">
               <ol className="flex min-w-0 items-center gap-[6px] text-[13px]">
                 <li className="hidden shrink-0 text-ink-3 sm:block">{roleLabel}</li>
                 {current && (
@@ -172,37 +193,43 @@ export function ShellFrame({
               </ol>
             </nav>
 
-            {/* Global search: opens the command palette (also Ctrl+K anywhere). */}
+            {/* Global search: opens the command palette (also Ctrl+K anywhere).
+                Full field from 1280px; below that (and beside the 280px sidebar
+                on small laptops) it is the icon button in the action group. */}
             <button
               type="button"
               onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
-              className="mx-auto hidden h-[38px] w-full max-w-[420px] items-center gap-[10px] rounded-[8px] border border-line bg-surface-3 px-[12px] text-left text-[13px] text-ink-3 hover:border-line-2 hover:bg-white lg:flex"
+              className="mx-auto hidden h-[38px] w-full max-w-[420px] items-center gap-[10px] rounded-[8px] border border-line bg-surface-3 px-[12px] text-left text-[13px] text-ink-3 hover:border-line-2 hover:bg-white xl:flex"
             >
               <Search size={16} strokeWidth={2} aria-hidden />
-              <span className="flex-1">Search patients, UHID or phone</span>
+              <span className="min-w-0 flex-1 truncate">Search patients, UHID or phone</span>
               <kbd className="rounded-[5px] border border-line bg-white px-[6px] py-[1px] font-sans text-[11px] text-ink-3">Ctrl K</kbd>
             </button>
 
-            <div className="ml-auto flex shrink-0 items-center gap-[8px] lg:ml-0">
+            <div className="ml-auto flex shrink-0 items-center gap-[8px] xl:ml-0">
               <button
                 type="button"
                 onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
                 aria-label="Search patients and screens"
-                className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-ink-2 hover:bg-surface-2 hover:text-ink lg:hidden"
+                className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-ink-2 hover:bg-surface-2 hover:text-ink xl:hidden"
               >
                 <Search size={18} strokeWidth={1.75} />
               </button>
               <NotificationsMenu />
-              <span className="hidden sm:block">
-                <HelpMenu />
-              </span>
+              {/* Below 640px the Help button gives its room to the page title;
+                  the same menu opens from "Help" in the account menu. */}
+              <HelpMenu triggerClassName="max-sm:hidden" />
               {role === "admin" && canReset && <ResetButton />}
               <RoleSwitcher users={users} current={user} demoMode={demoMode} />
             </div>
           </div>
         </header>
 
-        <main className="mx-auto w-full min-w-0 max-w-[1680px] flex-1 min-[2400px]:max-w-[2000px] px-[16px] py-[20px] sm:px-[24px] sm:py-[28px] xl:px-[32px]">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full min-w-0 max-w-[1680px] flex-1 min-[2400px]:max-w-[2000px] px-[16px] py-[20px] sm:px-[24px] sm:py-[28px] xl:px-[32px]"
+        >
           {children}
         </main>
       </div>
@@ -331,7 +358,7 @@ function Workspace({
         aria-label={collapsed ? `Workspace: ${hospital.name}` : undefined}
         {...tip.props(hospital.name)}
         className={cn(
-          "flex items-center rounded-[10px] border border-rail-line bg-rail-2/60 text-left transition-colors duration-150 hover:border-[#224a5d] hover:bg-rail-2",
+          "flex items-center rounded-[10px] border border-rail-line bg-rail-2/60 text-left transition-colors duration-150 hover:border-rail-hover hover:bg-rail-2",
           collapsed ? "h-[44px] w-[44px] justify-center" : "w-full gap-[12px] px-[12px] py-[11px]"
         )}
       >
@@ -362,7 +389,7 @@ function Workspace({
             role="dialog"
             aria-label="Workspace"
             className={cn(
-              "absolute z-50 rounded-[10px] border border-rail-line bg-[#0c2a39] p-[6px] shadow-[0_12px_32px_rgb(0_0_0/0.3)]",
+              "absolute z-50 rounded-[10px] border border-rail-line bg-rail-pop p-[6px] shadow-[0_12px_32px_rgb(0_0_0/0.3)]",
               collapsed ? "left-[64px] top-[10px] w-[248px]" : "left-[16px] right-[16px] top-[calc(100%-8px)]"
             )}
           >

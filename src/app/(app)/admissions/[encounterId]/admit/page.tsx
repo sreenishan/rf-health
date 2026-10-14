@@ -23,6 +23,7 @@ import { PageHeader, Panel, Stat } from "@/components/ui/panel";
 import { PatientHeader } from "@/components/patient-header";
 import { BED_STATE_LABEL, loadBedBoard, type BoardBed, type BoardWard } from "../../../beds/board-data";
 import { countPending, OccupancyMeter } from "../../../beds/board-ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +61,9 @@ const BLOCKED_HATCH = {
     "repeating-linear-gradient(45deg, rgb(29 78 216 / 0.13) 0 1px, rgb(0 0 0 / 0) 1px 6px)",
 };
 
+/** How far back "Admitted On" may reach; admitPatient enforces the same bound. */
+const MAX_BACKDATE_DAYS = 7;
+
 /**
  * `YYYY-MM-DDTHH:mm` in the machine's own timezone — the only format
  * `<input type="datetime-local">` accepts, and the one the server action reads
@@ -78,10 +82,11 @@ export default async function AdmitPage({
   searchParams,
 }: {
   params: Promise<{ encounterId: string }>;
-  searchParams: Promise<{ bed?: string }>;
+  searchParams: Promise<{ bed?: string; when?: string; after?: string }>;
 }) {
+  await requirePageAccess();
   const { encounterId: raw } = await params;
-  const { bed: bedError } = await searchParams;
+  const { bed: bedError, when: whenError, after } = await searchParams;
   const encounterId = Number(raw);
   if (!Number.isInteger(encounterId)) notFound();
 
@@ -143,9 +148,18 @@ export default async function AdmitPage({
   const bedTotal = board.reduce((n, w) => n + w.total, 0);
 
   // Defaults to this moment; a clerk entering a patient who reached the ward
-  // earlier back-dates it. Nothing later than now is offered — the action
-  // clamps a future value anyway.
-  const nowValue = datetimeLocalValue(new Date());
+  // earlier back-dates it, by up to a week. Nothing later than now is offered —
+  // the action clamps a future value anyway.
+  const now = new Date();
+  const nowValue = datetimeLocalValue(now);
+  const minValue = datetimeLocalValue(new Date(now.getTime() - MAX_BACKDATE_DAYS * 24 * 60 * 60 * 1000));
+  const bedFreeAt = Number(after);
+  const whenMessage =
+    whenError === "old"
+      ? `Admitted On can be back-dated by at most ${MAX_BACKDATE_DAYS} days. Enter a time within the last week, or leave it at now.`
+      : whenError === "bed" && Number.isFinite(bedFreeAt)
+        ? `The chosen bed was occupied until ${fmtDateTime(new Date(bedFreeAt))}. Set Admitted On after that time, or pick another bed.`
+        : null;
 
   return (
     <>
@@ -186,6 +200,13 @@ export default async function AdmitPage({
               ? "That bed was allocated to another patient a moment ago. The board below is current. Pick another bed and confirm again."
               : "Select a bed from the board below before confirming or reserving."}
           </p>
+        </div>
+      )}
+
+      {whenMessage && (
+        <div className="mb-4 flex items-start gap-2 rounded border border-warn-border bg-warn-soft px-3 py-2 text-[12px] leading-snug text-warn">
+          <AlertTriangle size={14} strokeWidth={2.5} className="mt-px shrink-0" />
+          <p>{whenMessage}</p>
         </div>
       )}
 
@@ -277,12 +298,13 @@ export default async function AdmitPage({
                   label="Admitted On"
                   required
                   span={4}
-                  hint="Defaults to now; back-date it if the patient reached the ward earlier."
+                  hint="Defaults to now; back-date it, up to a week, if the patient reached the ward earlier."
                 >
                   <Input
                     name="admittedAt"
                     type="datetime-local"
                     defaultValue={nowValue}
+                    min={minValue}
                     max={nowValue}
                     step={60}
                     required

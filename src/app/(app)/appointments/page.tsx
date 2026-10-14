@@ -4,7 +4,7 @@ import { CalendarDays, CalendarPlus, CheckCircle2, ChevronLeft, ChevronRight, Pl
 import { and, asc, eq, gte, lt } from "drizzle-orm";
 import { appointment, consultant, db, patient } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
-import { DEPARTMENTS, SLOT_TIMES, type Department } from "@/lib/constants";
+import { APPOINTMENT_STATUS, DEPARTMENTS, SLOT_TIMES, type Department } from "@/lib/constants";
 import { cn, fmtDate, fmtTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
@@ -31,6 +31,8 @@ import {
 } from "./_lib/scheduling";
 import { AppointmentBadge, Figure, FigureRule, FillMeter } from "./_lib/scheduling-ui";
 import { ListView } from "./_lib/list-view";
+import { canAccess, requirePageAccess } from "@/lib/auth";
+import { canAct } from "@/lib/action-roles";
 
 export const dynamic = "force-dynamic";
 
@@ -104,12 +106,15 @@ export default async function AppointmentsPage({
 }: {
   searchParams: Promise<{ date?: string; booked?: string; view?: string; range?: string; status?: string }>;
 }) {
+  const user = await requirePageAccess();
   await ensureSeeded();
+  // Doctors read the schedule; only the roles bookAppointment accepts book.
+  const canBook = canAct(user.role, "bookAppointment") && canAccess(user.role, "/appointments/new");
   const { date, booked, view, range, status } = await searchParams;
-  if (view === "week") return <WeekView date={date} />;
+  if (view === "week") return <WeekView date={date} canBook={canBook} />;
   if (view === "list") {
     await ensureSeeded();
-    return <ListView date={date} range={range} status={status} toggle={<ViewToggle view="list" iso={date ?? isoDate(new Date())} />} />;
+    return <ListView date={date} range={range} status={status} canBook={canBook} toggle={<ViewToggle view="list" iso={date ?? isoDate(new Date())} />} />;
   }
 
   const today = new Date();
@@ -187,13 +192,15 @@ export default async function AppointmentsPage({
           <>
             <ViewToggle view="day" iso={iso} />
             <DayNav day={day} today={today} />
-            <Link
-              href={withParams("/appointments/new", { date: iso })}
-              className={buttonVariants({ size: "md" })}
-            >
-              <CalendarPlus size={14} strokeWidth={2} />
-              Book Appointment
-            </Link>
+            {canBook && (
+              <Link
+                href={withParams("/appointments/new", { date: iso })}
+                className={buttonVariants({ size: "md" })}
+              >
+                <CalendarPlus size={14} strokeWidth={2} />
+                Book Appointment
+              </Link>
+            )}
           </>
         }
       />
@@ -334,6 +341,7 @@ export default async function AppointmentsPage({
                             consultantName={c.name}
                             slot={slot}
                             iso={iso}
+                            canBook={canBook}
                             highlight={cells.get(`${c.id}|${slot}`)?.id === justBookedId}
                           />
                         </td>
@@ -405,6 +413,7 @@ function SlotCell({
   consultantName,
   slot,
   iso,
+  canBook,
   highlight,
 }: {
   booking?: Booking;
@@ -412,8 +421,25 @@ function SlotCell({
   consultantName: string;
   slot: string;
   iso: string;
+  /** Roles that cannot book see a free slot as free, not as a booking link. */
+  canBook: boolean;
   highlight?: boolean;
 }) {
+  if (!booking && !canBook) {
+    return (
+      <span
+        title={`${slotLabel(slot)} with ${consultantName} is free`}
+        className={cn(
+          SLOT_TILE,
+          "items-center justify-center border-transparent bg-surface-2 shadow-[inset_0_1px_2px_rgb(12_40_38/0.04)]"
+        )}
+      >
+        <span className="sr-only">
+          {slotLabel(slot)} with {consultantName} is free
+        </span>
+      </span>
+    );
+  }
   if (!booking) {
     return (
       <Link
@@ -439,10 +465,11 @@ function SlotCell({
   }
 
   const tile = STATUS_TILE[booking.status as AppointmentStatus] ?? STATUS_TILE.booked;
+  const statusLabel = APPOINTMENT_STATUS[booking.status as AppointmentStatus] ?? booking.status;
   return (
     <Link
       href={`/appointments/${booking.id}`}
-      title={`${booking.patientName} (${booking.uhid}) · ${slotLabel(slot)} · ${booking.reason ?? "No reason recorded"}`}
+      title={`${booking.patientName} (${booking.uhid}) · ${slotLabel(slot)} · ${statusLabel} · ${booking.reason ?? "No reason recorded"}`}
       className={cn(
         SLOT_TILE,
         tile.shell,
@@ -452,6 +479,10 @@ function SlotCell({
       <span aria-hidden className={cn("absolute inset-y-0 left-0 w-[3px]", tile.rail)} />
       <span className="truncate text-[11.5px] font-medium leading-[14px] tracking-[-0.01em] text-ink">
         {booking.patientName}
+        <span className="sr-only">
+          {", "}
+          {slotLabel(slot)}, {statusLabel}
+        </span>
       </span>
       <span className={cn("truncate text-[10px] leading-[12px]", tile.reason)}>
         {booking.reason ?? "Reason not recorded"}
@@ -570,7 +601,7 @@ type WeekCell = { total: number; confirmed: number; arrived: number; seen: numbe
  * how many of that clinic's slots are held, with a fill meter against the day's
  * capacity, and links into that day's grid.
  */
-async function WeekView({ date }: { date?: string }) {
+async function WeekView({ date, canBook }: { date?: string; canBook: boolean }) {
   const today = new Date();
   const anchor = parseIsoDate(date, today);
   const first = parseIsoDate(isoDate(anchor), today);
@@ -629,13 +660,15 @@ async function WeekView({ date }: { date?: string }) {
           <>
             <ViewToggle view="week" iso={isoDate(anchor)} />
             <DayNav day={anchor} today={today} week />
-            <Link
-              href={withParams("/appointments/new", { date: isoDate(anchor) })}
-              className={buttonVariants({ size: "md" })}
-            >
-              <CalendarPlus size={14} strokeWidth={2} />
-              Book Appointment
-            </Link>
+            {canBook && (
+              <Link
+                href={withParams("/appointments/new", { date: isoDate(anchor) })}
+                className={buttonVariants({ size: "md" })}
+              >
+                <CalendarPlus size={14} strokeWidth={2} />
+                Book Appointment
+              </Link>
+            )}
           </>
         }
       />

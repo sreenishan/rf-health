@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getCurrentUser } from "@/lib/auth";
+import { requirePageAccess } from "@/lib/auth";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
@@ -27,6 +27,7 @@ export default async function CodeEncounterPage({
   params: Promise<{ encounterId: string }>;
   searchParams: Promise<{ q?: string }>;
 }) {
+  await requirePageAccess();
   const { encounterId } = await params;
   const id = Number(encounterId);
   const ctx = id ? (await getCodingContext(id)) : null;
@@ -35,7 +36,6 @@ export default async function CodeEncounterPage({
   const { q = "" } = await searchParams;
   const results = await searchIcd(q);
   const excerpts = await noteExcerpts(id);
-  const user = await getCurrentUser();
   const alreadyCoded = ctx.codes.length > 0;
 
   return (
@@ -75,6 +75,7 @@ export default async function CodeEncounterPage({
               <form method="get" className="mb-3 flex gap-2">
                 <Input
                   name="q"
+                  aria-label="Search the ICD-10 master by code or title"
                   defaultValue={q}
                   placeholder="Search by code (E11…) or title (diabetes, pneumonia…)"
                   className="flex-1"
@@ -92,16 +93,26 @@ export default async function CodeEncounterPage({
               ) : (
                 <form action={codeEncounter}>
                   <input type="hidden" name="encounterId" value={ctx.encounter.id} />
-                  <input type="hidden" name="codedBy" value={user?.id ?? ""} />
                   <ul className="max-h-[420px] overflow-y-auto divide-y divide-line">
                     {results.map((c) => (
                       <li key={c.id} className="flex items-center gap-3 py-2">
                         <label className="flex items-center gap-1.5 text-[11px] text-ink-3">
-                          <input type="radio" name="primaryCodeId" value={c.id} required />
+                          <input
+                            type="radio"
+                            name="primaryCodeId"
+                            value={c.id}
+                            required
+                            aria-label={`Primary: ${c.code} ${c.title}`}
+                          />
                           Primary
                         </label>
                         <label className="flex items-center gap-1.5 text-[11px] text-ink-3">
-                          <input type="checkbox" name="secondaryCodeIds" value={c.id} />
+                          <input
+                            type="checkbox"
+                            name="secondaryCodeIds"
+                            value={c.id}
+                            aria-label={`Secondary: ${c.code} ${c.title}`}
+                          />
                           Secondary
                         </label>
                         <Code>{c.code}</Code>

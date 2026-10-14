@@ -253,6 +253,8 @@ export const appUser = pgTable("app_user", {
   username: text("username").unique(),
   /** scrypt$<salt>$<hash>, never the password itself. Null = cannot sign in with a password. */
   passwordHash: text("password_hash"),
+  /** False = disabled by an administrator: no sign-in, and any open session stops working. */
+  active: boolean("active").default(true).notNull(),
 });
 
 /** A signed-in browser. The cookie holds the random id; nothing else. */
@@ -263,6 +265,17 @@ export const session = pgTable("session", {
     .references(() => appUser.id),
   createdAt: ts("created_at").notNull(),
   expiresAt: ts("expires_at").notNull(),
+});
+
+/**
+ * Failed username-and-password sign-ins. signIn counts the recent rows for a
+ * username to slow password guessing, and clears them on the next successful
+ * sign-in. Holds the username as typed and the time, never a password.
+ */
+export const signInFailure = pgTable("sign_in_failure", {
+  id: serial("id").primaryKey(),
+  username: text("username").notNull(),
+  at: ts("at").notNull(),
 });
 
 /**

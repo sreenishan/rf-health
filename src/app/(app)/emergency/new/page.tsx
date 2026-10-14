@@ -18,6 +18,7 @@ import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { withParams } from "../../appointments/_lib/scheduling";
 import { PatientPicker, StepTitle } from "../../appointments/_lib/scheduling-ui";
+import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +77,7 @@ export default async function CasualtyIntakePage({
     complaint?: string;
   }>;
 }) {
+  await requirePageAccess();
   await ensureSeeded();
   const sp = await searchParams;
 
@@ -254,7 +256,7 @@ export default async function CasualtyIntakePage({
                 </Link>
               ))}
             </div>
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
               {inDept.map((c) => {
                 const active = c.id === chosen.id;
                 return (

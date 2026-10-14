@@ -99,6 +99,16 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
 
     await page.getByRole("button", { name: "Register Patient" }).click();
 
+    // A previous run (without a Reset Demo since) left this same name and mobile
+    // number behind, so the counter asks before creating a second record. The
+    // form comes back with what was typed; confirm it is a new registration.
+    await page.waitForURL(/\/patients\/(\d+$|new\?duplicate=\d+)/);
+    if (page.url().includes("duplicate=")) {
+      await expect(page.getByRole("alert").filter({ hasText: "may already be registered" })).toBeVisible();
+      await expect(form.getByLabel(/^Full Name/)).toHaveValue(PATIENT.name);
+      await page.getByRole("button", { name: "Register as a new patient" }).click();
+    }
+
     // Lands on the profile, with a UHID allocated on save.
     await page.waitForURL(/\/patients\/\d+$/);
     await expect(page.getByRole("heading", { name: PATIENT.name })).toBeVisible();
