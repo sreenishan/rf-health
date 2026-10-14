@@ -155,13 +155,19 @@ export default async function LabOrderPage({
                             {a.name}
                           </label>
                           {a.kind === "choice" ? (
+                            // Opens on the empty placeholder, never on a result:
+                            // `required` then stops an untouched save, and the
+                            // server refuses a missing or unlisted value too.
                             <Select
                               id={`v_${i}`}
                               name={`v_${i}`}
                               required
-                              defaultValue={a.normal?.[0] ?? a.options[0]}
+                              defaultValue=""
                               className="h-[32px] pointer-coarse:h-[36px] w-[194px] text-[12px]"
                             >
+                              <option value="" disabled>
+                                Select…
+                              </option>
                               {a.options.map((o) => (
                                 <option key={o} value={o}>
                                   {o}
@@ -202,8 +208,9 @@ export default async function LabOrderPage({
                 </Table>
                 <div className="flex items-center justify-between gap-4 border-t border-line px-[20px] py-2.5">
                   <p className="text-[11px] leading-snug text-ink-3">
-                    Entered results are saved once and cannot be edited. They stay inside the
-                    laboratory until a pathologist releases them.
+                    Nothing is pre-selected: choose or type each result yourself. Entered results are
+                    saved once and cannot be edited. They stay inside the laboratory until a
+                    pathologist releases them.
                   </p>
                   <SubmitButton>Save Results</SubmitButton>
                 </div>

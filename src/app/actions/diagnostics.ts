@@ -17,6 +17,7 @@ import { authorize } from "@/lib/auth";
 import { lockUnbilledEncounter } from "@/lib/billing";
 import { SPECIMENS } from "@/lib/constants";
 import {
+  checkEntry,
   deriveFlag,
   refText,
   sampleNo,
@@ -132,6 +133,13 @@ export async function collectSample(fd: FormData) {
  * from the template and derived here, server-side, so what is stored against
  * the order is exactly what the printed report will later show.
  *
+ * Nothing is defaulted (owner rule: nothing clinical is pre-filled or
+ * inferred). `checkEntry` refuses the whole entry, writing no row, when a
+ * choice analyte is missing or not one of its listed options, or a numeric
+ * analyte is missing or not a number; the form opens with every choice on an
+ * empty "Select…" and every number blank, so only what the bench user chose or
+ * typed can arrive here.
+ *
  * Entered once. A panel that already has results is not overwritten, and two
  * submissions of the same panel cannot both land: the order is claimed first.
  */
@@ -140,21 +148,32 @@ export async function enterResults(fd: FormData) {
   const labOrderId = num(fd, "labOrderId");
   if (!isId(labOrderId)) redirect("/lab/results");
 
-  const outcome = await db.transaction(async (tx) => {
+  type Outcome =
+    | { kind: "missing" }
+    | { kind: "no-sample" }
+    | { kind: "already" }
+    | { kind: "refused"; error: string }
+    | { kind: "saved" };
+
+  const outcome = await db.transaction(async (tx): Promise<Outcome> => {
       const order = await claimLabOrder(tx, labOrderId);
-      if (!order) return "missing" as const;
+      if (!order) return { kind: "missing" };
 
       const sample = await tx
           .select({ id: labSample.id })
           .from(labSample)
           .where(eq(labSample.labOrderId, labOrderId)).then(first);
-      if (!sample) return "no-sample" as const;
+      if (!sample) return { kind: "no-sample" };
 
       const already = await tx
           .select({ id: labResult.id })
           .from(labResult)
           .where(eq(labResult.labOrderId, labOrderId)).then(first);
-      if (already) return "already" as const;
+      if (already) return { kind: "already" };
+
+      // Every value checked before any is written: one bad value stores none.
+      const checked = checkEntry(templateFor(order.testName).analytes, (i) => str(fd, `v_${i}`));
+      if (!checked.ok) return { kind: "refused", error: checked.error };
 
       // Several reference intervals differ by sex — haemoglobin, creatinine, HDL.
       // The flag is derived against the range that applies to this patient.
@@ -164,13 +183,8 @@ export async function enterResults(fd: FormData) {
         : undefined;
       const sex = subject?.sex ?? "M";
 
-      const analytes = templateFor(order.testName).analytes;
       const now = new Date();
-
-      const rows = analytes
-        .map((a, i) => ({ a, value: str(fd, `v_${i}`) }))
-        .filter((r) => r.value !== "")
-        .map(({ a, value }) => ({
+      const rows = checked.values.map(({ analyte: a, value }) => ({
           labOrderId,
           analyte: a.name,
           value,
@@ -181,23 +195,22 @@ export async function enterResults(fd: FormData) {
           enteredBy: user.id,
         }));
 
-      if (rows.length === 0) return "empty" as const;
       await tx.insert(labResult).values(rows);
-      return "saved" as const;
+      return { kind: "saved" };
     });
 
-  if (outcome === "missing") redirect("/lab/results");
+  if (outcome.kind === "missing") redirect("/lab/results");
 
   revalidatePath("/lab/results");
   revalidatePath(`/lab/results/${labOrderId}`);
-  if (outcome === "saved") {
+  if (outcome.kind === "saved") {
     await flash("Results saved. The report now awaits pathologist release.");
-  } else if (outcome === "already") {
+  } else if (outcome.kind === "already") {
     await flash("Already recorded. Results for this order were entered earlier.", "info");
-  } else if (outcome === "no-sample") {
+  } else if (outcome.kind === "no-sample") {
     await flash("Collect the sample before entering results.", "info");
   } else {
-    await flash("Nothing was saved. Enter at least one value.", "info");
+    await flash(outcome.error, "error");
   }
   redirect(`/lab/results/${labOrderId}`);
 }

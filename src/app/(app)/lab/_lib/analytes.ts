@@ -622,12 +622,88 @@ function fmtBound(n: number): string {
   return String(n);
 }
 
-/** Tolerates "5,400", "< 0.1", "1.02 " — anything a bench user actually types. */
+/**
+ * Tolerates "5,400", "< 0.1", "1.02 " — anything a bench user actually types.
+ * Anything that is not a plain decimal number once the digit grouping and a
+ * leading comparator are set aside ("abc", "12 mg", "0x1A", "Infinity") is not
+ * a number: null.
+ */
 export function parseValue(raw: string): number | null {
-  const cleaned = raw.replace(/,/g, "").replace(/^[<>≤≥]\s*/, "").trim();
-  if (!cleaned) return null;
+  const cleaned = raw.trim().replace(/,/g, "").replace(/^[<>≤≥]\s*/, "").trim();
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(cleaned)) return null;
   const n = Number(cleaned);
   return Number.isFinite(n) ? n : null;
+}
+
+/** One analyte's value as it will be stored: exactly what was entered or chosen. */
+export type EnteredValue = { analyte: Analyte; value: string };
+
+export type EntryCheck = { ok: true; values: EnteredValue[] } | { ok: false; error: string };
+
+/** "A, B and C", or "A, B, C and 9 more" for a long list. */
+function nameList(names: string[]): string {
+  const shown = names.length > 4 ? names.slice(0, 3) : names;
+  const rest = names.length - shown.length;
+  const items = rest > 0 ? [...shown, `${rest} more`] : shown;
+  return items.length === 1 ? items[0] : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/** A submitted value echoed back in a message: quoted, and cut short if long. */
+function quoted(value: string): string {
+  return `"${value.length > 24 ? `${value.slice(0, 24)}...` : value}"`;
+}
+
+/**
+ * The server's check on a submitted analyte grid, before anything is stored.
+ * Nothing is defaulted and nothing is inferred: what the bench user entered or
+ * chose is what is stored, or nothing is.
+ *
+ * - every choice analyte must carry one of its own options, exactly as listed;
+ *   a missing choice or one the list does not offer refuses the whole entry;
+ * - every numeric analyte must carry a number (`parseValue`); a missing or
+ *   unreadable value refuses the whole entry;
+ * - free-text analytes (an organism, a sensitivity pattern) are optional and a
+ *   blank one is simply not stored, but at least one value must be present.
+ *
+ * `valueOf(i)` is the trimmed value posted for the i-th analyte (`v_<i>`), ""
+ * when absent. On refusal, `error` says what to correct, starting "Nothing was
+ * saved." so the user knows no value was kept.
+ */
+export function checkEntry(analytes: readonly Analyte[], valueOf: (index: number) => string): EntryCheck {
+  const missing: string[] = [];
+  const offList: string[] = [];
+  const notNumber: string[] = [];
+  const values: EnteredValue[] = [];
+
+  analytes.forEach((a, i) => {
+    const value = valueOf(i).trim();
+    if (a.kind === "text") {
+      if (value) values.push({ analyte: a, value });
+      return;
+    }
+    if (!value) {
+      missing.push(a.name);
+      return;
+    }
+    if (a.kind === "choice" && !a.options.includes(value)) {
+      offList.push(`${quoted(value)} is not a listed result for ${a.name}`);
+      return;
+    }
+    if (a.kind === "numeric" && parseValue(value) === null) {
+      notNumber.push(`${a.name} must be a number, and ${quoted(value)} is not one`);
+      return;
+    }
+    values.push({ analyte: a, value });
+  });
+
+  const problems = [
+    ...(missing.length > 0 ? [`Enter or choose a result for ${nameList(missing)}`] : []),
+    ...offList,
+    ...notNumber,
+  ];
+  if (problems.length > 0) return { ok: false, error: `Nothing was saved. ${problems.join(". ")}.` };
+  if (values.length === 0) return { ok: false, error: "Nothing was saved. Enter at least one value." };
+  return { ok: true, values };
 }
 
 /**

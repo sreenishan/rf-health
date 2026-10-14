@@ -43,8 +43,10 @@ export default async function RadiologyReportPage({
   const { order, patient, encounter: enc, orderedBy, report, reportedBy } = ctx;
   const consultants = await reportingConsultants();
   const user = await getCurrentUser();
-  const defaultRadiologist =
-    consultants.find((c) => c.id === user?.consultantId)?.id ?? consultants[0]?.id;
+  // A login linked to a listed consultant signs in its own name (the server
+  // allows no other). Anyone else chooses the reporting radiologist: nobody is
+  // pre-selected, so the report is never signed in a name nobody picked.
+  const ownConsultant = consultants.find((c) => c.id === user?.consultantId)?.id;
 
   return (
     <>
@@ -167,8 +169,11 @@ export default async function RadiologyReportPage({
                       id="reportedBy"
                       name="reportedBy"
                       required
-                      defaultValue={defaultRadiologist}
+                      defaultValue={ownConsultant ? String(ownConsultant) : ""}
                     >
+                      <option value="" disabled>
+                        Select…
+                      </option>
                       {consultants.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name}, {c.qualification}
