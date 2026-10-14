@@ -157,7 +157,7 @@ test("investigations, then a resumed review, then fit, then scheduled", async ({
   await expect(history).toContainText(FIT_NOTES);
 
   // The preferred theatre is offered first; the slot is the doctor's choice.
-  await expect(page.getByLabel("Theatre", { exact: true })).toHaveValue("OT 2");
+  await expect(page.locator('select[name="theatre"]')).toHaveValue("OT 2");
   await page.getByLabel("Start").fill(at(HOUR));
   await page.getByLabel("Duration (minutes)").fill("90");
   await page.getByRole("button", { name: "Schedule Surgery" }).click();
@@ -198,7 +198,7 @@ test("a second case in the same theatre at an overlapping time is refused", asyn
 
   // 30 minutes into the first case's 90, same theatre, another surgeon.
   await page.getByLabel("Start").fill(at(HOUR, 30));
-  await page.getByLabel("Theatre", { exact: true }).selectOption("OT 2");
+  await page.locator('select[name="theatre"]').selectOption("OT 2");
   await page.getByLabel("Duration (minutes)").fill("60");
   await page.getByRole("button", { name: "Schedule Surgery" }).click();
 
@@ -208,7 +208,7 @@ test("a second case in the same theatre at an overlapping time is refused", asyn
   await expect(refusal).toContainText("Dr. Srinivas Rao");
   // Nothing changed: still fit, and the form keeps what was typed.
   await expect(page.getByRole("button", { name: "Schedule Surgery" })).toBeVisible();
-  await expect(page.getByLabel("Theatre", { exact: true })).toHaveValue("OT 2");
+  await expect(page.locator('select[name="theatre"]')).toHaveValue("OT 2");
   await expect(page.getByLabel("Start")).toHaveValue(at(HOUR, 30));
   await expect(panel(page, "Status History")).not.toContainText("Fit for surgery to");
 });

@@ -129,7 +129,7 @@ test("demoting the only active administrator is refused, and an unknown role is 
   if (activeAdmins === 1) {
     await expect(form).toContainText("The only active administrator");
   }
-  await form.getByLabel("Role", { exact: true }).selectOption({ label: "Front Desk" });
+  await form.locator('select[name="role"]').selectOption({ label: "Front Desk" });
   await form.getByRole("button", { name: "Save Changes" }).click();
   await expect(
     page.getByText(
@@ -144,7 +144,7 @@ test("demoting the only active administrator is refused, and an unknown role is 
 
   // A role value the form never offered is refused, not saved as some default.
   form = await editOwnLogin(page);
-  await form.getByLabel("Role", { exact: true }).evaluate((el) => {
+  await form.locator('select[name="role"]').evaluate((el) => {
     const select = el as HTMLSelectElement;
     select.add(new Option("Superuser", "superuser"));
     select.value = "superuser";

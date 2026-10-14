@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { loginAs, panel, switchRole } from "./support/ui";
+import { RUN, registerPatient } from "./support/journey";
 
 /**
  * Follow-up management, end to end: the front desk opens an OPD visit, the
@@ -25,7 +26,16 @@ test("a follow-up is recorded, listed, booked once, and a second booking is refu
 
   await test.step("front desk opens an OPD visit for a registered patient", async () => {
     await loginAs(page, /, Front Desk$/, /\/opd$/);
-    await page.goto("/patients/3/book-opd");
+    // A fresh patient per run: the same-day visit rules would refuse a second
+    // visit with the same consultant for a seeded patient an earlier spec used.
+    const p = await registerPatient(page, {
+      name: `Follow-up Patient ${RUN}`,
+      age: "47",
+      sex: "Female",
+      phone: `95${RUN}`,
+      address: "Test Road",
+    });
+    await page.goto(`/patients/${p.id}/book-opd`);
     uhid = (await page.locator("body").innerText()).match(/RFH\/\d{4}\/\d+/)?.[0] ?? "";
     expect(uhid, "the patient's UHID on the booking form").not.toBe("");
     await page.getByRole("button", { name: "Book OPD Visit" }).click();

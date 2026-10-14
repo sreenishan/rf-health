@@ -252,8 +252,9 @@ export async function bookAppointment(formData: FormData) {
   // Back to the form after a refusal. The typed reason travels in a cookie,
   // not the URL (see keepBookingReason).
   const back = async (extra: Record<string, string | number | undefined>) => {
-    await keepBookingReason(reason);
+    await keepBookingReason(reason, patientId);
     return withParams("/appointments/new", {
+      refused: 1,
       date,
       consultantId,
       patientId,

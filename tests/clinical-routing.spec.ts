@@ -9,6 +9,7 @@ import {
   selectField,
   switchRole,
 } from "./support/ui";
+import { RUN, registerPatient } from "./support/journey";
 
 /**
  * Clinical routing and attribution.
@@ -29,8 +30,9 @@ import {
 
 test.describe.configure({ mode: "serial" });
 
-/** A seeded patient; any registered patient will do. */
-const PATIENT_ID = 3;
+/** Registered fresh by the first test, so the same-day visit rules never meet
+ *  an open visit left by another spec or an earlier run. */
+let PATIENT_ID = "";
 
 /** The doctor login's own name, read off its sign-in card ("<name>, Doctor"). */
 async function doctorLoginName(page: Page): Promise<string> {
@@ -51,11 +53,20 @@ test("an imaging order goes to Radiology, not the lab, is billed once, and the n
 
   await test.step("front desk books an OPD visit, with a consultant other than the doctor login where there is one", async () => {
     await loginAs(page, /, Front Desk$/, /\/opd$/);
+    PATIENT_ID = (
+      await registerPatient(page, {
+        name: `Routing Patient ${RUN}`,
+        age: "52",
+        sex: "Male",
+        phone: `96${RUN}`,
+        address: "Test Road",
+      })
+    ).id;
     await page.goto(`/patients/${PATIENT_ID}/book-opd`);
     uhid = (await page.locator("body").innerText()).match(/RFH\/\d{4}\/\d+/)?.[0] ?? "";
     expect(uhid, "the patient's UHID on the booking form").not.toBe("");
 
-    const rows = page.getByRole("row").filter({ has: page.locator('input[name="consultantId"]') });
+    const rows = page.getByRole("row").filter({ has: page.locator('input[name="consultantId"]:not([disabled])') });
     const n = await rows.count();
     expect(n, "consultants to book with").toBeGreaterThan(0);
     let chosen = rows.first();

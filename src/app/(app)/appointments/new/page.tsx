@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { canAct } from "@/lib/action-roles";
 import { AlertTriangle, CalendarCheck, CalendarPlus, ChevronLeft, ChevronRight } from "lucide-react";
 import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import { appointment, consultant, db, patient, first } from "@/lib/db";
@@ -58,13 +60,15 @@ export default async function BookAppointmentPage({
     slot?: string;
     patientId?: string;
     q?: string;
-    reason?: string;
+    refused?: string;
     taken?: string;
     passed?: string;
     followUpId?: string;
   }>;
 }) {
   const user = await requirePageAccess();
+  // Doctors reach /appointments from their menu, but only the front desk books.
+  if (!canAct(user.role, "bookAppointment")) redirect("/no-access");
   await ensureSeeded();
   const sp = await searchParams;
 
@@ -74,8 +78,8 @@ export default async function BookAppointmentPage({
   const { start, end } = dayBounds(day);
   const q = (sp.q ?? "").trim();
   // Back from a refused booking: the typed reason comes from a short-lived
-  // cookie (never the URL); `?reason=` is still honoured for old links.
-  const typedReason = (sp.reason ?? (await readBookingReason())).trim();
+  // cookie (never the URL). Read only when coming back from a refusal, and only for the same patient.
+  const typedReason = (sp.refused ? await readBookingReason(Number(sp.patientId) || 0) : "").trim();
 
   const doctors = await db.select().from(consultant).orderBy(asc(consultant.name));
   // Active specialties that have someone to book with.
@@ -162,7 +166,6 @@ export default async function BookAppointmentPage({
     // The slot as asked for, so a "not available" notice survives picking the patient.
     slot: requested,
     patientId: selectedPatient?.id,
-    reason: typedReason,
     followUpId: forFollowUp?.id,
   };
   /** The patient picker drops the follow-up: another patient is a plain booking. */

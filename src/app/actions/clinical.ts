@@ -349,17 +349,41 @@ export async function saveRoundNote(fd: FormData) {
     const user = await getCurrentUser();
     // The template the round form rendered: the stay's earlier notes' template.
     const template = await submittedTemplate(fd, enc);
-    await db.insert(clinicalNote)
-            .values({
-              encounterId: enc.id,
-              templateKey: template.key,
-              // Marked as a round: a round holding only specialty values carries
-              // no round-section key to be told apart from a consultation by.
-              payload: { ...note.payload, [NOTE_MODE_KEY]: "round" },
-              authoredBy: user?.id ?? null,
-              createdAt: new Date(),
-              signed: true,
-            });
+    // A round note belongs to an open stay. The admission row is locked so a
+    // discharge committing at the same moment is seen, as nursing notes do.
+    const saved = await db.transaction(async (tx) => {
+      const open = await tx
+          .select({ id: admission.id })
+          .from(admission)
+          .innerJoin(encounter, eq(encounter.id, admission.encounterId))
+          .where(
+            and(
+              eq(admission.id, admissionId),
+              isNull(admission.dischargedAt),
+              isNull(encounter.endedAt),
+              ne(encounter.status, "billed")
+            )
+          )
+          .for("update", { of: admission })
+          .then(first);
+      if (!open) return false;
+      await tx.insert(clinicalNote)
+              .values({
+                encounterId: enc.id,
+                templateKey: template.key,
+                // Marked as a round: a round holding only specialty values carries
+                // no round-section key to be told apart from a consultation by.
+                payload: { ...note.payload, [NOTE_MODE_KEY]: "round" },
+                authoredBy: user?.id ?? null,
+                createdAt: new Date(),
+                signed: true,
+              });
+      return true;
+    });
+    if (!saved) {
+      await flash("Not saved. This stay has ended, so no more round notes can be added.", "error");
+      redirect(`/doctor/inpatients/${admissionId}`);
+    }
   }
 
   revalidatePath(`/doctor/inpatients/${admissionId}`);

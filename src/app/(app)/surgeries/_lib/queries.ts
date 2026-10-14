@@ -344,7 +344,7 @@ export async function patientOrders(patientId: number): Promise<PatientOrder[]> 
  * count them (with no filters):
  *   awaitingReview   tentative or under review (Awaiting review)
  *   readyToSchedule  found fit, not yet scheduled (Ready to schedule)
- *   today            scheduled or completed, starting today
+ *   today            scheduled, starting today (the Scheduled tab for today)
  *   upcoming7        scheduled, starting in the 7 days after today
  */
 export async function getSurgeryCounts(
@@ -360,7 +360,7 @@ export async function getSurgeryCounts(
     .select({
       awaitingReview: sql<number>`(count(*) filter (where ${whereFor({ tab: "awaiting" })}))::int`,
       readyToSchedule: sql<number>`(count(*) filter (where ${whereFor({ tab: "ready" })}))::int`,
-      today: sql<number>`(count(*) filter (where ${inArray(surgery.status, ON_THE_LIST)} and ${surgery.scheduledAt} >= ${t0}::timestamptz and ${surgery.scheduledAt} < ${t1}::timestamptz))::int`,
+      today: sql<number>`(count(*) filter (where ${surgery.status} = ${SCHEDULED} and ${surgery.scheduledAt} >= ${t0}::timestamptz and ${surgery.scheduledAt} < ${t1}::timestamptz))::int`,
       upcoming7: sql<number>`(count(*) filter (where ${surgery.status} = ${SCHEDULED} and ${surgery.scheduledAt} >= ${t1}::timestamptz and ${surgery.scheduledAt} < ${t8}::timestamptz))::int`,
     })
     .from(surgery)

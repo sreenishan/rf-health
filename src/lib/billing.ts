@@ -903,7 +903,9 @@ async function billNumberFacts(ids: number[]): Promise<{ id: number; startedAt: 
       .select({
         id: encounter.id,
         startedAt: encounter.startedAt,
-        voids: sql<number>`(select count(*) from ${billVoid} where ${billVoid.encounterId} = ${encounter.id})::int`,
+        // Spelled out with an alias: in a single-table select drizzle drops table
+        // names from columns, which would compare bill_void with itself.
+        voids: sql<number>`(select count(*) from "bill_void" bv where bv."encounter_id" = "encounter"."id")::int`,
       })
       .from(encounter)
       .where(inArray(encounter.id, ids));

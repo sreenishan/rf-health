@@ -208,7 +208,7 @@ export default async function DashboardPage() {
     { label: "Follow-ups due this week", count: followUps.dueThisWeek, href: "/follow-ups?view=week", icon: CalendarCheck },
     { label: "Surgeries awaiting review", count: surgeries.awaitingReview, href: "/surgeries", icon: Scissors },
     { label: "Surgeries ready to schedule", count: surgeries.readyToSchedule, href: "/surgeries?tab=ready", icon: Scissors },
-    { label: "Surgeries today", count: surgeries.today, href: "/surgeries?tab=scheduled", icon: Scissors },
+    { label: "Surgeries today", count: surgeries.today, href: `/surgeries?tab=scheduled&from=${dayKey(now)}&to=${dayKey(now)}`, icon: Scissors },
   ];
 
 

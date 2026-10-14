@@ -322,8 +322,8 @@ export default async function InpatientChartPage({
                   <input type="hidden" name="admissionId" value={adm.id} />
                   <input type="hidden" name="templateKey" value={template.key} />
                   {/* Keeps the round note through an order raised meanwhile or a
-                      refused save; the note count retires it once saved. */}
-                  <NoteDraftKeeper draftKey={roundDraftKey} version={notes.length} />
+                      refused save; the count of this doctor's own notes retires it once they sign. */}
+                  <NoteDraftKeeper draftKey={roundDraftKey} version={notes.filter((n) => n.authoredBy === user.id).length} />
                   <NoteBands>
                     <TemplateForm template={template} mode="round" specialty={specialtySection} />
                   </NoteBands>
