@@ -57,6 +57,9 @@ export type BillCategory = (typeof BILL_CATEGORIES)[number];
 /** Room rent is the one category whose split obeys the payer's room-rate cap. */
 export const ROOM_RENT: BillCategory = "Room Rent";
 
+/** The category a visit's consultation is charged under, posted or manual. */
+const CONSULTATION: BillCategory = "Consultation";
+
 /** The chargeable sources the posting ledger tracks (see `bill_posting`). */
 export type SourceKind = "consultation" | "lab" | "radiology" | "bed_day";
 
@@ -174,8 +177,11 @@ export function billableStatus(type: string): EncounterStatus | null {
  * button, so the two can never disagree.
  *
  * `missingTariff` (from missingConsultationTariff): the visit's specialty has
- * no consultation tariff, so its consultation cannot be charged. Refused rather
- * than billed without it, or at another specialty's rate.
+ * no consultation tariff and no consultation line is on the bill, so its
+ * consultation has not been charged. Refused rather than billed without it, or
+ * at another specialty's rate. The sentence names both ways to charge it (a
+ * manual Consultation line, or the tariff added and then posted) and asks for
+ * one of them only, so the consultation is never charged twice.
  */
 export function finalBillRefusal(
   enc: Pick<Encounter, "type" | "status" | "department">,
@@ -190,7 +196,7 @@ export function finalBillRefusal(
       : "Complete the consultation before generating the final bill.";
   }
   if (missingTariff) {
-    return `No consultation tariff is set for ${enc.department}. An administrator adds the service "${missingTariff}" (category Consultation) in Masters, Services; then post the consultation and generate the bill.`;
+    return `No consultation tariff is set for ${enc.department}, so the consultation has not been charged. Either add it as a manual line in category Consultation, or have an administrator add the service "${missingTariff}" (category Consultation) in Masters, Services and then post it. Use one of the two, not both, so the consultation is charged once.`;
   }
   if (unbilledCount > 0) return "Post every outstanding charge before generating the final bill.";
   if (lineCount === 0) return "Post at least one charge to generate the bill.";
@@ -466,7 +472,9 @@ function consultationServiceFor(
 /**
  * The consultation tariff this encounter needs and the service master lacks:
  * the exact service name to add, or null when its consultation is already
- * posted or a "<Specialty> Consultation" row exists.
+ * charged or a "<Specialty> Consultation" row exists. Charged means posted from
+ * the tariff, or any line in category Consultation on the bill: a manual line
+ * is how a clerk charges the consultation of a specialty with no tariff.
  */
 export async function missingConsultationTariff(
   enc: Pick<Encounter, "id" | "department">
@@ -478,11 +486,18 @@ export async function missingConsultationTariff(
     .limit(1)
     .then(first);
   if (posted) return null;
+  const charged = await db
+    .select({ id: billLine.id })
+    .from(billLine)
+    .where(and(eq(billLine.encounterId, enc.id), eq(billLine.category, CONSULTATION)))
+    .limit(1)
+    .then(first);
+  if (charged) return null;
   const name = consultationServiceName(enc.department);
   const tariff = await db
     .select({ id: service.id })
     .from(service)
-    .where(and(eq(service.category, "Consultation"), eq(service.name, name)))
+    .where(and(eq(service.category, CONSULTATION), eq(service.name, name)))
     .limit(1)
     .then(first);
   return tariff ? null : name;

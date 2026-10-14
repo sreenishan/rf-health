@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fillField, loginAs, rowFor, selectField } from "./support/ui";
+import { fillField, loginAs, rowFor, rx, selectField } from "./support/ui";
 
 /**
  * Booking and same-day visit rules (owner decisions):
@@ -10,14 +10,23 @@ import { fillField, loginAs, rowFor, selectField } from "./support/ui";
  * - a second walk-in OPD visit with the same consultant on the same day is
  *   refused while the first is open;
  * - a second visit in another department is booked only after the desk confirms
- *   a warning that names the open one;
- * - an appointment that arrives while a walk-in visit with the same consultant
- *   is open joins that visit: one encounter, not two.
+ *   a warning that names the open one, and a confirmation given before another
+ *   visit opened brings the warning back instead of booking;
+ * - a walk-in with the consultant the patient has an appointment with today is
+ *   refused: the appointment is marked arrived instead;
+ * - an appointment for another day is not linked to today's open visit with
+ *   the same consultant;
+ * - today's appointment that arrives while a walk-in visit with the same
+ *   consultant is open joins that visit: one encounter, not two.
+ *
+ * The two cases that need a slot later today are skipped when the consultant
+ * has none left (a run late in the evening).
  *
  * Each run registers two new patients (a fresh mobile number per run, so the
  * duplicate-patient warning does not fire) and works only with them, so it does
  * not depend on the seeded queue and can be re-run. WRITES DATA (two patients,
- * three OPD visits, three appointments per run): reset the demo afterwards.
+ * up to five OPD visits and five appointments per run): reset the demo
+ * afterwards.
  */
 
 test.describe.configure({ mode: "serial" });
@@ -93,6 +102,49 @@ async function chosenConsultant(page: Page): Promise<{ name: string; id: string 
   expect(name).not.toBe("");
   return { name, id };
 }
+
+/**
+ * On the book-OPD screen, choose an enabled consultant other than `exclude`,
+ * looking through the departments in order: its name and id, or null.
+ */
+async function chooseOtherConsultant(page: Page, patientId: string, exclude: string[]) {
+  await page.goto(`/patients/${patientId}/book-opd`);
+  for (const dept of await departments(page)) {
+    await page.goto(`/patients/${patientId}/book-opd?department=${encodeURIComponent(dept)}`);
+    const values = await page
+      .locator('input[name="consultantId"]:not([disabled])')
+      .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+    const value = values.find((v) => !exclude.includes(v));
+    if (value) {
+      await page.locator(`input[name="consultantId"][value="${value}"]`).check();
+      return { ...(await chosenConsultant(page)), department: dept };
+    }
+  }
+  return null;
+}
+
+/**
+ * Book `patientId` with `consultantId` on `date`, in the day's latest free slot
+ * (the latest, so a slot due in a minute cannot pass while the form is sent).
+ * The new appointment's id, or "" when the day has no free slot left.
+ */
+async function bookLatestFreeSlot(page: Page, date: string, consultantId: string, patientId: string, reason: string) {
+  await page.goto(`/appointments/new?date=${date}&consultantId=${consultantId}&patientId=${patientId}`);
+  const free = page.locator('input[name="slot"]:not([disabled])');
+  if ((await free.count()) === 0) return "";
+  await free.last().locator("xpath=..").click();
+  await page.locator('input[name="reason"]').fill(reason);
+  await page.getByRole("button", { name: "Book Slot" }).click();
+  await page.waitForURL(/\/appointments\?.*booked=\d+/);
+  const id = new URL(page.url()).searchParams.get("booked") ?? "";
+  expect(id).not.toBe("");
+  return id;
+}
+
+/** The consultants the first patient has visits open with, from the walk-in test. */
+let openWithA: string[] = [];
+/** The walk-in consultant of the second patient, shared by the last two tests. */
+let walkIn: { name: string; id: string } | undefined;
 
 test("register two patients for this run", async ({ page }) => {
   await asFrontDesk(page);
@@ -191,52 +243,114 @@ test("a second walk-in with the same consultant is refused; another department n
   await page.goto("/opd");
   await expect(rowFor(page, a.uhid), "nothing booked before confirming").toHaveCount(1);
 
+  // The warning is on screen, naming only the first visit. Before the desk
+  // confirms it, another visit opens for the same patient (another tab).
   await page.goto(confirmUrl);
   await expect(warning).toBeVisible();
+  const other = await page.context().newPage();
+  const third = await chooseOtherConsultant(other, a.id, [first.id, second.id]);
+  expect(third, "a third consultant to book with").toBeTruthy();
+  await other.getByRole("button", { name: "Book OPD Visit" }).click();
+  await other.waitForURL(/\/book-opd\?.*confirmSecond=1/);
+  await other.getByRole("button", { name: "Book second visit" }).click();
+  await other.waitForURL(/\/opd$/);
+  await other.close();
+
+  // Confirming the stale warning books nothing: it comes back naming the new
+  // visit too.
+  await page.getByRole("button", { name: "Book second visit" }).click();
+  await expect(warning).toContainText(third!.name);
+  await expect(warning).toContainText(first.name);
+  await page.goto("/opd");
+  await expect(rowFor(page, a.uhid), "nothing booked on a stale confirmation").toHaveCount(2);
+
+  await page.goto(confirmUrl);
+  await expect(warning).toContainText(third!.name);
   await page.getByRole("button", { name: "Book second visit" }).click();
   await page.waitForURL(/\/opd$/);
   await expect(page.getByText(/Second OPD visit booked/)).toBeVisible();
-  await expect(rowFor(page, a.uhid)).toHaveCount(2);
+  await expect(rowFor(page, a.uhid)).toHaveCount(3);
+  openWithA = [first.id, second.id, third!.id];
 });
 
-test("an appointment arriving while a walk-in with the same consultant is open joins that visit", async ({ page }) => {
+test("a walk-in with the consultant of today's appointment is refused", async ({ page }) => {
+  const [a] = registered;
+  expect(openWithA.length, "the visits opened by the previous test").toBeGreaterThan(0);
+  await asFrontDesk(page);
+
+  // A consultant the patient has no open visit with, booked later today.
+  const w = await chooseOtherConsultant(page, a.id, openWithA);
+  expect(w, "a consultant the patient has no visit with").toBeTruthy();
+  const appointmentId = await bookLatestFreeSlot(page, iso(new Date()), w!.id, a.id, "Review of home blood sugar readings");
+  test.skip(!appointmentId, `${w!.name} has no free slot left today`);
+
+  // The booking screen offers the appointment's arrival, and not a walk-in
+  // with that consultant.
+  await page.goto(`/patients/${a.id}/book-opd?department=${encodeURIComponent(w!.department)}`);
+  await expect(page.getByText("Appointment today")).toBeVisible();
+  const radio = page.locator(`input[name="consultantId"][value="${w!.id}"]`);
+  await expect(radio).toBeDisabled();
+  await expect(radio).not.toBeChecked();
+
+  // The server refuses it as well, as it would for a page loaded before the
+  // appointment was booked.
+  await radio.evaluate((el) => {
+    const r = el as HTMLInputElement;
+    r.disabled = false;
+    r.checked = true;
+  });
+  await page.locator("form").filter({ has: radio }).evaluate((f) => (f as HTMLFormElement).requestSubmit());
+  await page.waitForURL(new RegExp(`/book-opd\?.*appointment=${appointmentId}`));
+  const refusal = page.getByRole("alert").filter({ hasText: "Not booked" });
+  await expect(refusal).toContainText(w!.name);
+  await expect(refusal).toContainText("appointment");
+  await page.goto("/opd");
+  await expect(rowFor(page, a.uhid), "no walk-in beside the appointment").toHaveCount(openWithA.length);
+});
+
+test("an appointment for another day is not linked to today's open visit with the same consultant", async ({ page }) => {
   const [, b] = registered;
   await asFrontDesk(page);
 
   // A walk-in visit with the first department's first consultant.
   await page.goto(`/patients/${b.id}/book-opd`);
-  const walkIn = await chosenConsultant(page);
+  walkIn = await chosenConsultant(page);
   await page.getByRole("button", { name: "Book OPD Visit" }).click();
   await page.waitForURL(/\/opd$/);
   await expect(rowFor(page, b.uhid)).toHaveCount(1);
 
-  // An appointment with the same consultant: today when a slot is still ahead,
-  // otherwise the first later day with a free slot.
-  let bookedFor = "";
-  for (let n = 0; n < 14 && !bookedFor; n++) {
-    const date = iso(daysFromNow(n));
-    await page.goto(`/appointments/new?date=${date}&consultantId=${walkIn.id}&patientId=${b.id}`);
-    if ((await page.locator('input[name="slot"]:checked').count()) > 0) bookedFor = date;
+  // An appointment with the same consultant on a later day.
+  let appointmentId = "";
+  for (let n = 1; n < 14 && !appointmentId; n++) {
+    appointmentId = await bookLatestFreeSlot(page, iso(daysFromNow(n)), walkIn.id, b.id, "Review of chest X-ray report");
   }
-  expect(bookedFor, "a free slot with the walk-in consultant").not.toBe("");
-  await page.locator('input[name="reason"]').fill("Follow-up of persistent cough and fever");
-  await page.getByRole("button", { name: "Book Slot" }).click();
-  await page.waitForURL(/\/appointments\?.*booked=\d+/);
-  const appointmentId = new URL(page.url()).searchParams.get("booked") ?? "";
-  expect(appointmentId).not.toBe("");
+  expect(appointmentId, "a free slot with the walk-in consultant").not.toBe("");
 
-  if (bookedFor === iso(new Date())) {
-    // Today's appointment is offered on the OPD booking screen, with its arrival.
-    await page.goto(`/patients/${b.id}/book-opd`);
-    await expect(page.getByText("Appointment today")).toBeVisible();
-    await page.getByRole("button", { name: /^Mark arrived for the .* appointment with / }).click();
-    await page.waitForURL(new RegExp(`/appointments/${appointmentId}$`));
-  } else {
-    await page.goto(`/appointments/${appointmentId}`);
-    await expect(page.getByText(/Marking arrival links this appointment to that visit/)).toBeVisible();
-    await page.getByRole("button", { name: "Mark Arrived", exact: true }).click();
-    await page.waitForURL(new RegExp(`/appointments/${appointmentId}$`));
-  }
+  // Arrival is not offered: it would close the appointment against today's
+  // unrelated visit.
+  await page.goto(`/appointments/${appointmentId}`);
+  await expect(page.getByText(/so it is not marked arrived or linked to that visit/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mark Arrived", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Status", { exact: true }).locator("..")).toContainText("Booked");
+});
+
+test("today's appointment arriving while a walk-in with the same consultant is open joins that visit", async ({ page }) => {
+  const [, b] = registered;
+  expect(walkIn, "the walk-in booked by the previous test").toBeTruthy();
+  await asFrontDesk(page);
+
+  const appointmentId = await bookLatestFreeSlot(page, iso(new Date()), walkIn!.id, b.id, "Follow-up of persistent cough and fever");
+  test.skip(!appointmentId, `${walkIn!.name} has no free slot left today`);
+
+  // Today's appointment is offered on the OPD booking screen with its arrival,
+  // and its consultant is not offered for a walk-in.
+  await page.goto(`/patients/${b.id}/book-opd`);
+  await expect(page.getByText("Appointment today")).toBeVisible();
+  await expect(page.locator(`input[name="consultantId"][value="${walkIn!.id}"]`)).toBeDisabled();
+  await page
+    .getByRole("button", { name: new RegExp(`^Mark arrived for the .* appointment with ${rx(walkIn!.name)}$`) })
+    .click();
+  await page.waitForURL(new RegExp(`/appointments/${appointmentId}$`));
 
   await expect(page.getByText(/Arrival recorded and linked to the visit already open today/)).toBeVisible();
   await expect(page.getByText("Status", { exact: true }).locator("..")).toContainText("Arrived");

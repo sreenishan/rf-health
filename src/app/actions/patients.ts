@@ -18,7 +18,14 @@ import { REGISTRATION_CONSENT } from "@/lib/consent";
 import { BLOOD_GROUPS, EDIT_REASONS, SEXES } from "@/lib/constants";
 import { consultant } from "@/lib/db";
 import { specialtyIsActive } from "@/lib/specialties";
-import { lockPatient, openVisitsToday } from "@/lib/open-visits";
+import {
+  acknowledgedVisits,
+  awaitingAppointmentsToday,
+  lockPatient,
+  openVisitsToday,
+  secondVisitConfirmed,
+} from "@/lib/open-visits";
+import { isDeadlock } from "@/lib/db/errors";
 import { withParams } from "@/app/(app)/appointments/_lib/scheduling";
 
 /**
@@ -201,8 +208,14 @@ async function findLikelyDuplicate(name: string, phone: string) {
  * - one with this consultant: refused, nothing written (this is also what makes
  *   a double click book one visit, not two: the second submission waits on the
  *   lock and then finds the first visit open);
+ * - an appointment today with this consultant, still booked or confirmed:
+ *   refused, nothing written. The patient reports for that appointment (Mark
+ *   arrived), so the appointment and any follow-up it carries are kept, rather
+ *   than a walk-in opened beside it;
  * - one with another consultant: refused back to the form with a warning naming
- *   it, unless the form posts confirmSecondVisit=1 from that warning.
+ *   it, unless the form posts confirmSecondVisit=1 from that warning together
+ *   with the ids of the visits it named (acknowledgedVisits), and those still
+ *   cover every open visit.
  */
 export async function bookOpdVisit(formData: FormData) {
   await authorize(["front_desk"]);
@@ -210,6 +223,7 @@ export async function bookOpdVisit(formData: FormData) {
   const consultantId = Number(field(formData, "consultantId"));
   const payerId = Number(field(formData, "payerId"));
   const confirmedSecond = field(formData, "confirmSecondVisit") === "1";
+  const acknowledged = acknowledgedVisits(field(formData, "acknowledgedVisits"));
   if (!Number.isInteger(patientId) || patientId <= 0) redirect("/patients");
 
   // The visit is filed under the consultant's own specialty, as an appointment
@@ -231,13 +245,26 @@ export async function bookOpdVisit(formData: FormData) {
   const back = (extra: Record<string, string | number | undefined>) =>
     withParams(`/patients/${patientId}/book-opd`, { department, consultantId, payerId: payerId || undefined, ...extra });
 
-  const outcome = await db.transaction(async (tx) => {
-        if (!(await lockPatient(tx, patientId))) return { kind: "no_patient" as const };
+  type Outcome =
+    | { kind: "no_patient" }
+    | { kind: "same_consultant"; encounterId: number }
+    | { kind: "appointment"; appointmentId: number }
+    | { kind: "confirm" }
+    | { kind: "retry" }
+    | { kind: "booked"; second: boolean };
 
-        const open = await openVisitsToday(patientId, tx);
+  let outcome: Outcome;
+  try {
+    outcome = await db.transaction(async (tx): Promise<Outcome> => {
+        if (!(await lockPatient(tx, patientId))) return { kind: "no_patient" };
+
+        const now = new Date();
+        const open = await openVisitsToday(patientId, tx, now);
         const same = open.find((v) => v.consultantId === consultantId);
-        if (same) return { kind: "same_consultant" as const, encounterId: same.id };
-        if (open.length > 0 && !confirmedSecond) return { kind: "confirm" as const };
+        if (same) return { kind: "same_consultant", encounterId: same.id };
+        const booked = (await awaitingAppointmentsToday(patientId, tx, now)).find((a) => a.consultantId === consultantId);
+        if (booked) return { kind: "appointment", appointmentId: booked.id };
+        if (!secondVisitConfirmed(open, confirmedSecond, acknowledged)) return { kind: "confirm" };
 
         const created = await tx
               .insert(encounter)
@@ -246,19 +273,30 @@ export async function bookOpdVisit(formData: FormData) {
                 type: "opd",
                 department,
                 consultantId,
-                startedAt: new Date(),
+                startedAt: now,
                 status: INITIAL_STATUS,
               })
               .returning({ id: encounter.id }).then(one);
 
         await tx.insert(encounterPayer).values({ encounterId: created.id, payerId });
-        return { kind: "booked" as const, second: open.length > 0 };
+        return { kind: "booked", second: open.length > 0 };
       });
+  } catch (e) {
+    // Crossed with another write on this patient and lost: nothing was written.
+    if (!isDeadlock(e)) throw e;
+    outcome = { kind: "retry" };
+  }
 
   if (outcome.kind === "no_patient") redirect("/patients");
-  // Refusals come back to the form, which names the open visit on the page.
+  // Refusals come back to the form, which names the open visit (or today's
+  // appointment) on the page.
   if (outcome.kind === "same_consultant") redirect(back({ openVisit: outcome.encounterId }));
+  if (outcome.kind === "appointment") redirect(back({ appointment: outcome.appointmentId }));
   if (outcome.kind === "confirm") redirect(back({ confirmSecond: 1 }));
+  if (outcome.kind === "retry") {
+    await flash("This patient's record was being changed at the same moment. Nothing was booked; book the visit again.", "error");
+    redirect(back({}));
+  }
 
   revalidatePath("/opd");
   revalidatePath("/patients");

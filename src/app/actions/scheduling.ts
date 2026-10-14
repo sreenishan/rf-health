@@ -35,6 +35,7 @@ import {
   NO_SHOW,
   SEEN,
   isSlot,
+  isSameDay,
   isoDate,
   parseIsoDate,
   slotAt,
@@ -43,9 +44,16 @@ import {
 } from "@/app/(app)/appointments/_lib/scheduling";
 import { flash } from "@/lib/flash";
 import type { Change } from "@/lib/audit";
-import { fmtDateTime } from "@/lib/utils";
+import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { specialtyIsActive } from "@/lib/specialties";
-import { describeVisit, lockPatient, openVisitsToday } from "@/lib/open-visits";
+import {
+  acknowledgedVisits,
+  describeVisit,
+  lockPatient,
+  openVisitsToday,
+  secondVisitConfirmed,
+} from "@/lib/open-visits";
+import { isDeadlock } from "@/lib/db/errors";
 
 /** Refusal shown when a consultant's specialty has been deactivated in the master. */
 const notOffered = (department: string) =>
@@ -348,18 +356,22 @@ export async function bookAppointment(formData: FormData) {
  * Same-day visits (owner decision, see @/lib/open-visits), decided under the
  * patient's row lock, taken before the appointment's:
  * - the patient already has an open visit today with this consultant (a walk-in
- *   booked before they reported for the appointment): no second encounter. The
- *   appointment is linked to the open one and marked arrived; that visit keeps
- *   its own payer.
+ *   booked before they reported for the appointment): no second encounter. If
+ *   the appointment is for today, it is linked to the open one and marked
+ *   arrived; that visit keeps its own payer. An appointment for another day is
+ *   refused instead: linking it would close the follow-up it carries as
+ *   attended by an unrelated visit before its review was due.
  * - an open visit with another consultant: the arrival is refused back to the
  *   appointment with a warning naming it, unless the form posts
- *   confirmSecondVisit=1 from that warning.
+ *   confirmSecondVisit=1 from that warning together with the ids of the visits
+ *   it named (acknowledgedVisits), and those still cover every open visit.
  */
 export async function markArrived(formData: FormData) {
   await authorize(["front_desk"]);
   const appointmentId = id(formData, "appointmentId");
   const payerId = id(formData, "payerId");
   const confirmedSecond = field(formData, "confirmSecondVisit") === "1";
+  const acknowledged = acknowledgedVisits(field(formData, "acknowledgedVisits"));
   if (!appointmentId) redirect("/appointments");
   const back = `/appointments/${appointmentId}`;
   if (!payerId) redirect(back);
@@ -376,10 +388,14 @@ export async function markArrived(formData: FormData) {
   type Outcome =
     | { kind: "already" }
     | { kind: "confirm" }
+    | { kind: "retry" }
+    | { kind: "other_day"; slotAt: Date; visit: string }
     | { kind: "opened"; encounterId: number }
     | { kind: "linked"; encounterId: number; visit: string };
 
-  const outcome = await db.transaction(async (tx): Promise<Outcome> => {
+  let outcome: Outcome;
+  try {
+    outcome = await db.transaction(async (tx): Promise<Outcome> => {
       await lockPatient(tx, owner.patientId);
       const appt = await tx
             .select()
@@ -392,7 +408,9 @@ export async function markArrived(formData: FormData) {
       const now = new Date();
       const open = await openVisitsToday(appt.patientId, tx, now);
       const same = open.find((v) => v.consultantId === appt.consultantId);
-      if (!same && open.length > 0 && !confirmedSecond) return { kind: "confirm" };
+      // Only today's appointment joins today's open visit with its consultant.
+      if (same && !isSameDay(appt.slotAt, now)) return { kind: "other_day", slotAt: appt.slotAt, visit: describeVisit(same) };
+      if (!same && !secondVisitConfirmed(open, confirmedSecond, acknowledged)) return { kind: "confirm" };
 
       const encounterId =
         same?.id ??
@@ -423,11 +441,27 @@ export async function markArrived(formData: FormData) {
         ? { kind: "linked", encounterId, visit: describeVisit(same) }
         : { kind: "opened", encounterId };
     });
+  } catch (e) {
+    // Crossed with another write on this patient and lost: nothing was written.
+    if (!isDeadlock(e)) throw e;
+    outcome = { kind: "retry" };
+  }
 
   if (outcome.kind === "confirm") {
     // Nothing was written. The warning is shown on the appointment, with the
     // chosen payer kept.
     redirect(withParams(back, { confirmSecond: 1, payerId }));
+  }
+  if (outcome.kind === "retry") {
+    await flash("This patient's record was being changed at the same moment. Arrival was not recorded; mark it arrived again.", "error");
+    redirect(withParams(back, { payerId }));
+  }
+  if (outcome.kind === "other_day") {
+    await flash(
+      `Not marked arrived: this appointment is for ${fmtDate(outcome.slotAt)}, and the patient already has an open visit with this consultant today (${outcome.visit}). Reschedule the appointment to today if the patient came for it; otherwise it stays booked for its own day.`,
+      "error"
+    );
+    redirect(back);
   }
 
   if (outcome.kind !== "already") {

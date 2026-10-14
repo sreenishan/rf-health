@@ -71,6 +71,8 @@ export default async function BookOpdPage({
     payerId?: string;
     /** Refused: this open visit is with the same consultant. */
     openVisit?: string;
+    /** Refused: this appointment today is with the same consultant. */
+    appointment?: string;
     /** Held back: a visit with another consultant is open; confirm a second one. */
     confirmSecond?: string;
   }>;
@@ -193,10 +195,6 @@ export default async function BookOpdPage({
   const busiest = Math.max(1, ...doctors.map((c) => loadToday.get(c.id) ?? 0));
   const deptLoad = doctors.reduce((n, c) => n + (loadToday.get(c.id) ?? 0), 0);
 
-  // Back from a refused booking: the consultant and payer chosen come back selected.
-  const chosenConsultant = doctors.find((c) => String(c.id) === sp.consultantId) ?? doctors[0];
-  const chosenPayer = payers.find((x) => String(x.id) === sp.payerId) ?? defaultPayer;
-
   // Same-day visits (owner decision, see @/lib/open-visits): the visits this
   // patient already has open today, and today's appointments still waiting.
   const [openVisits, appointmentsToday] = await Promise.all([
@@ -205,8 +203,20 @@ export default async function BookOpdPage({
   ]);
   const canArrive = canAct(user.role, "markArrived");
   const appointmentWith = new Map(appointmentsToday.map((a) => [a.consultantId, a]));
+
+  // Back from a refused booking: the consultant and payer chosen come back
+  // selected. A consultant the patient has an appointment with today is not
+  // offered for a walk-in (bookOpdVisit refuses it): that appointment is marked
+  // arrived instead, so it is never the one selected.
+  const walkInWith = (c: { id: number }) => !appointmentWith.has(c.id);
+  const chosenConsultant =
+    doctors.find((c) => String(c.id) === sp.consultantId && walkInWith(c)) ?? doctors.find(walkInWith);
+  const chosenPayer = payers.find((x) => String(x.id) === sp.payerId) ?? defaultPayer;
+
   // Refused: the visit still open with the consultant that was chosen.
   const refusedBy = openVisits.find((v) => String(v.id) === sp.openVisit);
+  // Refused: today's appointment with the consultant that was chosen.
+  const refusedForAppointment = appointmentsToday.find((a) => String(a.id) === sp.appointment);
   // Held back for confirmation: the open visits with other consultants. Not
   // shown when one with the chosen consultant is open (that is refused anyway).
   const othersOpen =
@@ -299,7 +309,7 @@ export default async function BookOpdPage({
         {/* Pressing Enter submits the form's first submit button. Keep that the
             plain booking (which asks again about another open visit), never the
             "Book second visit" confirmation in the warning below. */}
-        <button type="submit" tabIndex={-1} aria-hidden="true" className="sr-only">
+        <button type="submit" tabIndex={-1} aria-hidden="true" className="sr-only" disabled={!chosenConsultant}>
           Book OPD Visit
         </button>
         {/* No department field: bookOpdVisit files the visit under the chosen consultant's specialty. */}
@@ -319,6 +329,26 @@ export default async function BookOpdPage({
               <p className="mt-[2px] text-[13px] leading-[19px] text-ink-2">
                 Open visit: {describeVisit(refusedBy)}. A second visit with the same consultant is not opened, so
                 nothing was booked.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Refused: the patient has an appointment today with the consultant chosen. */}
+        {refusedForAppointment && !refusedBy && (
+          <div
+            role="alert"
+            className="mb-[16px] flex items-start gap-[10px] rounded-[12px] border border-critical-border bg-critical-soft px-[16px] py-[14px]"
+          >
+            <AlertTriangle size={18} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0 text-critical" />
+            <div className="min-w-0">
+              <p className="text-[13.5px] font-semibold text-ink">
+                Not booked: {p.name} has a {fmtTime(refusedForAppointment.slotAt)} appointment with{" "}
+                {refusedForAppointment.consultantName} today
+              </p>
+              <p className="mt-[2px] text-[13px] leading-[19px] text-ink-2">
+                A walk-in visit with the same consultant is not booked beside it, so nothing was booked. Mark the
+                appointment arrived instead; arrival opens the visit and keeps the appointment on record.
               </p>
             </div>
           </div>
@@ -349,6 +379,9 @@ export default async function BookOpdPage({
               </div>
             </div>
             <div className="flex shrink-0 flex-wrap gap-[8px]">
+              {/* The visits this warning named: the confirmation holds only while
+                  they are still the only ones open. */}
+              <input type="hidden" name="acknowledgedVisits" value={othersOpen.map((v) => v.id).join(",")} />
               <Button type="submit" name="confirmSecondVisit" value="1">
                 Book second visit
               </Button>
@@ -425,11 +458,17 @@ export default async function BookOpdPage({
               {doctors.map((c) => {
                 const inputId = `consultant-${c.id}`;
                 const booked = loadToday.get(c.id) ?? 0;
+                // Booked with this consultant today: not offered for a walk-in.
+                const hasAppointment = appointmentWith.has(c.id);
                 return (
                   // The whole row is the control: every cell is a <label> for
                   // the radio, and the checked row takes the accent ground plus
                   // a left marker so the selection is unmistakable.
-                  <TR key={c.id} clickable className="relative has-[:checked]:bg-accent-soft">
+                  <TR
+                    key={c.id}
+                    clickable={!hasAppointment}
+                    className={cn("relative has-[:checked]:bg-accent-soft", hasAppointment && "[&_label]:cursor-default")}
+                  >
                     <TD className="relative pr-0">
                       <input
                         id={inputId}
@@ -437,6 +476,7 @@ export default async function BookOpdPage({
                         name="consultantId"
                         value={c.id}
                         required
+                        disabled={hasAppointment}
                         defaultChecked={c.id === chosenConsultant?.id}
                         className="peer h-3.5 w-3.5 accent-accent align-middle"
                       />
@@ -465,7 +505,7 @@ export default async function BookOpdPage({
                           {c.name}
                         </span>
                         {/* Booked with this consultant today: arrive the appointment (above) instead. */}
-                        {appointmentWith.has(c.id) && (
+                        {hasAppointment && (
                           <Badge tone="neutral" className="shrink-0">
                             Appointment {fmtTime(appointmentWith.get(c.id)!.slotAt)}
                           </Badge>
@@ -549,7 +589,7 @@ export default async function BookOpdPage({
             </span>{" "}
             and moves forward from there.
           </p>
-          <Button type="submit" size="lg">
+          <Button type="submit" size="lg" disabled={!chosenConsultant}>
             <CalendarPlus size={15} strokeWidth={2} />
             Book OPD Visit
           </Button>

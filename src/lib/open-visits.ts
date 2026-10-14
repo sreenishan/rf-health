@@ -19,6 +19,11 @@ import { fmtTime } from "@/lib/utils";
  * Both writers (bookOpdVisit, markArrived) take the patient's row lock first
  * (`lockPatient`) and read the open visits after it, so two submissions for one
  * patient, a double click included, are decided one after the other.
+ *
+ * The confirmation is tied to what the warning named: the form posts the ids of
+ * the open visits it listed (`acknowledgedVisits`), and the writer accepts it
+ * only if every visit open under the lock is among them. A visit opened after
+ * the warning was shown brings the warning back, naming it.
  */
 
 export const OPEN_VISIT_STATUSES: EncounterStatus[] = [
@@ -45,15 +50,39 @@ export type OpenVisit = {
  * Inside a transaction: lock this patient's row until it ends. Every writer that
  * opens or links a same-day visit takes it before reading the open visits, so
  * their decisions serialise per patient. False when there is no such patient.
+ *
+ * FOR NO KEY UPDATE, not FOR UPDATE: it conflicts with itself, which is all the
+ * serialising needs, but not with the FOR KEY SHARE lock every foreign-key check
+ * on patient_id takes. A full FOR UPDATE would make each insert referencing this
+ * patient (an audit row, a follow-up) wait on it, and a writer holding another
+ * row this transaction needs would then deadlock with it.
  */
 export async function lockPatient(tx: Tx, patientId: number): Promise<boolean> {
   const row = await tx
     .select({ id: patient.id })
     .from(patient)
     .where(eq(patient.id, patientId))
-    .for("update")
+    .for("no key update")
     .then(first);
   return !!row;
+}
+
+/** The open-visit ids a confirmation was given for: the form's `acknowledgedVisits`, "12,15". */
+export function acknowledgedVisits(raw: string): Set<number> {
+  return new Set(
+    raw
+      .split(",")
+      .map((x) => Number(x.trim()))
+      .filter((n) => Number.isInteger(n) && n > 0)
+  );
+}
+
+/**
+ * True when a second visit may be opened beside `open`: none is open, or the
+ * clerk confirmed after a warning that named every one of them.
+ */
+export function secondVisitConfirmed(open: Pick<OpenVisit, "id">[], confirmed: boolean, acknowledged: Set<number>): boolean {
+  return open.length === 0 || (confirmed && open.every((v) => acknowledged.has(v.id)));
 }
 
 /** The patient's visits opened today and still open, oldest first. */
