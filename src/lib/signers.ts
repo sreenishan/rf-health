@@ -13,8 +13,9 @@ import { fmtDateTime } from "@/lib/utils";
  * registration number. Screens and printed documents show the consultant of
  * record separately, as "Consultant".
  *
- * Only clinical notes (and their addenda) record an author. Prescriptions, lab
- * orders, vitals and nursing notes do not, so nothing here attributes those.
+ * Clinical notes (and their addenda) record an author; vitals and nursing notes
+ * record who wrote them (`recorded_by`, see `recorderNames`). Prescriptions and
+ * lab orders do not, so nothing here attributes those.
  */
 
 export type Signer = {
@@ -69,4 +70,16 @@ export function documentSignedByText(what: string, signer: Signer | null, signed
   if (!signer) return `${what} signed ${when}; the signer is not recorded.`;
   const reg = signer.regNo ? ` · Reg. No. ${signer.regNo}` : "";
   return `${what} signed by ${signer.name}${reg} · ${when}`;
+}
+
+/**
+ * The names of the logins that recorded these vitals sets or nursing notes, in
+ * one read (`recorded_by`). Unknown ids are left out; render with
+ * `recordedByText(recorderName(names, row.recordedBy))` from @/lib/recorded-by.
+ */
+export async function recorderNames(userIds: (number | null | undefined)[]): Promise<Map<number, string>> {
+  const ids = [...new Set(userIds.filter((id): id is number => typeof id === "number"))];
+  if (ids.length === 0) return new Map();
+  const rows = await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(inArray(appUser.id, ids));
+  return new Map(rows.map((r) => [r.id, r.name]));
 }

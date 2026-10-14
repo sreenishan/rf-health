@@ -1,4 +1,4 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, inArray } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import {
   db,
@@ -7,10 +7,14 @@ import {
   consultant,
   encounter,
   patient,
+  drug,
   prescription,
   vitals, first, type Prescription } from "@/lib/db";
+import { hasRecordedAllergy } from "@/lib/allergy";
 import { encounterNoteTemplate } from "@/lib/specialties";
-import { documentSignedByText, signerOf, signersById } from "@/lib/signers";
+import { documentSignedByText, recorderNames, signerOf, signersById } from "@/lib/signers";
+import { recordedByText, recorderName } from "@/lib/recorded-by";
+import { unitNoun } from "@/lib/drug-identity";
 import { ageSex, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-layout";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -87,6 +91,22 @@ export default async function PrescriptionDocument({
       .where(eq(admission.encounterId, id))
       .orderBy(desc(admission.admittedAt)).then(first);
   const inStay = (r: Prescription) => !!adm && r.orderedAt >= adm.admittedAt;
+  // Each medicine's dispensing unit, from the drug-master item the prescriber
+  // chose. A line written as free text states no unit, and a stock item the
+  // pharmacy chose for it later does not supply one.
+  const stockIds = [...new Set(rxs.map((r) => r.drugId).filter((x): x is number => x != null))];
+  const forms = new Map(
+    stockIds.length
+      ? (await db.select({ id: drug.id, form: drug.form }).from(drug).where(inArray(drug.id, stockIds))).map((d) => [
+          d.id,
+          d.form,
+        ])
+      : []
+  );
+  const unitOf = (r: Prescription): string => {
+    const form = r.drugId != null ? forms.get(r.drugId) : undefined;
+    return form ? unitNoun(form, r.quantity) : "";
+  };
   const advisedRxs = rxs.filter((r) => !inStay(r));
   const stayRxs = rxs.filter(inStay);
 
@@ -96,6 +116,7 @@ export default async function PrescriptionDocument({
   const latestVitals = latestByEncounter(
     (await db.select().from(vitals).where(eq(vitals.encounterId, id)))
   ).get(id);
+  const vitalsRecorder = recorderName(await recorderNames([latestVitals?.recordedBy]), latestVitals?.recordedBy);
 
   const allergies = pt.allergies?.trim();
   // The document's date is the note it quotes (else the visit), not the date of
@@ -129,11 +150,22 @@ export default async function PrescriptionDocument({
         ]}
       />
 
-      {allergies && (
-        <p className="avoid-break mt-2.5 border border-critical-border bg-critical-soft px-2 py-1 text-[11px] font-semibold text-critical">
-          KNOWN ALLERGIES: {allergies}
-        </p>
-      )}
+      {/* Red only when the text names an allergy (the shared rule in
+          @/lib/allergy); a none-phrase such as "Nil known" prints plainly. */}
+      {allergies &&
+        (hasRecordedAllergy(allergies) ? (
+          <p
+            data-allergy="recorded"
+            className="avoid-break mt-2.5 border border-critical-border bg-critical-soft px-2 py-1 text-[11px] font-semibold text-critical"
+          >
+            KNOWN ALLERGIES: {allergies}
+          </p>
+        ) : (
+          <p data-allergy="none-known" className="avoid-break mt-2.5 text-[10px] text-ink-2">
+            <span className="uppercase tracking-wide text-ink-3">Known allergies: </span>
+            {allergies}
+          </p>
+        ))}
 
       {latestVitals && (
         <p className="avoid-break mt-2.5 text-[10px] text-ink-2">
@@ -141,6 +173,7 @@ export default async function PrescriptionDocument({
           {vitalsParts(latestVitals)
             .map((p) => `${p.label} ${p.value}`)
             .join("  ·  ")}
+          <span className="text-ink-3">{`  ·  ${recordedByText(vitalsRecorder)}`}</span>
         </p>
       )}
 
@@ -166,7 +199,7 @@ export default async function PrescriptionDocument({
           </p>
         )}
         {advisedRxs.length > 0 ? (
-          <RxTable rxs={advisedRxs} />
+          <RxTable rxs={advisedRxs} unitOf={unitOf} />
         ) : (
           <p className="pt-1 text-[11px] italic text-ink-2">
             No medication advised at this visit.
@@ -183,7 +216,7 @@ export default async function PrescriptionDocument({
             Prescribed on the ward after admission on {fmtDateTime(adm.admittedAt)}. Medicines to
             continue at home are on the discharge summary.
           </p>
-          <RxTable rxs={stayRxs} />
+          <RxTable rxs={stayRxs} unitOf={unitOf} />
         </section>
       )}
 
@@ -215,7 +248,7 @@ export default async function PrescriptionDocument({
 }
 
 /** Medicines as a table, each with the date and time it was prescribed. */
-function RxTable({ rxs }: { rxs: Prescription[] }) {
+function RxTable({ rxs, unitOf }: { rxs: Prescription[]; unitOf: (r: Prescription) => string }) {
   return (
     <Table>
       <THead>
@@ -239,7 +272,10 @@ function RxTable({ rxs }: { rxs: Prescription[] }) {
             <TD className="whitespace-nowrap">{r.dose}</TD>
             <TD className="tnum">{r.frequency}</TD>
             <TD>{r.duration}</TD>
-            <TD numeric>{r.quantity}</TD>
+            <TD numeric>
+              {r.quantity}
+              {unitOf(r) && <span className="block text-[9px] text-ink-3">{unitOf(r)}</span>}
+            </TD>
             <TD className="tnum whitespace-nowrap">
               {fmtDate(r.orderedAt)}
               <span className="block text-ink-3">{fmtTime(r.orderedAt)}</span>

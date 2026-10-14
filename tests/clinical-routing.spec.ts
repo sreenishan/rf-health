@@ -177,6 +177,8 @@ test("an imaging order goes to Radiology, not the lab, is billed once, and the n
 });
 
 test("a doctor prescribes from the inpatient chart, and its notes name their signer", async ({ page }) => {
+  /** As the pad lists it from the drug master. */
+  const DRUG = "Tab. Pantoprazole 40mg";
   const doctorName = await doctorLoginName(page);
   await loginAs(page, /, Doctor$/, /\/doctor$/);
   await page.goto("/doctor/inpatients");
@@ -192,19 +194,22 @@ test("a doctor prescribes from the inpatient chart, and its notes name their sig
   const rxPanel = panel(page, /^Prescriptions$/);
   const before = Number((await rxPanel.locator("header").innerText()).match(/(\d+) drugs?/)?.[1] ?? "0");
 
-  await fillField(rxPanel, /^Drug/, "Tab. Pantoprazole 40 mg");
+  // Chosen from the drug master, so the line carries the stock item.
+  await selectField(rxPanel, /^Drug/, DRUG);
   await selectField(rxPanel, /^Dose/, "1 tab");
   await selectField(rxPanel, /^Frequency/, "1-0-0 · once daily, morning");
   await selectField(rxPanel, /^Duration/, "7 days");
+  await expect(rxPanel.locator("label").filter({ hasText: /^Quantity/ })).toContainText("Quantity (tablets)");
   await fillField(rxPanel, /^Quantity/, "7");
+  // A seeded stay, or an earlier run, may already carry this drug: the pad asks first.
+  const again = rxPanel.getByRole("checkbox", { name: "Add it again as a second line" });
+  if ((await again.count()) > 0) await again.check();
   await rxPanel.getByRole("button", { name: "Add to pad" }).click();
 
   await expect(page.getByText("Added to the prescription.")).toBeVisible();
   expect(page.url(), "returns to the inpatient chart").toBe(chartUrl);
   await expect(rxPanel.locator("header")).toContainText(`${before + 1} drug${before + 1 === 1 ? "" : "s"}`);
-  await expect(rxPanel.getByRole("listitem").filter({ hasText: "Tab. Pantoprazole 40 mg" }).last()).toContainText(
-    "1-0-0"
-  );
+  await expect(rxPanel.getByRole("listitem").filter({ hasText: DRUG }).last()).toContainText("1-0-0");
 
   // Seeded notes on the chart were signed by the doctor login.
   const notes = panel(page, /^Clinical Notes$/);
@@ -217,8 +222,8 @@ test("a doctor prescribes from the inpatient chart, and its notes name their sig
   const medication = control(discharge, /^Discharge Medication/);
   await expect(medication).toHaveValue("");
   await expect(control(discharge, /^Final Diagnosis/)).toHaveValue("");
-  const line = discharge.getByRole("listitem").filter({ hasText: "Tab. Pantoprazole 40 mg" }).last();
+  const line = discharge.getByRole("listitem").filter({ hasText: DRUG }).last();
   await expect(line).toContainText("during the stay");
   await line.getByRole("button", { name: /^Add to Discharge Medication/ }).click();
-  await expect(medication).toHaveValue(/Tab\. Pantoprazole 40 mg · 1 tab · 1-0-0 · 7 days/);
+  await expect(medication).toHaveValue(/Tab\. Pantoprazole 40mg · 1 tab · 1-0-0 · 7 days/);
 });

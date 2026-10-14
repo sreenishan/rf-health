@@ -14,6 +14,8 @@ import { dayAt, addMinutes, addHours, addDays, between, expiryEndOfMonth } from 
 import { PANELS, CLINICAL_PROFILES, resultsFor } from "./lab-panels";
 import { IMAGING_TESTS, isImaging } from "@/app/(app)/lab/_lib/analytes";
 import { first, one } from "@/lib/db";
+import { drugLabel, exactStockMatch } from "@/lib/drug-identity";
+import { pickBatch, toStockBatch } from "@/app/(app)/pharmacy/_lib/batches";
 
 /**
  * Volume for every module layered on top of the original registration →
@@ -559,19 +561,19 @@ async function seedPharmacy(db: Db, now: Date, wards: (typeof s.ward.$inferSelec
       return id;
     }));
 
-  // Keyed by the drug's bare name (no dosage-form prefix), pointing at both the
-  // inserted row's id and its own seed record — avoids re-deriving one from
-  // the other later.
-  const drugByName = new Map(
-    DRUGS.map((d, i) => [
-      d.name.replace(/^(Tab\.|Cap\.|Syp\.|Inj\.)\s*/, "").trim(),
-      { id: drugIds[i], seed: d },
-    ])
-  );
-
   // Dispense against a handful of currently-admitted patients' prescriptions
   // — never against an already-billed encounter, whose final bill is already
   // printed and must not silently change total after the fact.
+  //
+  // Only a line whose written name is exactly one stocked item (form, every
+  // ingredient, strength and modifier: exactStockMatch) is issued, and it is
+  // first given that item as its drug-master item, written as the pad writes a
+  // line chosen from the drug list (drug_id, and the item's label as its name).
+  // It is then issued from that item's in-date batch, nearest expiry first
+  // (pickBatch), exactly as the counter would. Nothing is matched by a partial
+  // name: "Inj. Ondansetron 4 mg" is never issued as Tab. Ondansetron. Every
+  // other line is left with no stock item, for the pharmacist to choose.
+  const master = await db.select().from(s.drug);
   const openPrescriptions = (await db
       .select({ rx: s.prescription, encounter: s.encounter })
       .from(s.prescription)
@@ -581,20 +583,17 @@ async function seedPharmacy(db: Db, now: Date, wards: (typeof s.ward.$inferSelec
     .slice(0, 10);
 
   for (const { rx, encounter } of openPrescriptions) {
-    const key = rx.drugName.replace(/^(Tab\.|Cap\.|Syp\.|Inj\.)\s*/, "").split(/\s+\d/)[0].trim();
-    const match = drugByName.get(key);
-    if (!match) continue;
-    const { id: drugId, seed: drugRow } = match;
-    const batch = (await db
+    const item = exactStockMatch(rx.drugName, master);
+    if (!item) continue;
+    const shelf = (await db
           .select()
           .from(s.drugBatch)
-          .where(eq(s.drugBatch.drugId, drugId))
-          .orderBy(asc(s.drugBatch.expiryAt))
-          .limit(1))[0];
-    if (!batch) continue;
-
-    const qty = Math.min(rx.quantity, batch.qtyOnHand);
-    if (qty < 1) continue;
+          .where(eq(s.drugBatch.drugId, item.id))
+          .orderBy(asc(s.drugBatch.expiryAt), asc(s.drugBatch.id)))
+      .map((b) => toStockBatch(b, now));
+    const picked = pickBatch(shelf, rx.quantity);
+    if (!picked) continue;
+    const { batch, qty } = picked;
     const dispensedAt = between(addHours(rx.orderedAt, 1), rx.orderedAt, now);
 
     const [payer] = await db
@@ -602,38 +601,49 @@ async function seedPharmacy(db: Db, now: Date, wards: (typeof s.ward.$inferSelec
           .from(s.encounterPayer)
           .innerJoin(s.payer, eq(s.payer.id, s.encounterPayer.payerId))
           .where(eq(s.encounterPayer.encounterId, encounter.id));
-    const amount = qty * drugRow.rate;
+    const rate = item.unitRate;
+    const amount = qty * rate;
     const shares = splitShare(amount, payer?.payer.copayPercent ?? 100);
+
+    await db.update(s.prescription)
+            .set({ drugId: item.id, drugName: drugLabel(item) })
+            .where(eq(s.prescription.id, rx.id));
 
     await db.update(s.drugBatch)
             .set({ qtyOnHand: batch.qtyOnHand - qty })
             .where(eq(s.drugBatch.id, batch.id));
 
-    await db.insert(s.dispense)
+    const issued = (await db.insert(s.dispense)
             .values({
               encounterId: encounter.id,
               prescriptionId: rx.id,
-              drugId,
+              drugId: item.id,
               batchId: batch.id,
               qty,
-              rate: drugRow.rate,
+              rate,
               amount,
               dispensedAt,
               dispensedBy: null,
-            });
+            })
+            .returning({ id: s.dispense.id }).then(one))!.id;
 
-    await db.insert(s.billLine)
+    // Described and ledgered as the counter's own issue (dispenseLine).
+    const lineId = (await db.insert(s.billLine)
             .values({
               encounterId: encounter.id,
               category: "Pharmacy",
-              description: rx.drugName,
+              description: `${drugLabel(item)} · Batch ${batch.batchNo}`,
               qty,
-              rate: drugRow.rate,
+              rate,
               amount,
               payerShare: shares.payerShare,
               patientShare: shares.patientShare,
               createdAt: dispensedAt,
-            });
+            })
+            .returning({ id: s.billLine.id }).then(one))!.id;
+
+    await db.insert(s.billPosting)
+            .values({ encounterId: encounter.id, sourceKind: "dispense", sourceId: String(issued), billLineId: lineId });
   }
 
   // Ward indents — a mix of still-requested and already-issued.

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AlertTriangle, BedDouble, CalendarDays, MapPin, Phone, Stethoscope } from "lucide-react";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { admission, bed, bedOccupancy, db, encounter, first, ward, type Patient } from "@/lib/db";
+import { hasRecordedAllergy } from "@/lib/allergy";
 import { ENCOUNTER_STATUS, type EncounterStatus } from "@/lib/constants";
 import { dayOfStay } from "@/lib/money";
 import { ageSex, cn, fmtDate } from "@/lib/utils";
@@ -76,7 +77,7 @@ export async function PatientHeader({
 
   const location = await currentLocation(patient.id);
   const allergies = patient.allergies?.trim();
-  const hasAllergy = !!allergies && !/^(nil|none|nkda|no known)/i.test(allergies);
+  const hasAllergy = hasRecordedAllergy(allergies);
   const initials = patient.name
     .split(/\s+/)
     .slice(0, 2)
@@ -170,6 +171,7 @@ export async function PatientHeader({
       {hasAllergy && (
         <p
           role="note"
+          data-allergy-banner
           className="flex items-center gap-[8px] border-t border-critical-border bg-critical-soft px-[20px] py-[8px] text-[12.5px] font-medium text-critical"
         >
           <AlertTriangle size={14} strokeWidth={2.25} className="shrink-0" />

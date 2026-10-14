@@ -59,6 +59,12 @@ export type Analyte =
       name: string;
       refText?: string;
       placeholder?: string;
+      /**
+       * Ties this text to a choice analyte on the same panel (by name): it is
+       * required when that choice is one of `values`, and must be left blank
+       * when the choice is anything else. Without it the text is optional.
+       */
+      requiredWhen?: { analyte: string; values: readonly string[] };
     };
 
 export type LabTest = {
@@ -544,17 +550,22 @@ export const LAB_TESTS: Record<string, LabTest> = {
         normal: ["No growth"],
         refText: "No growth",
       },
+      // A growth is reported with its organism and sensitivity, never alone
+      // (results are entered once and cannot be completed later); no growth
+      // carries neither.
       {
         kind: "text",
         name: "Organism Isolated",
         refText: "–",
         placeholder: "Klebsiella pneumoniae",
+        requiredWhen: { analyte: "Culture, Aerobic (48 hours)", values: ["Growth seen"] },
       },
       {
         kind: "text",
         name: "Antibiotic Sensitivity",
         refText: "–",
         placeholder: "Sensitive to Meropenem, Amikacin; resistant to Ceftriaxone, Ciprofloxacin",
+        requiredWhen: { analyte: "Culture, Aerobic (48 hours)", values: ["Growth seen"] },
       },
     ],
   },
@@ -622,12 +633,126 @@ function fmtBound(n: number): string {
   return String(n);
 }
 
-/** Tolerates "5,400", "< 0.1", "1.02 " — anything a bench user actually types. */
+/**
+ * The whole-number part of a value: plain digits, or digits grouped by commas
+ * in the international ("12,345,678") or Indian ("1,23,45,678") style. A comma
+ * anywhere else is not grouping.
+ */
+const WHOLE = String.raw`(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)`;
+const NUMBER = new RegExp(String.raw`^[-+]?(?:${WHOLE}(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?$`, "i");
+
+/**
+ * Tolerates "5,400", "1,23,456", "< 0.1", "1.02 ": anything a bench user
+ * actually types. Anything that is not a plain decimal number once a leading
+ * comparator is set aside ("abc", "12 mg", "0x1A", "Infinity") is not a number:
+ * null. Nor is a comma that is not digit grouping: "0,5" is never read as 5,
+ * nor "1,2" as 12.
+ */
 export function parseValue(raw: string): number | null {
-  const cleaned = raw.replace(/,/g, "").replace(/^[<>≤≥]\s*/, "").trim();
-  if (!cleaned) return null;
-  const n = Number(cleaned);
+  const cleaned = raw.trim().replace(/^[<>≤≥]\s*/, "").trim();
+  if (!NUMBER.test(cleaned)) return null;
+  const n = Number(cleaned.replace(/,/g, ""));
   return Number.isFinite(n) ? n : null;
+}
+
+/** One analyte's value as it will be stored: exactly what was entered or chosen. */
+export type EnteredValue = { analyte: Analyte; value: string };
+
+export type EntryCheck = { ok: true; values: EnteredValue[] } | { ok: false; error: string };
+
+/** "A, B and C", or "A, B, C and 9 more" for a long list. */
+function nameList(names: string[]): string {
+  const shown = names.length > 4 ? names.slice(0, 3) : names;
+  const rest = names.length - shown.length;
+  const items = rest > 0 ? [...shown, `${rest} more`] : shown;
+  return items.length === 1 ? items[0] : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/** A submitted value echoed back in a message: quoted, and cut short if long. */
+function quoted(value: string): string {
+  return `"${value.length > 24 ? `${value.slice(0, 24)}...` : value}"`;
+}
+
+/**
+ * The server's check on a submitted analyte grid, before anything is stored.
+ * Nothing is defaulted and nothing is inferred: what the bench user entered or
+ * chose is what is stored, or nothing is.
+ *
+ * - every choice analyte must carry one of its own options, exactly as listed;
+ *   a missing choice or one the list does not offer refuses the whole entry;
+ * - every numeric analyte must carry a number (`parseValue`); a missing or
+ *   unreadable value refuses the whole entry;
+ * - a free-text analyte tied to a choice (`requiredWhen`: a culture's organism
+ *   and sensitivity) must be entered when that choice calls for it ("Growth
+ *   seen") and left blank when it does not ("No growth");
+ * - other free-text analytes are optional and a blank one is simply not
+ *   stored, but at least one value must be present.
+ *
+ * `valueOf(i)` is the trimmed value posted for the i-th analyte (`v_<i>`), ""
+ * when absent. On refusal, `error` says what to correct, starting "Nothing was
+ * saved." so the user knows no value was kept.
+ */
+export function checkEntry(analytes: readonly Analyte[], valueOf: (index: number) => string): EntryCheck {
+  const missing: string[] = [];
+  const offList: string[] = [];
+  const notNumber: string[] = [];
+  const values: EnteredValue[] = [];
+
+  analytes.forEach((a, i) => {
+    const value = valueOf(i).trim();
+    if (a.kind === "text") {
+      if (value) values.push({ analyte: a, value });
+      return;
+    }
+    if (!value) {
+      missing.push(a.name);
+      return;
+    }
+    if (a.kind === "choice" && !a.options.includes(value)) {
+      offList.push(`${quoted(value)} is not a listed result for ${a.name}`);
+      return;
+    }
+    if (a.kind === "numeric" && parseValue(value) === null) {
+      notNumber.push(`${a.name} must be a number, and ${quoted(value)} is not one`);
+      return;
+    }
+    values.push({ analyte: a, value });
+  });
+
+  // Text tied to a choice, grouped by that choice. A choice that is itself
+  // missing or unlisted is already reported above, so its texts are not judged.
+  const tied = new Map<number, { needed: string[]; notWanted: string[] }>();
+  analytes.forEach((a, i) => {
+    if (a.kind !== "text" || !a.requiredWhen) return;
+    const rule = a.requiredWhen;
+    const c = analytes.findIndex((b) => b.kind === "choice" && b.name === rule.analyte);
+    const choice = c >= 0 ? analytes[c] : undefined;
+    if (!choice || choice.kind !== "choice") return;
+    const chosen = valueOf(c).trim();
+    if (!choice.options.includes(chosen)) return;
+    const entered = valueOf(i).trim() !== "";
+    const wanted = rule.values.includes(chosen);
+    if (wanted === entered) return;
+    const group = tied.get(c) ?? { needed: [], notWanted: [] };
+    (wanted ? group.needed : group.notWanted).push(a.name);
+    tied.set(c, group);
+  });
+  const dependent: string[] = [];
+  for (const [c, { needed, notWanted }] of tied) {
+    const said = `${analytes[c].name} is ${quoted(valueOf(c).trim())}`;
+    if (needed.length > 0) dependent.push(`${said}, so enter ${nameList(needed)}`);
+    if (notWanted.length > 0) dependent.push(`${said}, so leave ${nameList(notWanted)} blank`);
+  }
+
+  const problems = [
+    ...(missing.length > 0 ? [`Enter or choose a result for ${nameList(missing)}`] : []),
+    ...offList,
+    ...notNumber,
+    ...dependent,
+  ];
+  if (problems.length > 0) return { ok: false, error: `Nothing was saved. ${problems.join(". ")}.` };
+  if (values.length === 0) return { ok: false, error: "Nothing was saved. Enter at least one value." };
+  return { ok: true, values };
 }
 
 /**

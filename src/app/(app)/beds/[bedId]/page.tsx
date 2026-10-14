@@ -24,6 +24,9 @@ import { PatientHeader } from "@/components/patient-header";
 import { BED_STATE_LABEL, BED_TONE, findBoardBed } from "../board-data";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
+import { patientsInStay } from "@/lib/open-stay";
+import { recordedByText, recorderName } from "@/lib/recorded-by";
+import { recorderNames } from "@/lib/signers";
 
 export const dynamic = "force-dynamic";
 
@@ -64,11 +67,12 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
 
   // ── A free bed: vacant, reserved, being cleaned or under maintenance ────
   if (!o) {
-    const requests =
+    const advised =
       bed.state === "vacant"
         ? (await db
                         .select({
                           encounterId: encounter.id,
+                          patientId: encounter.patientId,
                           patientName: patient.name,
                           uhid: patient.uhid,
                           department: encounter.department,
@@ -80,6 +84,11 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                         .where(eq(encounter.status, "admission_advised"))
                         .orderBy(asc(encounter.startedAt)))
         : [];
+    // A request whose patient is already in a bed on another encounter cannot
+    // be admitted until that stay ends (one open stay per patient), so it is
+    // not offered a bed to hold; reserveBed refuses it too.
+    const inStay = await patientsInStay([...new Set(advised.map((r) => r.patientId))]);
+    const requests = advised.filter((r) => !inStay.has(r.patientId));
     const since = bed.since ? fmtDateTime(bed.since) : null;
 
     return (
@@ -130,8 +139,9 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                   </p>
                   {requests.length === 0 ? (
                     <p className="mt-[12px] rounded-[8px] border border-dashed border-line px-[12px] py-[10px] text-[12.5px] text-ink-3">
-                      No admission requests are waiting. Requests appear when a consultant advises
-                      admission.
+                      {advised.length > 0
+                        ? "The waiting requests are for patients already admitted on another visit. A patient holds one bed at a time, so none can be given a bed until that stay is discharged."
+                        : "No admission requests are waiting. Requests appear when a consultant advises admission."}
                     </p>
                   ) : (
                     <div className="mt-[12px] flex flex-wrap items-end gap-[8px]">
@@ -316,6 +326,12 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
       .where(eq(nursingNote.admissionId, o.admissionId))
       .orderBy(desc(nursingNote.recordedAt));
 
+  // Who recorded each vitals set and nursing note, by name.
+  const recorders = await recorderNames([
+    ...vitalRows.map((v) => v.recordedBy),
+    ...nursingRows.map((n) => n.recordedBy),
+  ]);
+
   const day = dayOfStay(o.admittedAt);
 
   return (
@@ -442,6 +458,7 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                     <TH>Temp</TH>
                     <TH>SpO₂</TH>
                     <TH>Weight</TH>
+                    <TH>Recorded by</TH>
                   </TR>
                 </THead>
                 <TBody>
@@ -455,6 +472,9 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                       <TD className="tnum">{v.temp ?? "–"}</TD>
                       <TD className="tnum">{v.spo2 ?? "–"}</TD>
                       <TD className="tnum">{v.weight ?? "–"}</TD>
+                      <TD className="whitespace-nowrap text-[12px] text-ink-2">
+                        {recordedByText(recorderName(recorders, v.recordedBy))}
+                      </TD>
                     </TR>
                   ))}
                 </TBody>
@@ -479,6 +499,9 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                       <span className="tnum text-ink-3">{fmtDateTime(n.recordedAt)}</span>
                     </p>
                     <p className="mt-[4px] text-[13px] leading-[19px] text-ink">{n.note}</p>
+                    <p className="mt-[4px] text-[11.5px] text-ink-3">
+                      {recordedByText(recorderName(recorders, n.recordedBy))}
+                    </p>
                   </li>
                 ))}
               </ul>

@@ -16,6 +16,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
+import { InpatientNotice } from "@/components/inpatient-notice";
 import { withParams } from "../../appointments/_lib/scheduling";
 import { PatientPicker, StepTitle } from "../../appointments/_lib/scheduling-ui";
 import { requirePageAccess } from "@/lib/auth";
@@ -174,6 +175,13 @@ export default async function CasualtyIntakePage({
             carry={carry}
             q={q}
             selected={selectedPatient}
+          />
+
+          {/* An inpatient right now: warned, not refused (owner roadmap P0-13). */}
+          <InpatientNotice
+            patientId={selectedPatient.id}
+            patientName={selectedPatient.name}
+            consequence="Registering this arrival opens a separate casualty visit beside the inpatient stay. Check with the ward that this is a new presentation before triaging."
           />
 
           {/* ── 2 · Triage ─────────────────────────────────────────────── */}

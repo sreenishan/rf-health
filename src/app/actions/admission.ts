@@ -8,6 +8,8 @@ import { admission, bed, bedOccupancy, db, encounter, first } from "@/lib/db";
 import { isDeadlock } from "@/lib/db/errors";
 import type { EncounterStatus } from "@/lib/constants";
 import { flash } from "@/lib/flash";
+import { lockPatient } from "@/lib/open-visits";
+import { openStays } from "@/lib/open-stay";
 
 const ADMISSION_ADVISED: EncounterStatus = "admission_advised";
 const ADMITTED: EncounterStatus = "admitted";
@@ -70,6 +72,14 @@ class AdmissionRefused extends Error {
  * whole admission rolls back: the encounter must still be awaiting admission
  * (so it is admitted once), and the bed must still be vacant or reserved for
  * this request (so it holds one patient).
+ *
+ * One open stay per patient (HMIS-011). The patient's row is locked first
+ * (`lockPatient`, the lock the OPD booking and arrival writers take too), then
+ * the patient's open stays are read: if one is open, on this encounter or any
+ * other, nothing is written and the clerk is sent back to the form, which names
+ * the ward and bed the patient is in. Two clerks admitting two encounters of the
+ * same patient at once queue on that lock, so the second sees the first's stay
+ * and is refused.
  */
 export async function admitPatient(formData: FormData) {
   await authorize(["front_desk"]);
@@ -89,15 +99,34 @@ export async function admitPatient(formData: FormData) {
     redirect(`${form}?when=old`);
   }
 
+  // An encounter's patient never changes, so this read only names the row to
+  // lock; the encounter's state is claimed under the lock below.
+  const owner = await db
+      .select({ patientId: encounter.patientId })
+      .from(encounter)
+      .where(eq(encounter.id, encounterId))
+      .then(first);
+  if (!owner) redirect("/admissions");
+
   try {
     await db.transaction(async (tx) => {
-          // Claim the encounter first. A second confirm of the same request
-          // (another tab, a double click) waits on this row until the first
+          // The patient first: every admission of this patient, and every OPD
+          // booking or arrival for them, waits here until this one commits.
+          if (!(await lockPatient(tx, owner.patientId))) throw new AdmissionRefused(null);
+
+          // Then the encounter. A second confirm of the same request (another
+          // tab, a double click) waits on the lock above until the first
           // commits, then finds the status moved on and matches nothing.
           const claimed = await tx
                 .update(encounter)
                 .set({ type: "ipd", status: ADMITTED })
-                .where(and(eq(encounter.id, encounterId), eq(encounter.status, ADMISSION_ADVISED)))
+                .where(
+                  and(
+                    eq(encounter.id, encounterId),
+                    eq(encounter.patientId, owner.patientId),
+                    eq(encounter.status, ADMISSION_ADVISED)
+                  )
+                )
                 .returning({ id: encounter.id });
           if (claimed.length !== 1) throw new AdmissionRefused(null);
 
@@ -106,6 +135,12 @@ export async function admitPatient(formData: FormData) {
                 .from(admission)
                 .where(eq(admission.encounterId, encounterId));
           if (existing.length > 0) throw new AdmissionRefused(null);
+
+          // One open stay per patient: read under the patient's lock, so a stay
+          // opened by another clerk a moment ago is seen here.
+          if ((await openStays(owner.patientId, tx)).length > 0) {
+            throw new AdmissionRefused(`${form}?stay=open`);
+          }
 
           // Any bed this request was holding goes back to the ward (it may be
           // admitted into a different one), then the chosen bed is taken, but

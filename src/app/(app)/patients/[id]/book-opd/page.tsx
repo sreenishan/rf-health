@@ -6,6 +6,7 @@ import { db, patient, consultant, encounter, payer, first } from "@/lib/db";
 import { bookOpdVisit } from "@/app/actions/patients";
 import { markArrived } from "@/app/actions/scheduling";
 import { PatientHeader } from "@/components/patient-header";
+import { InpatientNotice } from "@/components/inpatient-notice";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Field, FieldGrid, Select } from "@/components/ui/field";
@@ -246,6 +247,13 @@ export default async function BookOpdPage({
       />
 
       <PatientHeader patient={p} />
+
+      {/* An inpatient right now: warned, not refused (owner roadmap P0-13). */}
+      <InpatientNotice
+        patientId={p.id}
+        patientName={p.name}
+        consequence="A walk-in visit booked here, or an appointment marked arrived, opens a separate OPD visit beside the inpatient stay. Check with the ward before sending the patient to the clinic."
+      />
 
       {/* ── Today's appointment ─────────────────────────────────────────────
           A patient with an appointment today reports for it: arrival opens

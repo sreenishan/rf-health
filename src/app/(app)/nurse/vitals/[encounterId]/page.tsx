@@ -13,6 +13,7 @@ import { VitalsFields, VitalsTable } from "../../_components/vitals";
 import { VitalsInstrument, vitalsTakenAt } from "../../../doctor/_lib/vitals";
 import { NoteActionBar } from "../../../doctor/_lib/clinical-ui";
 import { requirePageAccess } from "@/lib/auth";
+import { recorderNames } from "@/lib/signers";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +49,8 @@ export default async function RecordVitalsPage({
       .where(eq(vitals.encounterId, id))
       .orderBy(desc(vitals.recordedAt));
   const last = earlier[0];
+  // Who recorded each reading, by name.
+  const recorders = await recorderNames(earlier.map((v) => v.recordedBy));
 
   return (
     <>
@@ -68,7 +71,7 @@ export default async function RecordVitalsPage({
       {last && (
         <Panel
           title="Last reading this visit"
-          actions={<span className="text-[11px] tnum text-ink-3">{vitalsTakenAt(last)}</span>}
+          actions={<span className="text-[11px] tnum text-ink-3">{vitalsTakenAt(last, recorders)}</span>}
           className="mb-4"
           bodyClassName="p-0"
         >
@@ -110,7 +113,7 @@ export default async function RecordVitalsPage({
           className="mt-4"
           bodyClassName="p-0"
         >
-          <VitalsTable rows={earlier} />
+          <VitalsTable rows={earlier} recorders={recorders} />
         </Panel>
       )}
     </>

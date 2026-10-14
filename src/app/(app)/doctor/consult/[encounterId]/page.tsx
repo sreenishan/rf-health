@@ -12,7 +12,7 @@ import {
   vitals, first } from "@/lib/db";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { encounterNoteTemplate, noteSpecialtySection } from "@/lib/specialties";
-import { signedByText, signerOf, signersById } from "@/lib/signers";
+import { recorderNames, signedByText, signerOf, signersById } from "@/lib/signers";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { TemplateForm } from "@/components/template-form";
@@ -105,6 +105,8 @@ export default async function ConsultationPage({
   const latestVitals = latestByEncounter(
     (await db.select().from(vitals).where(eq(vitals.encounterId, id)))
   ).get(id);
+  // Who recorded that set, by name.
+  const vitalsRecorders = await recorderNames([latestVitals?.recordedBy]);
 
   const here = `/doctor/consult/${id}`;
   const printHref = `/print/prescription/${id}`;
@@ -161,7 +163,7 @@ export default async function ConsultationPage({
         title="Vitals"
         actions={
           <span className="tnum text-[11px] text-ink-3">
-            {latestVitals ? vitalsTakenAt(latestVitals) : "Nursing has not recorded a set yet"}
+            {latestVitals ? vitalsTakenAt(latestVitals, vitalsRecorders) : "Nursing has not recorded a set yet"}
           </span>
         }
         className="mb-4"

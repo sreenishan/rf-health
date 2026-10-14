@@ -1,0 +1,167 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
+import { samePrescribedDrug, type DrugLike, type RxLineRef } from "@/lib/drug-identity";
+import {
+  DOSE_OPTIONS,
+  DRUG_NAME_MAX,
+  DURATION_OPTIONS,
+  FREQUENCY_OPTIONS,
+  NOT_STOCKED,
+  maxQuantity,
+  quantityLabel,
+} from "@/lib/prescribing";
+
+/**
+ * The prescription pad's fields. The drug is chosen from the drug master (the
+ * hospital pharmacy's own items, grouped by form), so the line carries the
+ * item's id and pharmacy issues exactly that item. A drug the pharmacy does not
+ * stock is written under "Not stocked here". Nothing starts chosen: the drug,
+ * dose, frequency, duration and quantity are all the prescriber's.
+ *
+ * Client-side only for what the prescriber should see while choosing: the
+ * quantity's unit ("Quantity (tablets)", the unit pharmacy issues in), the free
+ * text box for a drug not stocked, and the confirmation a second line of a drug
+ * already on this prescription needs. The server re-checks all of it.
+ */
+
+export type PadDrug = DrugLike & { label: string };
+
+export function RxFields({
+  drugs,
+  formOrder,
+  lines,
+}: {
+  drugs: PadDrug[];
+  /** Form groups in the order the pad lists them. */
+  formOrder: readonly string[];
+  /** This encounter's lines, each with its stock item where it has one. */
+  lines: RxLineRef[];
+}) {
+  const [choice, setChoice] = useState("");
+  const [freeText, setFreeText] = useState("");
+
+  const byId = useMemo(() => new Map(drugs.map((d) => [d.id, d])), [drugs]);
+  const chosen = choice && choice !== NOT_STOCKED ? byId.get(Number(choice)) ?? null : null;
+  const notStocked = choice === NOT_STOCKED;
+
+  const groups = useMemo(() => {
+    const known = formOrder.filter((f) => drugs.some((d) => d.form === f));
+    const other = [...new Set(drugs.map((d) => d.form))].filter((f) => !formOrder.includes(f)).sort();
+    return [...known, ...other].map((form) => ({ form, items: drugs.filter((d) => d.form === form) }));
+  }, [drugs, formOrder]);
+
+  const duplicate = useMemo(() => {
+    if (chosen) return samePrescribedDrug({ drugId: chosen.id, drugName: chosen.label }, lines, byId);
+    if (notStocked && freeText.trim()) return samePrescribedDrug({ drugId: null, drugName: freeText.trim() }, lines, byId);
+    return null;
+  }, [chosen, notStocked, freeText, lines, byId]);
+
+  const form = chosen?.form ?? null;
+
+  return (
+    <FieldGrid className="gap-y-3">
+      <Field label="Drug" span={12} required>
+        <Select name="drugId" value={choice} onChange={(e) => setChoice(e.target.value)} required>
+          <option value="" disabled>
+            Choose from the hospital pharmacy…
+          </option>
+          {groups.map((g) => (
+            <optgroup key={g.form} label={g.form}>
+              {g.items.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.label}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+          <optgroup label="Not stocked here">
+            <option value={NOT_STOCKED}>A drug not in this list (write its name)</option>
+          </optgroup>
+        </Select>
+      </Field>
+      {notStocked && (
+        <Field
+          label="Drug not stocked here"
+          span={12}
+          required
+          hint="Name, form and strength, as it should print. It is dispensed outside unless the pharmacy chooses a stock item for it."
+        >
+          <Input
+            name="drugName"
+            value={freeText}
+            onChange={(e) => setFreeText(e.target.value)}
+            maxLength={DRUG_NAME_MAX}
+            required
+            autoComplete="off"
+          />
+        </Field>
+      )}
+      <Field label="Dose" span={4} required>
+        <Select name="dose" defaultValue="" required>
+          <option value="" disabled>
+            Choose…
+          </option>
+          {DOSE_OPTIONS.map((d) => (
+            <option key={d} value={d}>
+              {d}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Frequency" span={8} required>
+        <Select name="frequency" defaultValue="" required>
+          <option value="" disabled>
+            Choose…
+          </option>
+          {FREQUENCY_OPTIONS.map((f) => (
+            <option key={f.value} value={f.value}>
+              {f.label}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Duration" span={4} required>
+        <Select name="duration" defaultValue="" required>
+          <option value="" disabled>
+            Choose…
+          </option>
+          {DURATION_OPTIONS.map((d) => (
+            <option key={d} value={d}>
+              {d}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label={quantityLabel(form, chosen !== null || notStocked)} span={4} required>
+        <Input
+          name="quantity"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={maxQuantity(form)}
+          step={1}
+          required
+        />
+      </Field>
+      {duplicate && (
+        <div className="col-span-12 rounded-[8px] border border-warn-border bg-warn-soft px-3 py-2">
+          <p className="text-[12px] leading-snug text-ink-2">
+            {duplicate.drugName} is already on this prescription.
+          </p>
+          <label className="mt-[6px] flex cursor-pointer items-start gap-[8px] text-[12.5px] font-medium text-ink">
+            <input
+              type="checkbox"
+              name="confirmDuplicate"
+              value="yes"
+              required
+              className="mt-[2px] h-[16px] w-[16px] shrink-0 accent-[var(--color-accent)]"
+            />
+            Add it again as a second line
+          </label>
+        </div>
+      )}
+    </FieldGrid>
+  );
+}

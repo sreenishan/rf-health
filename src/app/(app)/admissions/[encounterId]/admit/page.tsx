@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AlertTriangle, CalendarClock, Check } from "lucide-react";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import {
   admission,
+  bed as bedTable,
   clinicalNote,
   consultant,
   db,
@@ -11,9 +12,11 @@ import {
   encounterPayer,
   patient,
   payer,
+  ward as wardTable,
 } from "@/lib/db";
 import { admitPatient } from "@/app/actions/admission";
-import { reserveBed } from "@/app/actions/beds";
+import { releaseBed, reserveBed } from "@/app/actions/beds";
+import { canAct } from "@/lib/action-roles";
 import { inr } from "@/lib/money";
 import { cn, fmtDateTime } from "@/lib/utils";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -23,7 +26,9 @@ import { PageHeader, Panel, Stat } from "@/components/ui/panel";
 import { PatientHeader } from "@/components/patient-header";
 import { BED_STATE_LABEL, loadBedBoard, type BoardBed, type BoardWard } from "../../../beds/board-data";
 import { countPending, OccupancyMeter } from "../../../beds/board-ui";
-import { requirePageAccess } from "@/lib/auth";
+import { canAccess, requirePageAccess } from "@/lib/auth";
+import { describeStay, openStays } from "@/lib/open-stay";
+import { buttonVariants } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
 
@@ -82,11 +87,11 @@ export default async function AdmitPage({
   searchParams,
 }: {
   params: Promise<{ encounterId: string }>;
-  searchParams: Promise<{ bed?: string; when?: string; after?: string }>;
+  searchParams: Promise<{ bed?: string; when?: string; after?: string; stay?: string }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const { encounterId: raw } = await params;
-  const { bed: bedError, when: whenError, after } = await searchParams;
+  const { bed: bedError, when: whenError, after, stay: stayRefused } = await searchParams;
   const encounterId = Number(raw);
   if (!Number.isInteger(encounterId)) notFound();
 
@@ -118,6 +123,10 @@ export default async function AdmitPage({
   const pt = (await db.select().from(patient).where(eq(patient.id, enc.patientId)))[0];
   if (!pt) notFound();
 
+  // One open stay per patient (admitPatient refuses a second): while another
+  // encounter of this patient holds a bed, no bed is offered here.
+  const stays = await openStays(pt.id);
+
   // The consultant signs the note at the moment they advise admission — that
   // timestamp is the honest "advised at", not the encounter's own clock.
   const lastNote = (await db
@@ -126,6 +135,83 @@ export default async function AdmitPage({
       .where(eq(clinicalNote.encounterId, encounterId))
       .orderBy(desc(clinicalNote.createdAt)))[0];
   const advisedAt = lastNote?.createdAt ?? enc.endedAt ?? enc.startedAt;
+
+  const breadcrumb = (
+    <>
+      <Link href="/admissions" className="hover:text-accent hover:underline">
+        Admission Requests
+      </Link>
+      <span className="mx-1">/</span>
+      <span>{pt.name}</span>
+    </>
+  );
+
+  // The patient already holds a bed on another encounter: say where, and offer
+  // no bed. Arriving here from a refused confirmation, say nothing was saved.
+  if (stays.length > 0) {
+    const refused = stayRefused === "open";
+    const current = stays[0];
+    // A bed still held for this request (reserved before the other stay
+    // opened) blocks the ward for a request that cannot be admitted: show it,
+    // and let the desk give it back.
+    const reservedHere = await db
+      .select({ id: bedTable.id, bedNumber: bedTable.bedNumber, wardName: wardTable.name })
+      .from(bedTable)
+      .innerJoin(wardTable, eq(wardTable.id, bedTable.wardId))
+      .where(and(eq(bedTable.reservedEncounterId, encounterId), eq(bedTable.status, "reserved")));
+    const canRelease = canAct(user.role, "releaseBed");
+    return (
+      <>
+        <PageHeader title="Admit Patient" subtitle="A patient holds one bed at a time" breadcrumb={breadcrumb} />
+        <PatientHeader patient={pt} right={<StatusBadge status={enc.status} />} />
+        <div
+          role="alert"
+          data-open-stay
+          className="mb-4 flex items-start gap-[10px] rounded-[12px] border border-critical-border bg-critical-soft px-[16px] py-[14px]"
+        >
+          <AlertTriangle size={18} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0 text-critical" />
+          <div className="min-w-0">
+            <p className="text-[13.5px] font-semibold text-ink">
+              {refused ? "Not admitted: " : ""}
+              {pt.name} is already admitted
+            </p>
+            <ul className="mt-[2px] text-[13px] leading-[19px] text-ink-2">
+              {stays.map((s) => (
+                <li key={s.admissionId}>{describeStay(s)}</li>
+              ))}
+            </ul>
+            <p className="mt-[4px] text-[13px] leading-[19px] text-ink-2">
+              {refused ? "Nothing was saved and no bed was allotted. " : ""}A patient holds one bed at a
+              time, so this request can be admitted only after that stay is discharged.
+            </p>
+            {reservedHere.map((h) => (
+              <p key={h.id} data-held-bed className="mt-[4px] text-[13px] leading-[19px] text-ink-2">
+                {h.wardName} · {h.bedNumber} is still reserved for this request, so nobody else can be
+                admitted into it.{canRelease ? " Release it to give it back to the ward." : ""}
+              </p>
+            ))}
+            <div className="mt-[12px] flex flex-wrap gap-[8px]">
+              {canRelease &&
+                reservedHere.map((h) => (
+                  <form key={h.id} action={releaseBed}>
+                    <input type="hidden" name="bedId" value={h.id} />
+                    <SubmitButton variant="secondary">Release {h.bedNumber}</SubmitButton>
+                  </form>
+                ))}
+              {current.bedId !== null && canAccess(user.role, `/beds/${current.bedId}`) && (
+                <Link href={`/beds/${current.bedId}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
+                  Open ward record
+                </Link>
+              )}
+              <Link href="/admissions" className={buttonVariants({ variant: "secondary", size: "md" })}>
+                Back to requests
+              </Link>
+            </div>
+          </div>
+        </div>
+      </>
+    );
+  }
 
   // Who is footing this stay decides what a Private bed actually costs the
   // patient, so it belongs next to the tariff rather than three screens away.
@@ -166,15 +252,7 @@ export default async function AdmitPage({
       <PageHeader
         title="Admit Patient"
         subtitle={`Allocate a bed, record the attendant and collect the admission advance · ${vacantTotal} of ${bedTotal} beds vacant`}
-        breadcrumb={
-          <>
-            <Link href="/admissions" className="hover:text-accent hover:underline">
-              Admission Requests
-            </Link>
-            <span className="mx-1">/</span>
-            <span>{pt.name}</span>
-          </>
-        }
+        breadcrumb={breadcrumb}
       />
 
       <PatientHeader
@@ -207,6 +285,17 @@ export default async function AdmitPage({
         <div className="mb-4 flex items-start gap-2 rounded border border-warn-border bg-warn-soft px-3 py-2 text-[12px] leading-snug text-warn">
           <AlertTriangle size={14} strokeWidth={2.5} className="mt-px shrink-0" />
           <p>{whenMessage}</p>
+        </div>
+      )}
+
+      {/* Refused because another stay was open, which has been discharged since. */}
+      {stayRefused === "open" && (
+        <div className="mb-4 flex items-start gap-2 rounded border border-warn-border bg-warn-soft px-3 py-2 text-[12px] leading-snug text-warn">
+          <AlertTriangle size={14} strokeWidth={2.5} className="mt-px shrink-0" />
+          <p>
+            Not admitted: the patient had another open stay when you confirmed. That stay has since
+            been discharged. Pick a bed and confirm again.
+          </p>
         </div>
       )}
 

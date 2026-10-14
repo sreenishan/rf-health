@@ -14,7 +14,8 @@ import {
   labOrder,
   prescription,
   radiologyOrder,
-  service, first } from "@/lib/db";
+  drug,
+  service, first, type Drug } from "@/lib/db";
 import { BILL_CATEGORIES, ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { composeNoteForDepartment, encounterNoteTemplate } from "@/lib/specialties";
 import { SHOWN_FIELDS_INPUT, getTemplate, isNoteTemplateKey, type ClinicalTemplate } from "@/lib/templates";
@@ -26,6 +27,8 @@ import {
   collectTemplatePayload,
 } from "@/app/(app)/doctor/_lib/notes";
 import { flash } from "@/lib/flash";
+import { drugLabel, exactStockMatch, samePrescribedDrug } from "@/lib/drug-identity";
+import { DRUG_NAME_MAX, NOT_STOCKED, prescriptionLineError } from "@/lib/prescribing";
 import { recordAudit } from "@/lib/audit";
 import { lockUnbilledEncounter } from "@/lib/billing";
 import { inferModality, isImagingService, type RadiologyStage } from "@/app/(app)/radiology/_lib/studies";
@@ -276,9 +279,20 @@ export async function addLabOrder(fd: FormData) {
  * the inpatient chart. Every field is required: what is stored is what the
  * prescriber entered or chose.
  *
+ * The drug is chosen from the drug master, and the line stores that item's id
+ * (`drug_id`), which is what pharmacy dispenses against: never a drug matched
+ * by name. A drug the hospital pharmacy does not stock is written as free text
+ * under "Not stocked here"; free text naming exactly a stocked item (same form,
+ * ingredients and strength) is refused, so a stocked drug is always prescribed
+ * by its id. Dose, frequency and duration must be on the pad's lists and the
+ * quantity, in the drug's dispensing unit, within the line ceiling
+ * (`prescriptionLineError`). A second line of a drug already on this
+ * encounter's prescription needs the prescriber's confirmation.
+ *
  * Refused once the visit is billed or has ended (a discharged stay), under the
  * same encounter lock as the final bill, so a drug can never be added to a
- * closed visit by a stale tab.
+ * closed visit by a stale tab. The duplicate check reads the lines under that
+ * lock too.
  *
  * The prescription row has no prescriber column, so nothing here records who
  * added the drug (deferred schema change).
@@ -287,21 +301,71 @@ export async function addPrescription(fd: FormData) {
   await authorize(["doctor"]);
   const encounterId = num(fd, "encounterId");
   const to = backTo(fd, `/doctor/consult/${encounterId}`);
-  const drugName = str(fd, "drugName");
+  const choice = str(fd, "drugId");
   const dose = str(fd, "dose");
   const frequency = str(fd, "frequency");
   const duration = str(fd, "duration");
   const quantity = num(fd, "quantity");
+  const duplicateConfirmed = str(fd, "confirmDuplicate") === "yes";
 
-  if (!drugName || !dose || !frequency || !duration || !Number.isInteger(quantity) || quantity < 1) {
-    await flash("Enter the drug and choose its dose, frequency, duration and quantity.", "error");
+  const drugs = await db.select().from(drug);
+  let chosen: Drug | null = null;
+  let drugName = "";
+  if (choice === NOT_STOCKED) {
+    drugName = str(fd, "drugName").replace(/\s+/g, " ");
+    if (!drugName || drugName.length > DRUG_NAME_MAX) {
+      await flash(`Write the name of the drug that is not stocked here (up to ${DRUG_NAME_MAX} characters).`, "error");
+      redirect(to);
+    }
+    const stocked = exactStockMatch(drugName, drugs);
+    if (stocked) {
+      await flash(
+        `${drugLabel(stocked)} is stocked by the hospital pharmacy. Choose it from the Drug list, so pharmacy issues exactly that item.`,
+        "error"
+      );
+      redirect(to);
+    }
+  } else {
+    const id = Number(choice);
+    chosen = (Number.isInteger(id) && id > 0 && drugs.find((d) => d.id === id)) || null;
+    if (!chosen) {
+      await flash("Choose the drug from the list, or choose Not stocked here and write its name.", "error");
+      redirect(to);
+    }
+    drugName = drugLabel(chosen);
+  }
+
+  const lineError = prescriptionLineError({ dose, frequency, duration, quantity, form: chosen?.form ?? null });
+  if (lineError) {
+    await flash(lineError, "error");
     redirect(to);
   }
 
-  const placed = await db.transaction(async (tx) => {
-    if (!(await lockOpenEncounter(tx, encounterId))) return false;
+  const drugsById = new Map(drugs.map((d) => [d.id, d]));
+  const outcome = await db.transaction(async (tx) => {
+    if (!(await lockOpenEncounter(tx, encounterId))) return { kind: "closed" as const };
+    if (chosen) {
+      // The item as it stands now, held against a master edit until this line
+      // is written (saveDrug takes the row FOR UPDATE), so the line's name is
+      // exactly what its drug_id reads as.
+      const item = await tx.select().from(drug).where(eq(drug.id, chosen.id)).for("share").then(first);
+      if (!item || drugLabel(item) !== drugName || item.form !== chosen.form) return { kind: "changed" as const };
+    }
+    if (!duplicateConfirmed) {
+      const existing = await tx
+        .select({ drugId: prescription.drugId, mappedDrugId: prescription.mappedDrugId, drugName: prescription.drugName })
+        .from(prescription)
+        .where(eq(prescription.encounterId, encounterId));
+      const same = samePrescribedDrug(
+        { drugId: chosen?.id ?? null, drugName },
+        existing.map((e) => ({ drugId: e.drugId ?? e.mappedDrugId, drugName: e.drugName })),
+        drugsById
+      );
+      if (same) return { kind: "duplicate" as const, name: same.drugName };
+    }
     await tx.insert(prescription).values({
       encounterId,
+      drugId: chosen?.id ?? null,
       drugName,
       dose,
       frequency,
@@ -309,10 +373,21 @@ export async function addPrescription(fd: FormData) {
       quantity,
       orderedAt: new Date(),
     });
-    return true;
+    return { kind: "placed" as const };
   });
-  if (!placed) {
+  if (outcome.kind === "closed") {
     await flash("This visit is closed. Nothing more can be prescribed on it.", "error");
+    redirect(to);
+  }
+  if (outcome.kind === "changed") {
+    await flash("That drug changed in the drug master while you were prescribing. Choose it again from the list.", "error");
+    redirect(to);
+  }
+  if (outcome.kind === "duplicate") {
+    await flash(
+      `${outcome.name} is already on this prescription. To add a second line of it, tick "Add it again" and add it once more.`,
+      "error"
+    );
     redirect(to);
   }
 

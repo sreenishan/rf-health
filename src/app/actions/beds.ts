@@ -8,6 +8,8 @@ import { isDeadlock } from "@/lib/db/errors";
 import { MAINTENANCE_REASONS } from "@/lib/constants";
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
+import { lockPatient } from "@/lib/open-visits";
+import { describeStay, openStays, type OpenStay } from "@/lib/open-stay";
 
 /**
  * Bed housekeeping: everything that changes a bed without admitting or
@@ -58,6 +60,12 @@ function refresh(bedId: number) {
  * Hold a vacant bed for an admission request, so nobody else is admitted into
  * it while the patient is on their way up. A request holds at most one bed:
  * reserving another releases the first.
+ *
+ * Not for a patient who is already in a bed on another encounter: that request
+ * cannot be admitted until the stay is discharged (one open stay per patient,
+ * `admitPatient`), so a bed held for it would only block the ward. Read under
+ * the patient's lock, the one `admitPatient` takes first, so a stay opened a
+ * moment ago is seen.
  */
 export async function reserveBed(formData: FormData) {
   await authorize(["front_desk", "nurse"]);
@@ -73,25 +81,35 @@ export async function reserveBed(formData: FormData) {
   const request = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
   if (!request || request.status !== "admission_advised") redirect(back);
 
-  const reserved = await db.transaction(async (tx) => {
+  type Outcome = { kind: "reserved" } | { kind: "taken" } | { kind: "in-stay"; stay: OpenStay };
+  const outcome = await db.transaction(async (tx): Promise<Outcome> => {
+      await lockPatient(tx, request.patientId);
+      const stays = await openStays(request.patientId, tx);
+      if (stays.length > 0) return { kind: "in-stay", stay: stays[0] };
+
       await tx.update(bed)
               .set({ status: "vacant", reservedEncounterId: null, statusNote: null, statusSince: new Date() })
               .where(and(eq(bed.reservedEncounterId, encounterId), eq(bed.status, "reserved")));
-      if ((await hasOccupant(bedId))) return false;
-      return (
+      if ((await hasOccupant(bedId))) return { kind: "taken" };
+      const held =
         (await tx
                   .update(bed)
                   .set({ status: "reserved", reservedEncounterId: encounterId, statusNote: null, statusSince: new Date() })
-                  .where(and(eq(bed.id, bedId), eq(bed.status, "vacant")))).rowCount! > 0
-      );
-    }).catch((e) => {
-      if (isDeadlock(e)) return false;
+                  .where(and(eq(bed.id, bedId), eq(bed.status, "vacant")))).rowCount! > 0;
+      return { kind: held ? "reserved" : "taken" };
+    }).catch((e): Outcome => {
+      if (isDeadlock(e)) return { kind: "taken" };
       throw e;
     });
 
   refresh(bedId);
-  if (reserved) await flash("Bed reserved for this admission.");
-  else await flash("That bed is no longer vacant. Choose another.", "warning");
+  if (outcome.kind === "reserved") await flash("Bed reserved for this admission.");
+  else if (outcome.kind === "in-stay") {
+    await flash(
+      `Not reserved. This patient is already admitted (${describeStay(outcome.stay)}), and a patient holds one bed at a time.`,
+      "warning"
+    );
+  } else await flash("That bed is no longer vacant. Choose another.", "warning");
   redirect(back);
 }
 
