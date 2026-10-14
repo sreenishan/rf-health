@@ -121,24 +121,51 @@ export type Census = {
 /** Display order follows WARDS in constants — General, Semi-Private, Private, ICU. */
 const WARD_ORDER = new Map<string, number>(WARDS.map((w, i) => [w.name as string, i]));
 
+/** Every stay on record: the one read admissions and discharges are counted from. */
+function loadStays() {
+  return db
+    .select({
+      admittedAt: admission.admittedAt,
+      dischargedAt: admission.dischargedAt,
+    })
+    .from(admission);
+}
+
+type Stay = Awaited<ReturnType<typeof loadStays>>[number];
+
+const within = (t: Date | null, from: Date, end: Date) =>
+  !!t && t.getTime() >= from.getTime() && t.getTime() < end.getTime();
+
+/** Admissions and discharges inside the period, and the mean stay of those discharged. */
+export type Movement = Pick<Census, "admissionsInPeriod" | "dischargesInPeriod" | "alos" | "alosBasis">;
+
+function movementOf(stays: Stay[], range: DateRange): Movement {
+  const endedInPeriod = stays.filter((s) => within(s.dischargedAt, range.from, range.end));
+  return {
+    admissionsInPeriod: stays.filter((s) => within(s.admittedAt, range.from, range.end)).length,
+    dischargesInPeriod: endedInPeriod.length,
+    alos: mean(endedInPeriod.map((s) => bedDays(s.admittedAt, s.dischargedAt as Date))),
+    alosBasis: endedInPeriod.length,
+  };
+}
+
+/**
+ * The period movement of the census on its own, computed by the same code as
+ * getCensus, for a screen that needs these figures without the bed read.
+ */
+export async function getMovement(range: DateRange): Promise<Movement> {
+  return movementOf(await loadStays(), range);
+}
+
 export async function getCensus(range: DateRange): Promise<Census> {
   const today = startOfDay(new Date());
   const tomorrow = addDays(today, 1);
 
-  const stays = await db
-      .select({
-        admittedAt: admission.admittedAt,
-        dischargedAt: admission.dischargedAt,
-      })
-      .from(admission);
-
-  const within = (t: Date | null, from: Date, end: Date) =>
-    !!t && t.getTime() >= from.getTime() && t.getTime() < end.getTime();
+  const stays = await loadStays();
+  const movement = movementOf(stays, range);
 
   const admissionsToday = stays.filter((s) => within(s.admittedAt, today, tomorrow)).length;
   const dischargesToday = stays.filter((s) => within(s.dischargedAt, today, tomorrow)).length;
-  const admissionsInPeriod = stays.filter((s) => within(s.admittedAt, range.from, range.end)).length;
-  const endedInPeriod = stays.filter((s) => within(s.dischargedAt, range.from, range.end));
   const open = stays.filter((s) => s.dischargedAt === null);
 
   // ── Beds, from the occupancy ledger rather than bed.status, so this agrees
@@ -185,8 +212,8 @@ export async function getCensus(range: DateRange): Promise<Census> {
   return {
     admissionsToday,
     dischargesToday,
-    admissionsInPeriod,
-    dischargesInPeriod: endedInPeriod.length,
+    admissionsInPeriod: movement.admissionsInPeriod,
+    dischargesInPeriod: movement.dischargesInPeriod,
     inpatientsNow: open.length,
     beds: {
       total,
@@ -196,8 +223,8 @@ export async function getCensus(range: DateRange): Promise<Census> {
       percent: Math.round(pct(occupied, total)),
     },
     wards: wardRows,
-    alos: mean(endedInPeriod.map((s) => bedDays(s.admittedAt, s.dischargedAt as Date))),
-    alosBasis: endedInPeriod.length,
+    alos: movement.alos,
+    alosBasis: movement.alosBasis,
     meanStaySoFar: mean(open.map((s) => dayOfStay(s.admittedAt))),
     admissionSeries: seriesOf(
       range,

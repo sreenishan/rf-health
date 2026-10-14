@@ -13,7 +13,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
  *     equals the tile for the period before, and a daily sparkline adds up to
  *     its tile;
  *   - billable encounters equal Billing, admission requests equal Admissions;
- *   - the 30-day page has no horizontal overflow on a 390px phone.
+ *   - the 30-day page has no horizontal overflow on a 390px phone;
+ *   - a date that does not exist, or one past year 9999, never reaches the database.
  */
 
 async function signInAsAdmin(page: Page) {
@@ -80,8 +81,11 @@ test("the 30-day figures equal Reports & MIS for the same dates", async ({ page 
   const billed = tile(page, "billed-gross");
   const gross = (await billed.count()) > 0 ? ((await billed.textContent())?.match(/₹[\d,]+/)?.[0] ?? "") : "₹0";
 
-  // A daily sparkline over the period adds up to its tile.
-  const spark = await tile(page, "opd-visits").getByRole("img").getAttribute("aria-label");
+  // A daily sparkline over the period adds up to its tile. Thirty values are too many to
+  // hear in a link's name, so the line is hidden from screen readers and put in words.
+  await expect(tile(page, "opd-visits").getByRole("img")).toHaveCount(0);
+  await expect(tile(page, "opd-visits")).toContainText(/OPD visits, daily, .*: (highest \d+ on|none on any day)/);
+  const spark = await tile(page, "opd-visits").locator("svg[aria-label]").getAttribute("aria-label");
   const points = (spark ?? "").split(":").pop()!.split(",").map((s) => Number(s.trim()));
   expect(points).toHaveLength(30);
   expect(points.reduce((a, b) => a + b, 0)).toBe(opdVisits);
@@ -133,4 +137,17 @@ test("the 30-day dashboard fits a 390px phone", async ({ page }) => {
     cw: document.documentElement.clientWidth,
   }));
   expect(sw).toBeLessThanOrEqual(cw + 1);
+});
+
+test("dates that do not exist fall back instead of breaking the page", async ({ page }) => {
+  await signInAsAdmin(page);
+  for (const query of ["to=9999-12-32", "from=9999-99-99", "from=2026-02-30&to=2026-02-31", "from=9999-12-31"]) {
+    const res = await page.goto(`/dashboard?${query}#activity`);
+    expect(res?.status(), query).toBe(200);
+    const period = page.locator("#activity").getByRole("heading", { name: "Activity", exact: true });
+    await expect(period, query).toBeVisible();
+    // Never a period that ends after today, and never a five-digit year.
+    const line = (await page.locator("#activity p").first().textContent()) ?? "";
+    expect(line, query).not.toMatch(/\d{5}/);
+  }
 });

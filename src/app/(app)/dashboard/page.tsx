@@ -12,7 +12,7 @@ import { fmtTime } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/panel";
 import { buttonVariants } from "@/components/ui/button";
 import { addDays, dayKey, previousRange, startOfDay } from "../reports/_lib/range";
-import { getCensus, getNewRegistrations, getOpdActivity, getRevenue } from "../reports/_lib/report-data";
+import { getMovement, getNewRegistrations, getOpdActivity, getRevenue } from "../reports/_lib/report-data";
 import { boardTotals, loadBedBoard } from "../beds/board-data";
 import { countPending } from "../beds/board-ui";
 import { labRows } from "../lab/_lib/queries";
@@ -110,8 +110,9 @@ export default async function DashboardPage({
     hospital,
     casualty,
   ] = await Promise.all([
-    getCensus(range),
-    getCensus(prev),
+    // Census movement only (admissions, discharges, mean stay): every bed figure comes from the bed board.
+    getMovement(range),
+    getMovement(prev),
     getOpdActivity(range),
     getOpdActivity(prev),
     getNewRegistrations(range),
@@ -262,10 +263,15 @@ export default async function DashboardPage({
         revenue={revenue}
       />
 
-      {/* Two stacks that grow independently: no row pairs a short panel with a tall one. */}
+      {/* Two stacks that grow independently: no row pairs a short panel with a tall one.
+          OPD today alone is about as tall as the four panels beside it. Activity by specialty
+          heads the right stack, so on a wide screen the other period figure sits just under
+          Activity; on a phone the order is the same, OPD today first. */}
       <div className="grid grid-cols-1 items-start gap-[20px] xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
         <div className="flex min-w-0 flex-col gap-[20px]">
           <OpdToday visits={opdVisits} upcoming={upcoming} now={now} tomorrowStart={tomorrow} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-[20px]">
           <SpecialtyTable
             departments={opd.departments}
             prevDepartments={prevOpd.departments}
@@ -278,8 +284,6 @@ export default async function DashboardPage({
             dates={datesText(range)}
             reports={reportsHref(range)}
           />
-        </div>
-        <div className="flex min-w-0 flex-col gap-[20px]">
           <CriticalPanel orders={facts.critical} now={now} />
           <BedsPanel wards={board} totals={totals} />
           {showTheatre && (

@@ -47,12 +47,16 @@ export function dayKey(d: Date): string {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
-/** Parses the yyyy-mm-dd a date input submits. Anything else is ignored. */
+/**
+ * Parses the yyyy-mm-dd a date input submits. Anything else is ignored,
+ * including a date that does not exist (2026-02-30, 9999-12-32): Date would
+ * roll it over into another day, so it must read back as the same key.
+ */
 function parseKey(raw: string | undefined): Date | null {
   if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
   const [y, m, d] = raw.split("-").map(Number);
   const dt = new Date(y, m - 1, d);
-  return Number.isNaN(dt.getTime()) ? null : startOfDay(dt);
+  return Number.isNaN(dt.getTime()) || dayKey(dt) !== raw ? null : startOfDay(dt);
 }
 
 /**

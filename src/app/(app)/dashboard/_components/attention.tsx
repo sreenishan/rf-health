@@ -23,8 +23,11 @@ export function AttentionPanel({ rows }: { rows: AttentionRow[] }) {
     );
   }
 
+  // Counts rows (kinds of issue), not the items inside them, so it says "issue":
+  // "1 critical issue" above "2 critical results in the last 48 hours" is not a contradiction.
   const critical = rows.filter((r) => r.severity === "critical").length;
   const followUp = rows.length - critical;
+  const issues = (n: number) => (n === 1 ? "issue" : "issues");
 
   return (
     <section
@@ -40,9 +43,13 @@ export function AttentionPanel({ rows }: { rows: AttentionRow[] }) {
           Needs Attention
         </h2>
         <span className="text-[12.5px] text-ink-3">
-          {critical > 0 && <span className="font-semibold text-critical">{critical} critical</span>}
+          {critical > 0 && (
+            <span className="font-semibold text-critical">
+              {critical} critical {issues(critical)}
+            </span>
+          )}
           {critical > 0 && followUp > 0 && " · "}
-          {followUp > 0 && `${followUp} to follow up`}
+          {followUp > 0 && `${followUp} ${issues(followUp)} to follow up`}
         </span>
       </header>
       <ul className="divide-y divide-line">
@@ -78,16 +85,17 @@ export function AttentionPanel({ rows }: { rows: AttentionRow[] }) {
                 </span>
               </Link>
               {r.more && r.more.length > 0 && (
-                <details className="px-[20px] pb-[12px] sm:pl-[60px]">
-                  <summary className="w-fit cursor-pointer rounded-[4px] text-[12.5px] font-medium text-accent hover:underline">
-                    Show the {r.more.length} longest
+                <details className="px-[20px] pb-[4px] sm:pb-[12px] sm:pl-[60px]">
+                  {/* 44px tall on a phone, so a thumb meant for it does not land on the row link above. */}
+                  <summary className="w-fit cursor-pointer rounded-[4px] py-[12px] text-[12.5px] font-medium leading-[20px] text-accent hover:underline sm:py-0">
+                    {r.more.length === 1 ? "Show who" : `Show the ${r.more.length} longest`}
                   </summary>
                   <ul className="mt-[6px] space-y-[2px]">
                     {r.more.map((m) => (
                       <li key={m.href}>
                         <Link
                           href={m.href}
-                          className="block rounded-[4px] py-[3px] text-[12.5px] text-ink-2 hover:text-accent hover:underline"
+                          className="block rounded-[4px] py-[10px] text-[12.5px] text-ink-2 hover:text-accent hover:underline sm:py-[3px]"
                         >
                           {m.label}
                         </Link>

@@ -8,7 +8,8 @@ import { QuietLine, SectionTitle, TextLink } from "./ui";
  * Activity by specialty: OPD visits in the period beside the period before
  * (the tally Reports & MIS prints as "By department"), and who is in a bed now
  * under each specialty (the bed board's occupants). Rows follow the
- * specialty master's order.
+ * specialty master's order. On a wide screen it sits in the narrower right
+ * stack, so the bar column gives way there to keep specialty names on one line.
  */
 export function SpecialtyTable({
   departments,
@@ -58,7 +59,7 @@ export function SpecialtyTable({
           <THead>
             <TR className="hover:bg-transparent">
               <TH>Specialty</TH>
-              <TH numeric className="w-[60px] max-sm:whitespace-normal sm:w-[150px]">
+              <TH numeric className="w-[60px] max-sm:whitespace-normal sm:w-[150px] xl:w-[118px] 2xl:w-[150px]">
                 OPD visits
               </TH>
               <TH numeric className="w-[64px] max-sm:whitespace-normal sm:w-[80px]">
@@ -77,7 +78,7 @@ export function SpecialtyTable({
                   <TD className="break-words font-medium">{name}</TD>
                   <TD numeric>
                     <span className="flex items-center justify-end gap-[10px]">
-                      <span aria-hidden className="hidden w-[72px] sm:block">
+                      <span aria-hidden className="hidden w-[72px] sm:block xl:w-[44px] 2xl:w-[72px]">
                         <RankBar value={n} max={max} />
                       </span>
                       <span className="min-w-[24px] font-semibold tnum">{n}</span>

@@ -13,9 +13,9 @@ import { StatStrip } from "@/components/ui/panel";
 import { Sparkline } from "@/components/ui/charts";
 import { inr } from "@/lib/money";
 import { cn, fmtDate } from "@/lib/utils";
-import type { DateRange } from "../../reports/_lib/range";
+import { addDays, type DateRange } from "../../reports/_lib/range";
 import { RangeControl } from "../../reports/_lib/range-control";
-import type { Census, OpdActivity, Revenue } from "../../reports/_lib/report-data";
+import type { Movement, OpdActivity, Revenue } from "../../reports/_lib/report-data";
 import { Figure, FigureRule, oneDp, SplitBar } from "../../reports/_lib/report-ui";
 import type { AppointmentCounts, Trends } from "../_lib/insights";
 import { datesText, periodName, reportsHref, type DashboardPreset } from "../_lib/period";
@@ -54,8 +54,8 @@ export type ActivityData = {
   prevRegistrations: number;
   appts: AppointmentCounts;
   prevAppts: AppointmentCounts;
-  census: Census;
-  prevCensus: Census;
+  census: Movement;
+  prevCensus: Movement;
   surgeriesCompleted: number;
   prevSurgeriesCompleted: number;
   trends: Trends;
@@ -81,6 +81,14 @@ export function ActivitySection(d: ActivityData) {
       : range.days === 1
         ? `${label}, 7 days to ${fmtDate(range.from)}`
         : `${label}, daily, ${dates}`;
+  // Each tile is a link whose name includes its sparkline's values. Up to 14 of them read
+  // well; a longer series is hidden from screen readers and put in words instead.
+  const seriesWords = (label: string, values: number[]): string | undefined => {
+    if (range.days <= 14) return undefined;
+    const max = Math.max(0, ...values);
+    if (max === 0) return `${label}, daily, ${dates}: none on any day`;
+    return `${label}, daily, ${dates}: highest ${max} on ${fmtDate(addDays(range.from, values.indexOf(max)))}`;
+  };
 
   const apptHref =
     range.days === 1
@@ -194,7 +202,13 @@ export function ActivitySection(d: ActivityData) {
 
       <div className="grid grid-cols-2 gap-[12px] md:grid-cols-3 2xl:grid-cols-6">
         {tiles.map((t) => (
-          <ActivityTile key={t.figure} tile={t} prevLabel={prevLabel} trendLabel={trendLabel(t.label)} />
+          <ActivityTile
+            key={t.figure}
+            tile={t}
+            prevLabel={prevLabel}
+            trendLabel={trendLabel(t.label)}
+            trendWords={t.trend && seriesWords(t.label, t.trend)}
+          />
         ))}
       </div>
 
@@ -210,14 +224,26 @@ function shiftKey(key: string, days: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function ActivityTile({ tile: t, prevLabel, trendLabel }: { tile: TileData; prevLabel: string; trendLabel: string }) {
+function ActivityTile({
+  tile: t,
+  prevLabel,
+  trendLabel,
+  trendWords,
+}: {
+  tile: TileData;
+  prevLabel: string;
+  trendLabel: string;
+  /** Set for a long series: the sparkline is hidden from screen readers and this is read instead. */
+  trendWords?: string;
+}) {
   const Icon = t.icon;
   const diff = t.value - t.previous;
   const delta =
     t.value === 0 && t.previous === 0 ? "" : diff > 0 ? ` · up ${diff}` : diff < 0 ? ` · down ${-diff}` : " · no change";
+  // Hover colour only on a tile that opens something: the accent marks what can be clicked.
   const shell = cn(
-    "group flex min-h-[132px] min-w-0 flex-col rounded-[12px] border border-line bg-white px-[16px] py-[14px] shadow-[var(--shadow-card)]",
-    t.href && "hover:border-accent-border"
+    "flex min-h-[132px] min-w-0 flex-col rounded-[12px] border border-line bg-white px-[16px] py-[14px] shadow-[var(--shadow-card)]",
+    t.href && "group hover:border-accent-border"
   );
   const body = (
     <>
@@ -225,7 +251,10 @@ function ActivityTile({ tile: t, prevLabel, trendLabel }: { tile: TileData; prev
         <span className="microlabel">{t.label}</span>
         <span
           aria-hidden
-          className="hidden h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[8px] bg-surface-3 text-ink-3 group-hover:bg-accent-soft group-hover:text-accent sm:flex"
+          className={cn(
+            "hidden h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[8px] bg-surface-3 text-ink-3 sm:flex",
+            t.href && "group-hover:bg-accent-soft group-hover:text-accent"
+          )}
         >
           <Icon size={15} strokeWidth={1.75} />
         </span>
@@ -241,7 +270,17 @@ function ActivityTile({ tile: t, prevLabel, trendLabel }: { tile: TileData; prev
           {t.value}
         </span>
         <span className="h-[28px] w-[56px] shrink-0 text-ink-2 sm:w-[76px]">
-          {t.trend && <Sparkline values={t.trend} label={trendLabel} />}
+          {t.trend &&
+            (trendWords ? (
+              <>
+                <span aria-hidden className="block">
+                  <Sparkline values={t.trend} label={trendLabel} />
+                </span>
+                <span className="sr-only">{trendWords}</span>
+              </>
+            ) : (
+              <Sparkline values={t.trend} label={trendLabel} />
+            ))}
         </span>
       </div>
       <p className="mt-[8px] text-[12px] leading-[17px] text-ink-3">

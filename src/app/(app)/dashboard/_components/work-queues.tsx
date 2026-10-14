@@ -146,11 +146,13 @@ export function WorkQueues({ groups }: { groups: QueueGroup[] }) {
       {busy.length === 0 ? (
         <QuietLine>Nothing waiting in any department.</QuietLine>
       ) : (
-        <div className="grid gap-x-[32px] gap-y-[16px] px-[20px] py-[16px] md:grid-cols-2 xl:grid-cols-3">
+        // Groups flow down the columns rather than across rows, so a one-row group sits under
+        // a taller one instead of beside it with a gap. DOM order is still the reading order.
+        <div className="gap-x-[32px] px-[20px] py-[16px] md:columns-2 xl:columns-3">
           {busy.map((g) => {
             const id = `queue-${g.name.toLowerCase().replace(/[^a-z]+/g, "-")}`;
             return (
-              <section key={g.name} aria-labelledby={id} className="min-w-0">
+              <section key={g.name} aria-labelledby={id} className="mb-[16px] min-w-0 break-inside-avoid last:mb-0">
                 <h3 id={id} className="mb-[4px] text-[13px] font-semibold text-ink">
                   {g.name}
                 </h3>

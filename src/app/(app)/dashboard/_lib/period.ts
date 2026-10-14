@@ -18,14 +18,16 @@ export function dashboardRange(
   sp: Params,
   now: Date
 ): { range: DateRange; capped: boolean; requested: DateRange } {
-  const todayKey = dayKey(now);
+  const today = startOfDay(now);
+  const todayKey = dayKey(today);
   const from = one(sp.from);
   const to = one(sp.to);
 
   let range = !from && !to ? resolveRange({ from: todayKey, to: todayKey }) : resolveRange({ from, to });
   // Nothing has happened after today yet: a period ending later stops today.
-  if (range.toKey > todayKey) {
-    range = resolveRange({ from: range.fromKey < todayKey ? range.fromKey : todayKey, to: todayKey });
+  // Compared as dates, not as yyyy-mm-dd strings, which stop sorting by date past year 9999.
+  if (range.to.getTime() > today.getTime()) {
+    range = resolveRange({ from: range.from.getTime() < today.getTime() ? range.fromKey : todayKey, to: todayKey });
   }
   const requested = range;
   let capped = false;

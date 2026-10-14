@@ -110,16 +110,21 @@ export function OpdToday({
                 </li>
               ))}
             </ul>
+            {/* Not the "still waiting" of the note above (status waiting only, as /opd counts it):
+                everyone not yet in consultation, so the line names both statuses it counts. */}
             {waitingSet.length > 0 && (
               <p className="mt-[8px] text-[12.5px] text-ink-2">
-                Longest since booking: {waitLabel(minutesSince(waitingSet[0].startedAt, now))} · Most waiting: {busiest}
+                Waiting or vitals done: {waitingSet.length} · longest{" "}
+                {waitLabel(minutesSince(waitingSet[0].startedAt, now))} since booking · by consultant: {busiest}
               </p>
             )}
           </div>
 
           <div className="border-t border-line px-[20px] pb-[12px] pt-[30px]">
+            {/* currentHour -1: HourBars paints the current hour in the accent, which is kept for
+                things that can be clicked. The "as of" time in the header says where now is. */}
             <div aria-hidden>
-              <HourBars hours={hours} currentHour={now.getHours()} />
+              <HourBars hours={hours} currentHour={-1} />
             </div>
             <p className="mt-[6px] text-[12px] text-ink-3">
               Busiest hour: {hourLabel(peak)} to {hourLabel(peak + 1)}, {hours[peak]} {hours[peak] === 1 ? "arrival" : "arrivals"}
