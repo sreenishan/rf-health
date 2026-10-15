@@ -8,8 +8,18 @@ import { Button, buttonVariants } from "@/components/ui/button";
  * Error surface for printable documents (bills, discharge summaries, reports).
  * It sits on the A4 sheet's column with no app shell, so it always offers the
  * way back. Nothing here is meant for paper.
+ *
+ * "Try Again" uses retry() for the same reason as the in-app screen: it
+ * refreshes the document from the server rather than re-showing the failure.
+ * Print pages only read, and nothing prints until the user presses Print, so a
+ * retry is as safe here as anywhere.
  */
-export default function PrintError({ reset }: { error: Error; reset: () => void }) {
+export default function PrintError({
+  retry,
+}: {
+  error: Error & { digest?: string };
+  retry: () => void;
+}) {
   return (
     <div className="no-print mx-auto flex min-h-[50vh] w-full max-w-[210mm] items-center justify-center px-[16px] sm:px-0">
       <div className="w-full max-w-[460px] rounded-[12px] border border-line bg-white px-[28px] py-[32px] text-center shadow-[var(--shadow-card)]">
@@ -22,7 +32,7 @@ export default function PrintError({ reset }: { error: Error; reset: () => void 
           workspace and open it from the patient&apos;s record.
         </p>
         <div className="mt-[20px] flex flex-wrap items-center justify-center gap-[8px]">
-          <Button onClick={reset}>
+          <Button onClick={retry}>
             <RotateCcw size={14} strokeWidth={2} aria-hidden />
             Try Again
           </Button>
