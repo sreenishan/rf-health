@@ -40,7 +40,7 @@ import {
   type Ward,
   billVoid, first } from "@/lib/db";
 import { BILL_CATEGORIES, type EncounterStatus } from "@/lib/constants";
-import { CLOSED_VISIT_STATUSES } from "@/lib/visit-closure";
+import { CLOSED_VISIT_STATUSES, isClosedVisit } from "@/lib/visit-closure";
 import { formatBillNo } from "@/lib/numbering";
 import { bedDays, splitRoomRent, splitShare } from "@/lib/money";
 
@@ -239,6 +239,19 @@ export async function lockUnbilledEncounter(tx: Tx, encounterId: number): Promis
       )
       .for("update");
   return !!row;
+}
+
+/**
+ * `lockUnbilledEncounter`, saying why it refused: "ok" (the row is now locked),
+ * "billed", or "closed" (closed without a consultation). The status is re-read
+ * in the same transaction after the refusal, so the billing desk and the
+ * pharmacy counter name the right reason (CLOSED_VISIT_NO_CHARGES for a closed
+ * visit, never "the bill is final").
+ */
+export async function lockChargeableEncounter(tx: Tx, encounterId: number): Promise<"ok" | "billed" | "closed"> {
+  if (await lockUnbilledEncounter(tx, encounterId)) return "ok";
+  const [row] = await tx.select({ status: encounter.status }).from(encounter).where(eq(encounter.id, encounterId));
+  return row && isClosedVisit(row.status) ? "closed" : "billed";
 }
 
 /**

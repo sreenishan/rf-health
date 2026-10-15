@@ -23,8 +23,23 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 
 type Row = Pick<
   FollowUpRow,
-  "status" | "dueOn" | "appointmentId" | "appointmentStatus" | "appointmentSlotAt" | "statusAt" | "cancelReason"
+  | "status"
+  | "dueOn"
+  | "appointmentId"
+  | "appointmentStatus"
+  | "appointmentVisitStatus"
+  | "appointmentSlotAt"
+  | "statusAt"
+  | "cancelReason"
 >;
+
+/** Why a lapsed follow-up's appointment came to nothing, in a badge. */
+function lapsedLabel(f: Row): string {
+  if (f.appointmentStatus === "no_show") return "Missed, book again";
+  if (f.appointmentStatus === "cancelled") return "Appointment cancelled";
+  // Arrived, but the visit was closed without a consultation (Left Without Being Seen).
+  return "Not seen, book again";
+}
 
 /** The stored status, then whatever is derived from it: overdue, booked late, appointment lapsed. */
 export function FollowUpBadges({ f, now = new Date() }: { f: Row; now?: Date }) {
@@ -36,9 +51,7 @@ export function FollowUpBadges({ f, now = new Date() }: { f: Row; now?: Date }) 
         {FOLLOW_UP_STATUS[status] ?? f.status}
       </Badge>
       {flags.overdue && <Badge tone="warn">Overdue</Badge>}
-      {flags.lapsed && (
-        <Badge tone="warn">{f.appointmentStatus === "no_show" ? "Missed, book again" : "Appointment cancelled"}</Badge>
-      )}
+      {flags.lapsed && <Badge tone="warn">{lapsedLabel(f)}</Badge>}
       {flags.late && <Badge tone="warn">After due date</Badge>}
     </span>
   );

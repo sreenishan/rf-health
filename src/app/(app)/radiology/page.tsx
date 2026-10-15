@@ -9,7 +9,7 @@ import { Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
 import { waitedFor } from "@/app/(app)/lab/_lib/analytes";
-import { openEncounters, radiologyRows } from "./_lib/queries";
+import { awaitingStudy, openEncounters, radiologyRows } from "./_lib/queries";
 import { studyOptions } from "./_lib/studies";
 import { ModalityTag } from "./_lib/ui";
 import { requirePageAccess } from "@/lib/auth";
@@ -44,7 +44,8 @@ export default async function RadiologyWorklistPage() {
   await requirePageAccess();
   const now = new Date();
   const rows = await radiologyRows();
-  const toPerform = rows.filter((r) => r.order.status === "ordered");
+  // Not a study still to start on a visit closed without a consultation.
+  const toPerform = rows.filter(awaitingStudy);
   const toReport = rows.filter((r) => r.order.status === "performed");
   const reportedToday = rows.filter(
     (r) => r.report && sameDay(r.report.reportedAt, now)

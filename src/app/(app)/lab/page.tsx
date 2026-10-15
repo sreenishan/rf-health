@@ -10,7 +10,7 @@ import { Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { templateFor, waitedFor } from "./_lib/analytes";
-import { imagingAwaitingCount, labRows, STALE_MINUTES } from "./_lib/queries";
+import { awaitingCollection, imagingAwaitingCount, labRows, STALE_MINUTES } from "./_lib/queries";
 import { requirePageAccess } from "@/lib/auth";
 import { canAccess } from "@/lib/access";
 
@@ -28,7 +28,10 @@ export const dynamic = "force-dynamic";
  * What is waiting is decided by the order alone. A visit that has since been
  * billed or ended still owes the patient the investigation the consultant
  * asked for, so its order stays here, marked "Visit closed", and is collected
- * like any other (collectSample does not look at the visit's state).
+ * like any other (collectSample does not look at the visit's state). The one
+ * exception is a visit closed without a consultation (Entered in Error, Left
+ * Without Being Seen): its orders not yet drawn leave the bench
+ * (`awaitingCollection`); one already collected stays on Result Entry.
  */
 
 function Figure({ label, value }: { label: string; value: number }) {
@@ -58,8 +61,9 @@ export default async function PendingSamplesPage() {
   const rows = await labRows();
   const now = new Date();
 
-  // Every order not yet drawn, whatever has happened to its visit since.
-  const pending = rows.filter((r) => r.stage === "ordered");
+  // Every order not yet drawn, whatever has happened to its visit since,
+  // unless the visit was closed without a consultation.
+  const pending = rows.filter(awaitingCollection);
   const collected = rows.filter((r) => r.stage === "collected");
   const awaitingValidation = rows.filter((r) => r.stage === "resulted");
   const released = rows.filter((r) => r.stage === "validated");
