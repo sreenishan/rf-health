@@ -17,6 +17,7 @@
 import readline from "node:readline";
 import { asc, sql } from "drizzle-orm";
 import { db, appUser } from "@/lib/db";
+import { failureMessage } from "@/lib/db/errors";
 import { verifyPassword } from "@/lib/passwords";
 
 /** Ask for the password without echoing it (a pipe is read as is). */
@@ -69,6 +70,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error(e instanceof Error ? e.message : e);
+  console.error(failureMessage(e));
   process.exit(3);
 });

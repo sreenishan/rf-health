@@ -13,6 +13,7 @@ import path from "node:path";
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { db } from "@/lib/db";
+import { failureMessage } from "@/lib/db/errors";
 import * as s from "@/lib/db/schema";
 import { runSeed } from "@/lib/seed";
 
@@ -43,6 +44,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error(e instanceof Error ? e.message : e);
+  console.error(failureMessage(e));
   process.exit(1);
 });

@@ -1,3 +1,5 @@
+import { DrizzleQueryError } from "drizzle-orm";
+
 /**
  * Postgres aborted the transaction to break a deadlock (SQLSTATE 40P01): two
  * requests each held a row the other needed, such as two clerks reserving and
@@ -7,4 +9,17 @@
 export function isDeadlock(e: unknown): boolean {
   const err = e as { code?: string; cause?: { code?: string } } | null;
   return err?.code === "40P01" || err?.cause?.code === "40P01";
+}
+
+/**
+ * What a script prints when it fails. Drizzle wraps a failed query in a
+ * DrizzleQueryError whose message is the statement and every parameter
+ * ("Failed query: ... params: ..."), with Postgres's own error as its cause.
+ * The cause says what went wrong (a constraint, a refused connection), and the
+ * parameters can be patient records (a restore passes a whole table as one),
+ * so the cause's message is printed instead.
+ */
+export function failureMessage(e: unknown): unknown {
+  if (e instanceof DrizzleQueryError && e.cause instanceof Error) return e.cause.message;
+  return e instanceof Error ? e.message : e;
 }
