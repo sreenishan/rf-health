@@ -9,6 +9,7 @@ import type { CLAIM_STATUS } from "@/lib/constants";
 import { claimNo, getClaim, getPreauth, preauthNo } from "@/app/(app)/insurance/_lib/data";
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
+import { isClosedVisit } from "@/lib/visit-closure";
 
 /**
  * Pre-authorisation (§5.12) and claims (§5.13).
@@ -81,16 +82,32 @@ export async function raisePreauth(formData: FormData): Promise<void> {
   if (p && p.type !== "cash" && diagnosis && !(await getPreauth(encounterId))) {
     // One instant for the row's date and its number's year.
     const requestedAt = new Date();
-    await db.insert(preauth)
-            .values({
-              encounterId,
-              payerId: p.id,
-              requestNo: preauthNo(encounterId, requestedAt),
-              diagnosis,
-              estimatedAmount,
-              status: "requested",
-              requestedAt,
-            });
+    // Never on a visit closed without a consultation, read under the row lock
+    // closeVisit takes, so a close and a request on one visit never interleave.
+    const raised = await db.transaction(async (tx) => {
+      const [enc] = await tx
+        .select({ status: encounter.status })
+        .from(encounter)
+        .where(eq(encounter.id, encounterId))
+        .for("update");
+      if (enc && isClosedVisit(enc.status)) return false;
+      await tx.insert(preauth)
+              .values({
+                encounterId,
+                payerId: p.id,
+                requestNo: preauthNo(encounterId, requestedAt),
+                diagnosis,
+                estimatedAmount,
+                status: "requested",
+                requestedAt,
+              });
+      return true;
+    });
+    if (!raised) {
+      refresh(encounterId);
+      await flash("Not raised. This visit was closed without a consultation; nothing can be requested on it.", "error");
+      redirect(`/insurance/${encounterId}`);
+    }
   }
 
   refresh(encounterId);

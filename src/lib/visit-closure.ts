@@ -48,6 +48,13 @@ export function isClosedVisit(status: string): boolean {
   return (CLOSED_VISIT_STATUSES as string[]).includes(status);
 }
 
+/**
+ * The billing desk and the pharmacy counter refuse a closed visit with this
+ * sentence, not with their "the bill is final" one: there is no bill to void.
+ */
+export const CLOSED_VISIT_NO_CHARGES =
+  "This visit was closed without a consultation; nothing can be charged or issued on it.";
+
 /** The stages each closure may be recorded from. */
 export const CLOSABLE_FROM: Record<VisitClosure, EncounterStatus[]> = {
   entered_in_error: ["waiting", "vitals_done", "in_consultation"],

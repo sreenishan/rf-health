@@ -19,6 +19,7 @@ import {
   closureRefusal,
 } from "@/lib/visit-closure";
 import { recordedOnVisits } from "@/lib/visit-records";
+import { lockPatient } from "@/lib/open-visits";
 import { ARRIVED, CANCELLED } from "@/app/(app)/appointments/_lib/scheduling";
 
 /**
@@ -46,8 +47,10 @@ const label = (status: string) => ENCOUNTER_STATUS[status as EncounterStatus] ??
  * the visit, one reason from the fixed lists (the reason names the closure)
  * and an optional note.
  *
- * Everything is decided and written in one transaction, with the encounter row
- * locked (SELECT ... FOR UPDATE) before anything is read: the stage, and for
+ * Everything is decided and written in one transaction, with the patient's row
+ * (`lockPatient`) and then the encounter row (SELECT ... FOR UPDATE) locked
+ * before anything is read, the order markArrived and admitPatient take them
+ * in: the stage, and for
  * Entered in Error that nothing clinical or financial is recorded on it. The
  * status moves in a conditional update (still at the stage read under the
  * lock) together with the reason, note, author, time and ended_at, and the
@@ -87,10 +90,26 @@ export async function closeVisit(fd: FormData) {
     redirect(back);
   }
 
+  // The patient never changes on a visit, so this read only names the patient
+  // row to lock; everything else is read again under the locks.
+  const owner = await db
+    .select({ patientId: encounter.patientId })
+    .from(encounter)
+    .where(eq(encounter.id, encounterId))
+    .then(first);
+  if (!owner) {
+    await flash("Not closed. This visit could not be found.", "error");
+    redirect(back);
+  }
+
   const now = new Date();
   let done: { patientId: number; appointments: number[] };
   try {
     done = await db.transaction(async (tx) => {
+      // The patient's row first, then the visit's: the order markArrived and
+      // admitPatient take them in, so a close never waits on one of them in a
+      // cycle.
+      await lockPatient(tx, owner.patientId);
       const enc = await tx
         .select({
           id: encounter.id,
@@ -104,7 +123,7 @@ export async function closeVisit(fd: FormData) {
         .where(eq(encounter.id, encounterId))
         .for("update")
         .then(first);
-      if (!enc) throw new Refused("Not closed. This visit could not be found.");
+      if (!enc || enc.patientId !== owner.patientId) throw new Refused("Not closed. This visit could not be found.");
 
       const recorded = (await recordedOnVisits([encounterId], tx)).get(encounterId) ?? [];
       const refusal = closureRefusal({ closure, type: enc.type, status: enc.status, recorded });

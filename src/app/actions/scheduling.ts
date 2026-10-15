@@ -15,7 +15,7 @@ import {
   triage, first, one } from "@/lib/db";
 import { authorize, getCurrentUser } from "@/lib/auth";
 import { keepBookingReason } from "@/lib/booking-draft";
-import { ATTENDED, FU_BOOKED, LAPSED_APPOINTMENT, RECOMMENDED } from "@/lib/follow-up";
+import { ATTENDED, FU_BOOKED, LAPSABLE, RECOMMENDED, appointmentLapsed } from "@/lib/follow-up";
 import {
   APPOINTMENT_STATUS,
   ARRIVAL_MODES,
@@ -54,7 +54,7 @@ import {
   secondVisitConfirmed,
 } from "@/lib/open-visits";
 import { isDeadlock } from "@/lib/db/errors";
-import { CLOSED_VISIT_STATUSES, isClosedVisit } from "@/lib/visit-closure";
+import { isClosedVisit } from "@/lib/visit-closure";
 
 /** Refusal shown when a consultant's specialty has been deactivated in the master. */
 const notOffered = (department: string) =>
@@ -163,7 +163,9 @@ class FollowUpUnavailable extends Error {}
  * Point a follow-up at the appointment just booked for it, inside the booking's
  * own transaction. Returns false (and the caller rolls the booking back) unless
  * the follow-up belongs to this patient and is either still recommended, or
- * booked for an appointment that was since cancelled or missed (booking again).
+ * lapsed (booking again): booked or attended for an appointment that was since
+ * cancelled or missed, or whose visit was closed without a consultation (see
+ * `appointmentLapsed`).
  *
  * The write is conditional on the follow-up being exactly as it was read, so of
  * two clerks booking the same follow-up at once only one links it; the other's
@@ -181,13 +183,14 @@ async function linkFollowUp(
       .where(eq(followUp.id, input.followUpId)).then(first);
   if (!fu || fu.patientId !== input.patientId) return false;
 
-  let lapsed: { slotAt: Date; status: string } | undefined;
-  if (fu.status === FU_BOOKED && fu.appointmentId) {
+  let lapsed: { slotAt: Date; status: string; visitStatus: string | null } | undefined;
+  if ((LAPSABLE as string[]).includes(fu.status) && fu.appointmentId) {
     lapsed = await tx
-        .select({ slotAt: appointment.slotAt, status: appointment.status })
+        .select({ slotAt: appointment.slotAt, status: appointment.status, visitStatus: encounter.status })
         .from(appointment)
+        .leftJoin(encounter, eq(encounter.id, appointment.encounterId))
         .where(eq(appointment.id, fu.appointmentId)).then(first);
-    if (!lapsed || !(LAPSED_APPOINTMENT as string[]).includes(lapsed.status)) return false;
+    if (!lapsed || !appointmentLapsed(lapsed.status, lapsed.visitStatus)) return false;
   } else if (fu.status !== RECOMMENDED) {
     return false;
   }
@@ -208,6 +211,10 @@ async function linkFollowUp(
 
   if (lapsed) {
     const was = APPOINTMENT_STATUS[lapsed.status as keyof typeof APPOINTMENT_STATUS] ?? lapsed.status;
+    const changes: Change[] = [
+      { field: "Appointment", from: `${fmtDateTime(lapsed.slotAt)} (${was})`, to: fmtDateTime(input.at) },
+    ];
+    if (fu.status === ATTENDED) changes.push({ field: "Status", from: "Attended", to: "Booked" });
     await tx.insert(auditLog).values({
       at: input.now,
       userId: input.userId,
@@ -216,8 +223,13 @@ async function linkFollowUp(
       patientId: input.patientId,
       action: "rebooked",
       summary: `Follow-up booked again for ${fmtDateTime(input.at)}`,
-      changes: [{ field: "Appointment", from: `${fmtDateTime(lapsed.slotAt)} (${was})`, to: fmtDateTime(input.at) }],
-      reason: lapsed.status === CANCELLED ? "Previous appointment cancelled" : "Patient did not attend the previous appointment",
+      changes,
+      reason:
+        lapsed.status === CANCELLED
+          ? "Previous appointment cancelled"
+          : lapsed.status === NO_SHOW
+            ? "Patient did not attend the previous appointment"
+            : "Previous visit closed without a consultation",
     });
   }
   return true;
@@ -490,39 +502,46 @@ export async function markArrived(formData: FormData) {
  *
  * Never once the visit its arrival opened was closed without a consultation
  * (Left Without Being Seen; see closeVisit): that appointment stays Arrived.
+ * The visit's row is locked first (SELECT ... FOR UPDATE, the lock closeVisit
+ * takes), so a close and a Mark Seen on one visit are decided one after the
+ * other: whichever comes second sees what the first did.
  */
 export async function markSeen(formData: FormData) {
   await authorize(["front_desk", "doctor"]);
   const appointmentId = id(formData, "appointmentId");
   if (!appointmentId) redirect("/appointments");
 
-  const seen = await db.update(appointment)
-        .set({ status: SEEN, statusAt: new Date() })
-        .where(
-          and(
-            eq(appointment.id, appointmentId),
-            eq(appointment.status, ARRIVED),
-            // Not when its visit has been closed (read as of this statement).
-            // Spelled out with an alias: in a single-table statement drizzle
-            // drops table names from columns.
-            sql`not exists (select 1 from "encounter" e where e."id" = "appointment"."encounter_id" and e."status" in (${sql.join(
-              CLOSED_VISIT_STATUSES.map((s) => sql`${s}`),
-              sql`, `
-            )}))`
-          )
-        )
-        .returning({ id: appointment.id });
-  if (seen.length === 0) {
-    const closed = await db
-      .select({ status: encounter.status })
+  const outcome = await db.transaction(async (tx) => {
+    // The visit the arrival opened: set once, at arrival, and never changed.
+    const link = await tx
+      .select({ encounterId: appointment.encounterId })
       .from(appointment)
-      .innerJoin(encounter, eq(encounter.id, appointment.encounterId))
       .where(eq(appointment.id, appointmentId))
       .then(first);
-    if (closed && isClosedVisit(closed.status)) {
-      await flash("Not marked seen. The visit this appointment opened was closed without a consultation.", "error");
-      redirect(`/appointments/${appointmentId}`);
-    }
+    // Not arrived (no visit yet): nothing to mark seen.
+    if (!link?.encounterId) return "unchanged" as const;
+    const visit = await tx
+      .select({ status: encounter.status })
+      .from(encounter)
+      .where(eq(encounter.id, link.encounterId))
+      .for("update")
+      .then(first);
+    if (visit && isClosedVisit(visit.status)) return "closed" as const;
+    await tx
+      .update(appointment)
+      .set({ status: SEEN, statusAt: new Date() })
+      .where(
+        and(
+          eq(appointment.id, appointmentId),
+          eq(appointment.status, ARRIVED),
+          eq(appointment.encounterId, link.encounterId)
+        )
+      );
+    return "seen" as const;
+  });
+  if (outcome === "closed") {
+    await flash("Not marked seen. The visit this appointment opened was closed without a consultation.", "error");
+    redirect(`/appointments/${appointmentId}`);
   }
 
   revalidatePath("/appointments");

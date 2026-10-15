@@ -5,12 +5,16 @@ import {
   bookWalkIn,
   isoDay,
   loginName,
+  noteForm,
+  openConsultation,
+  recordFollowUp,
   registerPatient,
   signInAs,
+  signNote,
   type NewPatient,
   type Registered,
 } from "./support/journey";
-import { fillField, pageShown, panel, rowFor } from "./support/ui";
+import { control, fillField, fillRemainingRequired, pageShown, panel, rowFor } from "./support/ui";
 
 /**
  * Closing a visit without a consultation (GAP-004, GAP-009; owner decision),
@@ -35,7 +39,17 @@ import { fillField, pageShown, panel, rowFor } from "./support/ui";
  *     closes sent at the same moment close it once.
  *  7. An appointment whose arrival opened a visit entered in error is
  *     cancelled; one whose patient left unseen stays Arrived and is never
- *     marked seen. Skipped if the consultant has no free slot left today.
+ *     marked seen (Mark Seen locks the visit as closeVisit does). Skipped if
+ *     the consultant has no free slot left today.
+ *  8. Crafted closures the server refuses with no change: a doctor's Entered
+ *     in Error, an empty or free-text reason, a note over 200 characters.
+ *  9. On a visit already closed, crafted vitals, a signed note and an order,
+ *     and a charge from the billing screen, are each refused with their
+ *     message and nothing is recorded; a surgery planned on it (or on another
+ *     patient's visit) is refused.
+ * 10. A follow-up booked for an appointment whose visit was closed unseen goes
+ *     back on the to-book list (lapsed, not booked) and is booked again.
+ *     Skipped if the consultant has no free slot left today.
  *
  * WRITES DATA (new patients, visits, one casualty arrival, closures): run it
  * on a disposable copy, or reset the demo afterwards.
@@ -109,6 +123,22 @@ async function alertKeys(page: Page): Promise<string[]> {
   const res = await page.request.get("/api/alerts");
   expect(res.ok(), "/api/alerts answers").toBe(true);
   return (((await res.json()).alerts ?? []) as { key: string }[]).map((a) => a.key);
+}
+
+/**
+ * Send a form on the current screen by hand, as a form without JavaScript
+ * would (every field, the action's id among them), with `fields` set over
+ * what it holds, to the current path. The action runs and its redirect is
+ * followed; its flash shows on the next screen opened.
+ */
+async function sendForm(form: Locator, fields: Record<string, string>): Promise<void> {
+  const actionKey = (await form.locator('input[name^="$ACTION_ID_"]').first().getAttribute("name")) ?? "";
+  expect(actionKey, "the form's action id").toMatch(/^\$ACTION_ID_[0-9a-f]+$/);
+  await form.evaluate(async (el, fields) => {
+    const fd = new FormData(el as HTMLFormElement);
+    for (const [k, v] of Object.entries(fields)) fd.set(k, v);
+    await fetch(location.pathname, { method: "POST", body: fd });
+  }, fields);
 }
 
 /** A second signed-in browser for another role, so two people work at once. */
@@ -546,5 +576,245 @@ test("an appointment arrival entered in error is cancelled; one left unseen stay
     await page.getByRole("button", { name: "Mark Seen" }).click();
     await expectToast(page, "Appointment marked as seen.");
     await expect(status()).toContainText("Seen");
+  });
+});
+
+/* ── 8. Crafted closures the server refuses ──────────────────────────────── */
+
+test("crafted closures are refused with no change: a doctor's Entered in Error, an empty or free-text reason, a long note", async ({
+  page,
+}) => {
+  await signInAs(page, "front_desk");
+  const p = await walkIn(
+    page,
+    person("Prakash Venkataraman", "Male", "49", "82", "16, Ganeshkhind Road, Model Colony, Pune 411016")
+  );
+  /** The Close Visit form on the patient's row of the current queue. */
+  const closeForm = () => closeControl(rowFor(page, p.uhid)).locator("form");
+
+  await test.step("a doctor's Entered in Error: refused, the visit stays open", async () => {
+    await signInAs(page, "doctor");
+    await page.goto("/doctor");
+    await pageShown(page);
+    // The doctor's form, with an Entered in Error reason it never offers.
+    await sendForm(closeForm(), { reason: "Wrong patient" });
+    await page.goto("/doctor");
+    await expectToast(
+      page,
+      "Not closed. A doctor records Left Without Being Seen only; the front desk or a nurse marks a visit Entered in Error."
+    );
+    await pageShown(page);
+    await expect(rowFor(page, p.uhid)).toContainText("Waiting");
+    expect(await offered(rowFor(page, p.uhid))).toEqual(LWBS_ONLY);
+  });
+
+  await test.step("no reason, a reason off the lists, a note over 200 characters: refused", async () => {
+    await signInAs(page, "front_desk");
+    const tooLong = "Attendant said the patient went home before the token was called. ".repeat(4).trim().slice(0, 201);
+    expect(tooLong.length).toBe(201);
+    const cases: [Record<string, string>, string][] = [
+      [{ reason: "" }, "Not closed. Choose why the visit is being closed."],
+      [{ reason: "Patient changed their mind" }, "Not closed. Choose why the visit is being closed."],
+      [{ reason: "Declined to wait", note: tooLong }, "Not closed. Keep the note under 200 characters."],
+    ];
+    for (const [fields, refusal] of cases) {
+      await page.goto("/opd");
+      await pageShown(page);
+      await sendForm(closeForm(), fields);
+      await page.goto("/opd");
+      await expectToast(page, refusal);
+      await pageShown(page);
+      await expect(rowFor(page, p.uhid), `still waiting after ${JSON.stringify(fields.reason)}`).toContainText("Waiting");
+    }
+    expect(await offered(rowFor(page, p.uhid))).toEqual(BOTH);
+  });
+
+  await test.step("nothing on its history", async () => {
+    await page.goto(`/patients/${p.id}?tab=history`);
+    await expect(panel(page, "History")).toBeVisible();
+    await expect(panel(page, "History").locator("li").filter({ hasText: "closed as" })).toHaveCount(0);
+  });
+});
+
+/* ── 9. Nothing new lands on a closed visit ──────────────────────────────── */
+
+test("on a closed visit, vitals, a signed note, an order, a charge and a surgery case are each refused, and nothing is recorded", async ({
+  page,
+}) => {
+  await signInAs(page, "front_desk");
+  // An open visit whose forms are sent with the closed visit's id.
+  const donor = await walkIn(
+    page,
+    person("Rekha Subramanian", "Female", "41", "83", "8, Bhosale Nagar, Ganeshkhind, Pune 411007")
+  );
+  const shut = await walkIn(
+    page,
+    person("Imran Qureshi", "Male", "36", "84", "22, Nana Peth, Pune 411002")
+  );
+  await page.goto("/opd");
+  await pageShown(page);
+  const donorVisit = await encounterOf(rowFor(page, donor.uhid));
+  const closedVisit = await encounterOf(rowFor(page, shut.uhid));
+  await closeFromRow(rowFor(page, shut.uhid), "Duplicate visit");
+  await page.waitForURL(/\/opd$/);
+  await expectToast(page, "Visit closed as Entered in Error. It has left the queues.");
+
+  await test.step("vitals: refused", async () => {
+    await signInAs(page, "nurse");
+    await page.goto(`/nurse/vitals/${donorVisit}`);
+    const form = page.locator("form").filter({ has: page.locator('input[name="bp"]') });
+    await sendForm(form, { encounterId: closedVisit, bp: "128/82", pulse: "84" });
+    await page.goto("/nurse");
+    await expectToast(page, "Not recorded. This visit has been closed, so no vitals can be added to it.");
+  });
+
+  await test.step("a signed note and an order: refused; the visit has no note, no vitals and no order", async () => {
+    await signInAs(page, "doctor");
+    await page.goto(`/doctor/consult/${donorVisit}`);
+    await sendForm(noteForm(page), {
+      encounterId: closedVisit,
+      f_chief_complaint: "Headache since the morning.",
+      f_provisional_diagnosis: "Tension-type headache.",
+    });
+    await page.goto(`/doctor/consult/${closedVisit}`);
+    await expectToast(page, "Not signed. This visit has been closed, so no note can be added to it.");
+
+    await page.goto(`/doctor/consult/${donorVisit}`);
+    const order = page.locator("form").filter({ has: page.locator('select[name="serviceId"]') });
+    const serviceId =
+      (await order.locator('optgroup[label="Laboratory"] option').first().getAttribute("value")) ?? "";
+    expect(serviceId, "a laboratory test on the order pad").toMatch(/^\d+$/);
+    await sendForm(order, { encounterId: closedVisit, serviceId, returnTo: `/doctor/consult/${closedVisit}` });
+    await page.goto(`/doctor/consult/${closedVisit}`);
+    await expectToast(page, "This visit is closed. No further investigations can be ordered on it.");
+
+    await expect(panel(page, "Visit Closed")).toContainText("Entered in Error");
+    await expect(page.getByText(/^Signed by /)).toHaveCount(0);
+    await expect(panel(page, /^Vitals$/)).toContainText("Nursing has not recorded a set yet");
+    await page.goto(`/patients/${shut.id}?tab=investigations`);
+    await expect(panel(page, /^Laboratory$/)).toContainText("No lab tests ordered");
+  });
+
+  await test.step("a charge from the billing screen: refused as a closed visit, not as a final bill", async () => {
+    await signInAs(page, "billing");
+    await page.goto(`/billing/${closedVisit}`);
+    const addCharge = panel(page, /^Add Charge$/);
+    await fillField(addCharge, /^Description/, "Inj. Ondansetron 4 mg");
+    await control(addCharge, /^Rate/).fill("45");
+    await addCharge.getByRole("button", { name: "Add Charge" }).click();
+    await expectToast(page, "This visit was closed without a consultation; nothing can be charged or issued on it.");
+    await expect(panel(page, /^Posted Charges/)).toContainText("nothing posted yet");
+  });
+
+  await test.step("a surgery case on it, or on another patient's visit: refused, nothing filed", async () => {
+    await signInAs(page, "doctor");
+    /** The Plan Surgery form for the closed visit's patient, sent with `encounterId` as its visit. */
+    const plan = async (encounterId: string) => {
+      await page.goto(`/surgeries/new?patientId=${shut.id}`);
+      await pageShown(page);
+      const form = page.locator("form").filter({ has: page.locator('input[name="procedureName"]') });
+      test.skip((await form.count()) === 0, "no specialty performs surgery on this server");
+      await form.locator('input[name="procedureName"]').fill("Excision of sebaceous cyst, left forearm");
+      const surgeon = form.locator('select[name="surgeonId"]');
+      if (!(await surgeon.inputValue())) {
+        await surgeon.selectOption((await surgeon.locator("option:not([value=''])").first().getAttribute("value")) ?? "");
+      }
+      // The visit list offers neither; put it there as a crafted form would.
+      await form.locator('select[name="encounterId"]').evaluate((el, id) => {
+        const select = el as HTMLSelectElement;
+        select.add(new Option(`Visit ${id}`, id));
+        select.value = id;
+      }, encounterId);
+      await form.getByRole("button", { name: "Plan Surgery" }).click();
+    };
+    await plan(closedVisit);
+    await expectToast(page, "Not planned. That visit was closed without a consultation. Choose another visit, or none.");
+    await plan(donorVisit);
+    await expectToast(page, "Not planned. That visit is not this patient's. Choose one of their own visits, or none.");
+    await page.goto(`/patients/${shut.id}?tab=surgeries`);
+    await expect(panel(page, /^Surgeries$/)).toContainText("No surgeries on record");
+  });
+});
+
+/* ── 10. A follow-up whose visit was closed unseen ───────────────────────── */
+
+test("a follow-up whose appointment's visit was closed unseen goes back on the to-book list and is booked again", async ({
+  page,
+}) => {
+  const doctor = await loginName(page, "doctor");
+  await signInAs(page, "front_desk");
+  const p = await registerPatient(
+    page,
+    person("Kavitha Ramachandran", "Female", "58", "85", "11, Law College Road, Erandwane, Pune 411004")
+  );
+  const booked = await bookWalkIn(page, p.id, DEPARTMENT);
+  const instructions = "Review with fasting and post-meal sugar readings.";
+
+  // Seen today, the note signed (the visit is no longer open), a review asked for.
+  await signInAs(page, "doctor");
+  await openConsultation(page, p.uhid, DEPARTMENT);
+  const form = noteForm(page);
+  await form.locator('[name="f_chief_complaint"]').fill("Fasting sugar high on home readings for a month.");
+  await form.locator('[name="f_provisional_diagnosis"]').fill("Type 2 diabetes mellitus, poorly controlled.");
+  await fillRemainingRequired(form, "Fasting sugar high on home readings for a month.");
+  await signNote(page, doctor);
+  const followUpId = await recordFollowUp(page, "7", instructions);
+  const followUpLink = page.locator(`a[href="/follow-ups/${followUpId}"]`);
+
+  // The front desk books the review for today, and the patient arrives for it.
+  await signInAs(page, "front_desk");
+  const today = isoDay(new Date());
+  await page.goto(
+    `/appointments/new?date=${today}&consultantId=${booked.consultantId}&patientId=${p.id}&followUpId=${followUpId}`
+  );
+  await expect(page.getByText("Booking a follow-up")).toBeVisible();
+  const free = page.locator('input[name="slot"]:not([disabled])');
+  test.skip((await free.count()) === 0, "the consultant has no free slot left today");
+  await free.last().locator("xpath=..").click();
+  await page.getByRole("button", { name: "Book Slot" }).click();
+  await page.waitForURL(/\/appointments\?.*booked=\d+/);
+  const appointmentId = new URL(page.url()).searchParams.get("booked") ?? "";
+  await page.goto(`/appointments/${appointmentId}`);
+  await page.getByRole("button", { name: "Mark Arrived", exact: true }).click();
+  await expect(page.getByText(/^Arrival recorded\. The patient has joined today/).first()).toBeVisible();
+
+  // The patient leaves before being seen.
+  await page.goto("/opd");
+  await pageShown(page);
+  const visit = rowFor(page, p.uhid).filter({ has: page.locator("[data-close-visit]") });
+  await expect(visit).toHaveCount(1);
+  await closeFromRow(visit, "Declined to wait");
+  await expectToast(page, "Visit closed as Left Without Being Seen. It has left the queues.");
+
+  await test.step("the follow-up is lapsed: on the to-book list, not on Booked", async () => {
+    await page.goto(`/follow-ups/${followUpId}`);
+    await expect(page.getByRole("link", { name: "Book Again" })).toBeVisible();
+    await expect(page.getByText("Not seen, book again").first()).toBeVisible();
+
+    await page.goto(`/follow-ups?view=booked&q=${encodeURIComponent(p.uhid)}`);
+    await pageShown(page);
+    await expect(followUpLink).toHaveCount(0);
+
+    await page.goto(`/follow-ups?view=all&q=${encodeURIComponent(p.uhid)}`);
+    const row = page.getByRole("row").filter({ has: followUpLink });
+    await expect(row.getByRole("link", { name: /^Book appointment for/ })).toBeVisible();
+  });
+
+  await test.step("booked again: on the new appointment, with the reason on its history", async () => {
+    await page.goto(`/follow-ups/${followUpId}`);
+    await page.getByRole("link", { name: "Book Again" }).click();
+    await page.waitForURL(new RegExp(`/appointments/new\\?.*followUpId=${followUpId}`));
+    await expect(page.getByText("Its last appointment did not take place.", { exact: false })).toBeVisible();
+    const slots = page.locator('input[name="slot"]:not([disabled])');
+    test.skip((await slots.count()) === 0, "the consultant has no free slot on the follow-up's due day");
+    await slots.last().locator("xpath=..").click();
+    await page.getByRole("button", { name: "Book Slot" }).click();
+    await page.waitForURL(/\/appointments\?.*booked=\d+/);
+    await expect(page.getByText(/^Follow-up booked for /).first()).toBeVisible();
+
+    await page.goto(`/follow-ups/${followUpId}`);
+    await expect(panel(page, "History")).toContainText("Previous visit closed without a consultation");
+    await expect(page.getByRole("link", { name: "Book Again" })).toHaveCount(0);
+    await expect(page.getByText("Not seen, book again")).toHaveCount(0);
   });
 });

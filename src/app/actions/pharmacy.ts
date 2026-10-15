@@ -16,7 +16,8 @@ import {
   wardIndent,
   first,
 } from "@/lib/db";
-import { computeLineShares, getBillingContext, lockUnbilledEncounter, STATUS_BILLED } from "@/lib/billing";
+import { computeLineShares, getBillingContext, lockChargeableEncounter, STATUS_BILLED } from "@/lib/billing";
+import { CLOSED_VISIT_NO_CHARGES, isClosedVisit } from "@/lib/visit-closure";
 import { authorize, getCurrentUser } from "@/lib/auth";
 import {
   batchState,
@@ -60,6 +61,9 @@ class BatchMoved extends Error {}
 class DispenseRefused extends Error {}
 
 const BILL_IS_FINAL = "This visit has been billed. Nothing more can be dispensed against it.";
+
+/** Why nothing can be issued on this visit: billed, or closed without a consultation. */
+const notIssuable = (why: "billed" | "closed") => (why === "closed" ? CLOSED_VISIT_NO_CHARGES : BILL_IS_FINAL);
 
 function refreshStock() {
   revalidatePath("/pharmacy");
@@ -169,9 +173,9 @@ export async function dispenseLine(formData: FormData): Promise<void> {
     refreshEncounter(encounterId);
     redirect(back);
   }
-  if (ctx.encounter.status === STATUS_BILLED) {
+  if (ctx.encounter.status === STATUS_BILLED || isClosedVisit(ctx.encounter.status)) {
     refreshEncounter(encounterId);
-    await flash(BILL_IS_FINAL, "error");
+    await flash(notIssuable(ctx.encounter.status === STATUS_BILLED ? "billed" : "closed"), "error");
     redirect(back);
   }
 
@@ -184,8 +188,10 @@ export async function dispenseLine(formData: FormData): Promise<void> {
             // The issue is a charge, so it takes the same encounter lock as every
             // other charge: refused once the visit is billed, and two counters
             // dispensing on one visit queue behind each other, which keeps the
-            // prescription total below exact.
-            if (!(await lockUnbilledEncounter(tx, encounterId))) throw new DispenseRefused(BILL_IS_FINAL);
+            // prescription total below exact. A visit closed without a
+            // consultation is refused the same way, with its own sentence.
+            const lock = await lockChargeableEncounter(tx, encounterId);
+            if (lock !== "ok") throw new DispenseRefused(notIssuable(lock));
 
             // Re-read inside the transaction: the prescription must belong to this
             // visit, and what has been issued against it plus this issue may not
@@ -360,7 +366,8 @@ export async function mapPrescriptionDrug(formData: FormData): Promise<void> {
 
   const moved = "This line changed while you were looking at it. Check it and choose again.";
   const outcome = await db.transaction(async (tx): Promise<{ ok: boolean; message: string }> => {
-    if (!(await lockUnbilledEncounter(tx, encounterId))) return { ok: false, message: BILL_IS_FINAL };
+    const lock = await lockChargeableEncounter(tx, encounterId);
+    if (lock !== "ok") return { ok: false, message: notIssuable(lock) };
 
     // The item as it stands now, held against a master edit until this commits
     // (saveDrug takes the row FOR UPDATE): what is recorded is what was read.

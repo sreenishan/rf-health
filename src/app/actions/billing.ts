@@ -16,7 +16,7 @@ import {
   getPendingCharges,
   getPostedLines,
   getUnbilledItems,
-  lockUnbilledEncounter,
+  lockChargeableEncounter,
   missingConsultationTariff,
   reversalOpen,
   STATUS_BILLED,
@@ -29,6 +29,7 @@ import type { Payer } from "@/lib/db";
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
 import { isUniqueViolation } from "@/lib/db/errors";
+import { CLOSED_VISIT_NO_CHARGES, isClosedVisit } from "@/lib/visit-closure";
 
 /**
  * Charge posting (§5.10) and bill finalisation (§5.11).
@@ -55,6 +56,18 @@ function refresh(encounterId: number) {
 /** Refusal shown when a charge arrives after the final bill has been raised. */
 const BILL_IS_FINAL = "This bill is final. Void it before posting further charges.";
 
+/**
+ * The refusal for a charge on a visit that takes none: billed (void the bill
+ * first), or closed without a consultation (there is no bill to void).
+ */
+const notChargeable = (why: "billed" | "closed") => (why === "closed" ? CLOSED_VISIT_NO_CHARGES : BILL_IS_FINAL);
+
+/** Read before the lock (and decided again under it): why this visit takes no charge, or null. */
+function statusRefusal(status: string): string | null {
+  if (status === STATUS_BILLED) return BILL_IS_FINAL;
+  return isClosedVisit(status) ? CLOSED_VISIT_NO_CHARGES : null;
+}
+
 /** Thrown inside a transaction to roll it back, carrying the sentence to show. */
 class Refused extends Error {}
 
@@ -68,11 +81,11 @@ const CONSULTATION_ADDED_MEANWHILE =
 
 /**
  * What `post` did: posted (or found already posted), refused because the visit
- * is billed, or refused because the visit consultation would land on top of a
- * Consultation line without the clerk's confirmation. Nothing is written when
- * it refuses.
+ * is billed or was closed without a consultation, or refused because the visit
+ * consultation would land on top of a Consultation line without the clerk's
+ * confirmation. Nothing is written when it refuses.
  */
-type PostOutcome = "posted" | "billed" | "consultation_on_bill";
+type PostOutcome = "posted" | "billed" | "closed" | "consultation_on_bill";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -95,8 +108,9 @@ async function postedAlready(tx: Tx, encounterId: number, item: UnbilledItem): P
 /**
  * Posts derived charges. Each bill line and its ledger entry are written in one
  * transaction, so a line never lands without the posting that stops it being
- * billed again. The encounter row is locked first (see `lockUnbilledEncounter`),
- * which refuses a visit already billed and queues a second posting of the same
+ * billed again. The encounter row is locked first (see `lockChargeableEncounter`),
+ * which refuses a visit already billed or closed without a consultation, and
+ * queues a second posting of the same
  * item behind the first, so the ledger re-read below sees it and skips it.
  *
  * The visit consultation is never posted on top of a line in category
@@ -111,8 +125,9 @@ async function post(
   payer: Payer,
   confirmedConsultation = false
 ): Promise<PostOutcome> {
-  return await db.transaction(async (tx) => {
-        if (!(await lockUnbilledEncounter(tx, encounterId))) return "billed" as const;
+  return await db.transaction(async (tx): Promise<PostOutcome> => {
+        const lock = await lockChargeableEncounter(tx, encounterId);
+        if (lock !== "ok") return lock;
 
         const consultation = items.find((i) => i.sourceKind === "consultation");
         if (
@@ -173,8 +188,9 @@ export async function postCharge(formData: FormData): Promise<void> {
 
   const ctx = await getBillingContext(encounterId);
   if (ctx) {
-    if (ctx.encounter.status === STATUS_BILLED) {
-      await flash(BILL_IS_FINAL, "error");
+    const refused = statusRefusal(ctx.encounter.status);
+    if (refused) {
+      await flash(refused, "error");
       redirect(back);
     }
     const pending = await getPendingCharges(encounterId);
@@ -182,9 +198,9 @@ export async function postCharge(formData: FormData): Promise<void> {
       (i) => i.sourceKind === sourceKind && i.sourceId === sourceId
     );
     const outcome = item ? await post(encounterId, [item], ctx.payer, confirmedConsultation) : "posted";
-    if (outcome === "billed") {
+    if (outcome === "billed" || outcome === "closed") {
       refresh(encounterId);
-      await flash(BILL_IS_FINAL, "error");
+      await flash(notChargeable(outcome), "error");
       redirect(back);
     }
     if (outcome === "consultation_on_bill") {
@@ -211,14 +227,15 @@ export async function postAllCharges(formData: FormData): Promise<void> {
 
   const ctx = await getBillingContext(encounterId);
   if (ctx) {
-    if (ctx.encounter.status === STATUS_BILLED) {
-      await flash(BILL_IS_FINAL, "error");
+    const refused = statusRefusal(ctx.encounter.status);
+    if (refused) {
+      await flash(refused, "error");
       redirect(back);
     }
     const outcome = await post(encounterId, await getUnbilledItems(encounterId), ctx.payer);
-    if (outcome === "billed") {
+    if (outcome === "billed" || outcome === "closed") {
       refresh(encounterId);
-      await flash(BILL_IS_FINAL, "error");
+      await flash(notChargeable(outcome), "error");
       redirect(back);
     }
     if (outcome === "consultation_on_bill") {
@@ -247,14 +264,16 @@ export async function addManualLine(formData: FormData): Promise<void> {
   const back = `/billing/${encounterId}`;
 
   const ctx = await getBillingContext(encounterId);
-  if (ctx && ctx.encounter.status === STATUS_BILLED) {
-    await flash(BILL_IS_FINAL, "error");
+  const refused = ctx && statusRefusal(ctx.encounter.status);
+  if (refused) {
+    await flash(refused, "error");
     redirect(back);
   }
   if (ctx && description && category) {
     const shares = computeLineShares(category, qty, rate, ctx.payer);
     const added = await db.transaction(async (tx) => {
-          if (!(await lockUnbilledEncounter(tx, encounterId))) return false;
+          const lock = await lockChargeableEncounter(tx, encounterId);
+          if (lock !== "ok") return lock;
           await tx.insert(billLine)
                 .values({
                   encounterId,
@@ -267,11 +286,11 @@ export async function addManualLine(formData: FormData): Promise<void> {
                   patientShare: shares.patientShare,
                   createdAt: new Date(),
                 });
-          return true;
+          return "added" as const;
         });
-    if (!added) {
+    if (added !== "added") {
       refresh(encounterId);
-      await flash(BILL_IS_FINAL, "error");
+      await flash(notChargeable(added), "error");
       redirect(back);
     }
   }

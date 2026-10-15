@@ -1,7 +1,9 @@
-import { aliasedTable, and, asc, desc, eq, gte, ilike, inArray, lt, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { aliasedTable, and, asc, desc, eq, gte, ilike, inArray, isNull, lt, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { appUser, appointment, consultant, db, encounter, first, followUp, patient } from "@/lib/db";
 import type { EncounterStatus } from "@/lib/constants";
 import type { Tone } from "@/components/ui/badge";
+import { CLOSED_VISIT_STATUSES, isClosedVisit } from "@/lib/visit-closure";
 import {
   CANCELLED,
   NO_SHOW,
@@ -24,9 +26,13 @@ import {
  *   cancelled    withdrawn from recommended or booked, with a reason
  *
  * Derived, never stored:
- *   lapsed    booked, but its appointment was cancelled or missed. It needs
- *             booking again, and the booking form accepts it (the follow-up
- *             stays booked and points at the new appointment, with an audit row).
+ *   lapsed    booked or attended, but its appointment was cancelled or missed,
+ *             or the visit that appointment opened was closed without a
+ *             consultation (Entered in Error, Left Without Being Seen): the
+ *             consultant's review never happened. It needs booking again, and
+ *             the booking form accepts it (the follow-up is booked on the new
+ *             appointment, with an audit row). The stored row is not rewritten
+ *             when the appointment or the visit ends that way.
  *   to book   recommended, or lapsed. These are the worklist's first three tabs.
  *   overdue   to book, and due before today.
  *   late      booked for an appointment on a day after the due day.
@@ -57,6 +63,21 @@ export const FOLLOW_UP_TONE: Record<FollowUpStatus, Tone> = {
 
 /** Appointment outcomes that leave a booked follow-up without a visit. */
 export const LAPSED_APPOINTMENT: AppointmentStatus[] = [CANCELLED, NO_SHOW];
+
+/** Stored statuses a follow-up can lapse from: its appointment held it, or the patient arrived for it. */
+export const LAPSABLE: FollowUpStatus[] = [FU_BOOKED, ATTENDED];
+
+/**
+ * Did the follow-up's appointment come to nothing? It was cancelled or missed,
+ * or the visit its arrival opened was closed without a consultation. The same
+ * rule as the worklist's SQL (`lapsedSql`), for one row already read.
+ */
+export function appointmentLapsed(appointmentStatus: string | null, visitStatus: string | null): boolean {
+  return (
+    (!!appointmentStatus && LAPSED_APPOINTMENT.includes(appointmentStatus as AppointmentStatus)) ||
+    (!!visitStatus && isClosedVisit(visitStatus))
+  );
+}
 
 /**
  * Encounter stages a follow-up can be recorded at: the consultation has begun
@@ -100,14 +121,32 @@ export const FOLLOW_UP_VIEWS = {
 } as const;
 export type FollowUpView = keyof typeof FOLLOW_UP_VIEWS;
 
-/** Recommended, or booked for an appointment that was cancelled or missed. Needs the appointment join. */
-const toBook: SQL = or(
-  eq(followUp.status, RECOMMENDED),
-  and(eq(followUp.status, FU_BOOKED), inArray(appointment.status, LAPSED_APPOINTMENT))
+/**
+ * The visit the follow-up's appointment opened on arrival (not the visit the
+ * follow-up was recorded at), left-joined after the appointment wherever the
+ * conditions below are used.
+ */
+const appointmentVisit = alias(encounter, "follow_up_visit");
+
+/**
+ * Booked or attended, but its appointment was cancelled or missed, or the visit
+ * it opened was closed without a consultation (see `appointmentLapsed`). Needs
+ * the appointment and appointment-visit joins.
+ */
+const lapsedSql: SQL = and(
+  inArray(followUp.status, LAPSABLE),
+  or(inArray(appointment.status, LAPSED_APPOINTMENT), inArray(appointmentVisit.status, CLOSED_VISIT_STATUSES))
 )!;
 
-/** Booked, with the appointment still standing. */
-const bookedLive: SQL = and(eq(followUp.status, FU_BOOKED), notInArray(appointment.status, LAPSED_APPOINTMENT))!;
+/** Recommended, or lapsed. Needs the appointment and appointment-visit joins. */
+const toBook: SQL = or(eq(followUp.status, RECOMMENDED), lapsedSql)!;
+
+/** Booked, with the appointment still standing and its visit, if any, not closed without a consultation. */
+const bookedLive: SQL = and(
+  eq(followUp.status, FU_BOOKED),
+  notInArray(appointment.status, LAPSED_APPOINTMENT),
+  or(isNull(appointmentVisit.id), notInArray(appointmentVisit.status, CLOSED_VISIT_STATUSES))
+)!;
 
 function viewWhere(view: FollowUpView, w: Windows): SQL | undefined {
   switch (view) {
@@ -172,6 +211,7 @@ export async function countFollowUps(now: Date = new Date(), filters: FollowUpFi
     })
     .from(followUp)
     .leftJoin(appointment, eq(appointment.id, followUp.appointmentId))
+    .leftJoin(appointmentVisit, eq(appointmentVisit.id, appointment.encounterId))
     .where(filterWhere(filters))
     .then(first);
   return {
@@ -217,6 +257,8 @@ const ROW = {
   appointmentId: followUp.appointmentId,
   appointmentSlotAt: appointment.slotAt,
   appointmentStatus: appointment.status,
+  /** The status of the visit the appointment opened on arrival, if it has. */
+  appointmentVisitStatus: appointmentVisit.status,
   visitAt: encounter.startedAt,
   createdByName: creator.name,
 };
@@ -229,6 +271,7 @@ function rowsQuery() {
     .innerJoin(consultant, eq(consultant.id, followUp.consultantId))
     .innerJoin(encounter, eq(encounter.id, followUp.encounterId))
     .leftJoin(appointment, eq(appointment.id, followUp.appointmentId))
+    .leftJoin(appointmentVisit, eq(appointmentVisit.id, appointment.encounterId))
     .leftJoin(creator, eq(creator.id, followUp.createdBy));
 }
 
@@ -278,13 +321,14 @@ type Derivable = {
   status: string;
   dueOn: Date;
   appointmentStatus: string | null;
+  appointmentVisitStatus: string | null;
   appointmentSlotAt: Date | null;
 };
 
 export function followUpFlags(f: Derivable, now: Date = new Date()) {
   const { today } = followUpWindows(now);
   const lapsed =
-    f.status === FU_BOOKED && !!f.appointmentStatus && LAPSED_APPOINTMENT.includes(f.appointmentStatus as AppointmentStatus);
+    (LAPSABLE as string[]).includes(f.status) && appointmentLapsed(f.appointmentStatus, f.appointmentVisitStatus);
   const needsBooking = f.status === RECOMMENDED || lapsed;
   return {
     open: (OPEN_FOLLOW_UP as string[]).includes(f.status),
