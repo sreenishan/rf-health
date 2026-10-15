@@ -210,6 +210,23 @@ export function finalBillRefusal(
 }
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+/** The database or a transaction: anything that can run a select. */
+type Reader = Pick<Tx, "select" | "selectDistinct">;
+
+/**
+ * Runs independent reads and returns their results in order: side by side on
+ * the database's pool, one after another on a transaction, whose one
+ * connection runs one query at a time.
+ */
+async function readAll<T extends readonly unknown[] | []>(
+  reader: Reader,
+  reads: { [K in keyof T]: () => PromiseLike<T[K]> }
+): Promise<T> {
+  if (reader === db) return (await Promise.all(reads.map((read) => read()))) as unknown as T;
+  const out: unknown[] = [];
+  for (const read of reads) out.push(await read());
+  return out as unknown as T;
+}
 
 /**
  * Inside a transaction: lock the encounter row for the rest of it, provided the
@@ -243,13 +260,10 @@ export async function lockUnbilledEncounter(tx: Tx, encounterId: number): Promis
 
 /**
  * Can a charge line on this visit be reversed now? Only while its final bill is
- * voided: the visit is not billed and at least one bill on it was voided
- * (GAP-010, an owner-approved exception to forward-only). The screen offers
- * Reverse on exactly these visits and reverseBillLine refuses every other.
+ * voided (GAP-010). Kept in the pure @/lib/bill-reversal so the pure specs can
+ * check it.
  */
-export function reversalOpen(status: string, voidCount: number): boolean {
-  return status !== STATUS_BILLED && voidCount > 0;
-}
+export { reversalOpen } from "@/lib/bill-reversal";
 
 /**
  * SQL condition on `bill_line`: the line is a charge in force, neither reversed
@@ -300,9 +314,16 @@ export type PendingCharges = {
  * The diff is exact, not string-matched: every posted charge left a row in
  * `bill_posting` keyed by (sourceKind, sourceId), so an item disappears from
  * this list the moment it is posted and a clerk cannot post it twice.
+ *
+ * `reader`: a transaction to read inside it (generateFinalBill, behind the
+ * encounter's row lock), else the database.
  */
-export async function getUnbilledItems(encounterId: number, now: Date = new Date()): Promise<UnbilledItem[]> {
-  return (await getPendingCharges(encounterId, now)).outstanding;
+export async function getUnbilledItems(
+  encounterId: number,
+  now: Date = new Date(),
+  reader: Reader = db
+): Promise<UnbilledItem[]> {
+  return (await getPendingCharges(encounterId, now, reader)).outstanding;
 }
 
 /** `getUnbilledItems` for many encounters at once (see `getPendingChargesByEncounter`). */
@@ -315,9 +336,13 @@ export async function getUnbilledItemsByEncounter(
 }
 
 /** This encounter's charges not yet posted: the outstanding ones, and a possibly charged consultation. */
-export async function getPendingCharges(encounterId: number, now: Date = new Date()): Promise<PendingCharges> {
+export async function getPendingCharges(
+  encounterId: number,
+  now: Date = new Date(),
+  reader: Reader = db
+): Promise<PendingCharges> {
   return (
-    (await getPendingChargesByEncounter([encounterId], now)).get(encounterId) ?? {
+    (await getPendingChargesByEncounter([encounterId], now, reader)).get(encounterId) ?? {
       outstanding: [],
       possiblyCharged: null,
     }
@@ -332,32 +357,36 @@ export async function getPendingCharges(encounterId: number, now: Date = new Dat
  */
 export async function getPendingChargesByEncounter(
   encounterIds: number[],
-  now: Date = new Date()
+  now: Date = new Date(),
+  reader: Reader = db
 ): Promise<Map<number, PendingCharges>> {
   const out = new Map<number, PendingCharges>();
   const ids = [...new Set(encounterIds)];
   if (ids.length === 0) return out;
 
-  const [postings, encs, allLabs, allStudies, allStays, consultationServices, consultationLines] = await Promise.all([
-    db
-      .select({ encounterId: billPosting.encounterId, k: billPosting.sourceKind, id: billPosting.sourceId })
-      .from(billPosting)
-      .where(inArray(billPosting.encounterId, ids)),
-    db.select().from(encounter).where(inArray(encounter.id, ids)),
-    db.select().from(labOrder).where(inArray(labOrder.encounterId, ids)).orderBy(asc(labOrder.id)),
-    db
-      .select()
-      .from(radiologyOrder)
-      .where(inArray(radiologyOrder.encounterId, ids))
-      .orderBy(asc(radiologyOrder.id)),
-    getStays(ids),
-    getConsultationServices(),
+  const [postings, encs, allLabs, allStudies, allStays, consultationServices, consultationLines] = await readAll(reader, [
+    () =>
+      reader
+        .select({ encounterId: billPosting.encounterId, k: billPosting.sourceKind, id: billPosting.sourceId })
+        .from(billPosting)
+        .where(inArray(billPosting.encounterId, ids)),
+    () => reader.select().from(encounter).where(inArray(encounter.id, ids)),
+    () => reader.select().from(labOrder).where(inArray(labOrder.encounterId, ids)).orderBy(asc(labOrder.id)),
+    () =>
+      reader
+        .select()
+        .from(radiologyOrder)
+        .where(inArray(radiologyOrder.encounterId, ids))
+        .orderBy(asc(radiologyOrder.id)),
+    () => getStays(ids, reader),
+    () => getConsultationServices(reader),
     // The encounters whose bill already carries a line in category Consultation
     // (one in force: a reversed line and its reversal entry charge nothing).
-    db
-      .selectDistinct({ encounterId: billLine.encounterId })
-      .from(billLine)
-      .where(and(inArray(billLine.encounterId, ids), eq(billLine.category, CONSULTATION), LINE_IN_FORCE)),
+    () =>
+      reader
+        .selectDistinct({ encounterId: billLine.encounterId })
+        .from(billLine)
+        .where(and(inArray(billLine.encounterId, ids), eq(billLine.category, CONSULTATION), LINE_IN_FORCE)),
   ]);
 
   const postedOf = groupBy(postings, (p) => p.encounterId);
@@ -536,8 +565,8 @@ type Stay = {
 };
 
 /** Every bed occupancy on these encounters, oldest first, with its ward tariff. */
-async function getStays(encounterIds: number[]): Promise<Stay[]> {
-  return await db
+async function getStays(encounterIds: number[], reader: Reader = db): Promise<Stay[]> {
+  return await reader
       .select({
         encounterId: admission.encounterId,
         occupancyId: bedOccupancy.id,
@@ -556,8 +585,8 @@ async function getStays(encounterIds: number[]): Promise<Stay[]> {
 }
 
 /** Every consultation row in the service master. */
-async function getConsultationServices(): Promise<{ name: string; rate: number }[]> {
-  return await db
+async function getConsultationServices(reader: Reader = db): Promise<{ name: string; rate: number }[]> {
+  return await reader
       .select({ name: service.name, rate: service.rate })
       .from(service)
       .where(eq(service.category, "Consultation"));
@@ -595,18 +624,20 @@ function consultationServiceFor(
  * specialty with no tariff. The derivation reads a Consultation line the same
  * way (see `PendingCharges`): once the tariff is added, the visit consultation
  * it derives is possibly already charged and does not hold up the final bill.
+ * `reader`: a transaction to read inside it, else the database.
  */
 export async function missingConsultationTariff(
-  enc: Pick<Encounter, "id" | "department">
+  enc: Pick<Encounter, "id" | "department">,
+  reader: Reader = db
 ): Promise<string | null> {
-  const posted = await db
+  const posted = await reader
     .select({ id: billPosting.id })
     .from(billPosting)
     .where(and(eq(billPosting.encounterId, enc.id), eq(billPosting.sourceKind, "consultation")))
     .limit(1)
     .then(first);
   if (posted) return null;
-  const charged = await db
+  const charged = await reader
     .select({ id: billLine.id })
     .from(billLine)
     .where(and(eq(billLine.encounterId, enc.id), eq(billLine.category, CONSULTATION), LINE_IN_FORCE))
@@ -614,7 +645,7 @@ export async function missingConsultationTariff(
     .then(first);
   if (charged) return null;
   const name = consultationServiceName(enc.department);
-  const tariff = await db
+  const tariff = await reader
     .select({ id: service.id })
     .from(service)
     .where(and(eq(service.category, CONSULTATION), eq(service.name, name)))
@@ -683,8 +714,9 @@ export function roomDifferentialPerDay(
  * Posted lines and bill summary
  * ──────────────────────────────────────────────────────────────────────────── */
 
-export async function getPostedLines(encounterId: number): Promise<BillLine[]> {
-  return await db
+/** Every line on this encounter's bill, oldest first. `reader`: a transaction to read inside it, else the database. */
+export async function getPostedLines(encounterId: number, reader: Reader = db): Promise<BillLine[]> {
+  return await reader
       .select()
       .from(billLine)
       .where(eq(billLine.encounterId, encounterId))

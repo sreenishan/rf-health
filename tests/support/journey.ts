@@ -115,13 +115,15 @@ export type Booked = { consultantId: string; consultantName: string };
  * consultant or the department's first one offered. Meant for a patient with
  * no other visit open today: it expects the booking to go straight through,
  * and fails (rather than confirming anything) if the desk is asked to confirm
- * a second visit or is refused one.
+ * a second visit or is refused one. `payer`: the payer the visit is billed to,
+ * by name ("Arogya TPA Services"); the form's own default when not given.
  */
 export async function bookWalkIn(
   page: Page,
   patientId: string,
   department: string,
-  consultantName?: string
+  consultantName?: string,
+  payer?: string
 ): Promise<Booked> {
   await page.goto(`/patients/${patientId}/book-opd?department=${encodeURIComponent(department)}`);
   await expect(page.getByRole("link", { name: department, exact: true })).toHaveAttribute("aria-current", "true");
@@ -131,6 +133,15 @@ export async function bookWalkIn(
   const consultantId = await row.locator('input[name="consultantId"]').inputValue();
   const name = (await row.locator("label").first().innerText()).split("\n")[0].trim();
   expect(name, "the chosen consultant's name").not.toBe("");
+  if (payer) {
+    const select = page
+      .locator("form")
+      .filter({ has: page.getByRole("button", { name: "Book OPD Visit" }) })
+      .locator('select[name="payerId"]');
+    const value = await select.locator("option").filter({ hasText: payer }).first().getAttribute("value");
+    expect(value, `${payer} among the payers`).toBeTruthy();
+    await select.selectOption(value!);
+  }
   await page.getByRole("button", { name: "Book OPD Visit" }).click();
   await page.waitForURL(
     (url) =>

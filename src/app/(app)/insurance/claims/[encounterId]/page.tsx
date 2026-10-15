@@ -6,12 +6,14 @@ import {
   getBillingContext,
   getBillSummary,
   groupLinesByCategory,
+  reversalsByLine,
   STATUS_BILLED,
 } from "@/lib/billing";
 import { recordClaimOutcome, submitClaim } from "@/app/actions/insurance";
 import { inr } from "@/lib/money";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
+import { BillLineDescription } from "@/components/bill-line-description";
 import { StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -63,6 +65,10 @@ export default async function ClaimRecordPage({
 
   const summary = await getBillSummary(encounterId);
   const groups = groupLinesByCategory(summary.lines);
+  // The bill's line numbers, as the billing screen and the printed bill number
+  // them, and its reversals (GAP-010), so a reversed line and its entry say so.
+  const serial = new Map(groups.flatMap((g) => g.lines).map((l, i) => [l.id, i + 1]));
+  const { reversed, reversing } = reversalsByLine(summary.reversals);
   const cl = await getClaim(encounterId);
   const pa = await getPreauth(encounterId);
   const rec = recovery(cl);
@@ -279,6 +285,7 @@ export default async function ClaimRecordPage({
               <Table>
                 <THead>
                   <TR>
+                    <TH className="w-[34px]">#</TH>
                     <TH>Description</TH>
                     <TH className="w-[112px]">Category</TH>
                     <TH numeric className="w-[52px]">
@@ -300,7 +307,7 @@ export default async function ClaimRecordPage({
                   <TBody key={g.category}>
                     <TR className="border-t border-line-2 bg-surface-3/70 hover:bg-surface-3/70">
                       <TD
-                        colSpan={3}
+                        colSpan={4}
                         className="h-7 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink-2"
                       >
                         {g.category}
@@ -319,8 +326,16 @@ export default async function ClaimRecordPage({
                       </TD>
                     </TR>
                     {g.lines.map((l) => (
-                      <TR key={l.id}>
-                        <TD className="text-ink">{l.description}</TD>
+                      <TR key={l.id} data-line-id={l.id}>
+                        <TD className="tnum text-[11.5px] text-ink-3">{serial.get(l.id)}</TD>
+                        <TD className="text-ink">
+                          <BillLineDescription
+                            line={l}
+                            serial={serial}
+                            reversedBy={reversed.get(l.id)}
+                            reverses={reversing.get(l.id)}
+                          />
+                        </TD>
                         <TD className="text-[11.5px] text-ink-3">{l.category}</TD>
                         <TD numeric className="text-ink-2">
                           {l.qty}
@@ -342,7 +357,7 @@ export default async function ClaimRecordPage({
                 <tfoot className="border-t-2 border-ink">
                   <TR className="hover:bg-transparent">
                     <TD
-                      colSpan={3}
+                      colSpan={4}
                       className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink"
                     >
                       Bill total

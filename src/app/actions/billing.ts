@@ -289,11 +289,15 @@ export async function addManualLine(formData: FormData): Promise<void> {
  * the same rule the screen uses to offer the button (`finalBillRefusal`). A
  * visit consultation that a Consultation line on the bill possibly already
  * charges is not outstanding, so it does not hold the bill up (see
- * `PendingCharges` in @/lib/billing). The status change is
- * conditional on the status read here, so a visit that moved in the meantime,
- * or a second click, changes nothing. Posted lines are never removed, so the
- * line check cannot go stale; a charge being posted at this moment holds the
- * encounter row and this update waits for it, so that charge lands on the bill.
+ * `PendingCharges` in @/lib/billing).
+ *
+ * Decided in one transaction behind the encounter's row lock
+ * (`lockUnbilledEncounter`), the lock that posting a charge, adding a line and
+ * reversing one take, and every check reads inside it. So a write at this
+ * moment either commits first and is seen (a charge lands on the bill; a
+ * Consultation line reversed makes the visit consultation outstanding and the
+ * bill is refused) or waits and then finds the visit billed. A second click
+ * waits the same way and is refused.
  */
 export async function generateFinalBill(formData: FormData): Promise<void> {
   await authorize(["billing"]);
@@ -303,26 +307,33 @@ export async function generateFinalBill(formData: FormData): Promise<void> {
   const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
   if (!enc) redirect("/billing");
 
-  const ready = billableStatus(enc.type);
-  const refusal = finalBillRefusal(
-    enc,
-    (await getUnbilledItems(encounterId)).length,
-    (await getPostedLines(encounterId)).length,
-    await missingConsultationTariff(enc)
-  );
-  if (refusal || !ready) {
-    await flash(refusal ?? "This visit cannot be billed.", "error");
-    redirect(back);
-  }
-
   const now = new Date();
-  const closed = await db
-        .update(encounter)
-        .set({ status: STATUS_BILLED, endedAt: sql`coalesce(${encounter.endedAt}, ${now})` })
-        .where(and(eq(encounter.id, encounterId), eq(encounter.status, ready)));
-  if (closed.rowCount !== 1) {
+  const refusal = await db.transaction(async (tx): Promise<string | null> => {
+        const locked = await lockUnbilledEncounter(tx, encounterId);
+        // Read after the lock (or after the write that billed or closed the visit), so current.
+        const current = (await tx.select().from(encounter).where(eq(encounter.id, encounterId)).then(first)) ?? enc;
+        if (!locked) return finalBillRefusal(current, 0, 0) ?? "This visit cannot be billed.";
+
+        const ready = billableStatus(current.type);
+        const refused = finalBillRefusal(
+          current,
+          (await getUnbilledItems(encounterId, now, tx)).length,
+          (await getPostedLines(encounterId, tx)).length,
+          await missingConsultationTariff(current, tx)
+        );
+        if (refused || !ready) return refused ?? "This visit cannot be billed.";
+
+        const closed = await tx
+              .update(encounter)
+              .set({ status: STATUS_BILLED, endedAt: sql`coalesce(${encounter.endedAt}, ${now})` })
+              .where(and(eq(encounter.id, encounterId), eq(encounter.status, ready)));
+        return closed.rowCount === 1
+          ? null
+          : "This visit changed while the bill was being generated. Review it and try again.";
+      });
+  if (refusal) {
     refresh(encounterId);
-    await flash("This visit changed while the bill was being generated. Review it and try again.", "error");
+    await flash(refusal, "error");
     redirect(back);
   }
 
