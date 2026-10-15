@@ -149,7 +149,9 @@ export async function decidePreauth(formData: FormData): Promise<void> {
  *
  * The claimed amount is the payer's share of that bill — the sum of
  * `payer_share` across its posted `bill_line` rows, read back through
- * `getBillSummary`. The hospital claims exactly what the billing desk posted
+ * `getBillSummary`. A charge reversed while the bill was voided has a reversal
+ * entry with its payer share negated, so the sum, and the claim, are net of
+ * it. The hospital claims exactly what the billing desk posted
  * against the payer, so a claim can never disagree with the bill it is raised
  * on, and the browser never gets to name the figure.
  */

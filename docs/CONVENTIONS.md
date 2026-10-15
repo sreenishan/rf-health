@@ -5,9 +5,10 @@ workstreams produce one coherent application rather than seven dialects.
 
 ## Non-negotiables from the brief
 
-- **Forward-only.** No edit, reverse, void, or delete anywhere. Records are
-  created and move forward through their lifecycle. Some lifecycles end in a
-  terminal state instead of completing (an appointment can be **cancelled** or
+- **Forward-only.** No edit, reverse, void, or delete anywhere, except the two
+  owner-approved bill corrections below (void, and a reversal entry on a voided
+  bill). Records are created and move forward through their lifecycle. Some
+  lifecycles end in a terminal state instead of completing (an appointment can be **cancelled** or
   a **no-show**; a bed cycles vacant → reserved/occupied → cleaning → vacant,
   or vacant → maintenance → vacant). Those are forward moves with a reason
   recorded, never an undo: a cancelled visit is rebooked as a new row.
@@ -21,6 +22,23 @@ workstreams produce one coherent application rather than seven dialects.
   `audit_log` row via `recordAudit()` from `@/lib/audit`: who, when, each field's
   old and new value, and a required reason. Clinical notes are never edited
   (add a signed addendum); bills are voided and reissued, never altered.
+- **Owner-approved bill exceptions to forward-only.** Two, both billing role
+  only and both audited in the same transaction as the change:
+  - **Void** (`voidBill`): a final bill is voided with a reason from
+    `VOID_REASONS`; it stays on record (`bill_void`), the visit reopens for
+    billing and the next final bill is a revision (`…-R1`).
+  - **Reversal entry** (`reverseBillLine`, GAP-010): while a bill is voided
+    (the visit not billed and at least one `bill_void` row on it), a wrong
+    charge line is reversed with a reason from `REVERSAL_REASONS` and an
+    optional note. The reversal is a NEW `bill_line` with the original's qty,
+    amount and shares negated, named "Reversal of …", linked to the original
+    by `bill_line_reversal` (reason, note, who, when). Nothing is deleted or
+    edited; both lines stay visible on the screen and the printed bill, and
+    every total (the revised bill, the payer share and claim, worklists,
+    revenue) is a sum of the lines, so it is net. One full reversal per line;
+    a reversal is never reversed; never on a billed visit. A reversed derived
+    charge stays posted in the ledger and is not derived again: a corrected
+    charge goes on as a manual line.
 - **Security events are audited.** Sign-ins, sign-outs, user and role changes,
   passwords set or changed, demo mode, Reset Demo and every masters save write
   a `security_event` row via `recordSecurityEvent()` from `@/lib/security-log`,

@@ -8,6 +8,7 @@ const ACTION_TONE: Record<string, Tone> = {
   rescheduled: "info",
   addendum: "done",
   voided: "critical",
+  reversed: "warn",
 };
 
 /**

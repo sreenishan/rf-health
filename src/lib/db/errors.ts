@@ -12,6 +12,17 @@ export function isDeadlock(e: unknown): boolean {
 }
 
 /**
+ * Postgres refused a duplicate value in a unique column or index (SQLSTATE
+ * 23505): a second request wrote what the first already had, such as two
+ * reversals of one bill line racing. Nothing was written by the request that
+ * loses.
+ */
+export function isUniqueViolation(e: unknown): boolean {
+  const err = e as { code?: string; cause?: { code?: string } } | null;
+  return err?.code === "23505" || err?.cause?.code === "23505";
+}
+
+/**
  * What a script prints when it fails. Drizzle wraps a failed query in a
  * DrizzleQueryError whose message is the statement and every parameter
  * ("Failed query: ... params: ..."), with Postgres's own error as its cause.

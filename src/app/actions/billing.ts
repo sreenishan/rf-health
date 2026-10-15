@@ -2,9 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq, sql } from "drizzle-orm";
-import { db, admission, auditLog, billLine, billPosting, billVoid, claim, encounter, first } from "@/lib/db";
-import { VOID_REASONS } from "@/lib/constants";
+import { and, eq, or, sql } from "drizzle-orm";
+import { db, admission, auditLog, billLine, billLineReversal, billPosting, billVoid, claim, encounter, first } from "@/lib/db";
+import { REVERSAL_REASONS, VOID_REASONS } from "@/lib/constants";
 import { inr } from "@/lib/money";
 import {
   billableStatus,
@@ -18,6 +18,7 @@ import {
   getUnbilledItems,
   lockUnbilledEncounter,
   missingConsultationTariff,
+  reversalOpen,
   STATUS_BILLED,
   billNo,
   getBillSummary,
@@ -27,13 +28,17 @@ import {
 import type { Payer } from "@/lib/db";
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
+import { isUniqueViolation } from "@/lib/db/errors";
 
 /**
  * Charge posting (§5.10) and bill finalisation (§5.11).
  *
- * Forward-only: charges are posted, never edited, voided or reversed. Every
- * derived charge writes a `bill_posting` row alongside its `bill_line`, which
- * is what keeps the unbilled list exact and makes a double-click harmless.
+ * Forward-only: charges are posted, never edited or deleted. Every derived
+ * charge writes a `bill_posting` row alongside its `bill_line`, which is what
+ * keeps the unbilled list exact and makes a double-click harmless. Two
+ * owner-approved corrections exist, both audited: a final bill is voided and
+ * reissued (`voidBill`), and while it is voided a wrong charge line is reversed
+ * by a new negative entry (`reverseBillLine`).
  *
  * Money never arrives from the browser for derived items — the Post buttons
  * submit only (sourceKind, sourceId) and the rate is re-read from the service
@@ -406,5 +411,166 @@ export async function voidBill(formData: FormData): Promise<void> {
   refresh(encounterId);
   revalidatePath("/billing/history");
   await flash(`Bill ${number} voided. Correct the charges, then generate the revised bill.`);
+  redirect(back);
+}
+
+/** The longest note kept with a reversal. A longer one is refused, never cut. */
+const REVERSAL_NOTE_MAX = 300;
+
+/** Refusal when a reversal arrives for a line already reversed (or two race). */
+const ALREADY_REVERSED = "That charge has already been reversed.";
+
+/**
+ * Reverse one wrong charge line on a voided bill (GAP-010, an owner-approved
+ * exception to forward-only). The line is never edited or deleted: a NEW line
+ * is written in the same category and at the same rate with the qty, amount,
+ * payer share and patient share negated, named "Reversal of <description>",
+ * and `bill_line_reversal` links the two with the reason, the optional note,
+ * who and when. Both lines stay on the bill and every total nets them, so the
+ * revised (-R) bill and any claim raised on it carry the net amount.
+ *
+ * Allowed only while the visit is reopened after a void (`reversalOpen`): not on
+ * a billed visit, not on a line of another encounter, not on a line already
+ * reversed and not on a reversal entry. Full reversal of one line only. A
+ * reversed derived charge stays posted in the ledger, so it is never derived
+ * again; a corrected charge goes on as a manual line.
+ *
+ * The encounter row is locked first, the way posting a charge and generating
+ * the final bill lock it, so the checks below see every write before this one
+ * and a second reversal of the same line queues behind the first and is
+ * refused. The unique index on the reversed line refuses it too if it ever got
+ * past. The audit row is written in the same transaction.
+ */
+export async function reverseBillLine(formData: FormData): Promise<void> {
+  const user = await authorize(["billing"]);
+  const encounterId = Number(formData.get("encounterId"));
+  if (!Number.isInteger(encounterId) || encounterId <= 0) redirect("/billing");
+  const lineId = Number(formData.get("lineId"));
+  const reason = String(formData.get("reason") ?? "");
+  const note = String(formData.get("note") ?? "").trim();
+  const back = `/billing/${encounterId}`;
+
+  if (!Number.isInteger(lineId) || lineId <= 0) {
+    await flash("Choose the charge to reverse.", "error");
+    redirect(back);
+  }
+  if (!(REVERSAL_REASONS as readonly string[]).includes(reason)) {
+    await flash("Choose a reason for reversing the charge.", "error");
+    redirect(back);
+  }
+  if (note.length > REVERSAL_NOTE_MAX) {
+    await flash(`Nothing was reversed. Keep the note to ${REVERSAL_NOTE_MAX} characters.`, "error");
+    redirect(back);
+  }
+
+  const now = new Date();
+  let reversed: { description: string; amount: number };
+  try {
+    reversed = await db.transaction(async (tx) => {
+          const enc = await tx
+                .select({ status: encounter.status, patientId: encounter.patientId })
+                .from(encounter)
+                .where(eq(encounter.id, encounterId))
+                .for("update")
+                .then(first);
+          if (!enc) throw new Refused("This visit was not found.");
+
+          const [{ voids }] = await tx
+                .select({ voids: sql<number>`count(*)::int` })
+                .from(billVoid)
+                .where(eq(billVoid.encounterId, encounterId));
+          if (!reversalOpen(enc.status, Number(voids))) {
+            throw new Refused(
+              enc.status === STATUS_BILLED
+                ? "This bill is final. Void it before reversing a charge."
+                : "A charge can be reversed only while its final bill is voided."
+            );
+          }
+
+          const line = await tx
+                .select()
+                .from(billLine)
+                .where(and(eq(billLine.id, lineId), eq(billLine.encounterId, encounterId)))
+                .then(first);
+          if (!line) throw new Refused("That charge is not on this bill.");
+
+          const link = await tx
+                .select({ reversalLineId: billLineReversal.reversalLineId })
+                .from(billLineReversal)
+                .where(or(eq(billLineReversal.billLineId, lineId), eq(billLineReversal.reversalLineId, lineId)))
+                .limit(1)
+                .then(first);
+          if (link?.reversalLineId === lineId) {
+            throw new Refused("That line is a reversal entry. A reversal cannot itself be reversed.");
+          }
+          if (link) throw new Refused(ALREADY_REVERSED);
+
+          const [entry] = await tx
+                .insert(billLine)
+                .values({
+                  encounterId,
+                  category: line.category,
+                  description: `Reversal of ${line.description}`,
+                  qty: -line.qty,
+                  rate: line.rate,
+                  amount: -line.amount,
+                  payerShare: -line.payerShare,
+                  patientShare: -line.patientShare,
+                  createdAt: now,
+                })
+                .returning({ id: billLine.id });
+
+          await tx.insert(billLineReversal)
+                .values({
+                  encounterId,
+                  billLineId: line.id,
+                  reversalLineId: entry.id,
+                  reason,
+                  note: note || null,
+                  reversedBy: user.id,
+                  reversedAt: now,
+                });
+
+          // Written here rather than through recordAudit() so the audit row is part
+          // of this transaction; the row matches what recordAudit() writes.
+          await tx.insert(auditLog)
+                .values({
+                  at: now,
+                  userId: user.id,
+                  entity: "bill",
+                  entityId: encounterId,
+                  patientId: enc.patientId,
+                  action: "reversed",
+                  summary: `Charge reversed: ${line.description} (${inr(line.amount)}); a reversal entry of ${inr(-line.amount)} was added to the bill`,
+                  changes: [
+                    {
+                      field: "Charge",
+                      from: `${line.description} · ${inr(line.amount)}`,
+                      to: `Reversed by an entry of ${inr(-line.amount)}`,
+                    },
+                  ],
+                  reason: note ? `${reason}. ${note}` : reason,
+                });
+
+          return { description: line.description, amount: line.amount };
+        });
+  } catch (e) {
+    if (e instanceof Refused) {
+      refresh(encounterId);
+      await flash(e.message, "error");
+      redirect(back);
+    }
+    if (isUniqueViolation(e)) {
+      refresh(encounterId);
+      await flash(ALREADY_REVERSED, "error");
+      redirect(back);
+    }
+    throw e;
+  }
+
+  refresh(encounterId);
+  await flash(
+    `Charge reversed: ${reversed.description}. A reversal entry of ${inr(-reversed.amount)} is on the bill; generate the revised bill when the charges are right.`
+  );
   redirect(back);
 }

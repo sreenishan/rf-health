@@ -53,6 +53,8 @@ export const WIPE_ORDER = [
   s.securityEvent,
   s.noteAddendum,
   s.billVoid,
+  // References bill_line twice (the line reversed and its reversal entry).
+  s.billLineReversal,
   s.billPosting,
   s.dispense,
   s.billLine,

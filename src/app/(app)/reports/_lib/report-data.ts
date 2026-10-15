@@ -360,6 +360,9 @@ export type Revenue = {
 const CATEGORY_ORDER = new Map<string, number>(BILL_CATEGORIES.map((c, i) => [c as string, i]));
 
 export async function getRevenue(range: DateRange): Promise<Revenue> {
+  // Every line posted in the period, reversal entries included: an entry
+  // carries the reversed charge's amount and shares negated, so the sums below
+  // are net of it (in the period the entry was made) and nothing is counted twice.
   const lines = await db
       .select({
         encounterId: billLine.encounterId,
