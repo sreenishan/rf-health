@@ -66,6 +66,9 @@ import { AppointmentBadge, StepTitle } from "../_lib/scheduling-ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { followUpBookHref, followUpFlags, followUpForAppointment } from "@/lib/follow-up";
+import { isClosedVisit } from "@/lib/visit-closure";
+import { recorderNames } from "@/lib/signers";
+import { VisitClosedPanel } from "@/components/visit-closure";
 import { FollowUpBadges } from "../../follow-ups/_lib/follow-up-ui";
 
 export const dynamic = "force-dynamic";
@@ -179,6 +182,15 @@ export default async function AppointmentPage({
   const arrivalBlocked = !!sameOpen && !slotToday;
   const othersOpen = sp.confirmSecond === "1" && !sameOpen ? openToday.filter((v) => v.consultantId !== appt.consultantId) : [];
   // The OPD queue for the desk; a doctor's own queue is their equivalent.
+  // The visit was closed without a consultation (Left Without Being Seen; an
+  // Entered in Error visit cancels its appointment): the appointment stays
+  // Arrived and is never marked seen.
+  const visitClosed = !!visit && isClosedVisit(visit.encounter.status);
+  const closedByName =
+    visitClosed && visit.encounter.closedBy
+      ? ((await recorderNames([visit.encounter.closedBy])).get(visit.encounter.closedBy) ?? null)
+      : null;
+
   const queue = canAccess(role, "/opd")
     ? { href: "/opd", label: "OPD Queue", open: "Open OPD queue" }
     : canAccess(role, "/doctor")
@@ -583,7 +595,11 @@ export default async function AppointmentPage({
         </Panel>
       )}
 
-      {appt.status === ARRIVED && (
+      {visitClosed && visit && (
+        <VisitClosedPanel className="mb-[20px]" c={{ ...visit.encounter, closedByName }} />
+      )}
+
+      {appt.status === ARRIVED && !visitClosed && (
         <Panel
           bodyClassName="px-[20px] py-[16px]"
           title={<StepTitle n={2} label="Consultation" note="· close the slot once seen" />}

@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNull, lt, sql, type SQLWrapper } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lt, notInArray, sql, type SQLWrapper } from "drizzle-orm";
 import {
   admission,
   bed,
@@ -22,6 +22,7 @@ import { BILL_CATEGORIES, ENCOUNTER_STATUS_ORDER, WARDS, type EncounterStatus } 
 import { bedDays, dayOfStay } from "@/lib/money";
 import { addDays, dayKey, eachDay, startOfDay, type DateRange } from "./range";
 import { getBillTotals, STATUS_BILLED } from "@/lib/billing";
+import { CLOSED_VISIT_STATUSES } from "@/lib/visit-closure";
 
 /**
  * Every figure the management screen shows, derived from the database and
@@ -256,9 +257,12 @@ export async function getCensus(range: DateRange): Promise<Census> {
  *
  * Casualty arrivals open the same kind of OPD encounter and were already
  * counted this way; this neither adds nor removes them.
+ *
+ * A visit closed as Entered in Error or Left Without Being Seen is not counted:
+ * it was opened by mistake, or the patient was never seen.
  */
 export function beganAsOpdVisit() {
-  return inArray(encounter.type, ["opd", "ipd"]);
+  return and(inArray(encounter.type, ["opd", "ipd"]), notInArray(encounter.status, CLOSED_VISIT_STATUSES))!;
 }
 
 export type OpdSlice = { label: string; sub?: string; count: number };

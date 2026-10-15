@@ -54,6 +54,7 @@ import {
   secondVisitConfirmed,
 } from "@/lib/open-visits";
 import { isDeadlock } from "@/lib/db/errors";
+import { CLOSED_VISIT_STATUSES, isClosedVisit } from "@/lib/visit-closure";
 
 /** Refusal shown when a consultant's specialty has been deactivated in the master. */
 const notOffered = (department: string) =>
@@ -486,15 +487,43 @@ export async function markArrived(formData: FormData) {
 /**
  * The consultation happened. The last step of the appointment's own lifecycle —
  * the encounter carries the clinical record onward from here.
+ *
+ * Never once the visit its arrival opened was closed without a consultation
+ * (Left Without Being Seen; see closeVisit): that appointment stays Arrived.
  */
 export async function markSeen(formData: FormData) {
   await authorize(["front_desk", "doctor"]);
   const appointmentId = id(formData, "appointmentId");
   if (!appointmentId) redirect("/appointments");
 
-  await db.update(appointment)
+  const seen = await db.update(appointment)
         .set({ status: SEEN, statusAt: new Date() })
-        .where(and(eq(appointment.id, appointmentId), eq(appointment.status, ARRIVED)));
+        .where(
+          and(
+            eq(appointment.id, appointmentId),
+            eq(appointment.status, ARRIVED),
+            // Not when its visit has been closed (read as of this statement).
+            // Spelled out with an alias: in a single-table statement drizzle
+            // drops table names from columns.
+            sql`not exists (select 1 from "encounter" e where e."id" = "appointment"."encounter_id" and e."status" in (${sql.join(
+              CLOSED_VISIT_STATUSES.map((s) => sql`${s}`),
+              sql`, `
+            )}))`
+          )
+        )
+        .returning({ id: appointment.id });
+  if (seen.length === 0) {
+    const closed = await db
+      .select({ status: encounter.status })
+      .from(appointment)
+      .innerJoin(encounter, eq(encounter.id, appointment.encounterId))
+      .where(eq(appointment.id, appointmentId))
+      .then(first);
+    if (closed && isClosedVisit(closed.status)) {
+      await flash("Not marked seen. The visit this appointment opened was closed without a consultation.", "error");
+      redirect(`/appointments/${appointmentId}`);
+    }
+  }
 
   revalidatePath("/appointments");
   revalidatePath(`/appointments/${appointmentId}`);

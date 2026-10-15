@@ -21,6 +21,7 @@ import {
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import {
   admission,
+  appUser,
   bed,
   bedOccupancy,
   consultant,
@@ -49,6 +50,8 @@ import { followUpsForPatient } from "@/lib/follow-up";
 import { FollowUpHistoryTable } from "../../follow-ups/_lib/follow-up-ui";
 import { patientSurgeries, plannableSurgeons } from "../../surgeries/_lib/queries";
 import { PatientSurgeries } from "../../surgeries/_lib/ui";
+import { isClosedVisit } from "@/lib/visit-closure";
+import { VisitClosureLine } from "@/components/visit-closure";
 
 export const dynamic = "force-dynamic";
 
@@ -57,7 +60,8 @@ export const dynamic = "force-dynamic";
  *
  *   Overview        where the patient is right now, recent visits, and the
  *                   registration / flags / visit summary a clerk is asked for
- *   Visits          every encounter, OPD and inpatient
+ *   Visits          every encounter, OPD and inpatient, a closed one with its
+ *                   closure (reason, who, when)
  *   Prescriptions   everything prescribed, across visits
  *   Investigations  lab and imaging orders, their stage, and the report
  *   Follow-ups      reviews consultants asked for, and how each was kept
@@ -138,9 +142,14 @@ export default async function PatientProfilePage({
         endedAt: encounter.endedAt,
         status: encounter.status,
         consultantName: consultant.name,
+        closedReason: encounter.closedReason,
+        closedNote: encounter.closedNote,
+        closedAt: encounter.closedAt,
+        closedByName: appUser.name,
       })
       .from(encounter)
       .innerJoin(consultant, eq(encounter.consultantId, consultant.id))
+      .leftJoin(appUser, eq(appUser.id, encounter.closedBy))
       .where(eq(encounter.patientId, p.id))
       .orderBy(desc(encounter.startedAt), desc(encounter.id));
   const encIds = encounters.map((e) => e.id);
@@ -607,6 +616,10 @@ type EncounterRow = {
   endedAt: Date | null;
   status: string;
   consultantName: string;
+  closedReason: string | null;
+  closedNote: string | null;
+  closedAt: Date | null;
+  closedByName: string | null;
 };
 
 function VisitsTable({
@@ -645,8 +658,9 @@ function VisitsTable({
               </TD>
               <TD className="whitespace-nowrap text-ink-2">{e.department}</TD>
               <TD className="whitespace-nowrap font-medium">{e.consultantName}</TD>
-              <TD>
+              <TD className={isClosedVisit(e.status) ? "py-[8px]" : undefined}>
                 <StatusBadge status={e.status} />
+                <VisitClosureLine c={e} className="mt-[4px] max-w-[320px] whitespace-normal" />
               </TD>
               <TD className="whitespace-nowrap text-right">
                 {e.type === "opd" ? (
@@ -694,11 +708,15 @@ function Overview({
   /** Registration consent on record, or null: shown as "Consent not recorded". */
   consent: ConsentOnRecord | null;
 }) {
-  const opdCount = encounters.filter((e) => e.type === "opd").length;
-  const ipdCount = encounters.length - opdCount;
-  const lastSeen = encounters[0]?.startedAt;
-  const firstSeen = encounters[encounters.length - 1]?.startedAt;
-  const departments = [...new Set(encounters.map((e) => e.department))];
+  // A visit closed as Entered in Error or Left Without Being Seen was never a
+  // visit seen: it is listed with its closure, not counted here.
+  const seen = encounters.filter((e) => !isClosedVisit(e.status));
+  const closedCount = encounters.length - seen.length;
+  const opdCount = seen.filter((e) => e.type === "opd").length;
+  const ipdCount = seen.length - opdCount;
+  const lastSeen = seen[0]?.startedAt;
+  const firstSeen = seen[seen.length - 1]?.startedAt;
+  const departments = [...new Set(seen.map((e) => e.department))];
   const allergies = p.allergies?.trim();
   const hasAllergy = hasRecordedAllergy(allergies);
 
@@ -829,13 +847,14 @@ function Overview({
           ) : (
             <>
               <div className="grid grid-cols-3 gap-x-3 gap-y-3">
-                <Stat label="Visits" value={encounters.length} />
+                <Stat label="Visits" value={seen.length} />
                 <Stat label="Out-patient" value={opdCount} />
                 <Stat label="Inpatient" value={ipdCount} />
               </div>
               <div className="mt-[12px] divide-y divide-line border-t border-line">
                 <RailRow label="First Seen" value={fmtDate(firstSeen)} />
                 <RailRow label="Last Seen" value={fmtDate(lastSeen)} />
+                {closedCount > 0 && <RailRow label="Closed, Not Seen" value={closedCount} tone="muted" />}
               </div>
               <div className="mt-[8px] border-t border-line pt-[12px]">
                 <div className="microlabel mb-[8px]">Departments Seen</div>

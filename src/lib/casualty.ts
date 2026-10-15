@@ -1,6 +1,7 @@
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { acuityMeta, acuityRank, dayBounds } from "@/app/(app)/appointments/_lib/scheduling";
 import { fmtDateTime, fmtTime } from "@/lib/utils";
+import { isClosedVisit } from "@/lib/visit-closure";
 
 /**
  * Casualty acuity on the worklists, and casualty arrivals across midnight
@@ -18,6 +19,8 @@ import { fmtDateTime, fmtTime } from "@/lib/utils";
  *   an earlier day is not carried over here (HMIS-055 is a separate decision).
  * - On those queues, red and then amber casualty patients still to be seen go
  *   ahead of everyone else. Everything else keeps the screen's own order.
+ * - A visit closed as Entered in Error or Left Without Being Seen (see
+ *   @/lib/visit-closure) is on none of them, today's included.
  *
  * Pure: no database and no server-only imports, so the screens, the alerts and
  * a pure spec all decide the same way.
@@ -42,8 +45,9 @@ export function carriedOver(arrivedAt: Date, status: string, now: Date): boolean
   return arrivedAt.getTime() < dayBounds(now).start.getTime() && stillToBeSeen(status);
 }
 
-/** On the casualty board: every arrival of today, and earlier ones still to be seen. */
+/** On the casualty board: every arrival of today, and earlier ones still to be seen; never a closed visit. */
 export function onCasualtyBoard(arrivedAt: Date, status: string, now: Date): boolean {
+  if (isClosedVisit(status)) return false;
   return isToday(arrivedAt, now) || carriedOver(arrivedAt, status, now);
 }
 
@@ -52,9 +56,10 @@ export type QueueVisit = { startedAt: Date; status: string; level: string | null
 
 /**
  * On the doctor's and the nurse's OPD queues: every visit started today, and
- * casualty arrivals from earlier days still to be seen.
+ * casualty arrivals from earlier days still to be seen; never a closed visit.
  */
 export function onOpdQueue(row: QueueVisit, now: Date): boolean {
+  if (isClosedVisit(row.status)) return false;
   if (isToday(row.startedAt, now)) return true;
   return row.level !== null && carriedOver(row.startedAt, row.status, now);
 }

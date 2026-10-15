@@ -89,6 +89,10 @@ export const ACTION_ROLES = {
   markNoShow: ["front_desk"],
   rescheduleAppointment: ["front_desk"],
   registerCasualtyArrival: ["front_desk", "nurse"],
+  // visit.ts. closeVisit also refuses by closure: a doctor records Left
+  // Without Being Seen only, and the administrator records neither; pages
+  // ask closuresOffered in @/lib/visit-closure before offering it, not canAct.
+  closeVisit: ["front_desk", "nurse", "doctor"],
   // surgery.ts (front desk and nurses read the surgery list; doctors run it).
   // recordSurgeryDecision also refuses every role but doctor itself, the
   // administrator included: pages ask canRecordSurgeryDecision in

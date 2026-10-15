@@ -7,6 +7,7 @@ import { db, admission, encounter, nursingNote, vitals, first } from "@/lib/db";
 import type { EncounterStatus } from "@/lib/constants";
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
+import { isClosedVisit } from "@/lib/visit-closure";
 
 /**
  * Nursing mutations — triage vitals off the OPD queue (§5.4) and the two things
@@ -53,16 +54,42 @@ function vitalsRow(form: FormData, encounterId: number, recordedBy: number) {
  * consulting room. The status update is conditional on `waiting` — if the
  * doctor has already called the patient in, the reading is still filed but the
  * encounter keeps the further-along status it earned.
+ *
+ * A visit closed without a consultation (Entered in Error, Left Without Being
+ * Seen) takes no reading. The check reads the visit under its row lock, the
+ * lock closeVisit takes, so a reading and a closure arriving together are
+ * decided one after the other: the reading lands first (and Entered in Error
+ * is then refused), or the visit is closed first and the reading is refused.
  */
 export async function recordOpdVitals(formData: FormData) {
   const user = await authorize(["nurse"]);
   const encounterId = Number(formData.get("encounterId"));
 
-  await db.insert(vitals).values(vitalsRow(formData, encounterId, user.id));
+  const outcome = await db.transaction(async (tx) => {
+    const enc = Number.isInteger(encounterId) && encounterId > 0
+      ? await tx
+          .select({ status: encounter.status })
+          .from(encounter)
+          .where(eq(encounter.id, encounterId))
+          .for("update")
+          .then(first)
+      : undefined;
+    if (!enc) return "missing" as const;
+    if (isClosedVisit(enc.status)) return "closed" as const;
 
-  await db.update(encounter)
-        .set({ status: VITALS_DONE })
-        .where(and(eq(encounter.id, encounterId), eq(encounter.status, WAITING)));
+    await tx.insert(vitals).values(vitalsRow(formData, encounterId, user.id));
+
+    await tx.update(encounter)
+          .set({ status: VITALS_DONE })
+          .where(and(eq(encounter.id, encounterId), eq(encounter.status, WAITING)));
+    return "recorded" as const;
+  });
+  if (outcome === "missing") redirect("/nurse");
+  if (outcome === "closed") {
+    revalidatePath("/nurse");
+    await flash("Not recorded. This visit has been closed, so no vitals can be added to it.", "error");
+    redirect("/nurse");
+  }
 
   revalidatePath("/nurse");
   revalidatePath(`/nurse/vitals/${encounterId}`);

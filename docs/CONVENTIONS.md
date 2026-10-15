@@ -8,9 +8,11 @@ workstreams produce one coherent application rather than seven dialects.
 - **Forward-only.** No edit, reverse, void, or delete anywhere. Records are
   created and move forward through their lifecycle. Some lifecycles end in a
   terminal state instead of completing (an appointment can be **cancelled** or
-  a **no-show**; a bed cycles vacant → reserved/occupied → cleaning → vacant,
-  or vacant → maintenance → vacant). Those are forward moves with a reason
-  recorded, never an undo: a cancelled visit is rebooked as a new row.
+  a **no-show**; an OPD or casualty visit can be closed as **entered in error**
+  or **left without being seen**; a bed cycles vacant → reserved/occupied →
+  cleaning → vacant, or vacant → maintenance → vacant). Those are forward moves
+  with a reason recorded, never an undo: a cancelled visit is rebooked as a new
+  row.
 - **Real sign-in, enforced.** `getCurrentUser()` (from `@/lib/auth`) is the
   signed-in user, backed by a server-side session. A role opens only the screens
   in its own menu (`canAccess` in `@/lib/access`, checked by the app shell), and
@@ -86,6 +88,14 @@ Never hardcode a status literal. Import `ENCOUNTER_STATUS` from
 `@/lib/constants` and render with `<StatusBadge status={...} />`. The lifecycle
 is: `waiting → vitals_done → in_consultation → consulted → admission_advised →
 admitted → discharged → billed`.
+
+An OPD or casualty visit may instead end in one of two terminal closures,
+`entered_in_error` or `left_unseen`, each with a fixed reason, its author, time
+and an audit row (`closeVisit`; the rules are in `@/lib/visit-closure`). They
+are not stages of `ENCOUNTER_STATUS_ORDER`: a closed visit is never "before" or
+"past" any stage, so leave it out (`isClosedVisit`) before comparing positions,
+and leave it out of every queue, board, worklist and count of active or seen
+visits.
 
 ## Visual rules (RF Health design system)
 

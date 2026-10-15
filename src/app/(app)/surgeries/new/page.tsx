@@ -7,6 +7,7 @@ import { planSurgery } from "@/app/actions/surgery";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { ENCOUNTER_STATUS, type EncounterStatus } from "@/lib/constants";
+import { isClosedVisit } from "@/lib/visit-closure";
 import {
   ANAESTHESIA_MAX,
   ANAESTHESIA_SUGGESTIONS,
@@ -128,7 +129,10 @@ async function PlanForm({
   doctorConsultantId: number | null;
   q: string;
 }) {
-  const visits = await db
+  // A visit closed without a consultation (Entered in Error, Left Without
+  // Being Seen) is not one a surgery can belong to.
+  const visits = (
+    await db
       .select({
         id: encounter.id,
         type: encounter.type,
@@ -140,7 +144,8 @@ async function PlanForm({
       .from(encounter)
       .where(eq(encounter.patientId, patientRow.id))
       .orderBy(desc(encounter.startedAt), desc(encounter.id))
-      .limit(20);
+      .limit(20)
+  ).filter((v) => !isClosedVisit(v.status));
   // The visit still open (an admission, or today's OPD visit) is the likely
   // one; it is shown preselected and can be changed or cleared.
   const open = visits.find((v) => !v.endedAt && v.status !== "billed");

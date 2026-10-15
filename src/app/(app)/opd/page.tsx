@@ -12,7 +12,10 @@ import {
 } from "@/lib/constants";
 import { ageSex, fmtDate, fmtTime } from "@/lib/utils";
 import { QuickViewButton } from "@/components/patient-quick-view";
+import { CloseVisitControl } from "@/components/visit-closure";
 import { requirePageAccess } from "@/lib/auth";
+import { closuresFor, closuresOffered } from "@/lib/visit-closure";
+import { recordedOnVisits } from "@/lib/visit-records";
 import { todaysOpdVisits } from "./_lib/queue";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +27,10 @@ export const dynamic = "force-dynamic";
  *
  * The strip above the queue is read across a counter at arm's length, so the
  * figures are set large in tabular numerals with the caption underneath them.
+ *
+ * A visit booked in error, or one whose patient left without being seen, is
+ * closed from its row ("Close visit") and leaves the queue; its token is not
+ * reissued.
  */
 
 /** A figure on the strip: the number reads first, the caption second. */
@@ -43,15 +50,19 @@ function Figure({ label, value }: { label: string; value: number }) {
 const Divider = () => <span aria-hidden className="h-8 w-px shrink-0 bg-line" />;
 
 export default async function OpdQueuePage() {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   await ensureSeeded();
 
   const now = new Date();
-  const booked = await todaysOpdVisits(now);
-
   // The token is the serial the patient was handed at the counter, so it is
   // fixed by booking order — not by wherever the row ends up in the sort below.
-  const queue = booked.map((row, i) => ({ ...row, token: i + 1 }));
+  const queue = await todaysOpdVisits(now);
+
+  // Close visit, per row: only the closures this role may record on that visit as it stands.
+  const closes = closuresFor(user.role).length > 0;
+  const recorded = closes ? await recordedOnVisits(queue.map((r) => r.id)) : new Map();
+  const offeredFor = (r: (typeof queue)[number]) =>
+    closes ? closuresOffered(user.role, { type: r.type, status: r.status, recorded: recorded.get(r.id) ?? [] }) : [];
 
   const stage = (s: string) => {
     const i = ENCOUNTER_STATUS_ORDER.indexOf(s as EncounterStatus);
@@ -157,8 +168,14 @@ export default async function OpdQueuePage() {
                   <TD className="text-ink-2">{r.department}</TD>
                   <TD className="text-ink-2">{r.consultantName}</TD>
                   <TD className="text-[12px] tnum text-ink-2">{fmtTime(r.startedAt)}</TD>
-                  <TD>
+                  <TD className={closes ? "py-[6px]" : undefined}>
                     <StatusBadge status={r.status} />
+                    <CloseVisitControl
+                      encounterId={r.id}
+                      offered={offeredFor(r)}
+                      returnTo="/opd"
+                      className="mt-[3px]"
+                    />
                   </TD>
                 </TR>
               ))}

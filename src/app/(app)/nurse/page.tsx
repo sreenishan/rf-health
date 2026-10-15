@@ -21,6 +21,9 @@ import {
 import { VitalsInline } from "../doctor/_lib/vitals";
 import { Figure } from "../doctor/_lib/clinical-ui";
 import { requirePageAccess } from "@/lib/auth";
+import { closuresFor, closuresOffered } from "@/lib/visit-closure";
+import { recordedOnVisits } from "@/lib/visit-records";
+import { CloseVisitControl } from "@/components/visit-closure";
 
 export const dynamic = "force-dynamic";
 
@@ -36,9 +39,12 @@ const WAITING: EncounterStatus = "waiting";
  * Casualty patients carry their triage acuity: red, then amber, cases still to
  * be seen head the queue and "Next to triage" (HMIS-004). Casualty arrivals
  * from an earlier day stay until the doctor has seen them (HMIS-005).
+ *
+ * A visit opened in error, or one whose patient left without being seen, is
+ * closed from its row ("Close visit") and leaves the queue.
  */
 export default async function NurseQueuePage() {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const now = new Date();
   const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const dayEnd = new Date(dayStart.getTime() + 86_400_000);
@@ -95,6 +101,14 @@ export default async function NurseQueuePage() {
     : [];
   const latest = new Map<number, Vitals>();
   for (const v of readings) latest.set(v.encounterId, v);
+
+  // Close visit, per row: only the closures this role may record on that visit as it stands.
+  const closes = closuresFor(user.role).length > 0;
+  const recordedOn = closes ? await recordedOnVisits(ids) : new Map();
+  const offeredFor = (r: (typeof rows)[number]) =>
+    closes
+      ? closuresOffered(user.role, { type: "opd", status: r.status, recorded: recordedOn.get(r.encounterId) ?? [] })
+      : [];
 
   const waiting = rows.filter((r) => r.status === WAITING).length;
   const recorded = rows.filter((r) => latest.has(r.encounterId)).length;
@@ -227,6 +241,12 @@ export default async function NurseQueuePage() {
                           Repeat Reading
                         </Link>
                       ) : null}
+                      <CloseVisitControl
+                        encounterId={r.encounterId}
+                        offered={offeredFor(r)}
+                        returnTo="/nurse"
+                        className="mt-[6px]"
+                      />
                     </TD>
                   </TR>
                 );

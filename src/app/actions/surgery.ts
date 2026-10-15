@@ -61,6 +61,7 @@ import {
 } from "@/lib/surgery";
 import { withParams } from "@/app/(app)/appointments/_lib/scheduling";
 import { keepSurgeryReason } from "@/app/(app)/surgeries/_lib/draft";
+import { isClosedVisit } from "@/lib/visit-closure";
 
 /**
  * Surgery cases and OT scheduling. Doctors plan, send for review, decide,
@@ -311,12 +312,16 @@ export async function planSurgery(formData: FormData) {
   }
   if (encounterId) {
     const visit = await db
-      .select({ patientId: encounter.patientId })
+      .select({ patientId: encounter.patientId, status: encounter.status })
       .from(encounter)
       .where(eq(encounter.id, encounterId))
       .then(first);
     if (visit?.patientId !== patientId) {
       await flash("Not planned. That visit is not this patient's. Choose one of their own visits, or none.", "error");
+      redirect(back);
+    }
+    if (isClosedVisit(visit.status)) {
+      await flash("Not planned. That visit was closed without a consultation. Choose another visit, or none.", "error");
       redirect(back);
     }
   }
