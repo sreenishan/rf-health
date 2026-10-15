@@ -327,7 +327,12 @@ Built since the original brief: sign-in with role-restricted screens, a
 dashboard, mobile layouts, and corrections with an audit trail (patient
 details, appointment reschedules, note addenda, bill void and reissue, and a
 reversal entry for a wrong charge on a voided bill), shown
-per record and in the administrator's **Audit Log**. The Audit Log's
+per record and in the administrator's **Audit Log**. During a stay a nurse or
+the front desk moves the patient to another vacant bed (ward chart, or the
+bed's page on the Bed Board) and a doctor hands the stay to another
+consultant, each with a reason, shown on the charts, the bed page and the
+patient record. A move never adds a room-rent day: each 24-hour block from
+admission is charged at the ward the patient spent most of it in. The Audit Log's
 **Security Events** view records sign-ins (password, one-click, user switch,
 refused), sign-outs, logins created and changed (role, disable, enable,
 password set), password changes, demo mode, Reset Demo and every masters

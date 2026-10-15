@@ -3,6 +3,7 @@ import { fillRemainingRequired, pageShown, panel, rx } from "./support/ui";
 import {
   RUN,
   bookWalkIn,
+  isoDay,
   loginName,
   noteForm,
   openConsultation,
@@ -25,9 +26,11 @@ import {
  *     same moment move the patient once.
  *  3. The front desk moves a patient from the bed board; two patients sent to
  *     one vacant bed at the same moment: one lands, the other stays put.
- *  4. A doctor hands the stay to another consultant; other roles, a change to
- *     the same consultant, a repeated change and a reason off the list are
- *     refused, and two changes sent at once make one.
+ *  4. A doctor hands the stay to another consultant (chart, bed board, record,
+ *     audit; the OPD activity report keeps the visit with the consultant who
+ *     saw it); other roles, a change to the same consultant, a repeated change
+ *     and a reason off the list are refused, and two changes sent at once
+ *     make one.
  *  5. After same-day moves the final bill charges the stay's days exactly as
  *     without them (one 24-hour block), at the ward the patient spent most of
  *     it in; a discharged stay refuses both a move and a consultant change.
@@ -38,8 +41,9 @@ import {
  * pure rules are in transfer-rules.spec.ts.
  *
  * WRITES DATA (two patients, each with an OPD visit advised admission and
- * admitted; several bed moves, one consultant change, one discharge and one
- * final bill; beds left in Cleaning): run it against a disposable server, or
+ * admitted; several bed moves, two consultant changes, one discharge and one
+ * final bill; beds left in Cleaning, and beds in Cleaning marked clean when
+ * the board has too few vacant ones): run it against a disposable server, or
  * reset the demo afterwards.
  */
 
@@ -73,6 +77,8 @@ type Stay = Registered & {
   bedId: string;
   place: string;
   rate: number;
+  /** The admission time typed on the form. */
+  admittedAt: Date;
 };
 
 const stays: Partial<Record<"ward" | "desk", Stay>> = {};
@@ -125,6 +131,22 @@ async function currentBedOnChart(page: Page, admissionId: string): Promise<strin
   return (await page.locator('form[data-transfer-form] input[name="fromBedId"]').inputValue()).trim();
 }
 
+/** Reports & MIS, OPD Activity for today: visits per consultant, by name. */
+async function opdByConsultant(page: Page): Promise<Map<string, number>> {
+  const day = isoDay(new Date());
+  await page.goto(`/reports?from=${day}&to=${day}`);
+  await pageShown(page);
+  const table = page.locator("table").filter({ has: page.locator("caption", { hasText: "Out-patient visits by consultant" }) });
+  await expect(table).toHaveCount(1);
+  const rows = await table.locator("tbody tr").evaluateAll((trs) =>
+    trs.map((tr) => {
+      const cells = tr.querySelectorAll("td");
+      return [(cells[0]?.childNodes[0]?.textContent ?? "").trim(), Number((cells[1]?.textContent ?? "0").trim())] as const;
+    })
+  );
+  return new Map(rows);
+}
+
 /** A form's `$ACTION_ID_<id>` field on the page as served. */
 async function actionFieldOf(form: Locator, what: string): Promise<string> {
   const name = await form.locator('input[type="hidden"][name^="$ACTION_ID_"]').first().getAttribute("name");
@@ -163,6 +185,27 @@ async function crafted(page: Page, path: string, actionField: string, ...bodies:
 /* ── Setup ───────────────────────────────────────────────────────────────── */
 
 /**
+ * At least `want` vacant beds on the board: beds left in Cleaning (by earlier
+ * moves and discharges) are turned round the way housekeeping does, through
+ * Mark Clean & Ready. Run as a nurse or the front desk.
+ */
+async function ensureVacantBeds(page: Page, want: number): Promise<void> {
+  const vacant = () => page.locator('a[href^="/beds/"][title$=" · Vacant"]').count();
+  for (let i = 0; i < 30; i++) {
+    await page.goto("/beds");
+    await pageShown(page);
+    if ((await vacant()) >= want) return;
+    const cleaning = page.locator('a[href^="/beds/"][title*=" · Cleaning"]').first();
+    if ((await cleaning.count()) === 0) break;
+    await page.goto((await cleaning.getAttribute("href"))!);
+    await pageShown(page);
+    await page.getByRole("button", { name: /Mark Clean/ }).click();
+    await expect(page.getByText("Bed cleaned and ready for the next admission.")).toBeVisible();
+  }
+  expect(await vacant(), `${want} vacant beds on the board`).toBeGreaterThanOrEqual(want);
+}
+
+/**
  * A new patient's General Medicine visit, advised admission by the doctor and
  * admitted by the front desk into the first vacant bed that takes the
  * admission time (`admittedAt`, back-dated when asked).
@@ -179,20 +222,43 @@ async function admittedPatient(page: Page, p: NewPatient, admittedAt: Date): Pro
   await page.waitForURL(/\/doctor$/);
 
   await signInAs(page, "front_desk");
-  let bedId = "";
-  for (let i = 0; i < 12 && !bedId; i++) {
+  /** Admit into the n-th vacant bed at `at`: the bed's id, or when the bed was last freed if `at` is before that. */
+  const admitInto = async (n: number, at: Date): Promise<{ bedId: string } | { after: number } | null> => {
     await page.goto(`/admissions/${encounterId}/admit`);
-    const tile = page.locator('label:has(input[name="bedId"])').nth(i);
-    await expect(tile, "a vacant bed to admit into").toBeVisible();
+    const tile = page.locator('label:has(input[name="bedId"])').nth(n);
+    if ((await tile.count()) === 0) return null;
     await tile.click();
     await page.locator('input[name="attendantName"]').fill("Meenakshi Sundaram");
     await page.locator('input[name="attendantPhone"]').fill("9840123456");
-    await page.locator('input[name="admittedAt"]').fill(localInput(admittedAt));
+    await page.locator('input[name="admittedAt"]').fill(localInput(at));
     await page.getByRole("button", { name: "Confirm Admission" }).click();
     await page.waitForURL(/\/beds\?admitted=\d+|\/admit\?/);
-    bedId = page.url().match(/\/beds\?admitted=(\d+)/)?.[1] ?? "";
+    const bedId = page.url().match(/\/beds\?admitted=(\d+)/)?.[1];
+    if (bedId) return { bedId };
+    const after = Number(new URL(page.url()).searchParams.get("after"));
+    return after > 0 ? { after } : { after: Date.now() };
+  };
+  // A stay may not begin before the bed's last patient left: the first vacant
+  // bed free since `admittedAt`, else the one free the longest, from the next
+  // whole minute after it was freed.
+  let bedId = "";
+  let admittedOn = admittedAt;
+  let earliest: { n: number; after: number } | null = null;
+  for (let n = 0; !bedId; n++) {
+    const r = await admitInto(n, admittedAt);
+    if (!r) break;
+    if ("bedId" in r) bedId = r.bedId;
+    else if (!earliest || r.after < earliest.after) earliest = { n, after: r.after };
   }
-  expect(bedId, "admitted into a bed").not.toBe("");
+  if (!bedId && earliest) {
+    const at = new Date(Math.max(admittedAt.getTime(), Math.ceil((earliest.after + 1) / 60_000) * 60_000));
+    const r = await admitInto(earliest.n, at);
+    if (r && "bedId" in r) {
+      bedId = r.bedId;
+      admittedOn = at;
+    }
+  }
+  expect(bedId, "admitted into a vacant bed").not.toBe("");
   const facts = await bedFacts(page, bedId);
 
   await signInAs(page, "nurse");
@@ -205,7 +271,7 @@ async function admittedPatient(page: Page, p: NewPatient, admittedAt: Date): Pro
     .getAttribute("href");
   const admissionId = href?.match(/\/nurse\/inpatients\/(\d+)$/)?.[1] ?? "";
   expect(admissionId, "the stay on the ward list").not.toBe("");
-  return { ...patient, encounterId, admissionId, bedId, place: facts.place, rate: facts.rate };
+  return { ...patient, encounterId, admissionId, bedId, place: facts.place, rate: facts.rate, admittedAt: admittedOn };
 }
 
 /* ── 1 · A nurse moves the patient ───────────────────────────────────────── */
@@ -216,8 +282,15 @@ let firstMove = { bedId: "", place: "" };
 
 test("a nurse moves an admitted patient to another ward: old bed Cleaning, new Occupied, shown and audited", async ({ page }) => {
   nurseName = await loginName(page, "nurse");
+  // Beds for this run: two admissions and five moves.
+  await signInAs(page, "nurse");
+  await ensureVacantBeds(page, 7);
   const a = await admittedPatient(page, PEOPLE.ward, new Date(Date.now() - HOURS_AGO * 3_600_000));
   stays.ward = a;
+  // The moves below take a few minutes; the stay must have begun well before
+  // them for the ward of admission to be the day's majority (test 5). A bed
+  // freed by an earlier run this same day may hold the admission back.
+  expect(Date.now() - a.admittedAt.getTime(), "the stay began at least 15 minutes before the moves").toBeGreaterThan(15 * 60_000);
 
   await page.goto(`/nurse/inpatients/${a.admissionId}`);
   await pageShown(page);
@@ -341,6 +414,9 @@ test("a bed move is refused for other roles, a bad form, a bed not free or alrea
 test("the front desk moves a patient from the bed board; two patients sent to one bed at once: one lands", async ({ page }) => {
   const a = stays.ward;
   expect(a, "the first patient").toBeTruthy();
+  // An admission, a move, and a bed both patients are sent to.
+  await signInAs(page, "front_desk");
+  await ensureVacantBeds(page, 4);
   // A few minutes back, so the time typed is never after the form's own "now" (its max).
   const b = await admittedPatient(page, PEOPLE.desk, new Date(Date.now() - 5 * 60_000));
   stays.desk = b;
@@ -412,6 +488,9 @@ test("a doctor hands the stay to another consultant; other roles, no change and 
   const a = stays.ward;
   expect(a, "the first patient").toBeTruthy();
   const doctor = await loginName(page, "doctor");
+  // Today's OPD visits by consultant, before the change.
+  await signInAs(page, "admin");
+  const opdBefore = await opdByConsultant(page);
   await signInAs(page, "doctor");
   const chart = `/doctor/inpatients/${a!.admissionId}`;
   await page.goto(chart);
@@ -460,6 +539,13 @@ test("a doctor hands the stay to another consultant; other roles, no change and 
   await expect(audit).toHaveCount(1);
   await expect(audit).toContainText("Consultant changed");
   await expect(audit).toContainText("Reason: Consultant unavailable or on leave. On leave until Monday.");
+
+  // Reports: the OPD visit stays with the consultant who saw it; the change moves no count.
+  await signInAs(page, "admin");
+  const opdAfter = await opdByConsultant(page);
+  expect(opdBefore.get(fromName) ?? 0, `${fromName} saw the visit`).toBeGreaterThan(0);
+  expect(opdAfter.get(fromName) ?? 0).toBe(opdBefore.get(fromName) ?? 0);
+  expect(opdAfter.get(nextName) ?? 0).toBe(opdBefore.get(nextName) ?? 0);
 
   // Refusals, from the server; nothing changes.
   const body = { admissionId: a!.admissionId, fromConsultantId: next.value, toConsultantId: from, reason: "Patient or family request", returnTo: chart };
