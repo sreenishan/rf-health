@@ -311,7 +311,7 @@ export async function addManualLine(formData: FormData): Promise<void> {
  * `PendingCharges` in @/lib/billing).
  *
  * Decided in one transaction behind the encounter's row lock
- * (`lockUnbilledEncounter`), the lock that posting a charge, adding a line and
+ * (`lockChargeableEncounter`), the lock that posting a charge, adding a line and
  * reversing one take, and every check reads inside it. So a write at this
  * moment either commits first and is seen (a charge lands on the bill; a
  * Consultation line reversed makes the visit consultation outstanding and the
@@ -328,10 +328,11 @@ export async function generateFinalBill(formData: FormData): Promise<void> {
 
   const now = new Date();
   const refusal = await db.transaction(async (tx): Promise<string | null> => {
-        const locked = await lockUnbilledEncounter(tx, encounterId);
-        // Read after the lock (or after the write that billed or closed the visit), so current.
+        const lock = await lockChargeableEncounter(tx, encounterId);
+        if (lock === "closed") return CLOSED_VISIT_NO_CHARGES;
+        // Read after the lock (or after the write that billed the visit), so current.
         const current = (await tx.select().from(encounter).where(eq(encounter.id, encounterId)).then(first)) ?? enc;
-        if (!locked) return finalBillRefusal(current, 0, 0) ?? "This visit cannot be billed.";
+        if (lock !== "ok") return finalBillRefusal(current, 0, 0) ?? "This visit cannot be billed.";
 
         const ready = billableStatus(current.type);
         const refused = finalBillRefusal(
