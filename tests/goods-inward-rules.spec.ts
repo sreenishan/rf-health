@@ -77,7 +77,7 @@ test("an expiry today or in the past is refused; it would be expired stock on th
     }
   }
 
-  // Just before midnight it is still today; one minute after, that day is yesterday.
+  // A minute before midnight, today's date is still refused; a minute after, the new day is today and refused in turn.
   expect(checkReceiptExpiry("2026-10-15", new Date(2026, 9, 15, 23, 59)).ok).toBe(false);
   expect(checkReceiptExpiry("2026-10-16", new Date(2026, 9, 16, 0, 1)).ok).toBe(false);
 });
@@ -93,6 +93,8 @@ test("an expiry from tomorrow on is recorded as posted, good for the whole of th
     expect(batchState(tomorrow.expiryAt, new Date(2026, 9, 16, 23, 58))).toBe("expiring");
     expect(batchState(tomorrow.expiryAt, new Date(2026, 9, 17, 0, 0))).toBe("expired");
   }
+  // Up to the last minute of today, tomorrow is accepted.
+  expect(checkReceiptExpiry("2026-10-16", new Date(2026, 9, 15, 23, 59, 30)).ok).toBe(true);
 
   const later = checkReceiptExpiry(" 2028-03-31 ", NOW);
   expect(later.ok).toBe(true);

@@ -306,6 +306,7 @@ export default async function StockPage() {
                       name="qty"
                       type="number"
                       min={1}
+                      max={2147483647}
                       step={1}
                       required
                       placeholder="200"

@@ -490,7 +490,10 @@ export async function receiveBatch(formData: FormData): Promise<void> {
     : undefined;
   if (!d) return refuse("That drug is not in the drug master. Choose one from the list.");
   if (!batchNo) return refuse("Enter the batch number printed on the pack.");
-  if (qty < 1) return refuse("Enter the quantity received, at least 1.");
+  // `qty_on_hand` is an int4: past its range (or Infinity) the insert would fail.
+  if (qty < 1 || qty > 2_147_483_647) {
+    return refuse("Enter the quantity received, a whole number from 1 to 2,147,483,647.");
+  }
   const expiry = checkReceiptExpiry(String(formData.get("expiryAt") ?? ""), new Date());
   if (!expiry.ok) return refuse(expiry.error);
 

@@ -10,8 +10,9 @@ import { fmtDate } from "../src/lib/utils";
  *    read off the pack, and the browser asks for them. The first expiry the
  *    date field offers is tomorrow.
  * 2. Past the browser's own checks, the server refuses a batch with no drug,
- *    a drug not in the master, no batch number, no expiry, an impossible date,
- *    or an expiry today or earlier, and writes nothing.
+ *    a drug not in the master, no batch number, a quantity outside 1 to
+ *    2,147,483,647, no expiry, an impossible date, or an expiry today or
+ *    earlier, and writes nothing.
  * 3. A real receipt lands once (a double click sends it once) and is listed
  *    under its drug with the expiry that was entered; the form is empty again.
  * 4. A crafted post of the form is refused for a role that may not receive
@@ -54,6 +55,14 @@ const receive = (page: Page) => form(page).getByRole("button", { name: "Receive 
 const ledgerRows = (page: Page, batchNo: string) =>
   panel(page, /Drug Master & Batches/).getByRole("row").filter({ hasText: new RegExp(`\\b${rx(batchNo)}\\b`) });
 
+/** The ledger rows in the drug's own block: its line and one per batch (not the "no batch yet" note). */
+const drugBlockRows = (page: Page) =>
+  panel(page, /Drug Master & Batches/)
+    .locator("tbody")
+    .filter({ has: page.locator("tr:first-child > td:first-child", { hasText: new RegExp(`^${rx(DRUG)}`) }) })
+    .getByRole("row")
+    .filter({ hasNotText: /No batch has ever been received/ });
+
 async function openStock(page: Page): Promise<void> {
   await page.goto("/pharmacy/stock");
   await pageShown(page);
@@ -80,6 +89,7 @@ test("the form opens with no drug and no expiry, and the browser asks for both",
 
   await expect(batchInput(page)).toHaveValue("");
   await expect(qtyInput(page)).toHaveValue("");
+  await expect(qtyInput(page)).toHaveAttribute("max", "2147483647");
 
   // Sent untouched, the browser stops it at the empty drug: nothing is posted.
   const posts: string[] = [];
@@ -168,8 +178,32 @@ test("past the browser's checks, the server refuses a batch it cannot stand behi
       refusal: /That drug is not in the drug master\./,
     });
   });
+  await test.step("a drug id past the database's integer range", async () => {
+    await refused(page, {
+      drug: { craftedId: "99999999999" },
+      batchNo: `CTZ${RUN}H`,
+      qty: "100",
+      expiry: good,
+      refusal: /That drug is not in the drug master\./,
+    });
+  });
   await test.step("no batch number", async () => {
+    // With no batch number to look for, the drug's own block keeps its row count.
+    await openStock(page);
+    const before = await drugBlockRows(page).count();
+    expect(before, "the drug's line in the ledger").toBeGreaterThan(0);
     await refused(page, { drug: OPTION, batchNo: "", qty: "100", expiry: good, refusal: /Enter the batch number printed on the pack\./ });
+    await expect(drugBlockRows(page)).toHaveCount(before);
+  });
+  const quantity = /Enter the quantity received, a whole number from 1 to 2,147,483,647\./;
+  await test.step("a quantity of 0", async () => {
+    await refused(page, { drug: OPTION, batchNo: `CTZ${RUN}J`, qty: "0", expiry: good, refusal: quantity });
+  });
+  await test.step("a negative quantity", async () => {
+    await refused(page, { drug: OPTION, batchNo: `CTZ${RUN}K`, qty: "-5", expiry: good, refusal: quantity });
+  });
+  await test.step("a quantity past the database's integer range", async () => {
+    await refused(page, { drug: OPTION, batchNo: `CTZ${RUN}L`, qty: "2147483648", expiry: good, refusal: quantity });
   });
   await test.step("no expiry", async () => {
     await refused(page, { drug: OPTION, batchNo: `CTZ${RUN}C`, qty: "100", expiry: "", refusal: /Enter the expiry date printed on the pack\./ });
