@@ -38,7 +38,7 @@ workstreams produce one coherent application rather than seven dialects.
 
 ## Stack facts
 
-- Next.js 15 App Router, React 19, **server components by default**.
+- Next.js 16 App Router, React 19, **server components by default**.
 - Mutations are **server actions** in `src/app/actions/*.ts` (`"use server"`),
   not API routes. Follow with `revalidatePath(...)` then `redirect(...)`.
   On success, call `await flash("Patient registered successfully.")` from

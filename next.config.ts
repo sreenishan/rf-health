@@ -3,8 +3,15 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // better-sqlite3 is a native module — it must stay external to the server bundle.
   serverExternalPackages: ["better-sqlite3"],
-  eslint: { ignoreDuringBuilds: true },
   typescript: { ignoreBuildErrors: false },
+
+  /**
+   * `npm run dev:lan` serves the dev server to other devices on the network.
+   * Next 16 refuses its dev-only requests (hot reload, dev assets) from any
+   * host but localhost unless listed here. Private LAN ranges only; this has
+   * no effect on `next start` (start:lan, demo:lan) or on Vercel.
+   */
+  allowedDevOrigins: ["192.168.*.*", "10.*.*.*"],
 
   /**
    * The migration SQL is read from disk at runtime, so Next's file tracing
@@ -34,23 +41,6 @@ const nextConfig: NextConfig = {
         ],
       },
     ];
-  },
-
-  /**
-   * The demo database lives in ./data, inside the project the dev watcher
-   * watches. Every page that writes a row touches demo.db and its WAL, which
-   * otherwise triggers a full dev rebuild — the app rebuilt continuously while
-   * anyone used it, and a rebuild landing mid-navigation swallows the click.
-   * The database is data, never a module: nothing here should ever watch it.
-   */
-  webpack: (config, { dev }) => {
-    if (dev) {
-      config.watchOptions = {
-        ...config.watchOptions,
-        ignored: ["**/node_modules/**", "**/.git/**", "**/data/**", "**/tests/.artifacts/**"],
-      };
-    }
-    return config;
   },
 };
 

@@ -19,7 +19,7 @@ Status legend: `[x]` verified · `[~]` implemented and type-checked, not exercis
 | Check | Result |
 |---|---|
 | Git | Clean working tree at start; all work on `claude/audit-redesign`; not pushed |
-| Stack | Next.js 15.2.9 (App Router), React 19, TypeScript, Tailwind v4, Drizzle ORM, `pg` on Supabase Postgres (transaction pooler) |
+| Stack | Next.js 16.4.1 (App Router; 15.2.9 when this audit was taken), React 19, TypeScript, Tailwind v4, Drizzle ORM, `pg` on Supabase Postgres (transaction pooler) |
 | Size | 180 source files, ~38.7k lines; 66 pages, 3 API routes, 14 server-action modules (59 actions) |
 | TypeScript | `tsc --noEmit` passed at start and after every batch |
 | Lint | **Not configured** (no ESLint config or dependency; builds skip lint). Not added: new dependency. See §9 |
@@ -226,8 +226,9 @@ rows during the loading skeleton; the test now waits).
 
 ## 9. Lint
 
-ESLint is not set up in this repository and was not added (it is a new dependency and a
-`next lint` migration decision). TypeScript strict checks and the build were the static gate.
+ESLint is not set up in this repository and was not added (it is a new dependency). Next.js 16
+removed `next lint`, so the dead `npm run lint` script was replaced by `npm run typecheck`
+(`tsc --noEmit`). TypeScript strict checks and the build are the static gate.
 
 ## 10. Round of 14 October 2026: multi-specialty features, dashboard, production
 

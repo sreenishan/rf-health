@@ -121,7 +121,7 @@ export async function endSession(): Promise<void> {
 export async function requirePageAccess(): Promise<AppUser> {
   const signedIn = await getSignedIn();
   if (!signedIn) redirect("/login");
-  // Set by middleware on every page request; missing means refuse, not allow.
+  // Set by the proxy (src/proxy.ts) on every page request; missing means refuse, not allow.
   const path = (await headers()).get("x-pathname");
   // A password someone else chose is replaced before any other screen opens.
   if (signedIn.passwordChangeRequired && path !== "/account") redirect("/account");
