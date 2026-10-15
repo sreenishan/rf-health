@@ -30,8 +30,8 @@ import { adviseAdmission, saveConsultationNote } from "@/app/actions/clinical";
 import { recommendFollowUp } from "@/app/actions/follow-up";
 import {
   DUE_PRESETS,
-  OPEN_FOLLOW_UP,
   RECORDABLE_STAGES,
+  followUpFlags,
   followUpWindows,
   followUpsForPatient,
 } from "@/lib/follow-up";
@@ -125,7 +125,7 @@ export default async function ConsultationPage({
   const now = new Date();
   const followUps = await followUpsForPatient(pt.id);
   const openFollowUp = followUps.find(
-    (f) => f.encounterId === enc.id && (OPEN_FOLLOW_UP as string[]).includes(f.status)
+    (f) => f.encounterId === enc.id && followUpFlags(f, now).open
   );
   const earlierFollowUps = followUps.filter((f) => f !== openFollowUp);
   const visitOpen = enc.status !== "billed" && !enc.endedAt;
@@ -376,7 +376,7 @@ export default async function ConsultationPage({
                 <CancelFollowUpForm
                   followUpId={openFollowUp.id}
                   returnTo={here}
-                  booked={openFollowUp.status === "booked"}
+                  booked={openFollowUp.status === "booked" && !followUpFlags(openFollowUp, now).lapsed}
                 />
               </RaiseBlock>
             )}

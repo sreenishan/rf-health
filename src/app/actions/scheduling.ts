@@ -15,7 +15,7 @@ import {
   triage, first, one } from "@/lib/db";
 import { authorize, getCurrentUser } from "@/lib/auth";
 import { keepBookingReason } from "@/lib/booking-draft";
-import { ATTENDED, FU_BOOKED, LAPSABLE, RECOMMENDED, appointmentLapsed } from "@/lib/follow-up";
+import { ATTENDED, FU_BOOKED, LAPSABLE, RECOMMENDED, appointmentLapsed, hasOpenFollowUp } from "@/lib/follow-up";
 import {
   APPOINTMENT_STATUS,
   ARRIVAL_MODES,
@@ -184,7 +184,7 @@ async function linkFollowUp(
   input: { followUpId: number; patientId: number; appointmentId: number; at: Date; userId: number; now: Date }
 ): Promise<boolean> {
   const fu = await tx
-      .select({ status: followUp.status, appointmentId: followUp.appointmentId, patientId: followUp.patientId })
+      .select({ status: followUp.status, appointmentId: followUp.appointmentId, patientId: followUp.patientId, encounterId: followUp.encounterId })
       .from(followUp)
       .where(eq(followUp.id, input.followUpId)).then(first);
   if (!fu || fu.patientId !== input.patientId) return false;
@@ -217,6 +217,8 @@ async function linkFollowUp(
     // attended follow-up goes back to booked only when the visit its arrival
     // opened was closed as Entered in Error or Left Without Being Seen.
     if (fu.status === ATTENDED && !(lapsed.visitStatus && isClosedVisit(lapsed.visitStatus))) return false;
+    // Booked again as itself, it must be the visit's only open follow-up.
+    if (await hasOpenFollowUp(tx, fu.encounterId, input.followUpId)) return false;
   } else if (fu.status !== RECOMMENDED) {
     return false;
   }

@@ -16,6 +16,7 @@ import {
   RECORDABLE_STAGES,
   appointmentLapsed,
   followUpWindows,
+  hasOpenFollowUp,
   parseDay,
 } from "@/lib/follow-up";
 import { addDays } from "@/app/(app)/appointments/_lib/scheduling";
@@ -94,12 +95,9 @@ export async function recommendFollowUp(fd: FormData) {
       };
     }
 
-    const open = await tx
-      .select({ id: followUp.id })
-      .from(followUp)
-      .where(and(eq(followUp.encounterId, encounterId), inArray(followUp.status, OPEN_FOLLOW_UP)))
-      .then(first);
-    if (open) return { refused: "This consultation already has a follow-up. Cancel it first to record a different one." };
+    if (await hasOpenFollowUp(tx, encounterId)) {
+      return { refused: "This consultation already has a follow-up. Cancel it first to record a different one." };
+    }
 
     const now = new Date();
     await tx.insert(followUp).values({

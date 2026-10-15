@@ -1,4 +1,4 @@
-import { aliasedTable, and, asc, desc, eq, gte, ilike, inArray, isNull, lt, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { aliasedTable, and, asc, desc, eq, gte, ilike, inArray, isNull, lt, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { appUser, appointment, consultant, db, encounter, first, followUp, patient } from "@/lib/db";
 import type { EncounterStatus } from "@/lib/constants";
@@ -142,6 +142,32 @@ const lapsedSql: SQL = and(
   inArray(followUp.status, LAPSABLE),
   or(inArray(appointment.status, LAPSED_APPOINTMENT), inArray(appointmentVisit.status, CLOSED_VISIT_STATUSES))
 )!;
+
+/** The database or a transaction: anything that can run a select. */
+type Reader = Pick<typeof db, "select">;
+
+/**
+ * Does this visit already have an open follow-up: recommended, booked, or
+ * lapsed (back on the to-book list, and booked again as itself)? A visit has at
+ * most one (follow_up_encounter_open_uniq), so a second one is refused while
+ * any of these exists. `exceptId` leaves one follow-up out of the check.
+ */
+export async function hasOpenFollowUp(reader: Reader, encounterId: number, exceptId?: number): Promise<boolean> {
+  const row = await reader
+    .select({ id: followUp.id })
+    .from(followUp)
+    .leftJoin(appointment, eq(appointment.id, followUp.appointmentId))
+    .leftJoin(appointmentVisit, eq(appointmentVisit.id, appointment.encounterId))
+    .where(
+      and(
+        eq(followUp.encounterId, encounterId),
+        or(inArray(followUp.status, OPEN_FOLLOW_UP), lapsedSql),
+        exceptId === undefined ? undefined : ne(followUp.id, exceptId)
+      )
+    )
+    .then(first);
+  return !!row;
+}
 
 /** Recommended, or lapsed. Needs the appointment and appointment-visit joins. */
 const toBook: SQL = or(eq(followUp.status, RECOMMENDED), lapsedSql)!;
