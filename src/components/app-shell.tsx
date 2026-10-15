@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, appUser } from "@/lib/db";
 import { resetAllowed } from "@/lib/db/bootstrap";
-import { canAccess, getCurrentUser, landingFor, NAV_BY_ROLE } from "@/lib/auth";
+import { canAccess, getSignedIn, landingFor, NAV_BY_ROLE } from "@/lib/auth";
 import { NoAccess } from "@/components/no-access";
 import { ROLE_LABEL } from "@/lib/constants";
 import { getHospitalBrand } from "@/lib/hospital";
@@ -17,10 +17,15 @@ import { readFlash } from "@/lib/flash";
  * signed in and what they can navigate to; layout state lives in ShellFrame.
  */
 export async function AppShell({ children }: { children: React.ReactNode }) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  const signedIn = await getSignedIn();
+  if (!signedIn) redirect("/login");
+  const user = signedIn.user;
+  const pathname = (await headers()).get("x-pathname") ?? "/";
+  // A password someone else chose is replaced first: My Account is the only
+  // screen, and the menu offers nothing else until then (HMIS-018, 150).
+  if (signedIn.passwordChangeRequired && pathname !== "/account") redirect("/account");
 
-  const nav = NAV_BY_ROLE[user.role] ?? [];
+  const nav = signedIn.passwordChangeRequired ? [] : (NAV_BY_ROLE[user.role] ?? []);
   // Every section in the product, so the breadcrumb can name a screen even when
   // it is not in this role's own menu.
   const allNav = [...new Map(Object.values(NAV_BY_ROLE).flat().map((i) => [i.href, i])).values()];
@@ -46,7 +51,6 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   // Page access: the role's own menu (plus a patient's record); the
   // administrator opens everything. What actually withholds a page's data is
   // requirePageAccess() at the top of each page; this is the second layer.
-  const pathname = (await headers()).get("x-pathname") ?? "/";
   const allowed = canAccess(user.role, pathname);
 
   return (

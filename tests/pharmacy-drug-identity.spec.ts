@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { panel, rx } from "./support/ui";
+import { pageShown, panel, rx } from "./support/ui";
 import {
   RUN,
   bookWalkIn,
@@ -278,6 +278,7 @@ test("an older prescription is issued only after the pharmacist chooses its stoc
   pharmacist ||= await loginName(page, "pharmacy");
   await signInAs(page, "pharmacy");
   await page.goto("/pharmacy");
+  await pageShown(page);
   const sheets = await page
     .getByRole("link", { name: "Dispense", exact: true })
     .evaluateAll((links) => links.map((a) => (a as HTMLAnchorElement).getAttribute("href") ?? ""));
@@ -287,6 +288,7 @@ test("an older prescription is issued only after the pharmacist chooses its stoc
   let row: Locator | null = null;
   for (const href of sheets.slice(0, 25)) {
     await page.goto(href);
+    await expect(panel(page, /^Prescription$/)).toBeVisible();
     const candidates = panel(page, /^Prescription$/)
       .getByRole("row")
       .filter({ has: page.locator('optgroup[label="Same name, form and strength"]') });

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { loginAs, panel } from "./support/ui";
+import { loginAs, pageShown, panel } from "./support/ui";
 import { RUN, registerPatient, type NewPatient } from "./support/journey";
 
 /**
@@ -85,6 +85,7 @@ async function asAdmin(page: Page) {
 /** Open Cardiology's edit form if it exists, else the add form. */
 async function specialtyForm(page: Page) {
   await page.goto("/masters/specialties");
+  await pageShown(page);
   const edit = page.getByRole("link", { name: `Edit ${SPECIALTY}`, exact: true });
   if ((await edit.count()) > 0) {
     await edit.click();
@@ -97,6 +98,7 @@ async function specialtyForm(page: Page) {
 /** Cardiology's edit page, where its note fields are listed and added. */
 async function openCardiologyFields(page: Page) {
   await page.goto("/masters/specialties");
+  await pageShown(page);
   await page.getByRole("link", { name: `Edit ${SPECIALTY}`, exact: true }).click();
   await page.waitForURL(/\/masters\/specialties\?edit=\d+$/);
 }
@@ -145,6 +147,7 @@ test.afterAll(async ({ browser }, testInfo) => {
   try {
     await asAdmin(page);
     await page.goto("/masters/specialties");
+    await pageShown(page);
     if ((await page.getByRole("link", { name: `Edit ${SPECIALTY}`, exact: true }).count()) === 0) return;
     await openCardiologyFields(page);
     const row = fieldRow(page, EF);
@@ -174,6 +177,7 @@ test("administrator gives Cardiology a required number field and a list field", 
 
   // A consultant in Cardiology to book with.
   await page.goto("/masters/consultants");
+  await pageShown(page);
   const editConsultant = page.getByRole("link", { name: `Edit ${CONSULTANT.name}`, exact: true });
   const consultantExists = (await editConsultant.count()) > 0;
   if (consultantExists) {

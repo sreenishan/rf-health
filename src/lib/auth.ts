@@ -3,8 +3,10 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { and, eq, gt } from "drizzle-orm";
-import { db, appUser, hospitalProfile, session, type AppUser, first } from "@/lib/db";
+import { db, appUser, hospitalProfile, session, type AppUser, type Session, first } from "@/lib/db";
 import { flash } from "@/lib/flash";
+import { secureCookies } from "@/lib/deployment";
+import { recordSecurityEvent, type SecurityEventInput } from "@/lib/security-log";
 import { NAV_BY_ROLE, canAccess, landingFor, type Role } from "@/lib/access";
 
 export { NAV_BY_ROLE, canAccess, landingFor };
@@ -19,42 +21,86 @@ export { NAV_BY_ROLE, canAccess, landingFor };
  *
  * Access: pages are checked in the app shell (`canAccess`), and every server
  * action that changes data calls `authorize()` with the roles allowed to do it.
+ *
+ * A password chosen by someone else (the seed, or an administrator creating or
+ * resetting a login) must be replaced before anything else (HMIS-018, 150): a
+ * session started with such a password opens only My Account, where the user
+ * chooses their own. One-click sessions (demo mode) use no password and are not
+ * held there.
  */
 
 export const SESSION_COOKIE = "hms_session";
 const SESSION_HOURS = 12;
 
+export type SessionMethod = NonNullable<Session["method"]>;
+
+export type SignedIn = {
+  user: AppUser;
+  /** How this session started; null for a session from before migration 0011. */
+  method: SessionMethod | null;
+  /**
+   * Signed in with a password someone else chose: only My Account (and signing
+   * out) until the user changes it. Anything but a one-click session counts.
+   */
+  passwordChangeRequired: boolean;
+};
+
 /**
- * The signed-in user. Memoised per request (React `cache`): the shell, the
- * page guard and the page itself all ask, and should cost one query, not three.
- * Server actions run outside a render, where `cache` simply does not memoise.
+ * The signed-in session, including one that must change its password first.
+ * Memoised per request (React `cache`): the shell, the page guard and the page
+ * itself all ask, and should cost one query, not three. Server actions run
+ * outside a render, where `cache` simply does not memoise.
  */
-export const getCurrentUser = cache(async (): Promise<AppUser | null> => {
+export const getSignedIn = cache(async (): Promise<SignedIn | null> => {
   const id = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!id) return null;
   const row = await db
-      .select({ user: appUser })
+      .select({ user: appUser, method: session.method })
       .from(session)
       .innerJoin(appUser, eq(appUser.id, session.userId))
       // A disabled account's sessions stop working on the next request.
       .where(and(eq(session.id, id), gt(session.expiresAt, new Date()), eq(appUser.active, true))).then(first);
-  return row?.user ?? null;
+  if (!row) return null;
+  return {
+    user: row.user,
+    method: row.method ?? null,
+    passwordChangeRequired: row.user.mustChangePassword === true && row.method !== "one_click",
+  };
 });
 
-/** Start a session for this user (server actions only: it sets a cookie). */
-export async function startSession(userId: number): Promise<void> {
+/**
+ * The signed-in user who may work. Null when signed out, and also while the
+ * session must change its password first: API routes, pages and actions that
+ * ask this treat that session as signed out (fail closed). My Account, the page
+ * guards and sign-out read getSignedIn instead.
+ */
+export const getCurrentUser = cache(async (): Promise<AppUser | null> => {
+  const signedIn = await getSignedIn();
+  return signedIn && !signedIn.passwordChangeRequired ? signedIn.user : null;
+});
+
+/**
+ * Start a session for this user (server actions only: it sets a cookie). The
+ * sign-in's security event is written in the same transaction as the session,
+ * so no session exists without its event (HMIS-019).
+ */
+export async function startSession(userId: number, method: SessionMethod, event: SecurityEventInput): Promise<void> {
   const id = randomBytes(32).toString("base64url");
   const now = new Date();
   const expiresAt = new Date(now.getTime() + SESSION_HOURS * 3_600_000);
-  await db.insert(session).values({ id, userId, createdAt: now, expiresAt });
+  await db.transaction(async (tx) => {
+    await tx.insert(session).values({ id, userId, createdAt: now, expiresAt, method });
+    await recordSecurityEvent(tx, event);
+  });
   (await cookies()).set(SESSION_COOKIE, id, {
     path: "/",
     httpOnly: true,
     sameSite: "lax",
     expires: expiresAt,
-    // Served over plain http on the demo laptop. Every Vercel deployment is
-    // https, so there it is always Secure, whether or not the variable is set.
-    secure: process.env.HMS_SECURE_COOKIES === "1" || !!process.env.VERCEL,
+    // Secure (HTTPS only) unless HMS_INSECURE_COOKIES=1 opts out for plain
+    // http on another address; browsers accept Secure cookies on
+    // http://localhost. Never opted out on Vercel or production (HMIS-088).
+    secure: secureCookies(),
   });
 }
 
@@ -69,49 +115,54 @@ export async function endSession(): Promise<void> {
  * First statement of every page under (app). The app shell checks access too,
  * but Next renders a page segment independently of its layout (and serializes
  * its data into the response), so a layout-only check hides a page without
- * withholding it. Signed out → /login; outside the role's screens → /no-access.
+ * withholding it. Signed out → /login; a password to change first → /account;
+ * outside the role's screens → /no-access.
  */
 export async function requirePageAccess(): Promise<AppUser> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  // Set by middleware on every page request; missing means refuse, not allow.
+  const signedIn = await getSignedIn();
+  if (!signedIn) redirect("/login");
+  // Set by the proxy (src/proxy.ts) on every page request; missing means refuse, not allow.
   const path = (await headers()).get("x-pathname");
-  if (!path || !canAccess(user.role, path)) redirect("/no-access");
-  return user;
+  // A password someone else chose is replaced before any other screen opens.
+  if (signedIn.passwordChangeRequired && path !== "/account") redirect("/account");
+  if (!path || !canAccess(signedIn.user.role, path)) redirect("/no-access");
+  return signedIn.user;
 }
 
 /** First statement of every printable document: any signed-in user may print. */
 export async function requireSignedIn(): Promise<AppUser> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  return user;
+  const signedIn = await getSignedIn();
+  if (!signedIn) redirect("/login");
+  if (signedIn.passwordChangeRequired) redirect("/account");
+  return signedIn.user;
 }
 
-/** Demo mode: one-click profiles and the role switcher. On unless switched off. */
+/**
+ * Demo mode: one-click profiles and the role switcher, as Masters > Security
+ * sets it. A missing profile row (a database that is not set up) fails closed:
+ * no one-click sign-in (HMIS-088). One-click sign-in offers every active login,
+ * the administrator included (owner decision, 14 Oct 2026), and only while demo
+ * mode is on.
+ */
 export async function isDemoMode(): Promise<boolean> {
   const row = await db.select({ demoMode: hospitalProfile.demoMode }).from(hospitalProfile).then(first);
-  // A missing profile row means "unknown": open on a laptop, closed on the live site.
-  return row?.demoMode ?? !isLiveSite();
+  return row?.demoMode ?? false;
 }
 
 /**
- * The public production deployment. Demo mode stays available there for
- * presentations, but Reset Demo is refused (see resetAllowed in db/bootstrap).
- * One-click sign-in offers every active login there, the administrator
- * included (owner decision, 14 Oct 2026), and only while demo mode is on.
- */
-export function isLiveSite(): boolean {
-  return process.env.VERCEL_ENV === "production";
-}
-
-/**
- * Gate for server actions. Signed out → the login page. Signed in without one
- * of `roles` (the administrator always passes) → back where they came from
- * with an error toast. Returns the user when allowed.
+ * Gate for server actions. Signed out → the login page. A password to change
+ * first → My Account. Signed in without one of `roles` (the administrator
+ * always passes) → back where they came from with an error toast. Returns the
+ * user when allowed.
  */
 export async function authorize(roles: Role[] = []): Promise<AppUser> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  const signedIn = await getSignedIn();
+  if (!signedIn) redirect("/login");
+  if (signedIn.passwordChangeRequired) {
+    await flash("Choose a new password before you continue.", "warning");
+    redirect("/account");
+  }
+  const user = signedIn.user;
   if (roles.length > 0 && user.role !== "admin" && !roles.includes(user.role as Role)) {
     await flash("Your role does not allow that action.", "error");
     const back = (await headers()).get("referer");

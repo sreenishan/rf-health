@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { pageShown } from "./support/ui";
 
 /**
  * The administrator's dashboard: its figures equal the screens they open.
@@ -69,6 +70,7 @@ test("the 30-day figures equal Reports & MIS for the same dates", async ({ page 
   expect(from).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
   await page.goto(`/dashboard?from=${from}&to=${to}`);
+  await pageShown(page);
   await expect(page.getByRole("navigation", { name: "Period" }).getByRole("link", { name: "30 days" })).toHaveAttribute("aria-current", "page");
   const opdVisits = await tileValue(page, "opd-visits");
   const admissions = await tileValue(page, "admissions");
@@ -110,6 +112,7 @@ test("the 30-day figures equal Reports & MIS for the same dates", async ({ page 
 test("billable encounters and admission requests equal their own screens", async ({ page }) => {
   await signInAsAdmin(page);
   await page.goto("/dashboard");
+  await pageShown(page);
   const requests = num(
     (await tile(page, "admission-requests").textContent())?.match(/Admission requests\s*(\d+)/i)?.[1]
   );
@@ -118,11 +121,13 @@ test("billable encounters and admission requests equal their own screens", async
   const billable = (await billingRow.count()) > 0 ? num((await billingRow.locator("span.tnum").textContent()) ?? "0") : 0;
 
   await page.goto("/admissions");
+  await pageShown(page);
   const subtitle = (await page.locator("main").textContent()) ?? "";
   const awaiting = subtitle.match(/(\d+) awaiting bed allocation/)?.[1];
   expect(awaiting ? Number(awaiting) : 0).toBe(requests);
 
   await page.goto("/billing");
+  await pageShown(page);
   const open = ((await page.locator("main").textContent()) ?? "").match(/Encounters open\s*(\d+)/)?.[1];
   expect(open ? Number(open) : 0).toBe(billable);
 });
@@ -132,6 +137,7 @@ test("the 30-day dashboard fits a 390px phone", async ({ page }) => {
   await signInAsAdmin(page);
   const { from, to } = await thirtyDays(page);
   await page.goto(`/dashboard?from=${from}&to=${to}`);
+  await pageShown(page);
   const { sw, cw } = await page.evaluate(() => ({
     sw: document.documentElement.scrollWidth,
     cw: document.documentElement.clientWidth,

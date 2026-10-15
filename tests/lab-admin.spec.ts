@@ -119,6 +119,8 @@ function ownRow(page: Page): Locator {
 test("demoting the only active administrator is refused, and an unknown role is not defaulted", async ({ page }) => {
   await signInAsAdmin(page);
   await page.goto("/masters/users");
+  // count() does not wait: let the streamed table appear before counting its rows.
+  await expect(ownRow(page)).toBeVisible();
   const activeAdmins = await panel(page, /^Logins \(/)
     .getByRole("row")
     .filter({ has: page.getByRole("cell", { name: "Administrator", exact: true }) })
@@ -303,6 +305,8 @@ test("a printed lab report's Lab No is the stored sample number the laboratory l
   const rows = panel(page, "Validated Reports")
     .getByRole("row")
     .filter({ has: page.locator('a[href^="/print/lab-report/"]') });
+  // count() does not wait: let the streamed table appear before counting its rows.
+  await expect(rows.first()).toBeVisible();
   const count = await rows.count();
   expect(count, "at least one released report (the demo seeds them)").toBeGreaterThan(0);
 

@@ -10,7 +10,8 @@ This is **not production software.** It is a sales demo and will be rebuilt.
 
 ```bash
 npm install
-# put DATABASE_URL in .env.local first (see Database below)
+# put DATABASE_URL in .env.local first (see Database below); .env.example
+# lists every variable, and Environment safeguards below says which you need
 npm run dev          # development, http://localhost:3000
 ```
 
@@ -29,6 +30,11 @@ serves every screen in well under half a second. Stop any running `npm run dev`
 first: both use port 3000 and the `.next` folder. After a build,
 `npm start` restarts the server without rebuilding.
 
+`dev`, `start` and `demo` listen on this computer only (127.0.0.1). To open the
+app from another device on the same network (a tablet or phone in the room),
+use `npm run dev:lan`, `npm run start:lan` or `npm run demo:lan` instead. Those
+listen on every network interface, so use them only on a network you trust.
+
 ## Database
 
 The database is **Supabase Postgres** (project `rf-health`, Mumbai), accessed
@@ -38,10 +44,16 @@ internet connection** at runtime; it no longer runs offline.
 | Variable | Where | Purpose |
 |---|---|---|
 | `DATABASE_URL` | `.env.local` locally; Vercel Production (sensitive) | Supabase transaction-pooler connection string (port 6543). Server only. |
-| `HMS_SECURE_COOKIES` | Vercel Production, value `1` | Marks the session cookie `Secure` (HTTPS only). |
+| `HMS_ENV` | Vercel Production, value `production` | Real data here: Reset Demo, auto-seeding and `HMS_SEED_PASSWORD` refused, cookies Secure, no migrations from a request. See Environment safeguards. |
+| `HMS_ALLOW_RESET` | `.env.local` on a demo laptop, value `1` | Offers Reset Demo. Off by default everywhere. |
+| `HMS_ALLOW_SEED` | `.env.local`, value `1`, only to auto-seed an empty database | Seeds an empty database on the first request. Off by default. |
+| `HMS_INSECURE_COOKIES` | only for plain http on another address, value `1` | Cookies without `Secure`. Not needed on `http://localhost`. |
+| `HMS_SEED_PASSWORD` | the environment of whoever seeds or resets | Starting password for seeded logins, changed at first sign-in. Unset: no password. Refused with `HMS_ENV=production`. |
 
-Never commit `.env.local`; it is git-ignored. Get the connection string from
-the Supabase dashboard (Connect, Transaction pooler).
+`.env.example` lists them all with comments. `HMS_SECURE_COOKIES` is no longer
+needed: cookies are Secure by default. Never commit `.env.local`; it is
+git-ignored. Get the connection string from the Supabase dashboard (Connect,
+Transaction pooler).
 
 ```bash
 npm run db:migrate   # applies the SQL in ./drizzle (schema, RLS, indexes)
@@ -49,8 +61,10 @@ npm run db:seed      # seeds demo data; refuses to run on a non-empty database
 ```
 
 In local development, migrations also apply automatically on the first
-request and an empty database is seeded. On Vercel, migrations never run from
-a request: run `npm run db:migrate` deliberately.
+request. An empty database is seeded on the first request only with
+`HMS_ALLOW_SEED=1`; otherwise it shows a "not set up" page and `npm run db:seed`
+sets it up. On Vercel, migrations never run from a request: run
+`npm run db:migrate` deliberately.
 
 Row Level Security is on for every table with no policies, and the public
 `anon`/`authenticated` roles have no grants, so the Supabase REST API exposes
@@ -81,8 +95,8 @@ A backup is one JSON file per table plus a manifest, kept in `./backups`
 Restore only runs into an empty, freshly migrated database and refuses
 otherwise, so it can never overwrite data. (The one exception is the default
 specialties migration 0009 inserts: restore replaces them with the backup's.)
-Take a production backup before every production migration and before any
-Reset Demo on the live site.
+Take a production backup before every production migration. Reset Demo is
+refused on the live site (and on any deployment with `HMS_ENV=production`).
 
 ### Test data
 
@@ -133,6 +147,87 @@ npx vercel deploy --prod --scope d302   # manual fallback
 Server times are pinned to India Standard Time in `src/instrumentation.ts`,
 because Vercel runs on UTC.
 
+## Environment safeguards
+
+Every dangerous convenience is off unless a deployment switches it on
+explicitly, and a deployment marked `HMS_ENV=production` (or Vercel's
+production deployment) refuses them even then:
+
+- **Reset Demo** (empties every table, the audit trail included, and re-seeds)
+  is offered only with `HMS_ALLOW_RESET=1`. The action itself refuses without it,
+  whatever the browser sends.
+- **Auto-seeding**: an empty database is seeded on the first request only with
+  `HMS_ALLOW_SEED=1`. Otherwise every page shows "RF Health is not set up yet"
+  and nothing is created.
+- **Cookies** are `Secure` (HTTPS only) by default. Chrome, Edge and Firefox
+  accept them on `http://localhost`, so local sign-in works unchanged (Safari
+  may not: use Chrome, or set `HMS_INSECURE_COOKIES=1` locally).
+  `HMS_INSECURE_COOKIES=1` opts out for plain http on another address (a LAN
+  demo); it is ignored on Vercel and in production.
+- **Demo mode** fails closed when the hospital profile row is missing, and
+  Masters, Security will not switch it off while no active administrator login
+  has a password (nobody could sign in afterwards).
+- **Schema migrations** are applied from a request only in local development:
+  never on Vercel, never with `HMS_ENV=production` (run `npm run db:backup:prod`,
+  then `npm run db:migrate:prod`), never with `HMS_SKIP_MIGRATE=1`.
+- **Seed password**: `HMS_SEED_PASSWORD` is refused with `HMS_ENV=production`,
+  so a production database is seeded without passwords and the administrator
+  sets each one.
+- `dev`, `start` and `demo` listen on 127.0.0.1 unless a `:lan` script is used.
+
+**Local development** (`.env.local`, next to `DATABASE_URL`): nothing is needed
+to run the app on the dev database. For presentations that use Reset Demo, add:
+
+```bash
+HMS_ALLOW_RESET=1
+HMS_SEED_PASSWORD=<a password of your own: 10+ characters, letters and numbers>
+```
+
+Add `HMS_ALLOW_SEED=1` only to have an empty database seeded by the first
+request, and `HMS_INSECURE_COOKIES=1` only when another device opens the app
+over plain http (`npm run dev:lan`). Restart the server after editing.
+
+**Tests on the disposable copy** (`.harness/test-schema.mjs`): the server gets
+the environment of the shell plus `.env.local`, and `HMS_SKIP_MIGRATE=1`. Create
+the copy with the new migration (`create 0011_security_events_and_password_change`).
+For the environment checks, start it without `HMS_ALLOW_RESET` and
+`HMS_INSECURE_COOKIES` (a shell value overrides `.env.local`, for example
+`$env:HMS_ALLOW_RESET='0'` in PowerShell before `serve`); the specs read the
+server's Security page and skip, not fail, if they are on.
+
+The test run's own variables (`HMS_URL`, `HMS_TEST_PASSWORD`,
+`HMS_TEST_ALLOW_PASSWORD_WRITES`) are read by Playwright from the shell that
+runs it, never from `.env.local`:
+
+```powershell
+$env:HMS_URL = 'http://localhost:3100'          # localhost, not 127.0.0.1
+$env:HMS_TEST_PASSWORD = '<a password of your own>'   # optional
+npx playwright test -c .harness/playwright.disposable.config.ts tests/credentials.spec.ts
+```
+
+- `HMS_URL` must name the server as `http://localhost:<port>`, not
+  `http://127.0.0.1:<port>`: cookies are Secure, and Playwright's API requests
+  (`page.request`) leave Secure cookies out on any http address but
+  `localhost`, so they would run signed out.
+- `HMS_TEST_PASSWORD` (otherwise a random password per run) is set on the test
+  logins through the screens, the administrator's included before a spec
+  switches demo mode off. Those passwords stay changed: run the password specs
+  only on a disposable copy or the dev database. They refuse a server that is
+  not on this computer unless `HMS_TEST_ALLOW_PASSWORD_WRITES=1` says it is
+  disposable.
+
+**Vercel** (Project settings, Environment Variables):
+
+- Production: add `HMS_ENV` = `production`. Do not set `HMS_ALLOW_RESET`,
+  `HMS_ALLOW_SEED`, `HMS_INSECURE_COOKIES` or `HMS_SEED_PASSWORD`.
+  `HMS_SECURE_COOKIES` can be removed.
+- Preview (dev database): add `HMS_ALLOW_RESET` = `1` only if previews should
+  offer Reset Demo. Without `HMS_SEED_PASSWORD` there as well, a reset leaves
+  every login without a password (one-click only until the administrator sets
+  them).
+- Apply `npm run db:migrate:prod` (after `npm run db:backup:prod`) before
+  deploying code that needs a new migration, then redeploy.
+
 ## Before the demo
 
 1. **Hospital logo** is `public/logo.png` (square PNG). It appears on screen
@@ -145,22 +240,39 @@ because Vercel runs on UTC.
    Edit them, then run **Reset Demo** to re-seed.
 3. Log in as **Hospital Administrator** (it opens on the **Dashboard**, a
    live overview of today) to get the **Reset Demo** button in the
-   header. It wipes and re-seeds in one click — run it between stakeholder
-   walkthroughs so the demo never degrades.
+   header (only with `HMS_ALLOW_RESET=1` in `.env.local`). It wipes and
+   re-seeds in one click — run it between stakeholder walkthroughs so the
+   demo never degrades.
 
 ## Signing in
 
-Every login has a username and password. The demo starts in **demo mode**,
-which also offers one-click profiles on the login page and a role switcher in
-the header, for presentations. The administrator switches demo mode off under
-**Masters, Security**; after that everyone signs in with a username and
-password, and each role can only open its own screens.
+Every login has a username, and a password once one is set. The demo starts in
+**demo mode**, which also offers one-click profiles on the login page and a
+role switcher in the header, for presentations. The administrator switches demo
+mode off under **Masters, Security**; after that everyone signs in with a
+username and password, and each role can only open its own screens. Set the
+passwords (Masters, Users & Roles) before switching demo mode off: Masters,
+Security refuses to switch it off while no active administrator login has a
+password, and names the logins to set first.
 
 - Usernames are the first name in lower case (`sujatha`, `ramesh`, `mary`,
   `ravi` ...), and `admin` for the administrator. See **Masters, Users & Roles**.
-- Every seeded login starts with the demo password defined in
-  `src/lib/seed/credentials.ts`. Change it there before seeding, per user in
-  Masters, or from **Change password** in the header menu.
+- No password is written in the code. Seeded logins get the password in
+  `HMS_SEED_PASSWORD` from the environment of whoever seeds (or resets), or
+  none when it is unset; a login without a password signs in by one-click
+  (demo mode) until the administrator sets one in Masters.
+- A password someone else chose (seeded, or set by the administrator when
+  creating a login or resetting it) must be changed at the next password
+  sign-in: until then only **My Account** opens. One-click sign-in is not
+  affected. Masters, Security counts the logins still to change.
+- Passwords: at least 10 characters with letters and numbers; common
+  passwords, the username and the person's name are refused, and a new
+  password must differ from the current one.
+- Logins created before this rule may still use the old shared demo password.
+  The owner checks, read-only, how many still do (prints usernames, never a
+  hash; exit code 1 if any): `npm run db:check-passwords:prod` (or
+  `db:check-passwords` for dev), then types the old password at the prompt.
+  Reset each one listed in Masters, Users & Roles.
 - Locked out with demo mode off? In the Supabase SQL editor run
   `update hospital_profile set demo_mode = true;` and reload the login page.
 
@@ -214,7 +326,12 @@ wanted; the document's own running footer carries the hospital identity.
 Built since the original brief: sign-in with role-restricted screens, a
 dashboard, mobile layouts, and corrections with an audit trail (patient
 details, appointment reschedules, note addenda, bill void and reissue), shown
-per record and in the administrator's **Audit Log**.
+per record and in the administrator's **Audit Log**. The Audit Log's
+**Security Events** view records sign-ins (password, one-click, user switch,
+refused), sign-outs, logins created and changed (role, disable, enable,
+password set), password changes, demo mode, Reset Demo and every masters
+change: who, which login, what changed, and the request's address. It never
+holds a password.
 
 Still not built: duplicate detection, CSV import, roster management, refunds
 and credit notes, validation beyond required fields. Nothing is ever hard

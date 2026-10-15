@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { secureCookies } from "@/lib/deployment";
 
 /**
  * The reason typed on the reschedule form, held for one round trip when the
@@ -20,6 +21,7 @@ export async function keepSurgeryReason(surgeryId: number, reason: string) {
     maxAge: 300,
     httpOnly: true,
     sameSite: "lax",
+    secure: secureCookies(),
   });
 }
 

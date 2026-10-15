@@ -21,6 +21,13 @@ workstreams produce one coherent application rather than seven dialects.
   `audit_log` row via `recordAudit()` from `@/lib/audit`: who, when, each field's
   old and new value, and a required reason. Clinical notes are never edited
   (add a signed addendum); bills are voided and reissued, never altered.
+- **Security events are audited.** Sign-ins, sign-outs, user and role changes,
+  passwords set or changed, demo mode, Reset Demo and every masters save write
+  a `security_event` row via `recordSecurityEvent()` from `@/lib/security-log`,
+  in the same transaction as the change, never with a password or a hash.
+- **Safe by default.** Reset Demo, auto-seeding and non-Secure cookies need an
+  explicit environment flag (`@/lib/deployment`); no password is ever written
+  in the code (seeded logins use `HMS_SEED_PASSWORD`).
 - **No dead ends.** Every clickable element does something. No "coming soon",
   no placeholder copy, no screen that renders nothing on the happy path.
 - **Do not build:** audit logs, permission checks, duplicate detection, locking,
@@ -31,7 +38,7 @@ workstreams produce one coherent application rather than seven dialects.
 
 ## Stack facts
 
-- Next.js 15 App Router, React 19, **server components by default**.
+- Next.js 16 App Router, React 19, **server components by default**.
 - Mutations are **server actions** in `src/app/actions/*.ts` (`"use server"`),
   not API routes. Follow with `revalidatePath(...)` then `redirect(...)`.
   On success, call `await flash("Patient registered successfully.")` from

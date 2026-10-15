@@ -5,7 +5,9 @@
  *   npm run db:seed      load the demo data, ONLY into an empty database
  *
  * The seed never wipes: if the database already has data it stops. Resetting
- * a populated demo is done from the app (Administrator, Reset Demo).
+ * a populated demo is done from the app (Administrator, Reset Demo, where
+ * HMS_ALLOW_RESET=1 allows it). Seeded logins get the password in
+ * HMS_SEED_PASSWORD (to be changed at first sign-in), or none when it is unset.
  */
 import path from "node:path";
 import { sql } from "drizzle-orm";
@@ -27,6 +29,11 @@ async function main() {
       const t = Date.now();
       await runSeed(db);
       console.log(`Demo data seeded in ${((Date.now() - t) / 1000).toFixed(1)} s.`);
+      console.log(
+        process.env.HMS_SEED_PASSWORD
+          ? "Every seeded login has the password in HMS_SEED_PASSWORD and must change it at its first sign-in."
+          : "The seeded logins have no password (HMS_SEED_PASSWORD was not set): sign in with demo mode, then set passwords in Masters, Users & Roles."
+      );
     }
   } else {
     console.log("Usage: db migrate | db seed");

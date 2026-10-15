@@ -166,6 +166,17 @@ export function panel(page: Page, title: RegExp | string): Locator {
 }
 
 /**
+ * Wait until the page's own content is on screen. page.goto resolves on the
+ * load event, but React 19.2+ (Next 16) reveals streamed content a moment
+ * later, so a count(), innerText() or toHaveCount(0) read straight after goto
+ * can see only the loading skeleton. Screens built on PageHeader render an h1;
+ * the skeleton and the shell do not.
+ */
+export async function pageShown(page: Page): Promise<void> {
+  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+}
+
+/**
  * A table row identified by text that is unique on the screen. Every queue in
  * this app is keyed on the UHID, which is the one value guaranteed unique per
  * patient — use it rather than a name.

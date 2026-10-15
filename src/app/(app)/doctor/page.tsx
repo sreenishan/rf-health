@@ -1,7 +1,7 @@
-import { and, eq, gte, inArray, lt } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, lt, or } from "drizzle-orm";
 import { BedDouble, ClipboardList } from "lucide-react";
 import Link from "next/link";
-import { db, consultant, encounter, patient, vitals } from "@/lib/db";
+import { db, consultant, encounter, patient, triage, vitals } from "@/lib/db";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { ageSex, fmtDate, fmtTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
@@ -10,6 +10,17 @@ import { StatusBadge } from "@/components/ui/badge";
 import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { openConsultation } from "@/app/actions/clinical";
+import { AcuityBadge } from "@/components/acuity-badge";
+import {
+  STILL_TO_BE_SEEN,
+  acuityFirst,
+  acuityLabel,
+  cueTime,
+  fromEarlierDay,
+  nextToCallIn,
+  onOpdQueue,
+  onePerVisit,
+} from "@/lib/casualty";
 import { VitalsInline, latestByEncounter } from "./_lib/vitals";
 import { Figure } from "./_lib/clinical-ui";
 import { requirePageAccess } from "@/lib/auth";
@@ -19,14 +30,21 @@ export const dynamic = "force-dynamic";
 /** Statuses that still need the doctor. Everything else has been seen today. */
 const PENDING: EncounterStatus[] = ["waiting", "vitals_done", "in_consultation"];
 
+/**
+ * Today's OPD visits, plus casualty arrivals from an earlier day the doctor
+ * has not yet seen (HMIS-005). A casualty patient carries the triage acuity:
+ * red, then amber, cases still to be seen head the queue and "Next up"
+ * (HMIS-004). Booked OPD visits keep their order below them.
+ */
 export default async function DoctorQueuePage() {
   await requirePageAccess();
-  const dayStart = new Date();
+  const now = new Date();
+  const dayStart = new Date(now);
   dayStart.setHours(0, 0, 0, 0);
   const dayEnd = new Date(dayStart);
   dayEnd.setDate(dayEnd.getDate() + 1);
 
-  const rows = await db
+  const read = await db
       .select({
         id: encounter.id,
         startedAt: encounter.startedAt,
@@ -38,43 +56,65 @@ export default async function DoctorQueuePage() {
         age: patient.age,
         sex: patient.sex,
         consultantName: consultant.name,
+        level: triage.level,
       })
       .from(encounter)
       .innerJoin(patient, eq(patient.id, encounter.patientId))
       .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .leftJoin(triage, eq(triage.encounterId, encounter.id))
       .where(
         and(
           eq(encounter.type, "opd"),
-          gte(encounter.startedAt, dayStart),
-          lt(encounter.startedAt, dayEnd)
+          or(
+            and(gte(encounter.startedAt, dayStart), lt(encounter.startedAt, dayEnd)),
+            and(
+              isNotNull(triage.id),
+              lt(encounter.startedAt, dayStart),
+              inArray(encounter.status, STILL_TO_BE_SEEN)
+            )
+          )
         )
       );
+  const rows = onePerVisit(read, (r) => r.id).filter((r) => onOpdQueue(r, now));
 
   const ids = rows.map((r) => r.id);
   const latestVitals = latestByEncounter(
     ids.length ? (await db.select().from(vitals).where(inArray(vitals.encounterId, ids))) : []
   );
 
-  // Waiting first, then by the time the visit was booked — the order a doctor
-  // actually works a clinic in.
-  const queue = [...rows].sort((a, b) => {
-    const sa = ENCOUNTER_STATUS_ORDER.indexOf(a.status as EncounterStatus);
-    const sb = ENCOUNTER_STATUS_ORDER.indexOf(b.status as EncounterStatus);
-    if (sa !== sb) return sa - sb;
-    return a.startedAt.getTime() - b.startedAt.getTime();
-  });
+  // Red, then amber, casualty patients still to be seen; then waiting first,
+  // then by the time the visit was booked — the order a doctor actually works
+  // a clinic in.
+  const queue = [...rows].sort(
+    acuityFirst((a, b) => {
+      const sa = ENCOUNTER_STATUS_ORDER.indexOf(a.status as EncounterStatus);
+      const sb = ENCOUNTER_STATUS_ORDER.indexOf(b.status as EncounterStatus);
+      if (sa !== sb) return sa - sb;
+      return a.startedAt.getTime() - b.startedAt.getTime();
+    })
+  );
+  const carried = queue.filter((r) => fromEarlierDay(r.startedAt, now)).length;
+  const bookedToday = queue.length - carried;
 
   const pending = queue.filter((r) => PENDING.includes(r.status as EncounterStatus)).length;
   const seen = queue.length - pending;
   const readyToSee = queue.filter((r) => r.status === "vitals_done").length;
   const awaitingVitals = queue.filter((r) => r.status === "waiting").length;
-  const next = queue.find((r) => PENDING.includes(r.status as EncounterStatus));
+  // A patient not yet called in; one already in consultation only when nobody
+  // else is waiting, so a red case being seen never hides the next one.
+  const next = nextToCallIn(queue);
 
   return (
     <>
       <PageHeader
         title="OPD Queue"
-        subtitle={`${fmtDate(dayStart)} · ${queue.length} booked today`}
+        subtitle={`${fmtDate(dayStart)} · ${bookedToday} booked today${
+          carried === 0
+            ? ""
+            : carried === 1
+              ? " · 1 casualty arrival from an earlier day"
+              : ` · ${carried} casualty arrivals from earlier days`
+        }`}
         actions={
           <Link
             href="/doctor/inpatients"
@@ -88,7 +128,7 @@ export default async function DoctorQueuePage() {
 
       {queue.length > 0 && (
         <StatStrip>
-          <Figure label="Booked today" value={queue.length} />
+          <Figure label="Booked today" value={bookedToday} />
           <Figure
             label="Ready to see"
             value={readyToSee}
@@ -100,8 +140,9 @@ export default async function DoctorQueuePage() {
           {next && (
             <Figure
               label="Next up"
-              value={fmtTime(next.startedAt)}
-              hint={`${next.name} · ${next.department}`}
+              value={cueTime(next.startedAt, now)}
+              tone={next.level === "red" ? "critical" : next.level === "amber" ? "warn" : "default"}
+              hint={`${next.name} · ${next.level !== null ? acuityLabel(next.level) : next.department}`}
             />
           )}
         </StatStrip>
@@ -143,7 +184,14 @@ export default async function DoctorQueuePage() {
                   ENCOUNTER_STATUS_ORDER.indexOf("consulted");
                 return (
                   <TR key={r.id}>
-                    <TD className="tnum whitespace-nowrap text-ink-2">{fmtTime(r.startedAt)}</TD>
+                    <TD className="tnum whitespace-nowrap text-ink-2">
+                      {fmtTime(r.startedAt)}
+                      {fromEarlierDay(r.startedAt, now) && (
+                        <span className="block text-[11px] font-medium text-warn">
+                          {fmtDate(r.startedAt)}
+                        </span>
+                      )}
+                    </TD>
                     <TD>
                       <Link
                         href={`/doctor/consult/${r.id}`}
@@ -152,6 +200,7 @@ export default async function DoctorQueuePage() {
                         {r.name}
                       </Link>
                       <span className="ml-2 text-[11px] tnum text-ink-3">{r.uhid}</span>
+                      <AcuityBadge level={r.level} />
                     </TD>
                     <TD className="tnum whitespace-nowrap text-ink-2">{ageSex(r.age, r.sex)}</TD>
                     <TD className="text-ink-2">{r.department}</TD>

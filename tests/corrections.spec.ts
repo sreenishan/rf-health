@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pageShown } from "./support/ui";
 
 /**
  * Audited corrections: patient details, a reschedule, a note addendum and a
@@ -84,6 +85,7 @@ test("bill: void with a reason, then reissue as a revision", async ({ page }) =>
   let voided: string | undefined;
   for (const id of bills) {
     await page.goto(`/billing/${id}`);
+    await pageShown(page);
     if (await page.getByRole("button", { name: "Void Bill" }).count()) {
       voided = id;
       break;

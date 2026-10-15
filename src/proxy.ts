@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
  * role may open the page. No database access here; the check itself runs in
  * the shell.
  */
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const headers = new Headers(request.headers);
   headers.set("x-pathname", request.nextUrl.pathname);
   return NextResponse.next({ request: { headers } });

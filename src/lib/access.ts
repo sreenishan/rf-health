@@ -31,6 +31,8 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
   doctor: [
     { href: "/doctor", label: "My Queue", icon: "ClipboardList" },
     { href: "/doctor/inpatients", label: "My Inpatients", icon: "BedDouble" },
+    // Read only: the board, never the intake (NARROWER below; HMIS-004).
+    { href: "/emergency", label: "Casualty", icon: "Siren" },
     { href: "/surgeries", label: "Surgeries", icon: "Scissors" },
     { href: "/appointments", label: "Appointments", icon: "CalendarDays" },
     { href: "/follow-ups", label: "Follow-ups", icon: "CalendarCheck" },
@@ -121,6 +123,9 @@ const OPEN_TO_ALL = [/^\/patients\/\d+$/, /^\/account$/, /^\/no-access$/];
 const NARROWER: { pattern: RegExp; roles: Role[] }[] = [
   { pattern: /^\/patients\/\d+\/edit$/, roles: ["front_desk"] },
   { pattern: /^\/patients\/new$/, roles: ["front_desk"] },
+  // Registering a casualty arrival is the front desk's and the nurses' (as
+  // registerCasualtyArrival authorises); a doctor reads the board only.
+  { pattern: /^\/emergency\/new$/, roles: ["front_desk", "nurse"] },
 ];
 
 /**
