@@ -343,7 +343,8 @@ deleted; if a walkthrough goes wrong, run **Reset Demo**.
 The five core tables — `patient`, `encounter`, `admission`, `bed_occupancy`,
 `bill_line` — are shaped to carry forward into the real product. Everything else
 is disposable. Additive side tables (`encounter_payer`, `bill_posting`,
-`bill_line_reversal`) exist so those five keep exactly their specified shape.
+`bill_line_reversal`, `bed_transfer`, `consultant_transfer`) exist so those
+five keep exactly their specified shape.
 
 All money is stored as **integer rupees**. Clinical note templates are JSON
 files in `src/lib/templates/` read by one generic renderer — there is no template

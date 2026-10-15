@@ -1,8 +1,10 @@
-import { asc, eq, isNull, isNotNull } from "drizzle-orm";
+import { asc, eq, inArray, isNull, isNotNull } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import {
   admission,
   bed,
   bedOccupancy,
+  bedTransfer,
   consultant,
   db,
   encounter,
@@ -84,6 +86,8 @@ export type Occupant = {
   consultantQualification: string;
   department: string;
   encounterStatus: string;
+  /** The patient came to this bed by a bed move (GAP-005): from where, and when. */
+  movedIn: { from: string; at: Date } | null;
 };
 
 export type BoardBed = {
@@ -148,10 +152,30 @@ export async function loadBedBoard(): Promise<BoardWard[]> {
       .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
       .where(isNull(bedOccupancy.toTs));
 
+  // Occupancies opened by a bed move, with the bed the patient came from.
+  const fromOcc = alias(bedOccupancy, "from_occ");
+  const fromBed = alias(bed, "from_bed");
+  const fromWard = alias(ward, "from_ward");
+  const arrivals = occupancies.length
+    ? await db
+        .select({
+          occupancyId: bedTransfer.toOccupancyId,
+          at: bedTransfer.transferredAt,
+          bedNumber: fromBed.bedNumber,
+          wardName: fromWard.name,
+        })
+        .from(bedTransfer)
+        .innerJoin(fromOcc, eq(fromOcc.id, bedTransfer.fromOccupancyId))
+        .innerJoin(fromBed, eq(fromBed.id, fromOcc.bedId))
+        .innerJoin(fromWard, eq(fromWard.id, fromBed.wardId))
+        .where(inArray(bedTransfer.toOccupancyId, occupancies.map((o) => o.occupancyId)))
+    : [];
+  const movedInto = new Map(arrivals.map((a) => [a.occupancyId, { from: `${a.wardName} · ${a.bedNumber}`, at: a.at }]));
+
   const byBed = new Map<number, Occupant>();
   for (const o of occupancies) {
     const { bedId, ...rest } = o;
-    byBed.set(bedId, rest);
+    byBed.set(bedId, { ...rest, movedIn: movedInto.get(o.occupancyId) ?? null });
   }
 
   // Who each reserved bed is being held for.

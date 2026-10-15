@@ -561,6 +561,9 @@ export default async function PreauthRecordPage({
                     value={ward ? `${wardLabel(ward)} · ${ctx.bedNumber ?? "–"}` : "–"}
                   />
                   {ward && <RailRow label="Ward tariff" value={`${inr(ward.dailyRate)} / day`} />}
+                  {ctx.bedMoves > 0 && (
+                    <RailRow label="Bed moves" value={`${ctx.bedMoves} · each day at its ward`} />
+                  )}
                   <RailRow label="Advance held" value={inr(admission.advanceAmount)} />
                 </>
               ) : (

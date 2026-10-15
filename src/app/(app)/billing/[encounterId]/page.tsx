@@ -708,6 +708,7 @@ export default async function PostChargesPage({
               <p className="border-t border-line py-2 text-[11px] leading-relaxed text-warn">
                 {wardLabel(ward)} is tariffed at {inr(ward.dailyRate)} a day against{" "}
                 {inr(payer.coveredRoomRate)} covered, so {inr(roomDiffPerDay)} a day is patient-borne.
+                {ctx.bedMoves > 0 && " Each day is charged at the ward of that day, so the days in other wards differ."}
               </p>
             )}
           </Panel>
@@ -728,6 +729,12 @@ export default async function PostChargesPage({
                     value={ward ? `${wardLabel(ward)} · ${ctx.bedNumber ?? "–"}` : "–"}
                   />
                   {ward && <RailRow label="Ward tariff" value={`${inr(ward.dailyRate)} / day`} />}
+                  {ctx.bedMoves > 0 && (
+                    <RailRow
+                      label="Bed moves"
+                      value={`${ctx.bedMoves} · each day at its ward`}
+                    />
+                  )}
                   <RailRow
                     label="Advance held"
                     value={inr(admission.advanceAmount)}

@@ -42,7 +42,8 @@ import {
 import { BILL_CATEGORIES, type EncounterStatus } from "@/lib/constants";
 import { CLOSED_VISIT_STATUSES, isClosedVisit } from "@/lib/visit-closure";
 import { formatBillNo } from "@/lib/numbering";
-import { bedDays, splitRoomRent, splitShare } from "@/lib/money";
+import { splitRoomRent, splitShare } from "@/lib/money";
+import { roomRentBlocks } from "@/lib/room-rent";
 
 /* ── Status handles ──────────────────────────────────────────────────────────
  * Annotated against EncounterStatus so a rename in @/lib/constants breaks the
@@ -71,7 +72,10 @@ export type SourceKind = "consultation" | "lab" | "radiology" | "bed_day";
 
 export type UnbilledItem = {
   sourceKind: SourceKind;
-  /** Unique within (encounter, sourceKind). Bed-days encode `${occupancyId}:${dayIndex}`. */
+  /**
+   * Unique within (encounter, sourceKind). Bed-days encode
+   * `${first occupancy id of the stay}:${24-hour block index}` (see @/lib/room-rent).
+   */
   sourceId: string;
   description: string;
   category: BillCategory;
@@ -102,6 +106,12 @@ export type BillingContext = {
   admission: Admission | null;
   ward: Ward | null;
   bedNumber: string | null;
+  /**
+   * How many times the patient moved bed during the stay (GAP-005). With any,
+   * room rent is charged block by block at each block's own ward (see
+   * @/lib/room-rent), so `ward` (the bed now, or last) is not every day's ward.
+   */
+  bedMoves: number;
 };
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -133,17 +143,18 @@ export async function getBillingContext(encounterId: number): Promise<BillingCon
       .orderBy(desc(admission.admittedAt))
       .limit(1);
 
-  // The bed the patient currently holds (or held last) — for the identity strip.
-  const [stay] = adm
+  // The bed the patient currently holds (or held last), for the identity strip,
+  // and from the stay's occupancies how often they moved bed.
+  const stays = adm
     ? (await db
               .select({ ward, bedNumber: bed.bedNumber })
               .from(bedOccupancy)
               .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
               .innerJoin(ward, eq(ward.id, bed.wardId))
               .where(eq(bedOccupancy.admissionId, adm.id))
-              .orderBy(desc(bedOccupancy.fromTs))
-              .limit(1))
+              .orderBy(desc(bedOccupancy.fromTs), desc(bedOccupancy.id)))
     : [];
+  const stay = stays[0];
 
   return {
     encounter: row.encounter,
@@ -154,6 +165,7 @@ export async function getBillingContext(encounterId: number): Promise<BillingCon
     admission: adm ?? null,
     ward: stay?.ward ?? null,
     bedNumber: stay?.bedNumber ?? null,
+    bedMoves: Math.max(0, stays.length - 1),
   };
 }
 
@@ -545,21 +557,24 @@ function unbilledItemsOf(
   }
 
   // ── Bed days ────────────────────────────────────────────────────────────
-  // One line per day of every occupancy, so a stay that moved wards is billed
-  // at each ward's own tariff and the days post independently.
-  for (const stay of src.stays) {
-    const days = bedDays(stay.fromTs, stay.toTs ?? stay.dischargedAt ?? now);
-    for (let i = 0; i < days; i++) {
-      const sourceId = `${stay.occupancyId}:${i}`;
-      if (isPosted("bed_day", sourceId)) continue;
+  // One line per 24-hour block of each stay, counted from admission, each at
+  // the tariff of the ward the patient spent the most of that block in (owner
+  // decision, GAP-005; see @/lib/room-rent). A bed move never adds a day.
+  // Every block is keyed by the stay's first occupancy, which for a stay that
+  // never moved is the id its days were always posted under; a block already
+  // posted is skipped and never priced again.
+  for (const segments of groupBy(src.stays, (s) => s.admissionId).values()) {
+    const openEnd = segments[0].dischargedAt ?? now;
+    for (const block of roomRentBlocks(segments, openEnd)) {
+      if (isPosted("bed_day", block.sourceId)) continue;
       items.push({
         sourceKind: "bed_day",
-        sourceId,
-        description: `Room Rent · ${wardLabel(stay.ward)} · Day ${i + 1}`,
+        sourceId: block.sourceId,
+        description: `Room Rent · ${wardLabel(block.ward)} · Day ${block.index + 1}`,
         category: ROOM_RENT,
         qty: 1,
-        rate: stay.ward.dailyRate,
-        amount: stay.ward.dailyRate,
+        rate: block.ward.dailyRate,
+        amount: block.ward.dailyRate,
       });
     }
   }
@@ -569,6 +584,7 @@ function unbilledItemsOf(
 
 type Stay = {
   encounterId: number;
+  admissionId: number;
   occupancyId: number;
   fromTs: Date;
   toTs: Date | null;
@@ -582,6 +598,7 @@ async function getStays(encounterIds: number[], reader: Reader = db): Promise<St
   return await reader
       .select({
         encounterId: admission.encounterId,
+        admissionId: bedOccupancy.admissionId,
         occupancyId: bedOccupancy.id,
         fromTs: bedOccupancy.fromTs,
         toTs: bedOccupancy.toTs,

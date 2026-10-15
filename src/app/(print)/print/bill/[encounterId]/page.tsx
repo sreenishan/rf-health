@@ -238,7 +238,9 @@ export default async function FinalBillPage({
                       <>
                         {" "}
                         The patient was accommodated in a{" "}
-                        {ward ? wardLabel(ward) : "higher-tariff room"} at {inr(singleRoomRate)} per
+                        {/* Named only when the bed now (or last) is the ward of that rate:
+                            after a bed move the days may have been in another ward. */}
+                        {ward && ward.dailyRate === singleRoomRate ? wardLabel(ward) : "higher-tariff room"} at {inr(singleRoomRate)} per
                         day, so the excess of {inr(singleRoomRate - payer.coveredRoomRate)} per day
                         for {roomDays} day{roomDays === 1 ? "" : "s"} ({" "}
                         {inr(summary.roomDifferential)}) is borne by the patient.

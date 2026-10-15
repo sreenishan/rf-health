@@ -52,6 +52,8 @@ import { patientSurgeries, plannableSurgeons } from "../../surgeries/_lib/querie
 import { PatientSurgeries } from "../../surgeries/_lib/ui";
 import { isClosedVisit } from "@/lib/visit-closure";
 import { VisitClosureLine } from "@/components/visit-closure";
+import { stayMovements, type StayMovement } from "@/lib/stay-movements";
+import { StayMovementsList } from "@/components/stay-transfers";
 
 export const dynamic = "force-dynamic";
 
@@ -159,6 +161,8 @@ export default async function PatientProfilePage({
     ? (await db.select().from(admission).where(inArray(admission.encounterId, encIds)))
     : [];
   const stayByEnc = new Map(stays.map((a) => [a.encounterId, a]));
+  const movementsByStay: Map<number, StayMovement[]> =
+    tab === "visits" ? await stayMovements(stays.map((s) => s.id)) : new Map();
 
   // Where an admitted patient is lying right now.
   const openStay = stays.find((a) => !a.dischargedAt);
@@ -347,6 +351,32 @@ export default async function PatientProfilePage({
           ) : (
             <VisitsTable encounters={encounters} stayByEnc={stayByEnc} canConsult={canConsult} />
           )}
+        </Panel>
+      )}
+
+      {/* Every inpatient stay's bed moves and consultant changes (GAP-005). */}
+      {tab === "visits" && stays.length > 0 && (
+        <Panel
+          title="Bed Moves and Consultant Changes"
+          className="mt-[20px]"
+          bodyClassName="p-0"
+          actions={<span className="text-[12.5px] text-ink-3">During inpatient stays, newest first</span>}
+        >
+          {[...stays]
+            .sort((a, b) => b.admittedAt.getTime() - a.admittedAt.getTime())
+            .map((s) => (
+              <div key={s.id} className="border-t border-line first:border-t-0" data-stay-history={s.id}>
+                <p className="bg-surface-2 px-[20px] py-[8px] text-[12px] font-medium text-ink-2">
+                  Stay of {fmtDate(s.admittedAt)}
+                  {s.dischargedAt ? ` to ${fmtDate(s.dischargedAt)}` : ", ongoing"}
+                  {encById.get(s.encounterId) && ` · ${encById.get(s.encounterId)!.department}`}
+                </p>
+                <StayMovementsList
+                  movements={movementsByStay.get(s.id) ?? []}
+                  empty="No bed moves or consultant changes during this stay."
+                />
+              </div>
+            ))}
         </Panel>
       )}
 

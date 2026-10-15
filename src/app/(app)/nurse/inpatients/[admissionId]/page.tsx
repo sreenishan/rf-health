@@ -30,6 +30,9 @@ import { Figure, FigureDivider, NoteActionBar } from "../../../doctor/_lib/clini
 import { requirePageAccess } from "@/lib/auth";
 import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { recorderNames } from "@/lib/signers";
+import { canAct } from "@/lib/action-roles";
+import { freeBedsByWard, stayMovements } from "@/lib/stay-movements";
+import { StayMovementsList, TransferBedForm } from "@/components/stay-transfers";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +55,7 @@ export default async function WardChartPage({
 }: {
   params: Promise<{ admissionId: string }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const { admissionId } = await params;
   const id = Number(admissionId);
   if (!Number.isFinite(id)) notFound();
@@ -69,7 +72,7 @@ export default async function WardChartPage({
 
   // Where the patient physically is right now — the open occupancy row.
   const place = await db
-      .select({ bedNumber: bed.bedNumber, wardName: ward.name, roomType: ward.roomType })
+      .select({ bedId: bed.id, bedNumber: bed.bedNumber, wardName: ward.name, roomType: ward.roomType })
       .from(bedOccupancy)
       .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
       .innerJoin(ward, eq(ward.id, bed.wardId))
@@ -103,6 +106,13 @@ export default async function WardChartPage({
   const lastNote = notes[0];
   const lastReading = readings[0];
   const shift = currentShift(new Date());
+
+  // Bed moves and consultant changes during this stay (GAP-005). A move is
+  // offered while the stay is open and the patient is in a bed.
+  const movements = (await stayMovements([id])).get(id) ?? [];
+  const stayOpen = !row.adm.dischargedAt && !row.enc.endedAt && row.enc.status === "admitted";
+  const canMove = stayOpen && !!place && canAct(user.role, "transferBed");
+  const freeWards = canMove ? await freeBedsByWard() : [];
 
   return (
     <>
@@ -243,6 +253,36 @@ export default async function WardChartPage({
             </form>
           </Panel>
         </div>
+      </div>
+
+      <div className={canMove ? "mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2" : "mt-4"}>
+        {canMove && place && (
+          <Panel
+            title="Move to Another Bed"
+            actions={<span className="text-[11px] text-ink-3">Now in {place.wardName} · {place.bedNumber}</span>}
+            className="h-full"
+            bodyClassName="px-3.5 py-4"
+          >
+            <TransferBedForm
+              admissionId={row.adm.id}
+              fromBed={{ id: place.bedId, bedNumber: place.bedNumber, wardName: place.wardName }}
+              freeWards={freeWards}
+              returnTo={`/nurse/inpatients/${row.adm.id}`}
+            />
+          </Panel>
+        )}
+        <Panel
+          title="Bed Moves and Consultant Changes"
+          actions={
+            <span className="text-[11px] tnum text-ink-3">
+              {movements.length} this stay
+            </span>
+          }
+          className="h-full"
+          bodyClassName="p-0"
+        >
+          <StayMovementsList movements={movements} />
+        </Panel>
       </div>
 
       <Panel

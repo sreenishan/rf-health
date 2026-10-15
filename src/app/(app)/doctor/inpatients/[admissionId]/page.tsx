@@ -56,6 +56,8 @@ import {
 import { encounterInvestigations } from "../../_lib/investigations";
 import { InvestigationsPanel, PrescriptionPanel, investigationsTotal } from "../../_lib/order-pad";
 import { requirePageAccess } from "@/lib/auth";
+import { handoverConsultants, stayMovements } from "@/lib/stay-movements";
+import { ChangeConsultantForm, StayMovementsList } from "@/components/stay-transfers";
 
 export const dynamic = "force-dynamic";
 
@@ -90,7 +92,7 @@ export default async function InpatientChartPage({
       .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
       .innerJoin(ward, eq(ward.id, bed.wardId))
       .where(eq(bedOccupancy.admissionId, id))
-      .orderBy(desc(bedOccupancy.fromTs)).then(first);
+      .orderBy(desc(bedOccupancy.fromTs), desc(bedOccupancy.id)).then(first);
 
   const notes = await db
       .select()
@@ -138,6 +140,18 @@ export default async function InpatientChartPage({
   const closedNote = "This stay has ended, so nothing more can be added to it.";
   const stay = dayOfStay(adm.admittedAt, adm.dischargedAt ?? new Date());
   const labTotal = investigationsTotal(investigations);
+
+  // Bed moves and consultant changes during this stay (GAP-005). The treating
+  // consultant may be handed over while the stay is open.
+  const movements = (await stayMovements([adm.id])).get(adm.id) ?? [];
+  const canHandOver = chartOpen && enc.status === "admitted" && canAct(user.role, "changeConsultant");
+  const offered = canHandOver ? await handoverConsultants() : [];
+  // The specialty the patient was admitted under stays the visit's; a consultant
+  // of another specialty who took over says so.
+  const consultantLine =
+    doc.department === enc.department
+      ? `${doc.name} · ${enc.department}`
+      : `${doc.name} · ${doc.department} (admitted under ${enc.department})`;
 
   // What the chart already holds, offered beside the discharge form. Nothing is
   // pre-filled (owner decision): every drug on the encounter is listed, stopped
@@ -234,7 +248,7 @@ export default async function InpatientChartPage({
         <FigureDivider />
         <Stat label="Admitted" value={fmtDateTime(adm.admittedAt)} />
         <Stat label="Admission type" value={adm.admissionType} />
-        <Stat label="Consultant" value={`${doc.name} · ${enc.department}`} />
+        <Stat label="Consultant" value={consultantLine} />
         <Stat
           label="Attendant"
           value={
@@ -537,6 +551,35 @@ export default async function InpatientChartPage({
             closedNote={chartOpen ? undefined : closedNote}
             empty="Nothing prescribed on this encounter yet."
           />
+
+          <Panel
+            title="Treating Consultant"
+            actions={<span className="text-[11px] text-ink-3">{consultantLine}</span>}
+            bodyClassName={canHandOver ? "px-3.5 py-4" : "px-3.5 py-3"}
+          >
+            {canHandOver ? (
+              <ChangeConsultantForm
+                admissionId={adm.id}
+                current={{ id: doc.id, name: doc.name }}
+                offered={offered}
+                returnTo={here}
+              />
+            ) : (
+              <p className="text-[12.5px] leading-[18px] text-ink-3">
+                {chartOpen
+                  ? "A doctor hands the stay to another consultant from this chart."
+                  : "This stay has ended, so its consultant no longer changes."}
+              </p>
+            )}
+          </Panel>
+
+          <Panel
+            title="Bed Moves and Consultant Changes"
+            actions={<span className="text-[11px] tnum text-ink-3">{movements.length} this stay</span>}
+            bodyClassName="p-0"
+          >
+            <StayMovementsList movements={movements} />
+          </Panel>
         </div>
       </div>
     </>

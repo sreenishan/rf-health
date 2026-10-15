@@ -277,6 +277,15 @@ export type OpdActivity = {
   series: DaySeries;
 };
 
+/**
+ * The consultant who saw the visit in OPD: the one it was booked with. An
+ * admitted visit handed to another treating consultant (GAP-005) keeps its
+ * first consultant in its earliest consultant_transfer row; any other visit
+ * still has it in encounter.consultant_id. Spelled out with full table names,
+ * as drizzle drops them in a single-table select.
+ */
+const SEEN_BY = sql`coalesce((select ct."from_consultant_id" from "consultant_transfer" ct where ct."encounter_id" = "encounter"."id" order by ct."changed_at", ct."id" limit 1), "encounter"."consultant_id")`;
+
 export async function getOpdActivity(range: DateRange): Promise<OpdActivity> {
   const rows = await db
       .select({
@@ -287,7 +296,7 @@ export async function getOpdActivity(range: DateRange): Promise<OpdActivity> {
         consultantName: consultant.name,
       })
       .from(encounter)
-      .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+      .innerJoin(consultant, sql`${consultant.id} = ${SEEN_BY}`)
       .where(and(beganAsOpdVisit(), inPeriod(encounter.startedAt, range)))
       .orderBy(asc(encounter.startedAt));
 

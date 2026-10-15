@@ -1,0 +1,45 @@
+-- Rollback for drizzle/0014_transfers.sql. RUN BY HAND ONLY (psql or the
+-- Supabase SQL editor), after a backup, and only together with a deploy of
+-- code that predates 0014: the inpatient charts, the bed board, the patient
+-- record and the transferBed / changeConsultant actions read or write these
+-- tables, so code from 0014 on fails against a database without them. The
+-- migrator never runs this file (it reads only the migrations listed in
+-- drizzle/meta/_journal.json).
+--
+-- DATA LOSS: why each bed move and consultant change was made, its note, who
+-- made it and when. The moves themselves STAY: a bed move is two bed_occupancy
+-- rows (the one it closed and the one it opened), and a consultant change left
+-- encounter.consultant_id on the new consultant; neither is touched here. Each
+-- move and change also wrote an audit_log row (entity 'admission', action
+-- 'transferred' or 'consultant_changed') with its reason, who and when; those
+-- rows stay, as every audit row does. Take `npm run db:backup` (or
+-- db:backup:prod) first: it includes both tables.
+--
+-- ROOM RENT, READ BEFORE ROLLING THE CODE BACK. Code before 0014 derives
+-- bed-days per occupancy ("<occupancy>:<day>", at least one day each). From
+-- 0014 a stay is counted in 24-hour blocks from admission, all keyed by its
+-- first occupancy. For a stay with no bed move the two agree exactly. For a
+-- stay with a bed move that is not yet billed, the old code would show the
+-- later occupancy's days as unposted (room rent the 0014 code never charges,
+-- and at least one extra day). Before rolling back, list those stays:
+--   SELECT DISTINCT a.encounter_id FROM bed_transfer t
+--   JOIN admission a ON a.id = t.admission_id
+--   JOIN encounter e ON e.id = a.encounter_id WHERE e.status <> 'billed';
+-- and bill them first, or have billing review their room rent by hand.
+--
+-- It drops only what 0014 created (the two tables, and with them their
+-- indexes, sequences, checks, foreign keys and grants). No other table or row
+-- is touched.
+--
+-- The history row (drizzle.__drizzle_migrations, created_at = 0014's "when" in
+-- drizzle/meta/_journal.json):
+--   * If 0014 is the newest applied migration, delete that row:
+--       DELETE FROM drizzle.__drizzle_migrations WHERE created_at = <that "when">;
+--     `npm run db:migrate` then applies 0014 again with a later deploy.
+--   * If any later migration is applied, deleting the row does NOT bring 0014
+--     back: the migrator applies only migrations newer than the newest history
+--     row. Leave the row in place and, to restore the tables, run
+--     drizzle/0014_transfers.sql by hand; or roll back the later migrations
+--     first.
+DROP TABLE IF EXISTS "bed_transfer";--> statement-breakpoint
+DROP TABLE IF EXISTS "consultant_transfer";

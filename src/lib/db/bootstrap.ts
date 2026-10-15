@@ -64,6 +64,10 @@ export const WIPE_ORDER = [
   s.radiologyReport,
   s.labResult,
   s.labSample,
+  // A bed move points at the two occupancies it closed and opened, and a
+  // consultant change at its stay and both consultants, so both clear first.
+  s.bedTransfer,
+  s.consultantTransfer,
   s.bedOccupancy,
   s.nursingNote,
   s.wardIndent,

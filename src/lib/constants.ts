@@ -201,6 +201,32 @@ export const MAINTENANCE_REASONS = [
   "Plumbing or bathroom repair",
 ] as const;
 
+/**
+ * Why an admitted patient is moved to another bed (GAP-005, owner decision).
+ * The move is made by a nurse or the front desk, to a vacant bed in any ward;
+ * an optional note may add detail. Rules: @/lib/transfers.
+ */
+export const BED_TRANSFER_REASONS = [
+  "Clinical need",
+  "Isolation required",
+  "Step-up of care",
+  "Step-down of care",
+  "Patient or family request",
+  "Bed or ward maintenance",
+] as const;
+
+/**
+ * Why the treating consultant of an admitted patient changes (GAP-005, owner
+ * decision). Recorded by a doctor; an optional note may add detail.
+ */
+export const CONSULTANT_CHANGE_REASONS = [
+  "Care transferred to another specialty",
+  "Consultant unavailable or on leave",
+  "Patient or family request",
+  "Referred for specialist management",
+  "Unit or team change",
+] as const;
+
 /** Consulting hours are booked as fixed slots so a day reads as a grid. */
 export const SLOT_TIMES = [
   "09:00", "09:15", "09:30", "09:45", "10:00", "10:15", "10:30", "10:45",

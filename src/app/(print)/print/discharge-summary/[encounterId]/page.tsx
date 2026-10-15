@@ -59,7 +59,7 @@ export default async function DischargeSummaryDocument({
       .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
       .innerJoin(ward, eq(ward.id, bed.wardId))
       .where(eq(bedOccupancy.admissionId, adm.id))
-      .orderBy(desc(bedOccupancy.fromTs)).then(first);
+      .orderBy(desc(bedOccupancy.fromTs), desc(bedOccupancy.id)).then(first);
 
   const summaries = (await db
       .select()

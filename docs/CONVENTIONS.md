@@ -53,6 +53,25 @@ workstreams produce one coherent application rather than seven dialects.
   the appointment and status changes. Only in that case: an Attended follow-up
   whose visit was not closed that way never moves back. Until it is booked
   again it can also be cancelled, with a reason (`cancelFollowUp`).
+- **Transfers during a stay (GAP-005, owner decision).** Forward moves, not
+  edits, each audited in the same transaction (`transferBed`,
+  `changeConsultant`; rules in `@/lib/transfers`):
+  - **Bed move** (nurse or front desk): an admitted patient goes to a vacant
+    bed in any ward, with a reason from `BED_TRANSFER_REASONS` and an optional
+    note. The open `bed_occupancy` is closed and a new one opens at the same
+    instant; the old bed goes to Cleaning (as at discharge), the new one to
+    Occupied; `bed_transfer` keeps why, who and when. Never on a discharged
+    stay, never into a bed that is not vacant, and a move sent twice moves the
+    patient once.
+  - **Treating consultant** (doctor): `encounter.consultant_id` moves to
+    another consultant of an active specialty, with a reason from
+    `CONSULTANT_CHANGE_REASONS`; `consultant_transfer` keeps who it was before.
+    The visit's department (the specialty admitted under) does not change.
+  - **Room rent never gains a day from a move**: the stay is counted in 24-hour
+    blocks from admission (`bedDays`), each charged at the ward where the
+    patient spent most of that block (a tie goes to the ward occupied at its
+    end; `@/lib/room-rent`). Bed-day postings stay keyed by the stay's first
+    occupancy, and a posted block is never priced again.
 - **Security events are audited.** Sign-ins, sign-outs, user and role changes,
   passwords set or changed, demo mode, Reset Demo and every masters save write
   a `security_event` row via `recordSecurityEvent()` from `@/lib/security-log`,
