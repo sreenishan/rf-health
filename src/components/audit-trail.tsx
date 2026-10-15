@@ -9,6 +9,7 @@ const ACTION_TONE: Record<string, Tone> = {
   addendum: "done",
   voided: "critical",
   closed: "warn",
+  reversed: "warn",
 };
 
 /**

@@ -25,6 +25,7 @@ export const ACTION_ROLES = {
   addManualLine: ["billing"],
   generateFinalBill: ["billing"],
   voidBill: ["billing"],
+  reverseBillLine: ["billing"],
   // clinical.ts
   openConsultation: ["doctor"],
   saveConsultationNote: ["doctor"],

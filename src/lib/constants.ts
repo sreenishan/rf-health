@@ -269,6 +269,19 @@ export const VOID_REASONS = [
   "Duplicate bill raised",
 ] as const;
 
+/**
+ * Why one charge line was reversed on a voided bill (GAP-010). The voided bill's
+ * "Incorrect charges posted", narrowed to the line. A charge at the wrong rate
+ * or quantity is reversed and then added again correctly.
+ */
+export const REVERSAL_REASONS = [
+  "Charge posted in error",
+  "Duplicate charge",
+  "Service not provided",
+  "Wrong rate or quantity",
+  "Charged to the wrong patient or visit",
+] as const;
+
 /** Why an appointment was moved to another slot. */
 export const RESCHEDULE_REASONS = [
   "Patient requested another time",

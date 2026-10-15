@@ -15,7 +15,7 @@ export async function recordAudit(entry: {
   entity: "patient" | "appointment" | "clinical_note" | "bill" | "follow_up" | "surgery" | "prescription" | "encounter";
   entityId: number;
   patientId: number | null;
-  action: "updated" | "rescheduled" | "addendum" | "voided" | "rebooked" | "closed";
+  action: "updated" | "rescheduled" | "addendum" | "voided" | "rebooked" | "closed" | "reversed";
   summary: string;
   changes?: Change[];
   reason?: string | null;
@@ -65,6 +65,7 @@ export const ACTION_LABEL: Record<string, string> = {
   voided: "Voided",
   rebooked: "Rebooked",
   closed: "Closed",
+  reversed: "Reversed",
 };
 
 export type AuditEntry = {

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Ban, CheckCircle2, Plus } from "lucide-react";
+import { Ban, CheckCircle2, Plus, Undo2 } from "lucide-react";
 import { desc, eq } from "drizzle-orm";
 import { appUser, billVoid, claim, db, first, type BillLine } from "@/lib/db";
 import { auditEntries } from "@/lib/audit";
@@ -15,14 +15,24 @@ import {
   getPendingCharges,
   groupLinesByCategory,
   missingConsultationTariff,
+  reversalOpen,
+  reversalsByLine,
   roomDifferentialPerDay,
   wardLabel,
   PHARMACY_QUICK_ADD,
   STATUS_BILLED,
+  type LineReversal,
   type UnbilledItem,
 } from "@/lib/billing";
-import { addManualLine, generateFinalBill, postAllCharges, postCharge, voidBill } from "@/app/actions/billing";
-import { BILL_CATEGORIES, VOID_REASONS } from "@/lib/constants";
+import {
+  addManualLine,
+  generateFinalBill,
+  postAllCharges,
+  postCharge,
+  reverseBillLine,
+  voidBill,
+} from "@/app/actions/billing";
+import { BILL_CATEGORIES, REVERSAL_REASONS, VOID_REASONS } from "@/lib/constants";
 import { bedDays, inr } from "@/lib/money";
 import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
@@ -90,6 +100,12 @@ export default async function PostChargesPage({
   // One continuous serial across the grouped ledger, so an on-screen line number
   // is the same number the final bill prints against that line.
   const serial = new Map(groups.flatMap((g) => g.lines).map((l, i) => [l.id, i + 1]));
+
+  // Reversals (GAP-010): which lines were reversed, and which lines are the
+  // reversal entries. While the bill is voided, every other line can be reversed.
+  const { reversed, reversing } = reversalsByLine(summary.reversals);
+  const canReverse = reversalOpen(enc.status, voids.length);
+  const inForce = (l: BillLine) => !reversed.has(l.id) && !reversing.has(l.id);
 
   const roomDiffPerDay = ward ? roomDifferentialPerDay(ward.dailyRate, payer) : 0;
   const stayDays = admission
@@ -272,7 +288,7 @@ export default async function PostChargesPage({
                   <PossiblyChargedConsultation
                     item={possiblyCharged}
                     encounterId={encounterId}
-                    consultationLines={summary.lines.filter((l) => l.category === possiblyCharged.category)}
+                    consultationLines={summary.lines.filter((l) => l.category === possiblyCharged.category && inForce(l))}
                     separated={unbilled.length > 0}
                   />
                 )}
@@ -390,6 +406,16 @@ export default async function PostChargesPage({
             }
             bodyClassName="p-0"
           >
+            {hasLines && canReverse && (
+              <p
+                data-reversal-hint
+                className="border-b border-line bg-surface-3 px-[20px] py-2 text-[12px] leading-[18px] text-ink-3"
+              >
+                This bill was voided, so a wrong charge can be reversed with a reason. The charge
+                stays on the bill and a reversal entry of the same amount, negative, is added to
+                it; the revised bill and any claim carry the net amount.
+              </p>
+            )}
             {!hasLines ? (
               <p className="px-3 py-4 text-[12px] leading-relaxed text-ink-3">
                 Post the unbilled items above, or add a charge manually. Every posted line lands
@@ -443,9 +469,17 @@ export default async function PostChargesPage({
                     </TR>
 
                     {g.lines.map((l) => (
-                      <TR key={l.id}>
+                      <TR key={l.id} data-line-id={l.id}>
                         <TD className="tnum text-[11.5px] text-ink-3">{serial.get(l.id)}</TD>
-                        <TD className="text-ink">{l.description}</TD>
+                        <TD className="text-ink">
+                          <PostedLineDescription
+                            line={l}
+                            serial={serial}
+                            reversedBy={reversed.get(l.id)}
+                            reverses={reversing.get(l.id)}
+                            reversible={canReverse && inForce(l)}
+                          />
+                        </TD>
                         <TD numeric className="text-ink-2">
                           {l.qty}
                         </TD>
@@ -744,6 +778,85 @@ export default async function PostChargesPage({
             <AuditTrail entries={billHistory} showEntity={false} empty="No changes to this bill." />
           </Panel>
         </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * A posted line's description, with its reversal state (GAP-010): a reversed
+ * line says which entry reversed it, a reversal entry says which line it
+ * reverses, why, who and when. Both stay on the bill. While the bill is voided
+ * (`reversible`), a line in force offers Reverse: a reason from the fixed list,
+ * an optional note, and the confirming button. `reverseBillLine` re-checks
+ * everything on the server.
+ */
+function PostedLineDescription({
+  line,
+  serial,
+  reversedBy,
+  reverses,
+  reversible,
+}: {
+  line: BillLine;
+  /** The on-screen line numbers, which the final bill prints too. */
+  serial: Map<number, number>;
+  /** The reversal of this line, when it was reversed. */
+  reversedBy: LineReversal | undefined;
+  /** The reversal this line is the entry of, when it is one. */
+  reverses: LineReversal | undefined;
+  reversible: boolean;
+}) {
+  return (
+    <>
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className={reversedBy ? "text-ink-3" : undefined}>{line.description}</span>
+        {reversedBy && <Badge tone="done">Reversed</Badge>}
+        {reverses && <Badge tone="warn">Reversal</Badge>}
+      </span>
+      {reversedBy && (
+        <span className="mt-[2px] block text-[11.5px] leading-[16px] text-ink-3">
+          Reversed by line {serial.get(reversedBy.reversalLineId)}
+        </span>
+      )}
+      {reverses && (
+        <span data-reversal-detail className="mt-[2px] block text-[11.5px] leading-[16px] text-ink-3">
+          Reverses line {serial.get(reverses.lineId)} · {reverses.reason}
+          {reverses.note ? ` · ${reverses.note}` : ""} · {reverses.by ?? "unknown"},{" "}
+          {fmtDateTime(reverses.reversedAt)}
+        </span>
+      )}
+      {reversible && (
+        <details className="mt-1">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-[11.5px] font-medium text-accent hover:underline">
+            <Undo2 size={12} strokeWidth={2} />
+            Reverse
+          </summary>
+          <form action={reverseBillLine} className="mt-1.5 flex flex-wrap items-end gap-2">
+            <input type="hidden" name="encounterId" value={line.encounterId} />
+            <input type="hidden" name="lineId" value={line.id} />
+            <div className="min-w-[200px] flex-1">
+              <Cap>Reason</Cap>
+              <Select name="reason" required defaultValue="" className="h-[30px] text-[12.5px]">
+                <option value="" disabled>
+                  Select a reason
+                </option>
+                {REVERSAL_REASONS.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="min-w-[160px] flex-1">
+              <Cap>Note (optional)</Cap>
+              <Input name="note" maxLength={300} autoComplete="off" className="h-[30px] text-[12.5px]" />
+            </div>
+            <SubmitButton variant="danger" size="sm">
+              Reverse Charge
+            </SubmitButton>
+          </form>
+        </details>
       )}
     </>
   );
