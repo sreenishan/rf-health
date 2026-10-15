@@ -20,7 +20,7 @@ import {
 } from "@/lib/visit-closure";
 import { recordedOnVisits } from "@/lib/visit-records";
 import { lockPatient } from "@/lib/open-visits";
-import { ARRIVED, CANCELLED } from "@/app/(app)/appointments/_lib/scheduling";
+import { ARRIVED, CANCELLED, SEEN } from "@/app/(app)/appointments/_lib/scheduling";
 
 /**
  * Closing an OPD or casualty visit without a consultation (GAP-004, GAP-009):
@@ -59,6 +59,9 @@ const label = (status: string) => ENCOUNTER_STATUS[status as EncounterStatus] ??
  * and is refused. Every refusal is a flash message on the screen it came from.
  *
  * The appointment whose arrival opened the visit, if any:
+ * - Already marked Seen: the close is refused (read under the visit's lock,
+ *   the one markSeen takes), so a closed visit never carries a Seen
+ *   appointment.
  * - Left Without Being Seen: it stays Arrived. The patient did arrive, so it
  *   is neither a no-show nor cancelled, and it is never marked Seen (markSeen
  *   refuses once its visit is closed).
@@ -126,7 +129,22 @@ export async function closeVisit(fd: FormData) {
       if (!enc || enc.patientId !== owner.patientId) throw new Refused("Not closed. This visit could not be found.");
 
       const recorded = (await recordedOnVisits([encounterId], tx)).get(encounterId) ?? [];
-      const refusal = closureRefusal({ closure, type: enc.type, status: enc.status, recorded });
+      // Read under the visit's lock, which markSeen takes before it marks an
+      // appointment Seen: a Mark Seen either committed before this read or
+      // waits and then finds the visit closed.
+      const seen = await tx
+        .select({ id: appointment.id })
+        .from(appointment)
+        .where(and(eq(appointment.encounterId, encounterId), eq(appointment.status, SEEN)))
+        .limit(1)
+        .then(first);
+      const refusal = closureRefusal({
+        closure,
+        type: enc.type,
+        status: enc.status,
+        recorded,
+        appointmentSeen: !!seen,
+      });
       if (refusal) throw new Refused(refusal);
 
       const closed = await tx

@@ -3,12 +3,14 @@ import { XCircle } from "lucide-react";
 import { cancelFollowUp } from "@/app/actions/follow-up";
 import { APPOINTMENT_STATUS } from "@/lib/constants";
 import {
+  ATTENDED,
   FOLLOW_UP_STATUS,
   FOLLOW_UP_TONE,
   followUpFlags,
   type FollowUpRow,
   type FollowUpStatus,
 } from "@/lib/follow-up";
+import { ENTERED_IN_ERROR } from "@/lib/visit-closure";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -33,12 +35,20 @@ type Row = Pick<
   | "cancelReason"
 >;
 
-/** Why a lapsed follow-up's appointment came to nothing, in a badge. */
-function lapsedLabel(f: Row): string {
-  if (f.appointmentStatus === "no_show") return "Missed, book again";
-  if (f.appointmentStatus === "cancelled") return "Appointment cancelled";
+/**
+ * Why a lapsed follow-up's appointment came to nothing: `badge`, the warning
+ * beside its status; `happened`, what became of an attended one's arrival,
+ * said in place of "Attended" (the review never happened).
+ */
+function lapsedLabel(f: Row): { badge: string; happened: string } {
+  if (f.appointmentStatus === "no_show") return { badge: "Missed, book again", happened: "Missed" };
+  // Entered in Error also cancels the appointment its arrival opened.
+  if (f.appointmentVisitStatus === ENTERED_IN_ERROR) {
+    return { badge: "Appointment cancelled", happened: "Arrival entered in error" };
+  }
+  if (f.appointmentStatus === "cancelled") return { badge: "Appointment cancelled", happened: "Appointment cancelled" };
   // Arrived, but the visit was closed without a consultation (Left Without Being Seen).
-  return "Not seen, book again";
+  return { badge: "Not seen, book again", happened: "Arrived, not seen" };
 }
 
 /** The stored status, then whatever is derived from it: overdue, booked late, appointment lapsed. */
@@ -47,11 +57,17 @@ export function FollowUpBadges({ f, now = new Date() }: { f: Row; now?: Date }) 
   const status = f.status as FollowUpStatus;
   return (
     <span className="inline-flex flex-wrap items-center gap-[6px]">
-      <Badge tone={FOLLOW_UP_TONE[status] ?? "neutral"} dot>
-        {FOLLOW_UP_STATUS[status] ?? f.status}
-      </Badge>
+      {flags.lapsed && status === ATTENDED ? (
+        <Badge tone="neutral" dot>
+          {lapsedLabel(f).happened}
+        </Badge>
+      ) : (
+        <Badge tone={FOLLOW_UP_TONE[status] ?? "neutral"} dot>
+          {FOLLOW_UP_STATUS[status] ?? f.status}
+        </Badge>
+      )}
       {flags.overdue && <Badge tone="warn">Overdue</Badge>}
-      {flags.lapsed && <Badge tone="warn">{lapsedLabel(f)}</Badge>}
+      {flags.lapsed && <Badge tone="warn">{lapsedLabel(f).badge}</Badge>}
       {flags.late && <Badge tone="warn">After due date</Badge>}
     </span>
   );
@@ -84,6 +100,15 @@ export function FollowUpOutcome({ f, canOpenAppointments }: { f: Row; canOpenApp
         </span>
       );
     case "attended":
+      // Arrived, but the visit was closed without a consultation: say what happened.
+      if (followUpFlags(f).lapsed) {
+        return (
+          <span className="text-ink-2">
+            {lapsedLabel(f).happened}
+            {appt && <> · appointment {appt}</>}
+          </span>
+        );
+      }
       return (
         <span className="text-ink-2">
           Attended{f.statusAt ? ` ${fmtDate(f.statusAt)}` : ""}

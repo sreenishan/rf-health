@@ -39,8 +39,9 @@ import { control, fillField, fillRemainingRequired, pageShown, panel, rowFor } f
  *     closes sent at the same moment close it once.
  *  7. An appointment whose arrival opened a visit entered in error is
  *     cancelled; one whose patient left unseen stays Arrived and is never
- *     marked seen (Mark Seen locks the visit as closeVisit does). Skipped if
- *     the consultant has no free slot left today.
+ *     marked seen (Mark Seen locks the visit as closeVisit does), and a visit
+ *     whose appointment is already marked Seen is not closed either way.
+ *     Skipped if the consultant has no free slot left today.
  *  8. Crafted closures the server refuses with no change: a doctor's Entered
  *     in Error, an empty or free-text reason, a note over 200 characters.
  *  9. On a visit already closed, crafted vitals, a signed note and an order,
@@ -48,8 +49,12 @@ import { control, fillField, fillRemainingRequired, pageShown, panel, rowFor } f
  *     message and nothing is recorded; a surgery planned on it (or on another
  *     patient's visit) is refused.
  * 10. A follow-up booked for an appointment whose visit was closed unseen goes
- *     back on the to-book list (lapsed, not booked) and is booked again.
- *     Skipped if the consultant has no free slot left today.
+ *     back on the to-book list (lapsed, not booked: the Upcoming tab for a
+ *     7-day review), reads what happened instead of Attended, can be
+ *     cancelled (a second patient's), and is booked again: the same follow-up,
+ *     Attended back to Booked, with the closed visit and its reason on its
+ *     history (owner decision). Skipped if the consultant has no free slot
+ *     left today.
  *
  * WRITES DATA (new patients, visits, one casualty arrival, closures): run it
  * on a disposable copy, or reset the demo afterwards.
@@ -576,6 +581,26 @@ test("an appointment arrival entered in error is cancelled; one left unseen stay
     await page.getByRole("button", { name: "Mark Seen" }).click();
     await expectToast(page, "Appointment marked as seen.");
     await expect(status()).toContainText("Seen");
+
+    await test.step("marked Seen, its visit is not then closed either way: refused, the visit unchanged", async () => {
+      for (const reason of ["Declined to wait", "Wrong patient"]) {
+        await page.goto("/opd");
+        await pageShown(page);
+        await closeFromRow(rowFor(page, seen.uhid), reason);
+        await expectToast(
+          page,
+          "Not closed. The appointment on this visit is already marked Seen, so the patient has been seen."
+        );
+      }
+      await pageShown(page);
+      await expect(rowFor(page, seen.uhid)).toContainText("Waiting");
+      await page.goto(`/appointments/${apptSeen}`);
+      await expect(status()).toContainText("Seen");
+      await expect(panel(page, "Visit Closed")).toHaveCount(0);
+      await page.goto(`/patients/${seen.id}?tab=history`);
+      await expect(panel(page, "History")).toBeVisible();
+      await expect(panel(page, "History").locator("li").filter({ hasText: "closed as" })).toHaveCount(0);
+    });
   });
 });
 
@@ -738,69 +763,119 @@ test("on a closed visit, vitals, a signed note, an order, a charge and a surgery
 
 /* ── 10. A follow-up whose visit was closed unseen ───────────────────────── */
 
-test("a follow-up whose appointment's visit was closed unseen goes back on the to-book list and is booked again", async ({
+test("a follow-up whose appointment's visit was closed unseen goes back on the to-book list, can be cancelled, and is booked again", async ({
   page,
 }) => {
   const doctor = await loginName(page, "doctor");
-  await signInAs(page, "front_desk");
-  const p = await registerPatient(
-    page,
+  const instructions = "Review with fasting and post-meal sugar readings.";
+  // The follow-up page's status: the "Status" microlabel's wrapper, with its badges.
+  const status = () => page.getByText("Status", { exact: true }).first().locator("..");
+
+  /**
+   * Register the patient and walk them in; seen today, the note signed (the
+   * visit is no longer open), a 7-day review asked for; the front desk books
+   * the review for today, the patient arrives for it (the follow-up is
+   * Attended) and leaves before being seen. Skipped with no free slot today.
+   */
+  const lapsedFollowUp = async (who: NewPatient): Promise<{ p: Registered; followUpId: string }> => {
+    await signInAs(page, "front_desk");
+    const p = await registerPatient(page, who);
+    const booked = await bookWalkIn(page, p.id, DEPARTMENT);
+
+    await signInAs(page, "doctor");
+    await openConsultation(page, p.uhid, DEPARTMENT);
+    const form = noteForm(page);
+    await form.locator('[name="f_chief_complaint"]').fill("Fasting sugar high on home readings for a month.");
+    await form.locator('[name="f_provisional_diagnosis"]').fill("Type 2 diabetes mellitus, poorly controlled.");
+    await fillRemainingRequired(form, "Fasting sugar high on home readings for a month.");
+    await signNote(page, doctor);
+    const followUpId = await recordFollowUp(page, "7", instructions);
+
+    await signInAs(page, "front_desk");
+    const today = isoDay(new Date());
+    await page.goto(
+      `/appointments/new?date=${today}&consultantId=${booked.consultantId}&patientId=${p.id}&followUpId=${followUpId}`
+    );
+    await expect(page.getByText("Booking a follow-up")).toBeVisible();
+    const free = page.locator('input[name="slot"]:not([disabled])');
+    test.skip((await free.count()) === 0, "the consultant has no free slot left today");
+    await free.last().locator("xpath=..").click();
+    await page.getByRole("button", { name: "Book Slot" }).click();
+    await page.waitForURL(/\/appointments\?.*booked=\d+/);
+    const appointmentId = new URL(page.url()).searchParams.get("booked") ?? "";
+    await page.goto(`/appointments/${appointmentId}`);
+    await page.getByRole("button", { name: "Mark Arrived", exact: true }).click();
+    await expect(page.getByText(/^Arrival recorded\. The patient has joined today/).first()).toBeVisible();
+
+    await page.goto("/opd");
+    await pageShown(page);
+    const visit = rowFor(page, p.uhid).filter({ has: page.locator("[data-close-visit]") });
+    await expect(visit).toHaveCount(1);
+    await closeFromRow(visit, "Declined to wait");
+    await expectToast(page, "Visit closed as Left Without Being Seen. It has left the queues.");
+    return { p, followUpId };
+  };
+
+  const { p, followUpId } = await lapsedFollowUp(
     person("Kavitha Ramachandran", "Female", "58", "85", "11, Law College Road, Erandwane, Pune 411004")
   );
-  const booked = await bookWalkIn(page, p.id, DEPARTMENT);
-  const instructions = "Review with fasting and post-meal sugar readings.";
-
-  // Seen today, the note signed (the visit is no longer open), a review asked for.
-  await signInAs(page, "doctor");
-  await openConsultation(page, p.uhid, DEPARTMENT);
-  const form = noteForm(page);
-  await form.locator('[name="f_chief_complaint"]').fill("Fasting sugar high on home readings for a month.");
-  await form.locator('[name="f_provisional_diagnosis"]').fill("Type 2 diabetes mellitus, poorly controlled.");
-  await fillRemainingRequired(form, "Fasting sugar high on home readings for a month.");
-  await signNote(page, doctor);
-  const followUpId = await recordFollowUp(page, "7", instructions);
   const followUpLink = page.locator(`a[href="/follow-ups/${followUpId}"]`);
 
-  // The front desk books the review for today, and the patient arrives for it.
-  await signInAs(page, "front_desk");
-  const today = isoDay(new Date());
-  await page.goto(
-    `/appointments/new?date=${today}&consultantId=${booked.consultantId}&patientId=${p.id}&followUpId=${followUpId}`
-  );
-  await expect(page.getByText("Booking a follow-up")).toBeVisible();
-  const free = page.locator('input[name="slot"]:not([disabled])');
-  test.skip((await free.count()) === 0, "the consultant has no free slot left today");
-  await free.last().locator("xpath=..").click();
-  await page.getByRole("button", { name: "Book Slot" }).click();
-  await page.waitForURL(/\/appointments\?.*booked=\d+/);
-  const appointmentId = new URL(page.url()).searchParams.get("booked") ?? "";
-  await page.goto(`/appointments/${appointmentId}`);
-  await page.getByRole("button", { name: "Mark Arrived", exact: true }).click();
-  await expect(page.getByText(/^Arrival recorded\. The patient has joined today/).first()).toBeVisible();
-
-  // The patient leaves before being seen.
-  await page.goto("/opd");
-  await pageShown(page);
-  const visit = rowFor(page, p.uhid).filter({ has: page.locator("[data-close-visit]") });
-  await expect(visit).toHaveCount(1);
-  await closeFromRow(visit, "Declined to wait");
-  await expectToast(page, "Visit closed as Left Without Being Seen. It has left the queues.");
-
-  await test.step("the follow-up is lapsed: on the to-book list, not on Booked", async () => {
+  await test.step("the follow-up is lapsed: on the Upcoming to-book tab, not on Booked, and not called Attended", async () => {
     await page.goto(`/follow-ups/${followUpId}`);
     await expect(page.getByRole("link", { name: "Book Again" })).toBeVisible();
     await expect(page.getByText("Not seen, book again").first()).toBeVisible();
+    // What happened, in place of a green Attended: the review never took place.
+    await expect(status()).toContainText("Arrived, not seen");
+    await expect(status()).not.toContainText("Attended");
+    await expect(panel(page, "Outcome")).toContainText("Arrived, not seen");
+    await expect(panel(page, "Outcome")).not.toContainText("Attended");
+    // Open again, so it can be cancelled as well as booked.
+    await expect(panel(page, "Cancel Follow-up")).toBeVisible();
 
     await page.goto(`/follow-ups?view=booked&q=${encodeURIComponent(p.uhid)}`);
     await pageShown(page);
     await expect(followUpLink).toHaveCount(0);
 
-    await page.goto(`/follow-ups?view=all&q=${encodeURIComponent(p.uhid)}`);
+    // A 7-day review is due a week from today: the Upcoming tab lists it with its Book link, and counts it.
+    await page.goto(`/follow-ups?view=upcoming&q=${encodeURIComponent(p.uhid)}`);
+    await pageShown(page);
+    const upcoming = page.getByRole("navigation", { name: "Follow-up tabs" }).getByRole("link", { name: /^Upcoming/ });
+    await expect(upcoming).toHaveAttribute("aria-current", "page");
+    await expect(upcoming).toHaveText(/^Upcoming\s*1$/);
     const row = page.getByRole("row").filter({ has: followUpLink });
     await expect(row.getByRole("link", { name: /^Book appointment for/ })).toBeVisible();
   });
 
-  await test.step("booked again: on the new appointment, with the reason on its history", async () => {
+  await test.step("another lapsed follow-up is cancelled from the to-book list, with its reason", async () => {
+    const { p: other, followUpId: otherId } = await lapsedFollowUp(
+      person("Shobha Narayanan", "Female", "63", "86", "5, Karve Road, Kothrud, Pune 411038")
+    );
+    const otherLink = page.locator(`a[href="/follow-ups/${otherId}"]`);
+    await page.goto(`/follow-ups?view=upcoming&q=${encodeURIComponent(other.uhid)}`);
+    const row = page.getByRole("row").filter({ has: otherLink });
+    await expect(row.getByRole("link", { name: /^Book appointment for/ })).toBeVisible();
+    await row.getByRole("link", { name: /^Cancel follow-up for/ }).click();
+    await page.waitForURL(new RegExp(`/follow-ups/${otherId}(#|$)`));
+
+    const cancel = panel(page, "Cancel Follow-up");
+    await cancel.getByLabel("Reason for cancelling").fill("Patient reviewed at another visit");
+    await cancel.getByRole("button", { name: "Cancel Follow-up" }).click();
+    await expectToast(page, "Follow-up cancelled.");
+    await expect(status()).toContainText("Cancelled");
+    await expect(panel(page, "Outcome")).toContainText("Patient reviewed at another visit");
+    await expect(page.getByRole("link", { name: "Book Again" })).toHaveCount(0);
+    await expect(panel(page, "Cancel Follow-up")).toHaveCount(0);
+
+    // Off the to-book list; on All, cancelled.
+    await page.goto(`/follow-ups?view=upcoming&q=${encodeURIComponent(other.uhid)}`);
+    await pageShown(page);
+    await expect(otherLink).toHaveCount(0);
+    await page.goto(`/follow-ups?view=all&q=${encodeURIComponent(other.uhid)}`);
+    await expect(page.getByRole("row").filter({ has: otherLink })).toContainText("Cancelled");
+  });
+
+  await test.step("booked again: the same follow-up, Attended back to Booked, the closed visit and reason on its history", async () => {
     await page.goto(`/follow-ups/${followUpId}`);
     await page.getByRole("link", { name: "Book Again" }).click();
     await page.waitForURL(new RegExp(`/appointments/new\\?.*followUpId=${followUpId}`));
@@ -813,7 +888,12 @@ test("a follow-up whose appointment's visit was closed unseen goes back on the t
     await expect(page.getByText(/^Follow-up booked for /).first()).toBeVisible();
 
     await page.goto(`/follow-ups/${followUpId}`);
-    await expect(panel(page, "History")).toContainText("Previous visit closed without a consultation");
+    const history = panel(page, "History");
+    await expect(history).toContainText("Previous visit closed without a consultation");
+    await expect(history).toContainText(`the ${DEPARTMENT} visit of`);
+    await expect(history).toContainText("closed as Left Without Being Seen (Declined to wait)");
+    await expect(history).toContainText(/Attended\s*to\s*Booked/);
+    await expect(status()).toContainText("Booked");
     await expect(page.getByRole("link", { name: "Book Again" })).toHaveCount(0);
     await expect(page.getByText("Not seen, book again")).toHaveCount(0);
   });

@@ -5,9 +5,11 @@ workstreams produce one coherent application rather than seven dialects.
 
 ## Non-negotiables from the brief
 
-- **Forward-only.** No edit, reverse, void, or delete anywhere, except the two
-  owner-approved bill corrections below (void, and a reversal entry on a voided
-  bill). Records are created and move forward through their lifecycle. Some
+- **Forward-only.** No edit, reverse, void, or delete anywhere, except the
+  owner-approved exceptions below: two bill corrections (void, and a reversal
+  entry on a voided bill) and one follow-up move (Attended back to Booked after
+  its visit was closed without a consultation). Records are created and move
+  forward through their lifecycle. Some
   lifecycles end in a terminal state instead of completing (an appointment can be
   **cancelled** or a **no-show**; an OPD or casualty visit can be closed as
   **entered in error** or **left without being seen**; a bed cycles vacant →
@@ -41,6 +43,16 @@ workstreams produce one coherent application rather than seven dialects.
     a reversal is never reversed; never on a billed visit. A reversed derived
     charge stays posted in the ledger and is not derived again: a corrected
     charge goes on as a manual line.
+- **Owner-approved follow-up exception to forward-only.** One, made by the
+  front desk's booking and audited in the same transaction: a follow-up marked
+  **Attended** at arrival whose visit was then closed as **entered in error**
+  or **left without being seen** (the review never happened) is booked again
+  on a new appointment (`linkFollowUp`, part of `bookAppointment`), and the
+  SAME follow-up moves from Attended back to **Booked**. The `follow_up` audit
+  row names the closed visit (department, time, closure) and its reason, with
+  the appointment and status changes. Only in that case: an Attended follow-up
+  whose visit was not closed that way never moves back. Until it is booked
+  again it can also be cancelled, with a reason (`cancelFollowUp`).
 - **Security events are audited.** Sign-ins, sign-outs, user and role changes,
   passwords set or changed, demo mode, Reset Demo and every masters save write
   a `security_event` row via `recordSecurityEvent()` from `@/lib/security-log`,

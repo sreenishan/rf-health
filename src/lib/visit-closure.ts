@@ -23,6 +23,8 @@ import type { Role } from "@/lib/access";
  * - Left Without Being Seen: the patient left. Only while waiting or with
  *   vitals done, and never once a clinical note is signed on the visit.
  *
+ * Neither once an appointment on the visit is marked Seen: the patient was seen.
+ *
  * Who: the front desk and the nurses record either; a doctor records Left
  * Without Being Seen only; no other role, the administrator included (so pages
  * ask canCloseVisit here, not canAct).
@@ -128,6 +130,12 @@ export type ClosureCase = {
   type: string;
   status: string;
   recorded: readonly RecordKind[];
+  /**
+   * An appointment on this visit is already marked Seen. The server reads it
+   * under the visit's row lock (the lock markSeen takes); screens that do not
+   * read it leave it out, and the server refuses with the sentence.
+   */
+  appointmentSeen?: boolean;
 };
 
 /**
@@ -144,6 +152,9 @@ export function closureRefusal(c: ClosureCase): string | null {
     return c.closure === LEFT_UNSEEN
       ? `Not closed. Left Without Being Seen is recorded only while the patient is waiting or has had vitals taken; this visit's stage is ${stageLabel(c.status)}.`
       : `Not closed. Entered in Error is recorded only before the consultation is finished; this visit's stage is ${stageLabel(c.status)}.`;
+  }
+  if (c.appointmentSeen) {
+    return "Not closed. The appointment on this visit is already marked Seen, so the patient has been seen.";
   }
   if (c.closure === ENTERED_IN_ERROR && c.recorded.length > 0) {
     const what = listOf([...new Set(c.recorded)].map((k) => RECORD_KINDS[k]));

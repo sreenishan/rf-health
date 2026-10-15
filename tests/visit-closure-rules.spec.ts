@@ -185,6 +185,17 @@ test.describe("Entered in Error needs a visit with nothing recorded on it", () =
       "Not closed. A clinical note is signed on this visit, so the patient has been seen."
     );
   });
+
+  test("an appointment on the visit already marked Seen refuses either closure", () => {
+    for (const closure of CLOSED_VISIT_STATUSES) {
+      for (const status of ["waiting", "vitals_done"]) {
+        expect(closureRefusal({ ...OPD, closure, status, appointmentSeen: true }), `${closure} ${status}`).toBe(
+          "Not closed. The appointment on this visit is already marked Seen, so the patient has been seen."
+        );
+        expect(closureRefusal({ ...OPD, closure, status, appointmentSeen: false }), `${closure} ${status}`).toBeNull();
+      }
+    }
+  });
 });
 
 test.describe("who may close a visit", () => {

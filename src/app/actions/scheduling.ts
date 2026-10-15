@@ -20,6 +20,7 @@ import {
   APPOINTMENT_STATUS,
   ARRIVAL_MODES,
   CANCEL_REASONS,
+  ENCOUNTER_STATUS,
   RESCHEDULE_REASONS,
   ENCOUNTER_STATUS_ORDER,
   TRIAGE_LEVELS,
@@ -172,6 +173,11 @@ class FollowUpUnavailable extends Error {}
  * update matches no row. The partial unique index on `appointment_id` backs it.
  * Booking again replaces the link to the lapsed appointment, so that change is
  * recorded on the audit trail in the same transaction.
+ *
+ * An attended follow-up is booked again (Attended back to Booked, the same
+ * row) only when the visit its arrival opened was closed as Entered in Error or
+ * Left Without Being Seen: the owner-approved exception to forward-only in
+ * docs/CONVENTIONS.md. The audit row names that visit, its closure and reason.
  */
 async function linkFollowUp(
   tx: Tx,
@@ -183,14 +189,34 @@ async function linkFollowUp(
       .where(eq(followUp.id, input.followUpId)).then(first);
   if (!fu || fu.patientId !== input.patientId) return false;
 
-  let lapsed: { slotAt: Date; status: string; visitStatus: string | null } | undefined;
+  let lapsed:
+    | {
+        slotAt: Date;
+        status: string;
+        visitStatus: string | null;
+        visitDepartment: string | null;
+        visitStartedAt: Date | null;
+        visitClosedReason: string | null;
+      }
+    | undefined;
   if ((LAPSABLE as string[]).includes(fu.status) && fu.appointmentId) {
     lapsed = await tx
-        .select({ slotAt: appointment.slotAt, status: appointment.status, visitStatus: encounter.status })
+        .select({
+          slotAt: appointment.slotAt,
+          status: appointment.status,
+          visitStatus: encounter.status,
+          visitDepartment: encounter.department,
+          visitStartedAt: encounter.startedAt,
+          visitClosedReason: encounter.closedReason,
+        })
         .from(appointment)
         .leftJoin(encounter, eq(encounter.id, appointment.encounterId))
         .where(eq(appointment.id, fu.appointmentId)).then(first);
     if (!lapsed || !appointmentLapsed(lapsed.status, lapsed.visitStatus)) return false;
+    // Owner-approved exception to forward-only (docs/CONVENTIONS.md): an
+    // attended follow-up goes back to booked only when the visit its arrival
+    // opened was closed as Entered in Error or Left Without Being Seen.
+    if (fu.status === ATTENDED && !(lapsed.visitStatus && isClosedVisit(lapsed.visitStatus))) return false;
   } else if (fu.status !== RECOMMENDED) {
     return false;
   }
@@ -215,6 +241,16 @@ async function linkFollowUp(
       { field: "Appointment", from: `${fmtDateTime(lapsed.slotAt)} (${was})`, to: fmtDateTime(input.at) },
     ];
     if (fu.status === ATTENDED) changes.push({ field: "Status", from: "Attended", to: "Booked" });
+    // A closed visit is named, with how and why it was closed (an arrival
+    // entered in error also cancels its appointment, so this is read first).
+    const closedVisit =
+      lapsed.visitStatus && isClosedVisit(lapsed.visitStatus)
+        ? `Previous visit closed without a consultation: the ${lapsed.visitDepartment} visit of ${fmtDateTime(
+            lapsed.visitStartedAt ?? lapsed.slotAt
+          )}, closed as ${ENCOUNTER_STATUS[lapsed.visitStatus as EncounterStatus] ?? lapsed.visitStatus}${
+            lapsed.visitClosedReason ? ` (${lapsed.visitClosedReason})` : ""
+          }`
+        : null;
     await tx.insert(auditLog).values({
       at: input.now,
       userId: input.userId,
@@ -225,11 +261,12 @@ async function linkFollowUp(
       summary: `Follow-up booked again for ${fmtDateTime(input.at)}`,
       changes,
       reason:
-        lapsed.status === CANCELLED
+        closedVisit ??
+        (lapsed.status === CANCELLED
           ? "Previous appointment cancelled"
           : lapsed.status === NO_SHOW
             ? "Patient did not attend the previous appointment"
-            : "Previous visit closed without a consultation",
+            : "Previous visit closed without a consultation"),
     });
   }
   return true;

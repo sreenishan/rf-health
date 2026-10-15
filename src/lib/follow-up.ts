@@ -23,7 +23,12 @@ import {
  *   recommended  the consultant asked for a review; nothing booked yet
  *   booked       an appointment holds it (`appointmentId`)
  *   attended     that appointment's patient arrived at the desk
- *   cancelled    withdrawn from recommended or booked, with a reason
+ *   cancelled    withdrawn from recommended, booked or lapsed, with a reason
+ *
+ * One owner-approved exception to forward-only (docs/CONVENTIONS.md): an
+ * attended follow-up whose visit was then closed as Entered in Error or Left
+ * Without Being Seen goes back to booked when the review is booked again
+ * (`linkFollowUp`), with an audit row naming the closed visit and its reason.
  *
  * Derived, never stored:
  *   lapsed    booked or attended, but its appointment was cancelled or missed,
@@ -51,7 +56,7 @@ export const FU_BOOKED = "booked" satisfies FollowUpStatus;
 export const ATTENDED = "attended" satisfies FollowUpStatus;
 export const FU_CANCELLED = "cancelled" satisfies FollowUpStatus;
 
-/** Still open: can be booked (or is) and can be cancelled. */
+/** Still open: can be booked (or is) and can be cancelled. A lapsed follow-up is open too (`followUpFlags`). */
 export const OPEN_FOLLOW_UP: FollowUpStatus[] = [RECOMMENDED, FU_BOOKED];
 
 export const FOLLOW_UP_TONE: Record<FollowUpStatus, Tone> = {
@@ -331,7 +336,8 @@ export function followUpFlags(f: Derivable, now: Date = new Date()) {
     (LAPSABLE as string[]).includes(f.status) && appointmentLapsed(f.appointmentStatus, f.appointmentVisitStatus);
   const needsBooking = f.status === RECOMMENDED || lapsed;
   return {
-    open: (OPEN_FOLLOW_UP as string[]).includes(f.status),
+    // A lapsed follow-up is back on the to-book list, so it can be cancelled too.
+    open: (OPEN_FOLLOW_UP as string[]).includes(f.status) || lapsed,
     lapsed,
     needsBooking,
     overdue: needsBooking && f.dueOn.getTime() < today.getTime(),
