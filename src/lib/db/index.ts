@@ -2,6 +2,7 @@ import "server-only";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "./schema";
+import { withholdQueryParams } from "./redact";
 
 /**
  * Supabase Postgres through the transaction pooler (port 6543). `DATABASE_URL`
@@ -15,6 +16,7 @@ import * as schema from "./schema";
 function open() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set. See README, 'Database'.");
+  withholdQueryParams();
   const pool = new Pool({
     connectionString: url,
     max: process.env.VERCEL ? 5 : 10,

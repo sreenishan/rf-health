@@ -20,7 +20,7 @@ Status legend: `[x]` verified · `[~]` implemented and type-checked, not exercis
 | Check | Result |
 |---|---|
 | Git | Clean working tree at start; all work on `claude/audit-redesign`; not pushed |
-| Stack | Next.js 16.4.1 since #10 (App Router; 15.2.9 when this audit was taken), React 19, TypeScript, Tailwind v4, Drizzle ORM 0.38.4, `pg` on Supabase Postgres (transaction pooler) |
+| Stack | Next.js 16.4.1 since #10 (App Router; 15.2.9 when this audit was taken), React 19, TypeScript, Tailwind v4, Drizzle ORM 0.45.4 (0.38.4 until the follow-ups after #10), `pg` on Supabase Postgres (transaction pooler) |
 | Size | 180 source files, ~38.7k lines; 66 pages, 3 API routes, 14 server-action modules (59 actions) |
 | TypeScript | `tsc --noEmit` passed at start and after every batch |
 | Lint | **Not configured** (no ESLint config or dependency; builds skip lint, and Next.js 16 has no `next lint`). Not added: new dependency. See §9 |
@@ -225,7 +225,7 @@ rows during the loading skeleton; the test now waits).
 1. Reset the production database password, then update Vercel and redeploy (section 7; pending with the owner).
 2. Run `npm run db:check-passwords:prod` and reset any login it lists. Switch demo mode off outside demos (P0-3).
 3. Decide the P0 roadmap items P0-5, P0-6, P0-8, P0-10, P0-15 and P0-16 (section 11). Decide P1-3, P1-10, P2-17 and the clinical thresholds. Decide on one doctor login per consultant (signer attribution).
-4. Finish the follow-ups in progress on `claude/followups`: the Drizzle 0.45 upgrade and the error-screen retry.
+4. Rebuild the drizzle-kit snapshots to match migration 0011 before anyone runs `npm run db:generate`: they stop at 0001, so generate proposes recreating tables that already exist.
 5. Next migration batch (deferred by owner decision, section 6): prescriber per drug, prescription discontinue, sign-once constraint, critical-value acknowledgement, orderer column.
 6. Fix the remaining open low items in section 10. Three were fixed in #7, and the full run on `main` was done on 14 Oct.
 7. A load or concurrency test of the locking paths (admission, booking, sample collection, billing).
@@ -344,7 +344,7 @@ Item numbers in this section are the P0 roadmap's (P0-1 to P0-16), not the P0 ro
 | #9 | b97156f | 14 Oct 2026 | P0-1, P0-2, P0-3, P0-13, P0-14; migration 0010 |
 | #10 | 8792de1 (squash) | 15 Oct 2026 | P0-4, P0-7, P0-9, P0-11, P0-12; migration 0011 |
 
-The release log records #9 as squash-merged, but `git log` shows b97156f as a merge commit with two parents, so its 13 branch commits stay in `main`'s history. #10 is one squash commit.
+#9 was merged with a merge commit (b97156f, two parents), so its branch commits stay in `main`'s history. #10 is one squash commit.
 
 **P0 batch 1 (#9)**
 
@@ -395,4 +395,6 @@ The release log records #9 as squash-merged, but `git log` shows b97156f as a me
 
 - [?] P0-5, P0-6, P0-8, P0-10, P0-15 and P0-16 await owner decisions.
 - [ ] Production database password rotation is pending with the owner (section 7).
-- [ ] The Drizzle 0.45 upgrade and the error-screen retry are in progress on branch `claude/followups`.
+- [x] Follow-ups after #10: Drizzle ORM 0.45.4 and drizzle-kit 0.31.11 (clears GHSA-gpj5-g38j-94v9; `npm audit --omit=dev` reports 0). A failed query's error no longer carries its bound values into the server log (`src/lib/db/redact.ts`, `tests/db-errors.spec.ts`). Try Again on the app and print error screens re-fetches the page (`retry`).
+- [ ] Try Again has no browser test yet: it needs a way to inject a transient server error.
+- [ ] drizzle-kit snapshots stop at 0001 (section 8, item 4).
