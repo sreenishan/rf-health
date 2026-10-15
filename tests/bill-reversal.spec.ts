@@ -14,11 +14,15 @@ import { RUN, bookWalkIn, noteForm, openConsultation, registerPatient, signInAs,
  * `$ACTION_ID_<id>` field, read off a Reverse form on the screen), from the
  * signed-in page with its cookies, so the server, not the screen, is what
  * refuses: a non-billing role, a billed visit, a line already reversed, a
- * reversal entry, a line of another visit, a reason off the list, and two
- * reversals of one line sent at the same moment (only one is written).
+ * reversal entry, a line of another visit, a reason off the list, a note over
+ * 300 characters, and two reversals of one line sent at the same moment (only
+ * one is written). A Consultation line reversed at the moment the final bill is
+ * generated: one lands first, and the visit is never billed without its
+ * consultation. The pure rule (`reversalOpen`) is in bill-reversal-rules.spec.ts.
  *
- * WRITES DATA (two patients with an OPD visit, a signed note and bills each,
- * and one seeded insured bill voided, corrected and reissued with a claim):
+ * WRITES DATA (three patients with an OPD visit, a signed note and bills each,
+ * and one insured bill voided, corrected and reissued with a claim: a seeded
+ * one, or a fourth patient's visit billed to a TPA when there is none):
  * run it against a disposable server, or reset the demo afterwards.
  */
 
@@ -33,8 +37,16 @@ const MANUAL_CONSULT = { description: "General physician consultation", category
 
 const REASON = "Charge posted in error";
 const NOTE = "Nebulisation was advised, not given";
+/** One character over the 300 kept with a reversal, none of it whitespace the server trims. */
+const LONG_NOTE =
+  "Nebulisation was advised on the evening round but never given; the nursing chart shows no dose and the patient confirms it. "
+    .repeat(3)
+    .slice(0, 301);
 
-const patients: Record<"main" | "consult", NewPatient> = {
+/** The insurer a new insured visit is billed to: a TPA with a 10% patient co-pay, so the payer shares each line. */
+const INSURER = "Arogya TPA Services";
+
+const patients: Record<"main" | "consult" | "race" | "insured", NewPatient> = {
   main: {
     name: "Kalaivani Sundaresan",
     age: "47",
@@ -48,6 +60,20 @@ const patients: Record<"main" | "consult", NewPatient> = {
     sex: "Male",
     phone: `89${RUN}`,
     address: "No. 31, Nehru Street, Chromepet, Chennai 600044",
+  },
+  race: {
+    name: "Revathi Natarajan",
+    age: "39",
+    sex: "Female",
+    phone: `87${RUN}`,
+    address: "No. 7, Kamarajar Salai, Pallavaram, Chennai 600043",
+  },
+  insured: {
+    name: "Senthil Kumaran",
+    age: "52",
+    sex: "Male",
+    phone: `86${RUN}`,
+    address: "No. 22, Anna Nagar 2nd Avenue, Chennai 600040",
   },
 };
 
@@ -129,19 +155,22 @@ async function reverseOnScreen(page: Page, description: string, reason: string, 
 /* ── Crafted calls ───────────────────────────────────────────────────────── */
 
 /**
- * The Reverse forms' `$ACTION_ID_<id>` field: what a no-JavaScript submission
- * carries. Only server-rendered forms have it, so the page is loaded afresh
- * (after a client-side navigation React renders the forms without it).
+ * A form's `$ACTION_ID_<id>` field on the page as served: what a no-JavaScript
+ * submission carries. Only server-rendered forms have it, so read it off a page
+ * loaded afresh (after a client-side navigation React renders the forms
+ * without it).
  */
+async function actionFieldOf(form: Locator, what: string): Promise<string> {
+  const name = await form.locator('input[type="hidden"][name^="$ACTION_ID_"]').first().getAttribute("name");
+  expect(name, what).toBeTruthy();
+  return name!;
+}
+
+/** The Reverse forms' action field, from the page reloaded. */
 async function reverseActionField(page: Page): Promise<string> {
   await page.reload();
   await pageShown(page);
-  const name = await page
-    .locator('form:has(input[name="lineId"]) input[type="hidden"][name^="$ACTION_ID_"]')
-    .first()
-    .getAttribute("name");
-  expect(name, "a Reverse form's action field").toBeTruthy();
-  return name!;
+  return actionFieldOf(page.locator('form:has(input[name="lineId"])'), "a Reverse form's action field");
 }
 
 /** The flash message the last action left for the next page, or null. */
@@ -154,39 +183,44 @@ async function flashLeft(page: Page): Promise<string | null> {
   return (JSON.parse(value) as { message: string }).message;
 }
 
+type CraftedPost = { actionField: string; fields: Record<string, string> };
+
 /**
- * Post reverseBillLine as a form without JavaScript would, to the visit's
- * billing path, from the current page with its cookies. Several bodies are sent
- * at the same moment. Returns the flash message left behind.
+ * Post server actions as forms without JavaScript would, each to its visit's
+ * billing path, from the current page with its cookies, all at the same moment.
+ * Returns the flash message left behind.
  */
-async function craftedReverse(page: Page, actionField: string, ...bodies: Record<string, string>[]): Promise<string | null> {
+async function craftedPosts(page: Page, ...posts: CraftedPost[]): Promise<string | null> {
   await page.context().clearCookies({ name: "rf_flash" });
-  await page.evaluate(
-    async ({ actionField, bodies }) => {
-      await Promise.all(
-        bodies.map((fields) => {
-          const body = new FormData();
-          body.append(actionField, "");
-          for (const [k, v] of Object.entries(fields)) body.append(k, v);
-          return fetch(`/billing/${fields.encounterId}`, { method: "POST", body, cache: "no-store" });
-        })
-      );
-    },
-    { actionField, bodies }
-  );
+  await page.evaluate(async (posts) => {
+    await Promise.all(
+      posts.map(({ actionField, fields }) => {
+        const body = new FormData();
+        body.append(actionField, "");
+        for (const [k, v] of Object.entries(fields)) body.append(k, v);
+        return fetch(`/billing/${fields.encounterId}`, { method: "POST", body, cache: "no-store" });
+      })
+    );
+  }, posts);
   return flashLeft(page);
+}
+
+/** Post reverseBillLine this way; several bodies are sent at the same moment. */
+async function craftedReverse(page: Page, actionField: string, ...bodies: Record<string, string>[]): Promise<string | null> {
+  return craftedPosts(page, ...bodies.map((fields) => ({ actionField, fields })));
 }
 
 /* ── Setup ───────────────────────────────────────────────────────────────── */
 
 /**
  * A new patient's General Medicine walk-in, consulted and signed off, on the
- * billing screen as Billing. Returns the encounter id.
+ * billing screen as Billing. Billed to `payer` when given, else the booking
+ * form's default. Returns the encounter id.
  */
-async function consultedVisit(page: Page, p: NewPatient): Promise<string> {
+async function consultedVisit(page: Page, p: NewPatient, payer?: string): Promise<string> {
   await signInAs(page, "front_desk");
   const patient = await registerPatient(page, p);
-  await bookWalkIn(page, patient.id, DEPARTMENT);
+  await bookWalkIn(page, patient.id, DEPARTMENT, undefined, payer);
 
   await signInAs(page, "doctor");
   const encounterId = await openConsultation(page, patient.uhid, DEPARTMENT);
@@ -201,6 +235,62 @@ async function consultedVisit(page: Page, p: NewPatient): Promise<string> {
   await page.goto(`/billing/${encounterId}`);
   await expect(page.getByRole("heading", { name: "Post Charges" })).toBeVisible();
   return encounterId;
+}
+
+/** The billed visits in the bill history whose payer is not a cash payer, by the payer named on each row. */
+async function insuredBills(page: Page): Promise<string[]> {
+  await page.goto("/billing/history");
+  await pageShown(page);
+  const billed = await page
+    .locator("tbody tr")
+    .filter({ has: page.locator('a[href^="/print/bill/"]') })
+    .evaluateAll((rows) =>
+      rows
+        .filter((r) => !/cash/i.test(r.textContent ?? ""))
+        .map((r) => r.querySelector('a[href^="/print/bill/"]')!.getAttribute("href")!.split("/").pop()!)
+    );
+  return [...new Set(billed)];
+}
+
+/**
+ * On an insured billed visit with no claim yet: the id of its first line that
+ * is not a consultation, not already reversed and not a reversal entry, and
+ * carries a payer share, or null. Leaves the page on the visit's billing
+ * screen when it finds one.
+ */
+async function lineToCorrect(page: Page, candidate: string): Promise<string | null> {
+  await page.goto(`/insurance/claims/${candidate}`);
+  const notFound = page.getByRole("heading", { name: "This page could not be found" });
+  await expect(page.getByRole("heading", { level: 1 }).or(notFound).first()).toBeVisible();
+  if ((await notFound.count()) > 0) return null;
+  if ((await panel(page, "Raise Claim").count()) === 0) return null;
+  await page.goto(`/billing/${candidate}`);
+  await pageShown(page);
+  if ((await page.getByRole("button", { name: "Void Bill" }).count()) === 0) return null;
+  const rows = postedPanel(page).locator("tr[data-line-id]");
+  for (let i = 0; i < (await rows.count()); i++) {
+    const row = rows.nth(i);
+    const text = await row.innerText();
+    // "Reversed" marks a line reversed before, "Reversal" an entry: neither can be reversed.
+    if (text.includes("Consultation") || text.includes("Reversed") || text.includes("Reversal")) continue;
+    if ((await lineFigures(row)).payer > 0) return lineId(row);
+  }
+  return null;
+}
+
+/**
+ * A new patient's visit billed to INSURER: consulted, every charge posted, a
+ * procedure added and the final bill raised. Returns the encounter id; ends
+ * signed in as Billing.
+ */
+async function newInsuredBill(page: Page): Promise<string> {
+  const id = await consultedVisit(page, patients.insured, INSURER);
+  await page.getByRole("button", { name: /^Post All/ }).click();
+  await expect(page.getByText("All pending charges posted to the bill.")).toBeVisible();
+  await addManualLine(page, WRONG);
+  await generate(page).first().click();
+  await page.waitForURL(new RegExp(`/print/bill/${id}$`));
+  return id;
 }
 
 /* ── The journey ─────────────────────────────────────────────────────────── */
@@ -263,6 +353,17 @@ test("a wrong charge on a voided bill is reversed with a reason, refusing every 
   expect(await craftedReverse(page, actionField, { encounterId, lineId: wrongId, reason: "" })).toBe(
     "Choose a reason for reversing the charge."
   );
+
+  // A note over 300 characters is refused, never cut, and nothing is written.
+  expect(LONG_NOTE.trim()).toHaveLength(301);
+  expect(
+    await craftedReverse(page, actionField, { encounterId, lineId: wrongId, reason: REASON, note: LONG_NOTE })
+  ).toBe("Nothing was reversed. Keep the note to 300 characters.");
+  await page.goto(`/billing/${encounterId}`);
+  await pageShown(page);
+  await expect(lineRow(page, "Reversal of")).toHaveCount(0);
+  expect(await screenGross(page)).toBe(firstGross);
+  await expect(panel(page, "Bill History").getByText(`Charge reversed: ${WRONG.description}`)).toHaveCount(0);
 
   // Reversed on the screen, with a reason and a note.
   await page.goto(`/billing/${encounterId}`);
@@ -414,53 +515,76 @@ test("reversing a manual Consultation line makes the visit consultation outstand
   expect(await settlementAmount(page, /^Gross Total$/)).toBe(tariff);
 });
 
-test("an insured bill: the claim raised on the revised bill is the payer share net of the reversal", async ({ page }) => {
-  await signInAs(page, "admin");
-  await page.goto("/billing/history");
+test("a Consultation line reversed as the final bill is generated: the visit is never billed without its consultation", async ({
+  page,
+}) => {
+  const id = await consultedVisit(page, patients.race);
+  // The consultation charged by hand, the bill raised and voided: Reverse and Generate Final Bill are both offered.
+  await addManualLine(page, MANUAL_CONSULT);
+  await generate(page).first().click();
+  await page.waitForURL(new RegExp(`/print/bill/${id}$`));
+  await page.goto(`/billing/${id}`);
   await pageShown(page);
-  // Bills whose payer is not a cash payer, by the payer named on each history row.
-  const billed = await page
-    .locator("tbody tr")
-    .filter({ has: page.locator('a[href^="/print/bill/"]') })
-    .evaluateAll((rows) =>
-      rows
-        .filter((r) => !/cash/i.test(r.textContent ?? ""))
-        .map((r) => r.querySelector('a[href^="/print/bill/"]')!.getAttribute("href")!.split("/").pop()!)
-    );
+  await voidBill(page);
+  const reverseField = await reverseActionField(page);
+  await expect(generate(page)).toHaveCount(1);
+  const generateField = await actionFieldOf(
+    page.locator("form").filter({ has: generate(page) }),
+    "the Generate Final Bill form's action field"
+  );
+  const consultation = await lineId(lineRow(page, MANUAL_CONSULT.description));
 
-  // The first insured bill with no claim yet, carrying a non-consultation line with a payer share.
-  let id: string | undefined;
-  let targetId = "";
-  for (const candidate of [...new Set(billed)]) {
-    if (candidate === encounterId) continue;
-    await page.goto(`/insurance/claims/${candidate}`);
-    const notFound = page.getByRole("heading", { name: "This page could not be found" });
-    await expect(page.getByRole("heading", { level: 1 }).or(notFound).first()).toBeVisible();
-    if ((await notFound.count()) > 0) continue;
-    if ((await panel(page, "Raise Claim").count()) === 0) continue;
-    await page.goto(`/billing/${candidate}`);
-    await pageShown(page);
-    if ((await page.getByRole("button", { name: "Void Bill" }).count()) === 0) continue;
-    const rows = postedPanel(page).locator("tr[data-line-id]");
-    for (let i = 0; i < (await rows.count()); i++) {
-      const row = rows.nth(i);
-      const text = await row.innerText();
-      if (text.includes("Consultation") || text.includes("Reversal")) continue;
-      if ((await lineFigures(row)).payer > 0) {
-        id = candidate;
-        targetId = await lineId(row);
-        break;
-      }
-    }
-    if (id) break;
+  // The manual consultation reversed and the final bill generated at the same moment.
+  await craftedPosts(
+    page,
+    { actionField: reverseField, fields: { encounterId: id, lineId: consultation, reason: "Charged to the wrong patient or visit" } },
+    { actionField: generateField, fields: { encounterId: id } }
+  );
+
+  // One landed first. Bill first: the reversal was refused. Reversal first: the
+  // visit consultation is outstanding again and the bill was refused.
+  await page.goto(`/billing/${id}`);
+  await pageShown(page);
+  const reversals = await lineRow(page, `Reversal of ${MANUAL_CONSULT.description}`).count();
+  const billed = (await page.getByRole("button", { name: "Void Bill" }).count()) > 0;
+  if (billed) {
+    expect(reversals, "billed first, so the reversal is refused").toBe(0);
+  } else {
+    expect(reversals, "reversed first, so the bill is refused").toBe(1);
+    await expect(generate(page)).toHaveCount(0);
+    // Said in place of the button (and in the refusal's own toast).
+    await expect(
+      page.locator("#main-content").getByText("Post every outstanding charge before generating the final bill.")
+    ).toBeVisible();
   }
-  test.skip(!id, "no insured bill without a claim in this database");
+});
+
+test("an insured bill: the claim raised on the revised bill is the payer share net of the reversal", async ({ page }) => {
+  // The billing desk throughout (not the administrator): the bill history, the
+  // claim screen, the void, the reversal, the revised bill and the claim.
+  await signInAs(page, "billing");
+  let id = "";
+  let targetId: string | null = null;
+  for (const candidate of await insuredBills(page)) {
+    if (candidate === encounterId) continue;
+    targetId = await lineToCorrect(page, candidate);
+    if (targetId) {
+      id = candidate;
+      break;
+    }
+  }
+  if (!targetId) {
+    // None in this database: raise one, a new patient's visit billed to a TPA.
+    id = await newInsuredBill(page);
+    targetId = await lineToCorrect(page, id);
+  }
+  expect(targetId, "an insured bill with no claim, carrying a non-consultation line the payer shares").toBeTruthy();
   const target = postedPanel(page).locator(`tr[data-line-id="${targetId}"]`);
   const payerBefore = (await screenTotals(page)).payer;
   const description = (await target.locator("td").nth(1).locator("span span").first().innerText()).trim();
   const figures = await lineFigures(target);
 
-  // The billing desk voids it and reverses the line (the administrator passes every billing check).
+  // Billing voids it and reverses the line.
   await voidBill(page);
   await reverseRow(page, postedPanel(page).locator(`tr[data-line-id="${targetId}"]`), description, "Duplicate charge");
   await expect(postedPanel(page).locator(`tr[data-line-id="${targetId}"]`)).toContainText("Reversed");
@@ -470,12 +594,30 @@ test("an insured bill: the claim raised on the revised bill is the payer share n
   const covered = await settlementAmount(page, /^Less: Covered by /);
   expect(covered).toBe(payerBefore - figures.payer);
 
-  // The claim is raised for exactly that net payer share.
+  // The claim screen marks the reversed line and its entry as the billing screen does.
   await page.goto(`/insurance/claims/${id}`);
   await pageShown(page);
+  const claimLine = page.locator(`tr[data-line-id="${targetId}"]`);
+  await expect(claimLine).toContainText("Reversed");
+  const sl = (await claimLine.locator("td").first().innerText()).trim();
+  const claimEntry = page.locator("tr[data-line-id]").filter({ hasText: `Reversal of ${description}` });
+  await expect(claimEntry).toHaveCount(1);
+  await expect(claimEntry).toContainText("Reversal");
+  await expect(claimEntry.locator("[data-reversal-detail]")).toContainText(`Reverses line ${sl} · Duplicate charge`);
+
+  // The claim is raised for exactly that net payer share.
   const submit = page.getByRole("button", { name: /^Submit Claim · / });
   await expect(submit).toHaveText(new RegExp(`₹${covered.toLocaleString("en-IN")}$`));
   await submit.click();
   await expect(page.getByText("Claim submitted to the payer.")).toBeVisible();
   await expect(page.locator("main")).toContainText(`₹${covered.toLocaleString("en-IN")}`);
+
+  // So does the insurance desk's pre-authorisation screen.
+  await signInAs(page, "insurance");
+  await page.goto(`/insurance/${id}`);
+  await pageShown(page);
+  await expect(page.locator(`tr[data-line-id="${targetId}"]`)).toContainText("Reversed");
+  const preauthEntry = page.locator("tr[data-line-id]").filter({ hasText: `Reversal of ${description}` });
+  await expect(preauthEntry).toHaveCount(1);
+  await expect(preauthEntry.locator("[data-reversal-detail]")).toContainText(`Reverses line ${sl} · Duplicate charge`);
 });

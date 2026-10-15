@@ -36,6 +36,7 @@ import { BILL_CATEGORIES, REVERSAL_REASONS, VOID_REASONS } from "@/lib/constants
 import { bedDays, inr } from "@/lib/money";
 import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
+import { BillLineDescription } from "@/components/bill-line-description";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -784,9 +785,10 @@ export default async function PostChargesPage({
 }
 
 /**
- * A posted line's description, with its reversal state (GAP-010): a reversed
- * line says which entry reversed it, a reversal entry says which line it
- * reverses, why, who and when. Both stay on the bill. While the bill is voided
+ * A posted line's description, with its reversal state (GAP-010, see
+ * `BillLineDescription`): a reversed line says which entry reversed it, a
+ * reversal entry says which line it reverses, why, who and when. Both stay on
+ * the bill. While the bill is voided
  * (`reversible`), a line in force offers Reverse: a reason from the fixed list,
  * an optional note, and the confirming button. `reverseBillLine` re-checks
  * everything on the server.
@@ -809,23 +811,7 @@ function PostedLineDescription({
 }) {
   return (
     <>
-      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className={reversedBy ? "text-ink-3" : undefined}>{line.description}</span>
-        {reversedBy && <Badge tone="done">Reversed</Badge>}
-        {reverses && <Badge tone="warn">Reversal</Badge>}
-      </span>
-      {reversedBy && (
-        <span className="mt-[2px] block text-[11.5px] leading-[16px] text-ink-3">
-          Reversed by line {serial.get(reversedBy.reversalLineId)}
-        </span>
-      )}
-      {reverses && (
-        <span data-reversal-detail className="mt-[2px] block text-[11.5px] leading-[16px] text-ink-3">
-          Reverses line {serial.get(reverses.lineId)} · {reverses.reason}
-          {reverses.note ? ` · ${reverses.note}` : ""} · {reverses.by ?? "unknown"},{" "}
-          {fmtDateTime(reverses.reversedAt)}
-        </span>
-      )}
+      <BillLineDescription line={line} serial={serial} reversedBy={reversedBy} reverses={reverses} />
       {reversible && (
         <details className="mt-1">
           <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-[11.5px] font-medium text-accent hover:underline">

@@ -6,12 +6,14 @@ import {
   getBillSummary,
   getUnbilledItems,
   groupLinesByCategory,
+  reversalsByLine,
   wardLabel,
 } from "@/lib/billing";
 import { decidePreauth, raisePreauth } from "@/app/actions/insurance";
 import { bedDays, inr } from "@/lib/money";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
+import { BillLineDescription } from "@/components/bill-line-description";
 import { StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -61,6 +63,10 @@ export default async function PreauthRecordPage({
   const pa = await getPreauth(encounterId);
   const summary = await getBillSummary(encounterId);
   const groups = groupLinesByCategory(summary.lines);
+  // The bill's line numbers, as the billing screen and the printed bill number
+  // them, and its reversals (GAP-010), so a reversed line and its entry say so.
+  const serial = new Map(groups.flatMap((g) => g.lines).map((l, i) => [l.id, i + 1]));
+  const { reversed, reversing } = reversalsByLine(summary.reversals);
   const accrued = await getUnbilledItems(encounterId);
   const accruedTotal = accrued.reduce((n, i) => n + i.amount, 0);
   const billSoFar = summary.gross + accruedTotal;
@@ -302,6 +308,7 @@ export default async function PreauthRecordPage({
               <Table>
                 <THead>
                   <TR>
+                    <TH className="w-[34px]">#</TH>
                     <TH>Description</TH>
                     <TH className="w-[112px]">Category</TH>
                     <TH numeric className="w-[52px]">
@@ -320,7 +327,7 @@ export default async function PreauthRecordPage({
                   <TBody key={g.category}>
                     <TR className="border-t border-line-2 bg-surface-3/70 hover:bg-surface-3/70">
                       <TD
-                        colSpan={4}
+                        colSpan={5}
                         className="h-7 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink-2"
                       >
                         {g.category}
@@ -333,8 +340,16 @@ export default async function PreauthRecordPage({
                       </TD>
                     </TR>
                     {g.lines.map((l) => (
-                      <TR key={l.id}>
-                        <TD className="text-ink">{l.description}</TD>
+                      <TR key={l.id} data-line-id={l.id}>
+                        <TD className="tnum text-[11.5px] text-ink-3">{serial.get(l.id)}</TD>
+                        <TD className="text-ink">
+                          <BillLineDescription
+                            line={l}
+                            serial={serial}
+                            reversedBy={reversed.get(l.id)}
+                            reverses={reversing.get(l.id)}
+                          />
+                        </TD>
                         <TD className="text-[11.5px] text-ink-3">{l.category}</TD>
                         <TD numeric className="text-ink-2">
                           {l.qty}
@@ -354,7 +369,7 @@ export default async function PreauthRecordPage({
                   <TBody>
                     <TR className="border-t border-warn-border bg-warn-soft/70 hover:bg-warn-soft/70">
                       <TD
-                        colSpan={4}
+                        colSpan={5}
                         className="h-7 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-warn"
                       >
                         Accrued, not yet posted
@@ -368,6 +383,7 @@ export default async function PreauthRecordPage({
                     </TR>
                     {accrued.map((i) => (
                       <TR key={`${i.sourceKind}:${i.sourceId}`} className="hover:bg-warn-soft/40">
+                        <TD />
                         <TD className="text-ink-2">{i.description}</TD>
                         <TD className="text-[11.5px] text-ink-3">{i.category}</TD>
                         <TD numeric className="text-ink-2">
@@ -387,7 +403,7 @@ export default async function PreauthRecordPage({
                 <tfoot className="border-t-2 border-ink">
                   <TR className="hover:bg-transparent">
                     <TD
-                      colSpan={4}
+                      colSpan={5}
                       className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink"
                     >
                       Bill so far
