@@ -14,6 +14,8 @@ import { VitalsInstrument, vitalsTakenAt } from "../../../doctor/_lib/vitals";
 import { NoteActionBar } from "../../../doctor/_lib/clinical-ui";
 import { requirePageAccess } from "@/lib/auth";
 import { recorderNames } from "@/lib/signers";
+import { isClosedVisit } from "@/lib/visit-closure";
+import { VisitClosedPanel } from "@/components/visit-closure";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +23,8 @@ export const dynamic = "force-dynamic";
  * §5.4 — vitals entry. One screen, one form, and the patient's own identity strip
  * above it so the nurse is never guessing whose cuff reading they are typing.
  * Saving files the reading and moves the encounter on to the doctor's queue.
+ * A visit closed without a consultation takes no readings: its closure is
+ * shown in place of the form.
  */
 export default async function RecordVitalsPage({
   params,
@@ -49,8 +53,9 @@ export default async function RecordVitalsPage({
       .where(eq(vitals.encounterId, id))
       .orderBy(desc(vitals.recordedAt));
   const last = earlier[0];
-  // Who recorded each reading, by name.
-  const recorders = await recorderNames(earlier.map((v) => v.recordedBy));
+  // Who recorded each reading, and who closed the visit if it is closed, by name.
+  const closed = isClosedVisit(row.enc.status);
+  const recorders = await recorderNames([...earlier.map((v) => v.recordedBy), closed ? row.enc.closedBy : null]);
 
   return (
     <>
@@ -79,28 +84,34 @@ export default async function RecordVitalsPage({
         </Panel>
       )}
 
-      <Panel title="Observations" bodyClassName="p-0">
-        <form action={recordOpdVitals}>
-          <input type="hidden" name="encounterId" value={row.enc.id} />
-          <div className="px-3.5 py-4">
-            <VitalsFields />
-          </div>
-          <NoteActionBar
-            sticky={false}
-            note={
-              <>
-                <Activity size={12} className="shrink-0" />
-                Saving files the reading and sends {row.pat.name.split(" ")[0]} through to{" "}
-                {row.doc.name} as Vitals Done.
-              </>
-            }
-          >
-            <SubmitButton size="lg">
-              Save Vitals
-            </SubmitButton>
-          </NoteActionBar>
-        </form>
-      </Panel>
+      {closed ? (
+        <VisitClosedPanel
+          c={{ ...row.enc, closedByName: row.enc.closedBy ? (recorders.get(row.enc.closedBy) ?? null) : null }}
+        />
+      ) : (
+        <Panel title="Observations" bodyClassName="p-0">
+          <form action={recordOpdVitals}>
+            <input type="hidden" name="encounterId" value={row.enc.id} />
+            <div className="px-3.5 py-4">
+              <VitalsFields />
+            </div>
+            <NoteActionBar
+              sticky={false}
+              note={
+                <>
+                  <Activity size={12} className="shrink-0" />
+                  Saving files the reading and sends {row.pat.name.split(" ")[0]} through to{" "}
+                  {row.doc.name} as Vitals Done.
+                </>
+              }
+            >
+              <SubmitButton size="lg">
+                Save Vitals
+              </SubmitButton>
+            </NoteActionBar>
+          </form>
+        </Panel>
+      )}
 
       {earlier.length > 0 && (
         <Panel

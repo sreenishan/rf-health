@@ -10,7 +10,7 @@
  * payerShare + patientShare === amount exactly. Nothing here rounds on its own.
  */
 
-import { and, asc, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";
 import {
   db,
   admission,
@@ -38,6 +38,7 @@ import {
   type Ward,
   billVoid, first } from "@/lib/db";
 import { BILL_CATEGORIES, type EncounterStatus } from "@/lib/constants";
+import { CLOSED_VISIT_STATUSES } from "@/lib/visit-closure";
 import { formatBillNo } from "@/lib/numbering";
 import { bedDays, splitRoomRent, splitShare } from "@/lib/money";
 
@@ -217,12 +218,23 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * the bill closes (and is on it) or sees `billed` and is refused. Two postings of
  * the same item on one encounter queue behind each other the same way, so the
  * second re-reads the ledger after the first has committed.
+ *
+ * A visit closed without a consultation (Entered in Error, Left Without Being
+ * Seen) is refused the same way: nothing is charged, ordered or issued on it.
+ * closeVisit holds this row lock while it closes, so a write queued behind it
+ * re-reads the status and is refused.
  */
 export async function lockUnbilledEncounter(tx: Tx, encounterId: number): Promise<boolean> {
   const [row] = await tx
       .select({ id: encounter.id })
       .from(encounter)
-      .where(and(eq(encounter.id, encounterId), ne(encounter.status, STATUS_BILLED)))
+      .where(
+        and(
+          eq(encounter.id, encounterId),
+          ne(encounter.status, STATUS_BILLED),
+          notInArray(encounter.status, CLOSED_VISIT_STATUSES)
+        )
+      )
       .for("update");
   return !!row;
 }

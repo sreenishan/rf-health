@@ -73,8 +73,20 @@ export const encounter = pgTable("encounter", {
    * canonical ordering and labels — never hardcode these strings in a screen.
    *   waiting → vitals_done → in_consultation → consulted
    *           → admission_advised → admitted → discharged → billed
+   * An OPD or casualty visit may instead end as `entered_in_error` or
+   * `left_unseen` (see @/lib/visit-closure).
    */
   status: text("status").notNull(),
+  /**
+   * How a closed visit was closed (migration 0012): the fixed reason, the
+   * optional note, who closed it and when. Set once, with the closing status
+   * (a CHECK requires the reason, author and time on a closed visit); null on
+   * every other visit.
+   */
+  closedReason: text("closed_reason"),
+  closedNote: text("closed_note"),
+  closedBy: integer("closed_by").references(() => appUser.id),
+  closedAt: ts("closed_at"),
 });
 
 export const admission = pgTable("admission", {

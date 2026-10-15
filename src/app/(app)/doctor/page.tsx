@@ -24,6 +24,9 @@ import {
 import { VitalsInline, latestByEncounter } from "./_lib/vitals";
 import { Figure } from "./_lib/clinical-ui";
 import { requirePageAccess } from "@/lib/auth";
+import { closuresFor, closuresOffered } from "@/lib/visit-closure";
+import { recordedOnVisits } from "@/lib/visit-records";
+import { CloseVisitControl } from "@/components/visit-closure";
 
 export const dynamic = "force-dynamic";
 
@@ -35,9 +38,12 @@ const PENDING: EncounterStatus[] = ["waiting", "vitals_done", "in_consultation"]
  * has not yet seen (HMIS-005). A casualty patient carries the triage acuity:
  * red, then amber, cases still to be seen head the queue and "Next up"
  * (HMIS-004). Booked OPD visits keep their order below them.
+ *
+ * A patient who left before being called in is closed from the row as Left
+ * Without Being Seen (the one closure a doctor records) and leaves the queue.
  */
 export default async function DoctorQueuePage() {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const now = new Date();
   const dayStart = new Date(now);
   dayStart.setHours(0, 0, 0, 0);
@@ -81,6 +87,12 @@ export default async function DoctorQueuePage() {
   const latestVitals = latestByEncounter(
     ids.length ? (await db.select().from(vitals).where(inArray(vitals.encounterId, ids))) : []
   );
+
+  // Close visit, per row: only the closures this role may record on that visit as it stands.
+  const closes = closuresFor(user.role).length > 0;
+  const recordedOn = closes ? await recordedOnVisits(ids) : new Map();
+  const offeredFor = (r: (typeof rows)[number]) =>
+    closes ? closuresOffered(user.role, { type: "opd", status: r.status, recorded: recordedOn.get(r.id) ?? [] }) : [];
 
   // Red, then amber, casualty patients still to be seen; then waiting first,
   // then by the time the visit was booked — the order a doctor actually works
@@ -222,6 +234,12 @@ export default async function DoctorQueuePage() {
                           {done ? "View Note" : "Open Consultation"}
                         </SubmitButton>
                       </form>
+                      <CloseVisitControl
+                        encounterId={r.id}
+                        offered={offeredFor(r)}
+                        returnTo="/doctor"
+                        className="mt-[6px]"
+                      />
                     </TD>
                   </TR>
                 );

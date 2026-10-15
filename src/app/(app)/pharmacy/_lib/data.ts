@@ -14,7 +14,7 @@
  * `drug.unit_rate` read on the server; a rate never arrives from the browser.
  */
 
-import { asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import {
   appUser,
   consultant,
@@ -34,6 +34,7 @@ import {
 import { INDENT_STATUS } from "@/lib/constants";
 import { STATUS_BILLED, type BillCategory } from "@/lib/billing";
 import { drugLabel, exactStockMatch } from "@/lib/drug-identity";
+import { CLOSED_VISIT_STATUSES } from "@/lib/visit-closure";
 import { pickBatch, pickerBatches, toStockBatch, type StockBatch } from "./batches";
 
 /* ── Handles into frozen vocabulary ──────────────────────────────────────────
@@ -274,7 +275,8 @@ async function openPrescriptions(): Promise<RxJoin[]> {
       .innerJoin(encounter, eq(encounter.id, prescription.encounterId))
       .innerJoin(patient, eq(patient.id, encounter.patientId))
       .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
-      .where(ne(encounter.status, EXCLUDED_ENCOUNTER_STATUS))
+      // A visit closed without a consultation is off the counter too: nothing is issued on it.
+      .where(and(ne(encounter.status, EXCLUDED_ENCOUNTER_STATUS), notInArray(encounter.status, CLOSED_VISIT_STATUSES)))
       .orderBy(asc(prescription.orderedAt), asc(prescription.id));
 }
 

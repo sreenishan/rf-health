@@ -11,6 +11,9 @@ import { acuityMeta, waitLabel } from "../appointments/_lib/scheduling";
 import { Figure, FigureRule } from "../appointments/_lib/scheduling-ui";
 import { canAccess, landingFor, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
+import { closuresFor, closuresOffered } from "@/lib/visit-closure";
+import { recordedOnVisits } from "@/lib/visit-records";
+import { CloseVisitControl } from "@/components/visit-closure";
 import { casualtyBoard } from "./_lib/board";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +34,10 @@ export const dynamic = "force-dynamic";
  * board, the row's own ground, a solid rail down its left edge, and the waiting
  * time set in the critical tone. No motion is used to say it; a board that
  * blinks is a board people learn to ignore.
+ *
+ * An arrival who left unseen, or one registered in error, is closed from its
+ * row ("Close visit", for the roles @/lib/visit-closure allows) and leaves the
+ * board, its counts and the red alert.
  */
 
 const RAIL_TONE: Record<string, string> = {
@@ -60,6 +67,18 @@ export default async function CasualtyPage({
   const waiting = board.filter((r) => r.waiting);
   const redWaiting = waiting.filter((r) => r.level === "red");
   const longestRed = redWaiting.reduce((m, r) => Math.max(m, r.minutes), 0);
+
+  // Close visit, per row: only the closures this role may record on that visit as it stands.
+  const closes = closuresFor(user.role).length > 0;
+  const recorded = closes ? await recordedOnVisits(board.map((r) => r.encounterId)) : new Map();
+  const offeredFor = (r: (typeof board)[number]) =>
+    closes
+      ? closuresOffered(user.role, {
+          type: r.encounterType,
+          status: r.encounterStatus,
+          recorded: recorded.get(r.encounterId) ?? [],
+        })
+      : [];
 
   const canRegister =
     canAct(user.role, "registerCasualtyArrival") && canAccess(user.role, "/emergency/new");
@@ -238,8 +257,14 @@ export default async function CasualtyPage({
                       )}
                     </TD>
                     <TD className="truncate text-ink-2">{r.consultantName}</TD>
-                    <TD>
+                    <TD className={closes ? "py-[6px]" : undefined}>
                       <StatusBadge status={r.encounterStatus} />
+                      <CloseVisitControl
+                        encounterId={r.encounterId}
+                        offered={offeredFor(r)}
+                        returnTo="/emergency"
+                        className="mt-[3px]"
+                      />
                     </TD>
                   </TR>
                 );

@@ -31,6 +31,7 @@ import { drugLabel, exactStockMatch, samePrescribedDrug } from "@/lib/drug-ident
 import { DRUG_NAME_MAX, NOT_STOCKED, prescriptionLineError } from "@/lib/prescribing";
 import { recordAudit } from "@/lib/audit";
 import { lockUnbilledEncounter } from "@/lib/billing";
+import { isClosedVisit } from "@/lib/visit-closure";
 import { inferModality, isImagingService, type RadiologyStage } from "@/app/(app)/radiology/_lib/studies";
 
 /**
@@ -59,7 +60,8 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 /**
  * Inside a transaction: take the unbilled-encounter lock (the one every charge
  * and the final bill take) and say whether the visit still takes orders. It
- * does not once it is billed, or once it has ended (discharge ends a stay).
+ * does not once it is billed, or once it has ended (discharge ends a stay;
+ * closing a visit as Entered in Error or Left Without Being Seen ends it).
  * The `ended_at` read comes after the lock, so a discharge committing in
  * between is seen rather than raced.
  */
@@ -159,12 +161,16 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise") {
 
   // Signed once. The encounter row is locked while the check and the insert
   // run, so of a double click or two tabs signing at once, one writes the note
-  // and the other then finds it signed and only advances the status.
+  // and the other then finds it signed and only advances the status. A visit
+  // closed without a consultation (read under the same lock closeVisit takes)
+  // takes no note.
   const outcome = await db.transaction(async (tx) => {
-        await tx.select({ id: encounter.id })
+        const locked = await tx.select({ status: encounter.status })
                 .from(encounter)
                 .where(eq(encounter.id, encounterId))
-                .for("update");
+                .for("update")
+                .then(first);
+        if (locked && isClosedVisit(locked.status)) return "closed" as const;
         // Any consultation or round note on the visit (everything but a discharge summary).
         const signed = await tx
               .select({ id: clinicalNote.id })
@@ -191,6 +197,10 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise") {
         }
         return "signed" as const;
       });
+  if (outcome === "closed") {
+    await flash("Not signed. This visit has been closed, so no note can be added to it.", "error");
+    redirect(`/doctor/consult/${encounterId}`);
+  }
   if (outcome === "refused" && !note.ok) {
     await flash(note.error, "error");
     redirect(`/doctor/consult/${encounterId}`);

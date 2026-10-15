@@ -24,7 +24,7 @@ import { requirePageAccess } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 50;
-const ACTION_TONE: Record<string, Tone> = { updated: "info", rescheduled: "info", addendum: "done", voided: "critical" };
+const ACTION_TONE: Record<string, Tone> = { updated: "info", rescheduled: "info", addendum: "done", voided: "critical", closed: "warn" };
 
 type SearchParams = { view?: string; user?: string; entity?: string; type?: string; page?: string };
 
