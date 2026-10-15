@@ -4,10 +4,11 @@ Living checklist for the audit, redesign and hardening pass started on 13 Octobe
 (branch `claude/audit-redesign`, from `main` @ 455e5c1; 23 commits, 129 files). An item is
 ticked only after it has been verified at runtime or by a test that exercises it.
 
-**Status on 14 October 2026:**
-- Merged to `main` and live: this pass (#2), the multi-specialty round (#3), the one-click Administrator card (#4), the dashboard redesign (#5), the test-data script and this document (#6), and three low-defect fixes (#7).
-- Production is migrated to 0009.
+**Status on 15 October 2026:**
+- Merged to `main` and live: this pass (#2), the multi-specialty round (#3), the one-click Administrator card (#4), the dashboard redesign (#5), the test-data script and this document (#6), three low-defect fixes (#7) and their audit note (#8), P0 batch 1 (#9) and P0 batch 2 (#10).
+- Dev and production are migrated to 0011 (12 migrations, 0000-0011).
 - Section 10 records the round of 14 October. `docs/EVIDENCE_REPORT.md` holds its migration and test evidence.
+- Section 11 records the two P0 batches of 14 and 15 October.
 
 Status legend: `[x]` verified · `[~]` implemented and type-checked, not exercised at runtime ·
 `[ ]` open · `[?]` needs an owner decision · `[-]` out of scope by the project's own documents.
@@ -19,10 +20,10 @@ Status legend: `[x]` verified · `[~]` implemented and type-checked, not exercis
 | Check | Result |
 |---|---|
 | Git | Clean working tree at start; all work on `claude/audit-redesign`; not pushed |
-| Stack | Next.js 16.4.1 (App Router; 15.2.9 when this audit was taken), React 19, TypeScript, Tailwind v4, Drizzle ORM, `pg` on Supabase Postgres (transaction pooler) |
+| Stack | Next.js 16.4.1 since #10 (App Router; 15.2.9 when this audit was taken), React 19, TypeScript, Tailwind v4, Drizzle ORM 0.45.4 (0.38.4 until the follow-ups after #10), `pg` on Supabase Postgres (transaction pooler) |
 | Size | 180 source files, ~38.7k lines; 66 pages, 3 API routes, 14 server-action modules (59 actions) |
 | TypeScript | `tsc --noEmit` passed at start and after every batch |
-| Lint | **Not configured** (no ESLint config or dependency; builds skip lint). Not added: new dependency. See §9 |
+| Lint | **Not configured** (no ESLint config or dependency; builds skip lint, and Next.js 16 has no `next lint`). Not added: new dependency. See §9 |
 | Tests | Playwright only: `smoke`, `auth`, `layout` (every route × desktop + phone), `demo-journey`, `corrections` |
 | TODO/FIXME/HACK | None in `src/` |
 
@@ -38,12 +39,13 @@ IN insurance, MR medical records, AD administrator (opens everything).
 | Module | Routes | Roles |
 |---|---|---|
 | Sign-in | `/login` | public |
-| Account | `/account`, `/no-access` (new) | all |
-| Dashboard, Reports, Audit | `/dashboard`, `/reports`, `/audit` | AD |
+| Not set up | `/not-initialised` (#10): an empty database where seeding from a request is not allowed | public |
+| Account | `/account`, `/no-access` (new). After a password sign-in with a password someone else chose, only `/account` opens until it is changed (#10) | all |
+| Dashboard, Reports, Audit | `/dashboard`, `/reports`, `/audit` (Corrections; Security Events since #10) | AD |
 | Masters | `/masters` + services, wards, beds, consultants, drugs, payers, icd, users, security | AD |
 | Patients | `/patients`, `/patients/new` (FD), `/patients/[id]` (all), `/patients/[id]/edit` (FD), `/patients/[id]/book-opd` | FD DR BI |
 | Appointments | `/appointments`, `/appointments/new`, `/appointments/[id]` | FD DR |
-| Emergency | `/emergency`, `/emergency/new` | FD NU (AD menu entry added) |
+| Emergency | `/emergency`, `/emergency/new` | FD NU (AD menu entry added); DR reads `/emergency` only (#10) |
 | OPD and admissions | `/opd`, `/admissions`, `/admissions/[encounterId]/admit` | FD |
 | Beds | `/beds`, `/beds/[bedId]` | FD DR NU |
 | Doctor | `/doctor`, `/doctor/consult/[id]`, `/doctor/inpatients`, `/doctor/inpatients/[id]` | DR |
@@ -54,7 +56,7 @@ IN insurance, MR medical records, AD administrator (opens everything).
 | Insurance | `/insurance`, `/insurance/[id]`, `/insurance/claims`, `/insurance/claims/[id]` | IN (claims also BI) |
 | Medical records | `/mrd`, `/mrd/[id]`, `/mrd/records` | MR |
 | Billing | `/billing`, `/billing/[id]`, `/billing/history` | BI |
-| Print | bill, discharge summary, prescription, lab report, radiology report | any signed-in user |
+| Print | bill, discharge summary, prescription, lab report, radiology report | any signed-in user (not while a password someone else chose is still to be changed) |
 | API | `GET /api/alerts`, `/api/search`, `/api/patients/[id]/summary` | signed-in |
 
 Named in the brief but **not part of this product** (not invented here): staff rostering, a
@@ -66,10 +68,12 @@ refractionist role, privacy policy and terms pages, CSV import, refunds and cred
 
 ### P0: security, patient safety, data integrity
 
+These are this audit's P0 items. The P0 roadmap items in section 11 (P0-1 to P0-16) have their own numbering.
+
 | # | Item | Status |
 |---|---|---|
 | P0-1 | Page access was enforced only in the layout; a forbidden page's data was serialized into the HTML (a Laboratory user's `/billing` response held the billing worklist). `requirePageAccess()` now opens all 59 app pages and `requireSignedIn()` all 5 print pages; refusals land on `/no-access`. | [x] probe: no data in the response; `auth`; `layout` |
-| P0-2 | Reset Demo's production guard existed only as a hidden button. The action now refuses on the server. | [x] direct action call on a `VERCEL_ENV=production` server: redirected, row counts unchanged |
+| P0-2 | Reset Demo's production guard existed only as a hidden button. The action now refuses on the server. Since #10 (section 11, roadmap P0-11) it also needs `HMS_ALLOW_RESET=1` and is refused when `HMS_ENV` or `VERCEL_ENV` is production. | [x] direct action call on a `VERCEL_ENV=production` server: redirected, row counts unchanged |
 | P0-3 | Live site open by default. Owner decision (13 Oct): keep demo mode; on the live site no one-click Administrator, demo mode fails closed, staff list sent only in demo mode. **Revised by the owner on 14 Oct 2026 (PR #4):** the live site now offers a one-click Administrator card too, while demo mode is on; one-click is still refused with demo mode off and for disabled accounts, and Reset Demo stays refused on the live site. Consequence: while demo mode is on, anyone with the URL can sign in as administrator; switch demo mode off outside demos. | [x] live site: 10 cards, admin one-click lands on the dashboard, Reset Demo not offered; `auth.spec` "demo mode off refuses one-click" passes |
 | P0-4 | Two admissions could take one bed / one encounter admitted twice. One transaction with conditional claims; DB: one admission per encounter, one open occupancy per bed and per stay. | [x] walkthrough + constraints applied; [~] not load-tested under true concurrency |
 | P0-5 | Unlimited back-dating overlapped a bed's previous stay. Refused before the bed's last discharge and beyond 7 days. | [x] walkthrough (2-day back-date on fresh data) |
@@ -110,8 +114,8 @@ refractionist role, privacy policy and terms pages, CSV import, refunds and cred
 | P2-9 | Status by colour only. Text labels added. | [~] |
 | P2-10 | Links and forms shown to roles that cannot use them; alerts to forbidden screens. `ACTION_ROLES` + role-aware links. | [x] review confirmed the map matches every `authorize()` |
 | P2-11 | Hospital profile did not re-brand the screens. Shell and dashboard read it. | [~] login page and browser title still use the constant |
-| P2-12 | Session cookie `Secure` depended on an env var. Now always on Vercel. | [~] |
-| P2-13 | Security-relevant changes not audited. | [?] README limits audit to four corrections |
+| P2-12 | Session cookie `Secure` depended on an env var. Now always on Vercel. Since #10 (roadmap P0-11), Secure by default everywhere: only `HMS_INSECURE_COOKIES=1` turns it off, and never on Vercel or production. Session, flash and draft cookies share the rule. | [x] `deployment-flags` spec |
+| P2-13 | Security-relevant changes not audited. Done in #10 (roadmap P0-12): the `security_event` table (0011) and Audit Log > Security Events. | [x] `security-audit`, `security-events` specs |
 | P2-14 | DB TLS not verified. Optional `DATABASE_CA_CERT` (Supabase CA, PEM) turns on verification; unset, behaviour is unchanged. | [~] takes effect once the certificate is configured |
 | P2-15 | Backups held session tokens and password hashes. Sessions and failed sign-ins excluded; hashes still included (needed to restore logins). | [~] |
 | P2-16 | Patient edits could silently undo a concurrent edit. Refused if changed since load; audit atomic. | [x] patient-edit test |
@@ -134,13 +138,15 @@ Also done: the booking reason no longer travels in redirect URLs. Done on 14 Oct
 - `UHID_YEAR` is removed;
 - the kept booking reason is tied to its patient.
 
+Done on 15 Oct (#10, section 11):
+- the username of a refused sign-in comes back from a short-lived http-only cookie, never the URL;
+- no password is committed: `DEMO_PASSWORD` is gone and seeded logins take `HMS_SEED_PASSWORD`.
+
 Open:
 - type scale (25 sizes) and radii tokens;
 - rem steps on a 13 px root (a `--spacing` token was deliberately not added: it would rescale ~700 utilities at once);
-- username in the sign-in URL after a failure;
 - full CSP (needs nonces);
-- scrypt parameters;
-- seeded `DEMO_PASSWORD` committed in the repo.
+- scrypt parameters.
 
 ---
 
@@ -182,8 +188,9 @@ rows during the loading skeleton; the test now waits).
 
 | Decision | Answer |
 |---|---|
-| Live-site access | Keep demo mode and block Reset Demo there. One-click Administrator was blocked on 13 Oct, then allowed while demo mode is on by owner decision on 14 Oct (#4; see P0-3) |
-| Database migrations | 0002-0009 applied to dev and production on 14 Oct 2026, each after a backup and an approved, rolled-back dry run |
+| Live-site access | Keep demo mode and block Reset Demo there. One-click Administrator was blocked on 13 Oct, then allowed while demo mode is on by owner decision on 14 Oct (#4; see P0-3). Recorded again with the P0 batches (section 11): the one-click Administrator card shows only while demo mode is on, and Reset Demo is refused on production |
+| Database migrations | 0002-0009 applied to dev and production on 14 Oct 2026, each after a backup and an approved, rolled-back dry run. 0010 followed on 14 Oct and 0011 on 15 Oct, the same way (section 11) |
+| Prescription quantity ceilings | Kept: tablets and capsules 360, sachets and injections 120, IV fluid 60, syrup 20, drops and ointment 10 (section 11) |
 | Scope of the product | A general multi-specialty HMS, one hospital per deployment. No subscriptions or licensing, no billing or insurance modules beyond those that exist, no SMS or WhatsApp. Teal #0F766E accent, navy sidebar |
 | Specialties | Database master (Masters > Specialties): add, edit, activate, deactivate, surgery capability, administrator-defined clinical fields. Seeded: Orthopaedics and Obstetrics & Gynaecology (surgical), General Medicine and Paediatrics. Each saved note keeps the field definitions it was written with |
 | Clinical content | Nothing clinical is ever pre-filled. "Normal" inserts text only when the clinician clicks it; the discharge summary offers chart lines one by one |
@@ -195,34 +202,35 @@ rows during the loading skeleton; the test now waits).
 | Doctor queue filtering | Keep showing everyone |
 | Duplicate patients | Soft warning (done) |
 | Dev Reset Demo for tests | Approved and run |
-| Still open | Radiology billing rule (P1-3); bill reversal lines (P1-10); auditing security changes (P2-13); whether casualty arrivals belong in OPD figures (P2-17); clinical thresholds (8 h overdue vitals, 2 h housekeeping, critical lab limits have no cited source) |
+| Still open | P0 roadmap items P0-5, P0-6, P0-8, P0-10, P0-15 and P0-16 (section 11); radiology billing rule (P1-3); bill reversal lines (P1-10); whether casualty arrivals belong in OPD figures (P2-17); clinical thresholds (8 h overdue vitals, 2 h housekeeping, critical lab limits have no cited source). Auditing security changes (P2-13) was done in #10 |
 
 ## 7. Known limitations and blockers
 
-- **Production database**: migrated on 14 Oct 2026. 0002-0009 were applied in one transaction after `npm run db:backup:prod`. A rolled-back dry run on a copy of production's data came first: no duplicates, and 0004 renumbered 15 seeded bed-day postings. Vercel never migrates from a request, so every future migration must reach production before the code that needs it.
-- **Production database password** was shared in a working session on 14 Oct 2026 and sits in `.env.prod.local`. Reset it in Supabase, update Vercel's production `DATABASE_URL` and `.env.prod.local`, then redeploy.
-- **Live administrator password** is the committed demo password. While demo mode is on, the one-click card does not need it at all (P0-3). Change the staff passwords in Masters → Users before real use, and switch demo mode off outside demos.
+- **Production database**: migrated on 14 Oct 2026. 0002-0009 were applied in one transaction after `npm run db:backup:prod`. A rolled-back dry run on a copy of production's data came first: no duplicates, and 0004 renumbered 15 seeded bed-day postings. 0010 (14 Oct) and 0011 (15 Oct) followed, each after a backup and a rolled-back production dry run; production is at 0011 (section 11). Vercel never migrates from a request, so every future migration must reach production before the code that needs it.
+- **Production database password** was shared in a working session on 14 Oct 2026 and sits in `.env.prod.local`. Reset it in Supabase, update Vercel's production `DATABASE_URL` and `.env.prod.local`, then redeploy. Still pending with the owner on 15 Oct.
+- **Staff passwords**: since #10 no password is in the code. Logins that existed before keep the password they had, and 0011 sets no one's must-change flag, so a login still on the old shared demo password stays on it until reset. `npm run db:check-passwords:prod` (owner-run, read only) lists such logins; reset them in Masters → Users before real use. While demo mode is on, the one-click card needs no password at all (P0-3), so switch demo mode off outside demos.
 - **Signer attribution**: only one doctor login exists (Dr. Ramesh Varma). Notes on other consultants' visits, seeded or test data, read "Signer not recorded". One login per consultant would fix it.
 - **Test data on production**: the 27 consulted test visits sit on the billing worklist, as unbilled visits do. The seeded demo data is 17 days old, so "vitals overdue" alerts persist, and Reset Demo is refused on the live site.
 - **Concurrency** guarantees are by construction (conditional writes, row locks, unique indexes)
   and by review, not by a load test.
 - **Disk**: drive C: filled up during parallel agent installs; 2.4 GB free afterwards.
 - **No compliance claim** (HIPAA, GDPR, DPDP or other). Present: server-side role checks on every
-  action and page, hashed passwords with throttling, http-only Secure sessions, RLS closing the
-  Supabase REST API, audited corrections, integrity constraints, security headers, account
-  disable. Gaps: P2-13, P2-14 until the CA is configured, P2-15, no retention/deletion policy,
-  no privacy policy page.
+  action and page, hashed passwords with throttling and a password rule, http-only Secure
+  sessions, RLS closing the Supabase REST API, audited corrections, a security-event audit,
+  integrity constraints, security headers, account disable. Gaps: P2-14 until the CA is
+  configured, P2-15, no retention/deletion policy, no privacy policy page.
 
 ## 8. Next recommended actions
 
-1. Reset the production database password, then update Vercel and redeploy (section 7).
-2. Change the staff passwords. Switch demo mode off outside demos (P0-3).
-3. Decide P1-3, P1-10, P2-13, P2-17 and the clinical thresholds. Decide on one doctor login per consultant (signer attribution).
-4. Next migration batch (deferred by owner decision, section 6): prescriber per drug, prescription discontinue, sign-once constraint, critical-value acknowledgement, orderer column.
-5. Fix the remaining open low items in section 10. Three were fixed in #7, and the full run on `main` was done on 14 Oct.
-6. A load or concurrency test of the locking paths (admission, booking, sample collection, billing).
-7. Configure `DATABASE_CA_CERT` (Supabase CA) on Vercel to turn on verified TLS (P2-14).
-8. Type and radius tokens; ESLint.
+1. Reset the production database password, then update Vercel and redeploy (section 7; pending with the owner).
+2. Run `npm run db:check-passwords:prod` and reset any login it lists. Switch demo mode off outside demos (P0-3).
+3. Decide the P0 roadmap items P0-5, P0-6, P0-8, P0-10, P0-15 and P0-16 (section 11). Decide P1-3, P1-10, P2-17 and the clinical thresholds. Decide on one doctor login per consultant (signer attribution).
+4. Rebuild the drizzle-kit snapshots to match migration 0011 before anyone runs `npm run db:generate`: they stop at 0001, so generate proposes recreating tables that already exist.
+5. Next migration batch (deferred by owner decision, section 6): prescriber per drug, prescription discontinue, sign-once constraint, critical-value acknowledgement, orderer column.
+6. Fix the remaining open low items in section 10. Three were fixed in #7, and the full run on `main` was done on 14 Oct.
+7. A load or concurrency test of the locking paths (admission, booking, sample collection, billing).
+8. Configure `DATABASE_CA_CERT` (Supabase CA) on Vercel to turn on verified TLS (P2-14).
+9. Type and radius tokens; ESLint.
 
 ## 9. Lint
 
@@ -324,3 +332,69 @@ The method was the same as before. Feature branches were built in separate workt
 - [x] Uninterrupted full run on `main`: 252 passed, 2 skipped, 1 network blip (see the table above).
 - [ ] No load or concurrency test.
 - [ ] The wider 287-feature gap audit has not been re-run since this round.
+
+## 11. P0 batches of 14 and 15 October 2026: patient safety, credentials, environment safeguards
+
+Item numbers in this section are the P0 roadmap's (P0-1 to P0-16), not the P0 rows of section 3.
+
+### Delivered (all on `main`, all live)
+
+| PR | Merge | Date | Roadmap items |
+|---|---|---|---|
+| #9 | b97156f | 14 Oct 2026 | P0-1, P0-2, P0-3, P0-13, P0-14; migration 0010 |
+| #10 | 8792de1 (squash) | 15 Oct 2026 | P0-4, P0-7, P0-9, P0-11, P0-12; migration 0011 |
+
+#9 was merged with a merge commit (b97156f, two parents), so its branch commits stay in `main`'s history. #10 is one squash commit.
+
+**P0 batch 1 (#9)**
+
+| Item | What was delivered |
+|---|---|
+| P0-1 Lab entry without defaults | Choice analytes open on an empty "Select…" instead of their first normal option. An entry with a missing choice or a non-numeric number is refused, and nothing is written |
+| P0-2 Drug identity | A prescription line keeps the drug-master item the prescriber chose, and the pharmacy issues it only from batches of that drug. An older or free-text line is issued only after a pharmacist maps it to a stock item, recorded with who and when (0010) |
+| P0-3 Allergy banner rule | The banner, quick view, Clinical Flags and printouts share one rule. Only a whole-value "none" phrase (None, Nil, NKDA, ...) reads as no allergy; anything else shows in red |
+| P0-13 One open stay | A patient has at most one open inpatient stay: a second admission is refused. OPD and casualty registration warn that the patient is an inpatient, without refusing |
+| P0-14 Nursing attribution | Each vitals set and nursing note records and shows who recorded it (0010). Older rows read "Recorder not recorded" |
+
+**P0 batch 2 (#10)**
+
+| Item | What was delivered |
+|---|---|
+| P0-4 Casualty acuity | Red, then amber, casualty patients head the doctor's and the nurse's queues. Arrivals not yet seen carry over across midnight with their date and real wait. A red case still waiting raises a critical alert until the doctor calls the patient in. The doctor reads the casualty board; registering stays with the front desk and the nurses |
+| P0-7 Next.js 16.4.1 | 15.5.x intermittently left server-action redirects uncommitted (the record saved, the screen stuck on the form). 16.4.1 also carries the fixes for GHSA-p3m5-59mp-jv5r and GHSA-2464-fhr4-w9xw. `src/middleware.ts` is now `src/proxy.ts`. `dev`, `start` and `demo` bind to 127.0.0.1; `dev:lan`, `start:lan` and `demo:lan` keep the every-interface behaviour. `npm run lint` is replaced by `npm run typecheck` (section 9) |
+| P0-9 Credentials | No password in the code: seeded logins take `HMS_SEED_PASSWORD`. A password someone else chose (seed, new login, administrator reset) must be changed at the next password sign-in. Password rule: 10 to 128 characters, letters and numbers, no common or simple password, no part of the username or name. `npm run db:check-passwords` (owner-run, read only) lists logins whose password still matches one the owner types |
+| P0-11 Environment safeguards | Reset Demo needs `HMS_ALLOW_RESET=1` and seeding an empty database needs `HMS_ALLOW_SEED=1`; both are refused on production. Cookies are Secure by default. An empty database without the seed flag shows `/not-initialised` |
+| P0-12 Security events | `security_event` records sign-ins (refused ones too), sign-outs, login and role changes, password resets and changes, demo mode, Reset Demo and every masters save, never a password. Audit Log > Security Events filters by user and event type |
+
+### Database
+
+| Migration | Adds | Applied |
+|---|---|---|
+| 0010_drug_identity_and_recorders | `prescription.drug_id`, `mapped_drug_id`, `mapped_by`, `mapped_at`; `vitals.recorded_by`; `nursing_note.recorded_by`. All nullable; no existing row is changed | dev and production, 14 Oct |
+| 0011_security_events_and_password_change | `app_user.must_change_password` (default false), `session.method`, and the `security_event` table (RLS on; nothing granted to `anon` or `authenticated`) | dev and production, 15 Oct |
+
+**Dry run.** Each migration was applied to dev and production only after backups and a dry run on production inside a transaction that was rolled back. For 0011, 10 read-only checks passed on each database.
+
+**Rollback.** The scripts are `drizzle/rollback/0010_*.down.sql` and `drizzle/rollback/0011_*.down.sql`. They are run by hand only, and each drops only what its migration added, with the data in it.
+
+### Tests and checks (actual results)
+
+| Run | Result |
+|---|---|
+| #10: full Playwright suite before merge | **394 passed, 0 failed, 2 skipped** |
+| 0011: read-only checks | 10/10 on dev and 10/10 on production |
+| Live site after each deploy (#9, #10) | 94/94 each time |
+
+### Owner decisions recorded
+
+- Prescription quantity ceilings are kept: tablets and capsules 360, sachets and injections 120, IV fluid 60, syrup 20, drops and ointment 10.
+- The one-click Administrator card shows only while demo mode is on.
+- Reset Demo is refused on production.
+
+### Open
+
+- [?] P0-5, P0-6, P0-8, P0-10, P0-15 and P0-16 await owner decisions.
+- [ ] Production database password rotation is pending with the owner (section 7).
+- [x] Follow-ups after #10: Drizzle ORM 0.45.4 and drizzle-kit 0.31.11 (clears GHSA-gpj5-g38j-94v9; `npm audit --omit=dev` reports 0). A failed query's error no longer carries its bound values into the server log (`src/lib/db/redact.ts`, `tests/db-errors.spec.ts`). Try Again on the app and print error screens re-fetches the page (`retry`).
+- [ ] Try Again has no browser test yet: it needs a way to inject a transient server error.
+- [ ] drizzle-kit snapshots stop at 0001 (section 8, item 4).

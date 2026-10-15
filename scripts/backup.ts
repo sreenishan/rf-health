@@ -16,6 +16,7 @@ import path from "node:path";
 import { getTableName, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { WIPE_ORDER } from "@/lib/db/bootstrap";
+import { failureMessage } from "@/lib/db/errors";
 
 /**
  * Every table except the short-lived security ones: a live session id is a
@@ -103,6 +104,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error(e instanceof Error ? e.message : e);
+  console.error(failureMessage(e));
   process.exit(1);
 });

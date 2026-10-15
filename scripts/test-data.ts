@@ -27,6 +27,7 @@ process.env.TZ = "Asia/Kolkata";
 import fs from "node:fs";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { failureMessage } from "@/lib/db/errors";
 import * as s from "@/lib/db/schema";
 import { formatUhid } from "@/lib/numbering";
 import { REGISTRATION_CONSENT } from "@/lib/consent";
@@ -610,4 +611,4 @@ async function main() {
   }
 }
 
-main().then(() => process.exit(0)).catch((e) => { console.error("FAILED:", e.message); process.exit(1); });
+main().then(() => process.exit(0)).catch((e) => { console.error("FAILED:", failureMessage(e)); process.exit(1); });
