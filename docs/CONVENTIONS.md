@@ -53,9 +53,9 @@ workstreams produce one coherent application rather than seven dialects.
   the appointment and status changes. Only in that case: an Attended follow-up
   whose visit was not closed that way never moves back. Until it is booked
   again it can also be cancelled, with a reason (`cancelFollowUp`).
-- **Transfers during a stay (GAP-005, owner decision).** Forward moves, not
-  edits, each audited in the same transaction (`transferBed`,
-  `changeConsultant`; rules in `@/lib/transfers`):
+- **Transfers during a stay (GAP-005, owner decision).** Each audited in the
+  same transaction, with its history kept (`transferBed`, `changeConsultant`;
+  rules in `@/lib/transfers`):
   - **Bed move** (nurse or front desk): an admitted patient goes to a vacant
     bed in any ward, with a reason from `BED_TRANSFER_REASONS` and an optional
     note. The open `bed_occupancy` is closed and a new one opens at the same
@@ -63,10 +63,13 @@ workstreams produce one coherent application rather than seven dialects.
     Occupied; `bed_transfer` keeps why, who and when. Never on a discharged
     stay, never into a bed that is not vacant, and a move sent twice moves the
     patient once.
-  - **Treating consultant** (doctor): `encounter.consultant_id` moves to
-    another consultant of an active specialty, with a reason from
-    `CONSULTANT_CHANGE_REASONS`; `consultant_transfer` keeps who it was before.
-    The visit's department (the specialty admitted under) does not change.
+  - **Treating consultant** (doctor): `encounter.consultant_id` (the one
+    field of a stay that is updated in place) moves to another consultant of
+    an active specialty, with a reason from `CONSULTANT_CHANGE_REASONS`;
+    `consultant_transfer` keeps who it was before, and the OPD activity report
+    keeps the visit with the consultant who saw it. The visit's department
+    (the specialty admitted under) does not change. Only on an open stay; a
+    change sent twice changes it once.
   - **Room rent never gains a day from a move**: the stay is counted in 24-hour
     blocks from admission (`bedDays`), each charged at the ward where the
     patient spent most of that block (a tie goes to the ward occupied at its
