@@ -72,6 +72,69 @@ export function pickBatch(batches: StockBatch[], want: number): { batch: StockBa
   return { batch, qty: Math.max(1, Math.min(want, batch.qtyOnHand)) };
 }
 
+/* ── Goods inward: the expiry a batch is received with ───────────────────────
+ * Everything above trusts `expiry_at`: the issuing order, the amber flag and
+ * the counter's refusal of an expired batch. So the date is only ever the one
+ * the storekeeper read off the pack, never one the screen chose, and goods
+ * inward refuses a batch that is not good for at least one more day. Days are
+ * the server's own calendar days (Asia/Kolkata, pinned in instrumentation.ts),
+ * read with local-time getters as the stock screen does. */
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** `YYYY-MM-DD` of `d` in the server's clock: what `<input type="date">` takes and posts. */
+export function calendarDay(d: Date): string {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+/** The earliest expiry goods inward accepts: tomorrow, as `YYYY-MM-DD`. */
+export function earliestReceivableExpiry(now: Date): string {
+  return calendarDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+}
+
+/**
+ * A posted `YYYY-MM-DD` expiry, read field by field in the server's clock and
+ * set to the last minute of the day: a batch marked "expires 31 Mar" is good
+ * for the whole of the 31st. `new Date(string)` would read it as UTC and
+ * retire the batch five and a half hours early. Anything that is not a real
+ * calendar date is null: 2027-02-31 does not roll over into March.
+ */
+export function parseExpiryDate(value: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 0, 0);
+  if (Number.isNaN(d.getTime()) || calendarDay(d) !== m[0]) return null;
+  return d;
+}
+
+/**
+ * The expiry goods inward records, or why it refuses the posted one. A missing
+ * or unreadable date is refused, and so is one on or before today: a batch that
+ * expires today is waste by tonight and must not enter the store.
+ */
+export function checkReceiptExpiry(
+  value: string,
+  now: Date
+): { ok: true; expiryAt: Date } | { ok: false; error: string } {
+  const posted = value.trim();
+  if (!posted) return { ok: false, error: "Enter the expiry date printed on the pack." };
+  const expiryAt = parseExpiryDate(posted);
+  if (!expiryAt) {
+    return { ok: false, error: "The expiry date is not a valid date. Enter it as printed on the pack." };
+  }
+  const day = calendarDay(expiryAt);
+  if (day < earliestReceivableExpiry(now)) {
+    return {
+      ok: false,
+      error:
+        day === calendarDay(now)
+          ? "This batch expires today. Expired stock cannot be received into the store."
+          : "This batch has already expired. Expired stock cannot be received into the store.",
+    };
+  }
+  return { ok: true, expiryAt };
+}
+
 /** Everything offerable in a batch picker: in-date first, then expired, so the
  *  suggested batch is the default and the refusable ones sit visibly below. */
 export function pickerBatches(batches: StockBatch[]): StockBatch[] {

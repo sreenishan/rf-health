@@ -63,7 +63,9 @@ export { drugLabel, unitNoun } from "@/lib/drug-identity";
 export {
   EXPIRY_WARNING_DAYS,
   batchState,
+  checkReceiptExpiry,
   daysBetween,
+  earliestReceivableExpiry,
   pickBatch,
   pickerBatches,
   type BatchState,

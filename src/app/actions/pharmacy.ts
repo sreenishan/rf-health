@@ -20,6 +20,7 @@ import { computeLineShares, getBillingContext, lockUnbilledEncounter, STATUS_BIL
 import { authorize, getCurrentUser } from "@/lib/auth";
 import {
   batchState,
+  checkReceiptExpiry,
   dispensingDrugId,
   drugLabel,
   getDrugStock,
@@ -462,38 +463,42 @@ export async function mapPrescriptionDrug(formData: FormData): Promise<void> {
  * Receive a batch into the store. Stock only ever arrives this way and only
  * ever leaves through an issue, which is what keeps `qty_on_hand` a number the
  * store can stand behind.
+ *
+ * The issuing order, the expiring flag and the counter's refusal of an expired
+ * batch all trust the expiry recorded here, so nothing about the batch is
+ * assumed: the drug must be one chosen from the master, and the expiry must be
+ * a real date after today (`checkReceiptExpiry`). Anything else is refused
+ * with the reason, and nothing is written.
  */
 export async function receiveBatch(formData: FormData): Promise<void> {
   await authorize(["pharmacy"]);
-  const drugId = Number(formData.get("drugId"));
+  const back = "/pharmacy/stock";
+  const drugRaw = String(formData.get("drugId") ?? "").trim();
   const batchNo = String(formData.get("batchNo") ?? "").trim();
-  const expiry = String(formData.get("expiryAt") ?? "").trim();
   const qty = qtyFrom(formData);
 
-  const [d] = await db.select().from(drug).where(eq(drug.id, drugId)).limit(1);
-  const expiryAt = parseExpiry(expiry);
+  const refuse = async (reason: string): Promise<never> => {
+    refreshStock();
+    await flash(`${reason} Nothing was received.`, "error");
+    redirect(back);
+  };
 
-  if (d && batchNo && expiryAt && qty > 0) {
-    await db.insert(drugBatch).values({ drugId, batchNo, expiryAt, qtyOnHand: qty });
-  }
+  if (!drugRaw) return refuse("Choose the drug this batch is of.");
+  const drugId = Number(drugRaw);
+  const d = /^\d+$/.test(drugRaw) && drugId <= 2_147_483_647
+    ? await db.select().from(drug).where(eq(drug.id, drugId)).then(first)
+    : undefined;
+  if (!d) return refuse("That drug is not in the drug master. Choose one from the list.");
+  if (!batchNo) return refuse("Enter the batch number printed on the pack.");
+  if (qty < 1) return refuse("Enter the quantity received, at least 1.");
+  const expiry = checkReceiptExpiry(String(formData.get("expiryAt") ?? ""), new Date());
+  if (!expiry.ok) return refuse(expiry.error);
+
+  await db.insert(drugBatch).values({ drugId: d.id, batchNo, expiryAt: expiry.expiryAt, qtyOnHand: qty });
 
   refreshStock();
   await flash("Stock batch received.");
-  redirect("/pharmacy/stock");
-}
-
-/**
- * `<input type="date">` hands back `YYYY-MM-DD`. Parsed field by field into the
- * machine's own timezone and set to the last minute of the day — a batch marked
- * "expires 31 Mar" is good for the whole of the 31st. `new Date(string)` would
- * read it as UTC and retire the batch five and a half hours early on an IST
- * laptop.
- */
-function parseExpiry(value: string): Date | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!m) return null;
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 0, 0);
-  return Number.isNaN(d.getTime()) ? null : d;
+  redirect(back);
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
