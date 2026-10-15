@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { loginAs, panel, switchRole } from "./support/ui";
+import { loginAs, pageShown, panel, switchRole } from "./support/ui";
 import { RUN, registerPatient } from "./support/journey";
 
 /**
@@ -36,6 +36,7 @@ test("a follow-up is recorded, listed, booked once, and a second booking is refu
       address: "Test Road",
     });
     await page.goto(`/patients/${p.id}/book-opd`);
+    await pageShown(page);
     uhid = (await page.locator("body").innerText()).match(/RFH\/\d{4}\/\d+/)?.[0] ?? "";
     expect(uhid, "the patient's UHID on the booking form").not.toBe("");
     await page.getByRole("button", { name: "Book OPD Visit" }).click();

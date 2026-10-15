@@ -4,6 +4,7 @@ import {
   fillField,
   fillRemainingRequired,
   loginAs,
+  pageShown,
   panel,
   rx,
   selectField,
@@ -63,6 +64,7 @@ test("an imaging order goes to Radiology, not the lab, is billed once, and the n
       })
     ).id;
     await page.goto(`/patients/${PATIENT_ID}/book-opd`);
+    await pageShown(page);
     uhid = (await page.locator("body").innerText()).match(/RFH\/\d{4}\/\d+/)?.[0] ?? "";
     expect(uhid, "the patient's UHID on the booking form").not.toBe("");
 

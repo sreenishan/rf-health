@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { canAccess, type Role } from "../src/lib/access";
 import { ACTION_ROLES, canAct } from "../src/lib/action-roles";
 import { ROLE_LABEL } from "../src/lib/constants";
-import { fillRemainingRequired, panel, rowFor, rx } from "./support/ui";
+import { fillRemainingRequired, pageShown, panel, rowFor, rx } from "./support/ui";
 import {
   RUN,
   bookLatestFreeSlot,
@@ -126,6 +126,7 @@ function surgeryCell(page: Page, name: string): Locator {
 /** The specialty's edit form in Masters, Specialties (as the administrator). */
 async function openSpecialtyEdit(page: Page, name: string): Promise<Locator> {
   await page.goto("/masters/specialties");
+  await pageShown(page);
   await page.getByRole("link", { name: `Edit ${name}`, exact: true }).click();
   await page.waitForURL(/\/masters\/specialties\?edit=\d+$/);
   return panel(page, `Edit ${name}`).locator("form");
@@ -259,6 +260,7 @@ test.describe("Cardiology, added by an administrator without code changes", () =
     try {
       await signInAs(page, "admin");
       await page.goto("/masters/specialties");
+      await pageShown(page);
       if ((await page.getByRole("link", { name: `Edit ${SPECIALTY}`, exact: true }).count()) === 0) return;
 
       // A field this run added is left inactive: fields are never deleted.
@@ -285,6 +287,7 @@ test.describe("Cardiology, added by an administrator without code changes", () =
 
     await test.step("Cardiology, active, on the general consultation template, not performing surgery", async () => {
       await page.goto("/masters/specialties");
+      await pageShown(page);
       const edit = page.getByRole("link", { name: `Edit ${SPECIALTY}`, exact: true });
       const existed = (await edit.count()) > 0;
       let form: Locator;
@@ -320,6 +323,7 @@ test.describe("Cardiology, added by an administrator without code changes", () =
       await add.getByRole("button", { name: "Add Specialty" }).click();
       await expect(page.getByText(`A specialty named "${SPECIALTY}" already exists.`).first()).toBeVisible();
       await page.goto("/masters/specialties");
+      await pageShown(page);
       await expect(
         panel(page, /^Specialties \(/).getByRole("cell", { name: new RegExp(`^${SPECIALTY}$`, "i") })
       ).toHaveCount(1);
@@ -339,6 +343,7 @@ test.describe("Cardiology, added by an administrator without code changes", () =
 
     await test.step("a consultant is filed under Cardiology in Masters, Consultants", async () => {
       await page.goto("/masters/consultants");
+      await pageShown(page);
       const edit = page.getByRole("link", { name: `Edit ${CONSULTANT.name}`, exact: true });
       const exists = (await edit.count()) > 0;
       if (exists) {
@@ -361,6 +366,7 @@ test.describe("Cardiology, added by an administrator without code changes", () =
       expect(run.consultantId, "the consultant's id, from the master's edit link").not.toBe("");
 
       await page.goto("/masters/specialties");
+      await pageShown(page);
       await expect(specialtyRow(page, SPECIALTY).getByRole("cell").nth(4)).not.toHaveText("0");
     });
   });
@@ -597,6 +603,7 @@ test.describe("Cardiology, added by an administrator without code changes", () =
 
       await test.step("the doctor cannot reach Masters, Specialties, nor change the setting from a stale screen", async () => {
         await page.goto("/masters/specialties");
+        await pageShown(page);
         // Refused in place by the shell (the address stays), or sent to /no-access.
         await expect(page.getByRole("heading", { name: "No access to this screen" })).toBeVisible();
         await expect(page.getByRole("heading", { level: 1, name: "Masters & Administration" })).toHaveCount(0);
@@ -620,6 +627,7 @@ test.describe("Cardiology, added by an administrator without code changes", () =
 
         await signInAs(page, "admin");
         await page.goto("/masters/specialties");
+        await pageShown(page);
         await expect(surgeryCell(page, SPECIALTY), "the doctor's form changed nothing").toHaveText("No");
       });
 
@@ -798,6 +806,7 @@ test.describe("the core journey in each shipped specialty", () => {
       await test.step("the master: active, its note template, and the owner's surgery setting", async () => {
         await signInAs(page, "admin");
         await page.goto("/masters/specialties");
+        await pageShown(page);
         const row = specialtyRow(page, j.specialty);
         await expect(row).toHaveCount(1);
         await expect(row).toContainText("Active");

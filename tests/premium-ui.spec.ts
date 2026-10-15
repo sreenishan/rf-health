@@ -16,6 +16,7 @@ test("Ctrl+K finds a patient by name and opens the record", async ({ page }) => 
   // The first registered patient's UHID, read off the record: its year is the
   // registration's own, so it depends on when the demo was seeded.
   await page.goto("/patients/1");
+  await expect(page.getByText(/RFH\/\d{4}\/00001/).first()).toBeVisible();
   const uhid = (await page.locator("body").innerText()).match(/RFH\/\d{4}\/00001/)?.[0] ?? "";
   expect(uhid, "patient 1's UHID on the record").not.toBe("");
   await page.goto("/dashboard");
@@ -89,7 +90,7 @@ test("header notifications list items without patient names", async ({ page }) =
   // From the page, with its own cookies: page.request leaves the Secure session
   // cookie out on http://127.0.0.1 and would ask signed out.
   const { alerts } = (await page.evaluate(() => fetch("/api/alerts").then((r) => r.json()))) as { alerts: { text: string }[] };
-  const names = (await page.evaluate(() => fetch("/api/search?q=a").then((r) => r.json()))) as { patients?: { name: string }[] };
+  const names = (await page.evaluate(() => fetch("/api/search?q=ra").then((r) => r.json()))) as { patients?: { name: string }[] };
   // Signed in, so the search answers: the names to look for are really there.
   expect(names.patients?.length ?? 0).toBeGreaterThan(0);
   for (const a of alerts) for (const p of names.patients ?? []) expect(a.text).not.toContain(p.name);

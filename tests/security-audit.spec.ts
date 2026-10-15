@@ -91,28 +91,35 @@ test("creating a login, changing its role and disabling it each write one event 
     await page.getByRole("button", { name: "Save Changes" }).click();
     await expect(page.getByText(/^User saved\./)).toBeVisible();
   };
-  await edit(async (p) => {
-    await p.locator('select[name="role"]').selectOption("nurse");
-  });
-  await edit(async (p) => {
-    await p.locator('select[name="active"]').selectOption("disabled");
-  });
+  let disabled = false;
+  try {
+    await edit(async (p) => {
+      await p.locator('select[name="role"]').selectOption("nurse");
+    });
+    await edit(async (p) => {
+      await p.locator('select[name="active"]').selectOption("disabled");
+    });
+    disabled = true;
 
-  expect(await eventTotal(page, { user: id })).toBe(3);
-  const rows = await newestEvents(page, { user: id }, 3);
-  expect(count(rows, "user.created")).toBe(1);
-  expect(count(rows, "user.role_changed")).toBe(1);
-  expect(count(rows, "user.disabled")).toBe(1);
-  for (const r of rows) {
-    expect(r.actor).toBe(admin);
-    expect(r.target).toContain(username);
+    expect(await eventTotal(page, { user: id })).toBe(3);
+    const rows = await newestEvents(page, { user: id }, 3);
+    expect(count(rows, "user.created")).toBe(1);
+    expect(count(rows, "user.role_changed")).toBe(1);
+    expect(count(rows, "user.disabled")).toBe(1);
+    for (const r of rows) {
+      expect(r.actor).toBe(admin);
+      expect(r.target).toContain(username);
+    }
+    expect(rows.find((r) => r.action === "user.role_changed")?.text).toMatch(/Front Desk to Nurse/);
+    // Filtered by type, the same login's events are found under "User accounts".
+    expect(await eventTotal(page, { user: id, type: "users" })).toBe(3);
+    // The password the administrator chose is nowhere on the log.
+    await page.goto(eventsUrl({ user: id }));
+    await expect(page.locator("body")).not.toContainText(password);
+  } finally {
+    // A failure before the disable step must not leave an extra active login (and one-click card) behind.
+    if (!disabled) await edit((p) => p.locator('select[name="active"]').selectOption("disabled").then(() => undefined));
   }
-  expect(rows.find((r) => r.action === "user.role_changed")?.text).toMatch(/Front Desk to Nurse/);
-  // Filtered by type, the same login's events are found under "User accounts".
-  expect(await eventTotal(page, { user: id, type: "users" })).toBe(3);
-  // The password the administrator chose is nowhere on the log.
-  await page.goto(eventsUrl({ user: id }));
-  await expect(page.locator("body")).not.toContainText(password);
 });
 
 test("re-enabling a login, an administrator's password reset and the user's own change each write one event, with no password on the log", async ({

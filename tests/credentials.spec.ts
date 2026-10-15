@@ -78,7 +78,8 @@ test("a password reset by the administrator must be changed at the next sign-in;
   await expect(user.getByText(/different from your current one/)).toBeVisible();
   await expectHeldOnAccount(user);
   await changeOwnPassword(user, temporary, `${temporary}x`.replace("Reset", "Priya"));
-  await expect(user.getByText(/username or the person's name/)).toBeVisible();
+  // The refusal itself: the password hint under the form also says "the username or the person's name".
+  await expect(user.getByText(/Do not use the username or the person's name/)).toBeVisible();
   await expectHeldOnAccount(user);
 
   // Their own password: the workspace opens, and the next sign-in goes straight there.

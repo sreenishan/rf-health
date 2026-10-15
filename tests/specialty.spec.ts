@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { loginAs, panel } from "./support/ui";
+import { loginAs, pageShown, panel } from "./support/ui";
 import { RUN, registerPatient } from "./support/journey";
 
 /**
@@ -52,6 +52,7 @@ async function asAdmin(page: Page) {
 /** Open the specialty's edit form if it exists, else the add form. Returns the form. */
 async function specialtyForm(page: Page) {
   await page.goto("/masters/specialties");
+  await pageShown(page);
   const edit = page.getByRole("link", { name: `Edit ${SPECIALTY}`, exact: true });
   if ((await edit.count()) > 0) {
     await edit.click();
@@ -93,6 +94,7 @@ test("administrator adds a specialty on the generic template, and a consultant i
 
   // A consultant in the new specialty, through the consultant master.
   await page.goto("/masters/consultants");
+  await pageShown(page);
   const editConsultant = page.getByRole("link", { name: `Edit ${CONSULTANT.name}`, exact: true });
   const consultantExists = (await editConsultant.count()) > 0;
   if (consultantExists) {
@@ -110,6 +112,7 @@ test("administrator adds a specialty on the generic template, and a consultant i
 
   // The master counts them.
   await page.goto("/masters/specialties");
+  await pageShown(page);
   await expect(specialtyRow(page).getByRole("cell").nth(4)).not.toHaveText("0");
 
   // Deactivated, it warns about its consultants and leaves the booking screen;
@@ -119,6 +122,7 @@ test("administrator adds a specialty on the generic template, and a consultant i
   await deactivate.form.getByRole("button", { name: "Save Changes" }).click();
   await expect(page.getByText(new RegExp(`${SPECIALTY} saved as inactive\\. \\d+ consultants? (is|are) still filed under it`))).toBeVisible();
   await page.goto(`/patients/${SEEDED_PATIENT_ID}/book-opd`);
+  await pageShown(page);
   await expect(page.getByRole("link", { name: SPECIALTY, exact: true })).toHaveCount(0);
 
   const reactivate = await specialtyForm(page);

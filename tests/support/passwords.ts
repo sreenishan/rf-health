@@ -101,10 +101,13 @@ export async function adminSetsPassword(page: Page, username: string, password: 
 /** On My Account: replace the current password with a new one. */
 export async function changeOwnPassword(page: Page, current: string, next: string): Promise<void> {
   if (new URL(page.url()).pathname !== "/account") await page.goto("/account");
+  const submit = page.getByRole("button", { name: "Change Password" });
+  // A submission still in flight resets this form when it settles: wait for it first.
+  await expect(submit).toBeEnabled();
   await page.locator('input[name="current"]').fill(current);
   await page.locator('input[name="next"]').fill(next);
   await page.locator('input[name="confirm"]').fill(next);
-  await page.getByRole("button", { name: "Change Password" }).click();
+  await submit.click();
 }
 
 /** A password that meets the rule, for one-off use in a spec. */
