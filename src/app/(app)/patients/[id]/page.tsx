@@ -146,6 +146,7 @@ export default async function PatientProfilePage({
         startedAt: encounter.startedAt,
         endedAt: encounter.endedAt,
         status: encounter.status,
+        consultantId: encounter.consultantId,
         consultantName: consultant.name,
         closedReason: encounter.closedReason,
         closedNote: encounter.closedNote,
@@ -197,12 +198,15 @@ export default async function PatientProfilePage({
     amendmentsFor(labs.filter((l) => l.order.amendedAt).map((l) => l.order.id)),
     addendaFor(imaging.filter((r) => r.report).map((r) => r.order.id)),
   ]);
-  // Each order names the consultant treating when it was ordered, as its
-  // printed report does (GAP-005), not whoever treats the patient now.
+  // Each order and each medicine names the consultant treating when it was
+  // ordered, as its printed document does (GAP-005), not whoever treats the
+  // patient now.
   const consultantAt: Awaited<ReturnType<typeof consultantsOfRecord>> =
     tab === "investigations"
       ? await consultantsOfRecord([...labs.map((l) => l.encounter), ...imaging.map((r) => r.encounter)])
-      : () => undefined;
+      : tab === "prescriptions"
+        ? await consultantsOfRecord(encounters)
+        : () => undefined;
 
   // Printable documents: only ones whose print page will actually render. A
   // title names the visit, never a consultant: each document names its own,
@@ -431,7 +435,7 @@ export default async function PatientProfilePage({
                       <TD numeric>{r.quantity}</TD>
                       <TD className="whitespace-nowrap text-[13px] tnum text-ink-2">{fmtDate(r.orderedAt)}</TD>
                       <TD className="whitespace-nowrap text-[13px] text-ink-3">
-                        {e ? `${e.department} · ${e.type.toUpperCase()}` : "–"}
+                        {e ? `${e.department} · ${(consultantAt(e, r.orderedAt) ?? { name: e.consultantName }).name}` : "–"}
                       </TD>
                     </TR>
                   );

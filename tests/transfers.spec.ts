@@ -762,6 +762,13 @@ test("each issued document names the consultant of its own time, through two con
   await expect(rxDoc).toContainText("Prescription");
   await expect(rxDoc).toContainText(`${DEPARTMENT} · IPD`);
   await expect(rxDoc).not.toContainText(treating.first);
+  // The Prescriptions tab names each medicine's consultant of record, as the print does.
+  await page.goto(`/patients/${a!.id}?tab=prescriptions`);
+  await recordShown(page);
+  const rxRows = panel(page, /^Prescriptions$/).getByRole("row");
+  await expect(rxRows.filter({ hasText: WARD_DRUG_BEFORE.name })).toContainText(`${DEPARTMENT} · ${treating.first}`);
+  await expect(rxRows.filter({ hasText: WARD_DRUG.name })).toContainText(`${DEPARTMENT} · ${treating.second}`);
+  await expect(rxRows.filter({ hasText: WARD_DRUG_AFTER.name })).toContainText(`${DEPARTMENT} · ${treating.first}`);
 });
 
 /* ── 6 · Room rent: running, then on the final bill ──────────────────────── */
