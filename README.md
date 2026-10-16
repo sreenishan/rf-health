@@ -66,6 +66,10 @@ request. An empty database is seeded on the first request only with
 sets it up. On Vercel, migrations never run from a request: run
 `npm run db:migrate` deliberately.
 
+Migrations apply in journal order, and drizzle skips a migration whose journal
+`when` is older than the newest one already applied: apply `0014_transfers`
+(GAP-005) before `0015_result_corrections`, or in the same `db:migrate` run.
+
 Row Level Security is on for every table with no policies, and the public
 `anon`/`authenticated` roles have no grants, so the Supabase REST API exposes
 nothing. Only the server, through `DATABASE_URL`, reads the data.

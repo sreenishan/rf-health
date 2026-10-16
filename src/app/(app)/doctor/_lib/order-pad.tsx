@@ -113,7 +113,7 @@ export async function InvestigationsPanel({
                         {v.value}
                         {v.unit ? ` ${v.unit}` : ""}
                       </span>
-                      <OriginalValue original={v.original} unit={v.unit} />
+                      <OriginalValue original={v.original} unit={v.unit} wrap={!v.unit} />
                     </li>
                   ))}
                 </ul>

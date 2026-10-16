@@ -477,7 +477,7 @@ export default async function PatientProfilePage({
                         {amended.get(l.order.id)?.map((v) => (
                           <span key={v.resultId} data-amended-value className="mt-[4px] block text-[12.5px] text-ink">
                             {v.analyte}: <span className="font-semibold">{v.value}{v.unit ? ` ${v.unit}` : ""}</span>
-                            <OriginalValue original={v.original} unit={v.unit} />
+                            <OriginalValue original={v.original} unit={v.unit} wrap={!v.unit} />
                           </span>
                         ))}
                         {l.order.amendedAt && (

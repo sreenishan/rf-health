@@ -328,7 +328,7 @@ export default async function LabOrderPage({
                         )}
                       >
                         {r.value}
-                        {h?.amended && <OriginalValue original={h.original} unit={r.unit} />}
+                        {h?.amended && <OriginalValue original={h.original} unit={r.unit} wrap={!r.unit} />}
                       </TD>
                       <TD className="text-[12px] text-ink-2">{r.unit ?? "–"}</TD>
                       <TD className="tnum text-[12px] text-ink-2">{r.refRange ?? "–"}</TD>
@@ -447,6 +447,9 @@ export default async function LabOrderPage({
                 </p>
                 <form action={releaseLabReport} className="mt-3">
                   <input type="hidden" name="labOrderId" value={order.id} />
+                  {/* The corrections these values carry: a correction made after
+                      this page was drawn stops the release (GAP-008). */}
+                  <input type="hidden" name="basis" value={ctx.revisions.length} />
                   <SubmitButton className="w-full">
                     Release Report
                   </SubmitButton>

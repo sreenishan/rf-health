@@ -9,6 +9,7 @@ import { FlagMark, StageBadge } from "../_lib/ui";
 import { waitedFor } from "../_lib/analytes";
 import {
   CRITICAL_WINDOW_HOURS,
+  amendedValueText,
   criticalOrders,
   criticalValueText,
   labRows,
@@ -232,7 +233,8 @@ export default async function ResultEntryPage({
 /**
  * Every lab order with a critical value written in the alert window (entered,
  * or corrected or amended to it), newest first, one row per order listing its
- * critical analytes as they stand, an amended order marked Amended. The
+ * critical analytes as they stand, an amended order marked Amended and an
+ * amended value shown with the value first released. The
  * dashboard and header alerts show the newest few of these one by one; this is
  * the whole list. Nothing here marks an alert as seen.
  */
@@ -312,7 +314,7 @@ async function CriticalResults() {
                     <ul className="flex flex-col gap-1 py-[6px]">
                       {o.values.map((v, i) => (
                         <li key={i} className="tnum text-[12.5px] font-medium text-critical">
-                          {criticalValueText(v)}
+                          {v.amended ? amendedValueText(v) : criticalValueText(v)}
                         </li>
                       ))}
                     </ul>

@@ -3,6 +3,10 @@
 -- columns and a CHECK on lab_order, and two new tables. No existing row is
 -- rewritten.
 --
+-- ORDER: apply 0014_transfers (GAP-005) before this file, or in the same
+-- db:migrate run. drizzle skips a migration whose journal 'when' is older than
+-- the newest one already applied, so 0014 applied after 0015 never runs.
+--
 -- LABORATORY. A lab user may change an entered value (correctLabResult and
 -- amendLabResult in src/app/actions/diagnostics.ts):
 --   before release  a correction of an entered value, with a reason;

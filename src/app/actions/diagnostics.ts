@@ -253,27 +253,54 @@ export async function enterResults(fd: FormData) {
  *
  * Stamps only the rows that carry no stamp yet, so releasing twice cannot
  * rewrite who released it or when.
+ *
+ * The form posts `basis`, how many corrections the order had when the page
+ * was drawn (GAP-008). A release from a page drawn before a correction (or a
+ * post with no basis) stamps nothing: the values on that page are not the ones
+ * that would be released, so the pathologist reviews them and releases again.
  */
 export async function releaseLabReport(fd: FormData) {
   const user = await authorize(["lab"]);
   const labOrderId = num(fd, "labOrderId");
   if (!isId(labOrderId)) redirect("/lab/results");
+  const basis = basisOf(str(fd, "basis"));
 
   // Under the order's lock, as a correction takes it: a correction and the
-  // release of the same order land one after the other, never interleaved.
-  const stamped = await db.transaction(async (tx) => {
+  // release of the same order land one after the other, never interleaved,
+  // and the count of corrections read here is the one the release goes with.
+  const outcome = await db.transaction(async (tx): Promise<"stamped" | "stale" | "none"> => {
       await lockLabOrder(tx, labOrderId);
-      return (await tx
+      const unstamped = await tx
+          .select({ id: labResult.id })
+          .from(labResult)
+          .where(and(eq(labResult.labOrderId, labOrderId), isNull(labResult.validatedAt)))
+          .limit(1)
+          .then(first);
+      if (!unstamped) return "none";
+      const [{ n: revisions }] = await tx
+          .select({ n: sql<number>`count(*)::int` })
+          .from(labResultRevision)
+          .where(eq(labResultRevision.labOrderId, labOrderId));
+      if (basis !== Number(revisions)) return "stale";
+      const stamped = (await tx
           .update(labResult)
           .set({ validatedAt: new Date(), validatedBy: user.id })
           .where(and(eq(labResult.labOrderId, labOrderId), isNull(labResult.validatedAt)))).rowCount ?? 0;
+      return stamped > 0 ? "stamped" : "none";
     });
 
   revalidatePath("/lab/results");
   revalidatePath("/lab/reports");
   revalidatePath(`/lab/results/${labOrderId}`);
 
-  if (stamped > 0) {
+  if (outcome === "stale") {
+    await flash(
+      "Not released. The results were corrected after this page was opened: review them and release again.",
+      "error"
+    );
+    redirect(`/lab/results/${labOrderId}`);
+  }
+  if (outcome === "stamped") {
     await flash("Lab report released.");
     redirect(`/print/lab-report/${labOrderId}`);
   }
@@ -381,6 +408,12 @@ async function reviseLabResult(user: AppUser, fd: FormData, stage: RevisionStage
       const plan = planLabRevision(analytes, stored, newValueOf, sex);
       if (!plan.ok) throw new Refused(plan.error);
 
+      // The report's release stamp, as on its rows (read under the lock). A row
+      // an amendment adds is released under that stamp, so who released the
+      // report and when stay the pathologist's; who amended it and when are on
+      // the revision row and the order's amended marker.
+      const release = rows.find((r) => r.validatedAt);
+
       const now = new Date();
       const audit: Change[] = [];
       for (const c of plan.changes) {
@@ -388,7 +421,7 @@ async function reviseLabResult(user: AppUser, fd: FormData, stage: RevisionStage
         let resultId = c.resultId;
         if (resultId === null) {
           // An optional text left blank at entry, given now. After release it
-          // is released with the amendment.
+          // carries the report's release stamp.
           resultId = (
             await tx
               .insert(labResult)
@@ -401,8 +434,8 @@ async function reviseLabResult(user: AppUser, fd: FormData, stage: RevisionStage
                 flag: c.newFlag,
                 enteredAt: now,
                 enteredBy: user.id,
-                validatedAt: amending ? now : null,
-                validatedBy: amending ? user.id : null,
+                validatedAt: amending ? (release?.validatedAt ?? null) : null,
+                validatedBy: amending ? (release?.validatedBy ?? null) : null,
               })
               .returning({ id: labResult.id })
               .then(one)

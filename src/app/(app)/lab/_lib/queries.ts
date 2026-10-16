@@ -168,8 +168,19 @@ export type CriticalOrder = {
   released: boolean;
   /** A released result on the order was amended (GAP-008). */
   amended: boolean;
-  /** Its critical analytes, in entry order, exactly as they stand. */
-  values: { analyte: string; value: string; unit: string | null }[];
+  /**
+   * Its critical analytes, in entry order, exactly as they stand. `amended`:
+   * this value was amended after release, and `original` is the value first
+   * released (null: none was reported), shown beside it (`amendedValueText`).
+   */
+  values: {
+    resultId: number;
+    analyte: string;
+    value: string;
+    unit: string | null;
+    amended: boolean;
+    original: string | null;
+  }[];
 };
 
 /**
@@ -192,6 +203,7 @@ const valueWrittenAt = sql<Date>`greatest(${labResult.enteredAt}, (select max(${
 export async function criticalOrders(since: Date): Promise<CriticalOrder[]> {
   const rows = await db
       .select({
+        resultId: labResult.id,
         analyte: labResult.analyte,
         value: labResult.value,
         unit: labResult.unit,
@@ -229,8 +241,22 @@ export async function criticalOrders(since: Date): Promise<CriticalOrder[]> {
       };
       byOrder.set(r.orderId, order);
     }
-    order.values.push({ analyte: r.analyte, value: r.value, unit: r.unit });
+    order.values.push({ resultId: r.resultId, analyte: r.analyte, value: r.value, unit: r.unit, amended: false, original: null });
     if (at.getTime() > order.at.getTime()) order.at = at;
+  }
+
+  // An amended value is shown with the value first released.
+  const amended = [...byOrder.values()].filter((o) => o.amended).map((o) => o.orderId);
+  if (amended.length > 0) {
+    const amendments = await amendmentsFor(amended);
+    for (const id of amended) {
+      const firstReleased = new Map((amendments.get(id) ?? []).map((a) => [a.resultId, a.original]));
+      for (const v of byOrder.get(id)!.values) {
+        if (!firstReleased.has(v.resultId)) continue;
+        v.amended = true;
+        v.original = firstReleased.get(v.resultId) ?? null;
+      }
+    }
   }
   return [...byOrder.values()].sort((a, b) => b.at.getTime() - a.at.getTime() || b.orderId - a.orderId);
 }

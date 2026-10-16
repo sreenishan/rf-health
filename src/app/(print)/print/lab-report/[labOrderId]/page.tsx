@@ -107,7 +107,7 @@ export default async function LabReportDocument({
                 </TD>
                 <TD numeric className={r.flag !== "normal" ? "font-bold" : undefined}>
                   {r.value}
-                  {h?.amended && <OriginalValue original={h.original} unit={r.unit} print />}
+                  {h?.amended && <OriginalValue original={h.original} unit={r.unit} wrap={!r.unit} print />}
                 </TD>
                 <TD>{r.unit ?? "–"}</TD>
                 <TD className="text-ink-3">{r.refRange ?? "–"}</TD>

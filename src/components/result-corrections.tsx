@@ -19,21 +19,29 @@ export function AmendedBadge({ className }: { className?: string }) {
   );
 }
 
-/** The value first released, beneath the value in force. */
+/**
+ * The value first released, beneath the value in force. `wrap`: a text or
+ * choice value (a culture's organism, a sensitivity line) wraps inside its
+ * cell; a number with its unit stays on one line. Only a numeric analyte
+ * stores a unit, so call sites pass `wrap={!unit}`.
+ */
 export function OriginalValue({
   original,
   unit,
+  wrap,
   print = false,
 }: {
   original: string | null;
   unit?: string | null;
+  wrap: boolean;
   print?: boolean;
 }) {
   return (
     <span
       data-original-value
       className={cn(
-        "block whitespace-nowrap font-normal",
+        "block font-normal",
+        wrap ? "whitespace-normal break-words" : "whitespace-nowrap",
         print ? "text-[9px] leading-tight text-ink-2" : "text-[11.5px] leading-snug text-ink-3"
       )}
     >
