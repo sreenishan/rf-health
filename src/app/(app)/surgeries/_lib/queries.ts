@@ -18,7 +18,7 @@ import {
 } from "@/lib/surgery";
 import { addDays, startOfDay } from "@/app/(app)/appointments/_lib/scheduling";
 import { LAB_STAGE_TONE, labRows } from "@/app/(app)/lab/_lib/queries";
-import { radiologyRows } from "@/app/(app)/radiology/_lib/queries";
+import { addendaFor, radiologyRows } from "@/app/(app)/radiology/_lib/queries";
 
 /**
  * Reading surgery cases: the surgery list, one case's record, a patient's
@@ -301,7 +301,19 @@ export type PatientOrder = InvestigationLink & {
   tone: Tone;
   /** The released report, when there is one. */
   reportHref: string | null;
+  /**
+   * How the report was corrected after the fact (GAP-008): "Amended" for a lab
+   * result amended after release, "Addendum" (or "2 addenda") for a signed
+   * imaging report with addenda; null otherwise.
+   */
+  correction: string | null;
 };
+
+/** "Addendum", "2 addenda", or null for a report with none. */
+function addendaLabel(n: number): string | null {
+  if (n === 0) return null;
+  return n === 1 ? "Addendum" : `${n} addenda`;
+}
 
 const RADIOLOGY_TONE: Record<string, Tone> = { ordered: "neutral", performed: "info", reported: "ok" };
 
@@ -312,6 +324,7 @@ const RADIOLOGY_TONE: Record<string, Tone> = { ordered: "neutral", performed: "i
  */
 export async function patientOrders(patientId: number): Promise<PatientOrder[]> {
   const [labs, imaging] = await Promise.all([labRows(), radiologyRows()]);
+  const addenda = await addendaFor(imaging.filter((r) => r.patient.id === patientId && r.report).map((r) => r.order.id));
   const lab: PatientOrder[] = labs
     .filter((r) => r.patient.id === patientId)
     .map((r) => ({
@@ -322,6 +335,7 @@ export async function patientOrders(patientId: number): Promise<PatientOrder[]> 
       stage: LAB_ORDER_STATUS[r.stage],
       tone: LAB_STAGE_TONE[r.stage],
       reportHref: r.stage === "validated" ? `/print/lab-report/${r.order.id}` : null,
+      correction: r.order.amendedAt ? "Amended" : null,
     }));
   const rad: PatientOrder[] = imaging
     .filter((r) => r.patient.id === patientId)
@@ -333,6 +347,7 @@ export async function patientOrders(patientId: number): Promise<PatientOrder[]> 
       stage: RADIOLOGY_STATUS[r.order.status as keyof typeof RADIOLOGY_STATUS] ?? r.order.status,
       tone: RADIOLOGY_TONE[r.order.status] ?? "neutral",
       reportHref: r.report ? `/print/radiology-report/${r.order.id}` : null,
+      correction: addendaLabel(addenda.get(r.order.id)?.length ?? 0),
     }));
   return [...lab, ...rad].sort((a, b) => b.orderedAt.getTime() - a.orderedAt.getTime() || b.orderId - a.orderId);
 }
