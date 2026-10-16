@@ -73,8 +73,20 @@ export const encounter = pgTable("encounter", {
    * canonical ordering and labels — never hardcode these strings in a screen.
    *   waiting → vitals_done → in_consultation → consulted
    *           → admission_advised → admitted → discharged → billed
+   * An OPD or casualty visit may instead end as `entered_in_error` or
+   * `left_unseen` (see @/lib/visit-closure).
    */
   status: text("status").notNull(),
+  /**
+   * How a closed visit was closed (migration 0012): the fixed reason, the
+   * optional note, who closed it and when. Set once, with the closing status
+   * (a CHECK requires the reason, author and time on a closed visit); null on
+   * every other visit.
+   */
+  closedReason: text("closed_reason"),
+  closedNote: text("closed_note"),
+  closedBy: integer("closed_by").references(() => appUser.id),
+  closedAt: ts("closed_at"),
 });
 
 export const admission = pgTable("admission", {
@@ -823,8 +835,42 @@ export const billVoid = pgTable("bill_void", {
   voidedAt: ts("voided_at").notNull(),
 });
 
+/**
+ * A charge line reversed on a voided bill (migration 0013; GAP-010, an
+ * owner-approved exception to forward-only). While a final bill is voided and
+ * its visit reopened, a billing user may reverse one charge line with a reason:
+ * the reversal is a NEW `bill_line` (`reversalLineId`) carrying the original's
+ * qty, amount and shares negated, and this row links it to the line it
+ * reverses (`billLineId`). Nothing is deleted or edited: both lines stay on the
+ * bill and every total, being a sum of the lines, nets them. A side table, like
+ * `bill_posting`, so `bill_line` keeps its shape. A line is reversed at most
+ * once and a reversal is never reversed (unique indexes, and reverseBillLine).
+ * Only ever inserted.
+ */
+export const billLineReversal = pgTable("bill_line_reversal", {
+  id: serial("id").primaryKey(),
+  encounterId: integer("encounter_id")
+    .notNull()
+    .references(() => encounter.id),
+  /** The line reversed. */
+  billLineId: integer("bill_line_id")
+    .notNull()
+    .references(() => billLine.id),
+  /** The negative line written to reverse it. */
+  reversalLineId: integer("reversal_line_id")
+    .notNull()
+    .references(() => billLine.id),
+  /** One of REVERSAL_REASONS in @/lib/constants. */
+  reason: text("reason").notNull(),
+  /** Optional free-text detail, as entered. */
+  note: text("note"),
+  reversedBy: integer("reversed_by").references(() => appUser.id),
+  reversedAt: ts("reversed_at").notNull(),
+});
+
 export type Session = typeof session.$inferSelect;
 export type AuditLog = typeof auditLog.$inferSelect;
 export type SecurityEvent = typeof securityEvent.$inferSelect;
 export type NoteAddendum = typeof noteAddendum.$inferSelect;
 export type BillVoid = typeof billVoid.$inferSelect;
+export type BillLineReversal = typeof billLineReversal.$inferSelect;

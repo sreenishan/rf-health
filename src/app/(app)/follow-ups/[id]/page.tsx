@@ -95,7 +95,7 @@ export default async function FollowUpPage({ params }: { params: Promise<{ id: s
 
           {flags.open && canCancel && (
             <Panel title="Cancel Follow-up" bodyClassName="px-[20px] py-[16px]">
-              <CancelFollowUpForm followUpId={f.id} returnTo={here} booked={f.status === "booked"} />
+              <CancelFollowUpForm followUpId={f.id} returnTo={here} booked={f.status === "booked" && !flags.lapsed} />
             </Panel>
           )}
 

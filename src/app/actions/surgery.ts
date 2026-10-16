@@ -61,6 +61,7 @@ import {
 } from "@/lib/surgery";
 import { withParams } from "@/app/(app)/appointments/_lib/scheduling";
 import { keepSurgeryReason } from "@/app/(app)/surgeries/_lib/draft";
+import { isClosedVisit } from "@/lib/visit-closure";
 
 /**
  * Surgery cases and OT scheduling. Doctors plan, send for review, decide,
@@ -309,20 +310,25 @@ export async function planSurgery(formData: FormData) {
     await flash("Not planned. Choose the surgeon from the list.", "error");
     redirect(back);
   }
-  if (encounterId) {
-    const visit = await db
-      .select({ patientId: encounter.patientId })
-      .from(encounter)
-      .where(eq(encounter.id, encounterId))
-      .then(first);
-    if (visit?.patientId !== patientId) {
-      await flash("Not planned. That visit is not this patient's. Choose one of their own visits, or none.", "error");
-      redirect(back);
-    }
-  }
-
   const outcome = await guarded(() =>
-    db.transaction(async (tx): Promise<{ id: number } | { incapable: string }> => {
+    db.transaction(async (tx): Promise<{ id: number } | { incapable: string } | { refused: string }> => {
+      // The visit it belongs to, read under the row lock closeVisit takes, so a
+      // visit closed a moment ago is seen, and one being closed waits for this
+      // case to be filed (and then finds it recorded on the visit).
+      if (encounterId) {
+        const visit = await tx
+          .select({ patientId: encounter.patientId, status: encounter.status })
+          .from(encounter)
+          .where(eq(encounter.id, encounterId))
+          .for("update")
+          .then(first);
+        if (visit?.patientId !== patientId) {
+          return { refused: "Not planned. That visit is not this patient's. Choose one of their own visits, or none." };
+        }
+        if (isClosedVisit(visit.status)) {
+          return { refused: "Not planned. That visit was closed without a consultation. Choose another visit, or none." };
+        }
+      }
       // The surgeon's specialty as of now, under a share lock: an administrator
       // moving them to another specialty waits until this case is filed, so the
       // capability check and the snapshot both use the same, current value.
@@ -363,6 +369,10 @@ export async function planSurgery(formData: FormData) {
 
   if (outcome === "busy") {
     await flash("Not planned. The surgeon's record was changed at the same moment. Try again.", "error");
+    redirect(back);
+  }
+  if ("refused" in outcome) {
+    await flash(outcome.refused, "error");
     redirect(back);
   }
   if ("incapable" in outcome) {

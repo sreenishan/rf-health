@@ -10,13 +10,15 @@
  * payerShare + patientShare === amount exactly. Nothing here rounds on its own.
  */
 
-import { and, asc, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";
 import {
   db,
   admission,
+  appUser,
   bed,
   bedOccupancy,
   billLine,
+  billLineReversal,
   billPosting,
   consultant,
   encounter,
@@ -38,6 +40,7 @@ import {
   type Ward,
   billVoid, first } from "@/lib/db";
 import { BILL_CATEGORIES, type EncounterStatus } from "@/lib/constants";
+import { CLOSED_VISIT_STATUSES, isClosedVisit } from "@/lib/visit-closure";
 import { formatBillNo } from "@/lib/numbering";
 import { bedDays, splitRoomRent, splitShare } from "@/lib/money";
 
@@ -207,6 +210,23 @@ export function finalBillRefusal(
 }
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+/** The database or a transaction: anything that can run a select. */
+type Reader = Pick<Tx, "select" | "selectDistinct">;
+
+/**
+ * Runs independent reads and returns their results in order: side by side on
+ * the database's pool, one after another on a transaction, whose one
+ * connection runs one query at a time.
+ */
+async function readAll<T extends readonly unknown[] | []>(
+  reader: Reader,
+  reads: { [K in keyof T]: () => PromiseLike<T[K]> }
+): Promise<T> {
+  if (reader === db) return (await Promise.all(reads.map((read) => read()))) as unknown as T;
+  const out: unknown[] = [];
+  for (const read of reads) out.push(await read());
+  return out as unknown as T;
+}
 
 /**
  * Inside a transaction: lock the encounter row for the rest of it, provided the
@@ -217,15 +237,56 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * the bill closes (and is on it) or sees `billed` and is refused. Two postings of
  * the same item on one encounter queue behind each other the same way, so the
  * second re-reads the ledger after the first has committed.
+ *
+ * A visit closed without a consultation (Entered in Error, Left Without Being
+ * Seen) is refused the same way: nothing is charged, ordered or issued on it.
+ * closeVisit holds this row lock while it closes, so a write queued behind it
+ * re-reads the status and is refused.
  */
 export async function lockUnbilledEncounter(tx: Tx, encounterId: number): Promise<boolean> {
   const [row] = await tx
       .select({ id: encounter.id })
       .from(encounter)
-      .where(and(eq(encounter.id, encounterId), ne(encounter.status, STATUS_BILLED)))
+      .where(
+        and(
+          eq(encounter.id, encounterId),
+          ne(encounter.status, STATUS_BILLED),
+          notInArray(encounter.status, CLOSED_VISIT_STATUSES)
+        )
+      )
       .for("update");
   return !!row;
 }
+
+/**
+ * `lockUnbilledEncounter`, saying why it refused: "ok" (the row is now locked),
+ * "billed", or "closed" (closed without a consultation). The status is re-read
+ * in the same transaction after the refusal, so the billing desk and the
+ * pharmacy counter name the right reason (CLOSED_VISIT_NO_CHARGES for a closed
+ * visit, never "the bill is final").
+ */
+export async function lockChargeableEncounter(tx: Tx, encounterId: number): Promise<"ok" | "billed" | "closed"> {
+  if (await lockUnbilledEncounter(tx, encounterId)) return "ok";
+  const [row] = await tx.select({ status: encounter.status }).from(encounter).where(eq(encounter.id, encounterId));
+  return row && isClosedVisit(row.status) ? "closed" : "billed";
+}
+
+/**
+ * Can a charge line on this visit be reversed now? Only while its final bill is
+ * voided (GAP-010). Kept in the pure @/lib/bill-reversal so the pure specs can
+ * check it.
+ */
+export { reversalOpen } from "@/lib/bill-reversal";
+
+/**
+ * SQL condition on `bill_line`: the line is a charge in force, neither reversed
+ * nor itself a reversal entry (see `bill_line_reversal`). Sums never need it (a
+ * reversal's negative amounts already net the line it reverses); it is for
+ * questions about which charges stand, such as "is a consultation on the bill".
+ * The table is named in full: in a single-table select drizzle drops table
+ * names from columns, which would compare the subquery's own id.
+ */
+const LINE_IN_FORCE = sql`not exists (select 1 from "bill_line_reversal" blr where blr."bill_line_id" = "bill_line"."id" or blr."reversal_line_id" = "bill_line"."id")`;
 
 /* ────────────────────────────────────────────────────────────────────────────
  * The unbilled diff
@@ -240,8 +301,10 @@ export async function lockUnbilledEncounter(tx: Tx, encounterId: number): Promis
  *
  * `possiblyCharged`: the visit consultation (derived from the
  * "<Department> Consultation" tariff) when the bill already carries a line in
- * category Consultation, manual or posted. That line may already charge this
- * visit's consultation (a manual line added while the tariff was missing), or
+ * category Consultation, manual or posted, in force (a reversed line and its
+ * reversal entry charge nothing, see `bill_line_reversal`). That line may
+ * already charge this visit's consultation (a manual line added while the
+ * tariff was missing), or
  * be a separate one (a cross-consultation); only the billing user can tell.
  * Either way the visit consultation is treated as charged, the same way
  * `missingConsultationTariff` treats any Consultation line, so it is not
@@ -264,9 +327,16 @@ export type PendingCharges = {
  * The diff is exact, not string-matched: every posted charge left a row in
  * `bill_posting` keyed by (sourceKind, sourceId), so an item disappears from
  * this list the moment it is posted and a clerk cannot post it twice.
+ *
+ * `reader`: a transaction to read inside it (generateFinalBill, behind the
+ * encounter's row lock), else the database.
  */
-export async function getUnbilledItems(encounterId: number, now: Date = new Date()): Promise<UnbilledItem[]> {
-  return (await getPendingCharges(encounterId, now)).outstanding;
+export async function getUnbilledItems(
+  encounterId: number,
+  now: Date = new Date(),
+  reader: Reader = db
+): Promise<UnbilledItem[]> {
+  return (await getPendingCharges(encounterId, now, reader)).outstanding;
 }
 
 /** `getUnbilledItems` for many encounters at once (see `getPendingChargesByEncounter`). */
@@ -279,9 +349,13 @@ export async function getUnbilledItemsByEncounter(
 }
 
 /** This encounter's charges not yet posted: the outstanding ones, and a possibly charged consultation. */
-export async function getPendingCharges(encounterId: number, now: Date = new Date()): Promise<PendingCharges> {
+export async function getPendingCharges(
+  encounterId: number,
+  now: Date = new Date(),
+  reader: Reader = db
+): Promise<PendingCharges> {
   return (
-    (await getPendingChargesByEncounter([encounterId], now)).get(encounterId) ?? {
+    (await getPendingChargesByEncounter([encounterId], now, reader)).get(encounterId) ?? {
       outstanding: [],
       possiblyCharged: null,
     }
@@ -296,31 +370,36 @@ export async function getPendingCharges(encounterId: number, now: Date = new Dat
  */
 export async function getPendingChargesByEncounter(
   encounterIds: number[],
-  now: Date = new Date()
+  now: Date = new Date(),
+  reader: Reader = db
 ): Promise<Map<number, PendingCharges>> {
   const out = new Map<number, PendingCharges>();
   const ids = [...new Set(encounterIds)];
   if (ids.length === 0) return out;
 
-  const [postings, encs, allLabs, allStudies, allStays, consultationServices, consultationLines] = await Promise.all([
-    db
-      .select({ encounterId: billPosting.encounterId, k: billPosting.sourceKind, id: billPosting.sourceId })
-      .from(billPosting)
-      .where(inArray(billPosting.encounterId, ids)),
-    db.select().from(encounter).where(inArray(encounter.id, ids)),
-    db.select().from(labOrder).where(inArray(labOrder.encounterId, ids)).orderBy(asc(labOrder.id)),
-    db
-      .select()
-      .from(radiologyOrder)
-      .where(inArray(radiologyOrder.encounterId, ids))
-      .orderBy(asc(radiologyOrder.id)),
-    getStays(ids),
-    getConsultationServices(),
-    // The encounters whose bill already carries a line in category Consultation.
-    db
-      .selectDistinct({ encounterId: billLine.encounterId })
-      .from(billLine)
-      .where(and(inArray(billLine.encounterId, ids), eq(billLine.category, CONSULTATION))),
+  const [postings, encs, allLabs, allStudies, allStays, consultationServices, consultationLines] = await readAll(reader, [
+    () =>
+      reader
+        .select({ encounterId: billPosting.encounterId, k: billPosting.sourceKind, id: billPosting.sourceId })
+        .from(billPosting)
+        .where(inArray(billPosting.encounterId, ids)),
+    () => reader.select().from(encounter).where(inArray(encounter.id, ids)),
+    () => reader.select().from(labOrder).where(inArray(labOrder.encounterId, ids)).orderBy(asc(labOrder.id)),
+    () =>
+      reader
+        .select()
+        .from(radiologyOrder)
+        .where(inArray(radiologyOrder.encounterId, ids))
+        .orderBy(asc(radiologyOrder.id)),
+    () => getStays(ids, reader),
+    () => getConsultationServices(reader),
+    // The encounters whose bill already carries a line in category Consultation
+    // (one in force: a reversed line and its reversal entry charge nothing).
+    () =>
+      reader
+        .selectDistinct({ encounterId: billLine.encounterId })
+        .from(billLine)
+        .where(and(inArray(billLine.encounterId, ids), eq(billLine.category, CONSULTATION), LINE_IN_FORCE)),
   ]);
 
   const postedOf = groupBy(postings, (p) => p.encounterId);
@@ -348,14 +427,15 @@ export async function getPendingChargesByEncounter(
 
 /**
  * Inside a posting transaction, after `lockUnbilledEncounter`: does the bill
- * already carry a line in category Consultation? Adding a manual line takes the
- * same lock, so a line added a moment ago is seen here.
+ * already carry a line in category Consultation (in force, not reversed)?
+ * Adding a manual line and reversing one take the same lock, so a line added or
+ * reversed a moment ago is seen here.
  */
 export async function consultationLineOnBill(tx: Tx, encounterId: number): Promise<boolean> {
   const [row] = await tx
       .select({ id: billLine.id })
       .from(billLine)
-      .where(and(eq(billLine.encounterId, encounterId), eq(billLine.category, CONSULTATION)))
+      .where(and(eq(billLine.encounterId, encounterId), eq(billLine.category, CONSULTATION), LINE_IN_FORCE))
       .limit(1);
   return !!row;
 }
@@ -498,8 +578,8 @@ type Stay = {
 };
 
 /** Every bed occupancy on these encounters, oldest first, with its ward tariff. */
-async function getStays(encounterIds: number[]): Promise<Stay[]> {
-  return await db
+async function getStays(encounterIds: number[], reader: Reader = db): Promise<Stay[]> {
+  return await reader
       .select({
         encounterId: admission.encounterId,
         occupancyId: bedOccupancy.id,
@@ -518,8 +598,8 @@ async function getStays(encounterIds: number[]): Promise<Stay[]> {
 }
 
 /** Every consultation row in the service master. */
-async function getConsultationServices(): Promise<{ name: string; rate: number }[]> {
-  return await db
+async function getConsultationServices(reader: Reader = db): Promise<{ name: string; rate: number }[]> {
+  return await reader
       .select({ name: service.name, rate: service.rate })
       .from(service)
       .where(eq(service.category, "Consultation"));
@@ -552,31 +632,33 @@ function consultationServiceFor(
  * The consultation tariff this encounter needs and the service master lacks:
  * the exact service name to add, or null when its consultation is already
  * charged or a "<Specialty> Consultation" row exists. Charged means posted from
- * the tariff, or any line in category Consultation on the bill: a manual line
- * is how a clerk charges the consultation of a specialty with no tariff. The
- * derivation reads a Consultation line the same way (see `PendingCharges`):
- * once the tariff is added, the visit consultation it derives is possibly
- * already charged and does not hold up the final bill.
+ * the tariff, or any line in category Consultation in force on the bill (not
+ * reversed): a manual line is how a clerk charges the consultation of a
+ * specialty with no tariff. The derivation reads a Consultation line the same
+ * way (see `PendingCharges`): once the tariff is added, the visit consultation
+ * it derives is possibly already charged and does not hold up the final bill.
+ * `reader`: a transaction to read inside it, else the database.
  */
 export async function missingConsultationTariff(
-  enc: Pick<Encounter, "id" | "department">
+  enc: Pick<Encounter, "id" | "department">,
+  reader: Reader = db
 ): Promise<string | null> {
-  const posted = await db
+  const posted = await reader
     .select({ id: billPosting.id })
     .from(billPosting)
     .where(and(eq(billPosting.encounterId, enc.id), eq(billPosting.sourceKind, "consultation")))
     .limit(1)
     .then(first);
   if (posted) return null;
-  const charged = await db
+  const charged = await reader
     .select({ id: billLine.id })
     .from(billLine)
-    .where(and(eq(billLine.encounterId, enc.id), eq(billLine.category, CONSULTATION)))
+    .where(and(eq(billLine.encounterId, enc.id), eq(billLine.category, CONSULTATION), LINE_IN_FORCE))
     .limit(1)
     .then(first);
   if (charged) return null;
   const name = consultationServiceName(enc.department);
-  const tariff = await db
+  const tariff = await reader
     .select({ id: service.id })
     .from(service)
     .where(and(eq(service.category, CONSULTATION), eq(service.name, name)))
@@ -645,17 +727,72 @@ export function roomDifferentialPerDay(
  * Posted lines and bill summary
  * ──────────────────────────────────────────────────────────────────────────── */
 
-export async function getPostedLines(encounterId: number): Promise<BillLine[]> {
-  return await db
+/** Every line on this encounter's bill, oldest first. `reader`: a transaction to read inside it, else the database. */
+export async function getPostedLines(encounterId: number, reader: Reader = db): Promise<BillLine[]> {
+  return await reader
       .select()
       .from(billLine)
       .where(eq(billLine.encounterId, encounterId))
       .orderBy(asc(billLine.id));
 }
 
+/**
+ * One reversal on a bill (GAP-010): the line reversed, the negative entry that
+ * reverses it, why, who and when.
+ */
+export type LineReversal = {
+  /** The line reversed. */
+  lineId: number;
+  /** The negative entry written for it. */
+  reversalLineId: number;
+  reason: string;
+  note: string | null;
+  reversedAt: Date;
+  /** Who reversed it; null when the login is unknown. */
+  by: string | null;
+};
+
+/** Every reversal on this encounter's bill, oldest first. */
+export async function getLineReversals(encounterId: number): Promise<LineReversal[]> {
+  return await db
+      .select({
+        lineId: billLineReversal.billLineId,
+        reversalLineId: billLineReversal.reversalLineId,
+        reason: billLineReversal.reason,
+        note: billLineReversal.note,
+        reversedAt: billLineReversal.reversedAt,
+        by: appUser.name,
+      })
+      .from(billLineReversal)
+      .leftJoin(appUser, eq(appUser.id, billLineReversal.reversedBy))
+      .where(eq(billLineReversal.encounterId, encounterId))
+      .orderBy(asc(billLineReversal.id));
+}
+
+/**
+ * The reversals of a bill, looked up by line: `reversed` by the id of the line
+ * reversed, `reversing` by the id of the reversal entry. A line in neither is a
+ * charge in force.
+ */
+export function reversalsByLine(reversals: LineReversal[]): {
+  reversed: Map<number, LineReversal>;
+  reversing: Map<number, LineReversal>;
+} {
+  return {
+    reversed: new Map(reversals.map((r) => [r.lineId, r])),
+    reversing: new Map(reversals.map((r) => [r.reversalLineId, r])),
+  };
+}
+
 export type BillSummary = {
+  /**
+   * Every line on the bill, a reversed line and its reversal entry included:
+   * both stay on the bill, and the entry's negative amounts net the line.
+   */
   lines: BillLine[];
-  /** Sum of every posted line amount. */
+  /** The bill's reversals (see `reversalsByLine`). */
+  reversals: LineReversal[];
+  /** Sum of every posted line amount, net of reversals. */
   gross: number;
   /** What the payer covers across all lines. */
   payerTotal: number;
@@ -671,8 +808,14 @@ export type BillSummary = {
   billDate: Date;
 };
 
+/**
+ * The bill's figures, summed over every line. A reversal entry carries the
+ * reversed line's qty, amount and shares negated (at the same rate), so every
+ * sum nets the two: the gross, both shares, and the room differential, which is
+ * worked per day at the line's rate times its (negative) qty.
+ */
 export async function getBillSummary(encounterId: number): Promise<BillSummary> {
-  const lines = await getPostedLines(encounterId);
+  const [lines, reversals] = await Promise.all([getPostedLines(encounterId), getLineReversals(encounterId)]);
   const ctx = await getBillingContext(encounterId);
   const p = ctx?.payer ?? SELF_PAY;
 
@@ -692,6 +835,7 @@ export async function getBillSummary(encounterId: number): Promise<BillSummary> 
 
   return {
     lines,
+    reversals,
     gross,
     payerTotal,
     patientTotal,
@@ -703,14 +847,15 @@ export async function getBillSummary(encounterId: number): Promise<BillSummary> 
   };
 }
 
-/** A bill summary's figures without the lines themselves (or the room differential). */
-export type BillTotals = Omit<BillSummary, "lines" | "roomDifferential">;
+/** A bill summary's figures without the lines themselves (or their reversals, or the room differential). */
+export type BillTotals = Omit<BillSummary, "lines" | "reversals" | "roomDifferential">;
 
 /**
  * `getBillSummary`'s figures for many encounters at once, in three grouped
  * queries rather than five per encounter. Each figure is computed exactly as
  * the summary computes it, so a worklist row and the printed bill agree:
- * sums of the posted lines; the bill date is the `created_at` of the last
+ * sums of the posted lines, reversal entries included (so net of reversals);
+ * the bill date is the `created_at` of the last
  * posted line (highest id), else now; the payer comes through
  * `encounter_payer` (self-pay when none); the advance is the latest
  * admission's. Every requested encounter is in the map.

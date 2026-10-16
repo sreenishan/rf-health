@@ -2,9 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq, sql } from "drizzle-orm";
-import { db, admission, auditLog, billLine, billPosting, billVoid, claim, encounter, first } from "@/lib/db";
-import { VOID_REASONS } from "@/lib/constants";
+import { and, eq, or, sql } from "drizzle-orm";
+import { db, admission, auditLog, billLine, billLineReversal, billPosting, billVoid, claim, encounter, first } from "@/lib/db";
+import { REVERSAL_REASONS, VOID_REASONS } from "@/lib/constants";
 import { inr } from "@/lib/money";
 import {
   billableStatus,
@@ -16,8 +16,9 @@ import {
   getPendingCharges,
   getPostedLines,
   getUnbilledItems,
-  lockUnbilledEncounter,
+  lockChargeableEncounter,
   missingConsultationTariff,
+  reversalOpen,
   STATUS_BILLED,
   billNo,
   getBillSummary,
@@ -27,13 +28,18 @@ import {
 import type { Payer } from "@/lib/db";
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
+import { isUniqueViolation } from "@/lib/db/errors";
+import { CLOSED_VISIT_NO_CHARGES, isClosedVisit } from "@/lib/visit-closure";
 
 /**
  * Charge posting (§5.10) and bill finalisation (§5.11).
  *
- * Forward-only: charges are posted, never edited, voided or reversed. Every
- * derived charge writes a `bill_posting` row alongside its `bill_line`, which
- * is what keeps the unbilled list exact and makes a double-click harmless.
+ * Forward-only: charges are posted, never edited or deleted. Every derived
+ * charge writes a `bill_posting` row alongside its `bill_line`, which is what
+ * keeps the unbilled list exact and makes a double-click harmless. Two
+ * owner-approved corrections exist, both audited: a final bill is voided and
+ * reissued (`voidBill`), and while it is voided a wrong charge line is reversed
+ * by a new negative entry (`reverseBillLine`).
  *
  * Money never arrives from the browser for derived items — the Post buttons
  * submit only (sourceKind, sourceId) and the rate is re-read from the service
@@ -50,6 +56,18 @@ function refresh(encounterId: number) {
 /** Refusal shown when a charge arrives after the final bill has been raised. */
 const BILL_IS_FINAL = "This bill is final. Void it before posting further charges.";
 
+/**
+ * The refusal for a charge on a visit that takes none: billed (void the bill
+ * first), or closed without a consultation (there is no bill to void).
+ */
+const notChargeable = (why: "billed" | "closed") => (why === "closed" ? CLOSED_VISIT_NO_CHARGES : BILL_IS_FINAL);
+
+/** Read before the lock (and decided again under it): why this visit takes no charge, or null. */
+function statusRefusal(status: string): string | null {
+  if (status === STATUS_BILLED) return BILL_IS_FINAL;
+  return isClosedVisit(status) ? CLOSED_VISIT_NO_CHARGES : null;
+}
+
 /** Thrown inside a transaction to roll it back, carrying the sentence to show. */
 class Refused extends Error {}
 
@@ -63,11 +81,11 @@ const CONSULTATION_ADDED_MEANWHILE =
 
 /**
  * What `post` did: posted (or found already posted), refused because the visit
- * is billed, or refused because the visit consultation would land on top of a
- * Consultation line without the clerk's confirmation. Nothing is written when
- * it refuses.
+ * is billed or was closed without a consultation, or refused because the visit
+ * consultation would land on top of a Consultation line without the clerk's
+ * confirmation. Nothing is written when it refuses.
  */
-type PostOutcome = "posted" | "billed" | "consultation_on_bill";
+type PostOutcome = "posted" | "billed" | "closed" | "consultation_on_bill";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -90,8 +108,9 @@ async function postedAlready(tx: Tx, encounterId: number, item: UnbilledItem): P
 /**
  * Posts derived charges. Each bill line and its ledger entry are written in one
  * transaction, so a line never lands without the posting that stops it being
- * billed again. The encounter row is locked first (see `lockUnbilledEncounter`),
- * which refuses a visit already billed and queues a second posting of the same
+ * billed again. The encounter row is locked first (see `lockChargeableEncounter`),
+ * which refuses a visit already billed or closed without a consultation, and
+ * queues a second posting of the same
  * item behind the first, so the ledger re-read below sees it and skips it.
  *
  * The visit consultation is never posted on top of a line in category
@@ -106,8 +125,9 @@ async function post(
   payer: Payer,
   confirmedConsultation = false
 ): Promise<PostOutcome> {
-  return await db.transaction(async (tx) => {
-        if (!(await lockUnbilledEncounter(tx, encounterId))) return "billed" as const;
+  return await db.transaction(async (tx): Promise<PostOutcome> => {
+        const lock = await lockChargeableEncounter(tx, encounterId);
+        if (lock !== "ok") return lock;
 
         const consultation = items.find((i) => i.sourceKind === "consultation");
         if (
@@ -168,8 +188,9 @@ export async function postCharge(formData: FormData): Promise<void> {
 
   const ctx = await getBillingContext(encounterId);
   if (ctx) {
-    if (ctx.encounter.status === STATUS_BILLED) {
-      await flash(BILL_IS_FINAL, "error");
+    const refused = statusRefusal(ctx.encounter.status);
+    if (refused) {
+      await flash(refused, "error");
       redirect(back);
     }
     const pending = await getPendingCharges(encounterId);
@@ -177,9 +198,9 @@ export async function postCharge(formData: FormData): Promise<void> {
       (i) => i.sourceKind === sourceKind && i.sourceId === sourceId
     );
     const outcome = item ? await post(encounterId, [item], ctx.payer, confirmedConsultation) : "posted";
-    if (outcome === "billed") {
+    if (outcome === "billed" || outcome === "closed") {
       refresh(encounterId);
-      await flash(BILL_IS_FINAL, "error");
+      await flash(notChargeable(outcome), "error");
       redirect(back);
     }
     if (outcome === "consultation_on_bill") {
@@ -206,14 +227,15 @@ export async function postAllCharges(formData: FormData): Promise<void> {
 
   const ctx = await getBillingContext(encounterId);
   if (ctx) {
-    if (ctx.encounter.status === STATUS_BILLED) {
-      await flash(BILL_IS_FINAL, "error");
+    const refused = statusRefusal(ctx.encounter.status);
+    if (refused) {
+      await flash(refused, "error");
       redirect(back);
     }
     const outcome = await post(encounterId, await getUnbilledItems(encounterId), ctx.payer);
-    if (outcome === "billed") {
+    if (outcome === "billed" || outcome === "closed") {
       refresh(encounterId);
-      await flash(BILL_IS_FINAL, "error");
+      await flash(notChargeable(outcome), "error");
       redirect(back);
     }
     if (outcome === "consultation_on_bill") {
@@ -242,14 +264,16 @@ export async function addManualLine(formData: FormData): Promise<void> {
   const back = `/billing/${encounterId}`;
 
   const ctx = await getBillingContext(encounterId);
-  if (ctx && ctx.encounter.status === STATUS_BILLED) {
-    await flash(BILL_IS_FINAL, "error");
+  const refused = ctx && statusRefusal(ctx.encounter.status);
+  if (refused) {
+    await flash(refused, "error");
     redirect(back);
   }
   if (ctx && description && category) {
     const shares = computeLineShares(category, qty, rate, ctx.payer);
     const added = await db.transaction(async (tx) => {
-          if (!(await lockUnbilledEncounter(tx, encounterId))) return false;
+          const lock = await lockChargeableEncounter(tx, encounterId);
+          if (lock !== "ok") return lock;
           await tx.insert(billLine)
                 .values({
                   encounterId,
@@ -262,11 +286,11 @@ export async function addManualLine(formData: FormData): Promise<void> {
                   patientShare: shares.patientShare,
                   createdAt: new Date(),
                 });
-          return true;
+          return "added" as const;
         });
-    if (!added) {
+    if (added !== "added") {
       refresh(encounterId);
-      await flash(BILL_IS_FINAL, "error");
+      await flash(notChargeable(added), "error");
       redirect(back);
     }
   }
@@ -284,11 +308,15 @@ export async function addManualLine(formData: FormData): Promise<void> {
  * the same rule the screen uses to offer the button (`finalBillRefusal`). A
  * visit consultation that a Consultation line on the bill possibly already
  * charges is not outstanding, so it does not hold the bill up (see
- * `PendingCharges` in @/lib/billing). The status change is
- * conditional on the status read here, so a visit that moved in the meantime,
- * or a second click, changes nothing. Posted lines are never removed, so the
- * line check cannot go stale; a charge being posted at this moment holds the
- * encounter row and this update waits for it, so that charge lands on the bill.
+ * `PendingCharges` in @/lib/billing).
+ *
+ * Decided in one transaction behind the encounter's row lock
+ * (`lockChargeableEncounter`), the lock that posting a charge, adding a line and
+ * reversing one take, and every check reads inside it. So a write at this
+ * moment either commits first and is seen (a charge lands on the bill; a
+ * Consultation line reversed makes the visit consultation outstanding and the
+ * bill is refused) or waits and then finds the visit billed. A second click
+ * waits the same way and is refused.
  */
 export async function generateFinalBill(formData: FormData): Promise<void> {
   await authorize(["billing"]);
@@ -298,26 +326,34 @@ export async function generateFinalBill(formData: FormData): Promise<void> {
   const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
   if (!enc) redirect("/billing");
 
-  const ready = billableStatus(enc.type);
-  const refusal = finalBillRefusal(
-    enc,
-    (await getUnbilledItems(encounterId)).length,
-    (await getPostedLines(encounterId)).length,
-    await missingConsultationTariff(enc)
-  );
-  if (refusal || !ready) {
-    await flash(refusal ?? "This visit cannot be billed.", "error");
-    redirect(back);
-  }
-
   const now = new Date();
-  const closed = await db
-        .update(encounter)
-        .set({ status: STATUS_BILLED, endedAt: sql`coalesce(${encounter.endedAt}, ${now})` })
-        .where(and(eq(encounter.id, encounterId), eq(encounter.status, ready)));
-  if (closed.rowCount !== 1) {
+  const refusal = await db.transaction(async (tx): Promise<string | null> => {
+        const lock = await lockChargeableEncounter(tx, encounterId);
+        if (lock === "closed") return CLOSED_VISIT_NO_CHARGES;
+        // Read after the lock (or after the write that billed the visit), so current.
+        const current = (await tx.select().from(encounter).where(eq(encounter.id, encounterId)).then(first)) ?? enc;
+        if (lock !== "ok") return finalBillRefusal(current, 0, 0) ?? "This visit cannot be billed.";
+
+        const ready = billableStatus(current.type);
+        const refused = finalBillRefusal(
+          current,
+          (await getUnbilledItems(encounterId, now, tx)).length,
+          (await getPostedLines(encounterId, tx)).length,
+          await missingConsultationTariff(current, tx)
+        );
+        if (refused || !ready) return refused ?? "This visit cannot be billed.";
+
+        const closed = await tx
+              .update(encounter)
+              .set({ status: STATUS_BILLED, endedAt: sql`coalesce(${encounter.endedAt}, ${now})` })
+              .where(and(eq(encounter.id, encounterId), eq(encounter.status, ready)));
+        return closed.rowCount === 1
+          ? null
+          : "This visit changed while the bill was being generated. Review it and try again.";
+      });
+  if (refusal) {
     refresh(encounterId);
-    await flash("This visit changed while the bill was being generated. Review it and try again.", "error");
+    await flash(refusal, "error");
     redirect(back);
   }
 
@@ -406,5 +442,166 @@ export async function voidBill(formData: FormData): Promise<void> {
   refresh(encounterId);
   revalidatePath("/billing/history");
   await flash(`Bill ${number} voided. Correct the charges, then generate the revised bill.`);
+  redirect(back);
+}
+
+/** The longest note kept with a reversal. A longer one is refused, never cut. */
+const REVERSAL_NOTE_MAX = 300;
+
+/** Refusal when a reversal arrives for a line already reversed (or two race). */
+const ALREADY_REVERSED = "That charge has already been reversed.";
+
+/**
+ * Reverse one wrong charge line on a voided bill (GAP-010, an owner-approved
+ * exception to forward-only). The line is never edited or deleted: a NEW line
+ * is written in the same category and at the same rate with the qty, amount,
+ * payer share and patient share negated, named "Reversal of <description>",
+ * and `bill_line_reversal` links the two with the reason, the optional note,
+ * who and when. Both lines stay on the bill and every total nets them, so the
+ * revised (-R) bill and any claim raised on it carry the net amount.
+ *
+ * Allowed only while the visit is reopened after a void (`reversalOpen`): not on
+ * a billed visit, not on a line of another encounter, not on a line already
+ * reversed and not on a reversal entry. Full reversal of one line only. A
+ * reversed derived charge stays posted in the ledger, so it is never derived
+ * again; a corrected charge goes on as a manual line.
+ *
+ * The encounter row is locked first, the way posting a charge and generating
+ * the final bill lock it, so the checks below see every write before this one
+ * and a second reversal of the same line queues behind the first and is
+ * refused. The unique index on the reversed line refuses it too if it ever got
+ * past. The audit row is written in the same transaction.
+ */
+export async function reverseBillLine(formData: FormData): Promise<void> {
+  const user = await authorize(["billing"]);
+  const encounterId = Number(formData.get("encounterId"));
+  if (!Number.isInteger(encounterId) || encounterId <= 0) redirect("/billing");
+  const lineId = Number(formData.get("lineId"));
+  const reason = String(formData.get("reason") ?? "");
+  const note = String(formData.get("note") ?? "").trim();
+  const back = `/billing/${encounterId}`;
+
+  if (!Number.isInteger(lineId) || lineId <= 0) {
+    await flash("Choose the charge to reverse.", "error");
+    redirect(back);
+  }
+  if (!(REVERSAL_REASONS as readonly string[]).includes(reason)) {
+    await flash("Choose a reason for reversing the charge.", "error");
+    redirect(back);
+  }
+  if (note.length > REVERSAL_NOTE_MAX) {
+    await flash(`Nothing was reversed. Keep the note to ${REVERSAL_NOTE_MAX} characters.`, "error");
+    redirect(back);
+  }
+
+  const now = new Date();
+  let reversed: { description: string; amount: number };
+  try {
+    reversed = await db.transaction(async (tx) => {
+          const enc = await tx
+                .select({ status: encounter.status, patientId: encounter.patientId })
+                .from(encounter)
+                .where(eq(encounter.id, encounterId))
+                .for("update")
+                .then(first);
+          if (!enc) throw new Refused("This visit was not found.");
+
+          const [{ voids }] = await tx
+                .select({ voids: sql<number>`count(*)::int` })
+                .from(billVoid)
+                .where(eq(billVoid.encounterId, encounterId));
+          if (!reversalOpen(enc.status, Number(voids))) {
+            throw new Refused(
+              enc.status === STATUS_BILLED
+                ? "This bill is final. Void it before reversing a charge."
+                : "A charge can be reversed only while its final bill is voided."
+            );
+          }
+
+          const line = await tx
+                .select()
+                .from(billLine)
+                .where(and(eq(billLine.id, lineId), eq(billLine.encounterId, encounterId)))
+                .then(first);
+          if (!line) throw new Refused("That charge is not on this bill.");
+
+          const link = await tx
+                .select({ reversalLineId: billLineReversal.reversalLineId })
+                .from(billLineReversal)
+                .where(or(eq(billLineReversal.billLineId, lineId), eq(billLineReversal.reversalLineId, lineId)))
+                .limit(1)
+                .then(first);
+          if (link?.reversalLineId === lineId) {
+            throw new Refused("That line is a reversal entry. A reversal cannot itself be reversed.");
+          }
+          if (link) throw new Refused(ALREADY_REVERSED);
+
+          const [entry] = await tx
+                .insert(billLine)
+                .values({
+                  encounterId,
+                  category: line.category,
+                  description: `Reversal of ${line.description}`,
+                  qty: -line.qty,
+                  rate: line.rate,
+                  amount: -line.amount,
+                  payerShare: -line.payerShare,
+                  patientShare: -line.patientShare,
+                  createdAt: now,
+                })
+                .returning({ id: billLine.id });
+
+          await tx.insert(billLineReversal)
+                .values({
+                  encounterId,
+                  billLineId: line.id,
+                  reversalLineId: entry.id,
+                  reason,
+                  note: note || null,
+                  reversedBy: user.id,
+                  reversedAt: now,
+                });
+
+          // Written here rather than through recordAudit() so the audit row is part
+          // of this transaction; the row matches what recordAudit() writes.
+          await tx.insert(auditLog)
+                .values({
+                  at: now,
+                  userId: user.id,
+                  entity: "bill",
+                  entityId: encounterId,
+                  patientId: enc.patientId,
+                  action: "reversed",
+                  summary: `Charge reversed: ${line.description} (${inr(line.amount)}); a reversal entry of ${inr(-line.amount)} was added to the bill`,
+                  changes: [
+                    {
+                      field: "Charge",
+                      from: `${line.description} · ${inr(line.amount)}`,
+                      to: `Reversed by an entry of ${inr(-line.amount)}`,
+                    },
+                  ],
+                  reason: note ? `${reason}. ${note}` : reason,
+                });
+
+          return { description: line.description, amount: line.amount };
+        });
+  } catch (e) {
+    if (e instanceof Refused) {
+      refresh(encounterId);
+      await flash(e.message, "error");
+      redirect(back);
+    }
+    if (isUniqueViolation(e)) {
+      refresh(encounterId);
+      await flash(ALREADY_REVERSED, "error");
+      redirect(back);
+    }
+    throw e;
+  }
+
+  refresh(encounterId);
+  await flash(
+    `Charge reversed: ${reversed.description}. A reversal entry of ${inr(-reversed.amount)} is on the bill; generate the revised bill when the charges are right.`
+  );
   redirect(back);
 }

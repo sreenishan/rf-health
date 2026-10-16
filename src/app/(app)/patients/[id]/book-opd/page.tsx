@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, CalendarCheck, CalendarPlus, LogIn } from "lucide-react";
-import { and, asc, eq, gte, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gte, lt, notInArray, sql } from "drizzle-orm";
 import { db, patient, consultant, encounter, payer, first } from "@/lib/db";
 import { bookOpdVisit } from "@/app/actions/patients";
 import { markArrived } from "@/app/actions/scheduling";
@@ -17,6 +17,7 @@ import { canAct } from "@/lib/action-roles";
 import { ENCOUNTER_STATUS, ENCOUNTER_STATUS_ORDER } from "@/lib/constants";
 import { bookableSpecialties } from "@/lib/specialties";
 import { awaitingAppointmentsToday, describeVisit, openVisitsToday } from "@/lib/open-visits";
+import { CLOSED_VISIT_STATUSES } from "@/lib/visit-closure";
 import { AppointmentBadge } from "@/app/(app)/appointments/_lib/scheduling-ui";
 import { cn, fmtDate, fmtTime } from "@/lib/utils";
 import { requirePageAccess } from "@/lib/auth";
@@ -174,7 +175,8 @@ export default async function BookOpdPage({
   const defaultPayer = payers.find((x) => x.type === "cash") ?? payers[0];
 
   // How many patients each consultant already has on today's list — the one
-  // number that actually decides who the clerk books.
+  // number that actually decides who the clerk books. A visit closed without a
+  // consultation is on nobody's list.
   const now = new Date();
   const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const dayEnd = new Date(dayStart.getTime() + 86_400_000);
@@ -187,7 +189,8 @@ export default async function BookOpdPage({
         and(
           eq(encounter.type, "opd"),
           gte(encounter.startedAt, dayStart),
-          lt(encounter.startedAt, dayEnd)
+          lt(encounter.startedAt, dayEnd),
+          notInArray(encounter.status, CLOSED_VISIT_STATUSES)
         )
       )
       .groupBy(encounter.consultantId))) {

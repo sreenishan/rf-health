@@ -16,10 +16,12 @@ import {
   wardIndent,
   first,
 } from "@/lib/db";
-import { computeLineShares, getBillingContext, lockUnbilledEncounter, STATUS_BILLED } from "@/lib/billing";
+import { computeLineShares, getBillingContext, lockChargeableEncounter, STATUS_BILLED } from "@/lib/billing";
+import { CLOSED_VISIT_NO_CHARGES, isClosedVisit } from "@/lib/visit-closure";
 import { authorize, getCurrentUser } from "@/lib/auth";
 import {
   batchState,
+  checkReceiptExpiry,
   dispensingDrugId,
   drugLabel,
   getDrugStock,
@@ -59,6 +61,9 @@ class BatchMoved extends Error {}
 class DispenseRefused extends Error {}
 
 const BILL_IS_FINAL = "This visit has been billed. Nothing more can be dispensed against it.";
+
+/** Why nothing can be issued on this visit: billed, or closed without a consultation. */
+const notIssuable = (why: "billed" | "closed") => (why === "closed" ? CLOSED_VISIT_NO_CHARGES : BILL_IS_FINAL);
 
 function refreshStock() {
   revalidatePath("/pharmacy");
@@ -168,9 +173,9 @@ export async function dispenseLine(formData: FormData): Promise<void> {
     refreshEncounter(encounterId);
     redirect(back);
   }
-  if (ctx.encounter.status === STATUS_BILLED) {
+  if (ctx.encounter.status === STATUS_BILLED || isClosedVisit(ctx.encounter.status)) {
     refreshEncounter(encounterId);
-    await flash(BILL_IS_FINAL, "error");
+    await flash(notIssuable(ctx.encounter.status === STATUS_BILLED ? "billed" : "closed"), "error");
     redirect(back);
   }
 
@@ -183,8 +188,10 @@ export async function dispenseLine(formData: FormData): Promise<void> {
             // The issue is a charge, so it takes the same encounter lock as every
             // other charge: refused once the visit is billed, and two counters
             // dispensing on one visit queue behind each other, which keeps the
-            // prescription total below exact.
-            if (!(await lockUnbilledEncounter(tx, encounterId))) throw new DispenseRefused(BILL_IS_FINAL);
+            // prescription total below exact. A visit closed without a
+            // consultation is refused the same way, with its own sentence.
+            const lock = await lockChargeableEncounter(tx, encounterId);
+            if (lock !== "ok") throw new DispenseRefused(notIssuable(lock));
 
             // Re-read inside the transaction: the prescription must belong to this
             // visit, and what has been issued against it plus this issue may not
@@ -359,7 +366,8 @@ export async function mapPrescriptionDrug(formData: FormData): Promise<void> {
 
   const moved = "This line changed while you were looking at it. Check it and choose again.";
   const outcome = await db.transaction(async (tx): Promise<{ ok: boolean; message: string }> => {
-    if (!(await lockUnbilledEncounter(tx, encounterId))) return { ok: false, message: BILL_IS_FINAL };
+    const lock = await lockChargeableEncounter(tx, encounterId);
+    if (lock !== "ok") return { ok: false, message: notIssuable(lock) };
 
     // The item as it stands now, held against a master edit until this commits
     // (saveDrug takes the row FOR UPDATE): what is recorded is what was read.
@@ -462,38 +470,45 @@ export async function mapPrescriptionDrug(formData: FormData): Promise<void> {
  * Receive a batch into the store. Stock only ever arrives this way and only
  * ever leaves through an issue, which is what keeps `qty_on_hand` a number the
  * store can stand behind.
+ *
+ * The issuing order, the expiring flag and the counter's refusal of an expired
+ * batch all trust the expiry recorded here, so nothing about the batch is
+ * assumed: the drug must be one chosen from the master, and the expiry must be
+ * a real date after today (`checkReceiptExpiry`). Anything else is refused
+ * with the reason, and nothing is written.
  */
 export async function receiveBatch(formData: FormData): Promise<void> {
   await authorize(["pharmacy"]);
-  const drugId = Number(formData.get("drugId"));
+  const back = "/pharmacy/stock";
+  const drugRaw = String(formData.get("drugId") ?? "").trim();
   const batchNo = String(formData.get("batchNo") ?? "").trim();
-  const expiry = String(formData.get("expiryAt") ?? "").trim();
   const qty = qtyFrom(formData);
 
-  const [d] = await db.select().from(drug).where(eq(drug.id, drugId)).limit(1);
-  const expiryAt = parseExpiry(expiry);
+  const refuse = async (reason: string): Promise<never> => {
+    refreshStock();
+    await flash(`${reason} Nothing was received.`, "error");
+    redirect(back);
+  };
 
-  if (d && batchNo && expiryAt && qty > 0) {
-    await db.insert(drugBatch).values({ drugId, batchNo, expiryAt, qtyOnHand: qty });
+  if (!drugRaw) return refuse("Choose the drug this batch is of.");
+  const drugId = Number(drugRaw);
+  const d = /^\d+$/.test(drugRaw) && drugId <= 2_147_483_647
+    ? await db.select().from(drug).where(eq(drug.id, drugId)).then(first)
+    : undefined;
+  if (!d) return refuse("That drug is not in the drug master. Choose one from the list.");
+  if (!batchNo) return refuse("Enter the batch number printed on the pack.");
+  // `qty_on_hand` is an int4: past its range (or Infinity) the insert would fail.
+  if (qty < 1 || qty > 2_147_483_647) {
+    return refuse("Enter the quantity received, a whole number from 1 to 2,147,483,647.");
   }
+  const expiry = checkReceiptExpiry(String(formData.get("expiryAt") ?? ""), new Date());
+  if (!expiry.ok) return refuse(expiry.error);
+
+  await db.insert(drugBatch).values({ drugId: d.id, batchNo, expiryAt: expiry.expiryAt, qtyOnHand: qty });
 
   refreshStock();
   await flash("Stock batch received.");
-  redirect("/pharmacy/stock");
-}
-
-/**
- * `<input type="date">` hands back `YYYY-MM-DD`. Parsed field by field into the
- * machine's own timezone and set to the last minute of the day — a batch marked
- * "expires 31 Mar" is good for the whole of the 31st. `new Date(string)` would
- * read it as UTC and retire the batch five and a half hours early on an IST
- * laptop.
- */
-function parseExpiry(value: string): Date | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!m) return null;
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 0, 0);
-  return Number.isNaN(d.getTime()) ? null : d;
+  redirect(back);
 }
 
 /* ────────────────────────────────────────────────────────────────────────────

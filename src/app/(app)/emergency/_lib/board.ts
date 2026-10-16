@@ -1,7 +1,8 @@
-import { and, eq, gte, inArray, lt, or } from "drizzle-orm";
+import { and, eq, gte, inArray, lt, notInArray, or } from "drizzle-orm";
 import { consultant, db, encounter, patient, triage } from "@/lib/db";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { STILL_TO_BE_SEEN, boardOrder, carriedOver, onCasualtyBoard } from "@/lib/casualty";
+import { CLOSED_VISIT_STATUSES } from "@/lib/visit-closure";
 import { dayBounds, minutesSince } from "../../appointments/_lib/scheduling";
 
 /**
@@ -11,7 +12,9 @@ import { dayBounds, minutesSince } from "../../appointments/_lib/scheduling";
  *
  * Today's arrivals, plus every earlier arrival whose consultation is not
  * finished (HMIS-005): a red case that arrived at 23:50 is still here after
- * midnight, with its real wait, until a doctor has seen it.
+ * midnight, with its real wait, until a doctor has seen it. An arrival whose
+ * visit was closed (Entered in Error, Left Without Being Seen) is not: it
+ * leaves the board, the counts and the alerts.
  */
 
 /** Anything before the consulting room has called the patient in. */
@@ -35,6 +38,7 @@ export async function casualtyBoard(now: Date) {
         arrivedAt: triage.arrivedAt,
         encounterId: triage.encounterId,
         encounterStatus: encounter.status,
+        encounterType: encounter.type,
         patientId: patient.id,
         patientName: patient.name,
         uhid: patient.uhid,
@@ -48,7 +52,11 @@ export async function casualtyBoard(now: Date) {
       .innerJoin(consultant, eq(encounter.consultantId, consultant.id))
       .where(
         or(
-          and(gte(triage.arrivedAt, start), lt(triage.arrivedAt, end)),
+          and(
+            gte(triage.arrivedAt, start),
+            lt(triage.arrivedAt, end),
+            notInArray(encounter.status, CLOSED_VISIT_STATUSES)
+          ),
           and(lt(triage.arrivedAt, start), inArray(encounter.status, STILL_TO_BE_SEEN))
         )
       );

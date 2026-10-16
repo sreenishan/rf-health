@@ -10,7 +10,9 @@ import {
   patient,
   prescription,
   vitals, first } from "@/lib/db";
-import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
+import { ENCOUNTER_STATUS, ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
+import { isClosedVisit } from "@/lib/visit-closure";
+import { VisitClosedPanel } from "@/components/visit-closure";
 import { encounterNoteTemplate, noteSpecialtySection } from "@/lib/specialties";
 import { recorderNames, signedByText, signerOf, signersById } from "@/lib/signers";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
@@ -28,8 +30,8 @@ import { adviseAdmission, saveConsultationNote } from "@/app/actions/clinical";
 import { recommendFollowUp } from "@/app/actions/follow-up";
 import {
   DUE_PRESETS,
-  OPEN_FOLLOW_UP,
   RECORDABLE_STAGES,
+  followUpFlags,
   followUpWindows,
   followUpsForPatient,
 } from "@/lib/follow-up";
@@ -107,22 +109,29 @@ export default async function ConsultationPage({
   ).get(id);
   // Who recorded that set, by name.
   const vitalsRecorders = await recorderNames([latestVitals?.recordedBy]);
+  // A visit closed as Entered in Error or Left Without Being Seen: its closure
+  // stands in place of the note, and nothing more is recorded on it.
+  const closed = isClosedVisit(enc.status);
+  const closedByName = closed && enc.closedBy ? ((await recorderNames([enc.closedBy])).get(enc.closedBy) ?? null) : null;
 
   const here = `/doctor/consult/${id}`;
   const printHref = `/print/prescription/${id}`;
   const canAdvise =
+    !closed &&
     ENCOUNTER_STATUS_ORDER.indexOf(enc.status as EncounterStatus) <
-    ENCOUNTER_STATUS_ORDER.indexOf("admission_advised");
+      ENCOUNTER_STATUS_ORDER.indexOf("admission_advised");
   // Follow-ups: this consultation's open one (recorded here, at most one), and
   // the rest of the patient's, so the consultant sees what was asked before.
   const now = new Date();
   const followUps = await followUpsForPatient(pt.id);
   const openFollowUp = followUps.find(
-    (f) => f.encounterId === enc.id && (OPEN_FOLLOW_UP as string[]).includes(f.status)
+    (f) => f.encounterId === enc.id && followUpFlags(f, now).open
   );
   const earlierFollowUps = followUps.filter((f) => f !== openFollowUp);
   const visitOpen = enc.status !== "billed" && !enc.endedAt;
-  const closedNote = "This visit is closed: it has been billed or has ended, so nothing more can be added to it.";
+  const closedNote = closed
+    ? `This visit was closed as ${ENCOUNTER_STATUS[enc.status as EncounterStatus]}, so nothing more can be added to it.`
+    : "This visit is closed: it has been billed or has ended, so nothing more can be added to it.";
   const followUpRecordable =
     visitOpen && enc.type === "opd" && (RECORDABLE_STAGES as string[]).includes(enc.status);
   const canRecordFollowUp = canAct(user.role, "recommendFollowUp");
@@ -175,87 +184,91 @@ export default async function ConsultationPage({
       <div className="grid grid-cols-12 gap-4">
         {/* ── Clinical note ─────────────────────────────────────────────── */}
         <div className="col-span-12 xl:col-span-7">
-          <Panel
-            title={template.title}
-            actions={
-              signedNote ? (
-                <Badge tone="ok" dot>
-                  Signed
-                </Badge>
+          {closed && !signedNote ? (
+            <VisitClosedPanel c={{ ...enc, closedByName }} />
+          ) : (
+            <Panel
+              title={template.title}
+              actions={
+                signedNote ? (
+                  <Badge tone="ok" dot>
+                    Signed
+                  </Badge>
+                ) : (
+                  <Badge tone="info" dot>
+                    Unsigned draft
+                  </Badge>
+                )
+              }
+              bodyClassName="p-0"
+            >
+              {signedNote ? (
+                <>
+                  <NoteDraftSpent draftKey={draftKey} />
+                  <NoteReadBands>
+                    <TemplateView template={template} payload={signedNote.payload} mode="consult" />
+                  </NoteReadBands>
+                  <NoteAddenda noteId={signedNote.id} returnTo={`/doctor/consult/${enc.id}`} />
+                  <NoteActionBar
+                    sticky={false}
+                    note={
+                      <>
+                        <CheckCircle2 size={13} className="shrink-0 text-ok" />
+                        {`${signedByText(signer)} · ${fmtDateTime(signedNote.createdAt)}`}
+                      </>
+                    }
+                  >
+                    {printLink}
+                    {canAdvise ? (
+                      <form action={adviseAdmission}>
+                        <input type="hidden" name="encounterId" value={enc.id} />
+                        <SubmitButton variant="secondary">
+                          <BedDouble size={14} />
+                          Advise Admission
+                        </SubmitButton>
+                      </form>
+                    ) : closed ? null : (
+                      <Badge tone="warn" dot>
+                        Admission advised. Front desk will allot a bed
+                      </Badge>
+                    )}
+                  </NoteActionBar>
+                </>
               ) : (
-                <Badge tone="info" dot>
-                  Unsigned draft
-                </Badge>
-              )
-            }
-            bodyClassName="p-0"
-          >
-            {signedNote ? (
-              <>
-                <NoteDraftSpent draftKey={draftKey} />
-                <NoteReadBands>
-                  <TemplateView template={template} payload={signedNote.payload} mode="consult" />
-                </NoteReadBands>
-                <NoteAddenda noteId={signedNote.id} returnTo={`/doctor/consult/${enc.id}`} />
-                <NoteActionBar
-                  sticky={false}
-                  note={
-                    <>
-                      <CheckCircle2 size={13} className="shrink-0 text-ok" />
-                      {`${signedByText(signer)} · ${fmtDateTime(signedNote.createdAt)}`}
-                    </>
-                  }
-                >
-                  {printLink}
-                  {canAdvise ? (
-                    <form action={adviseAdmission}>
-                      <input type="hidden" name="encounterId" value={enc.id} />
-                      <SubmitButton variant="secondary">
-                        <BedDouble size={14} />
-                        Advise Admission
-                      </SubmitButton>
-                    </form>
-                  ) : (
-                    <Badge tone="warn" dot>
-                      Admission advised. Front desk will allot a bed
-                    </Badge>
-                  )}
-                </NoteActionBar>
-              </>
-            ) : (
-              /* One of three sibling forms on this screen — never nested, so
-                 raising an order can never carry the unsaved note with it. */
-              <form action={saveConsultationNote}>
-                <input type="hidden" name="encounterId" value={enc.id} />
-                <input type="hidden" name="templateKey" value={template.key} />
-                {/* Raising a lab order or prescription redirects back to this
-                    screen, which would otherwise blank the uncontrolled note. */}
-                <NoteDraftKeeper draftKey={draftKey} />
-                <NoteBands>
-                  <TemplateForm template={template} mode="consult" specialty={specialtySection} />
-                </NoteBands>
-                <NoteActionBar
-                  note={
-                    <>
-                      <Lock size={12} className="shrink-0" />
-                      Signing is final. A note cannot be edited, withdrawn or unsigned.
-                    </>
-                  }
-                >
-                  {printLink}
-                  <SubmitButton name="intent" value="advise" variant="secondary">
-                    <BedDouble size={14} />
-                    Advise Admission
-                  </SubmitButton>
-                  <ActionSplit />
-                  <SubmitButton name="intent" value="sign" size="lg">
-                    <PenLine size={14} />
-                    Sign &amp; Save Note
-                  </SubmitButton>
-                </NoteActionBar>
-              </form>
-            )}
-          </Panel>
+                /* One of three sibling forms on this screen — never nested, so
+                   raising an order can never carry the unsaved note with it. */
+                <form action={saveConsultationNote}>
+                  <input type="hidden" name="encounterId" value={enc.id} />
+                  <input type="hidden" name="templateKey" value={template.key} />
+                  {/* Raising a lab order or prescription redirects back to this
+                      screen, which would otherwise blank the uncontrolled note. */}
+                  <NoteDraftKeeper draftKey={draftKey} />
+                  <NoteBands>
+                    <TemplateForm template={template} mode="consult" specialty={specialtySection} />
+                  </NoteBands>
+                  <NoteActionBar
+                    note={
+                      <>
+                        <Lock size={12} className="shrink-0" />
+                        Signing is final. A note cannot be edited, withdrawn or unsigned.
+                      </>
+                    }
+                  >
+                    {printLink}
+                    <SubmitButton name="intent" value="advise" variant="secondary">
+                      <BedDouble size={14} />
+                      Advise Admission
+                    </SubmitButton>
+                    <ActionSplit />
+                    <SubmitButton name="intent" value="sign" size="lg">
+                      <PenLine size={14} />
+                      Sign &amp; Save Note
+                    </SubmitButton>
+                  </NoteActionBar>
+                </form>
+              )}
+            </Panel>
+          )}
         </div>
 
         {/* ── Order pad ─────────────────────────────────────────────────── */}
@@ -363,7 +376,7 @@ export default async function ConsultationPage({
                 <CancelFollowUpForm
                   followUpId={openFollowUp.id}
                   returnTo={here}
-                  booked={openFollowUp.status === "booked"}
+                  booked={openFollowUp.status === "booked" && !followUpFlags(openFollowUp, now).lapsed}
                 />
               </RaiseBlock>
             )}

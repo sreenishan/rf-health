@@ -24,7 +24,10 @@ import {
  * the sum of the line amounts, and the payer and patient columns are the shares
  * that were computed and stored when the charge was posted. Nothing is
  * re-derived and nothing is apportioned, so these totals equal the printed
- * bills to the rupee.
+ * bills to the rupee. A charge reversed on a voided bill (GAP-010) has a
+ * reversal entry, a line of its own with the amount and shares negated, dated
+ * when it was entered: the figures are net of every reversal entered in the
+ * period, and the line counts include the entries.
  *
  * Outstanding is the patient's part less the advance already held, floored at
  * zero per encounter — an over-paid advance is not a debt anyone can chase, and

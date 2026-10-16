@@ -10,17 +10,17 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { EXPIRY_WARNING_DAYS, loadStock, stockTotals, unitNoun } from "../_lib/data";
+import {
+  EXPIRY_WARNING_DAYS,
+  earliestReceivableExpiry,
+  loadStock,
+  stockTotals,
+  unitNoun,
+} from "../_lib/data";
 import { BatchBadge, Cap, DASH, Figure, RailList, RailRow } from "../_lib/ui";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
-
-/** `YYYY-MM-DD` in the machine's own timezone — what `<input type="date">` wants. */
-function dateValue(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
 
 /**
  * Stock on hand — the drug master with every batch under it.
@@ -42,8 +42,6 @@ export default async function StockPage() {
   const attention = rows.filter(
     (r) => r.belowReorder || r.expiringQty > 0 || r.expiredQty > 0
   );
-
-  const expiryDefault = new Date(now.getFullYear() + 2, now.getMonth(), now.getDate());
 
   return (
     <>
@@ -274,9 +272,15 @@ export default async function StockPage() {
               </p>
             ) : (
               <form action={receiveBatch} className="space-y-2.5">
+                {/* Nothing is chosen or dated for the storekeeper: the drug and
+                    the expiry are read off the pack, and the server refuses a
+                    batch without them or one that is not good beyond today. */}
                 <div>
                   <Cap>Drug</Cap>
-                  <Select name="drugId" required defaultValue={rows[0].drug.id}>
+                  <Select name="drugId" required defaultValue="">
+                    <option value="" disabled>
+                      Choose a drug…
+                    </option>
                     {rows.map((r) => (
                       <option key={r.drug.id} value={r.drug.id}>
                         {r.drug.name}
@@ -302,6 +306,7 @@ export default async function StockPage() {
                       name="qty"
                       type="number"
                       min={1}
+                      max={2147483647}
                       step={1}
                       required
                       placeholder="200"
@@ -315,8 +320,7 @@ export default async function StockPage() {
                     name="expiryAt"
                     type="date"
                     required
-                    min={dateValue(now)}
-                    defaultValue={dateValue(expiryDefault)}
+                    min={earliestReceivableExpiry(now)}
                     className="tnum"
                   />
                 </div>

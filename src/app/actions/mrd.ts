@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, notInArray, sql } from "drizzle-orm";
 import { db, encounter, encounterDiagnosis, first } from "@/lib/db";
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
+import { CLOSED_VISIT_STATUSES, isClosedVisit } from "@/lib/visit-closure";
 
 /**
  * ICD-10 coding. One encounter is coded once: a primary diagnosis and any
@@ -33,13 +34,19 @@ export async function codeEncounter(formData: FormData): Promise<void> {
   const coded = valid && await db.transaction(async (tx) => {
       // Claim the encounter: a write that changes nothing, so a second coder
       // saving the same encounter waits for this one to commit, and the check
-      // below (a fresh statement) then sees the codes it wrote.
+      // below (a fresh statement) then sees the codes it wrote. Never a visit
+      // closed without a consultation (Entered in Error, Left Without Being
+      // Seen): there is nothing to code, and a close in progress holds this row,
+      // so the claim waits for it and then matches nothing.
       const enc = await tx
             .update(encounter)
             .set({ status: sql`${encounter.status}` })
-            .where(eq(encounter.id, encounterId))
+            .where(and(eq(encounter.id, encounterId), notInArray(encounter.status, CLOSED_VISIT_STATUSES)))
             .returning({ id: encounter.id }).then(first);
-      if (!enc) return false;
+      if (!enc) {
+        const visit = await tx.select({ status: encounter.status }).from(encounter).where(eq(encounter.id, encounterId)).then(first);
+        return visit && isClosedVisit(visit.status) ? ("closed" as const) : false;
+      }
 
       // An encounter already carrying a code is never coded a second time —
       // that is what "forward-only" means for a coding worklist.
@@ -68,7 +75,8 @@ export async function codeEncounter(formData: FormData): Promise<void> {
 
   revalidatePath("/mrd");
   revalidatePath("/mrd/records");
-  if (coded) await flash("Encounter coded.");
+  if (coded === "closed") await flash("Not coded. This visit was closed without a consultation, so there is nothing to code.", "error");
+  else if (coded) await flash("Encounter coded.");
   else if (!valid) await flash("Choose a primary diagnosis to code this encounter.", "error");
   else await flash("Already recorded. This encounter was coded earlier.", "info");
   redirect("/mrd");

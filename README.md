@@ -325,7 +325,8 @@ wanted; the document's own running footer carries the hospital identity.
 
 Built since the original brief: sign-in with role-restricted screens, a
 dashboard, mobile layouts, and corrections with an audit trail (patient
-details, appointment reschedules, note addenda, bill void and reissue), shown
+details, appointment reschedules, note addenda, bill void and reissue, and a
+reversal entry for a wrong charge on a voided bill), shown
 per record and in the administrator's **Audit Log**. The Audit Log's
 **Security Events** view records sign-ins (password, one-click, user switch,
 refused), sign-outs, logins created and changed (role, disable, enable,
@@ -341,8 +342,8 @@ deleted; if a walkthrough goes wrong, run **Reset Demo**.
 
 The five core tables — `patient`, `encounter`, `admission`, `bed_occupancy`,
 `bill_line` — are shaped to carry forward into the real product. Everything else
-is disposable. Two additive side tables (`encounter_payer`, `bill_posting`) exist
-so those five keep exactly their specified shape.
+is disposable. Additive side tables (`encounter_payer`, `bill_posting`,
+`bill_line_reversal`) exist so those five keep exactly their specified shape.
 
 All money is stored as **integer rupees**. Clinical note templates are JSON
 files in `src/lib/templates/` read by one generic renderer — there is no template

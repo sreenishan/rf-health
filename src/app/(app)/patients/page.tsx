@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Search, UserPlus, Users, X } from "lucide-react";
-import { and, asc, desc, eq, gte, ilike, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, isNotNull, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { db, patient, encounter } from "@/lib/db";
+import { CLOSED_VISIT_STATUSES } from "@/lib/visit-closure";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -56,6 +57,9 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
 
   // Everything below runs in the database: search, filter counts, sort and
   // one page of rows. The browser never receives more than PAGE_SIZE patients.
+  // A visit closed without a consultation (Entered in Error, Left Without Being
+  // Seen) is not a visit seen: it is left out of Visits, Last Visit and the
+  // filters, as on the record's Visit Summary.
   const v = db
     .select({
       patientId: encounter.patientId,
@@ -63,6 +67,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
       last: sql<Date>`max(${encounter.startedAt})`.as("last"),
     })
     .from(encounter)
+    .where(notInArray(encounter.status, CLOSED_VISIT_STATUSES))
     .groupBy(encounter.patientId)
     .as("v");
 

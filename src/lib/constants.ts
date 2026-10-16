@@ -82,9 +82,19 @@ export const ENCOUNTER_STATUS = {
   admitted: "Admitted",
   discharged: "Discharged",
   billed: "Billed",
+  // The two terminal closures of an OPD or casualty visit (VISIT_CLOSURE_REASONS
+  // below; the rules are in @/lib/visit-closure). Not stages of the lifecycle,
+  // so not in ENCOUNTER_STATUS_ORDER.
+  entered_in_error: "Entered in Error",
+  left_unseen: "Left Without Being Seen",
 } as const;
 export type EncounterStatus = keyof typeof ENCOUNTER_STATUS;
 
+/**
+ * The lifecycle, in order. The visit closures are not in it: a closed visit
+ * is never "behind" or "past" any stage, so an ordering comparison must first
+ * leave closed visits out (isClosedVisit in @/lib/visit-closure).
+ */
 export const ENCOUNTER_STATUS_ORDER: EncounterStatus[] = [
   "waiting",
   "vitals_done",
@@ -106,7 +116,25 @@ export const STATUS_TONE: Record<EncounterStatus, "neutral" | "info" | "warn" | 
   admitted: "info",
   discharged: "warn",
   billed: "done",
+  entered_in_error: "done",
+  left_unseen: "warn",
 };
+
+/**
+ * How an OPD or casualty visit is closed without a consultation (owner
+ * decision, GAP-004 / GAP-009), and the fixed reasons for each. A reason names
+ * its closure: no reason appears under both.
+ */
+export const VISIT_CLOSURE_REASONS = {
+  entered_in_error: ["Wrong patient", "Wrong consultant or department", "Duplicate visit"],
+  left_unseen: [
+    "Left before being called in",
+    "Did not answer when called",
+    "Declined to wait",
+    "Went to another hospital",
+  ],
+} as const;
+export type VisitClosure = keyof typeof VISIT_CLOSURE_REASONS;
 
 export const BILL_CATEGORIES = [
   "Consultation",
@@ -239,6 +267,19 @@ export const VOID_REASONS = [
   "Wrong payer or co-pay applied",
   "Charges missing from the bill",
   "Duplicate bill raised",
+] as const;
+
+/**
+ * Why one charge line was reversed on a voided bill (GAP-010). The voided bill's
+ * "Incorrect charges posted", narrowed to the line. A charge at the wrong rate
+ * or quantity is reversed and then added again correctly.
+ */
+export const REVERSAL_REASONS = [
+  "Charge posted in error",
+  "Duplicate charge",
+  "Service not provided",
+  "Wrong rate or quantity",
+  "Charged to the wrong patient or visit",
 ] as const;
 
 /** Why an appointment was moved to another slot. */

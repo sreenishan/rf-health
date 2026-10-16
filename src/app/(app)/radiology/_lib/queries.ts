@@ -13,6 +13,7 @@ import {
   type RadiologyOrder,
   type RadiologyReport,
 } from "@/lib/db";
+import { isClosedVisit } from "@/lib/visit-closure";
 import type { RadiologyStage } from "./studies";
 
 /**
@@ -50,6 +51,16 @@ function selectRows() {
     .innerJoin(consultant, eq(encounter.consultantId, consultant.id))
     .leftJoin(radiologyReport, eq(radiologyReport.radiologyOrderId, radiologyOrder.id))
     .leftJoin(radiologist, eq(radiologyReport.reportedBy, radiologist.id));
+}
+
+/**
+ * To perform (the worklist, the dashboard's work queue): still ordered. A study
+ * not yet started on a visit closed without a consultation (Entered in Error,
+ * Left Without Being Seen) is left out: the patient is not there to image. One
+ * already performed stays on for its report, so no result is lost.
+ */
+export function awaitingStudy(r: Pick<RadiologyRow, "order" | "encounter">): boolean {
+  return r.order.status === ("ordered" satisfies RadiologyStage) && !isClosedVisit(r.encounter.status);
 }
 
 /** Oldest first — the worklist is worked from the top. */

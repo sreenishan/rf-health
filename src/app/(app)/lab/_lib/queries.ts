@@ -1,4 +1,4 @@
-import { and, asc, eq, getTableName, gte, sql } from "drizzle-orm";
+import { and, asc, eq, getTableName, gte, notInArray, sql } from "drizzle-orm";
 import {
   db,
   appUser,
@@ -18,6 +18,7 @@ import {
 } from "@/lib/db";
 import { LAB_ORDER_STATUS } from "@/lib/constants";
 import type { Tone } from "@/components/ui/badge";
+import { CLOSED_VISIT_STATUSES, isClosedVisit } from "@/lib/visit-closure";
 import { isImaging, sampleNo } from "./analytes";
 
 /**
@@ -132,6 +133,16 @@ export async function labRows(): Promise<LabRow[]> {
     });
 }
 
+/**
+ * Awaiting collection (Pending Samples, the dashboard's work queue): no sample
+ * drawn yet. An order not yet started on a visit closed without a consultation
+ * (Entered in Error, Left Without Being Seen) is left out: nobody is waiting
+ * to be drawn. One already collected stays on its worklist, so no result is lost.
+ */
+export function awaitingCollection(r: Pick<LabRow, "stage" | "encounter">): boolean {
+  return r.stage === "ordered" && !isClosedVisit(r.encounter.status);
+}
+
 /** Four hours on the bench is the point at which a sample is chased (Pending Samples, the dashboard). */
 export const STALE_MINUTES = 240;
 
@@ -211,13 +222,15 @@ export function criticalValueText(v: CriticalOrder["values"][number]): string {
 /**
  * How many imaging studies are waiting to be performed at Radiology. A
  * consultant's imaging order is a `radiology_order` and never reaches the
- * laboratory tables, so this counts the radiology worklist, not lab orders.
+ * laboratory tables, so this counts the radiology worklist, not lab orders
+ * (its To Perform list: not on a visit closed without a consultation).
  */
 export async function imagingAwaitingCount(): Promise<number> {
   const [row] = await db
       .select({ n: sql<number>`count(*)::int` })
       .from(radiologyOrder)
-      .where(eq(radiologyOrder.status, "ordered"));
+      .innerJoin(encounter, eq(encounter.id, radiologyOrder.encounterId))
+      .where(and(eq(radiologyOrder.status, "ordered"), notInArray(encounter.status, CLOSED_VISIT_STATUSES)));
   return row?.n ?? 0;
 }
 

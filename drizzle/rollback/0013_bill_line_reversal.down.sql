@@ -1,0 +1,30 @@
+-- Rollback for drizzle/0013_bill_line_reversal.sql. RUN BY HAND ONLY (psql or
+-- the Supabase SQL editor), after a backup, and only together with a deploy of
+-- code that predates 0013: the billing screen, the printed bill, the
+-- consultation checks in @/lib/billing and the reverseBillLine action read or
+-- write this table, so code from 0013 on fails against a database without it.
+-- The migrator never runs this file (it reads only the migrations listed in
+-- drizzle/meta/_journal.json).
+--
+-- DATA LOSS: which line each reversal entry reverses, and its reason, note, who
+-- and when. The reversal entries themselves are bill_line rows and STAY, so
+-- every bill keeps its net totals; they read as plain negative lines named
+-- "Reversal of ...". Each reversal also wrote an audit_log row (entity 'bill',
+-- action 'reversed') with its reason and who and when; those rows stay, as
+-- every audit row does. Take `npm run db:backup` (or db:backup:prod) first: it
+-- includes bill_line_reversal.
+--
+-- It drops only what 0013 created (the table, and with it its indexes,
+-- sequence, check, foreign keys and grants). No other table or row is touched.
+--
+-- The history row (drizzle.__drizzle_migrations, created_at = 0013's "when" in
+-- drizzle/meta/_journal.json):
+--   * If 0013 is the newest applied migration, delete that row:
+--       DELETE FROM drizzle.__drizzle_migrations WHERE created_at = <that "when">;
+--     `npm run db:migrate` then applies 0013 again with a later deploy.
+--   * If any later migration is applied, deleting the row does NOT bring 0013
+--     back: the migrator applies only migrations newer than the newest history
+--     row. Leave the row in place and, to restore the table, run
+--     drizzle/0013_bill_line_reversal.sql by hand; or roll back the later
+--     migrations first.
+DROP TABLE IF EXISTS "bill_line_reversal";

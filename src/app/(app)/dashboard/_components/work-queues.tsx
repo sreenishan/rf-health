@@ -3,8 +3,8 @@ import Link from "next/link";
 import { Panel } from "@/components/ui/panel";
 import { inr } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { STALE_MINUTES, type LabRow } from "../../lab/_lib/queries";
-import type { RadiologyRow } from "../../radiology/_lib/queries";
+import { STALE_MINUTES, awaitingCollection, type LabRow } from "../../lab/_lib/queries";
+import { awaitingStudy, type RadiologyRow } from "../../radiology/_lib/queries";
 import type { BillableEncounter } from "@/lib/billing";
 import { age } from "../_lib/format";
 import { QuietLine, SectionTitle } from "./ui";
@@ -51,12 +51,14 @@ export function workQueueGroups(input: QueueInput, now: Date): QueueGroup[] {
     return d ? `oldest ${age(now, d)}` : undefined;
   };
 
-  const toCollect = input.lab.filter((r) => r.stage === "ordered");
+  // As /lab and /radiology list them: not an order still to start on a visit
+  // closed without a consultation.
+  const toCollect = input.lab.filter(awaitingCollection);
   const onBench = input.lab.filter((r) => r.stage === "collected");
   const toValidate = input.lab.filter((r) => r.stage === "resulted");
   const stale = toCollect.filter((r) => now.getTime() - r.order.orderedAt.getTime() > STALE_MINUTES * 60_000).length;
 
-  const toPerform = input.rad.filter((r) => r.order.status === "ordered");
+  const toPerform = input.rad.filter(awaitingStudy);
   const toReport = input.rad.filter((r) => r.order.status === "performed");
 
   const postValue = input.billable.reduce((n, r) => n + r.unbilledAmount, 0);

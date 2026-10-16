@@ -7,6 +7,7 @@ import {
   getBillSummary,
   getBillingContext,
   groupLinesByCategory,
+  reversalsByLine,
   wardLabel,
   ROOM_RENT,
 } from "@/lib/billing";
@@ -27,6 +28,10 @@ const PAYER_TYPE_LABEL: Record<string, string> = {
  * holds, so every figure on it is derived from the posted `bill_line` rows and
  * nothing is recomputed differently here: line shares re-add to the line
  * amount, and the line totals re-add to the gross.
+ *
+ * A charge reversed while the bill was voided (GAP-010) prints as it was
+ * posted, marked reversed, with its reversal entry (negative) beside it in the
+ * same category, so the bill shows both and every total is net of the two.
  */
 export default async function FinalBillPage({
   params,
@@ -44,10 +49,16 @@ export default async function FinalBillPage({
   const { encounter: enc, patient, consultant, payer, admission, ward } = ctx;
   const summary = await getBillSummary(encounterId);
   const groups = groupLinesByCategory(summary.lines);
+  const { reversed, reversing } = reversalsByLine(summary.reversals);
+  // Sl. numbers as printed, so a reversal can name the line it reverses.
+  const serial = new Map(groups.flatMap((g) => g.lines).map((l, i) => [l.id, i + 1]));
 
   // Room-rent detail, so the differential on the totals block can be shown as
   // "₹5,500/day against ₹3,000/day covered × 3 days" rather than a bare figure.
-  const roomLines = summary.lines.filter((l) => l.category === ROOM_RENT);
+  // Only room-rent lines in force: a reversed day and its reversal entry cancel.
+  const roomLines = summary.lines.filter(
+    (l) => l.category === ROOM_RENT && !reversed.has(l.id) && !reversing.has(l.id)
+  );
   const roomDays = roomLines.reduce((n, l) => n + l.qty, 0);
   const roomRates = [...new Set(roomLines.map((l) => l.rate))];
   const singleRoomRate = roomRates.length === 1 ? roomRates[0] : null;
@@ -138,18 +149,34 @@ export default async function FinalBillPage({
                 </td>
               </tr>
 
-              {g.lines.map((l) => (
-                <tr key={l.id} className="border-b border-line align-top">
-                  <td className="tnum px-1.5 py-1 text-ink-3">{++sl}</td>
-                  <td className="px-1.5 py-1">{l.description}</td>
-                  <td className="px-1.5 py-1 text-ink-2">{l.category}</td>
-                  <td className="tnum px-1.5 py-1 text-right">{l.qty}</td>
-                  <td className="tnum px-1.5 py-1 text-right">{inr(l.rate)}</td>
-                  <td className="tnum px-1.5 py-1 text-right font-medium">{inr(l.amount)}</td>
-                  <td className="tnum px-1.5 py-1 text-right text-ink-2">{inr(l.payerShare)}</td>
-                  <td className="tnum px-1.5 py-1 text-right text-ink-2">{inr(l.patientShare)}</td>
-                </tr>
-              ))}
+              {g.lines.map((l) => {
+                const reversedBy = reversed.get(l.id);
+                const reverses = reversing.get(l.id);
+                return (
+                  <tr key={l.id} className="border-b border-line align-top">
+                    <td className="tnum px-1.5 py-1 text-ink-3">{++sl}</td>
+                    <td className="px-1.5 py-1">
+                      {l.description}
+                      {reversedBy && (
+                        <span className="block text-[8.5px] text-ink-3">
+                          Reversed: see Sl. {serial.get(reversedBy.reversalLineId)}
+                        </span>
+                      )}
+                      {reverses && (
+                        <span className="block text-[8.5px] text-ink-3">
+                          Reverses Sl. {serial.get(reverses.lineId)} · {reverses.reason}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-1.5 py-1 text-ink-2">{l.category}</td>
+                    <td className="tnum px-1.5 py-1 text-right">{l.qty}</td>
+                    <td className="tnum px-1.5 py-1 text-right">{inr(l.rate)}</td>
+                    <td className="tnum px-1.5 py-1 text-right font-medium">{inr(l.amount)}</td>
+                    <td className="tnum px-1.5 py-1 text-right text-ink-2">{inr(l.payerShare)}</td>
+                    <td className="tnum px-1.5 py-1 text-right text-ink-2">{inr(l.patientShare)}</td>
+                  </tr>
+                );
+              })}
 
               <tr className="border-b border-line-2 bg-surface-2/60">
                 <td />
