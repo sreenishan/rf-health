@@ -304,16 +304,17 @@ export async function labContext(labOrderId: number): Promise<LabContext | null>
   if (!found) return null;
   const row = { ...found, consultant: await consultantAsOf(found.encounter, found.order.orderedAt, found.consultant) };
 
-  const results = await db
-      .select()
-      .from(labResult)
-      .where(eq(labResult.labOrderId, labOrderId))
-      .orderBy(asc(labResult.id));
+  // Revisions first: a correction between the two reads leaves the release basis one short, so the release is refused.
   const revisions = await db
       .select()
       .from(labResultRevision)
       .where(eq(labResultRevision.labOrderId, labOrderId))
       .orderBy(asc(labResultRevision.revisedAt), asc(labResultRevision.id));
+  const results = await db
+      .select()
+      .from(labResult)
+      .where(eq(labResult.labOrderId, labOrderId))
+      .orderBy(asc(labResult.id));
 
   const names = await userNames();
   const validated = results.find((r) => r.validatedAt);

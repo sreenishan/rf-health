@@ -53,7 +53,7 @@ import { patientSurgeries, plannableSurgeons } from "../../surgeries/_lib/querie
 import { PatientSurgeries } from "../../surgeries/_lib/ui";
 import { isClosedVisit } from "@/lib/visit-closure";
 import { VisitClosureLine } from "@/components/visit-closure";
-import { stayMovements, type StayMovement } from "@/lib/stay-movements";
+import { consultantsOfRecord, stayMovements, type StayMovement } from "@/lib/stay-movements";
 import { StayMovementsList } from "@/components/stay-transfers";
 
 export const dynamic = "force-dynamic";
@@ -197,21 +197,30 @@ export default async function PatientProfilePage({
     amendmentsFor(labs.filter((l) => l.order.amendedAt).map((l) => l.order.id)),
     addendaFor(imaging.filter((r) => r.report).map((r) => r.order.id)),
   ]);
+  // Each order names the consultant treating when it was ordered, as its
+  // printed report does (GAP-005), not whoever treats the patient now.
+  const consultantAt: Awaited<ReturnType<typeof consultantsOfRecord>> =
+    tab === "investigations"
+      ? await consultantsOfRecord([...labs.map((l) => l.encounter), ...imaging.map((r) => r.encounter)])
+      : () => undefined;
 
-  // Printable documents: only ones whose print page will actually render.
+  // Printable documents: only ones whose print page will actually render. A
+  // title names the visit, never a consultant: each document names its own,
+  // as of its own time (the prescription as of its note, GAP-005).
   type Doc = { key: string; kind: string; title: string; at: Date; href: string; icon: typeof FileText };
   const docs: Doc[] = [];
   for (const e of encounters) {
     const stay = stayByEnc.get(e.id);
+    const visit = `${e.department} · ${e.type.toUpperCase()}`;
     if (e.status === "billed") {
-      docs.push({ key: `bill-${e.id}`, kind: "Final Bill", title: `${e.department} · ${e.type.toUpperCase()}`, at: e.endedAt ?? e.startedAt, href: `/print/bill/${e.id}`, icon: Receipt });
+      docs.push({ key: `bill-${e.id}`, kind: "Final Bill", title: visit, at: e.endedAt ?? e.startedAt, href: `/print/bill/${e.id}`, icon: Receipt });
     }
     if (stay?.dischargedAt) {
-      docs.push({ key: `ds-${e.id}`, kind: "Discharge Summary", title: `${e.department} · ${e.consultantName}`, at: stay.dischargedAt, href: `/print/discharge-summary/${e.id}`, icon: BedDouble });
+      docs.push({ key: `ds-${e.id}`, kind: "Discharge Summary", title: visit, at: stay.dischargedAt, href: `/print/discharge-summary/${e.id}`, icon: BedDouble });
     }
     const firstRx = rx.find((r) => r.encounterId === e.id);
     if (firstRx) {
-      docs.push({ key: `rx-${e.id}`, kind: "Prescription", title: `${e.department} · ${e.consultantName}`, at: firstRx.orderedAt, href: `/print/prescription/${e.id}`, icon: Pill });
+      docs.push({ key: `rx-${e.id}`, kind: "Prescription", title: visit, at: firstRx.orderedAt, href: `/print/prescription/${e.id}`, icon: Pill });
     }
   }
   for (const l of labs.filter((l) => l.stage === "validated")) {
@@ -455,7 +464,7 @@ export default async function PatientProfilePage({
                     <TR key={l.order.id} data-lab-order={l.order.id}>
                       <TD className="font-semibold">{l.order.testName}</TD>
                       <TD className="whitespace-nowrap text-[13px] tnum text-ink-2">{fmtDateTime(l.order.orderedAt)}</TD>
-                      <TD className="text-ink-2">{l.consultant.name}</TD>
+                      <TD className="text-ink-2">{(consultantAt(l.encounter, l.order.orderedAt) ?? l.consultant).name}</TD>
                       <TD>
                         <span className="flex flex-wrap items-center gap-1.5">
                           <Badge tone={LAB_STAGE_TONE[l.stage]} dot>
@@ -504,12 +513,13 @@ export default async function PatientProfilePage({
             {imaging.length === 0 ? (
               <EmptyState icon={<ScanLine strokeWidth={1.5} />} title="No imaging ordered" message="X-rays, ultrasound, CT, MRI, ECG and echo studies appear here with their report." action={emptyAction} />
             ) : (
-              <Table className="min-w-[820px]">
+              <Table className="min-w-[900px]">
                 <THead>
                   <tr>
                     <TH>Study</TH>
                     <TH>Modality</TH>
                     <TH>Ordered</TH>
+                    <TH>Consultant</TH>
                     <TH>Stage</TH>
                     <TH>Impression</TH>
                     <TH className="text-right">Report</TH>
@@ -521,6 +531,7 @@ export default async function PatientProfilePage({
                       <TD className="font-semibold">{r.order.studyName}</TD>
                       <TD className="text-ink-2">{r.order.modality}</TD>
                       <TD className="whitespace-nowrap text-[13px] tnum text-ink-2">{fmtDateTime(r.order.orderedAt)}</TD>
+                      <TD className="text-ink-2">{(consultantAt(r.encounter, r.order.orderedAt) ?? r.orderedBy).name}</TD>
                       <TD>
                         <Badge tone={RADIOLOGY_TONE[r.order.status] ?? "neutral"} dot>
                           {RADIOLOGY_STATUS[r.order.status as keyof typeof RADIOLOGY_STATUS] ?? r.order.status}

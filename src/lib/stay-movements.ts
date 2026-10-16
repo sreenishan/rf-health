@@ -150,7 +150,9 @@ export async function stayMovements(admissionIds: number[]): Promise<Map<number,
  * that moment, so a later change of consultant never re-attributes a document
  * already issued. Every issued document that names the consultant of record
  * reads it here:
- *  - the prescription, as of the note it quotes (else the visit's start);
+ *  - the prescription, as of the note it quotes (else the visit's start), and
+ *    each medicine prescribed during a stay as of its own order
+ *    (`consultantsOfRecord`, below);
  *  - a lab or imaging report's referring consultant, as of the order.
  * The discharge summary and the final bill name the consultant treating now:
  * they are issued at or after discharge, and a discharged stay's consultant can
@@ -175,6 +177,40 @@ export async function consultantAsOf(
   const id = consultantIdAsOf(enc.consultantId, changes, at);
   if (id === current.id) return current;
   return (await db.select().from(consultant).where(eq(consultant.id, id)).then(first)) ?? current;
+}
+
+/**
+ * `consultantAsOf` for a page that names the consultant of record beside many
+ * items of different times: the prescription's medicines during a stay, the
+ * patient record's investigations (each as its own report names it). The
+ * consultant changes of these encounters are read once, and every consultant
+ * they can name once; the returned function is the same rule
+ * (`consultantIdAsOf`) for one encounter at one time. Undefined only for an
+ * encounter not passed here.
+ */
+export async function consultantsOfRecord(
+  encs: { id: number; consultantId: number }[]
+): Promise<(enc: { id: number; consultantId: number }, at: Date) => Consultant | undefined> {
+  const encIds = [...new Set(encs.map((e) => e.id))];
+  if (encIds.length === 0) return () => undefined;
+  const changes = await db
+    .select({
+      id: consultantTransfer.id,
+      encounterId: consultantTransfer.encounterId,
+      fromConsultantId: consultantTransfer.fromConsultantId,
+      changedAt: consultantTransfer.changedAt,
+    })
+    .from(consultantTransfer)
+    .where(inArray(consultantTransfer.encounterId, encIds));
+  const byEncounter = new Map<number, typeof changes>();
+  for (const c of changes) byEncounter.set(c.encounterId, [...(byEncounter.get(c.encounterId) ?? []), c]);
+  const ids = [...new Set([...encs.map((e) => e.consultantId), ...changes.map((c) => c.fromConsultantId)])];
+  const byId = new Map(
+    (await db.select().from(consultant).where(inArray(consultant.id, ids))).map((c) => [c.id, c])
+  );
+  const passed = new Set(encIds);
+  return (enc, at) =>
+    passed.has(enc.id) ? byId.get(consultantIdAsOf(enc.consultantId, byEncounter.get(enc.id) ?? [], at)) : undefined;
 }
 
 /** The free beds a patient can be moved to, grouped by ward in board order. */

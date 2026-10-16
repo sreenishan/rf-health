@@ -8,6 +8,7 @@ import {
   noteForm,
   openConsultation,
   orderInvestigation,
+  prescribe,
   registerPatient,
   signInAs,
   type NewPatient,
@@ -34,8 +35,11 @@ import {
  *     repeated change and a reason off the list are refused, and two changes
  *     sent at once make one (back to the first consultant).
  *  5. Through those two changes, each issued document names the consultant of
- *     its own time: the prescription the consultant who saw the visit, the
- *     released report of a lab test ordered between the changes the second.
+ *     its own time: the prescription the consultant who saw the visit, and a
+ *     medicine prescribed on the ward between the changes the second; the
+ *     released report of a lab test and the signed report of an imaging study
+ *     ordered between the changes the second, as do their rows on the
+ *     patient record.
  *  6. While the stay is open its day is still running: on the running bill but
  *     not posted (Post All leaves it, a crafted post is refused). After
  *     same-day moves and the discharge the final bill charges the stay's days
@@ -49,8 +53,10 @@ import {
  * pure rules are in transfer-rules.spec.ts.
  *
  * WRITES DATA (two patients, each with an OPD visit advised admission and
- * admitted; several bed moves, two consultant changes, one lab test ordered,
- * collected and released, one discharge and one final bill; beds left in
+ * admitted; several bed moves, two consultant changes, one medicine
+ * prescribed on the ward, one lab test ordered, collected and released, one
+ * imaging study ordered, performed and reported, one discharge and one final
+ * bill; beds left in
  * Cleaning, and beds in Cleaning marked clean when the board has too few
  * vacant ones): run it against a disposable server, or reset the demo
  * afterwards.
@@ -353,6 +359,8 @@ test("a nurse moves an admitted patient to another ward: old bed Cleaning, new O
   await expect(bedTile(page, a.bedId)).not.toContainText(a.name);
   await expect(bedTile(page, target.value)).toContainText(a.name);
   await expect(bedTile(page, target.value)).toHaveAttribute("data-moved-in", a.place);
+  // The legend explains that mark.
+  await expect(page.locator('[data-legend="moved-in"]')).toContainText("Moved in from another bed");
   // The new bed's page shows the stay and its move.
   await page.goto(`/beds/${target.value}`);
   await pageShown(page);
@@ -518,6 +526,11 @@ const treating = { first: "", second: "" };
 let rxIssued: { field: string; signature: string } | null = null;
 /** The lab test ordered while the second consultant was treating (test 4). */
 let labBetween = "";
+/** The imaging study ordered while the second consultant was treating (test 4), found on the worklist by its history. */
+let imagingBetween = "";
+const IMAGING_HISTORY = `Fever with productive cough on the ward, rule out consolidation (${RUN})`;
+/** A medicine prescribed on the ward while the second consultant was treating (test 4). */
+const WARD_DRUG = { name: "Tab. Paracetamol 650mg", dose: "1 tab", frequency: "1-0-1", duration: "5 days", quantity: "10" };
 
 test("a doctor hands the stay to another consultant; other roles, no change and a repeated change are refused", async ({ page }) => {
   const a = stays.ward;
@@ -588,10 +601,13 @@ test("a doctor hands the stay to another consultant; other roles, no change and 
   expect(rxNow).toEqual(rxIssued);
   expect(rxNow.signature).not.toContain(nextName);
 
-  // A lab test ordered while the new consultant treats the patient (released in test 5).
+  // A lab test and an imaging study ordered, and a medicine prescribed, while
+  // the new consultant treats the patient (the reports are issued in test 5).
   await page.goto(chart);
   await pageShown(page);
   labBetween = await orderInvestigation(page, "lab", /^Random Blood Sugar/);
+  imagingBetween = await orderInvestigation(page, "imaging", /^X-Ray Chest/, IMAGING_HISTORY);
+  await prescribe(page, WARD_DRUG, /^Prescriptions$/);
 
   // Reports: the OPD visit stays with the consultant who saw it; the change moves no count.
   await signInAs(page, "admin");
@@ -681,9 +697,50 @@ test("each issued document names the consultant of its own time, through two con
   // Its referring consultant is the one treating when it was ordered: not the
   // consultant now, nor the one before the first change.
   expect(await docField(page, "Referring Consultant")).toBe(treating.second);
+  const labId = page.url().match(/\/print\/lab-report\/(\d+)$/)?.[1] ?? "";
 
-  // The prescription still names the consultant who saw the visit, as issued.
+  // Radiology performs and reports the study ordered between the changes: the
+  // same referring consultant.
+  await signInAs(page, "radiology");
+  const worklist = page.getByRole("row").filter({ hasText: IMAGING_HISTORY });
+  await expect(worklist).toHaveCount(1);
+  const studyId = (await worklist.locator('input[name="orderId"]').getAttribute("value")) ?? "";
+  expect(studyId, "the study's order").not.toBe("");
+  await worklist.getByRole("button", { name: "Mark Performed" }).click();
+  await expect(page.getByText("Study marked as performed.").first()).toBeVisible();
+  await page.goto(`/radiology/report/${studyId}`);
+  await page.locator("#findings").fill(`Both lung fields clear; no consolidation or effusion (${RUN}).`);
+  await page.locator("#impression").fill(`No active lung disease (${RUN}).`);
+  const signer = page.locator('select[name="reportedBy"]');
+  await signer.selectOption((await signer.locator("option:not([disabled])").first().getAttribute("value"))!);
+  await page.getByRole("button", { name: /Sign & Report/ }).click();
+  await page.waitForURL(new RegExp(`/print/radiology-report/${studyId}$`));
+  expect(await docField(page, "Referring Consultant")).toBe(treating.second);
+
+  // The prescription still names the consultant who saw the visit, as issued;
+  // the medicine prescribed on the ward between the changes is under the second.
   expect(await prescriptionConsultant(page, a!.encounterId)).toEqual(rxIssued);
+  const ward = page.locator("[data-stay-consultant]");
+  await expect(ward).toHaveCount(1);
+  await expect(ward).toHaveAttribute("data-stay-consultant", treating.second);
+  await expect(ward).toContainText(`Consultant of record: ${treating.second}`);
+  await expect(ward).toContainText(WARD_DRUG.name);
+
+  // The patient record's rows agree with the reports they link; its document
+  // titles name the visit, not a consultant.
+  await page.goto(`/patients/${a!.id}?tab=investigations`);
+  const labRow = page.locator(`[data-lab-order="${labId}"]`);
+  await expect(labRow).toContainText(labBetween);
+  await expect(labRow.getByRole("cell").nth(2)).toHaveText(treating.second);
+  const studyRow = page.locator(`[data-imaging-order="${studyId}"]`);
+  await expect(studyRow).toContainText(imagingBetween);
+  await expect(studyRow.getByRole("cell").nth(3)).toHaveText(treating.second);
+  await page.goto(`/patients/${a!.id}?tab=documents`);
+  const rxDoc = page.locator(`a[href="/print/prescription/${a!.encounterId}"]`);
+  await expect(rxDoc).toHaveCount(1);
+  await expect(rxDoc).toContainText("Prescription");
+  await expect(rxDoc).toContainText(`${DEPARTMENT} · IPD`);
+  await expect(rxDoc).not.toContainText(treating.first);
 });
 
 /* ── 6 · Room rent: running, then on the final bill ──────────────────────── */

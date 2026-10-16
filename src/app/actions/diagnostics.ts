@@ -421,7 +421,9 @@ async function reviseLabResult(user: AppUser, fd: FormData, stage: RevisionStage
         let resultId = c.resultId;
         if (resultId === null) {
           // An optional text left blank at entry, given now. After release it
-          // carries the report's release stamp.
+          // carries the report's release stamp, so its validated_at is earlier
+          // than its entered_at by design (scripts/test-data-check.mjs leaves a
+          // row with an after_release revision out of its stage-chain check).
           resultId = (
             await tx
               .insert(labResult)

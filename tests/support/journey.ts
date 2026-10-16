@@ -263,10 +263,11 @@ export type Drug = { name: string; dose: string; frequency: string; duration: st
  * drug master when `d.name` is one of its items as the pad labels them
  * ("Tab. Metformin 500mg"), else written under "Not stocked here". When the pad
  * asks to confirm a second line of a drug already prescribed, it is confirmed.
+ * `padTitle`: the pad's panel title (the inpatient chart's is "Prescriptions").
  */
-export async function prescribe(page: Page, d: Drug): Promise<void> {
-  const pad = panel(page, /^Prescription$/);
-  const lines = panel(page, /^Prescription$/).getByRole("listitem").filter({ hasText: d.name });
+export async function prescribe(page: Page, d: Drug, padTitle: RegExp = /^Prescription$/): Promise<void> {
+  const pad = panel(page, padTitle);
+  const lines = panel(page, padTitle).getByRole("listitem").filter({ hasText: d.name });
   const before = await lines.count();
   await chooseDrug(pad, d.name);
   await pad.getByRole("combobox", { name: "Dose", exact: true }).selectOption(d.dose);
