@@ -101,7 +101,9 @@ async function encounterOf(row: Locator): Promise<string> {
 /** Open the row's fold-out, choose the reason, add the note, and close the visit. */
 async function closeFromRow(row: Locator, reason: string, note?: string): Promise<void> {
   const control = closeControl(row);
-  await control.locator("summary").click();
+  // A refused close comes back with the fold-out still open (the row is kept, not
+  // remounted), and a click on the summary would fold it shut: open it only if shut.
+  if (!(await control.evaluate((d) => (d as HTMLDetailsElement).open))) await control.locator("summary").click();
   await control.getByRole("combobox", { name: "Reason for closing the visit" }).selectOption({ label: reason });
   if (note) await control.getByRole("textbox", { name: "Note (optional)" }).fill(note);
   await control.getByRole("button", { name: "Close Visit", exact: true }).click();
