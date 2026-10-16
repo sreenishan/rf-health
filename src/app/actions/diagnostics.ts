@@ -2,20 +2,37 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import {
   db,
+  auditLog,
   encounter,
   labOrder,
   labResult,
+  labResultRevision,
   labSample,
   patient,
+  radiologyAddendum,
   radiologyOrder,
   radiologyReport,
-  service, first } from "@/lib/db";
+  service, first, one,
+  type AppUser } from "@/lib/db";
 import { authorize } from "@/lib/auth";
+import type { Change } from "@/lib/audit";
 import { lockUnbilledEncounter } from "@/lib/billing";
 import { SPECIMENS } from "@/lib/constants";
+import {
+  AFTER_RELEASE,
+  BEFORE_RELEASE,
+  addendumInputRefusal,
+  addendumRefusal,
+  alreadyApplied,
+  basisOf,
+  correctionInputRefusal,
+  labRevisionRefusal,
+  planLabRevision,
+  type RevisionStage,
+} from "@/lib/result-corrections";
 import {
   checkEntry,
   deriveFlag,
@@ -32,10 +49,14 @@ import { flash } from "@/lib/flash";
 /**
  * Every mutation the laboratory and radiology desks make.
  *
- * Forward-only, without exception. A sample is collected once, a result is
- * entered once, a report is released once, a study is performed then reported.
- * Nothing here updates a value that already exists, and every status write is
- * guarded so a stale tab or a double submit cannot drag a record backwards.
+ * Forward-only, with the two owner-approved exceptions of GAP-008 (see
+ * docs/CONVENTIONS.md and @/lib/result-corrections): a lab value may be
+ * corrected before release or amended after it, with a reason and its history
+ * kept, and a signed radiology report may be given a signed addendum. Apart
+ * from those, a sample is collected once, a result is entered once, a report
+ * is released once, a study is performed then reported. Nothing else updates a
+ * value that already exists, and every status write is guarded so a stale tab
+ * or a double submit cannot drag a record backwards.
  *
  * Postgres runs READ COMMITTED: a check made by one statement can be stale by
  * the next. So each "once" is decided by a write whose WHERE states what must
@@ -75,6 +96,16 @@ async function claimLabOrder(tx: Tx, labOrderId: number) {
       .set({ testName: sql`${labOrder.testName}` })
       .where(eq(labOrder.id, labOrderId))
       .returning().then(first);
+}
+
+/**
+ * The order's row, locked for the rest of this transaction (SELECT ... FOR
+ * UPDATE): a release, a correction or an amendment of the same order waits
+ * here until the one before it commits, and the reads that follow see what it
+ * wrote. It conflicts with claimLabOrder's lock too.
+ */
+async function lockLabOrder(tx: Tx, labOrderId: number) {
+  return await tx.select().from(labOrder).where(eq(labOrder.id, labOrderId)).for("update").then(first);
 }
 
 /**
@@ -228,10 +259,15 @@ export async function releaseLabReport(fd: FormData) {
   const labOrderId = num(fd, "labOrderId");
   if (!isId(labOrderId)) redirect("/lab/results");
 
-  const stamped = (await db
-      .update(labResult)
-      .set({ validatedAt: new Date(), validatedBy: user.id })
-      .where(and(eq(labResult.labOrderId, labOrderId), isNull(labResult.validatedAt)))).rowCount ?? 0;
+  // Under the order's lock, as a correction takes it: a correction and the
+  // release of the same order land one after the other, never interleaved.
+  const stamped = await db.transaction(async (tx) => {
+      await lockLabOrder(tx, labOrderId);
+      return (await tx
+          .update(labResult)
+          .set({ validatedAt: new Date(), validatedBy: user.id })
+          .where(and(eq(labResult.labOrderId, labOrderId), isNull(labResult.validatedAt)))).rowCount ?? 0;
+    });
 
   revalidatePath("/lab/results");
   revalidatePath("/lab/reports");
@@ -252,6 +288,222 @@ export async function releaseLabReport(fd: FormData) {
   }
   await flash("There are no results to release yet.", "info");
   redirect(`/lab/results/${labOrderId}`);
+}
+
+/* ══ Lab corrections and amendments (GAP-008) ═════════════════════════════ */
+
+/** Thrown inside a transaction to roll it back, carrying the sentence to show. */
+class Refused extends Error {
+  constructor(
+    message: string,
+    readonly tone: "error" | "info" = "error"
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * A lab value changed, before release (a correction) or after (an amendment).
+ * The form posts the order, `c_<i>` for each analyte whose value changes
+ * (blank: leave it), a reason from LAB_CORRECTION_REASONS, an optional note,
+ * and `basis`: how many changes the order had when the form was drawn.
+ *
+ * In one transaction, with the order's row locked first (FOR UPDATE): the
+ * order's state is read (entered? released?) and must allow this kind of
+ * change; the basis must still hold (a second press of a form already saved is
+ * "Already recorded", any other out-of-date form is refused); the values pass
+ * the rules of first entry (`planLabRevision`: no defaults, choices from their
+ * list, numbers that are numbers, at least one real change). Each change
+ * updates the result row conditionally (still the value read, still released
+ * or still not), with the flag recomputed for the new value, and writes its
+ * `lab_result_revision` row; an amendment also sets the order's amended
+ * marker. The audit row is written in the same transaction. Nothing is
+ * deleted.
+ */
+async function reviseLabResult(user: AppUser, fd: FormData, stage: RevisionStage) {
+  const labOrderId = num(fd, "labOrderId");
+  if (!isId(labOrderId)) redirect("/lab/results");
+  const back = `/lab/results/${labOrderId}`;
+
+  const reason = str(fd, "reason");
+  const note = str(fd, "note").replace(/\s+/g, " ");
+  const inputRefusal = correctionInputRefusal(reason, note);
+  if (inputRefusal) {
+    await flash(inputRefusal, "error");
+    redirect(back);
+  }
+  const basis = basisOf(str(fd, "basis"));
+  const newValueOf = (i: number) => str(fd, `c_${i}`);
+  const amending = stage === AFTER_RELEASE;
+
+  let changed: number;
+  try {
+    changed = await db.transaction(async (tx) => {
+      const order = await lockLabOrder(tx, labOrderId);
+      if (!order) throw new Refused("Nothing was saved. This order could not be found.");
+
+      const rows = await tx
+          .select()
+          .from(labResult)
+          .where(eq(labResult.labOrderId, labOrderId))
+          .orderBy(asc(labResult.id));
+      const refusal = labRevisionRefusal(stage, {
+        entered: rows.length > 0,
+        released: rows.some((r) => r.validatedAt),
+      });
+      if (refusal) throw new Refused(refusal);
+
+      const analytes = templateFor(order.testName).analytes;
+      const stored = new Map(rows.map((r) => [r.analyte, { resultId: r.id, value: r.value, flag: r.flag }]));
+
+      const [{ n: revisions }] = await tx
+          .select({ n: sql<number>`count(*)::int` })
+          .from(labResultRevision)
+          .where(eq(labResultRevision.labOrderId, labOrderId));
+      if (basis !== Number(revisions)) {
+        if (alreadyApplied(analytes, stored, newValueOf)) {
+          throw new Refused(`Already recorded. This ${amending ? "amendment" : "correction"} was saved earlier.`, "info");
+        }
+        throw new Refused("Nothing was saved. This result was changed while the form was open: look at it again.");
+      }
+
+      // The flag is derived against the range for this patient's sex, as at entry.
+      const enc = await tx
+          .select({ patientId: encounter.patientId })
+          .from(encounter)
+          .where(eq(encounter.id, order.encounterId))
+          .then(first);
+      const subject = enc
+        ? await tx.select({ sex: patient.sex }).from(patient).where(eq(patient.id, enc.patientId)).then(first)
+        : undefined;
+      const sex = subject?.sex ?? "M";
+
+      const plan = planLabRevision(analytes, stored, newValueOf, sex);
+      if (!plan.ok) throw new Refused(plan.error);
+
+      const now = new Date();
+      const audit: Change[] = [];
+      for (const c of plan.changes) {
+        const unit = c.analyte.kind === "numeric" && c.analyte.unit ? ` ${c.analyte.unit}` : "";
+        let resultId = c.resultId;
+        if (resultId === null) {
+          // An optional text left blank at entry, given now. After release it
+          // is released with the amendment.
+          resultId = (
+            await tx
+              .insert(labResult)
+              .values({
+                labOrderId,
+                analyte: c.analyte.name,
+                value: c.newValue,
+                unit: null,
+                refRange: refText(c.analyte, sex),
+                flag: c.newFlag,
+                enteredAt: now,
+                enteredBy: user.id,
+                validatedAt: amending ? now : null,
+                validatedBy: amending ? user.id : null,
+              })
+              .returning({ id: labResult.id })
+              .then(one)
+          ).id;
+        } else {
+          const updated = await tx
+              .update(labResult)
+              .set({ value: c.newValue, flag: c.newFlag })
+              .where(
+                and(
+                  eq(labResult.id, resultId),
+                  eq(labResult.value, c.oldValue ?? ""),
+                  amending ? isNotNull(labResult.validatedAt) : isNull(labResult.validatedAt)
+                )
+              )
+              .returning({ id: labResult.id });
+          if (updated.length !== 1) {
+            throw new Refused("Nothing was saved. This result changed while it was being saved: look at it again.");
+          }
+        }
+        await tx.insert(labResultRevision).values({
+          labOrderId,
+          labResultId: resultId,
+          analyte: c.analyte.name,
+          stage,
+          oldValue: c.oldValue,
+          newValue: c.newValue,
+          oldFlag: c.oldFlag,
+          newFlag: c.newFlag,
+          reason,
+          note: note || null,
+          revisedBy: user.id,
+          revisedAt: now,
+        });
+        audit.push({
+          field: c.analyte.name,
+          from: c.oldValue === null ? null : `${c.oldValue}${unit}`,
+          to: `${c.newValue}${unit}`,
+        });
+      }
+
+      if (amending) {
+        await tx.update(labOrder).set({ amendedAt: now, amendedBy: user.id }).where(eq(labOrder.id, labOrderId));
+      }
+
+      // Written here rather than through recordAudit() so the audit row is part
+      // of this transaction; it matches what recordAudit() writes.
+      const n = plan.changes.length;
+      await tx.insert(auditLog).values({
+        at: now,
+        userId: user.id,
+        entity: "lab_order",
+        entityId: labOrderId,
+        patientId: enc?.patientId ?? null,
+        action: amending ? "amended" : "corrected",
+        summary: amending
+          ? `${order.testName}: released result amended (${n} value${n === 1 ? "" : "s"})`
+          : `${order.testName}: ${n} value${n === 1 ? "" : "s"} corrected before release`,
+        changes: audit,
+        reason: note ? `${reason}. ${note}` : reason,
+      });
+      return n;
+    });
+  } catch (e) {
+    if (e instanceof Refused) {
+      revalidatePath(back);
+      await flash(e.message, e.tone);
+      redirect(back);
+    }
+    throw e;
+  }
+
+  revalidatePath("/lab/results");
+  revalidatePath("/lab/reports");
+  revalidatePath(back);
+  const values = `${changed} value${changed === 1 ? "" : "s"}`;
+  await flash(
+    amending
+      ? `Result amended (${values}). The report now reads Amended with the original value, and the ordering doctor is alerted.`
+      : `Correction saved (${values}). The report still awaits release.`
+  );
+  redirect(back);
+}
+
+/**
+ * Correct an entered value before the report is released (GAP-008). Refused
+ * once the report is released: a released value is amended instead.
+ */
+export async function correctLabResult(fd: FormData) {
+  const user = await authorize(["lab"]);
+  await reviseLabResult(user, fd, BEFORE_RELEASE);
+}
+
+/**
+ * Amend a released value (GAP-008): the report then reads Amended, with the
+ * value in force and the value first released, and the ordering doctor is
+ * alerted. Refused before release: an unreleased value is corrected instead.
+ */
+export async function amendLabResult(fd: FormData) {
+  const user = await authorize(["lab"]);
+  await reviseLabResult(user, fd, AFTER_RELEASE);
 }
 
 /* ══ Radiology ════════════════════════════════════════════════════════════ */
@@ -325,6 +577,29 @@ export async function markStudyPerformed(fd: FormData) {
 class RolledBack extends Error {}
 
 /**
+ * Whose name a report or an addendum is signed in. `radiology_report` and
+ * `radiology_addendum` name a consultant, so the name chosen is checked
+ * against the session: a login linked to a consultant signs in its own name
+ * only. A login with no consultant link (the radiology desk transcribing a
+ * dictated report) and the administrator choose the radiologist, who must be
+ * one of the radiologists the form offers. Returns the consultant's id, or the
+ * sentence to show.
+ */
+async function signingRadiologist(
+  user: AppUser,
+  chosen: number,
+  say: { notOwn: string; choose: string }
+): Promise<{ id: number } | { error: string }> {
+  if (user.role !== "admin" && user.consultantId) {
+    if (isId(chosen) && chosen !== user.consultantId) return { error: say.notOwn };
+    return { id: user.consultantId };
+  }
+  const radiologists = await reportingConsultants();
+  if (!radiologists.some((c) => c.id === chosen)) return { error: say.choose };
+  return { id: chosen };
+}
+
+/**
  * The radiologist's report. Written once against a study that has actually been
  * performed, and it is that write which moves the study to reported — so a
  * study can never read as reported with nothing to print.
@@ -353,22 +628,15 @@ export async function saveRadiologyReport(fd: FormData) {
     redirect(back);
   }
 
-  const chosen = num(fd, "reportedBy");
-  let reportedBy: number;
-  if (user.role !== "admin" && user.consultantId) {
-    if (isId(chosen) && chosen !== user.consultantId) {
-      await flash("You can sign a report only in your own name.", "error");
-      redirect(back);
-    }
-    reportedBy = user.consultantId;
-  } else {
-    const radiologists = await reportingConsultants();
-    if (!radiologists.some((c) => c.id === chosen)) {
-      await flash("Choose the reporting radiologist.", "error");
-      redirect(back);
-    }
-    reportedBy = chosen;
+  const signer = await signingRadiologist(user, num(fd, "reportedBy"), {
+    notOwn: "You can sign a report only in your own name.",
+    choose: "Choose the reporting radiologist.",
+  });
+  if ("error" in signer) {
+    await flash(signer.error, "error");
+    redirect(back);
   }
+  const reportedBy = signer.id;
 
   let signed = false;
   try {
@@ -421,4 +689,120 @@ export async function saveRadiologyReport(fd: FormData) {
   }
   await flash("Already recorded. This study was reported earlier.", "info");
   redirect(`/print/radiology-report/${orderId}`);
+}
+
+/**
+ * A signed, dated addendum to a signed report (GAP-008, an owner-approved
+ * exception to forward-only). The report's text never changes: the addendum
+ * is a new `radiology_addendum` row, shown beneath the original on the
+ * radiology screens, the doctor's views, the patient record and the print,
+ * with its reason, the radiologist who signed it and when; the doctor is
+ * alerted. Signed as the report is (`signingRadiologist`).
+ *
+ * The form posts the study, a reason from ADDENDUM_REASONS, the text, the
+ * signing radiologist and `basis`: how many addenda the report had when the
+ * form was drawn. In one transaction, with the study's row locked first (FOR
+ * UPDATE): the study must carry a signed report, and the basis must still
+ * hold, so a double submission writes one addendum (the second press of the
+ * same text is "Already recorded"). The audit row is written in the same
+ * transaction.
+ */
+export async function addRadiologyAddendum(fd: FormData) {
+  const user = await authorize(["radiology"]);
+  const orderId = num(fd, "orderId");
+  if (!isId(orderId)) redirect("/radiology");
+  const back = `/radiology/report/${orderId}`;
+
+  const reason = str(fd, "reason");
+  // Line breaks are kept: an addendum is prose, like the findings.
+  const text = str(fd, "text");
+  const refused = addendumInputRefusal(reason, text);
+  if (refused) {
+    await flash(refused, "error");
+    redirect(back);
+  }
+  const signer = await signingRadiologist(user, num(fd, "signedBy"), {
+    notOwn: "No addendum was added. You can sign an addendum only in your own name.",
+    choose: "No addendum was added. Choose the radiologist signing the addendum.",
+  });
+  if ("error" in signer) {
+    await flash(signer.error, "error");
+    redirect(back);
+  }
+  const basis = basisOf(str(fd, "basis"));
+
+  try {
+    await db.transaction(async (tx) => {
+      const order = await tx
+          .select({ id: radiologyOrder.id, status: radiologyOrder.status, studyName: radiologyOrder.studyName, encounterId: radiologyOrder.encounterId })
+          .from(radiologyOrder)
+          .where(eq(radiologyOrder.id, orderId))
+          .for("update")
+          .then(first);
+      if (!order) throw new Refused("No addendum was added. This study could not be found.");
+
+      const report = await tx
+          .select({ id: radiologyReport.id })
+          .from(radiologyReport)
+          .where(eq(radiologyReport.radiologyOrderId, orderId))
+          .then(first);
+      const refusal = addendumRefusal({ status: order.status, reported: !!report });
+      if (refusal || !report) throw new Refused(refusal ?? "No addendum was added. This study has no signed report yet.");
+
+      const prior = await tx
+          .select({ reason: radiologyAddendum.reason, text: radiologyAddendum.text })
+          .from(radiologyAddendum)
+          .where(eq(radiologyAddendum.radiologyOrderId, orderId))
+          .orderBy(asc(radiologyAddendum.signedAt), asc(radiologyAddendum.id));
+      if (basis !== prior.length) {
+        const last = prior.at(-1);
+        if (last && last.reason === reason && last.text === text) {
+          throw new Refused("Already recorded. This addendum was signed earlier.", "info");
+        }
+        throw new Refused("No addendum was added. Another addendum was added to this report while you were writing: read it, then add yours.");
+      }
+
+      const enc = await tx
+          .select({ patientId: encounter.patientId })
+          .from(encounter)
+          .where(eq(encounter.id, order.encounterId))
+          .then(first);
+      const now = new Date();
+      await tx.insert(radiologyAddendum).values({
+        radiologyOrderId: orderId,
+        radiologyReportId: report.id,
+        reason,
+        text,
+        signedBy: signer.id,
+        recordedBy: user.id,
+        signedAt: now,
+      });
+      // Written here rather than through recordAudit() so the audit row is part
+      // of this transaction; it matches what recordAudit() writes.
+      await tx.insert(auditLog).values({
+        at: now,
+        userId: user.id,
+        entity: "radiology_order",
+        entityId: orderId,
+        patientId: enc?.patientId ?? null,
+        action: "addendum",
+        summary: `Addendum ${prior.length + 1} added to the signed ${order.studyName} report`,
+        changes: [{ field: "Addendum", from: null, to: text }],
+        reason,
+      });
+    });
+  } catch (e) {
+    if (e instanceof Refused) {
+      revalidatePath(back);
+      await flash(e.message, e.tone);
+      redirect(back);
+    }
+    throw e;
+  }
+
+  revalidatePath("/radiology");
+  revalidatePath("/radiology/reports");
+  revalidatePath(back);
+  await flash("Addendum signed. It is shown beneath the original report, and the referring doctor is alerted.");
+  redirect(back);
 }

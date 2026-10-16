@@ -98,12 +98,15 @@ export default async function DischargeSummaryDocument({
     : [[], []];
   const collectedIds = new Set(collected.map((r) => r.id));
   const releasedIds = new Set(results.filter((r) => r.validatedAt).map((r) => r.id));
+  // A result amended after release, or a report with an addendum (GAP-008),
+  // says so: the printed report is the one to read.
   const statusOf = (l: (typeof labs)[number]): string => {
     if (l.kind === "imaging") {
-      return l.stage === "reported" ? "Reported" : l.stage === "performed" ? "Performed, report pending" : "NOT DONE (ordered only)";
+      if (l.stage === "reported") return l.addenda.length > 0 ? "Reported, with addendum" : "Reported";
+      return l.stage === "performed" ? "Performed, report pending" : "NOT DONE (ordered only)";
     }
     const lid = Number(l.key.slice(4));
-    if (releasedIds.has(lid)) return "Result released";
+    if (releasedIds.has(lid)) return l.amendedAt ? "Result released, amended" : "Result released";
     return collectedIds.has(lid) ? "Result pending" : "NOT DONE (sample not collected)";
   };
 

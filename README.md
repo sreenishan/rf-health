@@ -325,8 +325,10 @@ wanted; the document's own running footer carries the hospital identity.
 
 Built since the original brief: sign-in with role-restricted screens, a
 dashboard, mobile layouts, and corrections with an audit trail (patient
-details, appointment reschedules, note addenda, bill void and reissue, and a
-reversal entry for a wrong charge on a voided bill), shown
+details, appointment reschedules, note addenda, bill void and reissue, a
+reversal entry for a wrong charge on a voided bill, a lab value corrected
+before release or amended after it, and a signed addendum to a radiology
+report), shown
 per record and in the administrator's **Audit Log**. During a stay a nurse or
 the front desk moves the patient to another vacant bed (ward chart, or the
 bed's page on the Bed Board) and a doctor hands the stay to another

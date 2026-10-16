@@ -1,15 +1,18 @@
-import { asc, desc, eq, isNull } from "drizzle-orm";
+import { asc, desc, eq, gte, inArray, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
   db,
+  appUser,
   consultant,
   encounter,
   patient,
+  radiologyAddendum,
   radiologyOrder,
   radiologyReport,
   type Consultant,
   type Encounter,
   type Patient,
+  type RadiologyAddendum,
   type RadiologyOrder,
   type RadiologyReport,
 } from "@/lib/db";
@@ -76,16 +79,92 @@ export async function reportedRows(): Promise<RadiologyRow[]> {
       .orderBy(desc(radiologyReport.reportedAt));
 }
 
+export type RadiologyContext = RadiologyRow & { addenda: AddendumView[] };
+
 /**
- * One study, for its screen and its printed report. `orderedBy` is the
- * referring consultant: the one treating the patient when the study was
- * ordered (`consultantAsOf`), so a later change of treating consultant on the
- * stay never re-attributes a report already issued.
+ * One study with its report and every addendum to it, oldest first, for its
+ * screen and its printed report. `orderedBy` is the referring consultant: the
+ * one treating the patient when the study was ordered (`consultantAsOf`), so a
+ * later change of treating consultant on the stay never re-attributes a report
+ * already issued.
  */
-export async function radiologyContext(orderId: number): Promise<RadiologyRow | null> {
+export async function radiologyContext(orderId: number): Promise<RadiologyContext | null> {
   const [row] = await selectRows().where(eq(radiologyOrder.id, orderId)).limit(1);
   if (!row) return null;
-  return { ...row, orderedBy: await consultantAsOf(row.encounter, row.order.orderedAt, row.orderedBy) };
+  return {
+    ...row,
+    orderedBy: await consultantAsOf(row.encounter, row.order.orderedAt, row.orderedBy),
+    addenda: (await addendaFor([orderId])).get(orderId) ?? [],
+  };
+}
+/** An addendum with the radiologist who signed it and the login that entered it. */
+export type AddendumView = RadiologyAddendum & { signer: Consultant | null; recordedByName: string | null };
+
+/**
+ * The addenda to each of these studies' signed reports (GAP-008), oldest first,
+ * each with its signer. A study with none is absent.
+ */
+export async function addendaFor(orderIds: number[]): Promise<Map<number, AddendumView[]>> {
+  const out = new Map<number, AddendumView[]>();
+  if (orderIds.length === 0) return out;
+  const rows = await db
+      .select({ addendum: radiologyAddendum, signer: consultant, recordedByName: appUser.name })
+      .from(radiologyAddendum)
+      .leftJoin(consultant, eq(consultant.id, radiologyAddendum.signedBy))
+      .leftJoin(appUser, eq(appUser.id, radiologyAddendum.recordedBy))
+      .where(inArray(radiologyAddendum.radiologyOrderId, orderIds))
+      .orderBy(asc(radiologyAddendum.signedAt), asc(radiologyAddendum.id));
+  for (const r of rows) {
+    const id = r.addendum.radiologyOrderId;
+    out.set(id, [...(out.get(id) ?? []), { ...r.addendum, signer: r.signer, recordedByName: r.recordedByName }]);
+  }
+  return out;
+}
+
+/** A study given an addendum, for the doctor's alerts. */
+export type AddendumNotice = {
+  orderId: number;
+  studyName: string;
+  patientId: number;
+  patientName: string;
+  uhid: string;
+  /** The consultant of the visit the study was ordered on: the doctor alerted. */
+  consultantId: number;
+  /** The latest addendum, and how many were added since `since`. */
+  at: Date;
+  count: number;
+  reason: string;
+  signerName: string | null;
+};
+
+/** Every study given an addendum since `since`, one per study, the latest first. */
+export async function addendumNotices(since: Date): Promise<AddendumNotice[]> {
+  const rows = await db
+      .select({
+        orderId: radiologyOrder.id,
+        studyName: radiologyOrder.studyName,
+        patientId: patient.id,
+        patientName: patient.name,
+        uhid: patient.uhid,
+        consultantId: encounter.consultantId,
+        at: radiologyAddendum.signedAt,
+        reason: radiologyAddendum.reason,
+        signerName: consultant.name,
+      })
+      .from(radiologyAddendum)
+      .innerJoin(radiologyOrder, eq(radiologyOrder.id, radiologyAddendum.radiologyOrderId))
+      .innerJoin(encounter, eq(encounter.id, radiologyOrder.encounterId))
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .leftJoin(consultant, eq(consultant.id, radiologyAddendum.signedBy))
+      .where(gte(radiologyAddendum.signedAt, since))
+      .orderBy(desc(radiologyAddendum.signedAt), desc(radiologyAddendum.id));
+  const byOrder = new Map<number, AddendumNotice>();
+  for (const r of rows) {
+    const seen = byOrder.get(r.orderId);
+    if (seen) seen.count += 1;
+    else byOrder.set(r.orderId, { ...r, count: 1 });
+  }
+  return [...byOrder.values()];
 }
 
 export type OpenEncounter = {

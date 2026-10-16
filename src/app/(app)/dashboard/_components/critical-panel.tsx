@@ -2,13 +2,16 @@ import Link from "next/link";
 import { Panel } from "@/components/ui/panel";
 import { CRITICAL_WINDOW_HOURS, criticalValueText, type CriticalOrder } from "../../lab/_lib/queries";
 import { StageBadge } from "../../lab/_lib/ui";
+import { AmendedBadge } from "@/components/result-corrections";
 import { ago } from "../_lib/format";
 import { PanelLink, QuietLine, SectionTitle, TextLink } from "./ui";
 
 /**
  * Critical results of the last 48 hours: the lab orders the critical results
- * list shows, newest first, each value exactly as it was entered. Read from
- * the same facts as Needs Attention, so the two never differ.
+ * list shows, newest first, each value exactly as it stands. Read from
+ * the same facts as Needs Attention, so the two never differ. A value
+ * corrected or amended to a critical one counts from that moment, and an
+ * amended order is marked Amended.
  */
 
 const SHOWN = 5;
@@ -47,6 +50,7 @@ export function CriticalPanel({ orders, now }: { orders: CriticalOrder[]; now: D
                 </span>
                 <span className="flex flex-col items-end gap-[4px] text-right">
                   <StageBadge stage={o.released ? "validated" : "resulted"} />
+                  {o.amended && <AmendedBadge />}
                   <span className="text-[12px] text-ink-3 tnum">{ago(now, o.at)}</span>
                 </span>
               </Link>

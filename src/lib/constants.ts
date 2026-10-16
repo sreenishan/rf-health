@@ -308,6 +308,28 @@ export const REVERSAL_REASONS = [
   "Charged to the wrong patient or visit",
 ] as const;
 
+/**
+ * Why a lab value was corrected before its report was released, or amended
+ * after (GAP-008). The same list for both: what went wrong on the bench does
+ * not change with the release.
+ */
+export const LAB_CORRECTION_REASONS = [
+  "Transcription error",
+  "Wrong unit used",
+  "Wrong sample tested",
+  "Analyser re-run",
+  "Entered against the wrong analyte",
+] as const;
+
+/** Why an addendum was added to a signed radiology report (GAP-008). */
+export const ADDENDUM_REASONS = [
+  "Additional finding",
+  "Correction of an error in the report",
+  "Comparison with a prior study",
+  "Answer to a clinician's query",
+  "Second reading",
+] as const;
+
 /** Why an appointment was moved to another slot. */
 export const RESCHEDULE_REASONS = [
   "Patient requested another time",

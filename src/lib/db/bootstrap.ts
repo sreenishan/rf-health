@@ -61,7 +61,10 @@ export const WIPE_ORDER = [
   s.encounterDiagnosis,
   s.preauth,
   s.claim,
+  // Each references its report or result row (and the users who wrote it).
+  s.radiologyAddendum,
   s.radiologyReport,
+  s.labResultRevision,
   s.labResult,
   s.labSample,
   // A bed move points at the two occupancies it closed and opened, and a

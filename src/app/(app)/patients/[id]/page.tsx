@@ -44,8 +44,9 @@ import { Badge, StatusBadge, type Tone } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn, fmtDate, fmtDateTime, SEX_LABEL } from "@/lib/utils";
 import { dayOfStay } from "@/lib/money";
-import { LAB_STAGE_TONE, labRows } from "../../lab/_lib/queries";
-import { radiologyRows } from "../../radiology/_lib/queries";
+import { LAB_STAGE_TONE, amendmentsFor, labRows } from "../../lab/_lib/queries";
+import { addendaFor, radiologyRows } from "../../radiology/_lib/queries";
+import { AddendaList, AmendedBadge, OriginalValue } from "@/components/result-corrections";
 import { followUpsForPatient } from "@/lib/follow-up";
 import { FollowUpHistoryTable } from "../../follow-ups/_lib/follow-up-ui";
 import { patientSurgeries, plannableSurgeons } from "../../surgeries/_lib/queries";
@@ -65,7 +66,9 @@ export const dynamic = "force-dynamic";
  *   Visits          every encounter, OPD and inpatient, a closed one with its
  *                   closure (reason, who, when)
  *   Prescriptions   everything prescribed, across visits
- *   Investigations  lab and imaging orders, their stage, and the report
+ *   Investigations  lab and imaging orders, their stage, and the report; an
+ *                   amended lab result with its values in force and as first
+ *                   released, a radiology report's addenda beneath it
  *   Follow-ups      reviews consultants asked for, and how each was kept
  *   Surgeries       every surgery planned, scheduled, completed or cancelled
  *   Documents       every printable document that exists for this patient
@@ -189,6 +192,11 @@ export default async function PatientProfilePage({
   const imaging = (await radiologyRows())
     .filter((r) => r.patient.id === p.id)
     .sort((a, b) => b.order.orderedAt.getTime() - a.order.orderedAt.getTime());
+  // Corrections after the fact (GAP-008): amended lab values, report addenda.
+  const [amended, addenda] = await Promise.all([
+    amendmentsFor(labs.filter((l) => l.order.amendedAt).map((l) => l.order.id)),
+    addendaFor(imaging.filter((r) => r.report).map((r) => r.order.id)),
+  ]);
 
   // Printable documents: only ones whose print page will actually render.
   type Doc = { key: string; kind: string; title: string; at: Date; href: string; icon: typeof FileText };
@@ -207,10 +215,10 @@ export default async function PatientProfilePage({
     }
   }
   for (const l of labs.filter((l) => l.stage === "validated")) {
-    docs.push({ key: `lab-${l.order.id}`, kind: "Lab Report", title: l.order.testName, at: l.validatedAt ?? l.order.orderedAt, href: `/print/lab-report/${l.order.id}`, icon: FlaskConical });
+    docs.push({ key: `lab-${l.order.id}`, kind: "Lab Report", title: `${l.order.testName}${l.order.amendedAt ? " · Amended" : ""}`, at: l.validatedAt ?? l.order.orderedAt, href: `/print/lab-report/${l.order.id}`, icon: FlaskConical });
   }
   for (const r of imaging.filter((r) => r.report)) {
-    docs.push({ key: `rad-${r.order.id}`, kind: "Imaging Report", title: r.order.studyName, at: r.report!.reportedAt, href: `/print/radiology-report/${r.order.id}`, icon: ScanLine });
+    docs.push({ key: `rad-${r.order.id}`, kind: "Imaging Report", title: `${r.order.studyName}${addenda.has(r.order.id) ? " · with addendum" : ""}`, at: r.report!.reportedAt, href: `/print/radiology-report/${r.order.id}`, icon: ScanLine });
   }
   docs.sort((a, b) => b.at.getTime() - a.at.getTime());
 
@@ -444,14 +452,17 @@ export default async function PatientProfilePage({
                 </THead>
                 <TBody>
                   {labs.map((l) => (
-                    <TR key={l.order.id}>
+                    <TR key={l.order.id} data-lab-order={l.order.id}>
                       <TD className="font-semibold">{l.order.testName}</TD>
                       <TD className="whitespace-nowrap text-[13px] tnum text-ink-2">{fmtDateTime(l.order.orderedAt)}</TD>
                       <TD className="text-ink-2">{l.consultant.name}</TD>
                       <TD>
-                        <Badge tone={LAB_STAGE_TONE[l.stage]} dot>
-                          {LAB_ORDER_STATUS[l.stage]}
-                        </Badge>
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <Badge tone={LAB_STAGE_TONE[l.stage]} dot>
+                            {LAB_ORDER_STATUS[l.stage]}
+                          </Badge>
+                          {l.order.amendedAt && <AmendedBadge />}
+                        </span>
                       </TD>
                       <TD className="text-[13px]">
                         {l.resultCount === 0 ? (
@@ -462,6 +473,15 @@ export default async function PatientProfilePage({
                           </span>
                         ) : (
                           <span className="text-ok">All {l.resultCount} within range</span>
+                        )}
+                        {amended.get(l.order.id)?.map((v) => (
+                          <span key={v.resultId} data-amended-value className="mt-[4px] block text-[12.5px] text-ink">
+                            {v.analyte}: <span className="font-semibold">{v.value}{v.unit ? ` ${v.unit}` : ""}</span>
+                            <OriginalValue original={v.original} unit={v.unit} />
+                          </span>
+                        ))}
+                        {l.order.amendedAt && (
+                          <span className="mt-[2px] block text-[12px] text-ink-3">Amended {fmtDateTime(l.order.amendedAt)}</span>
                         )}
                       </TD>
                       <TD className="text-right">
@@ -497,7 +517,7 @@ export default async function PatientProfilePage({
                 </THead>
                 <TBody>
                   {imaging.map((r) => (
-                    <TR key={r.order.id}>
+                    <TR key={r.order.id} data-imaging-order={r.order.id}>
                       <TD className="font-semibold">{r.order.studyName}</TD>
                       <TD className="text-ink-2">{r.order.modality}</TD>
                       <TD className="whitespace-nowrap text-[13px] tnum text-ink-2">{fmtDateTime(r.order.orderedAt)}</TD>
@@ -508,6 +528,7 @@ export default async function PatientProfilePage({
                       </TD>
                       <TD className="max-w-[320px] text-[13px] text-ink-2">
                         <span className="line-clamp-2">{r.report?.impression ?? "–"}</span>
+                        <AddendaList addenda={addenda.get(r.order.id) ?? []} variant="compact" />
                       </TD>
                       <TD className="text-right">
                         {r.report ? (

@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { FileCheck, Printer } from "lucide-react";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
-import { reportedRows } from "../_lib/queries";
+import { addendaFor, reportedRows } from "../_lib/queries";
 import { ModalityTag } from "../_lib/ui";
 import { requirePageAccess } from "@/lib/auth";
 
@@ -13,12 +14,14 @@ export const dynamic = "force-dynamic";
 /**
  * Reported studies — every study a radiologist has signed, newest first. The
  * impression is carried in the list because it is the line a ward round wants;
- * the full report is one click away on the letterhead.
+ * the full report is one click away on the letterhead. A report with addenda
+ * (GAP-008) says how many, beside its impression.
  */
 export default async function ReportedStudiesPage() {
   await requirePageAccess();
   const now = new Date();
   const rows = await reportedRows();
+  const addenda = await addendaFor(rows.map((r) => r.order.id));
   const today = rows.filter((r) => r.report && sameDay(r.report.reportedAt, now)).length;
 
   const byModality = new Map<string, number>();
@@ -91,6 +94,13 @@ export default async function ReportedStudiesPage() {
                     <ModalityTag modality={r.order.modality} />
                   </TD>
                   <TD className="max-w-0 truncate text-[12px] text-ink-2">
+                    {addenda.has(r.order.id) && (
+                      <Badge tone="done" className="mr-2">
+                        {addenda.get(r.order.id)!.length === 1
+                          ? "Addendum"
+                          : `${addenda.get(r.order.id)!.length} addenda`}
+                      </Badge>
+                    )}
                     {r.report?.impression ?? "–"}
                   </TD>
                   <TD className="tnum text-[12px] text-ink-2">

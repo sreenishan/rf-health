@@ -15,10 +15,15 @@ import { addDays, dayKey, type DateRange } from "../../reports/_lib/range";
 import { beganAsOpdVisit } from "../../reports/_lib/report-data";
 import {
   CRITICAL_WINDOW_HOURS,
+  amendedOrders,
+  amendedValueText,
   criticalOrders,
   criticalValueText,
+  type AmendedOrder,
   type CriticalOrder,
 } from "../../lab/_lib/queries";
+import { addendumNotices, type AddendumNotice } from "../../radiology/_lib/queries";
+import { CORRECTION_ALERT_HOURS } from "@/lib/result-corrections";
 import { waitLabel } from "../../appointments/_lib/scheduling";
 import { casualtyBoard, type CasualtyRow } from "../../emergency/_lib/board";
 import { age, ago } from "./format";
@@ -105,9 +110,11 @@ export type Alert = {
   brief: string;
   /**
    * Who acts on it: "lab", "ward" (doctors, nurses), "beds" (front desk,
-   * nurses), "casualty" (doctors, nurses: a red casualty case still waiting).
+   * nurses), "casualty" (doctors, nurses: a red casualty case still waiting),
+   * "results" (the ordering doctor: a lab result amended or an imaging report
+   * given an addendum after it was released or signed).
    */
-  audience: "lab" | "ward" | "beds" | "casualty";
+  audience: "lab" | "ward" | "beds" | "casualty" | "results";
 };
 
 const VITALS_DUE_MS = 8 * 3_600_000;
@@ -206,6 +213,12 @@ export async function getAlertFacts(now: Date): Promise<AlertFacts> {
  * list, carried-over arrivals from before midnight included (HMIS-004,
  * HMIS-005). It leaves once the doctor calls the patient in.
  *
+ * `corrections` (GAP-008): each lab order amended after release and each
+ * imaging study given an addendum, already narrowed to the viewer's own
+ * orders (`correctionNotices`), is its own alert after the critical values,
+ * opening the patient's record for a doctor. A value amended to a critical one
+ * is also a critical value above, from the moment of the amendment.
+ *
  * This is the header bell's list: it names up to a few items one by one,
  * while the dashboard groups the same facts into one row per kind of signal
  * (`attentionRows`). Both are built from `getAlertFacts`.
@@ -215,7 +228,8 @@ export function buildAlerts(
   wards: { name: string; vacant: number; total: number }[],
   role: string,
   now: Date,
-  casualty: CasualtyRow[] = []
+  casualty: CasualtyRow[] = [],
+  corrections: CorrectionNotices = { amended: [], addenda: [] }
 ): Alert[] {
   const alerts: Alert[] = [];
 
@@ -267,6 +281,34 @@ export function buildAlerts(
       at: rest[0].at,
       brief: more,
       audience: "lab",
+    });
+  }
+
+  // Results corrected after the doctor could have read them (GAP-008).
+  for (const o of corrections.amended) {
+    alerts.push({
+      key: `lab-amended-${o.orderId}`,
+      severity: "warn",
+      title: `Amended result · ${o.testName}`,
+      detail: `${o.patientName} · ${o.uhid}${o.values.length ? ` · ${o.values.map(amendedValueText).join(", ")}` : ""}`,
+      href: `/lab/results/${o.orderId}`,
+      hrefByRole: { doctor: `/patients/${o.patientId}?tab=investigations` },
+      at: o.at,
+      brief: `Amended ${o.testName} · ${o.uhid}`,
+      audience: "results",
+    });
+  }
+  for (const a of corrections.addenda) {
+    alerts.push({
+      key: `imaging-addendum-${a.orderId}`,
+      severity: "warn",
+      title: `Addendum to ${a.studyName}`,
+      detail: `${a.patientName} · ${a.uhid} · ${a.reason}${a.signerName ? `, signed by ${a.signerName}` : ""}`,
+      href: `/radiology/report/${a.orderId}`,
+      hrefByRole: { doctor: `/patients/${a.patientId}?tab=investigations` },
+      at: a.at,
+      brief: `Addendum to ${a.studyName} · ${a.uhid}`,
+      audience: "results",
     });
   }
 
@@ -329,21 +371,47 @@ export function buildAlerts(
   return alerts;
 }
 
+/** Lab results amended and imaging reports given an addendum, in the alert window. */
+export type CorrectionNotices = { amended: AmendedOrder[]; addenda: AddendumNotice[] };
+
+/**
+ * Amendments and addenda of the last CORRECTION_ALERT_HOURS (GAP-008), for
+ * the doctor who ordered them: the consultant of the visit the test or study
+ * was ordered on. `consultantId` null (the administrator, or a doctor login
+ * not linked to a consultant) reads every one.
+ *
+ * Who has looked at the corrected result is not tracked, so a notice stays
+ * for the whole window and then leaves, as a critical value's alert does.
+ */
+export async function correctionNotices(now: Date, consultantId: number | null): Promise<CorrectionNotices> {
+  const since = new Date(now.getTime() - CORRECTION_ALERT_HOURS * 3_600_000);
+  const [amended, addenda] = await Promise.all([amendedOrders(since), addendumNotices(since)]);
+  const mine = <T extends { consultantId: number }>(rows: T[]) =>
+    consultantId === null ? rows : rows.filter((r) => r.consultantId === consultantId);
+  return { amended: mine(amended), addenda: mine(addenda) };
+}
+
 /**
  * The header bell's alerts for this role (see `buildAlerts`). The casualty
- * board is read only for a viewer who receives casualty alerts.
+ * board is read only for a viewer who receives casualty alerts, and the
+ * amendments and addenda only for one who receives result alerts (`results`:
+ * whose orders, see `correctionNotices`).
  */
 export async function getAlerts(
   now: Date,
   wards: { name: string; vacant: number; total: number }[],
   role: string,
-  { casualty = false }: { casualty?: boolean } = {}
+  {
+    casualty = false,
+    results = null,
+  }: { casualty?: boolean; results?: { consultantId: number | null } | null } = {}
 ): Promise<Alert[]> {
-  const [facts, board] = await Promise.all([
+  const [facts, board, corrections] = await Promise.all([
     getAlertFacts(now),
     casualty ? casualtyBoard(now) : Promise.resolve([] as CasualtyRow[]),
+    results ? correctionNotices(now, results.consultantId) : Promise.resolve({ amended: [], addenda: [] }),
   ]);
-  return buildAlerts(facts, wards, role, now, board);
+  return buildAlerts(facts, wards, role, now, board, corrections);
 }
 
 /**

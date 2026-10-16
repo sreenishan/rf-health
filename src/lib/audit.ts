@@ -5,8 +5,9 @@ import { getCurrentUser } from "@/lib/auth";
 /**
  * The audit trail. Every correction to a record (a patient's details, an
  * appointment's slot, a note addendum, a voided bill, a visit closed as entered
- * in error or left without being seen) writes one row: who, when, what changed
- * from what to what, and why. Rows are only ever inserted.
+ * in error or left without being seen, a lab value corrected or amended, an
+ * addendum to a radiology report) writes one row: who, when, what changed from
+ * what to what, and why. Rows are only ever inserted.
  */
 
 export type Change = { field: string; from: string | null; to: string | null };
@@ -21,7 +22,9 @@ export async function recordAudit(entry: {
     | "surgery"
     | "prescription"
     | "encounter"
-    | "admission";
+    | "admission"
+    | "lab_order"
+    | "radiology_order";
   entityId: number;
   patientId: number | null;
   action:
@@ -33,7 +36,9 @@ export async function recordAudit(entry: {
     | "closed"
     | "reversed"
     | "transferred"
-    | "consultant_changed";
+    | "consultant_changed"
+    | "corrected"
+    | "amended";
   summary: string;
   changes?: Change[];
   reason?: string | null;
@@ -75,6 +80,8 @@ export const ENTITY_LABEL: Record<string, string> = {
   prescription: "Prescription",
   encounter: "Visit",
   admission: "Inpatient stay",
+  lab_order: "Lab result",
+  radiology_order: "Imaging report",
 };
 
 export const ACTION_LABEL: Record<string, string> = {
@@ -87,6 +94,8 @@ export const ACTION_LABEL: Record<string, string> = {
   reversed: "Reversed",
   transferred: "Bed moved",
   consultant_changed: "Consultant changed",
+  corrected: "Corrected",
+  amended: "Amended",
 };
 
 export type AuditEntry = {

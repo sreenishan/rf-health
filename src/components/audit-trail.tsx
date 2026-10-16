@@ -12,6 +12,8 @@ const ACTION_TONE: Record<string, Tone> = {
   reversed: "warn",
   transferred: "info",
   consultant_changed: "info",
+  corrected: "info",
+  amended: "warn",
 };
 
 /**

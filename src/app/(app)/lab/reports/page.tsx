@@ -4,6 +4,7 @@ import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { AmendedBadge } from "@/components/result-corrections";
 import { FlagMark } from "../_lib/ui";
 import { labRows } from "../_lib/queries";
 import { requirePageAccess } from "@/lib/auth";
@@ -15,7 +16,8 @@ export const dynamic = "force-dynamic";
  * laboratory. Everything listed here has a pathologist's release stamped on
  * every analyte row, which is precisely what makes it printable.
  *
- * Newest first: a released report is looked up, not worked through.
+ * Newest first: a released report is looked up, not worked through. A report
+ * amended after release (GAP-008) is marked Amended.
  */
 export default async function ReleasedReportsPage() {
   await requirePageAccess();
@@ -84,7 +86,10 @@ export default async function ReleasedReportsPage() {
                     </Link>
                     <span className="block font-mono text-[11.5px] font-normal tnum text-ink-3">{r.patient.uhid}</span>
                   </TD>
-                  <TD className="text-ink">{r.order.testName}</TD>
+                  <TD className="text-ink">
+                    {r.order.testName}
+                    {r.order.amendedAt && <AmendedBadge className="ml-2" />}
+                  </TD>
                   <TDCode>{r.sample?.sampleNo ?? "–"}</TDCode>
                   <TD className="tnum whitespace-nowrap text-[12px] text-ink-2">{fmtDateTime(r.validatedAt)}</TD>
                   <TD className="text-[12px] text-ink-2">{r.validatedByName ?? "–"}</TD>

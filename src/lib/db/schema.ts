@@ -321,6 +321,14 @@ export const labOrder = pgTable("lab_order", {
   testName: text("test_name").notNull(),
   rate: integer("rate").notNull(),
   orderedAt: ts("ordered_at").notNull(),
+  /**
+   * The amended marker (migration 0015; GAP-008): set when a released result
+   * on this order is amended, to the latest amendment's time and login. Null:
+   * never amended. Every screen and the printed report read it to say
+   * "Amended"; the values and their history are in `lab_result_revision`.
+   */
+  amendedAt: ts("amended_at"),
+  amendedBy: integer("amended_by").references(() => appUser.id),
 });
 
 export const prescription = pgTable("prescription", {
@@ -597,6 +605,34 @@ export const labResult = pgTable("lab_result", {
   validatedBy: integer("validated_by").references(() => appUser.id),
 });
 
+/**
+ * One change to one lab value (migration 0015; GAP-008, an owner-approved
+ * exception to forward-only). `lab_result.value` and `flag` hold the value in
+ * force; every change to them writes one row here, in the same transaction:
+ * the value and flag before and after, whether it was a correction before the
+ * report was released or an amendment after, the reason, who and when.
+ * Nothing is deleted: the first row's `oldValue` is the value first entered
+ * (or, for the first amendment, the value first released). Only ever inserted.
+ */
+export const labResultRevision = pgTable("lab_result_revision", {
+  id: serial("id").primaryKey(),
+  labOrderId: integer("lab_order_id").notNull().references(() => labOrder.id),
+  labResultId: integer("lab_result_id").notNull().references(() => labResult.id),
+  analyte: text("analyte").notNull(),
+  /** before_release | after_release (REVISION_STAGES in @/lib/result-corrections). */
+  stage: text("stage", { enum: ["before_release", "after_release"] }).notNull(),
+  /** Null: the analyte had no value on record (an optional text left blank at entry). */
+  oldValue: text("old_value"),
+  newValue: text("new_value").notNull(),
+  oldFlag: text("old_flag", { enum: ["low", "normal", "high", "critical"] }),
+  newFlag: text("new_flag", { enum: ["low", "normal", "high", "critical"] }).notNull(),
+  /** One of LAB_CORRECTION_REASONS in @/lib/constants. */
+  reason: text("reason").notNull(),
+  note: text("note"),
+  revisedBy: integer("revised_by").notNull().references(() => appUser.id),
+  revisedAt: ts("revised_at").notNull(),
+});
+
 /* ── Radiology ───────────────────────────────────────────────────────────── */
 
 export const radiologyOrder = pgTable("radiology_order", {
@@ -620,6 +656,26 @@ export const radiologyReport = pgTable("radiology_report", {
   impression: text("impression").notNull(),
   reportedAt: ts("reported_at").notNull(),
   reportedBy: integer("reported_by").references(() => consultant.id),
+});
+
+/**
+ * A signed, dated addendum to a signed radiology report (migration 0015;
+ * GAP-008, an owner-approved exception to forward-only). The report's own text
+ * never changes; each addendum is shown beneath it, in order, with its reason,
+ * who signed it and when. `signedBy` is the radiologist whose name it carries
+ * (chosen as for the report); `recordedBy` the login that entered it. Only
+ * ever inserted.
+ */
+export const radiologyAddendum = pgTable("radiology_addendum", {
+  id: serial("id").primaryKey(),
+  radiologyOrderId: integer("radiology_order_id").notNull().references(() => radiologyOrder.id),
+  radiologyReportId: integer("radiology_report_id").notNull().references(() => radiologyReport.id),
+  /** One of ADDENDUM_REASONS in @/lib/constants. */
+  reason: text("reason").notNull(),
+  text: text("text").notNull(),
+  signedBy: integer("signed_by").notNull().references(() => consultant.id),
+  recordedBy: integer("recorded_by").notNull().references(() => appUser.id),
+  signedAt: ts("signed_at").notNull(),
 });
 
 /* ── Pharmacy and stores ─────────────────────────────────────────────────── */
@@ -728,8 +784,10 @@ export type Appointment = typeof appointment.$inferSelect;
 export type Triage = typeof triage.$inferSelect;
 export type LabSample = typeof labSample.$inferSelect;
 export type LabResult = typeof labResult.$inferSelect;
+export type LabResultRevision = typeof labResultRevision.$inferSelect;
 export type RadiologyOrder = typeof radiologyOrder.$inferSelect;
 export type RadiologyReport = typeof radiologyReport.$inferSelect;
+export type RadiologyAddendum = typeof radiologyAddendum.$inferSelect;
 export type Drug = typeof drug.$inferSelect;
 export type DrugBatch = typeof drugBatch.$inferSelect;
 export type Dispense = typeof dispense.$inferSelect;

@@ -39,9 +39,12 @@ export const ACTION_ROLES = {
   collectSample: ["lab"],
   enterResults: ["lab"],
   releaseLabReport: ["lab"],
+  correctLabResult: ["lab"],
+  amendLabResult: ["lab"],
   raiseRadiologyOrder: ["radiology"],
   markStudyPerformed: ["radiology"],
   saveRadiologyReport: ["radiology"],
+  addRadiologyAddendum: ["radiology"],
   // insurance.ts
   raisePreauth: ["insurance"],
   decidePreauth: ["insurance"],

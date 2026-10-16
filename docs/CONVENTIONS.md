@@ -7,8 +7,10 @@ workstreams produce one coherent application rather than seven dialects.
 
 - **Forward-only.** No edit, reverse, void, or delete anywhere, except the
   owner-approved exceptions below: two bill corrections (void, and a reversal
-  entry on a voided bill) and one follow-up move (Attended back to Booked after
-  its visit was closed without a consultation). Records are created and move
+  entry on a voided bill), one follow-up move (Attended back to Booked after
+  its visit was closed without a consultation) and two result corrections (a
+  lab value corrected before release or amended after it, and a signed
+  addendum to a radiology report). Records are created and move
   forward through their lifecycle. Some
   lifecycles end in a terminal state instead of completing (an appointment can be
   **cancelled** or a **no-show**; an OPD or casualty visit can be closed as
@@ -81,6 +83,36 @@ workstreams produce one coherent application rather than seven dialects.
     occupancy, and a posted block is never priced again, so a block still
     running on an open stay is shown on the running bill but posted only once
     its 24 hours are up or the patient is discharged.
+- **Owner-approved result-correction exceptions to forward-only (GAP-008).**
+  Two, each made under the order's row lock (SELECT ... FOR UPDATE) and
+  audited in the same transaction as the change; the rules are in
+  `@/lib/result-corrections`. Nothing is deleted.
+  - **Lab correction and amendment** (`correctLabResult`, `amendLabResult`,
+    lab role): before release, an entered value is corrected with a reason
+    from `LAB_CORRECTION_REASONS` and an optional note; after release, a
+    released value is amended the same way. The value in force stays on
+    `lab_result` with its flag recomputed (a value that becomes critical is a
+    critical alert from that moment); every change writes a
+    `lab_result_revision` row (old and new value and flag, stage, reason, who,
+    when). The values pass the rules of first entry (no defaults, choices from
+    their list, numbers that are numbers) and must really change; a value on
+    record is never removed. An amendment sets the order's amended marker
+    (`lab_order.amended_at`/`amended_by`): every screen and the printed report
+    then say "Amended" and show the value in force with the value first
+    released, and the ordering doctor (the visit's consultant) is alerted in
+    the header bell for 48 hours (who has viewed it is not tracked). A
+    correction before release is never an amendment: nobody outside the
+    laboratory saw that value. A correction is refused once the report is
+    released (amend instead), an amendment before it.
+  - **Radiology addendum** (`addRadiologyAddendum`, radiology role): a signed
+    report's text never changes. A signed, dated `radiology_addendum` with a
+    reason from `ADDENDUM_REASONS`, its text and the signing radiologist
+    (chosen as for the report) is shown beneath the original on the radiology
+    screens, the doctor's screens, the patient record and the print, and the
+    doctor is alerted as above. Refused on a study with no signed report.
+  - Both forms post `basis`, the count of changes (or addenda) they were
+    drawn on: a double submission writes one row ("Already recorded"), and a
+    form drawn before someone else's change saves nothing.
 - **Security events are audited.** Sign-ins, sign-outs, user and role changes,
   passwords set or changed, demo mode, Reset Demo and every masters save write
   a `security_event` row via `recordSecurityEvent()` from `@/lib/security-log`,

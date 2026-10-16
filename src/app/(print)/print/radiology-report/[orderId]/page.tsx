@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { radiologyContext } from "@/app/(app)/radiology/_lib/queries";
 import { ageSex, fmtDate } from "@/lib/utils";
 import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-layout";
+import { AddendaList } from "@/components/result-corrections";
 import { requireSignedIn } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +11,10 @@ export const dynamic = "force-dynamic";
  * The radiology report. Only a reported study renders — `radiologyContext`
  * returns the order whether or not it carries a report, so the gate here is
  * the presence of `report`, not the route resolving at all.
+ *
+ * The signed report prints exactly as signed. Its addenda (GAP-008) follow
+ * beneath the original signature, oldest first, each with its reason, text,
+ * signer and time.
  */
 export default async function RadiologyReportDocument({
   params,
@@ -22,7 +27,7 @@ export default async function RadiologyReportDocument({
   const ctx = id ? (await radiologyContext(id)) : null;
   if (!ctx || !ctx.report) notFound();
 
-  const { order, patient, encounter, orderedBy, report, reportedBy } = ctx;
+  const { order, patient, encounter, orderedBy, report, reportedBy, addenda } = ctx;
 
   return (
     <PrintLayout
@@ -30,6 +35,7 @@ export default async function RadiologyReportDocument({
       meta={[
         { label: "Study", value: order.studyName },
         { label: "Reported", value: fmtDate(report.reportedAt) },
+        ...(addenda.length > 0 ? [{ label: "Addenda", value: String(addenda.length) }] : []),
         { label: "UHID", value: patient.uhid },
       ]}
       footerNote="Radiology report. Not valid without the signature below."
@@ -85,6 +91,8 @@ export default async function RadiologyReportDocument({
       </section>
 
       {reportedBy && <SignatureBlock consultant={reportedBy} caption="Reporting Radiologist" />}
+
+      <AddendaList addenda={addenda} variant="print" />
     </PrintLayout>
   );
 }
