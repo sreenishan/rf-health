@@ -201,6 +201,32 @@ export const MAINTENANCE_REASONS = [
   "Plumbing or bathroom repair",
 ] as const;
 
+/**
+ * Why an admitted patient is moved to another bed (GAP-005, owner decision).
+ * The move is made by a nurse or the front desk, to a vacant bed in any ward;
+ * an optional note may add detail. Rules: @/lib/transfers.
+ */
+export const BED_TRANSFER_REASONS = [
+  "Clinical need",
+  "Isolation required",
+  "Step-up of care",
+  "Step-down of care",
+  "Patient or family request",
+  "Bed or ward maintenance",
+] as const;
+
+/**
+ * Why the treating consultant of an admitted patient changes (GAP-005, owner
+ * decision). Recorded by a doctor; an optional note may add detail.
+ */
+export const CONSULTANT_CHANGE_REASONS = [
+  "Care transferred to another specialty",
+  "Consultant unavailable or on leave",
+  "Patient or family request",
+  "Referred for specialist management",
+  "Unit or team change",
+] as const;
+
 /** Consulting hours are booked as fixed slots so a day reads as a grid. */
 export const SLOT_TIMES = [
   "09:00", "09:15", "09:30", "09:45", "10:00", "10:15", "10:30", "10:45",
@@ -280,6 +306,28 @@ export const REVERSAL_REASONS = [
   "Service not provided",
   "Wrong rate or quantity",
   "Charged to the wrong patient or visit",
+] as const;
+
+/**
+ * Why a lab value was corrected before its report was released, or amended
+ * after (GAP-008). The same list for both: what went wrong on the bench does
+ * not change with the release.
+ */
+export const LAB_CORRECTION_REASONS = [
+  "Transcription error",
+  "Wrong unit used",
+  "Wrong sample tested",
+  "Analyser re-run",
+  "Entered against the wrong analyte",
+] as const;
+
+/** Why an addendum was added to a signed radiology report (GAP-008). */
+export const ADDENDUM_REASONS = [
+  "Additional finding",
+  "Correction of an error in the report",
+  "Comparison with a prior study",
+  "Answer to a clinician's query",
+  "Second reading",
 ] as const;
 
 /** Why an appointment was moved to another slot. */

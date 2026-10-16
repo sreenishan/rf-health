@@ -80,6 +80,14 @@ const CONSULTATION_ADDED_MEANWHILE =
   "Nothing was posted. A line in category Consultation is now on this bill, so the visit consultation may already be charged. Review the unbilled items and post again.";
 
 /**
+ * Why the room rent of a day still running is not posted (see `running` on
+ * UnbilledItem): a bed move later in the day can still change its ward, and a
+ * posted day is never priced again.
+ */
+const DAY_STILL_RUNNING =
+  "The room rent of the day still running is posted once its 24 hours are up, or at discharge, so a bed move later in the day is still charged right.";
+
+/**
  * What `post` did: posted (or found already posted), refused because the visit
  * is billed or was closed without a consultation, or refused because the visit
  * consultation would land on top of a Consultation line without the clerk's
@@ -176,7 +184,8 @@ async function post(
  * bed-day. The visit consultation, when the bill already has a Consultation
  * line (possibly already charged, see `PendingCharges`), is posted only with
  * the form's CONFIRM_SEPARATE_CONSULTATION ticked; otherwise it is refused and
- * nothing is written.
+ * nothing is written. A bed-day still running on an open stay is refused too
+ * (the screen offers no Post for it): it is posted once it has ended.
  */
 export async function postCharge(formData: FormData): Promise<void> {
   await authorize(["billing"]);
@@ -197,6 +206,10 @@ export async function postCharge(formData: FormData): Promise<void> {
     const item = [...pending.outstanding, ...(pending.possiblyCharged ? [pending.possiblyCharged] : [])].find(
       (i) => i.sourceKind === sourceKind && i.sourceId === sourceId
     );
+    if (item?.running) {
+      await flash(`Not posted. ${DAY_STILL_RUNNING}`, "error");
+      redirect(back);
+    }
     const outcome = item ? await post(encounterId, [item], ctx.payer, confirmedConsultation) : "posted";
     if (outcome === "billed" || outcome === "closed") {
       refresh(encounterId);
@@ -218,13 +231,16 @@ export async function postCharge(formData: FormData): Promise<void> {
 /**
  * Post every outstanding charge in one go — the walkthrough posts seven. A
  * visit consultation that is possibly already charged is not outstanding, so
- * it is never posted from here (see `postCharge`).
+ * it is never posted from here (see `postCharge`). A bed-day still running on
+ * an open stay is left out and stays listed: it is posted once it has ended.
  */
 export async function postAllCharges(formData: FormData): Promise<void> {
   await authorize(["billing"]);
   const encounterId = Number(formData.get("encounterId"));
   const back = `/billing/${encounterId}`;
 
+  let heldBack = 0;
+  let postedAny = true;
   const ctx = await getBillingContext(encounterId);
   if (ctx) {
     const refused = statusRefusal(ctx.encounter.status);
@@ -232,7 +248,11 @@ export async function postAllCharges(formData: FormData): Promise<void> {
       await flash(refused, "error");
       redirect(back);
     }
-    const outcome = await post(encounterId, await getUnbilledItems(encounterId), ctx.payer);
+    const outstanding = await getUnbilledItems(encounterId);
+    const items = outstanding.filter((i) => !i.running);
+    heldBack = outstanding.length - items.length;
+    postedAny = items.length > 0;
+    const outcome = await post(encounterId, items, ctx.payer);
     if (outcome === "billed" || outcome === "closed") {
       refresh(encounterId);
       await flash(notChargeable(outcome), "error");
@@ -246,7 +266,9 @@ export async function postAllCharges(formData: FormData): Promise<void> {
   }
 
   refresh(encounterId);
-  await flash("All pending charges posted to the bill.");
+  if (heldBack === 0) await flash("All pending charges posted to the bill.");
+  else if (postedAny) await flash(`Charges posted to the bill. ${DAY_STILL_RUNNING}`);
+  else await flash(`Nothing was posted. ${DAY_STILL_RUNNING}`, "error");
   redirect(back);
 }
 

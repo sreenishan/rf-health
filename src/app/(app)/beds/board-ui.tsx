@@ -1,4 +1,4 @@
-import { LogOut } from "lucide-react";
+import { ArrowRightLeft, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BED_STATES, BED_STATE_LABEL, type BedState, type BoardBed } from "./board-data";
 
@@ -208,6 +208,23 @@ export function BoardLegend({ className }: { className?: string }) {
           {BED_STATE_LABEL[s]}
         </span>
       ))}
+      {/* The mark on an occupied tile whose patient came by a bed move (GAP-005). */}
+      <span
+        data-legend="moved-in"
+        className="col-span-2 flex items-center justify-end gap-1.5 text-[10.5px] leading-none text-ink-3"
+      >
+        <span
+          className={cn(
+            "relative block h-3 w-[18px] shrink-0 overflow-hidden rounded-[2px] border",
+            TILE.occupied.shell,
+            "shadow-none"
+          )}
+        >
+          <span className={cn("absolute inset-y-0 left-0 w-[2px]", TILE.occupied.rail)} />
+        </span>
+        <ArrowRightLeft size={10} strokeWidth={2.5} aria-hidden className="-mx-[2px] shrink-0 text-info" />
+        Moved in from another bed
+      </span>
     </div>
   );
 }

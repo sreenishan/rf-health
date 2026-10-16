@@ -476,6 +476,7 @@ export default async function SurgeryPage({
                               <Badge tone={o.tone} dot>
                                 {o.stage}
                               </Badge>
+                              {o.correction && <Badge tone={o.kind === "lab" ? "warn" : "done"}>{o.correction}</Badge>}
                             </label>
                           </li>
                         ))}

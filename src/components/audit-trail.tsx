@@ -10,6 +10,10 @@ const ACTION_TONE: Record<string, Tone> = {
   voided: "critical",
   closed: "warn",
   reversed: "warn",
+  transferred: "info",
+  consultant_changed: "info",
+  corrected: "info",
+  amended: "warn",
 };
 
 /**

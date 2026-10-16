@@ -1,4 +1,4 @@
-import { and, asc, eq, getTableName, gte, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableName, gte, inArray, notInArray, sql } from "drizzle-orm";
 import {
   db,
   appUser,
@@ -6,6 +6,7 @@ import {
   encounter,
   labOrder,
   labResult,
+  labResultRevision,
   labSample,
   patient,
   radiologyOrder,
@@ -13,13 +14,16 @@ import {
   type Encounter,
   type LabOrder,
   type LabResult,
+  type LabResultRevision,
   type LabSample,
   type Patient,
 } from "@/lib/db";
 import { LAB_ORDER_STATUS } from "@/lib/constants";
 import type { Tone } from "@/components/ui/badge";
 import { CLOSED_VISIT_STATUSES, isClosedVisit } from "@/lib/visit-closure";
-import { isImaging, sampleNo } from "./analytes";
+import { consultantAsOf } from "@/lib/stay-movements";
+import { AFTER_RELEASE, historyByResult } from "@/lib/result-corrections";
+import { isImaging, sampleNo, type Flag } from "./analytes";
 
 /**
  * Reading the laboratory worklist.
@@ -158,29 +162,56 @@ export type CriticalOrder = {
   patientId: number;
   patientName: string;
   uhid: string;
-  /** When the newest of its critical values was entered. */
+  /** When the newest of its critical values was written: entered, corrected or amended. */
   at: Date;
   /** Released by a pathologist (every analyte row carries the stamp). */
   released: boolean;
-  /** Its critical analytes, in entry order, exactly as entered. */
-  values: { analyte: string; value: string; unit: string | null }[];
+  /** A released result on the order was amended (GAP-008). */
+  amended: boolean;
+  /**
+   * Its critical analytes, in entry order, exactly as they stand. `amended`:
+   * this value was amended after release, and `original` is the value first
+   * released (null: none was reported), shown beside it (`amendedValueText`).
+   */
+  values: {
+    resultId: number;
+    analyte: string;
+    value: string;
+    unit: string | null;
+    amended: boolean;
+    original: string | null;
+  }[];
 };
 
 /**
- * Every lab order with at least one critical value entered since `since`: one
- * entry per order listing all of its critical analytes, newest first. Nothing
- * is capped here; a caller that shows fewer must say how many it left out.
+ * When the value in force on a result row was written: its entry, or its
+ * latest correction or amendment (GAP-008). A value corrected or amended to a
+ * critical one is a new critical value from that moment.
+ */
+const valueWrittenAt = sql<Date>`greatest(${labResult.enteredAt}, (select max(${labResultRevision.revisedAt}) from ${labResultRevision} where ${labResultRevision.labResultId} = ${labResult.id}))`.mapWith(
+  labResult.enteredAt
+);
+
+/**
+ * Every lab order with at least one critical value written since `since`
+ * (entered, or corrected or amended to the value in force): one entry per
+ * order listing all of its critical analytes, newest first. The flag is the
+ * stored one, recomputed whenever a value is corrected or amended, so a value
+ * amended out of the critical range leaves this list. Nothing is capped here;
+ * a caller that shows fewer must say how many it left out.
  */
 export async function criticalOrders(since: Date): Promise<CriticalOrder[]> {
   const rows = await db
       .select({
+        resultId: labResult.id,
         analyte: labResult.analyte,
         value: labResult.value,
         unit: labResult.unit,
-        at: labResult.enteredAt,
+        at: valueWrittenAt,
         validatedAt: labResult.validatedAt,
         orderId: labOrder.id,
         testName: labOrder.testName,
+        amendedAt: labOrder.amendedAt,
         patientId: patient.id,
         patientName: patient.name,
         uhid: patient.uhid,
@@ -189,11 +220,12 @@ export async function criticalOrders(since: Date): Promise<CriticalOrder[]> {
       .innerJoin(labOrder, eq(labOrder.id, labResult.labOrderId))
       .innerJoin(encounter, eq(encounter.id, labOrder.encounterId))
       .innerJoin(patient, eq(patient.id, encounter.patientId))
-      .where(and(eq(labResult.flag, "critical"), gte(labResult.enteredAt, since)))
+      .where(and(eq(labResult.flag, "critical"), gte(valueWrittenAt, since)))
       .orderBy(asc(labResult.id));
 
   const byOrder = new Map<number, CriticalOrder>();
   for (const r of rows) {
+    const at = new Date(r.at);
     let order = byOrder.get(r.orderId);
     if (!order) {
       order = {
@@ -202,14 +234,29 @@ export async function criticalOrders(since: Date): Promise<CriticalOrder[]> {
         patientId: r.patientId,
         patientName: r.patientName,
         uhid: r.uhid,
-        at: r.at,
+        at,
         released: !!r.validatedAt,
+        amended: !!r.amendedAt,
         values: [],
       };
       byOrder.set(r.orderId, order);
     }
-    order.values.push({ analyte: r.analyte, value: r.value, unit: r.unit });
-    if (r.at.getTime() > order.at.getTime()) order.at = r.at;
+    order.values.push({ resultId: r.resultId, analyte: r.analyte, value: r.value, unit: r.unit, amended: false, original: null });
+    if (at.getTime() > order.at.getTime()) order.at = at;
+  }
+
+  // An amended value is shown with the value first released.
+  const amended = [...byOrder.values()].filter((o) => o.amended).map((o) => o.orderId);
+  if (amended.length > 0) {
+    const amendments = await amendmentsFor(amended);
+    for (const id of amended) {
+      const firstReleased = new Map((amendments.get(id) ?? []).map((a) => [a.resultId, a.original]));
+      for (const v of byOrder.get(id)!.values) {
+        if (!firstReleased.has(v.resultId)) continue;
+        v.amended = true;
+        v.original = firstReleased.get(v.resultId) ?? null;
+      }
+    }
   }
   return [...byOrder.values()].sort((a, b) => b.at.getTime() - a.at.getTime() || b.orderId - a.orderId);
 }
@@ -234,13 +281,35 @@ export async function imagingAwaitingCount(): Promise<number> {
   return row?.n ?? 0;
 }
 
-export type LabContext = LabRow & { results: LabResult[]; validatedById: number | null };
+/** One change to one lab value, with the name of the login that made it. */
+export type LabRevision = LabResultRevision & { revisedByName: string | null };
 
-/** Everything one order's screens and its printed report need. */
+export type LabContext = LabRow & {
+  results: LabResult[];
+  validatedById: number | null;
+  /** Every correction and amendment on the order, oldest first (GAP-008). */
+  revisions: LabRevision[];
+  /** Who made the latest amendment (the order's amended marker), when amended. */
+  amendedByName: string | null;
+};
+
+/**
+ * Everything one order's screens and its printed report need. `consultant` is
+ * the referring consultant: the one treating the patient when the test was
+ * ordered (`consultantAsOf`), so a later change of treating consultant on the
+ * stay never re-attributes a report already issued.
+ */
 export async function labContext(labOrderId: number): Promise<LabContext | null> {
-  const [row] = await baseSelect().where(eq(labOrder.id, labOrderId)).limit(1);
-  if (!row) return null;
+  const [found] = await baseSelect().where(eq(labOrder.id, labOrderId)).limit(1);
+  if (!found) return null;
+  const row = { ...found, consultant: await consultantAsOf(found.encounter, found.order.orderedAt, found.consultant) };
 
+  // Revisions first: a correction between the two reads leaves the release basis one short, so the release is refused.
+  const revisions = await db
+      .select()
+      .from(labResultRevision)
+      .where(eq(labResultRevision.labOrderId, labOrderId))
+      .orderBy(asc(labResultRevision.revisedAt), asc(labResultRevision.id));
   const results = await db
       .select()
       .from(labResult)
@@ -266,7 +335,102 @@ export async function labContext(labOrderId: number): Promise<LabContext | null>
       : null,
     validatedByName: validated?.validatedBy ? (names.get(validated.validatedBy) ?? null) : null,
     validatedById: validated?.validatedBy ?? null,
+    revisions: revisions.map((r) => ({ ...r, revisedByName: names.get(r.revisedBy) ?? null })),
+    amendedByName: row.order.amendedBy ? (names.get(row.order.amendedBy) ?? null) : null,
   };
+}
+
+/** One amended analyte as the doctor's views and the alerts show it. */
+export type AmendedValue = {
+  resultId: number;
+  analyte: string;
+  /** The value in force. */
+  value: string;
+  unit: string | null;
+  flag: Flag;
+  /** The value first released; null when none was reported. */
+  original: string | null;
+};
+
+/**
+ * The amended analytes of each of these orders (GAP-008): every analyte row
+ * changed after release, with the value in force and the value first released.
+ * Orders never amended are absent. A correction before release is not an
+ * amendment and is not listed: nobody outside the laboratory saw that value.
+ */
+export async function amendmentsFor(orderIds: number[]): Promise<Map<number, AmendedValue[]>> {
+  const out = new Map<number, AmendedValue[]>();
+  if (orderIds.length === 0) return out;
+  const revisions = await db
+      .select({
+        id: labResultRevision.id,
+        labResultId: labResultRevision.labResultId,
+        stage: labResultRevision.stage,
+        oldValue: labResultRevision.oldValue,
+        newValue: labResultRevision.newValue,
+        revisedAt: labResultRevision.revisedAt,
+      })
+      .from(labResultRevision)
+      .where(and(inArray(labResultRevision.labOrderId, orderIds), eq(labResultRevision.stage, AFTER_RELEASE)));
+  if (revisions.length === 0) return out;
+
+  const history = historyByResult(revisions);
+  const rows = await db
+      .select()
+      .from(labResult)
+      .where(inArray(labResult.id, [...history.keys()]))
+      .orderBy(asc(labResult.id));
+  for (const r of rows) {
+    const h = history.get(r.id);
+    if (!h?.amended) continue;
+    out.set(r.labOrderId, [
+      ...(out.get(r.labOrderId) ?? []),
+      { resultId: r.id, analyte: r.analyte, value: r.value, unit: r.unit, flag: r.flag, original: h.original },
+    ]);
+  }
+  return out;
+}
+
+/** "Haemoglobin 9.8 g/dL (originally 6.2)": one amended value, as lists and alerts print it. */
+export function amendedValueText(v: Pick<AmendedValue, "analyte" | "value" | "unit" | "original">): string {
+  const unit = v.unit ? ` ${v.unit}` : "";
+  return `${v.analyte} ${v.value}${unit} (originally ${v.original ?? "not reported"})`;
+}
+
+/** A lab order amended after release, for the doctor's alerts. */
+export type AmendedOrder = {
+  orderId: number;
+  testName: string;
+  patientId: number;
+  patientName: string;
+  uhid: string;
+  /** The consultant of the visit the test was ordered on: the doctor alerted. */
+  consultantId: number;
+  /** The latest amendment. */
+  at: Date;
+  values: AmendedValue[];
+};
+
+/** Every lab order amended since `since`, the latest amendment first. */
+export async function amendedOrders(since: Date): Promise<AmendedOrder[]> {
+  const orders = await db
+      .select({
+        orderId: labOrder.id,
+        testName: labOrder.testName,
+        amendedAt: labOrder.amendedAt,
+        patientId: patient.id,
+        patientName: patient.name,
+        uhid: patient.uhid,
+        consultantId: encounter.consultantId,
+      })
+      .from(labOrder)
+      .innerJoin(encounter, eq(encounter.id, labOrder.encounterId))
+      .innerJoin(patient, eq(patient.id, encounter.patientId))
+      .where(gte(labOrder.amendedAt, since))
+      .orderBy(desc(labOrder.amendedAt), desc(labOrder.id));
+  if (orders.length === 0) return [];
+  const values = await amendmentsFor(orders.map((o) => o.orderId));
+  return orders.map(({ amendedAt, ...o }) => ({ ...o, at: amendedAt ?? since, values: values.get(o.orderId) ?? [] }));
 }
 
 /**

@@ -24,7 +24,18 @@ import { requirePageAccess } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 50;
-const ACTION_TONE: Record<string, Tone> = { updated: "info", rescheduled: "info", addendum: "done", voided: "critical", closed: "warn", reversed: "warn" };
+const ACTION_TONE: Record<string, Tone> = {
+  updated: "info",
+  rescheduled: "info",
+  addendum: "done",
+  voided: "critical",
+  closed: "warn",
+  reversed: "warn",
+  transferred: "info",
+  consultant_changed: "info",
+  corrected: "info",
+  amended: "warn",
+};
 
 type SearchParams = { view?: string; user?: string; entity?: string; type?: string; page?: string };
 
@@ -34,7 +45,8 @@ type SearchParams = { view?: string; user?: string; entity?: string; type?: stri
  *
  * - Record corrections: every correction made anywhere in the hospital, newest
  *   first (patient details, reschedules, note addenda, voided bills, charges
- *   reversed on a voided bill).
+ *   reversed on a voided bill, lab values corrected or amended, addenda to
+ *   radiology reports).
  * - Security events (HMIS-019): sign-ins and refused sign-ins, sign-outs, user
  *   and role changes, passwords set or changed, demo mode, Reset Demo and every
  *   masters change, with who did it, which login it was about, and where the

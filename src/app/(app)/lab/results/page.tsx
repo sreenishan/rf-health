@@ -4,10 +4,12 @@ import { ageSex, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { AmendedBadge } from "@/components/result-corrections";
 import { FlagMark, StageBadge } from "../_lib/ui";
 import { waitedFor } from "../_lib/analytes";
 import {
   CRITICAL_WINDOW_HOURS,
+  amendedValueText,
   criticalOrders,
   criticalValueText,
   labRows,
@@ -229,8 +231,10 @@ export default async function ResultEntryPage({
 }
 
 /**
- * Every lab order with a critical value entered in the alert window, newest
- * first, one row per order listing its critical analytes as entered. The
+ * Every lab order with a critical value written in the alert window (entered,
+ * or corrected or amended to it), newest first, one row per order listing its
+ * critical analytes as they stand, an amended order marked Amended and an
+ * amended value shown with the value first released. The
  * dashboard and header alerts show the newest few of these one by one; this is
  * the whole list. Nothing here marks an alert as seen.
  */
@@ -243,7 +247,7 @@ async function CriticalResults() {
     <>
       <PageHeader
         title="Critical Results"
-        subtitle={`Laboratory · critical values entered in the last ${CRITICAL_WINDOW_HOURS} hours`}
+        subtitle={`Laboratory · critical values entered, corrected or amended in the last ${CRITICAL_WINDOW_HOURS} hours`}
         breadcrumb={
           <Link href="/lab/results" className="hover:text-accent hover:underline">
             Result Entry
@@ -286,7 +290,7 @@ async function CriticalResults() {
                 <TH className="w-[132px]">UHID</TH>
                 <TH className="w-[220px]">Investigation</TH>
                 <TH>Critical Values</TH>
-                <TH className="w-[150px]">Entered</TH>
+                <TH className="w-[150px]">Recorded</TH>
                 <TH className="w-[160px]">Stage</TH>
               </TR>
             </THead>
@@ -302,12 +306,15 @@ async function CriticalResults() {
                     </Link>
                   </TD>
                   <TDCode>{o.uhid}</TDCode>
-                  <TD className="text-ink">{o.testName}</TD>
+                  <TD className="text-ink">
+                    {o.testName}
+                    {o.amended && <AmendedBadge className="ml-2" />}
+                  </TD>
                   <TD>
                     <ul className="flex flex-col gap-1 py-[6px]">
                       {o.values.map((v, i) => (
                         <li key={i} className="tnum text-[12.5px] font-medium text-critical">
-                          {criticalValueText(v)}
+                          {v.amended ? amendedValueText(v) : criticalValueText(v)}
                         </li>
                       ))}
                     </ul>

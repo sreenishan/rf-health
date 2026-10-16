@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { CheckCircle2, LogOut } from "lucide-react";
+import { ArrowRightLeft, CheckCircle2, LogOut } from "lucide-react";
 import { dayOfStay, inr } from "@/lib/money";
-import { cn } from "@/lib/utils";
+import { cn, fmtDateTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader, Panel, StatStrip } from "@/components/ui/panel";
 import { BED_STATE_LABEL, boardTotals, loadBedBoard, type BoardBed, type BoardWard } from "./board-data";
@@ -217,10 +217,12 @@ function BedTile({
   }
 
   const o = bed.occupant;
+  const movedIn = o.movedIn ? `Moved in from ${o.movedIn.from}, ${fmtDateTime(o.movedIn.at)}` : null;
   return (
     <Link
       href={`/beds/${bed.id}`}
-      title={`${bed.bedNumber} · ${BED_STATE_LABEL[bed.state]} · ${o.patientName} (${o.uhid})`}
+      title={`${bed.bedNumber} · ${BED_STATE_LABEL[bed.state]} · ${o.patientName} (${o.uhid})${movedIn ? ` · ${movedIn}` : ""}`}
+      data-moved-in={o.movedIn ? o.movedIn.from : undefined}
       className={cn(
         TILE_BASE,
         t.shell,
@@ -243,6 +245,13 @@ function BedTile({
           {/* A shape as well as a colour: discharge pending is never told by amber alone. */}
           {bed.state === "discharge_pending" && (
             <LogOut size={10} strokeWidth={2.5} aria-hidden className="shrink-0" />
+          )}
+          {/* Came to this bed by a move during the stay (GAP-005). */}
+          {movedIn && (
+            <>
+              <ArrowRightLeft size={10} strokeWidth={2.5} aria-hidden className="shrink-0" />
+              <span className="sr-only">{movedIn}. </span>
+            </>
           )}
           Day {dayOfStay(o.admittedAt)}
         </span>

@@ -95,6 +95,10 @@ export default async function PostChargesPage({
   const finalRefusal = finalBillRefusal(enc, unbilled.length, summary.lines.length, await missingConsultationTariff(enc));
 
   const unbilledTotal = unbilled.reduce((n, i) => n + i.amount, 0);
+  // What Post All posts: every outstanding item but a day still running on an
+  // open stay, which is listed at its ward so far and posted once it has ended.
+  const postable = unbilled.filter((i) => !i.running);
+  const runningDay = unbilled.some((i) => i.running);
   const isExcess = summary.balance < 0;
   const balance = Math.abs(summary.balance);
 
@@ -204,12 +208,14 @@ export default async function PostChargesPage({
                       <span className="tnum text-[13px] font-semibold text-warn">
                         {inr(unbilledTotal)}
                       </span>
-                      <form action={postAllCharges}>
-                        <input type="hidden" name="encounterId" value={encounterId} />
-                        <SubmitButton size="sm">
-                          Post All ({unbilled.length})
-                        </SubmitButton>
-                      </form>
+                      {postable.length > 0 && (
+                        <form action={postAllCharges}>
+                          <input type="hidden" name="encounterId" value={encounterId} />
+                          <SubmitButton size="sm">
+                            Post All ({postable.length})
+                          </SubmitButton>
+                        </form>
+                      )}
                     </>
                   ) : null
                 }
@@ -243,6 +249,8 @@ export default async function PostChargesPage({
                       {unbilled.map((item) => (
                         <TR
                           key={`${item.sourceKind}:${item.sourceId}`}
+                          data-source={`${item.sourceKind}:${item.sourceId}`}
+                          data-running={item.running ? "" : undefined}
                           className="hover:bg-warn-soft/50"
                         >
                           <TD className="text-ink">{item.description}</TD>
@@ -257,14 +265,19 @@ export default async function PostChargesPage({
                             {inr(item.amount)}
                           </TD>
                           <TD className="text-right">
-                            <form action={postCharge}>
-                              <input type="hidden" name="encounterId" value={encounterId} />
-                              <input type="hidden" name="sourceKind" value={item.sourceKind} />
-                              <input type="hidden" name="sourceId" value={item.sourceId} />
-                              <SubmitButton variant="secondary" size="sm">
-                                Post
-                              </SubmitButton>
-                            </form>
+                            {item.running ? (
+                              // A day still running is not posted yet: see the note below the table.
+                              <span className="text-[11.5px] text-ink-3">Running</span>
+                            ) : (
+                              <form action={postCharge}>
+                                <input type="hidden" name="encounterId" value={encounterId} />
+                                <input type="hidden" name="sourceKind" value={item.sourceKind} />
+                                <input type="hidden" name="sourceId" value={item.sourceId} />
+                                <SubmitButton variant="secondary" size="sm">
+                                  Post
+                                </SubmitButton>
+                              </form>
+                            )}
                           </TD>
                         </TR>
                       ))}
@@ -284,6 +297,13 @@ export default async function PostChargesPage({
                       </TR>
                     </tfoot>
                   </Table>
+                )}
+                {runningDay && (
+                  <p data-running-note className="border-t border-line px-3 py-2.5 text-[12px] leading-[18px] text-ink-3">
+                    The room rent of the day still running is shown at its ward so far and counted
+                    in the running bill. It is posted once its 24 hours are up or the patient is
+                    discharged, so a bed move later in that day is still charged right.
+                  </p>
                 )}
                 {possiblyCharged && (
                   <PossiblyChargedConsultation
@@ -708,6 +728,7 @@ export default async function PostChargesPage({
               <p className="border-t border-line py-2 text-[11px] leading-relaxed text-warn">
                 {wardLabel(ward)} is tariffed at {inr(ward.dailyRate)} a day against{" "}
                 {inr(payer.coveredRoomRate)} covered, so {inr(roomDiffPerDay)} a day is patient-borne.
+                {ctx.bedMoves > 0 && " Each day is charged at the ward of that day, so the days in other wards differ."}
               </p>
             )}
           </Panel>
@@ -728,6 +749,12 @@ export default async function PostChargesPage({
                     value={ward ? `${wardLabel(ward)} · ${ctx.bedNumber ?? "–"}` : "–"}
                   />
                   {ward && <RailRow label="Ward tariff" value={`${inr(ward.dailyRate)} / day`} />}
+                  {ctx.bedMoves > 0 && (
+                    <RailRow
+                      label="Bed moves"
+                      value={`${ctx.bedMoves} · each day at its ward`}
+                    />
+                  )}
                   <RailRow
                     label="Advance held"
                     value={inr(admission.advanceAmount)}

@@ -27,6 +27,8 @@ import { canAct } from "@/lib/action-roles";
 import { patientsInStay } from "@/lib/open-stay";
 import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { recorderNames } from "@/lib/signers";
+import { freeBedsByWard, stayMovements } from "@/lib/stay-movements";
+import { StayMovementsList, TransferBedForm } from "@/components/stay-transfers";
 
 export const dynamic = "force-dynamic";
 
@@ -247,8 +249,8 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
           {bed.state === "cleaning" && (
             <div className="flex flex-wrap items-center justify-between gap-[16px]">
               <p className="text-[13.5px] leading-[20px] text-ink-2">
-                The last patient has been discharged. Housekeeping marks the bed ready once it has
-                been cleaned and made up; until then it cannot be allocated.
+                The last patient has left this bed (discharged or moved to another bed). Housekeeping
+                marks it ready once it has been cleaned and made up; until then it cannot be allocated.
               </p>
               {canClean ? (
                 <form action={markBedClean}>
@@ -334,6 +336,12 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
 
   const day = dayOfStay(o.admittedAt);
 
+  // Bed moves and consultant changes during this stay (GAP-005). The front
+  // desk (and the ward nurses) may move an admitted patient from here.
+  const movements = (await stayMovements([o.admissionId])).get(o.admissionId) ?? [];
+  const canMove = !o.dischargedAt && o.encounterStatus === "admitted" && canAct(role, "transferBed");
+  const freeWards = canMove ? await freeBedsByWard() : [];
+
   return (
     <>
       <PageHeader
@@ -401,6 +409,27 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
           <Stat label="UHID" value={<span className="tnum">{o.uhid}</span>} />
         </div>
       </Panel>
+
+      <div className={canMove ? "mb-4 grid grid-cols-12 gap-4" : "mb-4"}>
+        {canMove && (
+          <Panel title="Move to Another Bed" className="col-span-12 xl:col-span-7" bodyClassName="px-[20px] py-[16px]">
+            <TransferBedForm
+              admissionId={o.admissionId}
+              fromBed={{ id: bed.id, bedNumber: bed.bedNumber, wardName: ward.name }}
+              freeWards={freeWards}
+              returnTo={`/beds/${bed.id}`}
+            />
+          </Panel>
+        )}
+        <Panel
+          title="Bed Moves and Consultant Changes"
+          actions={<span className="text-[11px] tnum text-ink-3">{movements.length} this stay</span>}
+          className={canMove ? "col-span-12 xl:col-span-5" : undefined}
+          bodyClassName="p-0"
+        >
+          <StayMovementsList movements={movements} />
+        </Panel>
+      </div>
 
       <div className="grid grid-cols-12 gap-4">
         <div className="col-span-12 xl:col-span-7">

@@ -216,6 +216,7 @@ export function LinkedOrders({ orders, canOpenReports }: { orders: PatientOrder[
           <Badge tone={o.tone} dot>
             {o.stage}
           </Badge>
+          {o.correction && <Badge tone={o.kind === "lab" ? "warn" : "done"}>{o.correction}</Badge>}
           {o.reportHref && canOpenReports && (
             <Link href={o.reportHref} className="text-[12.5px] font-medium text-accent hover:underline">
               View report

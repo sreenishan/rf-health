@@ -39,9 +39,12 @@ export const ACTION_ROLES = {
   collectSample: ["lab"],
   enterResults: ["lab"],
   releaseLabReport: ["lab"],
+  correctLabResult: ["lab"],
+  amendLabResult: ["lab"],
   raiseRadiologyOrder: ["radiology"],
   markStudyPerformed: ["radiology"],
   saveRadiologyReport: ["radiology"],
+  addRadiologyAddendum: ["radiology"],
   // insurance.ts
   raisePreauth: ["insurance"],
   decidePreauth: ["insurance"],
@@ -94,6 +97,10 @@ export const ACTION_ROLES = {
   // Without Being Seen only, and the administrator records neither; pages
   // ask closuresOffered in @/lib/visit-closure before offering it, not canAct.
   closeVisit: ["front_desk", "nurse", "doctor"],
+  // transfers.ts (GAP-005): a bed move by the ward nurses or the front desk,
+  // a change of treating consultant by a doctor.
+  transferBed: ["nurse", "front_desk"],
+  changeConsultant: ["doctor"],
   // surgery.ts (front desk and nurses read the surgery list; doctors run it).
   // recordSurgeryDecision also refuses every role but doctor itself, the
   // administrator included: pages ask canRecordSurgeryDecision in

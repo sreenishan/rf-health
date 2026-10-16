@@ -66,6 +66,10 @@ request. An empty database is seeded on the first request only with
 sets it up. On Vercel, migrations never run from a request: run
 `npm run db:migrate` deliberately.
 
+Migrations apply in journal order, and drizzle skips a migration whose journal
+`when` is older than the newest one already applied: apply `0014_transfers`
+(GAP-005) before `0015_result_corrections`, or in the same `db:migrate` run.
+
 Row Level Security is on for every table with no policies, and the public
 `anon`/`authenticated` roles have no grants, so the Supabase REST API exposes
 nothing. Only the server, through `DATABASE_URL`, reads the data.
@@ -325,9 +329,16 @@ wanted; the document's own running footer carries the hospital identity.
 
 Built since the original brief: sign-in with role-restricted screens, a
 dashboard, mobile layouts, and corrections with an audit trail (patient
-details, appointment reschedules, note addenda, bill void and reissue, and a
-reversal entry for a wrong charge on a voided bill), shown
-per record and in the administrator's **Audit Log**. The Audit Log's
+details, appointment reschedules, note addenda, bill void and reissue, a
+reversal entry for a wrong charge on a voided bill, a lab value corrected
+before release or amended after it, and a signed addendum to a radiology
+report), shown
+per record and in the administrator's **Audit Log**. During a stay a nurse or
+the front desk moves the patient to another vacant bed (ward chart, or the
+bed's page on the Bed Board) and a doctor hands the stay to another
+consultant, each with a reason, shown on the charts, the bed page and the
+patient record. A move never adds a room-rent day: each 24-hour block from
+admission is charged at the ward the patient spent most of it in. The Audit Log's
 **Security Events** view records sign-ins (password, one-click, user switch,
 refused), sign-outs, logins created and changed (role, disable, enable,
 password set), password changes, demo mode, Reset Demo and every masters
@@ -343,7 +354,8 @@ deleted; if a walkthrough goes wrong, run **Reset Demo**.
 The five core tables — `patient`, `encounter`, `admission`, `bed_occupancy`,
 `bill_line` — are shaped to carry forward into the real product. Everything else
 is disposable. Additive side tables (`encounter_payer`, `bill_posting`,
-`bill_line_reversal`) exist so those five keep exactly their specified shape.
+`bill_line_reversal`, `bed_transfer`, `consultant_transfer`) exist so those
+five keep exactly their specified shape.
 
 All money is stored as **integer rupees**. Clinical note templates are JSON
 files in `src/lib/templates/` read by one generic renderer — there is no template

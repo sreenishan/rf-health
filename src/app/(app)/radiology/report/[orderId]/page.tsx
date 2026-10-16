@@ -1,11 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckCircle2, Printer } from "lucide-react";
-import { markStudyPerformed, saveRadiologyReport } from "@/app/actions/diagnostics";
+import { addRadiologyAddendum, markStudyPerformed, saveRadiologyReport } from "@/app/actions/diagnostics";
 import { getCurrentUser, requirePageAccess } from "@/lib/auth";
+import { canAct } from "@/lib/action-roles";
+import { ADDENDUM_REASONS } from "@/lib/constants";
 import { inr } from "@/lib/money";
+import { ADDENDUM_TEXT_MAX } from "@/lib/result-corrections";
 import { cn, fmtDateTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
+import { AddendaList } from "@/components/result-corrections";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Select, Textarea } from "@/components/ui/field";
@@ -26,6 +30,10 @@ export const dynamic = "force-dynamic";
  * A report may only be written against a study that has actually been acquired,
  * and writing it is what marks the study reported — so nothing can read as
  * reported with no report behind it.
+ *
+ * A signed report's text never changes. Anything to add or correct goes in a
+ * signed, dated addendum with a reason (GAP-008), shown beneath the original
+ * here, on the print, on the patient record and on the doctor's screens.
  */
 export default async function RadiologyReportPage({
   params,
@@ -40,13 +48,14 @@ export default async function RadiologyReportPage({
   const ctx = await radiologyContext(orderId);
   if (!ctx) notFound();
 
-  const { order, patient, encounter: enc, orderedBy, report, reportedBy } = ctx;
+  const { order, patient, encounter: enc, orderedBy, report, reportedBy, addenda } = ctx;
   const consultants = await reportingConsultants();
   const user = await getCurrentUser();
   // A login linked to a listed consultant signs in its own name (the server
   // allows no other). Anyone else chooses the reporting radiologist: nobody is
   // pre-selected, so the report is never signed in a name nobody picked.
   const ownConsultant = consultants.find((c) => c.id === user?.consultantId)?.id;
+  const canAddAddendum = !!report && order.status === "reported" && canAct(user?.role, "addRadiologyAddendum");
 
   return (
     <>
@@ -237,6 +246,97 @@ export default async function RadiologyReportPage({
               </dl>
             </Panel>
           )}
+
+          {/* ── Addenda, beneath the original, oldest first ─────────────────── */}
+          {report && addenda.length > 0 && (
+            <Panel
+              title={
+                <div className="flex items-baseline gap-2">
+                  <h2 className="text-[12px] font-semibold text-ink">Addenda ({addenda.length})</h2>
+                  <span className="text-[11px] text-ink-3">signed after the report; the report above is unchanged</span>
+                </div>
+              }
+              bodyClassName="px-[20px] py-[14px]"
+            >
+              <AddendaList addenda={addenda} />
+            </Panel>
+          )}
+
+          {canAddAddendum && (
+            <form action={addRadiologyAddendum}>
+              <input type="hidden" name="orderId" value={order.id} />
+              <input type="hidden" name="basis" value={addenda.length} />
+              <Panel
+                title={
+                  <div className="flex items-baseline gap-2">
+                    <h2 className="text-[12px] font-semibold text-ink">Add Addendum</h2>
+                    <span className="text-[11px] text-ink-3">
+                      signed and dated; the report above never changes, and the referring doctor is alerted
+                    </span>
+                  </div>
+                }
+                bodyClassName="px-[20px] py-[16px]"
+              >
+                <div className="space-y-3.5">
+                  <div className="w-[320px] max-w-full">
+                    <label className="microlabel mb-1 block" htmlFor="addendum-reason">
+                      Reason
+                    </label>
+                    <Select id="addendum-reason" name="reason" required defaultValue="">
+                      <option value="" disabled>
+                        Select…
+                      </option>
+                      {ADDENDUM_REASONS.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div>
+                    <label className="microlabel mb-1 block" htmlFor="addendum-text">
+                      Addendum
+                    </label>
+                    <Textarea
+                      id="addendum-text"
+                      name="text"
+                      required
+                      rows={4}
+                      maxLength={ADDENDUM_TEXT_MAX}
+                      className="min-h-[96px] leading-relaxed"
+                      placeholder="What is added or corrected, read against the report above."
+                    />
+                  </div>
+                  <div className="w-[320px] max-w-full">
+                    <label className="microlabel mb-1 block" htmlFor="addendum-signer">
+                      Signing Radiologist
+                    </label>
+                    <Select
+                      id="addendum-signer"
+                      name="signedBy"
+                      required
+                      defaultValue={ownConsultant ? String(ownConsultant) : ""}
+                    >
+                      <option value="" disabled>
+                        Select…
+                      </option>
+                      {consultants.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}, {c.qualification}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                </div>
+              </Panel>
+              <div className="mt-3 flex items-center justify-between gap-4 rounded-md border border-line bg-white px-3 py-2.5 shadow-[var(--shadow-card)]">
+                <p className="text-[11px] leading-snug text-ink-3">
+                  Signed now, in the radiologist&apos;s name, and printed beneath the report.
+                </p>
+                <SubmitButton>Sign Addendum</SubmitButton>
+              </div>
+            </form>
+          )}
         </div>
 
         {/* ── The rail ─────────────────────────────────────────────────────── */}
@@ -249,8 +349,14 @@ export default async function RadiologyReportPage({
               <p className="text-[12px] leading-relaxed text-ink-2">
                 Signed on {fmtDateTime(report.reportedAt)}
                 {reportedBy ? ` by ${reportedBy.name}` : ""}. The report is final and stays
-                re-printable.
+                re-printable; anything to add goes in a signed addendum beneath it.
               </p>
+              {addenda.length > 0 && (
+                <p className="mt-2 text-[12px] leading-relaxed text-ink-2">
+                  {addenda.length} addend{addenda.length === 1 ? "um" : "a"}, the latest signed{" "}
+                  {fmtDateTime(addenda[addenda.length - 1].signedAt)}.
+                </p>
+              )}
               <Link
                 href={`/print/radiology-report/${order.id}`}
                 className={cn(buttonVariants({ variant: "primary" }), "mt-3 w-full")}

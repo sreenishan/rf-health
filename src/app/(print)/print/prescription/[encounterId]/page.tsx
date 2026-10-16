@@ -9,7 +9,7 @@ import {
   patient,
   drug,
   prescription,
-  vitals, first, type Prescription } from "@/lib/db";
+  vitals, first, type Consultant, type Prescription } from "@/lib/db";
 import { hasRecordedAllergy } from "@/lib/allergy";
 import { encounterNoteTemplate } from "@/lib/specialties";
 import { documentSignedByText, recorderNames, signerOf, signersById } from "@/lib/signers";
@@ -23,6 +23,7 @@ import { DocBlock } from "@/app/(app)/doctor/_lib/doc-block";
 import { encounterInvestigations } from "@/app/(app)/doctor/_lib/investigations";
 import { latestByEncounter, vitalsParts } from "@/app/(app)/doctor/_lib/vitals";
 import { requireSignedIn } from "@/lib/auth";
+import { consultantsOfRecord } from "@/lib/stay-movements";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +46,6 @@ export default async function PrescriptionDocument({
 
   const enc = row.encounter;
   const pt = row.patient;
-  const doc = row.consultant;
 
   const notes = await db
       .select()
@@ -122,6 +122,19 @@ export default async function PrescriptionDocument({
   // The document's date is the note it quotes (else the visit), not the date of
   // any one medicine; each medicine carries its own.
   const issuedAt = note?.createdAt ?? enc.startedAt;
+  // The consultant of record when this was issued, not whoever treats the
+  // patient now: a later change of consultant on the stay (GAP-005) never moves
+  // its signature or registration number. Each medicine during the stay is
+  // under the consultant treating when it was prescribed, grouped in turn.
+  const consultantAt = await consultantsOfRecord([enc]);
+  const doc = consultantAt(enc, issuedAt) ?? row.consultant;
+  const stayGroups: { consultant: Consultant; first: number; rxs: Prescription[] }[] = [];
+  for (const r of stayRxs) {
+    const c = consultantAt(enc, r.orderedAt) ?? row.consultant;
+    const last = stayGroups.at(-1);
+    if (last?.consultant.id === c.id) last.rxs.push(r);
+    else stayGroups.push({ consultant: c, first: last ? last.first + last.rxs.length : 1, rxs: [r] });
+  }
   const issuedWhat = !note
     ? "Visit"
     : noteMode(template, note.payload) === "round"
@@ -213,10 +226,19 @@ export default async function PrescriptionDocument({
             Medication During the Inpatient Stay
           </h3>
           <p className="mb-1 text-[9.5px] leading-snug text-ink-3">
-            Prescribed on the ward after admission on {fmtDateTime(adm.admittedAt)}. Medicines to
-            continue at home are on the discharge summary.
+            Prescribed on the ward after admission on {fmtDateTime(adm.admittedAt)}, each under the
+            consultant of record when it was prescribed. Medicines to continue at home are on the
+            discharge summary.
           </p>
-          <RxTable rxs={stayRxs} unitOf={unitOf} />
+          {stayGroups.map((g) => (
+            <div key={g.first} data-stay-consultant={g.consultant.name} className="mt-1.5 first-of-type:mt-0">
+              <p className="mb-0.5 text-[10px] text-ink-2">
+                <span className="uppercase tracking-wide text-ink-3">Consultant of record: </span>
+                {g.consultant.name}
+              </p>
+              <RxTable rxs={g.rxs} unitOf={unitOf} first={g.first} />
+            </div>
+          ))}
         </section>
       )}
 
@@ -247,8 +269,16 @@ export default async function PrescriptionDocument({
   );
 }
 
-/** Medicines as a table, each with the date and time it was prescribed. */
-function RxTable({ rxs, unitOf }: { rxs: Prescription[]; unitOf: (r: Prescription) => string }) {
+/** Medicines as a table, each with the date and time it was prescribed, numbered from `first`. */
+function RxTable({
+  rxs,
+  unitOf,
+  first = 1,
+}: {
+  rxs: Prescription[];
+  unitOf: (r: Prescription) => string;
+  first?: number;
+}) {
   return (
     <Table>
       <THead>
@@ -267,7 +297,7 @@ function RxTable({ rxs, unitOf }: { rxs: Prescription[]; unitOf: (r: Prescriptio
       <TBody>
         {rxs.map((r, i) => (
           <TR key={r.id}>
-            <TD className="tnum text-ink-3">{i + 1}</TD>
+            <TD className="tnum text-ink-3">{first + i}</TD>
             <TD className="font-medium">{r.drugName}</TD>
             <TD className="whitespace-nowrap">{r.dose}</TD>
             <TD className="tnum">{r.frequency}</TD>

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { asc } from "drizzle-orm";
 import { db, drug, type Prescription } from "@/lib/db";
 import { DRUG_FORMS } from "@/lib/constants";
@@ -10,6 +11,7 @@ import { Field, FieldGrid, Select, Textarea } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
 import { addLabOrder, addPrescription } from "@/app/actions/clinical";
 import { ModalityTag, StageBadge } from "@/app/(app)/radiology/_lib/ui";
+import { AddendaList, AmendedBadge, OriginalValue } from "@/components/result-corrections";
 import { orderableInvestigations, type Investigation } from "./investigations";
 import { PadEmpty, PadList, PadRow, RaiseBlock, SigToken } from "./clinical-ui";
 import { RxFields, type PadDrug } from "./rx-fields";
@@ -20,6 +22,11 @@ import { RxFields, type PadDrug } from "./rx-fields";
  * role may order) the form that raises the next one. Each form is its own
  * sibling `<form>`, never nested in the note, so raising an order can never
  * carry an unsaved note with it.
+ *
+ * Each investigation links to its report once there is one. A lab result
+ * amended after release says "Amended", with each amended value and the value
+ * first released; a signed imaging report shows its impression with any
+ * addenda beneath it (GAP-008).
  */
 
 type RaisedFormat = "time" | "date" | "datetime";
@@ -89,8 +96,34 @@ export async function InvestigationsPanel({
                 ) : (
                   <span className="font-medium text-ink-2">Laboratory</span>
                 )}
+                {r.amendedAt && <AmendedBadge />}
                 <span>Ordered {fmtRaised(r.orderedAt, raised)}</span>
+                {r.reportHref && (
+                  <Link href={r.reportHref} className="font-medium text-accent hover:underline">
+                    View report
+                  </Link>
+                )}
               </div>
+              {r.amendments.length > 0 && (
+                <ul className="mt-1 space-y-[2px]">
+                  {r.amendments.map((v) => (
+                    <li key={v.resultId} data-amended-value className="text-[12px] text-ink">
+                      {v.analyte}:{" "}
+                      <span className="font-semibold tnum">
+                        {v.value}
+                        {v.unit ? ` ${v.unit}` : ""}
+                      </span>
+                      <OriginalValue original={v.original} unit={v.unit} wrap={!v.unit} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {r.impression && (
+                <p className="mt-1 text-[12px] leading-snug text-ink-2">
+                  <span className="font-medium text-ink">Impression:</span> {r.impression}
+                </p>
+              )}
+              <AddendaList addenda={r.addenda} variant="compact" />
             </PadRow>
           ))}
         </PadList>

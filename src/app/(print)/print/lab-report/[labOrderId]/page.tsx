@@ -1,8 +1,10 @@
 import { notFound } from "next/navigation";
 import { labContext, signatory } from "@/app/(app)/lab/_lib/queries";
 import { flagLabel, flagMark } from "@/app/(app)/lab/_lib/analytes";
+import { AFTER_RELEASE, historyByResult } from "@/lib/result-corrections";
 import { ageSex, fmtDate, fmtDateTime } from "@/lib/utils";
 import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-layout";
+import { OriginalValue } from "@/components/result-corrections";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requireSignedIn } from "@/lib/auth";
 
@@ -14,6 +16,12 @@ export const dynamic = "force-dynamic";
  * the stage from stored evidence, so there is no status flag for anything
  * upstream to have forged, and an order still awaiting release 404s here
  * exactly as if it did not exist. Unvalidated data never leaves the building.
+ *
+ * An amended report (GAP-008) says so: "Amended" in its title and on each
+ * amended value, the value first released beneath the value in force, and a
+ * list of the amendments with their reasons, who made them and when. A value
+ * corrected before release is simply the value released: nobody outside the
+ * laboratory saw the one it replaced.
  */
 export default async function LabReportDocument({
   params,
@@ -28,15 +36,19 @@ export default async function LabReportDocument({
 
   const { order, patient, encounter, consultant, sample, results } = ctx;
   const released = await signatory(ctx.validatedById);
+  const history = historyByResult(ctx.revisions);
+  const amendments = ctx.revisions.filter((v) => v.stage === AFTER_RELEASE);
+  const unitOf = new Map(results.map((r) => [r.id, r.unit]));
 
   return (
     <PrintLayout
-      docTitle="Laboratory Report"
+      docTitle={order.amendedAt ? "Laboratory Report · Amended" : "Laboratory Report"}
       meta={[
         // The number stored when the sample was collected, the one on the tube
         // and the lab bench; never recomputed with the year it is printed in.
         { label: "Lab No", value: sample ? sample.sampleNo : `LAB/${order.id}` },
         { label: "Reported", value: fmtDate(ctx.validatedAt) },
+        ...(order.amendedAt ? [{ label: "Amended", value: fmtDate(order.amendedAt) }] : []),
         { label: "UHID", value: patient.uhid },
       ]}
       footerNote="Validated laboratory report. Not valid without the signature below."
@@ -55,6 +67,15 @@ export default async function LabReportDocument({
         cols={4}
       />
 
+      {order.amendedAt && (
+        <p data-amended-report className="avoid-break mt-3 border-2 border-ink px-2 py-1.5 text-[10.5px] leading-snug text-ink">
+          <span className="font-bold uppercase tracking-[0.08em]">Amended report.</span> First released on{" "}
+          {fmtDateTime(ctx.validatedAt)}; amended on {fmtDateTime(order.amendedAt)}
+          {ctx.amendedByName ? ` by ${ctx.amendedByName}` : ""}. Each amended value is marked, with the value first
+          released beneath it; the amendments are listed below the results.
+        </p>
+      )}
+
       <section className="mt-3">
         <h3 className="doc-section-title mb-1 border-b border-line pb-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-ink-2">
           {order.testName}
@@ -72,11 +93,21 @@ export default async function LabReportDocument({
             </TR>
           </THead>
           <TBody>
-            {results.map((r) => (
-              <TR key={r.id} className="avoid-break">
-                <TD className="font-medium">{r.analyte}</TD>
+            {results.map((r) => {
+              const h = history.get(r.id);
+              return (
+              <TR key={r.id} className="avoid-break" data-result-row={r.analyte}>
+                <TD className="font-medium">
+                  {r.analyte}
+                  {h?.amended && (
+                    <span className="ml-1.5 inline-block border border-ink px-1 text-[8.5px] font-bold uppercase leading-[1.35] tracking-[0.06em]">
+                      Amended
+                    </span>
+                  )}
+                </TD>
                 <TD numeric className={r.flag !== "normal" ? "font-bold" : undefined}>
                   {r.value}
+                  {h?.amended && <OriginalValue original={h.original} unit={r.unit} wrap={!r.unit} print />}
                 </TD>
                 <TD>{r.unit ?? "–"}</TD>
                 <TD className="text-ink-3">{r.refRange ?? "–"}</TD>
@@ -93,7 +124,8 @@ export default async function LabReportDocument({
                   )}
                 </TD>
               </TR>
-            ))}
+              );
+            })}
           </TBody>
         </Table>
         <p className="mt-1.5 text-[9px] text-ink-3">
@@ -101,6 +133,46 @@ export default async function LabReportDocument({
           limit · an asterisk marks a value requiring immediate clinical attention.
         </p>
       </section>
+
+      {amendments.length > 0 && (
+        <section data-amendments className="avoid-break mt-3">
+          <h3 className="doc-section-title mb-1 border-b border-line pb-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-ink-2">
+            Amendments after release
+          </h3>
+          <Table className="text-[10.5px]">
+            <THead>
+              <TR>
+                <TH>Investigation</TH>
+                <TH className="w-[90px]">Was</TH>
+                <TH className="w-[90px]">Amended to</TH>
+                <TH>Reason</TH>
+                <TH className="w-[150px]">Amended</TH>
+              </TR>
+            </THead>
+            <TBody>
+              {amendments.map((v) => {
+                const unit = unitOf.get(v.labResultId);
+                const withUnit = (x: string) => `${x}${unit ? ` ${unit}` : ""}`;
+                return (
+                  <TR key={v.id}>
+                    <TD>{v.analyte}</TD>
+                    <TD>{v.oldValue === null ? "not reported" : withUnit(v.oldValue)}</TD>
+                    <TD className="font-semibold">{withUnit(v.newValue)}</TD>
+                    <TD>
+                      {v.reason}
+                      {v.note ? ` · ${v.note}` : ""}
+                    </TD>
+                    <TD className="tnum">
+                      {fmtDateTime(v.revisedAt)}
+                      {v.revisedByName ? `, ${v.revisedByName}` : ""}
+                    </TD>
+                  </TR>
+                );
+              })}
+            </TBody>
+          </Table>
+        </section>
+      )}
 
       {released?.consultant ? (
         <SignatureBlock consultant={released.consultant} caption="Reporting Pathologist" />

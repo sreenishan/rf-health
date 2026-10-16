@@ -1,6 +1,8 @@
-import { asc, eq } from "drizzle-orm";
-import { db, labOrder, radiologyOrder, service, type Service } from "@/lib/db";
+import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
+import { db, labOrder, labResult, radiologyOrder, radiologyReport, service, type Service } from "@/lib/db";
 import { IMAGING_TESTS, isImaging } from "@/app/(app)/lab/_lib/analytes";
+import { amendmentsFor, type AmendedValue } from "@/app/(app)/lab/_lib/queries";
+import { addendaFor, type AddendumView } from "@/app/(app)/radiology/_lib/queries";
 import {
   isImagingService,
   studyOptions,
@@ -25,6 +27,11 @@ import {
  * once (see `unbilledItemsOf` in `@/lib/billing`), and so does this list: per
  * study name, a radiology order is matched to an older imaging lab order and
  * the two read as one study.
+ *
+ * Each carries its report once there is one (a released lab report, a signed
+ * imaging report) and how it was corrected after the fact (GAP-008): a lab
+ * result amended after release, with the value in force and the value first
+ * released; an imaging report's impression and the addenda beneath it.
  */
 
 export type Investigation = {
@@ -41,6 +48,16 @@ export type Investigation = {
    * imaging lab order the radiology desk has not registered yet.
    */
   stage: RadiologyStage | null;
+  /** The printed report, once released (lab) or signed (imaging); null before. */
+  reportHref: string | null;
+  /** Lab only: when a released result was last amended, null if never. */
+  amendedAt: Date | null;
+  /** Lab only: the amended analytes, each with its value in force and as first released. */
+  amendments: AmendedValue[];
+  /** Imaging only: the signed report's impression. */
+  impression: string | null;
+  /** Imaging only: the addenda to the signed report, oldest first. */
+  addenda: AddendumView[];
 };
 
 export async function encounterInvestigations(encounterId: number): Promise<Investigation[]> {
@@ -69,6 +86,11 @@ export async function encounterInvestigations(encounterId: number): Promise<Inve
       rate: l.rate,
       modality: null,
       stage: null,
+      reportHref: null,
+      amendedAt: l.amendedAt,
+      amendments: [],
+      impression: null,
+      addenda: [],
     });
   }
 
@@ -83,6 +105,11 @@ export async function encounterInvestigations(encounterId: number): Promise<Inve
       rate: pair?.rate ?? r.rate,
       modality: r.modality,
       stage: r.status as RadiologyStage,
+      reportHref: null,
+      amendedAt: null,
+      amendments: [],
+      impression: null,
+      addenda: [],
     });
   }
 
@@ -96,11 +123,57 @@ export async function encounterInvestigations(encounterId: number): Promise<Inve
         rate: l.rate,
         modality: IMAGING_TESTS[l.testName] ?? null,
         stage: null,
+        reportHref: null,
+        amendedAt: null,
+        amendments: [],
+        impression: null,
+        addenda: [],
       });
     }
   }
 
+  await attachReports(out);
   return out.sort((a, b) => a.orderedAt.getTime() - b.orderedAt.getTime() || a.key.localeCompare(b.key));
+}
+
+/**
+ * Each investigation's report, once there is one: a lab order whose results
+ * are released, with its amended values; an imaging study with a signed
+ * report, with its impression and addenda.
+ */
+async function attachReports(rows: Investigation[]): Promise<void> {
+  const labIds = rows.filter((r) => r.kind === "lab").map((r) => Number(r.key.slice(4)));
+  const studyIds = rows.filter((r) => r.key.startsWith("rad-")).map((r) => Number(r.key.slice(4)));
+  const amendedIds = rows.filter((r) => r.kind === "lab" && r.amendedAt).map((r) => Number(r.key.slice(4)));
+
+  const released = labIds.length
+    ? await db
+        .selectDistinct({ id: labResult.labOrderId })
+        .from(labResult)
+        .where(and(inArray(labResult.labOrderId, labIds), isNotNull(labResult.validatedAt)))
+    : [];
+  const reports = studyIds.length
+    ? await db
+        .select({ id: radiologyReport.radiologyOrderId, impression: radiologyReport.impression })
+        .from(radiologyReport)
+        .where(inArray(radiologyReport.radiologyOrderId, studyIds))
+    : [];
+  const [amended, addenda] = await Promise.all([amendmentsFor(amendedIds), addendaFor(studyIds)]);
+
+  const releasedIds = new Set(released.map((r) => r.id));
+  const impressionOf = new Map(reports.map((r) => [r.id, r.impression]));
+  for (const r of rows) {
+    const id = Number(r.key.slice(4));
+    if (r.kind === "lab" && releasedIds.has(id)) {
+      r.reportHref = `/print/lab-report/${id}`;
+      r.amendments = amended.get(id) ?? [];
+    }
+    if (r.key.startsWith("rad-") && impressionOf.has(id)) {
+      r.reportHref = `/print/radiology-report/${id}`;
+      r.impression = impressionOf.get(id) ?? null;
+      r.addenda = addenda.get(id) ?? [];
+    }
+  }
 }
 
 /**
