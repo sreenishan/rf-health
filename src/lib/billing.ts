@@ -43,7 +43,7 @@ import { BILL_CATEGORIES, type EncounterStatus } from "@/lib/constants";
 import { CLOSED_VISIT_STATUSES, isClosedVisit } from "@/lib/visit-closure";
 import { formatBillNo } from "@/lib/numbering";
 import { splitRoomRent, splitShare } from "@/lib/money";
-import { roomRentBlocks } from "@/lib/room-rent";
+import { blockRunning, roomRentBlocks } from "@/lib/room-rent";
 
 /* ── Status handles ──────────────────────────────────────────────────────────
  * Annotated against EncounterStatus so a rename in @/lib/constants breaks the
@@ -82,6 +82,14 @@ export type UnbilledItem = {
   qty: number;
   rate: number;
   amount: number;
+  /**
+   * A room-rent block still running (`blockRunning` in @/lib/room-rent): the
+   * stay is open and the block's 24 hours are not up, so a later move in it can
+   * still change its ward. Listed and counted on the running bill at its ward
+   * so far, but never posted (`postCharge`, `postAllCharges`) until it has
+   * ended or the patient is discharged.
+   */
+  running?: boolean;
 };
 
 /**
@@ -562,9 +570,11 @@ function unbilledItemsOf(
   // decision, GAP-005; see @/lib/room-rent). A bed move never adds a day.
   // Every block is keyed by the stay's first occupancy, which for a stay that
   // never moved is the id its days were always posted under; a block already
-  // posted is skipped and never priced again.
+  // posted is skipped and never priced again. A block still running on an open
+  // stay is listed at its ward so far and flagged, so it is not posted yet.
   for (const segments of groupBy(src.stays, (s) => s.admissionId).values()) {
-    const openEnd = segments[0].dischargedAt ?? now;
+    const dischargedAt = segments[0].dischargedAt;
+    const openEnd = dischargedAt ?? now;
     for (const block of roomRentBlocks(segments, openEnd)) {
       if (isPosted("bed_day", block.sourceId)) continue;
       items.push({
@@ -575,6 +585,7 @@ function unbilledItemsOf(
         qty: 1,
         rate: block.ward.dailyRate,
         amount: block.ward.dailyRate,
+        running: blockRunning(block, dischargedAt, now),
       });
     }
   }

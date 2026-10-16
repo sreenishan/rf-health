@@ -9,10 +9,13 @@ import {
   consultant,
   consultantTransfer,
   db,
+  first,
   specialty,
   ward,
+  type Consultant,
 } from "@/lib/db";
 import { loadBedBoard } from "@/app/(app)/beds/board-data";
+import { consultantIdAsOf } from "@/lib/transfers";
 
 /**
  * The moves of an inpatient stay (GAP-005): each bed move and each change of
@@ -139,6 +142,39 @@ export async function stayMovements(admissionIds: number[]): Promise<Map<number,
     else out.set(m.admissionId, [m]);
   }
   return out;
+}
+
+/**
+ * The consultant a document names, AS OF the document's own time `at` (the
+ * rule is `consultantIdAsOf` in @/lib/transfers): the treating consultant at
+ * that moment, so a later change of consultant never re-attributes a document
+ * already issued. Every issued document that names the consultant of record
+ * reads it here:
+ *  - the prescription, as of the note it quotes (else the visit's start);
+ *  - a lab or imaging report's referring consultant, as of the order.
+ * The discharge summary and the final bill name the consultant treating now:
+ * they are issued at or after discharge, and a discharged stay's consultant can
+ * no longer change, so "now" is their time of issue.
+ *
+ * `enc` is the encounter as read with `current`, its consultant now, which is
+ * returned as is when no change was made after `at`.
+ */
+export async function consultantAsOf(
+  enc: { id: number; consultantId: number },
+  at: Date,
+  current: Consultant
+): Promise<Consultant> {
+  const changes = await db
+    .select({
+      id: consultantTransfer.id,
+      fromConsultantId: consultantTransfer.fromConsultantId,
+      changedAt: consultantTransfer.changedAt,
+    })
+    .from(consultantTransfer)
+    .where(eq(consultantTransfer.encounterId, enc.id));
+  const id = consultantIdAsOf(enc.consultantId, changes, at);
+  if (id === current.id) return current;
+  return (await db.select().from(consultant).where(eq(consultant.id, id)).then(first)) ?? current;
 }
 
 /** The free beds a patient can be moved to, grouped by ward in board order. */

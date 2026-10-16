@@ -44,6 +44,10 @@ export default async function DischargeSummaryDocument({
 
   const enc = row.encounter;
   const pt = row.patient;
+  // The treating consultant now, deliberately (not as of an earlier time, see
+  // `consultantAsOf`): the summary is issued at discharge, and a discharged
+  // stay's consultant can no longer change, so this is the consultant who
+  // discharged the patient after any change during the stay (GAP-005).
   const doc = row.consultant;
 
   const adm = await db

@@ -69,12 +69,18 @@ workstreams produce one coherent application rather than seven dialects.
     `consultant_transfer` keeps who it was before, and the OPD activity report
     keeps the visit with the consultant who saw it. The visit's department
     (the specialty admitted under) does not change. Only on an open stay; a
-    change sent twice changes it once.
+    change sent twice changes it once. A document names the consultant as of
+    its own time (`consultantAsOf` in `@/lib/stay-movements`): a prescription
+    as of its note, a lab or imaging report's referring consultant as of its
+    order; a change never re-attributes what was already issued.
   - **Room rent never gains a day from a move**: the stay is counted in 24-hour
     blocks from admission (`bedDays`), each charged at the ward where the
-    patient spent most of that block (a tie goes to the ward occupied at its
+    patient spent most of that block (a tie goes to the tied ward occupied
+    latest in the block, which in a two-ward block is the ward occupied at its
     end; `@/lib/room-rent`). Bed-day postings stay keyed by the stay's first
-    occupancy, and a posted block is never priced again.
+    occupancy, and a posted block is never priced again, so a block still
+    running on an open stay is shown on the running bill but posted only once
+    its 24 hours are up or the patient is discharged.
 - **Security events are audited.** Sign-ins, sign-outs, user and role changes,
   passwords set or changed, demo mode, Reset Demo and every masters save write
   a `security_event` row via `recordSecurityEvent()` from `@/lib/security-log`,

@@ -19,6 +19,7 @@ import {
 import { LAB_ORDER_STATUS } from "@/lib/constants";
 import type { Tone } from "@/components/ui/badge";
 import { CLOSED_VISIT_STATUSES, isClosedVisit } from "@/lib/visit-closure";
+import { consultantAsOf } from "@/lib/stay-movements";
 import { isImaging, sampleNo } from "./analytes";
 
 /**
@@ -236,10 +237,16 @@ export async function imagingAwaitingCount(): Promise<number> {
 
 export type LabContext = LabRow & { results: LabResult[]; validatedById: number | null };
 
-/** Everything one order's screens and its printed report need. */
+/**
+ * Everything one order's screens and its printed report need. `consultant` is
+ * the referring consultant: the one treating the patient when the test was
+ * ordered (`consultantAsOf`), so a later change of treating consultant on the
+ * stay never re-attributes a report already issued.
+ */
 export async function labContext(labOrderId: number): Promise<LabContext | null> {
-  const [row] = await baseSelect().where(eq(labOrder.id, labOrderId)).limit(1);
-  if (!row) return null;
+  const [found] = await baseSelect().where(eq(labOrder.id, labOrderId)).limit(1);
+  if (!found) return null;
+  const row = { ...found, consultant: await consultantAsOf(found.encounter, found.order.orderedAt, found.consultant) };
 
   const results = await db
       .select()

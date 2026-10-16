@@ -14,6 +14,7 @@ import {
   type RadiologyReport,
 } from "@/lib/db";
 import { isClosedVisit } from "@/lib/visit-closure";
+import { consultantAsOf } from "@/lib/stay-movements";
 import type { RadiologyStage } from "./studies";
 
 /**
@@ -75,9 +76,16 @@ export async function reportedRows(): Promise<RadiologyRow[]> {
       .orderBy(desc(radiologyReport.reportedAt));
 }
 
+/**
+ * One study, for its screen and its printed report. `orderedBy` is the
+ * referring consultant: the one treating the patient when the study was
+ * ordered (`consultantAsOf`), so a later change of treating consultant on the
+ * stay never re-attributes a report already issued.
+ */
 export async function radiologyContext(orderId: number): Promise<RadiologyRow | null> {
   const [row] = await selectRows().where(eq(radiologyOrder.id, orderId)).limit(1);
-  return row ?? null;
+  if (!row) return null;
+  return { ...row, orderedBy: await consultantAsOf(row.encounter, row.order.orderedAt, row.orderedBy) };
 }
 
 export type OpenEncounter = {

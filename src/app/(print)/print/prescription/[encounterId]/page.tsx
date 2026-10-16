@@ -23,6 +23,7 @@ import { DocBlock } from "@/app/(app)/doctor/_lib/doc-block";
 import { encounterInvestigations } from "@/app/(app)/doctor/_lib/investigations";
 import { latestByEncounter, vitalsParts } from "@/app/(app)/doctor/_lib/vitals";
 import { requireSignedIn } from "@/lib/auth";
+import { consultantAsOf } from "@/lib/stay-movements";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +46,6 @@ export default async function PrescriptionDocument({
 
   const enc = row.encounter;
   const pt = row.patient;
-  const doc = row.consultant;
 
   const notes = await db
       .select()
@@ -122,6 +122,10 @@ export default async function PrescriptionDocument({
   // The document's date is the note it quotes (else the visit), not the date of
   // any one medicine; each medicine carries its own.
   const issuedAt = note?.createdAt ?? enc.startedAt;
+  // The consultant of record when this was issued, not whoever treats the
+  // patient now: a later change of consultant on the stay (GAP-005) never moves
+  // its signature or registration number.
+  const doc = await consultantAsOf(enc, issuedAt, row.consultant);
   const issuedWhat = !note
     ? "Visit"
     : noteMode(template, note.payload) === "round"

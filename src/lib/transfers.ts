@@ -129,3 +129,29 @@ export function consultantChangeRefusal(f: {
   if (!f.target) return "Not changed. Choose a consultant from the list.";
   return null;
 }
+
+/**
+ * The consultant of record on an encounter AS OF `at`: who was treating the
+ * patient at that moment. A document names the consultant as of its own time
+ * (a prescription as of its note, a lab or imaging report as of its order), so
+ * a later change of treating consultant never re-attributes what was already
+ * issued. `currentId` is `encounter.consultant_id` (the consultant now);
+ * `changes` are the encounter's consultant_transfer rows, in any order, each
+ * keeping who it was before. The consultant at `at` is the one the first change
+ * made after `at` handed over from; with no change after `at`, the consultant
+ * now. Right for any number of changes. The database reader is
+ * `consultantAsOf` in @/lib/stay-movements.
+ */
+export function consultantIdAsOf(
+  currentId: number,
+  changes: { id: number; fromConsultantId: number; changedAt: Date }[],
+  at: Date
+): number {
+  let next: (typeof changes)[number] | null = null;
+  for (const c of changes) {
+    const t = c.changedAt.getTime();
+    if (t <= at.getTime()) continue;
+    if (!next || t < next.changedAt.getTime() || (t === next.changedAt.getTime() && c.id < next.id)) next = c;
+  }
+  return next ? next.fromConsultantId : currentId;
+}

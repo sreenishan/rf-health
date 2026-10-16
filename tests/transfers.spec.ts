@@ -7,6 +7,7 @@ import {
   loginName,
   noteForm,
   openConsultation,
+  orderInvestigation,
   registerPatient,
   signInAs,
   type NewPatient,
@@ -21,19 +22,26 @@ import {
  *     the chart, the bed board and the patient record show the move, and it
  *     is audited.
  *  2. The server refuses a move by another role, with a reason off the list,
- *     no bed, the same bed, a long note, into a bed that is not free, or from
- *     a bed the patient has already left; three identical moves sent at the
- *     same moment move the patient once.
+ *     no bed, the same bed, a long note, into a bed that is not free or does
+ *     not exist, or from a bed the patient has already left; three identical
+ *     moves sent at the same moment move the patient once.
  *  3. The front desk moves a patient from the bed board; two patients sent to
  *     one vacant bed at the same moment: one lands, the other stays put.
  *  4. A doctor hands the stay to another consultant (chart, bed board, record,
  *     audit; the OPD activity report keeps the visit with the consultant who
- *     saw it); other roles, a change to the same consultant, a repeated change
- *     and a reason off the list are refused, and two changes sent at once
- *     make one.
- *  5. After same-day moves the final bill charges the stay's days exactly as
- *     without them (one 24-hour block), at the ward the patient spent most of
- *     it in; a discharged stay refuses both a move and a consultant change.
+ *     saw it; the OPD prescription keeps its consultant and signature); other
+ *     roles, a change to the same consultant or to one not on the list, a
+ *     repeated change and a reason off the list are refused, and two changes
+ *     sent at once make one (back to the first consultant).
+ *  5. Through those two changes, each issued document names the consultant of
+ *     its own time: the prescription the consultant who saw the visit, the
+ *     released report of a lab test ordered between the changes the second.
+ *  6. While the stay is open its day is still running: on the running bill but
+ *     not posted (Post All leaves it, a crafted post is refused). After
+ *     same-day moves and the discharge the final bill charges the stay's days
+ *     exactly as without them (one 24-hour block), at the ward the patient
+ *     spent most of it in; a discharged stay refuses both a move and a
+ *     consultant change.
  *
  * Refusals are sent the way a form posted without JavaScript would be (the
  * `$ACTION_ID_<id>` field read off the form on a freshly loaded page), from the
@@ -41,10 +49,11 @@ import {
  * pure rules are in transfer-rules.spec.ts.
  *
  * WRITES DATA (two patients, each with an OPD visit advised admission and
- * admitted; several bed moves, two consultant changes, one discharge and one
- * final bill; beds left in Cleaning, and beds in Cleaning marked clean when
- * the board has too few vacant ones): run it against a disposable server, or
- * reset the demo afterwards.
+ * admitted; several bed moves, two consultant changes, one lab test ordered,
+ * collected and released, one discharge and one final bill; beds left in
+ * Cleaning, and beds in Cleaning marked clean when the board has too few
+ * vacant ones): run it against a disposable server, or reset the demo
+ * afterwards.
  */
 
 test.describe.configure({ mode: "serial" });
@@ -145,6 +154,21 @@ async function opdByConsultant(page: Page): Promise<Map<string, number>> {
     })
   );
   return new Map(rows);
+}
+
+/** A field of a printed document's identity strip, by its label ("Consultant", "Referring Consultant"). */
+async function docField(page: Page, label: string): Promise<string> {
+  const value = page.locator(`xpath=//div[div[1][normalize-space(.)="${label}"]]/div[2]`).first();
+  await expect(value, `${label} on the document`).toBeVisible();
+  return (await value.innerText()).trim();
+}
+
+/** The printed prescription of a visit: the consultant it names, and its signature block (name, Reg. No.). */
+async function prescriptionConsultant(page: Page, encounterId: string): Promise<{ field: string; signature: string }> {
+  await page.goto(`/print/prescription/${encounterId}`);
+  const signature = page.locator('[data-signature="consultant"]');
+  await expect(signature).toBeVisible();
+  return { field: await docField(page, "Consultant"), signature: (await signature.innerText()).trim() };
 }
 
 /** A form's `$ACTION_ID_<id>` field on the page as served. */
@@ -393,6 +417,10 @@ test("a bed move is refused for other roles, a bad form, a bed not free or alrea
   expect(await crafted(page, chart, field, { ...body, fromBedId: a!.bedId })).toBe(
     `Not moved. The patient is no longer in that bed: they are now in ${firstMove.place}. Nothing was changed.`
   );
+  // A bed that does not exist.
+  expect(await crafted(page, chart, field, { ...body, toBedId: "999999" })).toBe(
+    "Not moved. That bed was not found. Choose another."
+  );
   expect(await currentBedOnChart(page, a!.admissionId)).toBe(cur);
   await expect(movesPanel(page).locator('[data-movement="bed"]')).toHaveCount(1);
 
@@ -484,6 +512,13 @@ test("the front desk moves a patient from the bed board; two patients sent to on
 
 /* ── 4 · A doctor changes the treating consultant ────────────────────────── */
 
+/** The consultant who saw the visit and the one it was handed to (test 4). */
+const treating = { first: "", second: "" };
+/** The visit's printed prescription as issued, before any change (test 4). */
+let rxIssued: { field: string; signature: string } | null = null;
+/** The lab test ordered while the second consultant was treating (test 4). */
+let labBetween = "";
+
 test("a doctor hands the stay to another consultant; other roles, no change and a repeated change are refused", async ({ page }) => {
   const a = stays.ward;
   expect(a, "the first patient").toBeTruthy();
@@ -492,6 +527,8 @@ test("a doctor hands the stay to another consultant; other roles, no change and 
   await signInAs(page, "admin");
   const opdBefore = await opdByConsultant(page);
   await signInAs(page, "doctor");
+  // The OPD prescription as issued, before any change.
+  rxIssued = await prescriptionConsultant(page, a!.encounterId);
   const chart = `/doctor/inpatients/${a!.admissionId}`;
   await page.goto(chart);
   await pageShown(page);
@@ -509,6 +546,12 @@ test("a doctor hands the stay to another consultant; other roles, no change and 
   expect(options.map((o) => o.value)).not.toContain(from);
   const next = options[0];
   const nextName = next.text.split(" · ")[0];
+  treating.first = fromName;
+  treating.second = nextName;
+  // The prescription names the consultant who saw the visit, and is signed by them.
+  expect(rxIssued!.field).toBe(fromName);
+  expect(rxIssued!.signature).toContain(fromName);
+  expect(rxIssued!.signature).toContain("Reg. No.");
 
   await form.locator('select[name="toConsultantId"]').selectOption(next.value);
   await form.locator('select[name="reason"]').selectOption("Consultant unavailable or on leave");
@@ -540,6 +583,16 @@ test("a doctor hands the stay to another consultant; other roles, no change and 
   await expect(audit).toContainText("Consultant changed");
   await expect(audit).toContainText("Reason: Consultant unavailable or on leave. On leave until Monday.");
 
+  // The prescription issued before the change is not re-attributed: same consultant, signature, Reg. No.
+  const rxNow = await prescriptionConsultant(page, a!.encounterId);
+  expect(rxNow).toEqual(rxIssued);
+  expect(rxNow.signature).not.toContain(nextName);
+
+  // A lab test ordered while the new consultant treats the patient (released in test 5).
+  await page.goto(chart);
+  await pageShown(page);
+  labBetween = await orderInvestigation(page, "lab", /^Random Blood Sugar/);
+
   // Reports: the OPD visit stays with the consultant who saw it; the change moves no count.
   await signInAs(page, "admin");
   const opdAfter = await opdByConsultant(page);
@@ -562,6 +615,10 @@ test("a doctor hands the stay to another consultant; other roles, no change and 
   expect(await crafted(page, chart, field, { ...body, reason: "Clinical need" })).toBe(
     "Not changed. Choose why the consultant is changing."
   );
+  // A consultant not on the offered list.
+  expect(await crafted(page, chart, field, { ...body, toConsultantId: "999999" })).toBe(
+    "Not changed. Choose a consultant from the list."
+  );
   // The first change sent again (a second click, a stale tab).
   expect(
     await crafted(page, chart, field, { ...body, fromConsultantId: from, toConsultantId: next.value, reason: "Consultant unavailable or on leave" })
@@ -569,6 +626,7 @@ test("a doctor hands the stay to another consultant; other roles, no change and 
   await page.goto(chart);
   await pageShown(page);
   await expect(movesPanel(page).locator('[data-movement="consultant"]')).toHaveCount(1);
+  await expect(panel(page, "Treating Consultant").locator("header")).toContainText(nextName);
 
   // Two identical changes sent at once (back to the first consultant): one is made.
   await crafted(page, chart, field, body, body);
@@ -578,11 +636,96 @@ test("a doctor hands the stay to another consultant; other roles, no change and 
   await expect(panel(page, "Treating Consultant").locator("header")).toContainText(fromName);
 });
 
-/* ── 5 · Room rent on the final bill ─────────────────────────────────────── */
+/* ── 5 · Issued documents through two consultant changes ─────────────────── */
+
+test("each issued document names the consultant of its own time, through two consultant changes", async ({ page }) => {
+  const a = stays.ward;
+  expect(a, "the first patient").toBeTruthy();
+  expect(labBetween, "a lab test ordered between the two changes").not.toBe("");
+  expect(treating.second, "the consultant handed over to").not.toBe("");
+
+  // Now back with the first consultant, after two changes.
+  await signInAs(page, "doctor");
+  await page.goto(`/doctor/inpatients/${a!.admissionId}`);
+  await pageShown(page);
+  await expect(panel(page, "Treating Consultant").locator("header")).toContainText(treating.first);
+  await expect(movesPanel(page).locator('[data-movement="consultant"]')).toHaveCount(2);
+
+  // The laboratory collects, enters and releases the test ordered between the changes.
+  await signInAs(page, "lab");
+  await page.goto("/lab");
+  await pageShown(page);
+  const awaiting = panel(page, "Awaiting Collection").getByRole("row").filter({ hasText: a!.uhid }).filter({ hasText: labBetween });
+  await expect(awaiting).toHaveCount(1);
+  await awaiting.getByRole("button", { name: "Collect" }).click();
+  await expect(page.getByText("Sample collected.").first()).toBeVisible();
+  await page.goto("/lab/results");
+  await pageShown(page);
+  const bench = panel(page, /Samples on the Bench/).getByRole("row").filter({ hasText: a!.uhid }).filter({ hasText: labBetween });
+  await expect(bench).toHaveCount(1);
+  await page.goto((await bench.locator('a[href^="/lab/results/"]').first().getAttribute("href"))!);
+  await expect(page.getByRole("heading", { name: labBetween, exact: true })).toBeVisible();
+  const entry = page.locator('form:has(input[name="labOrderId"]):has([name^="v_"])');
+  const numbers = entry.locator('input[type="number"][name^="v_"]');
+  for (let i = 0; i < (await numbers.count()); i++) await numbers.nth(i).fill("112");
+  const choices = entry.locator('select[name^="v_"]');
+  for (let i = 0; i < (await choices.count()); i++) {
+    const value = await choices.nth(i).locator("option:not([disabled])").first().getAttribute("value");
+    await choices.nth(i).selectOption(value!);
+  }
+  await entry.getByRole("button", { name: "Save Results" }).click();
+  await expect(page.getByText("Results saved. The report now awaits pathologist release.")).toBeVisible();
+  await page.getByRole("button", { name: "Release Report" }).click();
+  await page.waitForURL(/\/print\/lab-report\/\d+$/);
+
+  // Its referring consultant is the one treating when it was ordered: not the
+  // consultant now, nor the one before the first change.
+  expect(await docField(page, "Referring Consultant")).toBe(treating.second);
+
+  // The prescription still names the consultant who saw the visit, as issued.
+  expect(await prescriptionConsultant(page, a!.encounterId)).toEqual(rxIssued);
+});
+
+/* ── 6 · Room rent: running, then on the final bill ──────────────────────── */
+
+/** Why the room rent of a day still running is not posted (src/app/actions/billing.ts). */
+const DAY_STILL_RUNNING =
+  "The room rent of the day still running is posted once its 24 hours are up, or at discharge, so a bed move later in the day is still charged right.";
 
 test("after same-day moves the bill has the days of the stay without them, at the ward of most of the day", async ({ page }) => {
   const a = stays.ward;
   expect(a, "the first patient").toBeTruthy();
+  const ward = a!.place.split(" · ")[0];
+  const billing = `/billing/${a!.encounterId}`;
+
+  // The stay is open and its day is still running: on the running bill at its
+  // ward so far, but never posted, as it can still change with a move.
+  await signInAs(page, "billing");
+  await page.goto(billing);
+  await pageShown(page);
+  let unbilled = panel(page, "Unbilled Items");
+  const running = unbilled.locator("tr[data-running]");
+  await expect(running).toHaveCount(1);
+  await expect(running).toContainText(new RegExp(`Room Rent · ${rx(ward)}.* · Day 1`));
+  await expect(running).toContainText("Running");
+  await expect(running.getByRole("button")).toHaveCount(0);
+  await expect(page.locator("[data-running-note]")).toBeVisible();
+  // Posted on its own (a crafted request): refused, nothing posted.
+  const postField = await actionFieldOf(unbilled.locator('form:has(input[name="sourceKind"])').first(), "the Post form's action field");
+  const [sourceKind, ...sourceId] = (await running.getAttribute("data-source"))!.split(":");
+  expect(sourceKind).toBe("bed_day");
+  expect(
+    await crafted(page, billing, postField, { encounterId: a!.encounterId, sourceKind, sourceId: sourceId.join(":") })
+  ).toBe(`Not posted. ${DAY_STILL_RUNNING}`);
+  // Post All posts everything else and leaves the running day listed.
+  await page.goto(billing);
+  await pageShown(page);
+  await panel(page, "Unbilled Items").getByRole("button", { name: /^Post All/ }).click();
+  await expect(page.getByText(`Charges posted to the bill. ${DAY_STILL_RUNNING}`)).toBeVisible();
+  unbilled = panel(page, "Unbilled Items");
+  await expect(unbilled.locator("tr[data-running]")).toHaveCount(1);
+  await expect(unbilled.getByRole("button", { name: /^Post All/ })).toHaveCount(0);
+  await expect(panel(page, /^Posted Charges/).getByRole("row").filter({ hasText: /Room Rent · / })).toHaveCount(0);
 
   // The doctor discharges the patient.
   await signInAs(page, "doctor");
@@ -628,13 +771,14 @@ test("after same-day moves the bill has the days of the stay without them, at th
 
   // Billing: one 24-hour block (the stay is a few hours long), charged at the
   // ward of admission, where the patient spent nearly all of it; the moves
-  // added no day.
+  // added no day. Discharged, the day has ended and is posted.
   await signInAs(page, "billing");
-  await page.goto(`/billing/${a!.encounterId}`);
+  await page.goto(billing);
   await pageShown(page);
-  const ward = a!.place.split(" · ")[0];
   const roomRows = panel(page, "Unbilled Items").getByRole("row").filter({ hasText: /Room Rent · / });
   await expect(roomRows).toHaveCount(1);
+  await expect(panel(page, "Unbilled Items").locator("tr[data-running]")).toHaveCount(0);
+  await expect(page.locator("[data-running-note]")).toHaveCount(0);
   await expect(roomRows.first()).toContainText(new RegExp(`Room Rent · ${rx(ward)}.* · Day 1`));
   expect(rupees(await roomRows.first().locator("td").nth(3).innerText())).toBe(a!.rate);
   await expect(page.getByText(/^1 bed-day$/)).toBeVisible();

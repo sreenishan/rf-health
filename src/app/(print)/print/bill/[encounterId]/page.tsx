@@ -90,6 +90,9 @@ export default async function FinalBillPage({
           : "–"
         : `${enc.type.toUpperCase()} · ${enc.department}`,
     },
+    // The treating consultant now, deliberately: a stay is billed after
+    // discharge, when its consultant can no longer change (GAP-005), so this is
+    // the consultant at the time of issue (see `consultantAsOf`).
     { label: "Consultant", value: consultant.name },
     {
       label: "Payer",

@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { roomRentBlocks, type StaySegment } from "../src/lib/room-rent";
+import { blockRunning, roomRentBlocks, type StaySegment } from "../src/lib/room-rent";
 import { bedDays, splitRoomRent } from "../src/lib/money";
 import {
   TRANSFER_NOTE_MAX,
   bedTransferFormRefusal,
   bedTransferRefusal,
   cleanNote,
+  consultantIdAsOf,
   consultantChangeFormRefusal,
   consultantChangeRefusal,
   isBedTransferReason,
@@ -16,9 +17,11 @@ import { ACTION_ROLES, canAct } from "../src/lib/action-roles";
 
 /**
  * Transfers during a stay (GAP-005, owner decision), checked without a
- * browser: the room-rent block rule (src/lib/room-rent.ts) and the refusal
- * rules of a bed move and a consultant change (src/lib/transfers.ts). The
- * screens and the server actions are driven in transfers.spec.ts.
+ * browser: the room-rent block rule and when a block may be posted
+ * (src/lib/room-rent.ts), the refusal rules of a bed move and a consultant
+ * change, and the consultant a document names as of its own time
+ * (src/lib/transfers.ts). The screens and the server actions are driven in
+ * transfers.spec.ts.
  */
 
 const H = 3_600_000;
@@ -134,6 +137,38 @@ test.describe("room rent: 24-hour blocks from admission, each at its majority wa
     expect(roomRentBlocks([], at(1))).toEqual([]);
   });
 
+  test("a block still running is listed but not posted; after discharge it posts at its majority ward", () => {
+    // What the posting actions post: every block but one still running.
+    const postable = <B extends { start: Date }>(blocks: B[], dischargedAt: Date | null, now: Date) =>
+      blocks.filter((b) => !blockRunning(b, dischargedAt, now));
+
+    // Admitted to General at 0 h; billing looks at 26 h, the stay still open.
+    const early = roomRentBlocks([seg(80, GENERAL, 0, null)], at(26));
+    expect(early.map((b) => b.sourceId)).toEqual(["80:0", "80:1"]);
+    expect(wards(early)).toEqual(["General Ward", "General Ward"]);
+    expect(early.map((b) => blockRunning(b, null, at(26)))).toEqual([false, true]);
+    // Day 2 is listed (the running bill shows it at its ward so far) but only Day 1 can be posted.
+    expect(postable(early, null, at(26)).map((b) => b.sourceId)).toEqual(["80:0"]);
+
+    // Moved to Private at 28 h. At 30 h Day 2 shows at General (4 h against 2 h), still running.
+    const before = roomRentBlocks([seg(80, GENERAL, 0, 28), seg(81, PRIVATE, 28, null)], at(30));
+    expect(wards(before)).toEqual(["General Ward", "General Ward"]);
+    expect(before.map((b) => blockRunning(b, null, at(30)))).toEqual([false, true]);
+    // Discharged at 47 h: Day 2 is 4 h General, 19 h Private.
+    const done = roomRentBlocks([seg(80, GENERAL, 0, 28), seg(81, PRIVATE, 28, 47)], at(47));
+    expect(done.map((b) => b.sourceId)).toEqual(["80:0", "80:1"]);
+    expect(wards(done)).toEqual(["General Ward", "Private"]);
+    // Discharged: nothing is running, every block posts, Day 2 at Private (not the General it showed at 26 h).
+    expect(done.map((b) => blockRunning(b, at(47), at(47)))).toEqual([false, false]);
+    expect(postable(done, at(47), at(47)).map((b) => `${b.sourceId} ${b.ward.name}`)).toEqual(["80:0 General Ward", "80:1 Private"]);
+    // Discharged in the middle of Day 2 and looked at later: still nothing running.
+    expect(done.map((b) => blockRunning(b, at(47), at(30)))).toEqual([false, false]);
+
+    // An open stay: a block ends exactly 24 hours after it began.
+    expect(blockRunning({ start: at(24) }, null, at(48))).toBe(false);
+    expect(blockRunning({ start: at(24) }, null, at(47.99))).toBe(true);
+  });
+
   test("the payer's room-rent cap and differential apply to each block at its own ward's rate", () => {
     const tpa = PAYERS[1]; // covers room rent at the Semi-Private rate
     const blocks = roomRentBlocks([seg(70, PRIVATE, 0, 30), seg(71, SEMI, 30, 72)], at(999));
@@ -229,5 +264,39 @@ test.describe("bed move and consultant change: who, and when they are refused", 
     );
     expect(consultantChangeRefusal({ ...base, toConsultantId: 2 })).toBe("Not changed. Dr. Kavitha Raman is already treating this patient.");
     expect(consultantChangeRefusal({ ...base, target: null })).toBe("Not changed. Choose a consultant from the list.");
+  });
+
+  test("a document names the consultant as of its own time, through two changes", () => {
+    // Dr. 2 saw the patient; handed to Dr. 5 at 10 h, then to Dr. 7 at 30 h. Now: Dr. 7.
+    const changes = [
+      { id: 12, fromConsultantId: 5, changedAt: at(30) },
+      { id: 11, fromConsultantId: 2, changedAt: at(10) },
+    ];
+    const asOf = (h: number) => consultantIdAsOf(7, changes, at(h));
+    expect(asOf(-2)).toBe(2); // the OPD prescription, before the admission
+    expect(asOf(9.99)).toBe(2);
+    expect(asOf(10)).toBe(5); // made at the moment of the change: after it
+    expect(asOf(20)).toBe(5); // a lab order between the two changes
+    expect(asOf(30)).toBe(7);
+    expect(asOf(40)).toBe(7); // after both: the consultant now
+    // Not the first change's "from" (Dr. 2), nor the consultant now (Dr. 7), for a document between them.
+    expect(asOf(20)).not.toBe(changes[1].fromConsultantId);
+    expect(asOf(20)).not.toBe(7);
+    // Handed back to the first consultant: between the changes it is still the second.
+    const back = [
+      { id: 21, fromConsultantId: 2, changedAt: at(10) },
+      { id: 22, fromConsultantId: 5, changedAt: at(30) },
+    ];
+    expect(consultantIdAsOf(2, back, at(5))).toBe(2);
+    expect(consultantIdAsOf(2, back, at(20))).toBe(5);
+    expect(consultantIdAsOf(2, back, at(31))).toBe(2);
+    // Two changes at the same instant: the earlier row is the one made first.
+    const same = [
+      { id: 32, fromConsultantId: 5, changedAt: at(10) },
+      { id: 31, fromConsultantId: 2, changedAt: at(10) },
+    ];
+    expect(consultantIdAsOf(7, same, at(5))).toBe(2);
+    // Never changed: the consultant of record throughout.
+    expect(consultantIdAsOf(3, [], at(100))).toBe(3);
   });
 });

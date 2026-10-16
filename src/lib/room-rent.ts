@@ -16,7 +16,10 @@ import { bedDays } from "@/lib/money";
  * Every block is keyed `<first occupancy id>:<block index>` (0-based). For a
  * stay with one occupancy that is exactly the id bed-days were always posted
  * under, so nothing already posted is derived again; a block already posted is
- * never priced again (the posting ledger skips it).
+ * never priced again (the posting ledger skips it). So a block is posted only
+ * once it can no longer change: its 24 hours are up, or the patient has been
+ * discharged (`blockRunning`). Until then the running bill shows it at its
+ * ward so far.
  *
  * Pure: no database, so the billing derivation and a pure spec decide the same
  * way.
@@ -77,6 +80,18 @@ export function roomRentBlocks<W extends { id: number }>(
     });
   }
   return blocks;
+}
+
+/**
+ * Is this block still running? The stay is open (no discharge) and the block's
+ * 24 hours are not yet up, so a move later in the block can still change the
+ * ward it is charged at. Such a block is listed on the running bill at its ward
+ * so far, but it is not posted: a posted block is never priced again. It can be
+ * posted once its 24 hours are up, or once the patient is discharged (the
+ * discharge ends the stay's last block).
+ */
+export function blockRunning(block: { start: Date }, dischargedAt: Date | null, now: Date): boolean {
+  return dischargedAt === null && block.start.getTime() + BLOCK_MS > now.getTime();
 }
 
 /**
