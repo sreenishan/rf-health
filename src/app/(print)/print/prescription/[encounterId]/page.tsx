@@ -133,7 +133,7 @@ export default async function PrescriptionDocument({
     const c = consultantAt(enc, r.orderedAt) ?? row.consultant;
     const last = stayGroups.at(-1);
     if (last?.consultant.id === c.id) last.rxs.push(r);
-    else stayGroups.push({ consultant: c, first: (last ? last.first + last.rxs.length : 0) + 1, rxs: [r] });
+    else stayGroups.push({ consultant: c, first: last ? last.first + last.rxs.length : 1, rxs: [r] });
   }
   const issuedWhat = !note
     ? "Visit"

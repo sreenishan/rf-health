@@ -431,7 +431,7 @@ export default async function PatientProfilePage({
                       <TD numeric>{r.quantity}</TD>
                       <TD className="whitespace-nowrap text-[13px] tnum text-ink-2">{fmtDate(r.orderedAt)}</TD>
                       <TD className="whitespace-nowrap text-[13px] text-ink-3">
-                        {e ? `${e.department} · ${e.consultantName}` : "–"}
+                        {e ? `${e.department} · ${e.type.toUpperCase()}` : "–"}
                       </TD>
                     </TR>
                   );

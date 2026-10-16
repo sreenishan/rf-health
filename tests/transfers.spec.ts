@@ -531,6 +531,9 @@ let imagingBetween = "";
 const IMAGING_HISTORY = `Fever with productive cough on the ward, rule out consolidation (${RUN})`;
 /** A medicine prescribed on the ward while the second consultant was treating (test 4). */
 const WARD_DRUG = { name: "Tab. Paracetamol 650mg", dose: "1 tab", frequency: "1-0-1", duration: "5 days", quantity: "10" };
+/** Prescribed on the ward before the first change, and after the change back: both under the first consultant. */
+const WARD_DRUG_BEFORE = { name: "Tab. Pantoprazole 40mg", dose: "1 tab", frequency: "1-0-0", duration: "5 days", quantity: "5" };
+const WARD_DRUG_AFTER = { name: "Tab. Cetirizine 10mg", dose: "1 tab", frequency: "0-0-1", duration: "5 days", quantity: "5" };
 
 test("a doctor hands the stay to another consultant; other roles, no change and a repeated change are refused", async ({ page }) => {
   const a = stays.ward;
@@ -543,6 +546,10 @@ test("a doctor hands the stay to another consultant; other roles, no change and 
   // The OPD prescription as issued, before any change.
   rxIssued = await prescriptionConsultant(page, a!.encounterId);
   const chart = `/doctor/inpatients/${a!.admissionId}`;
+  await page.goto(chart);
+  await pageShown(page);
+  // A medicine prescribed on the ward before any change: under the first consultant (test 5).
+  await prescribe(page, WARD_DRUG_BEFORE, /^Prescriptions$/);
   await page.goto(chart);
   await pageShown(page);
   const panelOf = panel(page, "Treating Consultant");
@@ -666,6 +673,8 @@ test("each issued document names the consultant of its own time, through two con
   await pageShown(page);
   await expect(panel(page, "Treating Consultant").locator("header")).toContainText(treating.first);
   await expect(movesPanel(page).locator('[data-movement="consultant"]')).toHaveCount(2);
+  // A medicine prescribed on the ward after the change back: under the first consultant again.
+  await prescribe(page, WARD_DRUG_AFTER, /^Prescriptions$/);
 
   // The laboratory collects, enters and releases the test ordered between the changes.
   await signInAs(page, "lab");
@@ -717,14 +726,26 @@ test("each issued document names the consultant of its own time, through two con
   await page.waitForURL(new RegExp(`/print/radiology-report/${studyId}$`));
   expect(await docField(page, "Referring Consultant")).toBe(treating.second);
 
-  // The prescription still names the consultant who saw the visit, as issued;
-  // the medicine prescribed on the ward between the changes is under the second.
+  // The prescription still names the consultant who saw the visit, as issued.
+  // The stay's medicines fall in three groups in prescribing order, each under
+  // the consultant treating when it was prescribed (first, second, first again),
+  // numbered on from one group to the next.
   expect(await prescriptionConsultant(page, a!.encounterId)).toEqual(rxIssued);
   const ward = page.locator("[data-stay-consultant]");
-  await expect(ward).toHaveCount(1);
-  await expect(ward).toHaveAttribute("data-stay-consultant", treating.second);
-  await expect(ward).toContainText(`Consultant of record: ${treating.second}`);
-  await expect(ward).toContainText(WARD_DRUG.name);
+  await expect(ward).toHaveCount(3);
+  const groups = [
+    { consultant: treating.first, drug: WARD_DRUG_BEFORE.name, no: "1" },
+    { consultant: treating.second, drug: WARD_DRUG.name, no: "2" },
+    { consultant: treating.first, drug: WARD_DRUG_AFTER.name, no: "3" },
+  ];
+  for (const [i, g] of groups.entries()) {
+    const group = ward.nth(i);
+    await expect(group).toHaveAttribute("data-stay-consultant", g.consultant);
+    await expect(group).toContainText(`Consultant of record: ${g.consultant}`);
+    const row = group.getByRole("row").filter({ hasText: g.drug });
+    await expect(row).toHaveCount(1);
+    await expect(row.getByRole("cell").first()).toHaveText(g.no);
+  }
 
   // The patient record's rows agree with the reports they link; its document
   // titles name the visit, not a consultant.

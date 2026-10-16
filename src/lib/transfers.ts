@@ -139,8 +139,9 @@ export function consultantChangeRefusal(f: {
  * `changes` are the encounter's consultant_transfer rows, in any order, each
  * keeping who it was before. The consultant at `at` is the one the first change
  * made after `at` handed over from; with no change after `at`, the consultant
- * now. Right for any number of changes. The database reader is
- * `consultantAsOf` in @/lib/stay-movements.
+ * now. Right for any number of changes. The database readers are
+ * `consultantAsOf` (one document) and `consultantsOfRecord` (many items) in
+ * @/lib/stay-movements.
  */
 export function consultantIdAsOf(
   currentId: number,
