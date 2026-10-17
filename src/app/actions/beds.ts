@@ -2,8 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq, isNull } from "drizzle-orm";
-import { bed, bedOccupancy, db, encounter, first } from "@/lib/db";
+import { and, eq, isNull, ne } from "drizzle-orm";
+import { bed, bedOccupancy, db, encounter, first, ward } from "@/lib/db";
 import { isDeadlock } from "@/lib/db/errors";
 import { MAINTENANCE_REASONS } from "@/lib/constants";
 import { flash } from "@/lib/flash";
@@ -48,6 +48,9 @@ async function move(
   );
 }
 
+/** Thrown inside a reservation to roll it back whole. */
+class BedTaken extends Error {}
+
 function refresh(bedId: number) {
   revalidatePath("/beds");
   revalidatePath(`/beds/${bedId}`);
@@ -66,6 +69,12 @@ function refresh(bedId: number) {
  * `admitPatient`), so a bed held for it would only block the ward. Read under
  * the patient's lock, the one `admitPatient` takes first, so a stay opened a
  * moment ago is seen.
+ *
+ * Moving a reservation is all or nothing (GAP-142). The chosen bed is locked
+ * (SELECT ... FOR UPDATE) and checked before anything changes: a bed taken a
+ * moment ago (admitted into, or reserved for someone else) is refused, and the
+ * request keeps the bed it held exactly as it was. Only once the chosen bed can
+ * be held is the old one given back, in the same transaction.
  */
 export async function reserveBed(formData: FormData) {
   await authorize(["front_desk", "nurse"]);
@@ -81,35 +90,73 @@ export async function reserveBed(formData: FormData) {
   const request = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
   if (!request || request.status !== "admission_advised") redirect(back);
 
-  type Outcome = { kind: "reserved" } | { kind: "taken" } | { kind: "in-stay"; stay: OpenStay };
+  type Outcome = { kind: "reserved" } | { kind: "already" } | { kind: "taken" } | { kind: "in-stay"; stay: OpenStay };
   const outcome = await db.transaction(async (tx): Promise<Outcome> => {
       await lockPatient(tx, request.patientId);
       const stays = await openStays(request.patientId, tx);
       if (stays.length > 0) return { kind: "in-stay", stay: stays[0] };
 
+      // The chosen bed, locked until commit (an admission into it waits, as
+      // this waits for one under way), and checked before anything changes.
+      const target = await tx
+            .select({ status: bed.status, reservedEncounterId: bed.reservedEncounterId })
+            .from(bed)
+            .where(eq(bed.id, bedId))
+            .for("update")
+            .then(first);
+      if (target?.status === "reserved" && target.reservedEncounterId === encounterId) return { kind: "already" };
+      if (target?.status !== "vacant") return { kind: "taken" };
+      const occupant = await tx
+            .select({ id: bedOccupancy.id })
+            .from(bedOccupancy)
+            .where(and(eq(bedOccupancy.bedId, bedId), isNull(bedOccupancy.toTs)))
+            .then(first);
+      if (occupant) return { kind: "taken" };
+
+      // The chosen bed can be held: only now does the bed this request held go
+      // back to the ward, in this same transaction.
+      const now = new Date();
       await tx.update(bed)
-              .set({ status: "vacant", reservedEncounterId: null, statusNote: null, statusSince: new Date() })
-              .where(and(eq(bed.reservedEncounterId, encounterId), eq(bed.status, "reserved")));
-      if ((await hasOccupant(bedId))) return { kind: "taken" };
-      const held =
-        (await tx
-                  .update(bed)
-                  .set({ status: "reserved", reservedEncounterId: encounterId, statusNote: null, statusSince: new Date() })
-                  .where(and(eq(bed.id, bedId), eq(bed.status, "vacant")))).rowCount! > 0;
-      return { kind: held ? "reserved" : "taken" };
+              .set({ status: "vacant", reservedEncounterId: null, statusNote: null, statusSince: now })
+              .where(and(eq(bed.reservedEncounterId, encounterId), eq(bed.status, "reserved"), ne(bed.id, bedId)));
+      const held = await tx
+            .update(bed)
+            .set({ status: "reserved", reservedEncounterId: encounterId, statusNote: null, statusSince: now })
+            .where(and(eq(bed.id, bedId), eq(bed.status, "vacant")))
+            .returning({ id: bed.id });
+      // Unreachable while this transaction holds the row; if it ever happens,
+      // the release above is rolled back with it.
+      if (held.length !== 1) throw new BedTaken();
+      return { kind: "reserved" };
     }).catch((e): Outcome => {
-      if (isDeadlock(e)) return { kind: "taken" };
+      // Crossed with another bed change and lost, or the bed went: nothing was written.
+      if (isDeadlock(e) || e instanceof BedTaken) return { kind: "taken" };
       throw e;
     });
 
   refresh(bedId);
   if (outcome.kind === "reserved") await flash("Bed reserved for this admission.");
+  else if (outcome.kind === "already") await flash("Already reserved for this admission.", "info");
   else if (outcome.kind === "in-stay") {
     await flash(
       `Not reserved. This patient is already admitted (${describeStay(outcome.stay)}), and a patient holds one bed at a time.`,
       "warning"
     );
-  } else await flash("That bed is no longer vacant. Choose another.", "warning");
+  } else {
+    // Said so, when the request still holds the bed it had.
+    const still = await db
+        .select({ wardName: ward.name, bedNumber: bed.bedNumber })
+        .from(bed)
+        .innerJoin(ward, eq(ward.id, bed.wardId))
+        .where(and(eq(bed.reservedEncounterId, encounterId), eq(bed.status, "reserved")))
+        .then(first);
+    await flash(
+      still
+        ? `That bed is no longer vacant. Choose another. ${still.wardName} · ${still.bedNumber} is still reserved for this patient.`
+        : "That bed is no longer vacant. Choose another.",
+      "warning"
+    );
+  }
   redirect(back);
 }
 
