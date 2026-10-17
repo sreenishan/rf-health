@@ -96,6 +96,20 @@ async function readSurgery(surgeryId: number) {
   return await db.select().from(surgery).where(eq(surgery.id, surgeryId)).then(first);
 }
 
+/** A case's status and slot as this transaction sees them now. */
+async function readSlot(tx: Tx, surgeryId: number) {
+  return await tx
+    .select({
+      status: surgery.status,
+      scheduledAt: surgery.scheduledAt,
+      theatre: surgery.theatre,
+      durationMinutes: surgery.durationMinutes,
+    })
+    .from(surgery)
+    .where(eq(surgery.id, surgeryId))
+    .then(first);
+}
+
 function revalidateSurgery(surgeryId: number, patientId: number) {
   revalidatePath("/surgeries");
   revalidatePath(`/surgeries/${surgeryId}`);
@@ -105,7 +119,7 @@ function revalidateSurgery(surgeryId: number, patientId: number) {
 
 const STALE = "This case changed after you opened it. Reload the page and try again.";
 const SLOT_FIELDS = `Choose the start, the theatre and a duration of ${MIN_DURATION_MINUTES} to ${MAX_DURATION_MINUTES} minutes.`;
-const BUSY = "Another booking for this theatre or surgeon was saved at the same moment. Try again.";
+const BUSY = "Another booking for this theatre, surgeon or patient was saved at the same moment. Try again.";
 
 /** The surgery id posted by a form on /surgeries/[id], or the list when it is missing or malformed. */
 async function surgeryIdFrom(formData: FormData): Promise<number> {
@@ -179,25 +193,29 @@ function notCapableMessage(department: string, verb: string): string {
 type Clash = { id: number };
 
 /**
- * Take the theatre and the surgeon for the rest of this transaction, then look
- * for another scheduled case that overlaps [start, start + minutes) in the same
- * theatre or with the same surgeon. Returns the surgeon's current department
- * (read under the row lock) and the first clash, if any.
+ * Take the theatre, the surgeon and the patient for the rest of this
+ * transaction, then look for another scheduled case that overlaps
+ * [start, start + minutes) in the same theatre, with the same surgeon or for
+ * the same patient (one patient is in one theatre at a time, GAP-033). Returns
+ * the surgeon's current department (read under the row lock) and the first
+ * clash, if any.
  *
  * Postgres runs READ COMMITTED, so a clash check read in one statement says
- * nothing about a booking committed a moment later. Both claims are held until
- * commit: the theatre by a transaction-scoped advisory lock (there is no
- * theatre table to lock a row of), the surgeon by locking their consultant row.
- * A second scheduling for the same theatre or surgeon waits here until the
- * first commits, and its check (a fresh statement) then sees the first booking.
+ * nothing about a booking committed a moment later. All three claims are held
+ * until commit: the theatre and the patient by transaction-scoped advisory
+ * locks (there is no theatre table to lock a row of, and the patient's own row
+ * is the lock the OPD and admission writers take, so it is not reused here),
+ * the surgeon by locking their consultant row. A second scheduling for the same
+ * theatre, surgeon or patient waits here until the first commits, and its check
+ * (a fresh statement) then sees the first booking.
  *
- * Every caller takes exactly one theatre, then one surgeon, then (in
- * surgeryCapable) one specialty, always in that order, so two schedulings can
- * never wait on each other in a cycle.
+ * Every caller takes exactly one theatre, then one surgeon, then one patient,
+ * then (in surgeryCapable) one specialty, always in that order, so two
+ * schedulings can never wait on each other in a cycle.
  */
 async function claimSlot(
   tx: Tx,
-  slot: { theatre: string; surgeonId: number; start: Date; minutes: number; except: number }
+  slot: { theatre: string; surgeonId: number; patientId: number; start: Date; minutes: number; except: number }
 ): Promise<{ department: string; clash: Clash | null }> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('surgery.theatre'), hashtext(${slot.theatre}))`);
   const surgeon = await tx
@@ -207,6 +225,7 @@ async function claimSlot(
     .for("update")
     .then(first);
   if (!surgeon) throw new Error(`Surgeon ${slot.surgeonId} not found`);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('surgery.patient'), ${slot.patientId}::int)`);
 
   const end = endsAt(slot.start, slot.minutes);
   const clash = await tx
@@ -216,7 +235,7 @@ async function claimSlot(
       and(
         eq(surgery.status, SCHEDULED),
         ne(surgery.id, slot.except),
-        or(eq(surgery.theatre, slot.theatre), eq(surgery.surgeonId, slot.surgeonId)),
+        or(eq(surgery.theatre, slot.theatre), eq(surgery.surgeonId, slot.surgeonId), eq(surgery.patientId, slot.patientId)),
         sql`${surgery.scheduledAt} < ${end.toISOString()}::timestamptz`,
         sql`${surgery.scheduledAt} + ${surgery.durationMinutes} * interval '1 minute' > ${slot.start.toISOString()}::timestamptz`
       )
@@ -585,8 +604,9 @@ export async function recordSurgeryDecision(formData: FormData) {
 
 /**
  * fit → scheduled: a start, a theatre and an expected duration, free of
- * clashes, with the surgeon's specialty still performing surgery. This is the
- * only step that reserves a theatre.
+ * clashes (the theatre, the surgeon and the patient, see claimSlot), with the
+ * surgeon's specialty still performing surgery. This is the only step that
+ * reserves a theatre.
  */
 export async function scheduleSurgery(formData: FormData) {
   const user = await authorize(["doctor"]);
@@ -616,7 +636,14 @@ export async function scheduleSurgery(formData: FormData) {
 
   const outcome = await guarded(() =>
     db.transaction(async (tx) => {
-      const { department, clash } = await claimSlot(tx, { theatre, surgeonId: row.surgeonId, start, minutes, except: surgeryId });
+      const { department, clash } = await claimSlot(tx, {
+        theatre,
+        surgeonId: row.surgeonId,
+        patientId: row.patientId,
+        start,
+        minutes,
+        except: surgeryId,
+      });
       if (!(await surgeryCapable(tx, department))) return { incapable: department };
       if (clash) return clash;
       const moved = await move(tx, {
@@ -657,7 +684,8 @@ export async function scheduleSurgery(formData: FormData) {
  * same transaction. A new slot is a new reservation, so the surgeon's specialty
  * must still perform surgery. Conditional on the slot still being exactly as
  * read, so a concurrent change is refused rather than overwritten, and the
- * audit's "from" is true.
+ * audit's "from" is true. The same reschedule sent twice at once moves the case
+ * once; the second is told it is already in that slot.
  */
 export async function rescheduleSurgery(formData: FormData) {
   const user = await authorize(["doctor"]);
@@ -702,7 +730,14 @@ export async function rescheduleSurgery(formData: FormData) {
 
   const outcome = await guarded(() =>
     db.transaction(async (tx) => {
-      const { department, clash } = await claimSlot(tx, { theatre, surgeonId: row.surgeonId, start, minutes, except: surgeryId });
+      const { department, clash } = await claimSlot(tx, {
+        theatre,
+        surgeonId: row.surgeonId,
+        patientId: row.patientId,
+        start,
+        minutes,
+        except: surgeryId,
+      });
       if (!(await surgeryCapable(tx, department))) return { incapable: department };
       if (clash) return clash;
       const moved = await move(tx, {
@@ -719,7 +754,17 @@ export async function rescheduleSurgery(formData: FormData) {
         ),
         reason,
       });
-      if (!moved) return "stale" as const;
+      if (!moved) {
+        // Moved by someone else since it was read. Already in exactly this slot
+        // (the same reschedule sent twice, NEW-009): nothing more to do.
+        const current = await readSlot(tx, surgeryId);
+        const same =
+          current?.status === SCHEDULED &&
+          current.scheduledAt?.getTime() === start.getTime() &&
+          current.theatre === theatre &&
+          current.durationMinutes === minutes;
+        return same ? ("already" as const) : ("stale" as const);
+      }
       // On this transaction, not through recordAudit() (which writes on its own
       // connection), so the move and its history commit together. Same row
       // recordAudit() would write.
@@ -756,6 +801,10 @@ export async function rescheduleSurgery(formData: FormData) {
     redirect(back);
   }
   await keepSurgeryReason(surgeryId, "");
+  if (outcome === "already") {
+    await flash(`Already rescheduled to that slot: ${fmtDateTime(start)} in ${theatre}. Nothing more was changed.`, "info");
+    redirect(back);
+  }
   await flash(`Surgery moved to ${fmtDateTime(start)} in ${theatre}.`);
   redirect(back);
 }
