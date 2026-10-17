@@ -33,6 +33,7 @@ import { recorderNames } from "@/lib/signers";
 import { canAct } from "@/lib/action-roles";
 import { freeBedsByWard, stayMovements } from "@/lib/stay-movements";
 import { StayMovementsList, TransferBedForm } from "@/components/stay-transfers";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -57,8 +58,8 @@ export default async function WardChartPage({
 }) {
   const user = await requirePageAccess();
   const { admissionId } = await params;
-  const id = Number(admissionId);
-  if (!Number.isFinite(id)) notFound();
+  const id = parseId(admissionId);
+  if (!id) notFound();
 
   const row = await db
       .select({ adm: admission, enc: encounter, pat: patient, doc: consultant })

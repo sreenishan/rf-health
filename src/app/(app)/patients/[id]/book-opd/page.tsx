@@ -21,6 +21,7 @@ import { CLOSED_VISIT_STATUSES } from "@/lib/visit-closure";
 import { AppointmentBadge } from "@/app/(app)/appointments/_lib/scheduling-ui";
 import { cn, fmtDate, fmtTime } from "@/lib/utils";
 import { requirePageAccess } from "@/lib/auth";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -85,8 +86,8 @@ export default async function BookOpdPage({
   const sp = await searchParams;
   const { department } = sp;
 
-  const patientId = Number(id);
-  if (!Number.isInteger(patientId)) notFound();
+  const patientId = parseId(id);
+  if (!patientId) notFound();
 
   const p = await db.select().from(patient).where(eq(patient.id, patientId)).then(first);
   if (!p) notFound();

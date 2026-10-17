@@ -13,6 +13,7 @@ import { SEX_LABEL, ageSex } from "@/lib/utils";
 import { readRegistrationDraft } from "@/lib/registration-draft";
 import { REGISTRATION_CONSENT } from "@/lib/consent";
 import { requirePageAccess } from "@/lib/auth";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -58,8 +59,8 @@ export default async function NewPatientPage({
 
   // Back from a save that stopped on a likely duplicate: show the match and put
   // what the clerk typed back into the form.
-  const duplicateId = Number(sp.duplicate);
-  const match = Number.isInteger(duplicateId)
+  const duplicateId = parseId(sp.duplicate);
+  const match = duplicateId
     ? await db
         .select({ id: patient.id, uhid: patient.uhid, name: patient.name, age: patient.age, sex: patient.sex, phone: patient.phone })
         .from(patient)

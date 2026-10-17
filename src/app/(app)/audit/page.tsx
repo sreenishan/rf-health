@@ -20,6 +20,7 @@ import { Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requirePageAccess } from "@/lib/auth";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -170,7 +171,7 @@ function UserFilter({ users, userId }: { users: UserOption[]; userId: number | u
 /* ── Record corrections ──────────────────────────────────────────────────── */
 
 async function Corrections({ sp, users }: { sp: SearchParams; users: UserOption[] }) {
-  const userId = Number(sp.user) || undefined;
+  const userId = parseId(sp.user) ?? undefined;
   const entity = sp.entity && sp.entity in ENTITY_LABEL ? sp.entity : undefined;
 
   const where = and(
@@ -312,7 +313,7 @@ const actor = alias(appUser, "actor");
 const target = alias(appUser, "target");
 
 async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOption[] }) {
-  const userId = Number(sp.user) || undefined;
+  const userId = parseId(sp.user) ?? undefined;
   const type: SecurityCategory | undefined = sp.type && isSecurityCategory(sp.type) ? sp.type : undefined;
 
   const where = and(
@@ -394,7 +395,7 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
           message={
             filtered
               ? "Nothing matches these filters. Try all users or all event types."
-              : "Sign-ins, user and role changes, passwords set or changed, demo mode and masters changes appear here as they happen."
+              : "Sign-ins, refused screens and actions, user and role changes, passwords set or changed, demo mode and masters changes appear here as they happen."
           }
           action={
             filtered ? (

@@ -6,7 +6,7 @@ import { and, eq, gt } from "drizzle-orm";
 import { db, appUser, hospitalProfile, session, type AppUser, type Session, first } from "@/lib/db";
 import { flash } from "@/lib/flash";
 import { secureCookies } from "@/lib/deployment";
-import { recordSecurityEvent, type SecurityEventInput } from "@/lib/security-log";
+import { recordActionRefused, recordPageRefused, recordSecurityEvent, type SecurityEventInput } from "@/lib/security-log";
 import { NAV_BY_ROLE, canAccess, landingFor, type Role } from "@/lib/access";
 
 export { NAV_BY_ROLE, canAccess, landingFor };
@@ -125,7 +125,12 @@ export async function requirePageAccess(): Promise<AppUser> {
   const path = (await headers()).get("x-pathname");
   // A password someone else chose is replaced before any other screen opens.
   if (signedIn.passwordChangeRequired && path !== "/account") redirect("/account");
-  if (!path || !canAccess(signedIn.user.role, path)) redirect("/no-access");
+  if (!path || !canAccess(signedIn.user.role, path)) {
+    // A security event (GAP-090), at most one per login and screen a minute.
+    const { id, name, role } = signedIn.user;
+    await recordPageRefused(id, name, role, path);
+    redirect("/no-access");
+  }
   return signedIn.user;
 }
 
@@ -152,8 +157,9 @@ export async function isDemoMode(): Promise<boolean> {
 /**
  * Gate for server actions. Signed out → the login page. A password to change
  * first → My Account. Signed in without one of `roles` (the administrator
- * always passes) → back where they came from with an error toast. Returns the
- * user when allowed.
+ * always passes) → back where they came from with an error toast, and a
+ * security event naming the login, its role and the action (GAP-090; at most
+ * one per login and action a minute). Returns the user when allowed.
  */
 export async function authorize(roles: Role[] = []): Promise<AppUser> {
   const signedIn = await getSignedIn();
@@ -164,6 +170,7 @@ export async function authorize(roles: Role[] = []): Promise<AppUser> {
   }
   const user = signedIn.user;
   if (roles.length > 0 && user.role !== "admin" && !roles.includes(user.role as Role)) {
+    await recordActionRefused(user, roles);
     await flash("Your role does not allow that action.", "error");
     const back = (await headers()).get("referer");
     let path = landingFor(user.role);

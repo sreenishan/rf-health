@@ -45,6 +45,7 @@ import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Cap, Figure, LedgerRow, RailList, RailRow, SplitBar } from "../_lib/figures";
 import { requirePageAccess } from "@/lib/auth";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -67,8 +68,8 @@ export default async function PostChargesPage({
 }) {
   await requirePageAccess();
   const { encounterId: raw } = await params;
-  const encounterId = Number(raw);
-  if (!Number.isInteger(encounterId)) notFound();
+  const encounterId = parseId(raw);
+  if (!encounterId) notFound();
 
   const ctx = await getBillingContext(encounterId);
   if (!ctx) notFound();

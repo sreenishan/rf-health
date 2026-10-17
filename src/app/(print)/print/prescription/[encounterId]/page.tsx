@@ -24,6 +24,7 @@ import { encounterInvestigations } from "@/app/(app)/doctor/_lib/investigations"
 import { latestByEncounter, vitalsParts } from "@/app/(app)/doctor/_lib/vitals";
 import { requireSignedIn } from "@/lib/auth";
 import { consultantsOfRecord } from "@/lib/stay-movements";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,8 @@ export default async function PrescriptionDocument({
 }) {
   await requireSignedIn();
   const { encounterId } = await params;
-  const id = Number(encounterId);
+  const id = parseId(encounterId);
+  if (!id) notFound();
 
   const row = await db
       .select()

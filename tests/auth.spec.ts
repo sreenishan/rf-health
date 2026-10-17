@@ -69,7 +69,7 @@ test("with demo mode off, one-click sign-in is gone and refused", async ({ page,
   // Before demo mode goes off: the fixture signs the administrator in with one click.
   const password = await ensurePassword(browser, "ravi");
   // Demo mode goes off only while an administrator has a password to sign in with.
-  await ensurePassword(browser, "admin");
+  const adminPassword = await ensurePassword(browser, "admin");
   await signInAsAdmin(page);
   await page.goto("/masters/security");
   await page.getByLabel(/Passwords required/).check();
@@ -77,6 +77,11 @@ test("with demo mode off, one-click sign-in is gone and refused", async ({ page,
   await expect(page.getByText("Demo mode is off")).toBeVisible();
 
   try {
+    // The administrator's own one-click session ended with demo mode (GAP-088).
+    await page.waitForURL(/\/login/);
+    await signInWithPassword(page, "admin", adminPassword);
+    await page.waitForURL(/\/dashboard/);
+
     const other = await (await browser.newContext()).newPage();
     await other.goto("/login");
     await expect(other.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
@@ -89,6 +94,11 @@ test("with demo mode off, one-click sign-in is gone and refused", async ({ page,
     await expect(other.getByRole("button", { name: "Sign out" })).toBeVisible();
   } finally {
     await page.goto("/masters/security");
+    if (new URL(page.url()).pathname === "/login") {
+      await signInWithPassword(page, "admin", adminPassword);
+      await page.waitForURL(/\/dashboard/);
+      await page.goto("/masters/security");
+    }
     await page.getByLabel(/Demo mode/).first().check();
     await page.getByRole("button", { name: "Save Sign-in Mode" }).click();
     await expect(page.getByText("Demo mode is on")).toBeVisible();

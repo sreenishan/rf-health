@@ -20,6 +20,7 @@ import { InpatientNotice } from "@/components/inpatient-notice";
 import { withParams } from "../../appointments/_lib/scheduling";
 import { PatientPicker, StepTitle } from "../../appointments/_lib/scheduling-ui";
 import { requirePageAccess } from "@/lib/auth";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -119,7 +120,7 @@ export default async function CasualtyIntakePage({
   const selectedPatient = await db
       .select()
       .from(patient)
-      .where(eq(patient.id, Number(sp.patientId ?? 0))).then(first);
+      .where(eq(patient.id, parseId(sp.patientId) ?? 0)).then(first);
 
   const level = TRIAGE_LEVELS.find((l) => l.value === sp.level)?.value;
 

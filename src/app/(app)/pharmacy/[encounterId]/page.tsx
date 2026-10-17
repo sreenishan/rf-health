@@ -22,7 +22,8 @@ import {
   type RefusalCode,
 } from "../_lib/data";
 import { batchOptionLabel, Cap, DASH, Figure, RailList, RailRow, RefusalNotice } from "../_lib/ui";
-import { requirePageAccess } from "@/lib/auth";
+import { canAccess, requirePageAccess } from "@/lib/auth";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -51,11 +52,11 @@ export default async function DispensePage({
   params: Promise<{ encounterId: string }>;
   searchParams: Promise<{ refused?: string; rx?: string; batch?: string; qty?: string }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const { encounterId: raw } = await params;
   const { refused, rx: refusedRx, batch: refusedBatch, qty: refusedQty } = await searchParams;
-  const encounterId = Number(raw);
-  if (!Number.isInteger(encounterId)) notFound();
+  const encounterId = parseId(raw);
+  if (!encounterId) notFound();
 
   const ctx = await getBillingContext(encounterId);
   if (!ctx) notFound();
@@ -86,12 +87,15 @@ export default async function DispensePage({
           </>
         }
         actions={
-          <Link
-            href={`/billing/${encounterId}`}
-            className={buttonVariants({ variant: "secondary" })}
-          >
-            Open Bill
-          </Link>
+          // Only to a role that may open the billing screen (GAP-201): not the pharmacy.
+          canAccess(user.role, `/billing/${encounterId}`) ? (
+            <Link
+              href={`/billing/${encounterId}`}
+              className={buttonVariants({ variant: "secondary" })}
+            >
+              Open Bill
+            </Link>
+          ) : undefined
         }
       />
 

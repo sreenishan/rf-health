@@ -10,6 +10,7 @@ import { getHospitalBrand } from "@/lib/hospital";
 import { ShellFrame } from "@/components/shell-frame";
 import { SIDEBAR_COOKIE } from "@/lib/shell";
 import { readFlash } from "@/lib/flash";
+import { recordPageRefused } from "@/lib/security-log";
 
 /**
  * The RF Health application shell: navy sidebar, slim header, and a centred
@@ -51,7 +52,10 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   // Page access: the role's own menu (plus a patient's record); the
   // administrator opens everything. What actually withholds a page's data is
   // requirePageAccess() at the top of each page; this is the second layer.
+  // Either one refusing a signed-in user is a security event (GAP-090),
+  // written once for the two.
   const allowed = canAccess(user.role, pathname);
+  if (!allowed) await recordPageRefused(user.id, user.name, user.role, pathname);
 
   return (
     <ShellFrame

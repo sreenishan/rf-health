@@ -3,13 +3,15 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq, gt, ne, sql } from "drizzle-orm";
-import { appUser, db, first, session, signInFailure } from "@/lib/db";
+import { and, eq, ne } from "drizzle-orm";
+import { appUser, db, first, session } from "@/lib/db";
 import { endSession, getSignedIn, isDemoMode, landingFor, SESSION_COOKIE, startSession } from "@/lib/auth";
 import { hashPassword, passwordProblem, verifyPassword } from "@/lib/passwords";
 import { flash } from "@/lib/flash";
 import { secureCookies } from "@/lib/deployment";
 import { recordSecurityEvent, requestSource } from "@/lib/security-log";
+import { beginPasswordAttempt, clearFailures } from "@/lib/sign-in-throttle";
+import { throttleKey } from "@/lib/sign-in-lock";
 
 /**
  * The username last typed on the sign-in form, so a refused sign-in comes back
@@ -114,7 +116,10 @@ export async function signIn(formData: FormData) {
   // Password guessing: after a few failures a username is refused for a while,
   // whether or not the next password would have been right. Checked before any
   // password work, and with the same message for real and unknown usernames.
-  if (username && (await recentFailures(username, now)) >= MAX_FAILURES) {
+  // The attempt is counted in the same step as the check, under a lock on the
+  // username, so attempts sent at the same moment are counted one by one and
+  // no more than the limit reach the password check (GAP-091).
+  if (username && (await beginPasswordAttempt(username, now)) === "locked") {
     const known = await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(eq(appUser.username, username)).then(first);
     await recordSecurityEvent(db, {
       action: "sign_in.refused",
@@ -135,9 +140,9 @@ export async function signIn(formData: FormData) {
   // dummy hash), so response time does not reveal which usernames exist.
   const ok = await verifyPassword(password, user?.passwordHash);
   // A disabled account fails exactly like a wrong password (same message, same
-  // timing, counts towards throttling), so it cannot be probed for.
+  // timing, counts towards throttling), so it cannot be probed for. The
+  // attempt was counted as a failure before the check; it stays counted.
   if (!user || !ok || !user.active) {
-    if (username) await recordFailure(username, now);
     const why = !user
       ? null
       : !user.active
@@ -208,6 +213,11 @@ export async function logout() {
  * Change your own password: the current one, then the new one twice. The only
  * thing a session with a password someone else chose may do; once changed,
  * the rest of the application opens.
+ *
+ * The current password is a guess like a sign-in (GAP-091): each check counts
+ * towards the same lock as sign-in for this username (a session left open
+ * cannot be used to try passwords without limit), every wrong one and every
+ * refusal while locked is a security event, and the right one clears the count.
  */
 export async function changePassword(formData: FormData) {
   const signedIn = await getSignedIn();
@@ -217,10 +227,31 @@ export async function changePassword(formData: FormData) {
   const next = String(formData.get("next") ?? "");
   const confirm = String(formData.get("confirm") ?? "");
 
+  const key = throttleKey(user);
+  const who = user.username ? `${user.name} (${user.username})` : user.name;
+  if ((await beginPasswordAttempt(key)) === "locked") {
+    await recordSecurityEvent(db, {
+      action: "password.change_refused",
+      actorId: user.id,
+      targetUserId: user.id,
+      summary: `Password change refused for ${who}: too many unsuccessful attempts`,
+      source: await requestSource(),
+    });
+    await flash("Too many unsuccessful attempts at the current password. Wait 15 minutes, then try again.", "error");
+    redirect("/account");
+  }
   if (!(await verifyPassword(current, user.passwordHash))) {
+    await recordSecurityEvent(db, {
+      action: "password.change_refused",
+      actorId: user.id,
+      targetUserId: user.id,
+      summary: `Password change refused for ${who}: the current password was not correct`,
+      source: await requestSource(),
+    });
     await flash("Your current password is not correct.", "error");
     redirect("/account");
   }
+  await clearFailures(key);
   const problem = passwordProblem(next, { username: user.username, name: user.name });
   if (problem) {
     await flash(`New password not accepted. ${problem}`, "error");
@@ -262,37 +293,3 @@ export async function changePassword(formData: FormData) {
   redirect("/account");
 }
 
-/* ── Sign-in throttling ─────────────────────────────────────────────────── */
-
-const MAX_FAILURES = 5;
-const FAILURE_WINDOW_MS = 15 * 60 * 1000;
-
-/*
- * Each helper fails open: if the sign_in_failure table is not there yet (a
- * deployment that reached production before `db:migrate:prod`), sign-in keeps
- * working without throttling rather than breaking for everyone.
- */
-async function recentFailures(username: string, now: Date): Promise<number> {
-  try {
-    const row = await db
-        .select({ n: sql<number>`count(*)::int` })
-        .from(signInFailure)
-        .where(and(eq(signInFailure.username, username), gt(signInFailure.at, new Date(now.getTime() - FAILURE_WINDOW_MS))))
-        .then(first);
-    return row?.n ?? 0;
-  } catch {
-    return 0;
-  }
-}
-
-async function recordFailure(username: string, now: Date) {
-  try {
-    await db.insert(signInFailure).values({ username, at: now });
-  } catch {}
-}
-
-async function clearFailures(username: string) {
-  try {
-    await db.delete(signInFailure).where(eq(signInFailure.username, username));
-  } catch {}
-}

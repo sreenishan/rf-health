@@ -7,6 +7,7 @@ import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-lay
 import { OriginalValue } from "@/components/result-corrections";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requireSignedIn } from "@/lib/auth";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,7 @@ export default async function LabReportDocument({
 }) {
   await requireSignedIn();
   const { labOrderId } = await params;
-  const id = Number(labOrderId);
+  const id = parseId(labOrderId);
   const ctx = id ? (await labContext(id)) : null;
   if (!ctx || ctx.stage !== "validated") notFound();
 
