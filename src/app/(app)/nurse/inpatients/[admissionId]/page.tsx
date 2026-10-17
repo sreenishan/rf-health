@@ -327,7 +327,7 @@ export default async function WardChartPage({
                     {fmtDate(n.recordedAt)}
                   </TD>
                   <TD className="tnum whitespace-nowrap align-top text-ink-2">
-                    {fmtTime(n.recordedAt)}
+                    <time dateTime={n.recordedAt.toISOString()}>{fmtTime(n.recordedAt)}</time>
                   </TD>
                   <TD className="whitespace-nowrap align-top">
                     <span className="microlabel">{n.shift}</span>

@@ -97,23 +97,39 @@ export async function recordOpdVitals(formData: FormData) {
   redirect("/nurse");
 }
 
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 /**
- * The admission a ward chart belongs to, while it is still open. A discharged
- * stay's chart is closed: the nurse is told so and sent back to it, and nothing
- * is written.
+ * Inside a transaction: the admission a ward chart belongs to, while it is
+ * still open, with its row locked until commit (SELECT ... FOR UPDATE, the row
+ * discharge locks first and bed moves and round notes lock too). So an entry
+ * and a discharge arriving together are decided one after the other (GAP-125):
+ * the entry takes the lock first and is written, timed before the discharge
+ * (which takes its time under the same lock), or it waits, finds the stay
+ * discharged and writes nothing.
  */
-async function openStay(admissionId: number, chart: string) {
-  const row = await db
+async function lockOpenStay(tx: Tx, admissionId: number) {
+  if (!Number.isInteger(admissionId) || admissionId <= 0) return "missing" as const;
+  const row = await tx
       .select({ encounterId: admission.encounterId, dischargedAt: admission.dischargedAt })
       .from(admission)
-      .where(eq(admission.id, admissionId)).then(first);
-
-  if (!row) redirect("/nurse/inpatients");
-  if (row.dischargedAt) {
-    await flash("This patient has been discharged. The ward chart is closed to new entries.", "error");
-    redirect(chart);
-  }
+      .where(eq(admission.id, admissionId))
+      .for("update")
+      .then(first);
+  if (!row) return "missing" as const;
+  if (row.dischargedAt) return "closed" as const;
   return row;
+}
+
+/**
+ * Nothing was written: a stay that does not exist goes back to the ward list;
+ * a discharged stay's chart is closed, and the nurse is told so on it.
+ */
+async function refuseEntry(outcome: "missing" | "closed", chart: string): Promise<never> {
+  if (outcome === "missing") redirect("/nurse/inpatients");
+  revalidatePath(chart);
+  await flash("This patient has been discharged. The ward chart is closed to new entries.", "error");
+  redirect(chart);
 }
 
 /** A shift observation on a ward chart. */
@@ -124,9 +140,14 @@ export async function addNursingNote(formData: FormData) {
   const shift = String(formData.get("shift") ?? "");
   const chart = `/nurse/inpatients/${admissionId}`;
 
-  await openStay(admissionId, chart);
-  await db.insert(nursingNote)
-        .values({ admissionId, note, shift, recordedAt: new Date(), recordedBy: user.id });
+  const outcome = await db.transaction(async (tx) => {
+    const stay = await lockOpenStay(tx, admissionId);
+    if (typeof stay === "string") return stay;
+    // Timed under the lock, so it is before any discharge that follows.
+    await tx.insert(nursingNote).values({ admissionId, note, shift, recordedAt: new Date(), recordedBy: user.id });
+    return "recorded" as const;
+  });
+  if (outcome !== "recorded") await refuseEntry(outcome, chart);
 
   revalidatePath(chart);
   await flash("Nursing note added to the chart.");
@@ -140,15 +161,22 @@ export async function addNursingNote(formData: FormData) {
  * started the visit.
  *
  * Admission does not touch the encounter status: the patient is already
- * `admitted`, and a set of observations is not a lifecycle event.
+ * `admitted`, and a set of observations is not a lifecycle event. Written
+ * under the admission's row lock, as a nursing note is (GAP-125).
  */
 export async function addWardVitals(formData: FormData) {
   const user = await authorize(["nurse"]);
   const admissionId = Number(formData.get("admissionId"));
   const chart = `/nurse/inpatients/${admissionId}`;
 
-  const row = await openStay(admissionId, chart);
-  await db.insert(vitals).values(vitalsRow(formData, row.encounterId, user.id));
+  const outcome = await db.transaction(async (tx) => {
+    const stay = await lockOpenStay(tx, admissionId);
+    if (typeof stay === "string") return stay;
+    // Timed under the lock (vitalsRow stamps now), so it is before any discharge that follows.
+    await tx.insert(vitals).values(vitalsRow(formData, stay.encounterId, user.id));
+    return "recorded" as const;
+  });
+  if (outcome !== "recorded") await refuseEntry(outcome, chart);
 
   revalidatePath(chart);
   await flash("Vitals added to the chart.");

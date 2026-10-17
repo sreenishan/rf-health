@@ -257,10 +257,15 @@ export default async function InpatientChartPage({
               : "–"
           }
         />
-        {discharged && (
+        {adm.dischargedAt && (
           <Stat
             label="Discharged"
-            value={`${fmtDateTime(adm.dischargedAt)} · ${adm.dischargeType ?? ""}`}
+            value={
+              <>
+                <time dateTime={adm.dischargedAt.toISOString()}>{fmtDateTime(adm.dischargedAt)}</time>
+                {` · ${adm.dischargeType ?? ""}`}
+              </>
+            }
           />
         )}
       </StatStrip>

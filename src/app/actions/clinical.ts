@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
 import {
   db,
   admission,
+  appUser,
   bed,
   bedOccupancy,
   clinicalNote,
@@ -32,6 +33,7 @@ import { DRUG_NAME_MAX, NOT_STOCKED, prescriptionLineError } from "@/lib/prescri
 import { recordAudit } from "@/lib/audit";
 import { lockUnbilledEncounter } from "@/lib/billing";
 import { isClosedVisit } from "@/lib/visit-closure";
+import { fmtDateTime } from "@/lib/utils";
 import { inferModality, isImagingService, type RadiologyStage } from "@/app/(app)/radiology/_lib/studies";
 
 /**
@@ -476,51 +478,99 @@ export async function saveRoundNote(fd: FormData) {
   redirect(`/doctor/inpatients/${admissionId}`);
 }
 
+/** Thrown inside the discharge transaction when the stay turns out to be discharged already. */
+class AlreadyDischarged extends Error {}
+
+/**
+ * Refuse a discharge of a stay that is already discharged, naming who
+ * discharged it and when: the discharge time, and the signer of the summary
+ * written with it in the same transaction. Nothing is written.
+ */
+async function refuseDischarged(admissionId: number, userId: number, chart: string): Promise<never> {
+  const done = await db
+    .select({ at: admission.dischargedAt, byId: clinicalNote.authoredBy, byName: appUser.name })
+    .from(admission)
+    .leftJoin(
+      clinicalNote,
+      and(eq(clinicalNote.encounterId, admission.encounterId), eq(clinicalNote.templateKey, DISCHARGE_TEMPLATE_KEY))
+    )
+    .leftJoin(appUser, eq(appUser.id, clinicalNote.authoredBy))
+    .where(eq(admission.id, admissionId))
+    .orderBy(asc(clinicalNote.id))
+    .limit(1)
+    .then(first);
+  const when = done?.at ? fmtDateTime(done.at) : "an earlier moment";
+  const message =
+    done?.byId === userId
+      ? `Not discharged again. You already discharged this patient on ${when}; that discharge summary is on record and nothing more was saved.`
+      : done?.byName
+        ? `Not discharged. ${done.byName} already discharged this patient on ${when}. Their discharge summary is on record; nothing you entered was saved.`
+        : `Not discharged. This patient was already discharged on ${when}; nothing you entered was saved.`;
+  revalidatePath(chart);
+  await flash(message, "error");
+  redirect(chart);
+}
+
 /**
  * Discharge (§5.9). One forward step that writes the summary, releases the bed
  * and closes the encounter, then hands the doctor the printed document.
  *
- * All of it is one transaction, opened by closing the admission itself: the
- * UPDATE only matches a stay that is still open, so of two doctors pressing
- * Discharge at once exactly one writes the summary and the other goes straight
- * to it.
+ * Discharged once (GAP-126). All of it is one transaction that starts by
+ * locking the stay's admission row (SELECT ... FOR UPDATE, the lock bed moves,
+ * round notes and the ward chart take), so of two doctors pressing Discharge at
+ * once the second waits, then finds the stay discharged: nothing of theirs is
+ * written, and they are told who discharged it and when, as is a form drawn
+ * before the discharge and sent after it. The discharge time is taken under
+ * that lock, so anything charted on the stay before it is timed before it.
  */
 export async function dischargePatient(fd: FormData) {
-  await authorize(["doctor"]);
+  const user = await authorize(["doctor"]);
   const admissionId = num(fd, "admissionId");
   const adm = await db.select().from(admission).where(eq(admission.id, admissionId)).then(first);
   if (!adm) redirect("/doctor/inpatients");
 
   const encounterId = adm.encounterId;
+  const chart = `/doctor/inpatients/${admissionId}`;
 
-  // Already discharged — go straight to the summary rather than writing twice.
-  if (!adm.dischargedAt) {
-    // Chosen by the doctor every time: there is no default discharge type.
-    const dischargeType = str(fd, "dischargeType");
-    if (!(DISCHARGE_TYPES as readonly string[]).includes(dischargeType)) {
-      await flash("Choose the discharge type before completing the discharge.", "error");
-      redirect(`/doctor/inpatients/${admissionId}`);
-    }
+  // Already discharged (a form drawn before the discharge): refused, nothing written.
+  if (adm.dischargedAt) await refuseDischarged(admissionId, user.id, chart);
 
-    const now = new Date();
-    const user = await getCurrentUser();
-    const payload = collectTemplatePayload(fd);
+  // Chosen by the doctor every time: there is no default discharge type.
+  const dischargeType = str(fd, "dischargeType");
+  if (!(DISCHARGE_TYPES as readonly string[]).includes(dischargeType)) {
+    await flash("Choose the discharge type before completing the discharge.", "error");
+    redirect(chart);
+  }
 
+  const payload = collectTemplatePayload(fd);
+
+  try {
     await db.transaction(async (tx) => {
+          // The stay first, held until commit: a second discharge, a bed move or a
+          // ward entry on it waits here, and sees this discharge once it commits.
+          const open = await tx
+                .select({ dischargedAt: admission.dischargedAt })
+                .from(admission)
+                .where(eq(admission.id, admissionId))
+                .for("update")
+                .then(first);
+          if (!open || open.dischargedAt) throw new AlreadyDischarged();
+
+          const now = new Date();
           const closed = await tx
                 .update(admission)
                 .set({ dischargedAt: now, dischargeType })
                 .where(and(eq(admission.id, admissionId), isNull(admission.dischargedAt)))
                 .returning({ id: admission.id });
-          // Discharged by another request in the meantime: its summary stands.
-          if (closed.length === 0) return;
+          // Unreachable while this transaction holds the row.
+          if (closed.length === 0) throw new AlreadyDischarged();
 
           await tx.insert(clinicalNote)
                   .values({
                     encounterId,
                     templateKey: DISCHARGE_TEMPLATE_KEY,
                     payload,
-                    authoredBy: user?.id ?? null,
+                    authoredBy: user.id,
                     createdAt: now,
                     signed: true,
                   });
@@ -543,6 +593,9 @@ export async function dischargePatient(fd: FormData) {
                   .set({ endedAt: now })
                   .where(and(eq(encounter.id, encounterId), isNull(encounter.endedAt)));
         });
+  } catch (e) {
+    if (!(e instanceof AlreadyDischarged)) throw e;
+    await refuseDischarged(admissionId, user.id, chart);
   }
 
   revalidatePath("/", "layout");
