@@ -1,5 +1,6 @@
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { db, signInFailure } from "@/lib/db";
+import { failureMessage } from "@/lib/db/errors";
 import { MAX_FAILURES, isLocked, whenCountingFails, windowStart } from "@/lib/sign-in-lock";
 
 /**
@@ -52,7 +53,10 @@ export async function beginPasswordAttempt(key: string, now: Date = new Date()):
       return "allowed" as const;
     });
   } catch (e) {
-    return whenCountingFails(e);
+    const outcome = whenCountingFails(e);
+    // Refused unchecked: say why in the server log (Postgres's reason only, never the bound values).
+    if (outcome === "unavailable") console.error("[hms] sign-in attempt could not be counted; refused unchecked:", failureMessage(e));
+    return outcome;
   }
 }
 
