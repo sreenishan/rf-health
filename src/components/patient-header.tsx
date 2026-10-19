@@ -2,7 +2,8 @@ import Link from "next/link";
 import { AlertTriangle, BedDouble, CalendarDays, MapPin, Phone, Stethoscope } from "lucide-react";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { admission, bed, bedOccupancy, db, encounter, first, ward, type Patient } from "@/lib/db";
-import { hasRecordedAllergy } from "@/lib/allergy";
+import { canAccess, getCurrentUser } from "@/lib/auth";
+import { AllergyChip, BloodGroupChip, allergyState } from "@/components/allergy-status";
 import { ENCOUNTER_STATUS, type EncounterStatus } from "@/lib/constants";
 import { dayOfStay } from "@/lib/money";
 import { ageSex, cn, fmtDate } from "@/lib/utils";
@@ -52,7 +53,11 @@ export async function currentLocation(patientId: number): Promise<Location> {
  * identically wherever staff encounter them, like the header of an EMR.
  *
  * Allergies are rendered in the critical tone: it is the one clinical fact on
- * this bar that changes what a doctor is allowed to do.
+ * this bar that changes what a doctor is allowed to do. The allergy status is
+ * always shown (UI-01): the red strip when one is recorded, "Allergies: Nil
+ * known" when someone checked and found none, and an amber "Allergies not
+ * recorded" when the field is blank, with an Update link for a role that may
+ * edit the patient. The blood group is a neutral chip, so red means allergy.
  *
  * On desktop the banner stays pinned under the app header while the page
  * scrolls, with the patient's current location (bed, or OPD desk) beside the
@@ -77,7 +82,12 @@ export async function PatientHeader({
 
   const location = await currentLocation(patient.id);
   const allergies = patient.allergies?.trim();
-  const hasAllergy = hasRecordedAllergy(allergies);
+  const allergy = allergyState(allergies);
+  const hasAllergy = allergy === "recorded";
+  // "Update" on a blank allergy field, only for a role that may edit the patient.
+  const me = allergy === "not-recorded" ? await getCurrentUser() : null;
+  const editHref = `/patients/${patient.id}/edit`;
+  const updateHref = me && canAccess(me.role, editHref) ? editHref : undefined;
   const initials = patient.name
     .split(/\s+/)
     .slice(0, 2)
@@ -134,11 +144,27 @@ export async function PatientHeader({
                 <dt className="sr-only">Age and sex</dt>
                 <dd className="font-medium text-ink-2 tnum">{ageSex(patient.age, patient.sex)}</dd>
               </div>
+              {allergy === "none-known" && (
+                <div className="flex items-center gap-[6px]">
+                  <dt>Allergies</dt>
+                  <dd>
+                    <AllergyChip allergies={allergies} />
+                  </dd>
+                </div>
+              )}
+              {allergy === "not-recorded" && (
+                <div className="flex items-center gap-[6px]">
+                  <dt className="sr-only">Allergies</dt>
+                  <dd>
+                    <AllergyChip allergies={allergies} updateHref={updateHref} />
+                  </dd>
+                </div>
+              )}
               {patient.bloodGroup && (
                 <div className="flex items-center gap-[6px]">
                   <dt>Blood</dt>
-                  <dd className="rounded-[5px] border border-critical-border bg-critical-soft px-[6px] text-[12px] font-semibold text-critical">
-                    {patient.bloodGroup}
+                  <dd>
+                    <BloodGroupChip group={patient.bloodGroup} />
                   </dd>
                 </div>
               )}

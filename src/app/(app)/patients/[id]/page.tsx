@@ -30,7 +30,7 @@ import {
   patient,
   prescription,
   ward, first } from "@/lib/db";
-import { hasRecordedAllergy } from "@/lib/allergy";
+import { BloodGroupChip, NIL_KNOWN, NOT_RECORDED, allergyState } from "@/components/allergy-status";
 import { LAB_ORDER_STATUS, RADIOLOGY_STATUS } from "@/lib/constants";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
@@ -45,6 +45,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn, fmtDate, fmtDateTime, SEX_LABEL } from "@/lib/utils";
 import { dayOfStay } from "@/lib/money";
 import { LAB_STAGE_TONE, amendmentsFor, labRows } from "../../lab/_lib/queries";
+import { CRITICAL_ROW, CriticalMark } from "../../lab/_lib/ui";
 import { addendaFor, radiologyRows } from "../../radiology/_lib/queries";
 import { AddendaList, AmendedBadge, OriginalValue } from "@/components/result-corrections";
 import { followUpsForPatient } from "@/lib/follow-up";
@@ -357,6 +358,7 @@ export default async function PatientProfilePage({
           bookOpd={bookOpd}
           canConsult={canConsult}
           canOpenBeds={canOpenBeds}
+          canEdit={canEdit}
           consent={consent}
         />
       )}
@@ -466,7 +468,12 @@ export default async function PatientProfilePage({
                 </THead>
                 <TBody>
                   {labs.map((l) => (
-                    <TR key={l.order.id} data-lab-order={l.order.id}>
+                    <TR
+                      key={l.order.id}
+                      data-lab-order={l.order.id}
+                      data-critical-row={l.flags.critical > 0 || undefined}
+                      className={l.flags.critical > 0 ? CRITICAL_ROW : undefined}
+                    >
                       <TD className="font-semibold">{l.order.testName}</TD>
                       <TD className="whitespace-nowrap text-[13px] tnum text-ink-2">{fmtDateTime(l.order.orderedAt)}</TD>
                       <TD className="text-ink-2">{(consultantAt(l.encounter, l.order.orderedAt) ?? l.consultant).name}</TD>
@@ -482,8 +489,12 @@ export default async function PatientProfilePage({
                         {l.resultCount === 0 ? (
                           <span className="text-ink-3">Awaiting results</span>
                         ) : l.abnormalCount > 0 ? (
-                          <span className="font-medium text-critical">
-                            {l.abnormalCount} of {l.resultCount} outside range
+                          // Red only for a critical value (UI-04); out of range is warn.
+                          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                            {l.flags.critical > 0 && <CriticalMark count={l.flags.critical} />}
+                            <span data-out-of-range className="font-medium text-warn">
+                              {l.abnormalCount} of {l.resultCount} outside range
+                            </span>
                           </span>
                         ) : (
                           <span className="text-ok">All {l.resultCount} within range</span>
@@ -763,6 +774,7 @@ function Overview({
   bookOpd,
   canConsult,
   canOpenBeds,
+  canEdit,
   consent,
 }: {
   p: typeof patient.$inferSelect;
@@ -772,6 +784,8 @@ function Overview({
   bookOpd: React.ReactNode;
   canConsult: boolean;
   canOpenBeds: boolean;
+  /** May open Edit Patient: a blank allergy field then offers "Update". */
+  canEdit: boolean;
   /** Registration consent on record, or null: shown as "Consent not recorded". */
   consent: ConsentOnRecord | null;
 }) {
@@ -785,7 +799,7 @@ function Overview({
   const firstSeen = seen[seen.length - 1]?.startedAt;
   const departments = [...new Set(seen.map((e) => e.department))];
   const allergies = p.allergies?.trim();
-  const hasAllergy = hasRecordedAllergy(allergies);
+  const allergy = allergyState(allergies);
 
   // An OPD visit still moving through today's clinic.
   const activeOpd = encounters.find(
@@ -857,6 +871,56 @@ function Overview({
       </div>
 
       <div className="col-span-12 flex flex-col gap-[20px] xl:col-span-4">
+        {/* Clinical Flags first (UI-01): on a phone it is the first thing
+            under the visits, ahead of the registration details. */}
+        <Panel title="Clinical Flags" bodyClassName="px-[20px] py-[8px]">
+          <div className="divide-y divide-line">
+            <RailRow
+              label="Blood Group"
+              value={p.bloodGroup ? <BloodGroupChip group={p.bloodGroup} /> : "Not recorded"}
+              tone={p.bloodGroup ? "default" : "muted"}
+            />
+            <div className="py-[8px]">
+              <div className="microlabel">Allergies</div>
+              {allergy === "recorded" ? (
+                <p
+                  data-allergy="recorded"
+                  className="mt-[6px] flex items-start gap-1.5 rounded-[8px] border border-critical-border bg-critical-soft px-[10px] py-[8px] text-[12.5px] font-medium leading-snug text-critical"
+                >
+                  <TriangleAlert size={13} strokeWidth={2.5} className="mt-px shrink-0" />
+                  {allergies}
+                </p>
+              ) : allergy === "none-known" ? (
+                <p className="mt-[6px]">
+                  <span
+                    data-allergy="none-known"
+                    title={allergies}
+                    className="inline-flex rounded-[5px] border border-line bg-surface-3 px-[7px] text-[12.5px] font-medium leading-[22px] text-ink-2"
+                  >
+                    {NIL_KNOWN}
+                  </span>
+                </p>
+              ) : (
+                <p
+                  data-allergy="not-recorded"
+                  className="mt-[6px] flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-[8px] border border-warn-border bg-warn-soft px-[10px] py-[7px] text-[12.5px] font-semibold leading-snug text-warn"
+                >
+                  <TriangleAlert size={13} strokeWidth={2.5} aria-hidden className="shrink-0" />
+                  {NOT_RECORDED}
+                  {canEdit && (
+                    <>
+                      <span aria-hidden>·</span>
+                      <Link href={`/patients/${p.id}/edit`} className="underline underline-offset-2 hover:text-ink">
+                        Update
+                      </Link>
+                    </>
+                  )}
+                </p>
+              )}
+            </div>
+          </div>
+        </Panel>
+
         <Panel title="Registration" bodyClassName="px-[20px] py-[8px]">
           <div className="divide-y divide-line">
             <RailRow label="UHID" value={p.uhid} />
@@ -879,28 +943,6 @@ function Overview({
                 </p>
               ) : (
                 <p className="mt-[4px] text-[13px] leading-snug text-ink-3">Consent not recorded</p>
-              )}
-            </div>
-          </div>
-        </Panel>
-
-        <Panel title="Clinical Flags" bodyClassName="px-[20px] py-[8px]">
-          <div className="divide-y divide-line">
-            <RailRow label="Blood Group" value={p.bloodGroup ?? "Not recorded"} tone={p.bloodGroup ? "critical" : "muted"} />
-            <div className="py-[8px]">
-              <div className="microlabel">Allergies</div>
-              {hasAllergy ? (
-                <p
-                  data-allergy="recorded"
-                  className="mt-[6px] flex items-start gap-1.5 rounded-[8px] border border-critical-border bg-critical-soft px-[10px] py-[8px] text-[12.5px] font-medium leading-snug text-critical"
-                >
-                  <TriangleAlert size={13} strokeWidth={2.5} className="mt-px shrink-0" />
-                  {allergies}
-                </p>
-              ) : (
-                <p data-allergy={allergies ? "none-known" : "not-recorded"} className="mt-[4px] text-[13px] leading-snug text-ink-3">
-                  {allergies || "None recorded"}
-                </p>
               )}
             </div>
           </div>

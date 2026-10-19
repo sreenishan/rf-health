@@ -14,6 +14,7 @@ import { awaitingStudy, openEncounters, radiologyRows } from "./_lib/queries";
 import { studyOptions } from "./_lib/studies";
 import { ModalityTag } from "./_lib/ui";
 import { requirePageAccess } from "@/lib/auth";
+import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
 export const dynamic = "force-dynamic";
 
@@ -140,7 +141,8 @@ export default async function RadiologyWorklistPage() {
               name="clinicalHistory"
               required
               autoComplete="off"
-              placeholder="Fever with productive cough for five days, right basal crepitations"
+              placeholder="The clinical question this study should answer"
+              className={PROMPT_PLACEHOLDER}
             />
           </div>
 

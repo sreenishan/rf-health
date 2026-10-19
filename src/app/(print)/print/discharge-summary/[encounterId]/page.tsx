@@ -12,7 +12,7 @@ import {
   labSample,
   patient,
   ward, first } from "@/lib/db";
-import { hasRecordedAllergy } from "@/lib/allergy";
+import { AllergyPrintLine } from "@/components/allergy-status";
 import { bedDays } from "@/lib/money";
 import { documentSignedByText, signerOf, signersById } from "@/lib/signers";
 import { ageSex, fmtDate, fmtDateTime } from "@/lib/utils";
@@ -166,21 +166,8 @@ export default async function DischargeSummaryDocument({
       </div>
 
       {/* Red only when the text names an allergy (the shared rule in
-          @/lib/allergy); a none-phrase such as "Nil known" prints plainly. */}
-      {allergies &&
-        (hasRecordedAllergy(allergies) ? (
-          <p
-            data-allergy="recorded"
-            className="avoid-break mt-2.5 border border-critical-border bg-critical-soft px-2 py-1 text-[11px] font-semibold text-critical"
-          >
-            KNOWN ALLERGIES: {allergies}
-          </p>
-        ) : (
-          <p data-allergy="none-known" className="avoid-break mt-2.5 text-[10px] text-ink-2">
-            <span className="uppercase tracking-wide text-ink-3">Known allergies: </span>
-            {allergies}
-          </p>
-        ))}
+          @/lib/allergy); "Nil known" and "Not recorded" print plainly. */}
+      <AllergyPrintLine allergies={allergies} />
 
       {/* ── The six sections captured at discharge ──────────────────────── */}
       {DISCHARGE_FIELDS.filter((f) => payload[f.key]).map((f) => (

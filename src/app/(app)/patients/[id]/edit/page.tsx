@@ -8,6 +8,7 @@ import { BLOOD_GROUPS, EDIT_REASONS, SEXES } from "@/lib/constants";
 import { SEX_LABEL } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { AllergyInput } from "@/components/allergy-input";
 import { Field, FieldGrid, FormSection, Input, Select, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { requirePageAccess } from "@/lib/auth";
@@ -101,8 +102,12 @@ export default async function EditPatientPage({ params }: { params: Promise<{ id
                   ))}
                 </Select>
               </Field>
-              <Field label="Known Allergies" span={9}>
-                <Input name="allergies" defaultValue={p.allergies ?? ""} autoComplete="off" />
+              <Field
+                label="Known Allergies"
+                span={9}
+                hint="Type NKDA if the patient has none. Leave blank only if not asked."
+              >
+                <AllergyInput defaultValue={p.allergies ?? ""} />
               </Field>
             </FieldGrid>
           </FormSection>

@@ -23,7 +23,7 @@ import type { Tone } from "@/components/ui/badge";
 import { CLOSED_VISIT_STATUSES, isClosedVisit } from "@/lib/visit-closure";
 import { consultantAsOf } from "@/lib/stay-movements";
 import { AFTER_RELEASE, historyByResult } from "@/lib/result-corrections";
-import { isImaging, sampleNo, type Flag } from "./analytes";
+import { isImaging, parseValue, sampleNo, templateFor, type Flag } from "./analytes";
 
 /**
  * Reading the laboratory worklist.
@@ -55,11 +55,45 @@ export type LabRow = {
   /** Analyte rows recorded so far, and how many fell outside their range. */
   resultCount: number;
   abnormalCount: number;
+  /** The out-of-range rows by flag, so a list can tell a critical value from a merely abnormal one (UI-04). */
+  flags: FlagCounts;
   enteredAt: Date | null;
   validatedAt: Date | null;
   collectedByName: string | null;
   validatedByName: string | null;
 };
+
+/**
+ * An order's out-of-range values by flag (display only, UI-04): `critical`
+ * past a panic limit, `high` and `low` for a number outside its range, and
+ * `abnormal` for a choice outside its normal set (stored as "high", shown
+ * "A"). Each value counts once, in its own flag.
+ */
+export type FlagCounts = { critical: number; high: number; low: number; abnormal: number };
+
+export const NO_FLAGS: FlagCounts = { critical: 0, high: 0, low: 0, abnormal: 0 };
+
+/**
+ * Counts the flags of an order's result rows, reading each analyte's kind off
+ * the test's template. A row the template does not name (recorded under
+ * another name) is a number when its value reads as one, else a choice.
+ */
+export function countFlags(
+  testName: string,
+  rows: readonly { analyte: string; flag: string; value: string }[]
+): FlagCounts {
+  const kinds = new Map(templateFor(testName).analytes.map((a) => [a.name, a.kind]));
+  const c = { ...NO_FLAGS };
+  for (const r of rows) {
+    if (r.flag === "critical") c.critical++;
+    else if (r.flag === "high" || r.flag === "low") {
+      const kind = kinds.get(r.analyte) ?? (parseValue(r.value) === null ? "choice" : "numeric");
+      if (kind !== "numeric") c.abnormal++;
+      else c[r.flag]++;
+    }
+  }
+  return c;
+}
 
 type Agg = {
   n: number;
@@ -68,9 +102,10 @@ type Agg = {
   enteredAt: number | null;
   validatedAt: number | null;
   validatedBy: number | null;
+  flags: FlagCounts;
 };
 
-/** One grouped pass over `lab_result`, keyed by order. */
+/** One grouped pass over `lab_result`, keyed by order, and the flags of its out-of-range rows. */
 async function resultAggregates(): Promise<Map<number, Agg>> {
   const rows = await db
       .select({
@@ -85,7 +120,28 @@ async function resultAggregates(): Promise<Map<number, Agg>> {
       .from(labResult)
       .groupBy(labResult.labOrderId);
 
-  return new Map(rows.map((r) => [r.labOrderId, r as Agg]));
+  // Only the out-of-range rows, with the test they belong to: a choice
+  // analyte's abnormal value is stored as "high" and is told apart by its kind.
+  const flagged = await db
+    .select({
+      labOrderId: labResult.labOrderId,
+      analyte: labResult.analyte,
+      flag: labResult.flag,
+      value: labResult.value,
+      testName: labOrder.testName,
+    })
+    .from(labResult)
+    .innerJoin(labOrder, eq(labOrder.id, labResult.labOrderId))
+    .where(sql`${labResult.flag} <> 'normal'`);
+  const byOrder = new Map<number, typeof flagged>();
+  for (const f of flagged) byOrder.set(f.labOrderId, [...(byOrder.get(f.labOrderId) ?? []), f]);
+
+  return new Map(
+    rows.map((r) => {
+      const own = byOrder.get(r.labOrderId) ?? [];
+      return [r.labOrderId, { ...r, flags: own.length ? countFlags(own[0].testName, own) : NO_FLAGS } as Agg];
+    })
+  );
 }
 
 /** The cosmetic logins, by id — who collected, who released. */
@@ -129,6 +185,7 @@ export async function labRows(): Promise<LabRow[]> {
         stage: stageOf(r.sample, a),
         resultCount: a?.n ?? 0,
         abnormalCount: a?.abnormal ?? 0,
+        flags: a?.flags ?? NO_FLAGS,
         enteredAt: a?.enteredAt ? new Date(a.enteredAt) : null,
         validatedAt: a?.validatedAt ? new Date(a.validatedAt) : null,
         collectedByName: r.sample?.collectedBy ? (names.get(r.sample.collectedBy) ?? null) : null,
@@ -328,6 +385,7 @@ export async function labContext(labOrderId: number): Promise<LabContext | null>
     }),
     resultCount: results.length,
     abnormalCount: results.filter((r) => r.flag !== "normal").length,
+    flags: countFlags(row.order.testName, results),
     enteredAt: results[0]?.enteredAt ?? null,
     validatedAt: validated?.validatedAt ?? null,
     collectedByName: row.sample?.collectedBy

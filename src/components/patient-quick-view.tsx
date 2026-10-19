@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AlertTriangle, BedDouble, CalendarDays, Eye, Phone, Stethoscope, X } from "lucide-react";
 import { canAccess } from "@/lib/access";
-import { hasRecordedAllergy } from "@/lib/allergy";
+import { AllergyChip, BloodGroupChip, allergyState } from "@/components/allergy-status";
 import { APPOINTMENT_STATUS, ENCOUNTER_STATUS } from "@/lib/constants";
 import { ageSex, cn, fmtDate, fmtDateTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
@@ -117,7 +117,11 @@ export function PatientQuickView({ role }: { role: string }) {
   if (id === null) return null;
   const p = data?.patient;
   const allergies = p?.allergies?.trim();
-  const hasAllergy = hasRecordedAllergy(allergies);
+  // Always one allergy state (UI-01): red strip, "Nil known", or amber "not recorded".
+  const allergy = allergyState(allergies);
+  const hasAllergy = allergy === "recorded";
+  const editHref = p ? `/patients/${p.id}/edit` : "";
+  const updateHref = p && canAccess(role, editHref) ? editHref : undefined;
 
   return (
     <div className="fixed inset-0 z-50">
@@ -161,9 +165,17 @@ export function PatientQuickView({ role }: { role: string }) {
                 <p className="mt-[6px] flex flex-wrap items-center gap-x-[12px] gap-y-[4px] text-[13px] text-ink-2">
                   <span className="rounded-[6px] border border-line bg-surface-3 px-[7px] py-[1px] font-mono text-[12px] tnum">{p.uhid}</span>
                   <span className="tnum">{ageSex(p.age, p.sex)}</span>
+                  {allergy === "none-known" && (
+                    <span className="inline-flex items-center gap-[6px]">
+                      <span className="text-ink-3">Allergies</span>
+                      <AllergyChip allergies={allergies} />
+                    </span>
+                  )}
+                  {allergy === "not-recorded" && <AllergyChip allergies={allergies} updateHref={updateHref} />}
                   {p.bloodGroup && (
-                    <span className="rounded-[5px] border border-critical-border bg-critical-soft px-[6px] text-[12px] font-semibold text-critical">
-                      {p.bloodGroup}
+                    <span className="inline-flex items-center gap-[6px]">
+                      <span className="text-ink-3">Blood</span>
+                      <BloodGroupChip group={p.bloodGroup} />
                     </span>
                   )}
                 </p>

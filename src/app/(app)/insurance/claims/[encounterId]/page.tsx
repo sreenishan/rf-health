@@ -35,6 +35,7 @@ import {
 } from "../../_lib/ui";
 import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
+import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
 export const dynamic = "force-dynamic";
 
@@ -229,8 +230,8 @@ export default async function ClaimRecordPage({
                       <Cap>Payer remarks</Cap>
                       <Textarea
                         name="remarks"
-                        placeholder="Non-medical consumables and attendant charges disallowed per policy terms"
-                        className="min-h-[56px]"
+                        placeholder="The payer's reasons, as written on their letter"
+                        className={`min-h-[56px] ${PROMPT_PLACEHOLDER}`}
                       />
                     </div>
                   </div>

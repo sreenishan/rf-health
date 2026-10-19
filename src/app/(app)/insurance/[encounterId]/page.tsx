@@ -25,6 +25,7 @@ import { coverage, getPreauth, noteDiagnosis, preauthNo } from "../_lib/data";
 import { Cap, CoverageBar, Fact, Figure, LedgerRow, PreauthBadge, RailList, RailRow } from "../_lib/ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
+import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
 export const dynamic = "force-dynamic";
 
@@ -255,8 +256,8 @@ export default async function PreauthRecordPage({
                       <Cap>Payer remarks</Cap>
                       <Textarea
                         name="remarks"
-                        placeholder="Room rent restricted to the Semi-Private tariff; enhancement to be sought before discharge"
-                        className="min-h-[56px]"
+                        placeholder="The payer's conditions, as written on their letter"
+                        className={`min-h-[56px] ${PROMPT_PLACEHOLDER}`}
                       />
                     </div>
                   </div>

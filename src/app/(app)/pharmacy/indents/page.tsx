@@ -380,7 +380,6 @@ export default async function WardIndentsPage({
                     min={1}
                     step={1}
                     required
-                    placeholder="50"
                     className="tnum text-right"
                   />
                 </div>

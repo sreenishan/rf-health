@@ -259,6 +259,12 @@ on-brand by default.
   is capped at 1680px (2000px on very wide screens).
 - **Motion.** 150–200ms colour/transform transitions only. No entrance
   animations, no blur over data.
+- **Placeholders.** A placeholder never shows a value that could be read as
+  data: no example reading, dose, batch number, rate or report sentence in an
+  empty box. Units go in the label, formats and "Optional" in the field's
+  hint, and what stays as a placeholder is a prompt with no clinical content,
+  set lighter and italic with `PROMPT_PLACEHOLDER` from `@/lib/placeholder`
+  (UI-03).
 - Empty states always explain themselves and offer the next action
   (`<EmptyState>`). Route-level loading skeleton and error surface live in
   `app/(app)/loading.tsx` and `error.tsx`.

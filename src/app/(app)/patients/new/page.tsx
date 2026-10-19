@@ -8,6 +8,7 @@ import { Field, FieldGrid, FormSection, Input, Select, Textarea } from "@/compon
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
+import { AllergyInput } from "@/components/allergy-input";
 import { BLOOD_GROUPS, SEXES } from "@/lib/constants";
 import { formatUhid } from "@/lib/numbering";
 import { SEX_LABEL, ageSex } from "@/lib/utils";
@@ -210,14 +211,9 @@ export default async function NewPatientPage({
                   <Field
                     label="Known Allergies"
                     span={9}
-                    hint="Shown in red on every clinical screen this patient appears on. Leave blank if none are known."
+                    hint="Type NKDA if the patient has none. Leave blank only if not asked."
                   >
-                    <Input
-                      name="allergies"
-                      autoComplete="off"
-                      defaultValue={draft?.allergies}
-                      placeholder="e.g. Penicillin, Sulpha drugs"
-                    />
+                    <AllergyInput defaultValue={draft?.allergies} placeholder="e.g. Penicillin, Sulpha drugs" />
                   </Field>
                 </FieldGrid>
               </FormSection>

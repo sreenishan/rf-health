@@ -5,7 +5,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
 import { AmendedBadge } from "@/components/result-corrections";
-import { FlagMark } from "../_lib/ui";
+import { CRITICAL_ROW, FlagSummary } from "../_lib/ui";
 import { labRows } from "../_lib/queries";
 import { requirePageAccess } from "@/lib/auth";
 
@@ -76,7 +76,11 @@ export default async function ReleasedReportsPage() {
             </THead>
             <TBody>
               {released.map((r) => (
-                <TR key={r.order.id}>
+                <TR
+                  key={r.order.id}
+                  data-critical-row={r.flags.critical > 0 || undefined}
+                  className={r.flags.critical > 0 ? CRITICAL_ROW : undefined}
+                >
                   <TD className="whitespace-nowrap">
                     <Link
                       href={`/lab/results/${r.order.id}`}
@@ -94,14 +98,7 @@ export default async function ReleasedReportsPage() {
                   <TD className="tnum whitespace-nowrap text-[12px] text-ink-2">{fmtDateTime(r.validatedAt)}</TD>
                   <TD className="text-[12px] text-ink-2">{r.validatedByName ?? "–"}</TD>
                   <TD>
-                    {r.abnormalCount > 0 ? (
-                      <span className="flex items-center gap-1.5 text-[12px] font-medium text-warn">
-                        <FlagMark flag="high" />
-                        {r.abnormalCount} of {r.resultCount}
-                      </span>
-                    ) : (
-                      <span className="text-[12px] text-ink-3">All within range</span>
-                    )}
+                    <FlagSummary flags={r.flags} abnormal={r.abnormalCount} total={r.resultCount} />
                   </TD>
                   <TD className="text-right">
                     <Link

@@ -35,6 +35,7 @@ import { canAct } from "@/lib/action-roles";
 import { freeBedsByWard, stayMovements } from "@/lib/stay-movements";
 import { StayMovementsList, TransferBedForm } from "@/components/stay-transfers";
 import { parseId } from "@/lib/ids";
+import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
 export const dynamic = "force-dynamic";
 
@@ -205,7 +206,8 @@ export default async function WardChartPage({
                       name="note"
                       rows={4}
                       required
-                      placeholder="Afebrile, comfortable. Inj. Ceftriaxone 1 g IV given at 10:00. Ambulated to washroom with support. Attendant briefed on fluid intake."
+                      placeholder="What you observed and did this shift"
+                      className={PROMPT_PLACEHOLDER}
                     />
                   </Field>
                 </FieldGrid>
@@ -248,7 +250,8 @@ export default async function WardChartPage({
                 note={
                   <>
                     <Activity size={12} className="shrink-0" />
-                    Added to the running chart. Earlier readings are never replaced.
+                    Added to the running chart. Earlier readings are never replaced. Leave a
+                    box empty if it was not measured.
                   </>
                 }
               >

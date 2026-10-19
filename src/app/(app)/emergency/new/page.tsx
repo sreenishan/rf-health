@@ -22,6 +22,7 @@ import { withParams } from "../../appointments/_lib/scheduling";
 import { PatientPicker, StepTitle } from "../../appointments/_lib/scheduling-ui";
 import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
+import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
 export const dynamic = "force-dynamic";
 
@@ -245,7 +246,8 @@ export default async function CasualtyIntakePage({
                   required
                   maxLength={120}
                   defaultValue={complaint}
-                  placeholder="Central chest pain radiating to left arm, onset 40 minutes ago"
+                  placeholder="The main complaint, and when it started"
+                  className={PROMPT_PLACEHOLDER}
                 />
               </Field>
               <Field label="Arrival mode" required span={4}>

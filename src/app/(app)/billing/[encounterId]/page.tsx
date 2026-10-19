@@ -47,6 +47,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Cap, Figure, LedgerRow, RailList, RailRow, SplitBar } from "../_lib/figures";
 import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
+import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
 export const dynamic = "force-dynamic";
 
@@ -345,7 +346,8 @@ export default async function PostChargesPage({
                       name="description"
                       required
                       autoComplete="off"
-                      placeholder="Inj. Ceftriaxone 1 g"
+                      placeholder="What was issued or done"
+                      className={PROMPT_PLACEHOLDER}
                     />
                   </div>
                   <div>
@@ -378,7 +380,6 @@ export default async function PostChargesPage({
                       min={0}
                       step={1}
                       required
-                      placeholder="185"
                       className="tnum text-right"
                     />
                   </div>
