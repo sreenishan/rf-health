@@ -199,6 +199,11 @@ export default async function InpatientChartPage({
   // Drafts are per user (see NoteDraftKeeper).
   const roundDraftKey = `round-${user.id}-${adm.id}`;
   const dischargeDraftKey = `discharge-${user.id}-${adm.id}`;
+  // The stay's discharge summary is this user's own: their discharge draft is
+  // spent. A doctor whose discharge lost to another's (two at once) keeps the
+  // summary they typed as a draft (GAP-126).
+  const ownDischarge =
+    notes.find((n) => n.templateKey === DISCHARGE_TEMPLATE_KEY)?.authoredBy === user.id;
 
   return (
     <>
@@ -425,7 +430,7 @@ export default async function InpatientChartPage({
           {discharged && (
             <Panel title="Discharged" bodyClassName="p-0">
               <NoteDraftSpent draftKey={roundDraftKey} />
-              <NoteDraftSpent draftKey={dischargeDraftKey} />
+              {ownDischarge && <NoteDraftSpent draftKey={dischargeDraftKey} />}
               <div className="flex flex-wrap items-center gap-x-8 gap-y-3 px-3.5 py-3">
                 <Figure
                   label="Length of stay"

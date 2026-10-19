@@ -516,7 +516,12 @@ class AlreadyDischarged extends Error {}
  *
  * This very form discharged the patient (its one-time token is claimed, by a
  * submission sent back to back or at the same moment): "Already recorded", on
- * the summary (@/lib/submission).
+ * the summary (@/lib/submission). Another discharge form of the same doctor's,
+ * sent after their own discharge (a second tab, a resend): nothing went wrong,
+ * so they are told so (info) and taken to the summary they signed, as the
+ * discharge itself would have. Anyone else stays on the chart, told who
+ * discharged the patient, and the chart leaves the summary they typed in
+ * their tab's note drafts (it clears only its own author's).
  */
 async function refuseDischarged(
   admissionId: number,
@@ -539,13 +544,17 @@ async function refuseDischarged(
     .limit(1)
     .then(first);
   const when = done?.at ? fmtDateTime(done.at) : "an earlier moment";
-  const message =
-    done?.byId === userId
-      ? `Not discharged again. You already discharged this patient on ${when}; that discharge summary is on record and nothing more was saved.`
-      : done?.byName
-        ? `Not discharged. ${done.byName} already discharged this patient on ${when}. Their discharge summary is on record; nothing you entered was saved.`
-        : `Not discharged. This patient was already discharged on ${when}; nothing you entered was saved.`;
   revalidatePath(chart);
+  if (done?.byId === userId) {
+    await flash(
+      `Already discharged. You discharged this patient on ${when}; that summary is on record and nothing more was saved.`,
+      "info"
+    );
+    redirect(summary);
+  }
+  const message = done?.byName
+    ? `Not discharged. ${done.byName} already discharged this patient on ${when}. Their discharge summary is on record; nothing you entered was saved.`
+    : `Not discharged. This patient was already discharged on ${when}; nothing you entered was saved.`;
   await flash(message, "error");
   redirect(chart);
 }
