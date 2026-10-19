@@ -249,6 +249,28 @@ body:has([data-sticky-action-bar]) [data-toast-stack] {
   }
 }
 
+/* While a dialog is open (the patient quick view, the search palette, the
+   phone nav drawer), the stack sits beneath its scrim, so a toast that stays
+   never covers the dialog's own controls; it is on top again once the dialog
+   closes (UI-10). Unlayered, so it outranks the stack's z-[60]. */
+body:has([aria-modal="true"]) [data-toast-stack] {
+  z-index: 40;
+}
+
+/* While a toast that stays is shown, the Toaster sets --toast-stack-clear to
+   the room the stack takes up from the bottom of the window. The page gains
+   that much room at its end, so its last control can always be scrolled clear
+   of the stack, and focus scrolling keeps a focused control above it (UI-10).
+   The main column's own padding is unchanged. */
+#main-content::after {
+  content: "";
+  display: block;
+  height: var(--toast-stack-clear, 0px);
+}
+html {
+  scroll-padding-bottom: var(--toast-stack-clear, 0px);
+}
+
 /* Tabular figures everywhere a number is compared down a column. */
 .tnum {
   font-variant-numeric: tabular-nums;

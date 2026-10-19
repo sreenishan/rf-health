@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
 import type { Flash, FlashTone } from "@/lib/flash";
 import { cn } from "@/lib/utils";
@@ -15,10 +15,11 @@ const LIFETIME_MS = 5000;
  * never read as a confirmation. Successes and notes leave after five seconds,
  * paused while hovered or focused.
  *
- * A toast that stays leaves only through its own Dismiss button: nothing that
- * happens afterwards (a later success, more toasts) takes it away. The same
- * message sent again replaces it rather than stacking, and only the toasts
- * that leave by themselves are capped (the oldest goes first).
+ * A toast that stays leaves only through its own Dismiss button (or Escape
+ * while focus is inside it): nothing that happens afterwards (a later
+ * success, more toasts) takes it away. The same message sent again replaces
+ * it rather than stacking, and only the toasts that leave by themselves are
+ * capped (the oldest goes first).
  */
 const TONE: Record<FlashTone, { icon: typeof Info; className: string; iconClass: string; stays: boolean }> = {
   success: { icon: CheckCircle2, className: "border-ok-border bg-white", iconClass: "text-ok", stays: false },
@@ -29,6 +30,9 @@ const TONE: Record<FlashTone, { icon: typeof Info; className: string; iconClass:
 
 const stays = (t: Flash) => (TONE[t.tone] ?? TONE.success).stays;
 
+/** Set on <html> while a toast that stays is shown: the room the stack takes from the bottom of the window. */
+const CLEAR_VAR = "--toast-stack-clear";
+
 /** At most this many toasts that leave by themselves are shown at once. */
 const PASSING_MAX = 3;
 
@@ -36,16 +40,51 @@ const PASSING_MAX = 3;
  * Shows the flash message a server action left behind, once. Compact, bottom
  * right on desktop and full width at the bottom on phones. While a sticky
  * action bar (`data-sticky-action-bar`, the consultation's Sign bar) is on the
- * page, the stack rises clear of it at every width (globals.css).
+ * page, the stack rises clear of it at every width, and while a dialog is
+ * open it sits beneath the dialog (globals.css).
+ *
+ * While a toast that stays is shown, the page gains room at its end for the
+ * stack (`--toast-stack-clear`, globals.css), so the last control on a screen
+ * can always be scrolled clear of it and focus scrolling keeps a focused
+ * control above it.
  *
  * Errors are announced assertively: each is inserted as its own role="alert".
  * Successes, notes and warnings are announced politely through one live region
  * (role="status") that is always mounted, so a toast inserted into it is read
  * out; they carry no role of their own, and the two are siblings, never nested.
+ *
+ * Dismissing the toast that holds focus (its Dismiss button, or Escape inside
+ * it) moves focus to the next toast's Dismiss button, or back to the page
+ * (#main-content) when none is left, never to <body>.
  */
 export function Toaster({ flash }: { flash: Flash | null }) {
   const [toasts, setToasts] = useState<Flash[]>([]);
   const seen = useRef(new Set<string>());
+  const stackRef = useRef<HTMLDivElement>(null);
+  const anyStays = toasts.some(stays);
+
+  // Measured from the stack's top, so every offset (24px, a phone's 88px, the
+  // Sign bar's 96/168px) is covered. The stack's own size, the window's, and
+  // the page's (the next screen may bring a Sign bar that lifts the stack).
+  useLayoutEffect(() => {
+    const stack = stackRef.current;
+    if (!anyStays || !stack) return;
+    const root = document.documentElement;
+    const measure = () => {
+      const clear = Math.max(0, Math.ceil(window.innerHeight - stack.getBoundingClientRect().top));
+      root.style.setProperty(CLEAR_VAR, `${clear}px`);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(stack);
+    ro.observe(document.body);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+      root.style.removeProperty(CLEAR_VAR);
+    };
+  }, [anyStays]);
 
   useEffect(() => {
     if (!flash || seen.current.has(flash.id)) return;
@@ -60,12 +99,27 @@ export function Toaster({ flash }: { flash: Flash | null }) {
     });
   }, [flash]);
 
-  const dismiss = (id: string) => setToasts((t) => t.filter((x) => x.id !== id));
+  const dismiss = useCallback((id: string) => {
+    // In the order they are shown (errors, then the rest).
+    const shown = Array.from(stackRef.current?.querySelectorAll<HTMLElement>("[data-toast-id]") ?? []);
+    const at = shown.findIndex((el) => el.dataset.toastId === id);
+    const hadFocus = at >= 0 && shown[at].contains(document.activeElement);
+    setToasts((t) => t.filter((x) => x.id !== id));
+    if (!hadFocus) return;
+    const nextId = (shown[at + 1] ?? shown[at - 1])?.dataset.toastId;
+    requestAnimationFrame(() => {
+      const next = nextId
+        ? stackRef.current?.querySelector<HTMLElement>(`[data-toast-id="${CSS.escape(nextId)}"] [data-toast-dismiss]`)
+        : null;
+      (next ?? document.getElementById("main-content"))?.focus({ preventScroll: true });
+    });
+  }, []);
   const errors = toasts.filter((t) => t.tone === "error");
   const polite = toasts.filter((t) => t.tone !== "error");
 
   return (
     <div
+      ref={stackRef}
       data-toast-stack
       className="no-print pointer-events-none fixed inset-x-[16px] bottom-[88px] z-[60] flex flex-col items-stretch sm:inset-x-auto sm:right-[24px] sm:bottom-[24px] sm:w-[380px]"
     >
@@ -113,15 +167,21 @@ function Toast({ toast: t, role, onDismiss }: { toast: Flash; role?: "alert"; on
     <div
       role={role}
       data-toast={t.tone}
+      data-toast-id={t.id}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPaused(false);
       }}
+      // From the keyboard, Escape inside the toast dismisses it, as Dismiss does.
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onDismiss();
+      }}
       className={cn(
         // Every toast takes the pointer, so a click on it never presses a
-        // control hidden beneath it; it leaves only through its Dismiss button.
+        // control hidden beneath it; it leaves only through its Dismiss button
+        // (or Escape while focus is inside it).
         "toast-in pointer-events-auto flex items-start gap-[10px] rounded-[10px] border border-l-[3px] py-[12px] pl-[14px] pr-[8px] shadow-[var(--shadow-pop)]",
         tone.className
       )}
@@ -133,6 +193,7 @@ function Toast({ toast: t, role, onDismiss }: { toast: Flash; role?: "alert"; on
       <button
         type="button"
         onClick={onDismiss}
+        data-toast-dismiss
         aria-label="Dismiss notification"
         className="group/x -m-[4px] shrink-0 rounded-[8px] p-[4px] text-ink-3"
       >

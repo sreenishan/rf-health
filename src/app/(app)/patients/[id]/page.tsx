@@ -261,6 +261,7 @@ export default async function PatientProfilePage({
     docs.push({ key: `rad-${r.order.id}`, kind: "Imaging Report", title: `${r.order.studyName}${addenda.has(r.order.id) ? " · with addendum" : ""}`, at: r.report!.reportedAt, href: `/print/radiology-report/${r.order.id}`, icon: ScanLine });
   }
   docs.sort((a, b) => b.at.getTime() - a.at.getTime());
+  const anyOpenBill = docs.some((d) => d.openHref);
 
   const history = await auditEntries({ patientId: p.id });
   const consent = tab === "overview" ? await registrationConsent(p.id) : null;
@@ -356,7 +357,9 @@ export default async function PatientProfilePage({
                   href={t.key === "overview" ? `/patients/${p.id}` : `/patients/${p.id}?tab=${t.key}`}
                   aria-current={on ? "page" : undefined}
                   className={cn(
-                    "-mb-px flex h-[44px] items-center gap-[6px] border-b-2 px-[10px] text-[13.5px] whitespace-nowrap",
+                    // focus-inset: the ring is drawn inside the tab, so the
+                    // strip's scroller cannot clip its top and bottom.
+                    "focus-inset -mb-px flex h-[44px] items-center gap-[6px] border-b-2 px-[10px] text-[13.5px] whitespace-nowrap",
                     on ? "border-accent font-semibold text-ink" : "border-transparent text-ink-2 hover:text-ink"
                   )}
                 >
@@ -718,7 +721,7 @@ export default async function PatientProfilePage({
                         Print
                       </span>
                     </Link>
-                    {d.openHref && (
+                    {d.openHref ? (
                       <Link
                         href={d.openHref}
                         aria-label={`Open bill${d.number ? ` ${d.number}` : ""}`}
@@ -726,6 +729,18 @@ export default async function PatientProfilePage({
                       >
                         Open bill
                       </Link>
+                    ) : (
+                      // Where any row has Open bill, the others keep its width
+                      // (unseen), so dates and Print line up down the list.
+                      anyOpenBill && (
+                        <span
+                          aria-hidden
+                          data-open-bill-spacer
+                          className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "invisible")}
+                        >
+                          Open bill
+                        </span>
+                      )
                     )}
                   </li>
                 );

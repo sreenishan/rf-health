@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { canAccess, type Role } from "../src/lib/access";
 import { inAppReturnPath } from "../src/lib/return-path";
 import { RUN, signInAs } from "./support/journey";
@@ -9,14 +9,18 @@ import { RUN, signInAs } from "./support/journey";
  *  UI-10  An error toast stays until it is dismissed (on a tinted ground),
  *         takes the pointer, and outlives a later success; a success toast
  *         still leaves by itself, read out through the always-mounted status
- *         region.
+ *         region. While one stays, the page makes room for the stack at its
+ *         end, an open dialog sits above it, and dismissing it from the
+ *         keyboard (Dismiss or Escape) returns focus to the page.
  *  UI-11  A role is never offered a button to a screen it cannot open: the
  *         insurance desk gets the printed final bill instead of Billing, the
  *         pharmacy no Open Bill, and every link on their screens opens.
  *  UI-12  A raised bill's own screen (where it is voided) opens from the Bill
- *         History and the record's Documents; a print goes back to the screen
- *         that opened it (never to a `?from=` on its address), and its tab
- *         title names the document and number.
+ *         History and the record's Documents (its rows aligned); a print goes
+ *         back to the screen that opened it (never to a `?from=` on its
+ *         address, never to a screen the signed-in role cannot open, and
+ *         forgotten on sign-out), and its tab title names the document and
+ *         number.
  *  UI-14  No reason or choice is chosen for the user: cancel and reschedule
  *         reasons, the indent's ward and drug, a new login's role, a new
  *         payer's type and figures, a new service's and a charge's category
@@ -116,6 +120,79 @@ test("UI-10: an error toast stays until dismissed; a success toast leaves by its
     .filter({ hasText: "Patient registered successfully." });
   await expect(success).toBeVisible();
   await expect(success, "gone by itself").toHaveCount(0, { timeout: 9_000 });
+});
+
+/** True when the point at the centre of the element belongs to it (nothing drawn over it). */
+async function onTop(el: Locator): Promise<boolean> {
+  return el.evaluate((node) => {
+    const r = node.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!hit && (hit === node || node.contains(hit));
+  });
+}
+
+test("UI-10: a toast that stays never hides a control: the page makes room, a dialog sits above it, focus returns to the page", async ({
+  page,
+}) => {
+  await signInAs(page, "admin");
+  await page.goto("/masters/specialties");
+  const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Add Specialty" }) });
+  const refuse = async () => {
+    await form.locator('input[name="name"]').fill("General Medicine");
+    await form.getByRole("button", { name: "Add Specialty" }).click();
+    await page.mouse.move(5, 5);
+  };
+  const error = page.getByRole("alert").filter({ hasText: /already exists/ });
+  const stack = page.locator("[data-toast-stack]");
+  const clearance = () => page.evaluate(() => document.documentElement.style.getPropertyValue("--toast-stack-clear"));
+  await refuse();
+  await expect(error).toBeVisible();
+
+  // The page gains room at its end for the stack: scrolled to the end, the
+  // last control on the screen sits above the stack, and a control that takes
+  // focus is scrolled clear of it.
+  await expect.poll(async () => parseFloat(await clearance()), { message: "room kept for the stack" }).toBeGreaterThan(24);
+  const controls = page.locator("#main-content :is(a[href], button, input:not([type=hidden]), select, textarea):visible");
+  const last = controls.last();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const lastBox = (await last.boundingBox())!;
+  const stackTop = (await stack.boundingBox())!.y;
+  expect(lastBox.y + lastBox.height, "scrolled to the end, the last control is above the stack").toBeLessThanOrEqual(stackTop);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await last.focus();
+  expect(await onTop(last), "a focused control is scrolled clear of the stack").toBe(true);
+
+  // Dismissed from the keyboard (Escape inside it), focus goes back to the
+  // page, not to <body>, and the room is given back.
+  await error.getByRole("button", { name: "Dismiss notification" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(error).toHaveCount(0);
+  expect(await page.evaluate(() => document.activeElement?.id)).toBe("main-content");
+  expect(await clearance()).toBe("");
+
+  // Again, then to the patient list in the app (the toast stays): while the
+  // quick view is open, the stack sits beneath it and Open full record is
+  // not covered; closed, the toast is on top again.
+  await refuse();
+  await expect(error).toBeVisible();
+  await page.locator('[data-app-sidebar] a[href="/patients"]').first().click();
+  await page.waitForURL(/\/patients$/);
+  await expect(error, "still there on the next screen").toBeVisible();
+  await page.getByRole("button", { name: /^Quick view: / }).first().click();
+  const open = page.getByRole("dialog", { name: "Patient quick view" }).getByRole("link", { name: "Open full record" });
+  await expect(open).toBeVisible();
+  await expect(stack).toHaveCSS("z-index", "40");
+  expect(await onTop(open), "the toast does not cover Open full record").toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(open).toHaveCount(0);
+  await expect(stack).toHaveCSS("z-index", "60");
+  await expect(error).toBeVisible();
+
+  // Dismiss pressed with focus on it: focus goes back to the page.
+  await error.getByRole("button", { name: "Dismiss notification" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(error).toHaveCount(0);
+  expect(await page.evaluate(() => document.activeElement?.id)).toBe("main-content");
 });
 
 /* ── UI-11 ─────────────────────────────────────────────────────────────── */
@@ -254,12 +331,38 @@ test("UI-12: a raised bill's screen opens from Bill History and the record; prin
   await expect(doc.locator("[data-document-number]")).toHaveText(billNo);
   await expect(doc).toContainText(/\d{1,2}:\d{2}\s?(am|pm)/i);
   await expect(doc.getByRole("link", { name: /^Open bill/ })).toHaveAttribute("href", `/billing/${encounterId}`);
+  // Rows without Open bill keep its width, so every row's date and Print line up.
+  const printEdges = await page
+    .locator("[data-document]")
+    .evaluateAll((rows) =>
+      rows.map((r) => {
+        const print = [...r.querySelectorAll("span")].find((s) => s.textContent?.trim() === "Print");
+        return print ? Math.round(print.getBoundingClientRect().right) : null;
+      })
+    );
+  expect(printEdges.length, "the bill and at least one other document").toBeGreaterThan(1);
+  expect(new Set(printEdges).size, `Print at one edge on every row (${printEdges.join(", ")})`).toBe(1);
 
   // A role that cannot open billing sees the print only.
   await signInAs(page, "doctor");
   await page.goto(`${patientHref}?tab=documents`);
   await expect(page.locator(`[data-document="bill-${encounterId}"]`).getByRole("link", { name: /^Open bill/ })).toHaveCount(0);
+  await expect(page.locator("[data-open-bill-spacer]"), "no space kept for a button this role never gets").toHaveCount(0);
   await expectEveryLinkOpens(page, "doctor");
+
+  // This tab still notes the Bill History, noted for billing; the doctor
+  // cannot open it, so the print's way back is "/", never No access.
+  expect(await page.evaluate(() => sessionStorage.getItem("rf:print-return"))).toBe("/billing/history");
+  await page.goto(`/print/bill/${encounterId}`);
+  await expect(back).toHaveAttribute("data-print-back", "/");
+  await expect(back).toHaveAttribute("href", "/");
+
+  // Signing out forgets the noted screen.
+  await page.goto(`${patientHref}?tab=documents`);
+  await page.locator('[data-app-header] button[aria-haspopup="listbox"]').click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.waitForURL(/\/login/);
+  expect(await page.evaluate(() => sessionStorage.getItem("rf:print-return"))).toBeNull();
 });
 
 /* ── UI-14 ─────────────────────────────────────────────────────────────── */
@@ -290,6 +393,10 @@ test("UI-14: cancel and reschedule start with no reason chosen; Cancel reads as 
       true,
     ]);
     await expect(page.getByText("Final: the slot is released.").first()).toBeVisible();
+    // The finality is part of each button's description, not only on screen.
+    await expect(button).toHaveAccessibleDescription("Final: the slot is released.");
+    const noShow = page.getByRole("button", { name: "Mark No-show" });
+    if ((await noShow.count()) > 0) await expect(noShow).toHaveAccessibleDescription("Final: the slot is released.");
     const reschedule = page.locator("form").filter({ has: page.getByRole("button", { name: "Move Appointment" }) });
     if ((await reschedule.count()) > 0) await expect(reschedule.locator('select[name="reason"]')).toHaveValue("");
     break;

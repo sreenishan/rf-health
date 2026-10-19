@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { canAccess } from "@/lib/access";
 import { inAppReturnPath } from "@/lib/return-path";
 
 /**
@@ -14,8 +15,9 @@ import { inAppReturnPath } from "@/lib/return-path";
  *
  * Only that note is read, never the print's own address (a `?from=` there
  * could be written by anyone who sends a link), and the note is checked by
- * `inAppReturnPath` before it is used; otherwise "/". Per tab
- * (sessionStorage), never sent anywhere.
+ * `inAppReturnPath`, and must be a screen the signed-in role may open
+ * (`canAccess`), before it is used; otherwise "/". Per tab (sessionStorage),
+ * never sent anywhere, and forgotten on sign-out and on switching user.
  */
 const KEY = "rf:print-return";
 
@@ -43,16 +45,31 @@ export function RememberPrintReturn() {
   return null;
 }
 
-/** The print toolbar's back link. */
-export function PrintBackLink() {
+/**
+ * Forgets the noted screen: on sign-out and on switching user, beside
+ * clearNoteDrafts, so the next login in this tab is never handed it.
+ */
+export function clearPrintReturn() {
+  try {
+    sessionStorage.removeItem(KEY);
+  } catch {}
+}
+
+/**
+ * The print toolbar's back link. The noted screen is used only when the
+ * signed-in role may open it (`canAccess`, as every other link is gated), so
+ * a screen noted for an earlier login in this tab never leads to No access.
+ */
+export function PrintBackLink({ role }: { role: string }) {
   const [href, setHref] = useState("/");
   useEffect(() => {
     let noted: string | null = null;
     try {
       noted = sessionStorage.getItem(KEY);
     } catch {}
-    setHref(inAppReturnPath(noted) ?? "/");
-  }, []);
+    const path = inAppReturnPath(noted);
+    setHref(path && canAccess(role, new URL(path, window.location.origin).pathname) ? path : "/");
+  }, [role]);
   return (
     <Link
       href={href}

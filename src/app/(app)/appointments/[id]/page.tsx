@@ -464,11 +464,13 @@ export default async function AppointmentPage({
                   {slotPassed && canNoShow && (
                     <form action={markNoShow} className="flex flex-col items-start gap-[6px]">
                       <input type="hidden" name="appointmentId" value={appt.id} />
-                      <SubmitButton variant="secondary">
+                      <SubmitButton variant="secondary" aria-describedby={`noshow-final-${appt.id}`}>
                         <UserX size={15} strokeWidth={2} />
                         Mark No-show
                       </SubmitButton>
-                      <p className="text-[12px] text-ink-3">Final: the slot is released.</p>
+                      <p id={`noshow-final-${appt.id}`} className="text-[12px] text-ink-3">
+                        Final: the slot is released.
+                      </p>
                     </form>
                   )}
                 </div>
@@ -505,12 +507,18 @@ export default async function AppointmentPage({
                       ))}
                     </Select>
                   </label>
-                  <SubmitButton variant="secondary" className={DANGER_OUTLINE}>
+                  <SubmitButton
+                    variant="secondary"
+                    className={DANGER_OUTLINE}
+                    aria-describedby={`cancel-final-${appt.id}`}
+                  >
                     <XCircle size={15} strokeWidth={2} />
                     Cancel Appointment
                   </SubmitButton>
                 </div>
-                <p className="mt-[8px] text-[12px] text-ink-3">Final: the slot is released.</p>
+                <p id={`cancel-final-${appt.id}`} className="mt-[8px] text-[12px] text-ink-3">
+                  Final: the slot is released.
+                </p>
               </form>
             )}
           </div>

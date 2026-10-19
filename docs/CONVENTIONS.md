@@ -165,21 +165,26 @@ workstreams produce one coherent application rather than seven dialects.
   `"error"` or `"warning"` toast stays until it is dismissed (on a tinted
   ground); a success or info toast leaves after five seconds, paused while
   hovered or focused (UI-10). A toast that stays leaves only through its own
-  Dismiss button, and the same message again replaces it. Every toast takes
-  the pointer (a click on it never presses what it covers), and the stack sits
-  clear of a sticky action bar at every width (mark a new sticky bar
-  `data-sticky-action-bar`, as `NoteActionBar` does). Errors are each a
-  `role="alert"`; every other toast is read out through one always-mounted
-  `role="status"` region beside them.
+  Dismiss button (or Escape while focus is inside it), and the same message
+  again replaces it; dismissing the focused toast moves focus to the next
+  toast or back to `#main-content`. Every toast takes the pointer (a click on
+  it never presses what it covers), and the stack sits clear of a sticky
+  action bar at every width (mark a new sticky bar `data-sticky-action-bar`,
+  as `NoteActionBar` does) and beneath any open dialog (`aria-modal="true"`).
+  While a toast that stays is shown, the page gains room at its end for the
+  stack (`--toast-stack-clear`), so the last control can be scrolled clear of
+  it. Errors are each a `role="alert"`; every other toast is read out through
+  one always-mounted `role="status"` region beside them.
 - **Choices start empty.** Where the user must decide (a reason, a ward, a
   role, a category, a payer's terms), a select opens on a disabled "Choose…"
   option and stays `required`; nothing is chosen for them (UI-14).
 - **Prints go back where they came from.** The print toolbar's back link
   returns to the screen that opened the document (noted by the shell in the
   tab's sessionStorage and checked by `inAppReturnPath` from
-  `@/lib/return-path`; never read from the print's address), else "/". A
-  print page exports its tab title with the document and its number, never
-  the patient's name (UI-12).
+  `@/lib/return-path` and by `canAccess` for the signed-in role; never read
+  from the print's address; forgotten on sign-out and on switching user),
+  else "/". A print page exports its tab title with the document and its
+  number, never the patient's name (UI-12).
 - **A form that writes a new record carries a one-time token** (GAP-057,
   migration 0016, `form_submission`). Put `<SubmissionToken />` from
   `@/components/submission-token` (a server component: a fresh random token

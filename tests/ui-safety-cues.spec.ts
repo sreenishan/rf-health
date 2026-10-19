@@ -19,11 +19,13 @@ import { pageShown, panel, rx } from "./support/ui";
  *         "Allergies not recorded" when blank (with Update for a role that may
  *         edit the patient), on the banner, the record and the prints. The
  *         registration hint and its "No known allergies" button, which never
- *         overwrites a recorded allergy on Edit Patient. The blood group chip
+ *         overwrites a recorded allergy on Edit Patient (unavailable there,
+ *         still reachable by Tab, and it says why). The blood group chip
  *         (banner and Clinical Flags) is no longer red.
  *  UI-03  Empty vitals, radiology report and culture result boxes show no
  *         value-like placeholder: units and formats in labels and hints,
- *         prompts only.
+ *         prompts only (the allergy example is an italic prompt). The default
+ *         Technique is tinted but keeps the control edge.
  *  UI-04  A critical lab value is set apart from a merely out-of-range one on
  *         Result Entry, Released Reports and the patient record.
  *  UI-07  On an unsigned note the second submit reads "Sign & Advise
@@ -97,6 +99,9 @@ test("UI-01: registration says what blank means, and the No known allergies butt
   await expect(form.getByText("Type NKDA if the patient has none. Leave blank only if not asked.", { exact: true })).toBeVisible();
   const field = form.locator('input[name="allergies"]');
   await expect(field, "nothing is filled in for the clerk").toHaveValue("");
+  // The example in the empty box is set as a prompt (italic), never as text
+  // that reads as recorded (UI-03).
+  await expect(field).toHaveClass(/(^|\s)placeholder:italic(\s|$)/);
   await form.getByRole("button", { name: "No known allergies" }).click();
   await expect(field).toHaveValue("No known allergies");
 });
@@ -156,13 +161,23 @@ test("UI-01: on Edit Patient, No known allergies never overwrites a recorded all
   const fill = page.getByRole("button", { name: "No known allergies" });
   await expect(field).toHaveValue("Penicillin");
   await expect(fill).toBeDisabled();
+  await expect(fill).toHaveAttribute("aria-disabled", "true");
   await expect(fill).toHaveAttribute("title", "Clear the field first");
+  await expect(fill, "the reason is given to a screen reader too").toHaveAccessibleDescription("Clear the field first");
+  // It stays in the Tab order, and pressing it from the keyboard changes nothing.
+  await field.focus();
+  await page.keyboard.press("Tab");
+  await expect(fill).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(field, "the recorded allergy is left as it was").toHaveValue("Penicillin");
   await fill.click({ force: true });
   await expect(field, "the recorded allergy is left as it was").toHaveValue("Penicillin");
   // Cleared by hand, the button writes the phrase; over a none-phrase too.
   // (Nothing is saved: the form is left unsent.)
   await field.fill("");
   await expect(fill).toBeEnabled();
+  await expect(fill).not.toHaveAttribute("aria-disabled", /.*/);
+  await expect(fill).toHaveAccessibleDescription("");
   await field.fill("NKDA");
   await expect(fill).toBeEnabled();
   await fill.click();
@@ -267,6 +282,10 @@ test("UI-03: the radiology report form shows prompts, not a written report, and 
   await expect(technique).not.toHaveValue("");
   await expect(technique).toHaveAttribute("data-default", "unedited");
   await expect(page.locator("#technique-hint")).toContainText("Standard technique for this study");
+  // Only the ground is tinted: the box keeps the same 3:1 control edge as
+  // every other field, so it is as easy to find.
+  const edge = (l: typeof technique) => l.evaluate((el) => getComputedStyle(el).borderTopColor);
+  expect(await edge(technique), "the unedited Technique keeps the control edge").toBe(await edge(page.locator("#findings")));
   await technique.fill("Portable AP radiograph of the chest, supine.");
   await expect(technique).not.toHaveAttribute("data-default", /.*/);
 });

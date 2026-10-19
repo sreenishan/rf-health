@@ -338,19 +338,20 @@ export default async function PostChargesPage({
                 bodyClassName="p-0"
               >
                 {/* The row follows the panel's own width, not the window's
-                    (UI-17): one line once the panel has room for it, else the
+                    (UI-17): one line once the panel has room for it (680px,
+                    so the description keeps room for its prompt), else the
                     description on its own line above two columns. */}
                 <div className="@container">
                 <form
                   action={addManualLine}
                   data-add-charge
-                  className="grid grid-cols-2 items-end gap-2 px-3 py-2.5 @min-[600px]:grid-cols-[minmax(0,1fr)_140px_58px_104px_auto]"
+                  className="grid grid-cols-2 items-end gap-2 px-3 py-2.5 @min-[680px]:grid-cols-[minmax(0,1fr)_140px_58px_104px_auto]"
                 >
                   <SubmissionToken />
                   <input type="hidden" name="encounterId" value={encounterId} />
                   {/* Caption above control, as siblings — the same shape every
                       form in this app uses, at the density of a toolbar. */}
-                  <div className="col-span-2 min-w-0 @min-[600px]:col-span-1">
+                  <div className="col-span-2 min-w-0 @min-[680px]:col-span-1">
                     <Cap>Description</Cap>
                     <Input
                       name="description"

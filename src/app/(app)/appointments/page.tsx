@@ -265,10 +265,14 @@ export default async function AppointmentsPage({
             from the first session band and 9:00 am, a column never loses its
             doctor, and below eight columns' width the grid scrolls sideways
             with the times still in view. Separate borders, so the pinned
-            cells keep theirs while the grid scrolls under them. */}
+            cells keep theirs while the grid scrolls under them. Its scroll
+            padding is each pinned part plus the 3px focus ring and a pixel or
+            two to spare: the header rows (up to 64.3px, when the doctor row
+            wraps its counts) and the slot column (62px). So a slot that takes
+            keyboard focus is scrolled clear of them, never under them. */}
         <div
           data-day-grid
-          className="table-scroll relative max-h-[max(360px,calc(100vh-260px))] overflow-auto"
+          className="table-scroll relative max-h-[max(360px,calc(100vh-260px))] scroll-pt-[70px] scroll-pl-[66px] overflow-auto"
         >
         <table className="w-full min-w-[940px] table-fixed border-separate border-spacing-0">
           <colgroup>
