@@ -130,12 +130,19 @@ workstreams produce one coherent application rather than seven dialects.
   under an advisory lock, so parallel guesses cannot pass the limit). The
   current-password check on My Account counts towards the same lock. An
   administrator's new password, or "Clear sign-in lock" in Users & Roles,
-  clears it.
+  clears it ("Clear sign-in lock" on a login that is not locked changes
+  nothing). An attempt that cannot be counted is refused unchecked ("try
+  again shortly"); only a missing `sign_in_failure` table (SQLSTATE 42P01)
+  lets sign-in through without the lock.
 - **Pages that only run one action** (`/surgeries/new`, `/appointments/new`)
   open for exactly the roles of that action (`ACTION_SCREENS` in
   `@/lib/access`, from `ACTION_ROLES`). A link to another module's screen is
   shown only when `canAccess` allows it. Route ids are read with `parseId`
   (`@/lib/ids`): an id outside the integer range is not found, not an error.
+  `tests/access-matrix.spec.ts` holds every screen, document, API route and
+  server action to these rules for every role (and signed out), and every
+  action to `authorize([...])` as its first statement, copied exactly in
+  `ACTION_ROLES`: a new screen or action is covered the day it is added.
 - **Safe by default.** Reset Demo, auto-seeding and non-Secure cookies need an
   explicit environment flag (`@/lib/deployment`); no password is ever written
   in the code (seeded logins use `HMS_SEED_PASSWORD`).
