@@ -29,8 +29,8 @@ import { hashPassword, passwordProblem, passwordsRequiredProblem } from "@/lib/p
 import { ROLE_LABEL } from "@/lib/constants";
 import { recordSecurityEvent, requestSource, type RequestSource } from "@/lib/security-log";
 import { changedFields, loginSaveEvents, specialtyFieldEvent, type Change } from "@/lib/security-events";
-import { clearFailuresIn } from "@/lib/sign-in-throttle";
-import { FAILURE_WINDOW_MS } from "@/lib/sign-in-lock";
+import { clearFailuresIn, lockUsername, recentFailureCount } from "@/lib/sign-in-throttle";
+import { FAILURE_WINDOW_MS, isLocked } from "@/lib/sign-in-lock";
 import { getSpecialty } from "@/lib/specialties";
 import {
   alreadySent,
@@ -1158,7 +1158,9 @@ export async function saveUser(formData: FormData): Promise<void> {
  * clear and its security event share one transaction, under the same lock on
  * the username that sign-in counts under. A login that is not locked (the
  * window has passed, or the form was sent twice) is left alone and nothing is
- * recorded.
+ * recorded: its failures are counted under that lock first, and none of them
+ * is cleared, so a clear can never quietly reset a count still short of the
+ * lock.
  */
 export async function clearSignInLock(formData: FormData): Promise<void> {
   const me = await authorize(["admin"]);
@@ -1172,8 +1174,12 @@ export async function clearSignInLock(formData: FormData): Promise<void> {
       .where(eq(appUser.id, id))
       .then(first);
     if (!login?.username) return { kind: "missing" as const };
-    const { wasLocked, failures } = await clearFailuresIn(tx, [login.username], new Date());
-    if (!wasLocked) return { kind: "not-locked" as const, name: login.name };
+    // Counted under the username's lock, before anything is deleted: a login
+    // that is not locked keeps its failures as they are.
+    const now = new Date();
+    await lockUsername(tx, login.username);
+    if (!isLocked(await recentFailureCount(tx, login.username, now))) return { kind: "not-locked" as const, name: login.name };
+    const { failures } = await clearFailuresIn(tx, [login.username], now);
     await recordSecurityEvent(tx, {
       action: "user.sign_in_lock_cleared",
       actorId: me.id,

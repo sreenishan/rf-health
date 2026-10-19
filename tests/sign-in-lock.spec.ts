@@ -11,7 +11,9 @@ import { freshPassword, signInAsAdmin, signInWithPassword, tryPassword } from ".
  *   are refused unchecked (before this, all twenty were checked).
  * - The administrator can let a locked user back in: the Users master shows
  *   the lock with a Clear sign-in lock control, and a password the
- *   administrator sets clears it too. Both are security events.
+ *   administrator sets clears it too. Both are security events. Clear sign-in
+ *   lock sent for a login that is not locked (a stale page) changes nothing:
+ *   the failures it has so far still count.
  * - The current password on My Account counts towards the same lock, and
  *   every wrong one is a security event.
  *
@@ -47,11 +49,11 @@ async function disableLogin(admin: Page, id: string): Promise<void> {
   await expect(admin.getByText(/^User saved\./)).toBeVisible();
 }
 
-/** Five wrong passwords from a fresh browser, each refused as wrong. */
-async function lockOut(browser: Browser, username: string): Promise<void> {
+/** Five wrong passwords (or `times`) from a fresh browser, each refused as wrong. */
+async function lockOut(browser: Browser, username: string, times = 5): Promise<void> {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < times; i++) {
     await signInWithPassword(page, username, `Wrong-${i}-${RUN}x`);
     await page.waitForURL(/\/login\?error=invalid/);
   }
@@ -163,6 +165,50 @@ test("the administrator clears a locked login with Clear sign-in lock, or with a
   } finally {
     await signInAsAdmin(page);
     await disableLogin(page, id);
+  }
+});
+
+test("Clear sign-in lock sent for a login that is not locked changes nothing: its failures still count", async ({ browser, page }) => {
+  const name = `Revathi Iyer ${RUN}`;
+  const username = `nolock.${RUN}`;
+  const password = freshPassword("Lock");
+  const otherName = `Arjun Pillai ${RUN}`;
+  const other = `locked.${RUN}`;
+  await signInAsAdmin(page);
+  const id = await addLogin(page, name, username, password, "lab");
+  const otherId = await addLogin(page, otherName, other, freshPassword("Lock"), "lab");
+  try {
+    // Three wrong passwords: counted, short of the lock.
+    await lockOut(browser, username, 3);
+    // Another login locked, so the master shows a Clear sign-in lock control.
+    await lockOut(browser, other);
+    await page.goto("/masters/users");
+    await expect(page.locator(`tr[data-username="${username}"]`)).not.toHaveAttribute("data-sign-in-locked", /.*/);
+    const otherRow = page.locator(`tr[data-username="${other}"]`);
+    await expect(otherRow).toHaveAttribute("data-sign-in-locked", "5");
+
+    // That control, sent for the login that is not locked (as a page drawn
+    // while it was locked would send it once the lock had passed).
+    await otherRow.locator('input[name="id"]').evaluate((el, value) => {
+      (el as HTMLInputElement).value = value;
+    }, id);
+    await otherRow.getByRole("button", { name: `Clear sign-in lock for ${otherName}` }).click();
+    await expect(page.getByText(`${name} is not locked out of sign-in. Nothing was changed.`)).toBeVisible();
+    // Nothing recorded, and the locked login is still locked.
+    expect((await events(page, id, "users")).filter((t) => t.includes("Sign-in lock cleared"))).toHaveLength(0);
+    await page.goto("/masters/users");
+    await expect(page.locator(`tr[data-username="${other}"]`)).toHaveAttribute("data-sign-in-locked", "5");
+
+    // The three failures were kept: two more lock the login, and then even the
+    // right password is refused unchecked.
+    await lockOut(browser, username, 2);
+    expect(await signInFresh(browser, username, password)).toBe("locked");
+    await page.goto("/masters/users");
+    await expect(page.locator(`tr[data-username="${username}"]`)).toHaveAttribute("data-sign-in-locked", "5");
+  } finally {
+    await signInAsAdmin(page);
+    await disableLogin(page, id);
+    await disableLogin(page, otherId);
   }
 });
 
