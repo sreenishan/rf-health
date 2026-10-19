@@ -187,12 +187,21 @@ test("Clear sign-in lock sent for a login that is not locked changes nothing: it
     const otherRow = page.locator(`tr[data-username="${other}"]`);
     await expect(otherRow).toHaveAttribute("data-sign-in-locked", "5");
 
-    // That control, sent for the login that is not locked (as a page drawn
-    // while it was locked would send it once the lock had passed).
-    await otherRow.locator('input[name="id"]').evaluate((el, value) => {
-      (el as HTMLInputElement).value = value;
-    }, id);
-    await otherRow.getByRole("button", { name: `Clear sign-in lock for ${otherName}` }).click();
+    // That control's action, sent for the login that is not locked (as a page
+    // drawn while it was locked would send it once the lock had passed), the
+    // way a form without script posts it.
+    const action = await otherRow.locator('form input[type="hidden"][name^="$ACTION_ID_"]').getAttribute("name");
+    expect(action, "the Clear sign-in lock form's action").toBeTruthy();
+    const sent = await page.request.post("/masters/users", {
+      multipart: { [action!]: "", id },
+      headers: { Origin: new URL(page.url()).origin },
+      maxRedirects: 0,
+      failOnStatusCode: false,
+    });
+    expect(sent.status(), "answered with a redirect").toBe(303);
+    await sent.dispose();
+    // Its answer shows on the next screen.
+    await page.goto("/masters/users");
     await expect(page.getByText(`${name} is not locked out of sign-in. Nothing was changed.`)).toBeVisible();
     // Nothing recorded, and the locked login is still locked.
     expect((await events(page, id, "users")).filter((t) => t.includes("Sign-in lock cleared"))).toHaveLength(0);

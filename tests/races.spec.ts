@@ -568,13 +568,21 @@ async function dischargeDrafts(p: Page, admissionId: string): Promise<Record<str
   }, admissionId);
 }
 
-/** Type a discharge summary into the chart's discharge form (it is kept as a draft as it is typed). */
-async function typeDischarge(p: Page, chart: string, text: string): Promise<Locator> {
+/** Type a discharge summary into the chart's discharge form, and wait until it is kept as a draft. */
+async function typeDischarge(p: Page, chart: string, admissionId: string, text: string): Promise<Locator> {
   await p.goto(chart);
   await pageShown(p);
   const form = p.locator("form").filter({ has: p.locator('select[name="dischargeType"]') });
   await form.locator('select[name="dischargeType"]').selectOption("Routine Discharge");
   await fillRemainingRequired(form, text);
+  // The draft keeper listens once the page is interactive; text typed before
+  // that is kept on the next input, so one is sent until the draft holds it.
+  await expect
+    .poll(async () => {
+      await form.evaluate((f) => f.dispatchEvent(new Event("input", { bubbles: true })));
+      return Object.values(await dischargeDrafts(p, admissionId)).join();
+    })
+    .toContain(text);
   return form;
 }
 
@@ -591,11 +599,9 @@ test("GAP-126: of two doctors discharging from the chart at once, the one refuse
     const { bedId, admissionId, encounterId, chart } = await admittedStay(page, desk, nurse);
     const theirs = `Recovered well; reviewed by the administrator (${RUN}).`;
     const mine = `Afebrile for 48 hours; home on oral antibiotics (${RUN}).`;
-    const adminForm = await typeDischarge(admin, chart, theirs);
-    const doctorForm = await typeDischarge(doctor, chart, mine);
     // Each tab holds its own typed summary as a draft.
-    expect(Object.values(await dischargeDrafts(doctor, admissionId)).join()).toContain(mine);
-    expect(Object.values(await dischargeDrafts(admin, admissionId)).join()).toContain(theirs);
+    const adminForm = await typeDischarge(admin, chart, admissionId, theirs);
+    const doctorForm = await typeDischarge(doctor, chart, admissionId, mine);
 
     // The administrator completes the discharge first: the summary to print.
     await adminForm.getByRole("button", { name: /Complete Discharge/ }).click();
