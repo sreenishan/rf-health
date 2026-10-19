@@ -1,29 +1,19 @@
 import { cache } from "react";
 import { headers } from "next/headers";
-import { and, eq, gt, sql } from "drizzle-orm";
-import { db, securityEvent } from "@/lib/db";
+import { db } from "@/lib/db";
 import { ROLE_LABEL } from "@/lib/constants";
-import {
-  REFUSAL_REPEAT_MS,
-  accessRefusedEvent,
-  clientAddress,
-  clientAgent,
-  type AccessRefusal,
-  type Change,
-  type SecurityAction,
-} from "@/lib/security-events";
+import { accessRefusedEvent, clientAddress, clientAgent, type AccessRefusal } from "@/lib/security-events";
+import { recordRefusalOnce, type RequestSource } from "@/lib/security-record";
 
 /**
  * Writes security and administrative events (HMIS-019). Pass the transaction
  * that makes the change, so the event and the change commit or roll back
  * together; with no change to make (a sign-in), pass `db`. Rows are only ever
- * inserted, and never hold a password or a hash.
+ * inserted, and never hold a password or a hash. The writes themselves are in
+ * @/lib/security-record (no server-only imports, so they are unit tested);
+ * this module adds the request and the connection.
  */
-
-type Writer = Pick<typeof db, "insert">;
-
-/** Where a request came from, as the platform reported it. */
-export type RequestSource = { ip: string | null; userAgent: string | null };
+export { recordSecurityEvent, type RequestSource, type SecurityEventInput } from "@/lib/security-record";
 
 /** Read before a transaction opens (headers are request state, not database state). */
 export async function requestSource(): Promise<RequestSource> {
@@ -36,85 +26,27 @@ export async function requestSource(): Promise<RequestSource> {
   }
 }
 
-export type SecurityEventInput = {
-  action: SecurityAction;
-  /** Who did it; null when nobody was signed in. */
-  actorId: number | null;
-  /** The login it is about, when there is one. */
-  targetUserId?: number | null;
-  /** For masters: which master and which row. */
-  entity?: string | null;
-  entityId?: number | null;
-  summary: string;
-  changes?: Change[];
-  source: RequestSource;
-};
-
-export async function recordSecurityEvent(writer: Writer, event: SecurityEventInput): Promise<void> {
-  await writer.insert(securityEvent).values({
-    at: new Date(),
-    action: event.action,
-    actorId: event.actorId,
-    targetUserId: event.targetUserId ?? null,
-    entity: event.entity ?? null,
-    entityId: event.entityId ?? null,
-    summary: event.summary,
-    changes: event.changes ?? [],
-    ip: event.source.ip,
-    userAgent: event.source.userAgent,
-  });
-}
-
 /* ── Refused screens and actions (GAP-090) ──────────────────────────────── */
 
 type RefusedLogin = { id: number; name: string; role: string };
 
 /**
  * Record that a signed-in login was refused a screen or an action, once per
- * login, kind and target per REFUSAL_REPEAT_MS: under a transaction-scoped
- * advisory lock on the three, a refusal already recorded in that time is not
- * written again, so a reload loop (or the shell and the page refusing the same
- * request) writes one row. The lock is only tried, never waited for: a
- * refusal of the same three being recorded at this moment (a burst of
- * parallel requests) is the one row, so this one returns at once without a
- * read or a write, and no request queues behind another's logging. Never
- * throws: a refusal stands whether or not it could be recorded. Callers pass
- * only signed-in logins; signed-out requests are not recorded (nothing to
- * attribute them to).
+ * login, kind and target per REFUSAL_REPEAT_MS (recordRefusalOnce): a refusal
+ * already recorded in that time is not written again, so a reload loop (or the
+ * shell and the page refusing the same request) writes one row. Its advisory
+ * lock is only tried, never waited for: a refusal of the same three being
+ * recorded at this moment (a burst of parallel requests) is the one row, so
+ * this one returns at once without a read or a write, and no request queues
+ * behind another's logging. Never throws: a refusal stands whether or not it
+ * could be recorded. Callers pass only signed-in logins; signed-out requests
+ * are not recorded (nothing to attribute them to).
  */
 export async function recordAccessRefused(user: RefusedLogin, refusal: AccessRefusal): Promise<void> {
   try {
     const source = await requestSource();
     const draft = accessRefusedEvent(user, refusal, (r) => ROLE_LABEL[r] ?? r);
-    const now = new Date();
-    await db.transaction(async (tx) => {
-      const { rows } = await tx.execute<{ locked: boolean }>(
-        sql`select pg_try_advisory_xact_lock(hashtext('access_refused'), hashtext(${`${user.id}|${draft.action}|${draft.entity}`})) as locked`
-      );
-      // Being recorded by another request right now: that row is this one.
-      if (!rows[0]?.locked) return;
-      const recent = await tx
-        .select({ id: securityEvent.id })
-        .from(securityEvent)
-        .where(
-          and(
-            eq(securityEvent.action, draft.action),
-            gt(securityEvent.at, new Date(now.getTime() - REFUSAL_REPEAT_MS)),
-            eq(securityEvent.actorId, user.id),
-            eq(securityEvent.entity, draft.entity)
-          )
-        )
-        .limit(1);
-      if (recent.length > 0) return;
-      await recordSecurityEvent(tx, {
-        action: draft.action,
-        actorId: user.id,
-        entity: draft.entity,
-        summary: draft.summary,
-        changes: draft.changes,
-        source,
-      });
-    });
+    await recordRefusalOnce(db, { actorId: user.id, ...draft, source }, new Date());
   } catch {
     // Recording is best effort here: the refusal itself never depends on it.
   }

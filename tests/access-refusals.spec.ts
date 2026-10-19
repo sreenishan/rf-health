@@ -10,8 +10,11 @@ import { pageShown } from "./support/ui";
  *   or an action (authorize) is a security event, once a minute per login and
  *   target however often it is asked (reloads, parallel requests, two stale
  *   forms); a router prefetch and a signed-out request are not recorded. A
- *   burst of parallel refusals never queues on the recording: one of them
- *   records the event, the rest are refused without reading or writing it.
+ *   burst of parallel refusals is refused every time and records exactly one
+ *   event. That outcome does not show whether the recording only tries its
+ *   lock (F2): a blocking lock would give the same one event, the requests
+ *   queued one after another. The "never waits" rule is held by
+ *   recordRefusalOnce's own test in access-security-rules.spec.ts.
  * - GAP-210: the access-matrix probe's verdict for Plan Surgery and Book
  *   Appointment (what canAccess says) is what the server does, for every role.
  * - GAP-201: the pharmacy and the insurance desk are not shown a billing link
@@ -151,8 +154,8 @@ test("GAP-090: twenty-four requests for one refused screen at the same moment: e
     expect(canAccess("nurse", screen)).toBe(false);
     const burst = await Promise.all(Array.from({ length: 24 }, () => get(nurse.ctx, screen)));
     expect(burst.map((b) => b.v)).toEqual(Array(24).fill("refused"));
-    // The one that took the recording lock wrote the event; the others,
-    // finding it taken, wrote nothing (never none, never two).
+    // Exactly one event: never none, never two. (Whether the others skipped
+    // the recording or queued for it is not visible here; see the header.)
     expect(mentioning(await refusalRows(admin.page, nurseId), screen)).toBe(1);
   } finally {
     await admin.ctx.close();
