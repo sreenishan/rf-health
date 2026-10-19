@@ -74,9 +74,13 @@ type RefusedLogin = { id: number; name: string; role: string };
  * login, kind and target per REFUSAL_REPEAT_MS: under a transaction-scoped
  * advisory lock on the three, a refusal already recorded in that time is not
  * written again, so a reload loop (or the shell and the page refusing the same
- * request) writes one row. Never throws: a refusal stands whether or not it
- * could be recorded. Callers pass only signed-in logins; signed-out requests
- * are not recorded (nothing to attribute them to).
+ * request) writes one row. The lock is only tried, never waited for: a
+ * refusal of the same three being recorded at this moment (a burst of
+ * parallel requests) is the one row, so this one returns at once without a
+ * read or a write, and no request queues behind another's logging. Never
+ * throws: a refusal stands whether or not it could be recorded. Callers pass
+ * only signed-in logins; signed-out requests are not recorded (nothing to
+ * attribute them to).
  */
 export async function recordAccessRefused(user: RefusedLogin, refusal: AccessRefusal): Promise<void> {
   try {
@@ -84,9 +88,11 @@ export async function recordAccessRefused(user: RefusedLogin, refusal: AccessRef
     const draft = accessRefusedEvent(user, refusal, (r) => ROLE_LABEL[r] ?? r);
     const now = new Date();
     await db.transaction(async (tx) => {
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtext('access_refused'), hashtext(${`${user.id}|${draft.action}|${draft.entity}`}))`
+      const { rows } = await tx.execute<{ locked: boolean }>(
+        sql`select pg_try_advisory_xact_lock(hashtext('access_refused'), hashtext(${`${user.id}|${draft.action}|${draft.entity}`})) as locked`
       );
+      // Being recorded by another request right now: that row is this one.
+      if (!rows[0]?.locked) return;
       const recent = await tx
         .select({ id: securityEvent.id })
         .from(securityEvent)

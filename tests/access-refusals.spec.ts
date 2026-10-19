@@ -9,7 +9,9 @@ import { pageShown } from "./support/ui";
  * - GAP-090: a signed-in user refused a screen (the page guard or the shell)
  *   or an action (authorize) is a security event, once a minute per login and
  *   target however often it is asked (reloads, parallel requests, two stale
- *   forms); a router prefetch and a signed-out request are not recorded.
+ *   forms); a router prefetch and a signed-out request are not recorded. A
+ *   burst of parallel refusals never queues on the recording: one of them
+ *   records the event, the rest are refused without reading or writing it.
  * - GAP-210: the access-matrix probe's verdict for Plan Surgery and Book
  *   Appointment (what canAccess says) is what the server does, for every role.
  * - GAP-201: the pharmacy and the insurance desk are not shown a billing link
@@ -130,6 +132,28 @@ test("GAP-090: a refused screen is recorded once a minute per login and address,
     await expect(admin.page.locator("body")).not.toContainText(radiology);
     // The filter is offered on the Audit Log.
     await expect(admin.page.locator('select[name="type"] option[value="access_refused"]')).toHaveText("Refused screens and actions");
+  } finally {
+    await admin.ctx.close();
+    await nurse.ctx.close();
+  }
+});
+
+test("GAP-090: twenty-four requests for one refused screen at the same moment: every one refused, exactly one event", async ({ browser }) => {
+  const probe = await browser.newPage();
+  const nurseName = await loginName(probe, "nurse");
+  await probe.close();
+  const admin = await signedIn(browser, "admin");
+  const nurse = await signedIn(browser, "nurse");
+  const nurseId = await userIdOf(admin.page, nurseName);
+  try {
+    // An address of this run's own, refused to the nurse.
+    const screen = `/insurance/claims/${SEED + 7}`;
+    expect(canAccess("nurse", screen)).toBe(false);
+    const burst = await Promise.all(Array.from({ length: 24 }, () => get(nurse.ctx, screen)));
+    expect(burst.map((b) => b.v)).toEqual(Array(24).fill("refused"));
+    // The one that took the recording lock wrote the event; the others,
+    // finding it taken, wrote nothing (never none, never two).
+    expect(mentioning(await refusalRows(admin.page, nurseId), screen)).toBe(1);
   } finally {
     await admin.ctx.close();
     await nurse.ctx.close();
