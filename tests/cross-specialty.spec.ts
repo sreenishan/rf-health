@@ -603,7 +603,7 @@ test.describe("Cardiology, added by an administrator without code changes", () =
 
       await test.step("the doctor cannot reach Masters, Specialties, nor change the setting from a stale screen", async () => {
         await page.goto("/masters/specialties");
-        await pageShown(page);
+        await pageShown(page, { allow: "no-access" });
         // Refused in place by the shell (the address stays), or sent to /no-access.
         await expect(page.getByRole("heading", { name: "No access to this screen" })).toBeVisible();
         await expect(page.getByRole("heading", { level: 1, name: "Masters & Administration" })).toHaveCount(0);
