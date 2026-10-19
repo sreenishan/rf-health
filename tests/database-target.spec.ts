@@ -1,6 +1,4 @@
-import { spawn } from "node:child_process";
 import fs from "node:fs";
-import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
@@ -11,6 +9,8 @@ import {
   isProductionRun,
   targetDecision,
 } from "../scripts/database-target.mjs";
+import { CHECK_EXIT } from "../scripts/check-passwords-rules";
+import { TSX, runScript, secretsOf, standInDatabase } from "./support/scripts";
 
 /**
  * Which database a script acts on (SEC-03), as pure rules plus the scripts
@@ -26,19 +26,10 @@ import {
  * - A dev run is never refused: it says where its DATABASE_URL came from.
  */
 
-const REPO = path.resolve(__dirname, "..");
-const TSX = path.join(REPO, "node_modules", "tsx", "dist", "cli.mjs");
-
 const FILE_SECRET = "Dummy-File-Secret-4417";
 const SHELL_SECRET = "Dummy-Shell-Secret-7302";
 const supabaseLike = (ref: string, secret: string, port: number | string) =>
   `postgresql://postgres.${ref}:${secret}@127.0.0.1:${port}/postgres`;
-
-/** Every part of a URL that must never be printed. */
-function secretsOf(url: string): string[] {
-  const u = new URL(url);
-  return [url, u.password, decodeURIComponent(u.password), u.username, decodeURIComponent(u.username), u.host, u.hostname];
-}
 
 function expectNoneOf(text: string, url: string, label: string) {
   for (const secret of secretsOf(url)) expect(text.includes(secret), `${label} holds part of the URL`).toBe(false);
@@ -163,47 +154,18 @@ test("a dev run is never refused: it says where its DATABASE_URL came from", () 
 
 /* ── The scripts themselves, against a stand-in listener ─────────────────── */
 
-type Run = { status: number | null; out: string };
-
-/** Starts a script as its npm script does, with exactly this environment, and waits for it. */
-function run(args: string[], env: Record<string, string>): Promise<Run> {
-  const base: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) {
-    if (v === undefined || k === "DATABASE_URL" || k === "DATABASE_CA_CERT" || k === "HMS_CHECK_PASSWORD" || k.startsWith("npm_") || k.startsWith("PG")) continue;
-    base[k] = v;
-  }
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, args, { cwd: REPO, env: { ...base, ...env } as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"] });
-    let out = "";
-    child.stdout.on("data", (d) => (out += d));
-    child.stderr.on("data", (d) => (out += d));
-    const timer = setTimeout(() => child.kill(), 60_000);
-    child.on("error", reject);
-    child.on("close", (status) => {
-      clearTimeout(timer);
-      resolve({ status, out });
-    });
-  });
-}
-
 test.describe("the :prod scripts refuse a shell DATABASE_URL before they connect", () => {
   test.describe.configure({ mode: "serial", timeout: 180_000 });
 
-  let listener: net.Server;
-  let offered = 0;
+  let db: Awaited<ReturnType<typeof standInDatabase>>;
   let port = 0;
   let dir = "";
   let fileUrl = "";
   let shellUrl = "";
 
   test.beforeAll(async () => {
-    // Stands in for the database: counts each connection offered, and ends it.
-    listener = net.createServer((socket) => {
-      offered += 1;
-      socket.destroy();
-    });
-    await new Promise<void>((resolve) => listener.listen(0, "127.0.0.1", resolve));
-    port = (listener.address() as net.AddressInfo).port;
+    db = await standInDatabase();
+    port = db.port;
     fileUrl = supabaseLike("dummyreferenceaaa1111", FILE_SECRET, port);
     shellUrl = supabaseLike("dummyreferencebbb2222", SHELL_SECRET, port);
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "hms-db-target-"));
@@ -212,7 +174,7 @@ test.describe("the :prod scripts refuse a shell DATABASE_URL before they connect
   });
 
   test.afterAll(async () => {
-    await new Promise<void>((resolve) => listener.close(() => resolve()));
+    await db.close();
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
@@ -224,36 +186,36 @@ test.describe("the :prod scripts refuse a shell DATABASE_URL before they connect
     ["db:backup:prod", () => [TSX, "--conditions=react-server", prodFile(), "scripts/backup.ts", "backup", "prod"], 2],
     ["db:testdata:prod (dry run)", () => [TSX, prodFile(), "--conditions=react-server", "scripts/test-data.ts", "--target=prod"], 2],
     ["db:testdata:check:prod", () => [prodFile(), "scripts/test-data-check.mjs"], 2],
-    ["db:check-passwords:prod", () => [TSX, "--conditions=react-server", prodFile(), "scripts/check-passwords.ts"], 2],
+    ["db:check-passwords:prod", () => [TSX, "--conditions=react-server", prodFile(), "scripts/check-passwords.ts"], CHECK_EXIT.setupFailed],
   ];
 
   for (const [name, args, exit] of scripts) {
     test(`${name}: refused, nothing connected, no URL printed`, async () => {
-      const before = offered;
-      const r = await run(args(), { DATABASE_URL: shellUrl, HMS_CHECK_PASSWORD: "dummy-check-value" });
+      const before = db.offered();
+      const r = await runScript(args(), { DATABASE_URL: shellUrl, HMS_CHECK_PASSWORD: "dummy-check-value" });
       expect(r.out).toContain(`Refusing to run: DATABASE_URL in this shell (project ref …2222, port ${port}) is not the one in`);
       expect(r.status, r.out).toBe(exit);
-      expect(offered - before, "connections offered to the stand-in database").toBe(0);
+      expect(db.offered() - before, "connections offered to the stand-in database").toBe(0);
       expectNoneOf(r.out, shellUrl, name);
       expectNoneOf(r.out, fileUrl, name);
     });
   }
 
   test("the same script with the shell clear names the env file's database, then connects", async () => {
-    const before = offered;
-    const r = await run([prodFile(), "scripts/test-data-check.mjs"], {});
+    const before = db.offered();
+    const r = await runScript([prodFile(), "scripts/test-data-check.mjs"], {});
     expect(r.out).toContain(`database: project ref …1111, port ${port} (DATABASE_URL from ${path.join(dir, ".env.prod.local")})`);
     expect(r.status).not.toBe(0);
-    expect(offered - before, "it went on to connect").toBeGreaterThan(0);
+    expect(db.offered() - before, "it went on to connect").toBeGreaterThan(0);
     expectNoneOf(r.out, fileUrl, "the output");
   });
 
   test("a dev run with a shell value is not refused: it says the shell's database is used, then connects", async () => {
-    const before = offered;
-    const r = await run([devFile(), "scripts/test-data-check.mjs"], { DATABASE_URL: shellUrl });
+    const before = db.offered();
+    const r = await runScript([devFile(), "scripts/test-data-check.mjs"], { DATABASE_URL: shellUrl });
     expect(r.out).toContain(`database: project ref …2222, port ${port} (DATABASE_URL from the shell, not ${path.join(dir, ".env.local")})`);
     expect(r.out).not.toContain("Refusing to run");
-    expect(offered - before, "it went on to connect").toBeGreaterThan(0);
+    expect(db.offered() - before, "it went on to connect").toBeGreaterThan(0);
     expectNoneOf(r.out, shellUrl, "the output");
   });
 });

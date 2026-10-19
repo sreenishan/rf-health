@@ -276,9 +276,22 @@ password, and names the logins to set first.
   password must differ from the current one.
 - Logins created before this rule may still use the old shared demo password.
   The owner checks, read-only, how many still do (prints usernames, never a
-  hash; exit code 1 if any): `npm run db:check-passwords:prod` (or
-  `db:check-passwords` for dev), then types the old password at the prompt.
-  Reset each one listed in Masters, Users & Roles.
+  hash): `npm run db:check-passwords:prod` (or `db:check-passwords` for dev),
+  with the old password in `HMS_CHECK_PASSWORD` for that one command, or typed
+  at the hidden prompt. The prompt is offered only in a terminal (PowerShell,
+  Windows Terminal); where input is not one (Git Bash's window, a CI job, input
+  redirected or closed) it asks for `HMS_CHECK_PASSWORD` instead. It first
+  prints which database it reads (project reference and port). Reset each
+  login listed in Masters, Users & Roles. Exit codes:
+  - `0`: no login matches, and only together with the line "Logins that
+    still sign in with this password: 0.";
+  - `1`: at least one login matches (each is listed);
+  - `2`: no password given (none typed, the input closed, or no terminal to
+    ask at): nothing checked;
+  - `3`: the connection or the query failed: nothing checked;
+  - `4`: it could not start (its modules, no `DATABASE_URL`, or a
+    `DATABASE_URL` in the shell that would win over `.env.prod.local`):
+    nothing checked.
 - Locked out with demo mode off? In the Supabase SQL editor run
   `update hospital_profile set demo_mode = true;` and reload the login page.
 
