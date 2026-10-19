@@ -1000,3 +1000,24 @@ export type BillVoid = typeof billVoid.$inferSelect;
 export type BillLineReversal = typeof billLineReversal.$inferSelect;
 export type BedTransfer = typeof bedTransfer.$inferSelect;
 export type ConsultantTransfer = typeof consultantTransfer.$inferSelect;
+
+/**
+ * One-time submission tokens (migration 0016; GAP-057). Every covered form
+ * carries a fresh random token drawn on the server when it is rendered; the
+ * action claims it here, inside the transaction that writes the record, so the
+ * same rendered form sent twice (a double click, a resubmitted page, a replay
+ * back to back or at the same moment) writes once (claimSubmission in
+ * @/lib/submission). Only inserted, and purged after 30 days by the claims
+ * themselves.
+ */
+export const formSubmission = pgTable("form_submission", {
+  token: text("token").primaryKey(),
+  /** The server action that claimed it. */
+  action: text("action").notNull(),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => appUser.id),
+  createdAt: ts("created_at").notNull(),
+});
+
+export type FormSubmission = typeof formSubmission.$inferSelect;

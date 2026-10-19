@@ -906,7 +906,7 @@ const ROLES: Role[] = [
 /**
  * Who may open each new screen. /surgeries/new sits under /surgeries in the
  * menus (front desk and nurses read the OT list), but planning is a doctor's,
- * so the page itself turns everyone else away.
+ * so canAccess (GAP-210) and the page itself turn everyone else away.
  */
 const ROUTES: { path: string; title: string; roles: Role[] }[] = [
   { path: "/follow-ups", title: "Follow-ups", roles: ["front_desk", "doctor", "admin"] },

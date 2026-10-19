@@ -7,6 +7,7 @@ import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Badge } from "@/components/ui/badge";
 import { saveDrug } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
@@ -78,6 +79,7 @@ export default async function MastersDrugsPage({
         <div className="col-span-12 max-w-[720px] 2xl:col-span-4 2xl:max-w-none">
           <Panel title={editing ? `Edit ${editing.name}` : "Add Drug"}>
             <form action={saveDrug} key={editing?.id ?? "new"}>
+              <SubmissionToken />
               {editing && <input type="hidden" name="id" value={editing.id} />}
               <FieldGrid>
                 <Field label="Drug Name" required span={12}>

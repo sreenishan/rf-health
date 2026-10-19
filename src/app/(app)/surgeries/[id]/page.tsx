@@ -204,6 +204,8 @@ export default async function SurgeryPage({
   const typedReason = clash && form === "reschedule" ? await readSurgeryReason() : "";
   const theatreClash = !!clash && !!typedTheatre && clash.theatre === typedTheatre;
   const surgeonClash = !!clash && clash.surgeonId === s.surgeonId;
+  // The patient's own other case: one patient is in one theatre at a time (GAP-033).
+  const patientClash = !!clash && clash.patientId === s.patientId;
 
   const now = new Date();
   const minStart = datetimeLocalValue(new Date(now.getTime() - MAX_BACKDATE_DAYS * DAY_MS));
@@ -330,7 +332,9 @@ export default async function SurgeryPage({
                 ? `${clash.theatre} and ${clash.surgeonName} are already booked at that time.`
                 : theatreClash
                   ? `${clash.theatre} is already booked at that time.`
-                  : `${clash.surgeonName} is already operating at that time.`}
+                  : patientClash && !surgeonClash
+                    ? "This patient is already scheduled for another surgery at that time."
+                    : `${clash.surgeonName} is already operating at that time.`}
             </p>
             <p className="mt-[4px] text-ink">
               {canAccess(role, `/surgeries/${clash.id}`) ? (
@@ -344,7 +348,8 @@ export default async function SurgeryPage({
               {timeWindowLabel(clash.scheduledAt, clash.durationMinutes)}.
             </p>
             <p className="mt-[4px] text-[12.5px] text-ink-2">
-              Nothing has been changed. Choose another time{theatreClash && !surgeonClash ? " or theatre" : ""} below.
+              Nothing has been changed. Choose another time
+              {theatreClash && !surgeonClash && !patientClash ? " or theatre" : ""} below.
             </p>
           </div>
         </div>
@@ -532,7 +537,8 @@ export default async function SurgeryPage({
                 <div className="mt-[16px] flex flex-col gap-[12px] border-t border-line pt-[14px] sm:flex-row sm:items-center sm:justify-between">
                   <p className="text-[12.5px] text-ink-3">
                     {s.tentativeDate ? `Tentative date: ${fmtDate(s.tentativeDate)}. ` : ""}
-                    Refused if the theatre or {row.surgeon.name} already has a scheduled surgery overlapping that time.
+                    Refused if the theatre, {row.surgeon.name} or the patient already has a scheduled surgery overlapping
+                    that time.
                   </p>
                   <SubmitButton>
                     <CalendarCheck size={15} strokeWidth={2} />

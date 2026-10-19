@@ -29,7 +29,17 @@ import { hashPassword, passwordProblem, passwordsRequiredProblem } from "@/lib/p
 import { ROLE_LABEL } from "@/lib/constants";
 import { recordSecurityEvent, requestSource, type RequestSource } from "@/lib/security-log";
 import { changedFields, loginSaveEvents, specialtyFieldEvent, type Change } from "@/lib/security-events";
+import { clearFailuresIn, lockUsername, recentFailureCount } from "@/lib/sign-in-throttle";
+import { FAILURE_WINDOW_MS, isLocked } from "@/lib/sign-in-lock";
 import { getSpecialty } from "@/lib/specialties";
+import {
+  alreadySent,
+  alreadySubmitted,
+  claimSubmission,
+  sentOnce,
+  submissionOf,
+  type Submission,
+} from "@/lib/submission";
 import {
   SPECIALTY_FIELD_TYPES,
   addSpecialtyField,
@@ -212,10 +222,13 @@ export async function saveService(formData: FormData): Promise<void> {
   if (!values.name || !values.category) done("/masters/services", null);
 
   const source = await requestSource();
-  const savedId = await db.transaction(async (tx) => {
+  const sent = submissionOf(formData, "saveService", me.id);
+  const savedId = await sentOnce("/masters/services", () => db.transaction(async (tx) => {
     const before = id ? await tx.select().from(service).where(eq(service.id, id)).for("update").then(first) : undefined;
     // An id that is not in the master: nothing to change, nothing recorded.
     if (id && !before) return id;
+    // A new service: the same form sent twice adds it once.
+    if (!id) await claimSubmission(tx, sent);
     const saved = id
       ? ((await tx.update(service).set(values).where(eq(service.id, id))), id)
       : (await tx.insert(service).values(values).returning({ id: service.id }).then(one)).id;
@@ -227,7 +240,7 @@ export async function saveService(formData: FormData): Promise<void> {
       changes: changedFields(before ?? null, values, SERVICE_LABELS),
     });
     return saved;
-  });
+  }));
 
   revalidatePath("/billing");
   await flash("Service saved.");
@@ -254,9 +267,12 @@ export async function saveWard(formData: FormData): Promise<void> {
   if (!values.name || !values.roomType) done("/masters/wards", null);
 
   const source = await requestSource();
-  const savedId = await db.transaction(async (tx) => {
+  const sent = submissionOf(formData, "saveWard", me.id);
+  const savedId = await sentOnce("/masters/wards", () => db.transaction(async (tx) => {
     const before = id ? await tx.select().from(ward).where(eq(ward.id, id)).for("update").then(first) : undefined;
     if (id && !before) return id;
+    // A new ward: the same form sent twice adds it once.
+    if (!id) await claimSubmission(tx, sent);
     const saved = id
       ? ((await tx.update(ward).set(values).where(eq(ward.id, id))), id)
       : (await tx.insert(ward).values(values).returning({ id: ward.id }).then(one)).id;
@@ -268,7 +284,7 @@ export async function saveWard(formData: FormData): Promise<void> {
       changes: changedFields(before ?? null, values, WARD_LABELS),
     });
     return saved;
-  });
+  }));
 
   revalidatePath("/beds");
   revalidatePath("/masters/beds");
@@ -298,7 +314,8 @@ export async function saveBed(formData: FormData): Promise<void> {
   if (!bedNumber) done("/masters/beds", null);
 
   const source = await requestSource();
-  const { savedId, wardKept } = await db.transaction(async (tx) => {
+  const sent = submissionOf(formData, "saveBed", me.id);
+  const { savedId, wardKept } = await sentOnce("/masters/beds", () => db.transaction(async (tx) => {
     // The bed as the Audit Log names it: its number and its ward's name.
     const view = async (bedId: number) =>
       (await tx
@@ -346,6 +363,8 @@ export async function saveBed(formData: FormData): Promise<void> {
       return { savedId: id, wardKept: kept };
     }
     if (!hasWard) return { savedId: null, wardKept: false };
+    // A new bed: the same form sent twice adds it once.
+    await claimSubmission(tx, sent);
     const inserted = (await tx.insert(bed).values({ bedNumber, wardId, status: "vacant" }).returning({ id: bed.id }).then(one)).id;
     await recordMasterChange(tx, me.id, source, {
       entity: "bed",
@@ -355,7 +374,7 @@ export async function saveBed(formData: FormData): Promise<void> {
       changes: changedFields(null, (await view(inserted)) ?? { bedNumber }, BED_LABELS),
     });
     return { savedId: inserted, wardKept: false };
-  });
+  }));
 
   revalidatePath("/beds");
   if (wardKept) {
@@ -399,9 +418,12 @@ export async function saveConsultant(formData: FormData): Promise<void> {
   }
 
   const source = await requestSource();
-  const savedId = await db.transaction(async (tx) => {
+  const sent = submissionOf(formData, "saveConsultant", me.id);
+  const savedId = await sentOnce("/masters/consultants", () => db.transaction(async (tx) => {
     const before = id ? await tx.select().from(consultant).where(eq(consultant.id, id)).for("update").then(first) : undefined;
     if (id && !before) return id;
+    // A new consultant: the same form sent twice adds them once.
+    if (!id) await claimSubmission(tx, sent);
     const saved = id
       ? ((await tx.update(consultant).set(values).where(eq(consultant.id, id))), id)
       : (await tx.insert(consultant).values(values).returning({ id: consultant.id }).then(one)).id;
@@ -413,7 +435,7 @@ export async function saveConsultant(formData: FormData): Promise<void> {
       changes: changedFields(before ?? null, values, CONSULTANT_LABELS),
     });
     return saved;
-  });
+  }));
 
   revalidatePath("/opd");
   revalidatePath("/appointments");
@@ -430,6 +452,17 @@ export async function saveConsultant(formData: FormData): Promise<void> {
 function isUniqueViolation(e: unknown): boolean {
   const err = e as { code?: string; cause?: { code?: string } } | null;
   return err?.code === "23505" || err?.cause?.code === "23505";
+}
+
+/**
+ * The duplicate refused was a login's username: app_user's unique username
+ * constraint (app_user_username_unique; a copied schema names it
+ * app_user_username_key).
+ */
+function usernameTaken(e: unknown): boolean {
+  const err = e as { constraint?: string; cause?: { constraint?: string } } | null;
+  const constraint = err?.constraint ?? err?.cause?.constraint ?? "";
+  return isUniqueViolation(e) && /^app_user_username_/.test(constraint);
 }
 
 /**
@@ -552,13 +585,16 @@ export async function saveSpecialty(formData: FormData): Promise<void> {
  * changes. `change` returns the new list, or a refusal for the administrator.
  * Returns the specialty's name, or the refusal; nothing is written on a refusal.
  * The change's security event is written in the same transaction: `key` is the
- * field saved or moved, null for a field being added.
+ * field saved or moved, null for a field being added. `sent`: the form's
+ * one-time token, claimed under the lock once the change is accepted, so the
+ * same form sent twice changes the list once (AlreadySubmitted otherwise).
  */
 async function changeSpecialtyFields(
   specialtyId: number,
   key: string | null,
   audit: { actorId: number; source: RequestSource },
-  change: (fields: SpecialtyField[]) => { fields: SpecialtyField[] } | { error: string }
+  change: (fields: SpecialtyField[]) => { fields: SpecialtyField[] } | { error: string },
+  sent: Submission = null
 ): Promise<{ name: string } | { error: string }> {
   return await db.transaction(async (tx) => {
     const row = await tx
@@ -571,6 +607,7 @@ async function changeSpecialtyFields(
     const before = parseSpecialtyFields(row.templateFields);
     const result = change(before);
     if ("error" in result) return result;
+    await claimSubmission(tx, sent);
     const written = await tx
         .update(specialty)
         .set({ templateFields: result.fields })
@@ -632,7 +669,10 @@ export async function saveSpecialtyField(formData: FormData): Promise<void> {
   redirect(list);
 }
 
-/** Move a specialty field one place up or down in its notes. */
+/**
+ * Move a specialty field one place up or down in its notes. The same move
+ * form sent twice moves the field one place, not two (@/lib/submission).
+ */
 export async function moveSpecialtyField(formData: FormData): Promise<void> {
   const me = await authorize(["admin"]);
   const specialtyId = Number(str(formData, "specialtyId"));
@@ -640,12 +680,21 @@ export async function moveSpecialtyField(formData: FormData): Promise<void> {
   const key = str(formData, "key");
   const direction = str(formData, "direction") === "up" ? "up" : "down";
   const list = `/masters/specialties?edit=${specialtyId}`;
+  const sent = submissionOf(formData, "moveSpecialtyField", me.id);
 
   const audit = { actorId: me.id, source: await requestSource() };
-  const result = await changeSpecialtyFields(specialtyId, key, audit, (fields) => {
-    const next = moveField(fields, key, direction);
-    return next ? { fields: next } : { error: "That field cannot move further." };
-  });
+  const result = await sentOnce(list, () =>
+    changeSpecialtyFields(
+      specialtyId,
+      key,
+      audit,
+      (fields) => {
+        const next = moveField(fields, key, direction);
+        return next ? { fields: next } : { error: "That field cannot move further." };
+      },
+      sent
+    )
+  );
   if ("error" in result) {
     await flash(result.error, "error");
     redirect(list);
@@ -735,7 +784,10 @@ export async function saveDrug(formData: FormData): Promise<void> {
     if (outcome === "missing") done("/masters/drugs", null);
     savedId = id;
   } else {
-    savedId = await db.transaction(async (tx) => {
+    // A new item: the same form sent twice adds it once.
+    const sent = submissionOf(formData, "saveDrug", me.id);
+    savedId = await sentOnce("/masters/drugs", () => db.transaction(async (tx) => {
+      await claimSubmission(tx, sent);
       const inserted = (await tx.insert(drug).values(values).returning({ id: drug.id }).then(one)).id;
       await recordMasterChange(tx, me.id, source, {
         entity: "drug",
@@ -745,7 +797,7 @@ export async function saveDrug(formData: FormData): Promise<void> {
         changes: changedFields(null, values, DRUG_LABELS),
       });
       return inserted;
-    });
+    }));
   }
 
   revalidatePath("/pharmacy");
@@ -782,9 +834,12 @@ export async function savePayer(formData: FormData): Promise<void> {
   if (!values.name) done("/masters/payers", null);
 
   const source = await requestSource();
-  const savedId = await db.transaction(async (tx) => {
+  const sent = submissionOf(formData, "savePayer", me.id);
+  const savedId = await sentOnce("/masters/payers", () => db.transaction(async (tx) => {
     const before = id ? await tx.select().from(payer).where(eq(payer.id, id)).for("update").then(first) : undefined;
     if (id && !before) return id;
+    // A new payer: the same form sent twice adds it once.
+    if (!id) await claimSubmission(tx, sent);
     const saved = id
       ? ((await tx.update(payer).set(values).where(eq(payer.id, id))), id)
       : (await tx.insert(payer).values(values).returning({ id: payer.id }).then(one)).id;
@@ -796,7 +851,7 @@ export async function savePayer(formData: FormData): Promise<void> {
       changes: changedFields(before ?? null, values, PAYER_LABELS),
     });
     return saved;
-  });
+  }));
 
   revalidatePath("/billing");
   revalidatePath("/insurance");
@@ -892,9 +947,15 @@ function isRole(value: string): value is AppUser["role"] {
  * there are: the second waits, then finds it is no longer an administrator and
  * is refused. A role value that is not one of the roles is refused, not guessed.
  *
+ * The username is checked again under that lock, so of two saves of the same
+ * new login sent at once (NEW-006) the second is told the username is taken,
+ * as it would be from the form, rather than failing on the unique constraint.
+ *
  * A password the administrator sets (on a new login, or a reset) is one they
  * know, so the user must replace it at their next password sign-in
  * (must_change_password, HMIS-018/150). Not for the administrator's own login.
+ * It also clears the sign-in lock on the username (GAP-091), in the same
+ * transaction, so a locked-out user can sign in with it straight away.
  *
  * Each kind of change is one security event (HMIS-019), written in the same
  * transaction: created, details, role, disabled or enabled, password set. The
@@ -927,8 +988,12 @@ export async function saveUser(formData: FormData): Promise<void> {
     await flash("Username: 3 to 32 characters, lower-case letters, numbers, dot, dash or underscore.", "error");
     redirect(back);
   }
+  // A new login's form carries a one-time token: sent twice, it adds the login once.
+  const sent = id ? null : submissionOf(formData, "saveUser", me.id);
   const clash = await db.select({ id: appUser.id }).from(appUser).where(eq(appUser.username, username)).then(first);
   if (clash && clash.id !== id) {
+    // Taken by this very form, sent a moment ago.
+    if (await alreadySubmitted(sent)) await alreadySent("/masters/users");
     await flash(`The username "${username}" is already taken.`, "error");
     redirect(back);
   }
@@ -955,7 +1020,7 @@ export async function saveUser(formData: FormData): Promise<void> {
   // nothing. Otherwise two administrators demoting each other could both
   // succeed whenever a third remains, and a stale form could put a login that
   // was just demoted back to Administrator.
-  const outcome = await db.transaction(async (tx) => {
+  const outcome = await sentOnce("/masters/users", () => db.transaction(async (tx) => {
     // Every active administrator, locked until this save commits.
     const admins = await tx
         .select({ id: appUser.id })
@@ -965,15 +1030,30 @@ export async function saveUser(formData: FormData): Promise<void> {
         .for("update");
     if (!admins.some((a) => a.id === me.id)) return { kind: "not-admin" as const };
 
+    // The username, read again once the lock is held: every save waits on it,
+    // so a login another save created a moment ago is seen here (NEW-006).
+    const owner = await tx
+        .select({ id: appUser.id })
+        .from(appUser)
+        .where(and(eq(appUser.username, username), id ? ne(appUser.id, id) : undefined))
+        .then(first);
+    if (owner) return { kind: "taken" as const };
+
     // The login as the Audit Log shows it (the linked consultant by name).
     const consultantName = async (cid: number | null) =>
       cid ? ((await tx.select({ name: consultant.name }).from(consultant).where(eq(consultant.id, cid)).then(first))?.name ?? null) : null;
     const after = { name: values.name, username, role, active, consultant: await consultantName(consultantId) };
-    const record = async (targetId: number, before: Parameters<typeof loginSaveEvents>[0]) => {
+    // A password the administrator sets lets the login in again: it clears
+    // the sign-in lock on the username (and on the one it had before, when the
+    // same save renames it), and the event says so when it was locked (GAP-091).
+    const clearLock = async (usernames: (string | null)[]) =>
+      password ? (await clearFailuresIn(tx, usernames.filter((u): u is string => !!u), new Date())).wasLocked : false;
+    const record = async (targetId: number, before: Parameters<typeof loginSaveEvents>[0], signInLockCleared: boolean) => {
       const events = loginSaveEvents(before, after, {
         passwordSet: !!password,
         ownAccount,
         roleLabel: (r) => ROLE_LABEL[r] ?? r,
+        signInLockCleared,
       });
       for (const e of events) {
         await recordSecurityEvent(tx, { ...e, actorId: me.id, targetUserId: targetId, source });
@@ -981,9 +1061,11 @@ export async function saveUser(formData: FormData): Promise<void> {
     };
 
     if (!id) {
+      // A new login: the same form sent twice adds it once.
+      await claimSubmission(tx, sent);
       const inserted = await tx.insert(appUser).values(withPassword).returning({ id: appUser.id });
       const newId = inserted[0]?.id ?? null;
-      if (newId) await record(newId, null);
+      if (newId) await record(newId, null, await clearLock([username]));
       return { kind: "saved" as const, savedId: newId };
     }
     const isAdminNow = admins.some((a) => a.id === id);
@@ -1002,15 +1084,32 @@ export async function saveUser(formData: FormData): Promise<void> {
         .where(eq(appUser.id, id))
         .returning({ id: appUser.id });
     if (updated.length !== 1) return { kind: "missing" as const };
-    await record(id, {
-      name: current.name,
-      username: current.username,
-      role: current.role,
-      active: current.active,
-      consultant: await consultantName(current.consultantId),
-    });
+    await record(
+      id,
+      {
+        name: current.name,
+        username: current.username,
+        role: current.role,
+        active: current.active,
+        consultant: await consultantName(current.consultantId),
+      },
+      await clearLock([current.username, username])
+    );
     return { kind: "saved" as const, savedId: id };
+  })).catch((e: unknown) => {
+    // The unique username refused it anyway (a writer that does not take the
+    // administrators' lock): the same refusal, nothing written.
+    if (usernameTaken(e)) return { kind: "taken" as const };
+    throw e;
   });
+  if (outcome.kind === "taken") {
+    // Two forms taking the same username at the same moment: the second waited
+    // on the administrators' lock and found it taken. Taken by this very form,
+    // sent at the same moment: "Already recorded" (@/lib/submission).
+    if (await alreadySubmitted(sent)) await alreadySent("/masters/users");
+    await flash(`The username "${username}" is already taken.`, "error");
+    redirect(back);
+  }
   if (outcome.kind === "not-admin") {
     // Their landing screen: the users master is no longer theirs to open.
     await flash("Your administrator access changed. Nothing was saved.", "error");
@@ -1053,6 +1152,58 @@ export async function saveUser(formData: FormData): Promise<void> {
 }
 
 /**
+ * Clear a login's sign-in lock (GAP-091): after too many unsuccessful
+ * password attempts a username is refused for 15 minutes; the administrator
+ * can let the user back in before then without changing the password. The
+ * clear and its security event share one transaction, under the same lock on
+ * the username that sign-in counts under. A login that is not locked (the
+ * window has passed, or the form was sent twice) is left alone and nothing is
+ * recorded: its failures are counted under that lock first, and none of them
+ * is cleared, so a clear can never quietly reset a count still short of the
+ * lock.
+ */
+export async function clearSignInLock(formData: FormData): Promise<void> {
+  const me = await authorize(["admin"]);
+  const id = idOf(formData);
+  if (!id) redirect("/masters/users");
+  const source = await requestSource();
+  const outcome = await db.transaction(async (tx) => {
+    const login = await tx
+      .select({ id: appUser.id, name: appUser.name, username: appUser.username })
+      .from(appUser)
+      .where(eq(appUser.id, id))
+      .then(first);
+    if (!login?.username) return { kind: "missing" as const };
+    // Counted under the username's lock, before anything is deleted: a login
+    // that is not locked keeps its failures as they are.
+    const now = new Date();
+    await lockUsername(tx, login.username);
+    if (!isLocked(await recentFailureCount(tx, login.username, now))) return { kind: "not-locked" as const, name: login.name };
+    const { failures } = await clearFailuresIn(tx, [login.username], now);
+    await recordSecurityEvent(tx, {
+      action: "user.sign_in_lock_cleared",
+      actorId: me.id,
+      targetUserId: login.id,
+      summary: `Cleared the sign-in lock on ${login.name} (${login.username}) after ${failures} unsuccessful attempts`,
+      changes: [{ field: "Sign-in lock", from: `Locked (${failures} unsuccessful attempts in ${FAILURE_WINDOW_MS / 60_000} minutes)`, to: "Cleared" }],
+      source,
+    });
+    return { kind: "cleared" as const, name: login.name };
+  });
+  if (outcome.kind === "missing") {
+    await flash("That login has no username to sign in with. Nothing was changed.", "error");
+    redirect("/masters/users");
+  }
+  revalidatePath("/masters/users");
+  if (outcome.kind === "not-locked") {
+    await flash(`${outcome.name} is not locked out of sign-in. Nothing was changed.`, "info");
+    redirect("/masters/users");
+  }
+  await flash(`Sign-in lock cleared. ${outcome.name} can sign in again now.`);
+  redirect("/masters/users");
+}
+
+/**
  * Security settings. Demo mode on: one-click profiles and the role switcher.
  * Off: every sign-in needs a username and password, and one-click sign-in is
  * refused on the server.
@@ -1063,11 +1214,19 @@ export async function saveUser(formData: FormData): Promise<void> {
  * Demo mode goes off only while an active administrator has a password
  * (HMIS-018): otherwise nobody could sign in to switch it back once the
  * one-click session ends. Refused with the logins to set first.
+ *
+ * Switching it off ends every one-click session (GAP-088), the administrator's
+ * own included, in the same transaction as the setting, and the event counts
+ * them: once passwords are required, nobody stays signed in without one. A
+ * save that keeps it off also ends any one-click session still open (one from
+ * before this rule), and then records that; otherwise it records nothing.
  */
 export async function saveSecurity(formData: FormData): Promise<void> {
   const me = await authorize(["admin"]);
   const demoMode = String(formData.get("demoMode")) === "on";
   const source = await requestSource();
+  const thisSession = (await cookies()).get(SESSION_COOKIE)?.value ?? "";
+  let endedOwn = false;
   const refused = await db.transaction(async (tx) => {
     const before = await tx.select({ id: hospitalProfile.id, demoMode: hospitalProfile.demoMode }).from(hospitalProfile).for("update");
     const was = before[0]?.demoMode;
@@ -1086,15 +1245,28 @@ export async function saveSecurity(formData: FormData): Promise<void> {
       if (problem) return problem;
     }
     await tx.update(hospitalProfile).set({ demoMode });
-    if (before.length > 0 && was !== demoMode) {
+    // Passwords required: no session started without one stays open.
+    const ended = demoMode
+      ? []
+      : await tx.delete(session).where(eq(session.method, "one_click")).returning({ id: session.id });
+    endedOwn = ended.some((s) => s.id === thisSession);
+    const endedNote =
+      ended.length === 0
+        ? null
+        : `${ended.length} one-click session${ended.length === 1 ? " was" : "s were"} signed out${endedOwn ? ", including the administrator's own" : ""}`;
+    const changed = before.length > 0 && was !== demoMode;
+    if (changed || endedNote) {
       const label = (on: boolean) => (on ? "Demo mode (one-click sign-in)" : "Passwords required");
       await recordSecurityEvent(tx, {
         action: "security.demo_mode",
         actorId: me.id,
         summary: demoMode
           ? "Switched demo mode on: one-click sign-in and the role switcher are available"
-          : "Switched demo mode off: every sign-in needs a username and password",
-        changes: [{ field: "Sign-in mode", from: label(was ?? false), to: label(demoMode) }],
+          : `${changed ? "Switched demo mode off" : "Demo mode stays off"}: every sign-in needs a username and password${endedNote ? `; ${endedNote}` : ""}`,
+        changes: [
+          ...(changed ? [{ field: "Sign-in mode", from: label(was ?? false), to: label(demoMode) }] : []),
+          ...(demoMode ? [] : [{ field: "One-click sessions ended", from: null, to: String(ended.length) }]),
+        ],
         source,
       });
     }
@@ -1105,6 +1277,12 @@ export async function saveSecurity(formData: FormData): Promise<void> {
     redirect("/masters/security");
   }
   revalidatePath("/", "layout");
+  if (endedOwn) {
+    // This browser's one-click session was one of them: sign in with a password.
+    (await cookies()).delete(SESSION_COOKIE);
+    await flash("Demo mode is off: passwords are required to sign in. Every one-click session was signed out, yours included.", "success");
+    redirect("/login");
+  }
   await flash(
     demoMode ? "Demo mode is on: one-click sign-in is available." : "Demo mode is off: passwords are required to sign in.",
     demoMode ? "info" : "success"

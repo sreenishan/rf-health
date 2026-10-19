@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
 import { appointment, consultant, db, encounter, first, patient } from "@/lib/db";
 import { canAccess, getCurrentUser } from "@/lib/auth";
 import { currentLocation } from "@/components/patient-header";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!Number.isInteger(id) || !canAccess(user.role, `/patients/${id}`)) {
     return NextResponse.json({ error: "Not available" }, { status: 403 });
   }
+  // Beyond the range of patient.id (int4) no patient has that id: not found, never a database error (GAP-154).
+  if (parseId(raw) === null) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const p = await db.select().from(patient).where(eq(patient.id, id)).then(first);
   if (!p) return NextResponse.json({ error: "Not found" }, { status: 404 });

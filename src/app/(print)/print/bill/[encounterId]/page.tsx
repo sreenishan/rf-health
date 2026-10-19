@@ -10,10 +10,12 @@ import {
   reversalsByLine,
   wardLabel,
   ROOM_RENT,
+  STATUS_BILLED,
 } from "@/lib/billing";
 import { inr } from "@/lib/money";
 import { ageSex, fmtDate } from "@/lib/utils";
 import { requireSignedIn } from "@/lib/auth";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +34,12 @@ const PAYER_TYPE_LABEL: Record<string, string> = {
  * A charge reversed while the bill was voided (GAP-010) prints as it was
  * posted, marked reversed, with its reversal entry (negative) beside it in the
  * same category, so the bill shows both and every total is net of the two.
+ *
+ * Only a billed visit has a final bill (GAP-066). Before the final bill is
+ * generated, and while a voided bill awaits its revision, the same address
+ * prints a PROVISIONAL BILL: the charges posted so far, with no bill number
+ * (one is given only to a final bill) and a note that more may be added.
+ * Who may print it is unchanged.
  */
 export default async function FinalBillPage({
   params,
@@ -40,8 +48,8 @@ export default async function FinalBillPage({
 }) {
   await requireSignedIn();
   const { encounterId: raw } = await params;
-  const encounterId = Number(raw);
-  if (!Number.isInteger(encounterId)) notFound();
+  const encounterId = parseId(raw);
+  if (!encounterId) notFound();
 
   const ctx = await getBillingContext(encounterId);
   if (!ctx) notFound();
@@ -65,10 +73,16 @@ export default async function FinalBillPage({
 
   const isRefund = summary.balance < 0;
   const balance = Math.abs(summary.balance);
+  // A final bill (with its number) only once the visit is billed.
+  const isFinal = enc.status === STATUS_BILLED;
 
   const meta = [
-    { label: "Bill No", value: (await billNo(enc.id)) },
-    { label: "Bill Date", value: fmtDate(summary.billDate) },
+    ...(isFinal
+      ? [
+          { label: "Bill No", value: await billNo(enc.id) },
+          { label: "Bill Date", value: fmtDate(summary.billDate) },
+        ]
+      : [{ label: "Printed", value: fmtDate(new Date()) }]),
     { label: "UHID", value: patient.uhid },
     ...(admission
       ? [
@@ -112,11 +126,22 @@ export default async function FinalBillPage({
 
   return (
     <PrintLayout
-      docTitle="FINAL BILL"
+      docTitle={isFinal ? "FINAL BILL" : "PROVISIONAL BILL"}
       meta={meta}
-      footerNote="Computer-generated bill · no signature required."
+      footerNote={
+        isFinal
+          ? "Computer-generated bill · no signature required."
+          : "Provisional bill · not a final bill · computer-generated, no signature required."
+      }
     >
       <DocFieldRow fields={identity} cols={4} />
+
+      {!isFinal && (
+        <p className="mt-2 border border-ink px-2 py-1 text-[9.5px] font-semibold leading-snug" data-provisional-bill>
+          Provisional: the charges posted to this visit so far. This is not a final bill and has no bill number;
+          charges may still be added or reversed before the final bill is issued at the billing counter.
+        </p>
+      )}
 
       {/* ── Line items ────────────────────────────────────────────────────── */}
       <table className="mt-3 w-full border-collapse text-[10px]">

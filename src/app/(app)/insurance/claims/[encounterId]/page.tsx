@@ -17,6 +17,7 @@ import { BillLineDescription } from "@/components/bill-line-description";
 import { StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Input, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -33,6 +34,7 @@ import {
   RecoveryBar,
 } from "../../_lib/ui";
 import { requirePageAccess } from "@/lib/auth";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -54,8 +56,8 @@ export default async function ClaimRecordPage({
 }) {
   await requirePageAccess();
   const { encounterId: raw } = await params;
-  const encounterId = Number(raw);
-  if (!Number.isInteger(encounterId)) notFound();
+  const encounterId = parseId(raw);
+  if (!encounterId) notFound();
 
   const ctx = await getBillingContext(encounterId);
   if (!ctx) notFound();
@@ -76,6 +78,10 @@ export default async function ClaimRecordPage({
   /** What a claim would be raised for: the payer's share of the posted bill. */
   const claimable = summary.payerTotal;
   const isBilled = enc.status === STATUS_BILLED;
+  // A bill number belongs to a final bill only (GAP-066): before billing, and
+  // while a voided bill awaits its revision, there is none to show, and the
+  // printed bill is the provisional one.
+  const billNumber = isBilled ? await billNo(encounterId) : null;
   const isClosed = !!cl && (cl.status === "settled" || cl.status === "rejected");
   const recovered = rec.claimed > 0 ? Math.round((rec.settled / rec.claimed) * 100) : 0;
 
@@ -90,8 +96,8 @@ export default async function ClaimRecordPage({
         title="Claim"
         subtitle={
           <>
-            {enc.type.toUpperCase()} · {enc.department} · {consultant.name} · Bill{" "}
-            {billNo(encounterId)}
+            {enc.type.toUpperCase()} · {enc.department} · {consultant.name} ·{" "}
+            {billNumber ? <>Bill {billNumber}</> : "Not billed yet"}
             {cl && <> · {cl.claimNo}</>}
           </>
         }
@@ -100,7 +106,7 @@ export default async function ClaimRecordPage({
             href={`/print/bill/${encounterId}`}
             className={buttonVariants({ variant: "secondary" })}
           >
-            Open Final Bill
+            {billNumber ? "Open Final Bill" : "Open Provisional Bill"}
           </Link>
         }
       />
@@ -124,8 +130,8 @@ export default async function ClaimRecordPage({
               <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-4 px-3 py-3">
                 {/* The number it gets if submitted now (its year is the claim's own). */}
                 <Fact label="Claim No." value={claimNo(encounterId, new Date())} />
-                <Fact label="Bill" value={billNo(encounterId)} />
-                <Fact label="Bill date" value={fmtDate(summary.billDate)} />
+                <Fact label="Bill" value={billNumber ?? "Not billed yet"} />
+                <Fact label="Bill date" value={billNumber ? fmtDate(summary.billDate) : "–"} />
                 <Fact label="Bill gross" value={inr(summary.gross)} />
               </div>
 
@@ -139,6 +145,7 @@ export default async function ClaimRecordPage({
                 </p>
                 {isBilled && claimable > 0 ? (
                   <form action={submitClaim}>
+                    <SubmissionToken />
                     <input type="hidden" name="encounterId" value={encounterId} />
                     <SubmitButton>Submit Claim · {inr(claimable)}</SubmitButton>
                   </form>
@@ -190,6 +197,7 @@ export default async function ClaimRecordPage({
                 </div>
               ) : (
                 <form action={recordClaimOutcome} className="border-t border-line bg-surface-3">
+                  <SubmissionToken />
                   <input type="hidden" name="encounterId" value={encounterId} />
 
                   <div className="grid grid-cols-1 md:grid-cols-[150px_150px_minmax(0,1fr)] items-start gap-3 px-3 py-3">
@@ -502,8 +510,8 @@ export default async function ClaimRecordPage({
               <RailRow label="Payer" value={payer.name} />
               <RailRow label="Policy no." value={ctx.policyNo ?? "–"} />
               <RailRow label="Patient co-pay" value={`${payer.copayPercent}%`} />
-              <RailRow label="Bill no." value={billNo(encounterId)} />
-              <RailRow label="Bill date" value={fmtDate(summary.billDate)} />
+              <RailRow label="Bill no." value={billNumber ?? "Not billed yet"} />
+              <RailRow label="Bill date" value={billNumber ? fmtDate(summary.billDate) : "–"} />
               {summary.roomDifferential > 0 && (
                 <RailRow
                   label="Room differential"

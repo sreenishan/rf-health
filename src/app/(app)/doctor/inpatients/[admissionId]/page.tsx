@@ -30,6 +30,7 @@ import { NoteAddenda } from "@/components/note-addenda";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Select } from "@/components/ui/field";
 import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -58,6 +59,7 @@ import { InvestigationsPanel, PrescriptionPanel, investigationsTotal } from "../
 import { requirePageAccess } from "@/lib/auth";
 import { handoverConsultants, stayMovements } from "@/lib/stay-movements";
 import { ChangeConsultantForm, StayMovementsList } from "@/components/stay-transfers";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -68,7 +70,8 @@ export default async function InpatientChartPage({
 }) {
   const user = await requirePageAccess();
   const { admissionId } = await params;
-  const id = Number(admissionId);
+  const id = parseId(admissionId);
+  if (!id) notFound();
 
   const row = await db
       .select()
@@ -196,6 +199,11 @@ export default async function InpatientChartPage({
   // Drafts are per user (see NoteDraftKeeper).
   const roundDraftKey = `round-${user.id}-${adm.id}`;
   const dischargeDraftKey = `discharge-${user.id}-${adm.id}`;
+  // The stay's discharge summary is this user's own: their discharge draft is
+  // spent. A doctor whose discharge lost to another's (two at once) keeps the
+  // summary they typed as a draft (GAP-126).
+  const ownDischarge =
+    notes.find((n) => n.templateKey === DISCHARGE_TEMPLATE_KEY)?.authoredBy === user.id;
 
   return (
     <>
@@ -257,10 +265,15 @@ export default async function InpatientChartPage({
               : "–"
           }
         />
-        {discharged && (
+        {adm.dischargedAt && (
           <Stat
             label="Discharged"
-            value={`${fmtDateTime(adm.dischargedAt)} · ${adm.dischargeType ?? ""}`}
+            value={
+              <>
+                <time dateTime={adm.dischargedAt.toISOString()}>{fmtDateTime(adm.dischargedAt)}</time>
+                {` · ${adm.dischargeType ?? ""}`}
+              </>
+            }
           />
         )}
       </StatStrip>
@@ -337,6 +350,7 @@ export default async function InpatientChartPage({
                 bodyClassName="p-0"
               >
                 <form action={saveRoundNote}>
+                  <SubmissionToken />
                   <input type="hidden" name="admissionId" value={adm.id} />
                   <input type="hidden" name="templateKey" value={template.key} />
                   {/* Keeps the round note through an order raised meanwhile or a
@@ -368,6 +382,7 @@ export default async function InpatientChartPage({
                 bodyClassName="p-0"
               >
                 <form action={dischargePatient}>
+                  <SubmissionToken />
                   <input type="hidden" name="admissionId" value={adm.id} />
                   {/* Keeps the summary through an order raised meanwhile or a refused discharge. */}
                   <NoteDraftKeeper draftKey={dischargeDraftKey} />
@@ -415,7 +430,7 @@ export default async function InpatientChartPage({
           {discharged && (
             <Panel title="Discharged" bodyClassName="p-0">
               <NoteDraftSpent draftKey={roundDraftKey} />
-              <NoteDraftSpent draftKey={dischargeDraftKey} />
+              {ownDischarge && <NoteDraftSpent draftKey={dischargeDraftKey} />}
               <div className="flex flex-wrap items-center gap-x-8 gap-y-3 px-3.5 py-3">
                 <Figure
                   label="Length of stay"

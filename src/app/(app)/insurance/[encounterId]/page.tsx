@@ -17,12 +17,14 @@ import { BillLineDescription } from "@/components/bill-line-description";
 import { StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Input, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { coverage, getPreauth, noteDiagnosis, preauthNo } from "../_lib/data";
 import { Cap, CoverageBar, Fact, Figure, LedgerRow, PreauthBadge, RailList, RailRow } from "../_lib/ui";
-import { requirePageAccess } from "@/lib/auth";
+import { canAccess, requirePageAccess } from "@/lib/auth";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -48,10 +50,10 @@ export default async function PreauthRecordPage({
 }: {
   params: Promise<{ encounterId: string }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const { encounterId: raw } = await params;
-  const encounterId = Number(raw);
-  if (!Number.isInteger(encounterId)) notFound();
+  const encounterId = parseId(raw);
+  if (!encounterId) notFound();
 
   const ctx = await getBillingContext(encounterId);
   if (!ctx) notFound();
@@ -92,12 +94,15 @@ export default async function PreauthRecordPage({
           </>
         }
         actions={
-          <Link
-            href={`/billing/${encounterId}`}
-            className={buttonVariants({ variant: "secondary" })}
-          >
-            Open Billing
-          </Link>
+          // Only to a role that may open the billing screen (GAP-201): not the insurance desk.
+          canAccess(user.role, `/billing/${encounterId}`) ? (
+            <Link
+              href={`/billing/${encounterId}`}
+              className={buttonVariants({ variant: "secondary" })}
+            >
+              Open Billing
+            </Link>
+          ) : undefined
         }
       />
 
@@ -120,6 +125,7 @@ export default async function PreauthRecordPage({
               bodyClassName="p-0"
             >
               <form action={raisePreauth}>
+                <SubmissionToken />
                 <input type="hidden" name="encounterId" value={encounterId} />
 
                 <div className="grid grid-cols-1 md:grid-cols-[150px_minmax(0,1fr)_150px] items-start gap-3 border-b border-line px-[20px] py-3">
@@ -226,6 +232,7 @@ export default async function PreauthRecordPage({
                 </div>
               ) : (
                 <form action={decidePreauth} className="border-t border-line bg-surface-3">
+                  <SubmissionToken />
                   <input type="hidden" name="encounterId" value={encounterId} />
 
                   <div className="grid grid-cols-1 md:grid-cols-[170px_minmax(0,1fr)] items-start gap-3 px-3 py-3">

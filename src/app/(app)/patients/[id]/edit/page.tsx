@@ -11,6 +11,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, FormSection, Input, Select, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { requirePageAccess } from "@/lib/auth";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,9 @@ export const dynamic = "force-dynamic";
 export default async function EditPatientPage({ params }: { params: Promise<{ id: string }> }) {
   await requirePageAccess();
   const { id } = await params;
-  const p = await db.select().from(patient).where(eq(patient.id, Number(id))).then(first);
+  const patientId = parseId(id);
+  if (!patientId) notFound();
+  const p = await db.select().from(patient).where(eq(patient.id, patientId)).then(first);
   if (!p) notFound();
 
   return (

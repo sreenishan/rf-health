@@ -17,6 +17,7 @@ import { PageHeader, Panel } from "@/components/ui/panel";
 import { radiologyContext, reportingConsultants } from "../../_lib/queries";
 import { defaultTechnique, findingsHint, IMPRESSION_HINT } from "../../_lib/studies";
 import { ModalityTag, RailList, RailRow, StageBadge } from "../../_lib/ui";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -42,8 +43,8 @@ export default async function RadiologyReportPage({
 }) {
   await requirePageAccess();
   const { orderId: raw } = await params;
-  const orderId = Number(raw);
-  if (!Number.isInteger(orderId)) notFound();
+  const orderId = parseId(raw);
+  if (!orderId) notFound();
 
   const ctx = await radiologyContext(orderId);
   if (!ctx) notFound();

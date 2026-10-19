@@ -23,6 +23,15 @@ export function isUniqueViolation(e: unknown): boolean {
 }
 
 /**
+ * The statement named a table that does not exist (SQLSTATE 42P01): a
+ * deployment that reached the database before the migration creating it.
+ */
+export function isUndefinedTable(e: unknown): boolean {
+  const err = e as { code?: string; cause?: { code?: string } } | null;
+  return err?.code === "42P01" || err?.cause?.code === "42P01";
+}
+
+/**
  * What a script prints when it fails. Drizzle wraps a failed query in a
  * DrizzleQueryError whose message is the statement and every parameter
  * ("Failed query: ... params: ..."), with Postgres's own error as its cause.

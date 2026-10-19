@@ -45,6 +45,7 @@ import { nextSampleSerial } from "@/app/(app)/lab/_lib/queries";
 import { reportingConsultants } from "@/app/(app)/radiology/_lib/queries";
 import { inferModality, type RadiologyStage } from "@/app/(app)/radiology/_lib/studies";
 import { flash } from "@/lib/flash";
+import { claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
 
 /**
  * Every mutation the laboratory and radiology desks make.
@@ -554,10 +555,12 @@ const REPORTED = "reported" satisfies RadiologyStage;
  * still open (consultants order imaging through `addLabOrder`). Name,
  * modality and rate are copied off the service master at the moment of
  * ordering, so a later price revision never rewrites an order already raised.
+ * The same form sent twice raises one study (@/lib/submission).
  */
 export async function raiseRadiologyOrder(fd: FormData) {
-  await authorize(["radiology"]);
+  const user = await authorize(["radiology"]);
   const encounterId = num(fd, "encounterId");
+  const sent = submissionOf(fd, "raiseRadiologyOrder", user.id);
   const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
   const svc = await db.select().from(service).where(eq(service.id, num(fd, "serviceId"))).then(first);
 
@@ -568,8 +571,9 @@ export async function raiseRadiologyOrder(fd: FormData) {
     !!enc &&
     !enc.endedAt &&
     !!svc &&
-    (await db.transaction(async (tx) => {
+    (await sentOnce("/radiology", () => db.transaction(async (tx) => {
       if (!(await lockUnbilledEncounter(tx, encounterId))) return false;
+      await claimSubmission(tx, sent);
       await tx.insert(radiologyOrder)
               .values({
                 encounterId,
@@ -581,7 +585,7 @@ export async function raiseRadiologyOrder(fd: FormData) {
                 status: ORDERED,
               });
       return true;
-    }));
+    })));
 
   revalidatePath("/radiology");
   if (placed) await flash("Imaging study ordered.");

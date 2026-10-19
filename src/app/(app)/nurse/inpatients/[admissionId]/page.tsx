@@ -20,6 +20,7 @@ import { PageHeader, Panel, EmptyState, Stat, StatStrip } from "@/components/ui/
 import { StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Select, Textarea } from "@/components/ui/field";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { PatientHeader } from "@/components/patient-header";
@@ -33,6 +34,7 @@ import { recorderNames } from "@/lib/signers";
 import { canAct } from "@/lib/action-roles";
 import { freeBedsByWard, stayMovements } from "@/lib/stay-movements";
 import { StayMovementsList, TransferBedForm } from "@/components/stay-transfers";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -57,8 +59,8 @@ export default async function WardChartPage({
 }) {
   const user = await requirePageAccess();
   const { admissionId } = await params;
-  const id = Number(admissionId);
-  if (!Number.isFinite(id)) notFound();
+  const id = parseId(admissionId);
+  if (!id) notFound();
 
   const row = await db
       .select({ adm: admission, enc: encounter, pat: patient, doc: consultant })
@@ -185,6 +187,7 @@ export default async function WardChartPage({
             bodyClassName="p-0"
           >
             <form action={addNursingNote}>
+              <SubmissionToken />
               <input type="hidden" name="admissionId" value={row.adm.id} />
               <div className="px-3.5 py-4">
                 <FieldGrid>
@@ -235,6 +238,7 @@ export default async function WardChartPage({
             bodyClassName="p-0"
           >
             <form action={addWardVitals}>
+              <SubmissionToken />
               <input type="hidden" name="admissionId" value={row.adm.id} />
               <div className="px-3.5 py-4">
                 <VitalsFields span={6} />
@@ -327,7 +331,7 @@ export default async function WardChartPage({
                     {fmtDate(n.recordedAt)}
                   </TD>
                   <TD className="tnum whitespace-nowrap align-top text-ink-2">
-                    {fmtTime(n.recordedAt)}
+                    <time dateTime={n.recordedAt.toISOString()}>{fmtTime(n.recordedAt)}</time>
                   </TD>
                   <TD className="whitespace-nowrap align-top">
                     <span className="microlabel">{n.shift}</span>

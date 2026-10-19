@@ -7,6 +7,7 @@ import { inr } from "@/lib/money";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Select, Textarea } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
 import { addLabOrder, addPrescription } from "@/app/actions/clinical";
@@ -141,6 +142,7 @@ export async function InvestigationsPanel({
 
       {options ? (
         <form key={`inv-${rows.length}`} action={addLabOrder}>
+          <SubmissionToken />
           <input type="hidden" name="encounterId" value={encounterId} />
           <input type="hidden" name="returnTo" value={returnTo} />
           <RaiseBlock title="Raise an investigation">

@@ -6,6 +6,7 @@ import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { saveWard } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
 import { requirePageAccess } from "@/lib/auth";
@@ -77,6 +78,7 @@ export default async function MastersWardsPage({
         <div className="col-span-12 max-w-[720px] 2xl:col-span-4 2xl:max-w-none">
           <Panel title={editing ? `Edit ${editing.name}` : "Add Ward"}>
             <form action={saveWard} key={editing?.id ?? "new"}>
+              <SubmissionToken />
               {editing && <input type="hidden" name="id" value={editing.id} />}
               <FieldGrid>
                 <Field label="Ward Name" required span={12}>

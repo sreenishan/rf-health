@@ -20,6 +20,7 @@ import {
 import { ageSex, fmtDate } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
@@ -27,6 +28,7 @@ import { PatientHeader } from "@/components/patient-header";
 import { withParams } from "../../appointments/_lib/scheduling";
 import { searchPatients } from "../../appointments/_lib/scheduling-ui";
 import { plannableSurgeons } from "../_lib/queries";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -50,10 +52,10 @@ export default async function PlanSurgeryPage({
   if (!canAct(user.role, "planSurgery")) redirect("/no-access");
   const sp = await searchParams;
   const q = (sp.q ?? "").trim();
-  const patientId = Number(sp.patientId);
+  const patientId = parseId(sp.patientId);
 
   const selected =
-    Number.isInteger(patientId) && patientId > 0
+    patientId
       ? await db.select().from(patient).where(eq(patient.id, patientId)).then(first)
       : undefined;
   const fromRecord = !!selected && !q;
@@ -158,6 +160,7 @@ async function PlanForm({
 
   return (
     <form action={planSurgery}>
+      <SubmissionToken />
       <input type="hidden" name="patientId" value={patientRow.id} />
       <PatientHeader
         patient={patientRow}

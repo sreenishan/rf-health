@@ -66,6 +66,7 @@ export const ACTION_ROLES = {
   savePayer: ["admin"],
   saveIcdCode: ["admin"],
   saveUser: ["admin"],
+  clearSignInLock: ["admin"],
   saveSecurity: ["admin"],
   resetDemo: ["admin"],
   // mrd.ts

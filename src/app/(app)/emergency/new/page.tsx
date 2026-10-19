@@ -14,12 +14,14 @@ import { bookableSpecialties } from "@/lib/specialties";
 import { cn, fmtDateTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { InpatientNotice } from "@/components/inpatient-notice";
 import { withParams } from "../../appointments/_lib/scheduling";
 import { PatientPicker, StepTitle } from "../../appointments/_lib/scheduling-ui";
 import { requirePageAccess } from "@/lib/auth";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -119,7 +121,7 @@ export default async function CasualtyIntakePage({
   const selectedPatient = await db
       .select()
       .from(patient)
-      .where(eq(patient.id, Number(sp.patientId ?? 0))).then(first);
+      .where(eq(patient.id, parseId(sp.patientId) ?? 0)).then(first);
 
   const level = TRIAGE_LEVELS.find((l) => l.value === sp.level)?.value;
 
@@ -167,6 +169,7 @@ export default async function CasualtyIntakePage({
         />
       ) : (
         <form action={registerCasualtyArrival}>
+          <SubmissionToken />
           <input type="hidden" name="consultantId" value={chosen.id} />
 
           <PatientPicker

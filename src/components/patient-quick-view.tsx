@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AlertTriangle, BedDouble, CalendarDays, Eye, Phone, Stethoscope, X } from "lucide-react";
+import { canAccess } from "@/lib/access";
 import { hasRecordedAllergy } from "@/lib/allergy";
 import { APPOINTMENT_STATUS, ENCOUNTER_STATUS } from "@/lib/constants";
 import { ageSex, cn, fmtDate, fmtDateTime } from "@/lib/utils";
@@ -61,9 +62,10 @@ export function QuickViewButton({ patientId, name }: { patientId: number; name: 
 /**
  * The patient quick view: a right-hand drawer with the essentials (identity,
  * allergies, where the patient is, recent visits, next appointments) and a
- * link to the full record. One instance lives in the app shell.
+ * link to the full record. One instance lives in the app shell, which passes
+ * the signed-in role so the drawer links only to screens that role may open.
  */
-export function PatientQuickView() {
+export function PatientQuickView({ role }: { role: string }) {
   const [id, setId] = useState<number | null>(null);
   const [data, setData] = useState<Summary | null>(null);
   const [failed, setFailed] = useState(false);
@@ -220,9 +222,9 @@ export function PatientQuickView() {
               </Section>
 
               <Section title="Upcoming appointments" empty="Nothing booked.">
-                {data.upcoming.map((a) => (
-                  <li key={a.id}>
-                    <Link href={`/appointments/${a.id}`} className="flex items-start gap-[10px] px-[20px] py-[10px] hover:bg-surface-3">
+                {data.upcoming.map((a) => {
+                  const body = (
+                    <>
                       <CalendarDays size={15} strokeWidth={1.75} aria-hidden className="mt-[2px] shrink-0 text-ink-3" />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[13.5px] font-medium text-ink tnum">{fmtDateTime(new Date(a.slotAt))}</span>
@@ -230,9 +232,21 @@ export function PatientQuickView() {
                           {a.consultant} · {a.department} · {APPOINTMENT_STATUS[a.status as keyof typeof APPOINTMENT_STATUS] ?? a.status}
                         </span>
                       </span>
-                    </Link>
-                  </li>
-                ))}
+                    </>
+                  );
+                  return (
+                    <li key={a.id}>
+                      {/* A link only for a role that may open the appointment (GAP-201): billing reads it here. */}
+                      {canAccess(role, `/appointments/${a.id}`) ? (
+                        <Link href={`/appointments/${a.id}`} className="flex items-start gap-[10px] px-[20px] py-[10px] hover:bg-surface-3">
+                          {body}
+                        </Link>
+                      ) : (
+                        <div className="flex items-start gap-[10px] px-[20px] py-[10px]">{body}</div>
+                      )}
+                    </li>
+                  );
+                })}
               </Section>
 
               <p className="px-[20px] pb-[20px] pt-[4px] text-[12px] text-ink-3">Registered {fmtDate(new Date(p.createdAt))}</p>

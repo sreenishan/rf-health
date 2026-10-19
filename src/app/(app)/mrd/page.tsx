@@ -6,7 +6,7 @@ import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { buttonVariants } from "@/components/ui/button";
 import { getCodingWorklist, getCaseRecords, mrdPosition } from "./_lib/data";
 import { CaseSheetMark } from "./_lib/ui";
-import { requirePageAccess } from "@/lib/auth";
+import { canAccess, requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -15,13 +15,15 @@ export const dynamic = "force-dynamic";
  * oldest discharge first. This is the desk's entire job: work the list to zero.
  */
 export default async function MrdWorklistPage() {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const now = new Date();
   const worklist = await getCodingWorklist(now);
   const records = await getCaseRecords(undefined, now);
   const pos = await mrdPosition(worklist, records);
 
   if (pos.masterSize === 0) {
+    // Masters is the administrator's: the medical records desk is told whom to ask, not given a link it cannot open.
+    const canOpenMaster = canAccess(user.role, "/masters/icd");
     return (
       <>
         <PageHeader title="Coding Worklist" subtitle="Medical Records" />
@@ -29,11 +31,17 @@ export default async function MrdWorklistPage() {
           <EmptyState
             icon={<FileSearch size={20} />}
             title="No ICD-10 master loaded"
-            message="Coding needs a code list to search against. Load the ICD-10 master from Masters before this worklist can be worked."
+            message={
+              canOpenMaster
+                ? "Coding needs a code list to search against. Load the ICD-10 master from Masters before this worklist can be worked."
+                : "Coding needs a code list to search against. Ask the administrator to load the ICD-10 master in Masters; this worklist can be worked once it is there."
+            }
             action={
-              <Link href="/masters/icd" className={buttonVariants({ variant: "secondary" })}>
-                Go to ICD-10 Master
-              </Link>
+              canOpenMaster ? (
+                <Link href="/masters/icd" className={buttonVariants({ variant: "secondary" })}>
+                  Go to ICD-10 Master
+                </Link>
+              ) : undefined
             }
           />
         </Panel>

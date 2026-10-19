@@ -7,6 +7,7 @@ import { isDemoMode, requirePageAccess } from "@/lib/auth";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { resetAllowed, secureCookies } from "@/lib/deployment";
 import { PASSWORD_RULE } from "@/lib/passwords";
+import { FAILURE_WINDOW_MS, MAX_FAILURES } from "@/lib/sign-in-lock";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { MastersNav } from "../_lib/nav";
@@ -66,7 +67,7 @@ export default async function SecurityPage() {
               {option(
                 "off",
                 "Passwords required",
-                "Everyone signs in with a username and password. One-click sign-in and the role switcher are switched off."
+                "Everyone signs in with a username and password. One-click sign-in and the role switcher are switched off, and everyone signed in with one click (you too, if you did) is signed out."
               )}
             </div>
             <div className="mt-[16px] flex items-center justify-between gap-[12px] border-t border-line pt-[16px]">
@@ -114,6 +115,10 @@ export default async function SecurityPage() {
             {rule("Password rule", PASSWORD_RULE)}
             {rule("Passwords set for someone", "Changed by the user at their next sign-in")}
             {rule("Password storage", "Salted scrypt hash, never shown")}
+            {rule(
+              "Sign-in lock",
+              `${MAX_FAILURES} unsuccessful attempts in ${FAILURE_WINDOW_MS / 60_000} minutes lock a username for that long; a new password or Clear sign-in lock in Users & Roles ends it`
+            )}
             {rule("Screen access", "Each role opens its own menu; Administrator opens all")}
             {rule("Session cookie", secureCookies() ? "Secure: sent over HTTPS only" : "Also sent over plain http on this deployment")}
             {rule("Reset Demo", resetAllowed() ? "Available on this deployment" : "Switched off on this deployment")}

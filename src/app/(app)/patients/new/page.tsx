@@ -7,12 +7,14 @@ import { PageHeader, Panel } from "@/components/ui/panel";
 import { Field, FieldGrid, FormSection, Input, Select, Textarea } from "@/components/ui/field";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { BLOOD_GROUPS, SEXES } from "@/lib/constants";
 import { formatUhid } from "@/lib/numbering";
 import { SEX_LABEL, ageSex } from "@/lib/utils";
 import { readRegistrationDraft } from "@/lib/registration-draft";
 import { REGISTRATION_CONSENT } from "@/lib/consent";
 import { requirePageAccess } from "@/lib/auth";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -58,8 +60,8 @@ export default async function NewPatientPage({
 
   // Back from a save that stopped on a likely duplicate: show the match and put
   // what the clerk typed back into the form.
-  const duplicateId = Number(sp.duplicate);
-  const match = Number.isInteger(duplicateId)
+  const duplicateId = parseId(sp.duplicate);
+  const match = duplicateId
     ? await db
         .select({ id: patient.id, uhid: patient.uhid, name: patient.name, age: patient.age, sex: patient.sex, phone: patient.phone })
         .from(patient)
@@ -88,6 +90,8 @@ export default async function NewPatientPage({
       />
 
       <form action={registerPatient}>
+        {/* Sent twice (either button), the form registers one patient. */}
+        <SubmissionToken />
         {/* Pressing Enter submits the form's first submit button. Keep that the
             plain save (which asks again about a likely duplicate), never the
             "Register as a new patient" confirmation in the warning below. */}

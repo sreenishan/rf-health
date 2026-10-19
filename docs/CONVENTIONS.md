@@ -117,6 +117,32 @@ workstreams produce one coherent application rather than seven dialects.
   passwords set or changed, demo mode, Reset Demo and every masters save write
   a `security_event` row via `recordSecurityEvent()` from `@/lib/security-log`,
   in the same transaction as the change, never with a password or a hash.
+  A signed-in user refused a screen (`requirePageAccess` or the shell) or an
+  action (`authorize`) is recorded too (GAP-090), once per login and target a
+  minute; signed-out requests are not. Switching demo mode off ends every
+  one-click session in the same transaction (GAP-088), and a one-click
+  sign-in re-reads demo mode under the same row lock as its session starts.
+- **Bill numbers belong to final bills (GAP-066).** Before a visit is billed
+  (and while a voided bill awaits its revision) `/print/bill` prints a
+  PROVISIONAL BILL with no bill number, and the claim screen shows none.
+- **Sign-in lock.** Five unsuccessful password attempts for one username in
+  15 minutes lock it (`@/lib/sign-in-lock`, counted in `@/lib/sign-in-throttle`
+  under an advisory lock, so parallel guesses cannot pass the limit). The
+  current-password check on My Account counts towards the same lock. An
+  administrator's new password, or "Clear sign-in lock" in Users & Roles,
+  clears it ("Clear sign-in lock" on a login that is not locked changes
+  nothing). An attempt that cannot be counted is refused unchecked ("try
+  again shortly"); only a missing `sign_in_failure` table (SQLSTATE 42P01)
+  lets sign-in through without the lock.
+- **Pages that only run one action** (`/surgeries/new`, `/appointments/new`)
+  open for exactly the roles of that action (`ACTION_SCREENS` in
+  `@/lib/access`, from `ACTION_ROLES`). A link to another module's screen is
+  shown only when `canAccess` allows it. Route ids are read with `parseId`
+  (`@/lib/ids`): an id outside the integer range is not found, not an error.
+  `tests/access-matrix.spec.ts` holds every screen, document, API route and
+  server action to these rules for every role (and signed out), and every
+  action to `authorize([...])` as its first statement, copied exactly in
+  `ACTION_ROLES`: a new screen or action is covered the day it is added.
 - **Safe by default.** Reset Demo, auto-seeding and non-Secure cookies need an
   explicit environment flag (`@/lib/deployment`); no password is ever written
   in the code (seeded logins use `HMS_SEED_PASSWORD`).
@@ -136,6 +162,27 @@ workstreams produce one coherent application rather than seven dialects.
   On success, call `await flash("Patient registered successfully.")` from
   `@/lib/flash` just before the redirect; the shell shows it once as a toast.
   Validation exits and refusals keep their on-page messages instead.
+- **A form that writes a new record carries a one-time token** (GAP-057,
+  migration 0016, `form_submission`). Put `<SubmissionToken />` from
+  `@/components/submission-token` (a server component: a fresh random token
+  per render) inside the form. In the action, read it with
+  `submissionOf(fd, "actionName", user.id)` and claim it with
+  `claimSubmission(tx, sent)` inside the transaction that writes, after the
+  locks and refusals and just before the first write, with the transaction
+  wrapped in `sentOnce(back, ...)` (all from `@/lib/submission`). The same
+  rendered form sent twice, back to back or at the same moment, then writes
+  once, and the second answer is "Already recorded: this form was sent once
+  already." A refusal or an error rolls the claim back, so the form can be sent
+  again. Where a path writes nothing because this form already moved the
+  record on, check `alreadySubmitted(sent)` and answer with `alreadySent(back)`
+  instead of the success message. A post without a token behaves as before.
+  Every success must re-render the form (a redirect or a revalidated page), so
+  the next entry on the same screen gets a new token. Used tokens are purged
+  after 30 days by the claims themselves.
+- **One open casualty arrival per patient** (GAP-023): under the patient's row
+  lock, `registerCasualtyArrival` refuses a new arrival while the patient has
+  one still to be seen and not closed (`openCasualtyArrival` in
+  `@/lib/casualty`), and the board opens on the existing arrival.
 - Data access is Drizzle + Postgres (Supabase), imported from `@/lib/db`.
   Every query is **async**: `await db.select()...`. One row:
   `.then(first)` (row or undefined); an `INSERT ... RETURNING` row:

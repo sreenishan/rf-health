@@ -1,4 +1,4 @@
-import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
+import { ENCOUNTER_STATUS, ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { acuityMeta, acuityRank, dayBounds } from "@/app/(app)/appointments/_lib/scheduling";
 import { fmtDateTime, fmtTime } from "@/lib/utils";
 import { isClosedVisit } from "@/lib/visit-closure";
@@ -126,6 +126,28 @@ export function cueTime(startedAt: Date, now: Date): string {
 /** "Red: immediate", "Amber: urgent", "Green: standard". */
 export function acuityLabel(level: string): string {
   return acuityMeta(level).label;
+}
+
+/**
+ * One open casualty arrival per patient (GAP-023, C-CAS-1). An arrival is open
+ * while its visit is still to be seen (waiting, vitals done, in consultation)
+ * and was not closed (Entered in Error, Left Without Being Seen), whatever day
+ * it came in: the board still carries it. While a patient has one, a second
+ * arrival is refused (registerCasualtyArrival, under the patient's row lock),
+ * so two staff triaging the same patient at once put one arrival on the
+ * board, not two red ones.
+ */
+export function openCasualtyArrival(status: string): boolean {
+  return !isClosedVisit(status) && stillToBeSeen(status);
+}
+
+/** The refusal of a second arrival, naming the open one (the board highlights it). */
+export function openArrivalRefusal(
+  open: { patientName: string; level: string; arrivedAt: Date; status: string },
+  now: Date
+): string {
+  const stage = ENCOUNTER_STATUS[open.status as EncounterStatus] ?? open.status;
+  return `Not registered. ${open.patientName} already has an open casualty arrival (${acuityLabel(open.level)}, arrived ${cueTime(open.arrivedAt, now)}, ${stage}). It is highlighted on the board; a second arrival is not opened while it is still to be seen.`;
 }
 
 /**

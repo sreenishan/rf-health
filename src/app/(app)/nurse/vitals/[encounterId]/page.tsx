@@ -7,6 +7,7 @@ import { fmtTime } from "@/lib/utils";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { StatusBadge } from "@/components/ui/badge";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { PatientHeader } from "@/components/patient-header";
 import { recordOpdVitals } from "@/app/actions/nursing";
 import { VitalsFields, VitalsTable } from "../../_components/vitals";
@@ -16,6 +17,7 @@ import { requirePageAccess } from "@/lib/auth";
 import { recorderNames } from "@/lib/signers";
 import { isClosedVisit } from "@/lib/visit-closure";
 import { VisitClosedPanel } from "@/components/visit-closure";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -33,8 +35,8 @@ export default async function RecordVitalsPage({
 }) {
   await requirePageAccess();
   const { encounterId } = await params;
-  const id = Number(encounterId);
-  if (!Number.isFinite(id)) notFound();
+  const id = parseId(encounterId);
+  if (!id) notFound();
 
   const row = await db
       .select({ enc: encounter, pat: patient, doc: consultant })
@@ -91,6 +93,7 @@ export default async function RecordVitalsPage({
       ) : (
         <Panel title="Observations" bodyClassName="p-0">
           <form action={recordOpdVitals}>
+            <SubmissionToken />
             <input type="hidden" name="encounterId" value={row.enc.id} />
             <div className="px-3.5 py-4">
               <VitalsFields />

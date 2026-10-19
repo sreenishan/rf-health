@@ -49,6 +49,8 @@ export const WIPE_ORDER = [
   // Corrections, audit and sessions reference almost everything; they go first.
   s.signInFailure,
   s.session,
+  // Used form tokens point at the login that sent them.
+  s.formSubmission,
   s.auditLog,
   s.securityEvent,
   s.noteAddendum,

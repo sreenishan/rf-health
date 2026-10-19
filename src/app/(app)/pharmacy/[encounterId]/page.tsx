@@ -10,6 +10,7 @@ import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Input, Select } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
@@ -22,7 +23,8 @@ import {
   type RefusalCode,
 } from "../_lib/data";
 import { batchOptionLabel, Cap, DASH, Figure, RailList, RailRow, RefusalNotice } from "../_lib/ui";
-import { requirePageAccess } from "@/lib/auth";
+import { canAccess, requirePageAccess } from "@/lib/auth";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -51,11 +53,11 @@ export default async function DispensePage({
   params: Promise<{ encounterId: string }>;
   searchParams: Promise<{ refused?: string; rx?: string; batch?: string; qty?: string }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const { encounterId: raw } = await params;
   const { refused, rx: refusedRx, batch: refusedBatch, qty: refusedQty } = await searchParams;
-  const encounterId = Number(raw);
-  if (!Number.isInteger(encounterId)) notFound();
+  const encounterId = parseId(raw);
+  if (!encounterId) notFound();
 
   const ctx = await getBillingContext(encounterId);
   if (!ctx) notFound();
@@ -86,12 +88,15 @@ export default async function DispensePage({
           </>
         }
         actions={
-          <Link
-            href={`/billing/${encounterId}`}
-            className={buttonVariants({ variant: "secondary" })}
-          >
-            Open Bill
-          </Link>
+          // Only to a role that may open the billing screen (GAP-201): not the pharmacy.
+          canAccess(user.role, `/billing/${encounterId}`) ? (
+            <Link
+              href={`/billing/${encounterId}`}
+              className={buttonVariants({ variant: "secondary" })}
+            >
+              Open Bill
+            </Link>
+          ) : undefined
         }
       />
 
@@ -656,6 +661,7 @@ function IssueControl({
         Batches of <span className="font-medium text-ink-2">{drugLabel(line.drug)}</span>
       </p>
       <form action={dispenseLine} className="flex items-center gap-1.5">
+        <SubmissionToken />
         <input type="hidden" name="encounterId" value={encounterId} />
         <input type="hidden" name="prescriptionId" value={line.rx.id} />
         <Select

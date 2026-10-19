@@ -68,7 +68,9 @@ sets it up. On Vercel, migrations never run from a request: run
 
 Migrations apply in journal order, and drizzle skips a migration whose journal
 `when` is older than the newest one already applied: apply `0014_transfers`
-(GAP-005) before `0015_result_corrections`, or in the same `db:migrate` run.
+(GAP-005) before `0015_result_corrections`, and that before
+`0016_form_submission` (GAP-057), or all in the same `db:migrate` run. Code
+from 0016 on needs its table: deploy it only after `0016` is applied.
 
 Row Level Security is on for every table with no policies, and the public
 `anon`/`authenticated` roles have no grants, so the Supabase REST API exposes
@@ -344,6 +346,13 @@ refused), sign-outs, logins created and changed (role, disable, enable,
 password set), password changes, demo mode, Reset Demo and every masters
 change: who, which login, what changed, and the request's address. It never
 holds a password.
+
+Every form that writes a new record (registration, a casualty arrival, vitals,
+notes, orders, issues, charges, pre-auth and claims, stores and new masters
+rows) carries a one-time token: the same form sent twice, by a double click,
+a resubmitted page or two posts at the same moment, writes once, and the
+second is told "Already recorded". A patient with a casualty arrival still to
+be seen is not given a second one; the board opens on the first.
 
 Still not built: duplicate detection, CSV import, roster management, refunds
 and credit notes, validation beyond required fields. Nothing is ever hard

@@ -30,6 +30,14 @@ import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
 import { isUniqueViolation } from "@/lib/db/errors";
 import { CLOSED_VISIT_NO_CHARGES, isClosedVisit } from "@/lib/visit-closure";
+import {
+  alreadySent,
+  alreadySubmitted,
+  claimSubmission,
+  sentOnce,
+  submissionOf,
+  type Submission,
+} from "@/lib/submission";
 
 /**
  * Charge posting (§5.10) and bill finalisation (§5.11).
@@ -126,11 +134,16 @@ async function postedAlready(tx: Tx, encounterId: number, item: UnbilledItem): P
  * separate consultation). Checked behind the same lock that adding a manual
  * line takes, so a line added a moment ago is seen, and before anything is
  * written, so a refusal writes nothing.
+ *
+ * The form's one-time token (`sent`) is claimed behind the same lock, once
+ * nothing refuses: the same Post or Post All form sent twice throws
+ * AlreadySubmitted and is told "Already recorded" (@/lib/submission).
  */
 async function post(
   encounterId: number,
   items: UnbilledItem[],
   payer: Payer,
+  sent: Submission,
   confirmedConsultation = false
 ): Promise<PostOutcome> {
   return await db.transaction(async (tx): Promise<PostOutcome> => {
@@ -147,6 +160,7 @@ async function post(
           return "consultation_on_bill" as const;
         }
 
+        await claimSubmission(tx, sent);
         for (const item of items) {
           if (await postedAlready(tx, encounterId, item)) continue;
 
@@ -188,12 +202,13 @@ async function post(
  * (the screen offers no Post for it): it is posted once it has ended.
  */
 export async function postCharge(formData: FormData): Promise<void> {
-  await authorize(["billing"]);
+  const user = await authorize(["billing"]);
   const encounterId = Number(formData.get("encounterId"));
   const sourceKind = String(formData.get("sourceKind") ?? "") as SourceKind;
   const sourceId = String(formData.get("sourceId") ?? "");
   const confirmedConsultation = formData.get(CONFIRM_SEPARATE_CONSULTATION) === "yes";
   const back = `/billing/${encounterId}`;
+  const sent = submissionOf(formData, "postCharge", user.id);
 
   const ctx = await getBillingContext(encounterId);
   if (ctx) {
@@ -210,7 +225,11 @@ export async function postCharge(formData: FormData): Promise<void> {
       await flash(`Not posted. ${DAY_STILL_RUNNING}`, "error");
       redirect(back);
     }
-    const outcome = item ? await post(encounterId, [item], ctx.payer, confirmedConsultation) : "posted";
+    // No longer pending because this very form posted it: say so.
+    if (!item && (await alreadySubmitted(sent))) await alreadySent(back);
+    const outcome = item
+      ? await sentOnce(back, () => post(encounterId, [item], ctx.payer, sent, confirmedConsultation))
+      : "posted";
     if (outcome === "billed" || outcome === "closed") {
       refresh(encounterId);
       await flash(notChargeable(outcome), "error");
@@ -235,9 +254,10 @@ export async function postCharge(formData: FormData): Promise<void> {
  * an open stay is left out and stays listed: it is posted once it has ended.
  */
 export async function postAllCharges(formData: FormData): Promise<void> {
-  await authorize(["billing"]);
+  const user = await authorize(["billing"]);
   const encounterId = Number(formData.get("encounterId"));
   const back = `/billing/${encounterId}`;
+  const sent = submissionOf(formData, "postAllCharges", user.id);
 
   let heldBack = 0;
   let postedAny = true;
@@ -252,7 +272,9 @@ export async function postAllCharges(formData: FormData): Promise<void> {
     const items = outstanding.filter((i) => !i.running);
     heldBack = outstanding.length - items.length;
     postedAny = items.length > 0;
-    const outcome = await post(encounterId, items, ctx.payer);
+    // Run even with nothing left to post: the same form sent again finds its
+    // token claimed and is told so, rather than "posted".
+    const outcome = await sentOnce(back, () => post(encounterId, items, ctx.payer, sent));
     if (outcome === "billed" || outcome === "closed") {
       refresh(encounterId);
       await flash(notChargeable(outcome), "error");
@@ -274,11 +296,14 @@ export async function postAllCharges(formData: FormData): Promise<void> {
 
 /**
  * Manual charge — pharmacy issues, procedures, nursing charges. No posting
- * ledger row: a manual line has no derived source to diff against.
+ * ledger row: a manual line has no derived source to diff against, so the
+ * form's one-time token is what makes the same line sent twice land once
+ * (@/lib/submission); the next line is a new form.
  */
 export async function addManualLine(formData: FormData): Promise<void> {
-  await authorize(["billing"]);
+  const user = await authorize(["billing"]);
   const encounterId = Number(formData.get("encounterId"));
+  const sent = submissionOf(formData, "addManualLine", user.id);
   const description = String(formData.get("description") ?? "").trim();
   const category = String(formData.get("category") ?? "").trim();
   const qty = Math.max(1, Math.trunc(Number(formData.get("qty"))) || 1);
@@ -293,9 +318,10 @@ export async function addManualLine(formData: FormData): Promise<void> {
   }
   if (ctx && description && category) {
     const shares = computeLineShares(category, qty, rate, ctx.payer);
-    const added = await db.transaction(async (tx) => {
+    const added = await sentOnce(back, () => db.transaction(async (tx) => {
           const lock = await lockChargeableEncounter(tx, encounterId);
           if (lock !== "ok") return lock;
+          await claimSubmission(tx, sent);
           await tx.insert(billLine)
                 .values({
                   encounterId,
@@ -309,7 +335,7 @@ export async function addManualLine(formData: FormData): Promise<void> {
                   createdAt: new Date(),
                 });
           return "added" as const;
-        });
+        }));
     if (added !== "added") {
       refresh(encounterId);
       await flash(notChargeable(added), "error");

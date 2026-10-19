@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import {
   appointment,
   auditLog,
@@ -13,7 +13,7 @@ import {
   followUp,
   patient,
   triage, first, one } from "@/lib/db";
-import { authorize, getCurrentUser } from "@/lib/auth";
+import { authorize } from "@/lib/auth";
 import { keepBookingReason } from "@/lib/booking-draft";
 import { ATTENDED, FU_BOOKED, LAPSABLE, RECOMMENDED, appointmentLapsed, hasOpenFollowUp } from "@/lib/follow-up";
 import {
@@ -56,6 +56,8 @@ import {
 } from "@/lib/open-visits";
 import { isDeadlock } from "@/lib/db/errors";
 import { isClosedVisit } from "@/lib/visit-closure";
+import { openArrivalRefusal, openCasualtyArrival } from "@/lib/casualty";
+import { claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
 
 /** Refusal shown when a consultant's specialty has been deactivated in the master. */
 const notOffered = (department: string) =>
@@ -140,8 +142,8 @@ async function claimDiary(tx: Tx, consultantId: number): Promise<boolean> {
   return !!row;
 }
 
-/** Is this consultant's slot held by a live appointment? */
-async function slotTaken(tx: Tx, consultantId: number, at: Date): Promise<boolean> {
+/** Is this consultant's slot held by a live appointment (other than `except`)? */
+async function slotTaken(tx: Tx, consultantId: number, at: Date, except?: number): Promise<boolean> {
   const row = await tx
       .select({ id: appointment.id })
       .from(appointment)
@@ -149,7 +151,8 @@ async function slotTaken(tx: Tx, consultantId: number, at: Date): Promise<boolea
         and(
           eq(appointment.consultantId, consultantId),
           eq(appointment.slotAt, at),
-          inArray(appointment.status, HOLDS_SLOT)
+          inArray(appointment.status, HOLDS_SLOT),
+          except ? ne(appointment.id, except) : undefined
         )
       ).then(first);
   return !!row;
@@ -666,8 +669,10 @@ export async function markNoShow(formData: FormData) {
  * the same transaction as the move.
  *
  * The move is conditional on the appointment still being exactly as it was
- * read (same status, slot and consultant), so it cannot revive an appointment
- * cancelled or arrived in the meantime, and the audit's "from" is true.
+ * read (same status, slot and consultant), re-read under its row lock after the
+ * diary claim, so it cannot revive an appointment cancelled or arrived in the
+ * meantime, and the audit's "from" is true. The same move sent twice at once
+ * moves it once; the second is told it is already in that slot.
  */
 export async function rescheduleAppointment(formData: FormData) {
   const user = await authorize(["front_desk"]);
@@ -710,7 +715,33 @@ export async function rescheduleAppointment(formData: FormData) {
 
   const outcome = await db.transaction(async (tx) => {
       if (!(await claimDiary(tx, consultantId))) return "taken" as const;
-      if (await slotTaken(tx, consultantId, at)) return "taken" as const;
+      // The appointment as it stands now, held until this move commits. Two
+      // identical moves sent at once (NEW-009) queue on the diary claim above:
+      // the second then finds it already in the slot asked for, and is told
+      // so rather than of a clash with itself.
+      const current = await tx
+            .select({ status: appointment.status, slotAt: appointment.slotAt, consultantId: appointment.consultantId })
+            .from(appointment)
+            .where(eq(appointment.id, appointmentId))
+            .for("update")
+            .then(first);
+      if (
+        current &&
+        AWAITING.includes(current.status as (typeof AWAITING)[number]) &&
+        current.slotAt.getTime() === at.getTime() &&
+        current.consultantId === consultantId
+      ) {
+        return "already" as const;
+      }
+      if (
+        !current ||
+        current.status !== appt.status ||
+        current.slotAt.getTime() !== appt.slotAt.getTime() ||
+        current.consultantId !== appt.consultantId
+      ) {
+        return "stale" as const;
+      }
+      if (await slotTaken(tx, consultantId, at, appointmentId)) return "taken" as const;
 
       const now = new Date();
       const updated = await tx
@@ -753,6 +784,11 @@ export async function rescheduleAppointment(formData: FormData) {
     await flash("This appointment changed after you opened it. Reload the page and try again.", "error");
     redirect(back);
   }
+  if (outcome === "already") {
+    revalidatePath(back);
+    await flash(`Already rescheduled to that slot: ${fmtDateTime(at)} with ${to.name}. Nothing more was changed.`, "info");
+    redirect(back);
+  }
 
   revalidatePath("/appointments");
   revalidatePath(back);
@@ -765,14 +801,34 @@ export async function rescheduleAppointment(formData: FormData) {
 
 const LEVEL_VALUES = TRIAGE_LEVELS.map((l) => l.value) as readonly string[];
 
+/** Thrown inside an arrival's transaction to roll it back: where to go, and the refusal to show (if any). */
+class ArrivalRefused extends Error {
+  constructor(
+    readonly to: string,
+    readonly refusal: string | null
+  ) {
+    super(refusal ?? "Not registered.");
+  }
+}
+
 /**
  * Triage at the casualty door. An emergency arrival is an encounter like any
  * other — same payer contract, same forward-only status — with the acuity
  * assessment recorded against it. The board then reads red before amber before
  * green, whoever walked in first.
+ *
+ * One open arrival per patient (GAP-023, `openCasualtyArrival`): the patient's
+ * row is locked first (`lockPatient`, as every writer of a same-day visit
+ * does), then their casualty arrivals are read. One still to be seen and not
+ * closed refuses this one, and the board opens with it highlighted. So two
+ * staff triaging the same patient at the same moment, from two forms, open
+ * one arrival: the second waits on the lock and then finds the first.
+ *
+ * The same form sent twice (back to back or at the same moment) is caught by
+ * its one-time token first and told "Already recorded" (@/lib/submission).
  */
 export async function registerCasualtyArrival(formData: FormData) {
-  await authorize(["front_desk", "nurse"]);
+  const staff = await authorize(["front_desk", "nurse"]);
   const patientId = id(formData, "patientId");
   const consultantId = id(formData, "consultantId");
   const payerId = id(formData, "payerId");
@@ -794,31 +850,77 @@ export async function registerCasualtyArrival(formData: FormData) {
   const arrivalMode =
     (ARRIVAL_MODES as readonly string[]).find((m) => m === arrivalModeRaw) ?? ARRIVAL_MODES[0];
   const arrivedAt = new Date();
-  const user = await getCurrentUser();
+  const sent = submissionOf(formData, "registerCasualtyArrival", staff.id);
 
-  const triageId = await db.transaction(async (tx) => {
-      const encounterId = await openEncounter(tx, {
-              patientId,
-              department: doctor.department,
-              consultantId,
-              payerId,
-              startedAt: arrivedAt,
-            });
+  let triageId: number;
+  try {
+    triageId = await sentOnce("/emergency", () =>
+      db.transaction(async (tx) => {
+        // The patient's row first: two arrivals for one patient are decided one
+        // after the other, and the second sees the first.
+        if (!(await lockPatient(tx, patientId))) throw new ArrivalRefused(back, null);
+        // A replay of this very form stops here, before the refusal below
+        // (which its own first submission would otherwise trigger).
+        await claimSubmission(tx, sent);
 
-      const row = await tx
-            .insert(triage)
-            .values({
-              encounterId,
-              level: level as TriageLevel,
-              complaint,
-              arrivalMode,
-              arrivedAt,
-              triagedBy: user?.id ?? null,
+        const open = (
+          await tx
+            .select({
+              triageId: triage.id,
+              level: triage.level,
+              arrivedAt: triage.arrivedAt,
+              status: encounter.status,
+              patientName: patient.name,
             })
-            .returning({ id: triage.id }).then(one);
+            .from(triage)
+            .innerJoin(encounter, eq(encounter.id, triage.encounterId))
+            .innerJoin(patient, eq(patient.id, encounter.patientId))
+            .where(eq(encounter.patientId, patientId))
+            .orderBy(desc(triage.arrivedAt), desc(triage.id))
+        ).find((a) => openCasualtyArrival(a.status));
+        // Thrown, so the claim of this form's token rolls back with the rest:
+        // the form, sent again, is refused for the same reason, not "already
+        // recorded".
+        if (open) {
+          throw new ArrivalRefused(withParams("/emergency", { arrived: open.triageId }), openArrivalRefusal(open, arrivedAt));
+        }
 
-      return row.id;
-    });
+        const encounterId = await openEncounter(tx, {
+                patientId,
+                department: doctor.department,
+                consultantId,
+                payerId,
+                startedAt: arrivedAt,
+              });
+
+        const row = await tx
+              .insert(triage)
+              .values({
+                encounterId,
+                level: level as TriageLevel,
+                complaint,
+                arrivalMode,
+                arrivedAt,
+                triagedBy: staff.id,
+              })
+              .returning({ id: triage.id }).then(one);
+
+        return row.id;
+      })
+    );
+  } catch (e) {
+    if (e instanceof ArrivalRefused) {
+      if (e.refusal) {
+        revalidatePath("/emergency");
+        await flash(e.refusal, "error");
+      }
+      redirect(e.to);
+    }
+    // Crossed with another write on this patient and lost: nothing was written.
+    if (!isDeadlock(e)) throw e;
+    await flash("This patient's record was being changed at the same moment. Nothing was registered; register the arrival again.", "error");
+    redirect(back);
+  }
 
   revalidatePath("/emergency");
   revalidatePath("/opd");

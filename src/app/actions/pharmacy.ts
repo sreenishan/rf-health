@@ -34,6 +34,7 @@ import {
 } from "@/app/(app)/pharmacy/_lib/data";
 import { flash } from "@/lib/flash";
 import { mappedQuantityError } from "@/lib/prescribing";
+import { alreadySent, alreadySubmitted, claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
 
 /**
  * Pharmacy and stores mutations.
@@ -112,14 +113,21 @@ function qtyFrom(formData: FormData, field = "qty"): number {
  * On success three rows are written beside the decrement: the `dispense` itself,
  * a Pharmacy `bill_line` on the patient's bill, and the `bill_posting` ledger row
  * that ties the two together so the same issue can never be billed twice.
+ *
+ * The same issue form sent twice (a part quantity included, which the
+ * prescription total alone would let through) issues, charges and deducts
+ * once: its one-time token is claimed under the encounter lock before
+ * anything else, and a second submission is told "Already recorded"
+ * (@/lib/submission). The next issue on the line is a new form.
  */
 export async function dispenseLine(formData: FormData): Promise<void> {
-  await authorize(["pharmacy"]);
+  const pharmacist = await authorize(["pharmacy"]);
   const encounterId = Number(formData.get("encounterId"));
   const prescriptionId = Number(formData.get("prescriptionId"));
   const batchId = Number(formData.get("batchId"));
   const qty = qtyFrom(formData);
   const back = `/pharmacy/${encounterId}`;
+  const sent = submissionOf(formData, "dispenseLine", pharmacist.id);
 
   const [rx] = await db
       .select()
@@ -162,9 +170,11 @@ export async function dispenseLine(formData: FormData): Promise<void> {
     redirect(refusal(back, "expired", where));
   }
 
-  // Guard 2 — nothing leaves a box that was not in it.
+  // Guard 2 — nothing leaves a box that was not in it. (Unless this very form
+  // took the last of it a moment ago: then it is told so.)
   if (qty > batch.qtyOnHand) {
     refreshEncounter(encounterId);
+    if (await alreadySubmitted(sent)) await alreadySent(back);
     redirect(refusal(back, "stock", where));
   }
 
@@ -184,7 +194,7 @@ export async function dispenseLine(formData: FormData): Promise<void> {
   const shares = computeLineShares(PHARMACY, qty, rate, ctx.payer);
 
   try {
-    await db.transaction(async (tx) => {
+    await sentOnce(back, () => db.transaction(async (tx) => {
             // The issue is a charge, so it takes the same encounter lock as every
             // other charge: refused once the visit is billed, and two counters
             // dispensing on one visit queue behind each other, which keeps the
@@ -192,6 +202,9 @@ export async function dispenseLine(formData: FormData): Promise<void> {
             // consultation is refused the same way, with its own sentence.
             const lock = await lockChargeableEncounter(tx, encounterId);
             if (lock !== "ok") throw new DispenseRefused(notIssuable(lock));
+            // The same form sent twice stops here, behind the first. Every
+            // refusal below throws, so it rolls this claim back with it.
+            await claimSubmission(tx, sent);
 
             // Re-read inside the transaction: the prescription must belong to this
             // visit, and what has been issued against it plus this issue may not
@@ -300,7 +313,7 @@ export async function dispenseLine(formData: FormData): Promise<void> {
                         sourceId: String(issued.id),
                         billLineId: line.id,
                       });
-          });
+          }));
   } catch (e) {
     if (e instanceof BatchMoved) {
       refreshStock();
@@ -476,10 +489,16 @@ export async function mapPrescriptionDrug(formData: FormData): Promise<void> {
  * assumed: the drug must be one chosen from the master, and the expiry must be
  * a real date after today (`checkReceiptExpiry`). Anything else is refused
  * with the reason, and nothing is written.
+ *
+ * The same goods-inward form sent twice receives the batch once (its one-time
+ * token, @/lib/submission). Two receipts entered separately, from two forms,
+ * are two receipts: whether the same batch number may arrive twice is not
+ * decided here.
  */
 export async function receiveBatch(formData: FormData): Promise<void> {
-  await authorize(["pharmacy"]);
+  const user = await authorize(["pharmacy"]);
   const back = "/pharmacy/stock";
+  const sent = submissionOf(formData, "receiveBatch", user.id);
   const drugRaw = String(formData.get("drugId") ?? "").trim();
   const batchNo = String(formData.get("batchNo") ?? "").trim();
   const qty = qtyFrom(formData);
@@ -504,7 +523,12 @@ export async function receiveBatch(formData: FormData): Promise<void> {
   const expiry = checkReceiptExpiry(String(formData.get("expiryAt") ?? ""), new Date());
   if (!expiry.ok) return refuse(expiry.error);
 
-  await db.insert(drugBatch).values({ drugId: d.id, batchNo, expiryAt: expiry.expiryAt, qtyOnHand: qty });
+  await sentOnce(back, () =>
+    db.transaction(async (tx) => {
+      await claimSubmission(tx, sent);
+      await tx.insert(drugBatch).values({ drugId: d.id, batchNo, expiryAt: expiry.expiryAt, qtyOnHand: qty });
+    })
+  );
 
   refreshStock();
   await flash("Stock batch received.");
@@ -515,27 +539,37 @@ export async function receiveBatch(formData: FormData): Promise<void> {
  * Ward indents
  * ──────────────────────────────────────────────────────────────────────────── */
 
-/** A ward asks for stock. requested → issued, and never the other way. */
+/**
+ * A ward asks for stock. requested → issued, and never the other way. The
+ * same indent form sent twice raises one indent (@/lib/submission).
+ */
 export async function raiseIndent(formData: FormData): Promise<void> {
-  await authorize(["nurse", "pharmacy"]);
+  const user = await authorize(["nurse", "pharmacy"]);
   const wardId = Number(formData.get("wardId"));
   const drugId = Number(formData.get("drugId"));
   const qty = qtyFrom(formData, "qtyRequested");
+  const back = "/pharmacy/indents";
+  const sent = submissionOf(formData, "raiseIndent", user.id);
 
   if (wardId && drugId && qty > 0) {
-    await db.insert(wardIndent)
-            .values({
-              wardId,
-              drugId,
-              qtyRequested: qty,
-              status: INDENT_REQUESTED,
-              requestedAt: new Date(),
-            });
+    await sentOnce(back, () =>
+      db.transaction(async (tx) => {
+        await claimSubmission(tx, sent);
+        await tx.insert(wardIndent)
+                .values({
+                  wardId,
+                  drugId,
+                  qtyRequested: qty,
+                  status: INDENT_REQUESTED,
+                  requestedAt: new Date(),
+                });
+      })
+    );
   }
 
   refreshStock();
   await flash("Ward indent raised.");
-  redirect("/pharmacy/indents");
+  redirect(back);
 }
 
 /**

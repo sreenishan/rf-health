@@ -23,8 +23,10 @@ import { failureMessage } from "@/lib/db/errors";
  * credential (anyone holding the backup could sign in as that user until it
  * expires), and failed sign-ins only matter for the next few minutes. Both
  * start empty after a restore, which simply means everyone signs in again.
+ * Used form tokens (form_submission) only stop a form open right now being
+ * sent twice, so they start empty too.
  */
-const EPHEMERAL = new Set(["session", "sign_in_failure"]);
+const EPHEMERAL = new Set(["session", "sign_in_failure", "form_submission"]);
 const TABLES = WIPE_ORDER.map((t) => getTableName(t)).filter((t) => !EPHEMERAL.has(t));
 
 /**

@@ -55,6 +55,7 @@ import { isClosedVisit } from "@/lib/visit-closure";
 import { VisitClosureLine } from "@/components/visit-closure";
 import { consultantsOfRecord, stayMovements, type StayMovement } from "@/lib/stay-movements";
 import { StayMovementsList } from "@/components/stay-transfers";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -130,8 +131,8 @@ export default async function PatientProfilePage({
   const me = await requirePageAccess();
   const { id } = await params;
   const { tab: rawTab } = await searchParams;
-  const patientId = Number(id);
-  if (!Number.isInteger(patientId)) notFound();
+  const patientId = parseId(id);
+  if (!patientId) notFound();
   const tab: TabKey = TABS.some((t) => t.key === rawTab) ? (rawTab as TabKey) : "overview";
 
   const p = await db.select().from(patient).where(eq(patient.id, patientId)).then(first);
