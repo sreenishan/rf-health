@@ -11,6 +11,8 @@
  * Account count together: both are guesses at the same password.
  */
 
+import { isUndefinedTable } from "@/lib/db/errors";
+
 export const MAX_FAILURES = 5;
 export const FAILURE_WINDOW_MS = 15 * 60 * 1000;
 
@@ -33,4 +35,17 @@ export function isLocked(recentFailures: number): boolean {
 export function throttleKey(user: { id: number; username: string | null }): string {
   const username = user.username?.trim().toLowerCase();
   return username ? username : `#${user.id}`;
+}
+
+/**
+ * An attempt that could not be counted. Only a missing sign_in_failure table
+ * (SQLSTATE 42P01, a deployment that reached the database before the
+ * migration creating it) lets the password be checked without the lock
+ * ("allowed"): that lock cannot exist yet. Every other failure (the database
+ * refusing, a dropped connection, a timeout, anything unexpected) refuses the
+ * attempt unchecked ("unavailable"), so trouble counting never switches the
+ * lock off.
+ */
+export function whenCountingFails(e: unknown): "allowed" | "unavailable" {
+  return isUndefinedTable(e) ? "allowed" : "unavailable";
 }

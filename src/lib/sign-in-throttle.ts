@@ -1,6 +1,6 @@
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { db, signInFailure } from "@/lib/db";
-import { MAX_FAILURES, isLocked, windowStart } from "@/lib/sign-in-lock";
+import { MAX_FAILURES, isLocked, whenCountingFails, windowStart } from "@/lib/sign-in-lock";
 
 /**
  * Counting password attempts against the sign-in lock (GAP-091; rules in
@@ -10,9 +10,13 @@ import { MAX_FAILURES, isLocked, windowStart } from "@/lib/sign-in-lock";
  * at most MAX_FAILURES of them reach the password check in a window. A right
  * password then clears the count (clearFailures); a wrong one leaves its row.
  *
- * Fails open, as before: if the sign_in_failure table is missing (a deployment
- * that reached production before its migration) or the database refuses,
- * sign-in keeps working without the lock rather than breaking for everyone.
+ * Fails open only where the lock cannot exist yet: if the sign_in_failure
+ * table is missing (a deployment that reached production before its
+ * migration), sign-in keeps working without the lock rather than breaking for
+ * everyone. Any other failure to count (the database refusing, a dropped
+ * connection, a timeout) fails closed: the attempt is refused unchecked, as
+ * "unavailable", and the caller asks the user to try again shortly. Otherwise
+ * a database under strain would switch the lock off for every guess.
  */
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -35,9 +39,11 @@ export async function recentFailureCount(tx: Tx | typeof db, key: string, now: D
  * Count one password attempt for `key`. "locked": MAX_FAILURES failures are
  * already on record in the window, nothing is written, and the password must
  * not be checked. "allowed": the attempt is on record as a failure until a
- * right password clears it (or, failing open, nothing could be counted).
+ * right password clears it (or, the table missing, nothing could be counted).
+ * "unavailable": the attempt could not be counted for any other reason, and
+ * the password must not be checked (whenCountingFails).
  */
-export async function beginPasswordAttempt(key: string, now: Date = new Date()): Promise<"allowed" | "locked"> {
+export async function beginPasswordAttempt(key: string, now: Date = new Date()): Promise<"allowed" | "locked" | "unavailable"> {
   try {
     return await db.transaction(async (tx) => {
       await lockUsername(tx, key);
@@ -45,8 +51,8 @@ export async function beginPasswordAttempt(key: string, now: Date = new Date()):
       await tx.insert(signInFailure).values({ username: key, at: now });
       return "allowed" as const;
     });
-  } catch {
-    return "allowed";
+  } catch (e) {
+    return whenCountingFails(e);
   }
 }
 

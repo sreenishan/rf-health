@@ -126,8 +126,15 @@ export async function signIn(formData: FormData) {
   // password work, and with the same message for real and unknown usernames.
   // The attempt is counted in the same step as the check, under a lock on the
   // username, so attempts sent at the same moment are counted one by one and
-  // no more than the limit reach the password check (GAP-091).
-  if (username && (await beginPasswordAttempt(username, now)) === "locked") {
+  // no more than the limit reach the password check (GAP-091). An attempt
+  // that could not be counted is refused unchecked: never a free guess.
+  const attempt = username ? await beginPasswordAttempt(username, now) : "allowed";
+  if (attempt === "unavailable") {
+    rememberUsername();
+    await flash("Sign-in is not available just now. Wait a minute, then try again.", "error");
+    redirect("/login");
+  }
+  if (attempt === "locked") {
     const known = await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(eq(appUser.username, username)).then(first);
     await recordSecurityEvent(db, {
       action: "sign_in.refused",
@@ -237,7 +244,13 @@ export async function changePassword(formData: FormData) {
 
   const key = throttleKey(user);
   const who = user.username ? `${user.name} (${user.username})` : user.name;
-  if ((await beginPasswordAttempt(key)) === "locked") {
+  const attempt = await beginPasswordAttempt(key);
+  if (attempt === "unavailable") {
+    // Not counted, so not checked: never a free guess (GAP-091).
+    await flash("Your current password could not be checked just now. Nothing was changed; wait a minute, then try again.", "error");
+    redirect("/account");
+  }
+  if (attempt === "locked") {
     await recordSecurityEvent(db, {
       action: "password.change_refused",
       actorId: user.id,

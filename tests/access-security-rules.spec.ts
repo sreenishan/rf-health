@@ -11,7 +11,9 @@ import {
   refusedPath,
   type LoginFields,
 } from "../src/lib/security-events";
-import { FAILURE_WINDOW_MS, MAX_FAILURES, isLocked, throttleKey, windowStart } from "../src/lib/sign-in-lock";
+import { FAILURE_WINDOW_MS, MAX_FAILURES, isLocked, throttleKey, whenCountingFails, windowStart } from "../src/lib/sign-in-lock";
+import { DrizzleQueryError, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
 
 /**
  * W3 security and access rules, as pure functions (no page, no server, no
@@ -25,7 +27,9 @@ import { FAILURE_WINDOW_MS, MAX_FAILURES, isLocked, throttleKey, windowStart } f
  * - GAP-090: what a refused screen or action records, and the one-a-minute
  *   repeat rule.
  * - GAP-091: the sign-in lock's threshold and window are unchanged, and a
- *   password the administrator sets says when it cleared a lock.
+ *   password the administrator sets says when it cleared a lock. An attempt
+ *   that cannot be counted is refused unchecked, except where the lock's
+ *   table does not exist yet.
  */
 
 const ROLES: Role[] = ["front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "admin"];
@@ -153,4 +157,45 @@ test("GAP-091: a password the administrator sets says when it cleared a sign-in 
   expect(loginSaveEvents(login, login, { ...opts, passwordSet: false, signInLockCleared: true })).toEqual([]);
   const [created] = loginSaveEvents(null, login, { ...opts, signInLockCleared: true });
   expect(created.changes).toContainEqual({ field: "Sign-in lock", from: "Locked (too many unsuccessful sign-ins)", to: "Cleared by the new password" });
+});
+
+/** The error Drizzle throws when Postgres (or the connection) refuses a query, as the throttle sees it. */
+async function refusedQuery(pgError: Error & { code?: string }): Promise<unknown> {
+  const client = {
+    query: async () => {
+      throw pgError;
+    },
+  };
+  const db = drizzle(client as never);
+  return db.execute(sql`select count(*)::int from sign_in_failure where username = ${"sujatha"}`).then(
+    () => null,
+    (e: unknown) => e
+  );
+}
+
+test("GAP-091: an attempt that cannot be counted is refused unchecked; only a missing lock table lets it through", async () => {
+  const pgError = (message: string, code?: string) => Object.assign(new Error(message), code ? { code } : {});
+  // The table is not there yet (a deployment ahead of its migration): fail open.
+  const missing = await refusedQuery(pgError('relation "sign_in_failure" does not exist', "42P01"));
+  expect(missing).toBeInstanceOf(DrizzleQueryError);
+  expect(whenCountingFails(missing)).toBe("allowed");
+  expect(whenCountingFails(pgError('relation "sign_in_failure" does not exist', "42P01"))).toBe("allowed");
+  // Anything else fails closed: the database refusing, a dropped connection, a
+  // timeout, a lock it could not take, an error with no code at all.
+  for (const [message, code] of [
+    ["terminating connection due to administrator command", "57P01"],
+    ["connection failure", "08006"],
+    ["canceling statement due to statement timeout", "57014"],
+    ["sorry, too many clients already", "53300"],
+    ["permission denied for table sign_in_failure", "42501"],
+    ["could not serialize access due to concurrent update", "40001"],
+    ["Connection terminated unexpectedly", undefined],
+  ] as const) {
+    expect(whenCountingFails(await refusedQuery(pgError(message, code))), `${code ?? "no code"}: ${message}`).toBe("unavailable");
+    expect(whenCountingFails(pgError(message, code)), `${code ?? "no code"}, unwrapped`).toBe("unavailable");
+  }
+  expect(whenCountingFails(Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:5432"), { code: "ECONNREFUSED" }))).toBe("unavailable");
+  expect(whenCountingFails(new TypeError("Cannot read properties of undefined"))).toBe("unavailable");
+  expect(whenCountingFails(undefined)).toBe("unavailable");
+  expect(whenCountingFails(null)).toBe("unavailable");
 });
