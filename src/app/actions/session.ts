@@ -33,7 +33,7 @@ const LAST_USERNAME_COOKIE = "hms_last_username";
 export async function loginAs(userId: number, _to?: string) {
   const source = await requestSource();
   const user = await db.select().from(appUser).where(eq(appUser.id, userId)).then(first);
-  if (!(await isDemoMode())) {
+  const refuseDemoOff = async (): Promise<never> => {
     if (user) {
       await recordSecurityEvent(db, {
         action: "sign_in.refused",
@@ -45,7 +45,8 @@ export async function loginAs(userId: number, _to?: string) {
     }
     await flash("One-click sign-in is switched off. Sign in with your username and password.", "warning");
     redirect("/login");
-  }
+  };
+  if (!(await isDemoMode())) await refuseDemoOff();
   if (!user) redirect("/login");
   if (!user.active) {
     await recordSecurityEvent(db, {
@@ -60,7 +61,9 @@ export async function loginAs(userId: number, _to?: string) {
   }
   const previous = await getSignedIn();
   await endSession();
-  await startSession(
+  // Demo mode is checked again as the session starts, under the lock that
+  // switching it off takes: a click sent at that moment starts no session (GAP-088).
+  const started = await startSession(
     user.id,
     "one_click",
     previous
@@ -77,8 +80,13 @@ export async function loginAs(userId: number, _to?: string) {
           targetUserId: user.id,
           summary: `One-click sign-in as ${user.name} (demo mode, no password)`,
           source,
-        }
+        },
+    { onlyInDemoMode: true }
   );
+  if (!started) {
+    revalidatePath("/", "layout");
+    await refuseDemoOff();
+  }
   revalidatePath("/", "layout");
   redirect(landingFor(user.role));
 }

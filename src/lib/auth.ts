@@ -83,15 +83,33 @@ export const getCurrentUser = cache(async (): Promise<AppUser | null> => {
  * Start a session for this user (server actions only: it sets a cookie). The
  * sign-in's security event is written in the same transaction as the session,
  * so no session exists without its event (HMIS-019).
+ *
+ * `onlyInDemoMode` (one-click sign-in): demo mode is read again in the same
+ * transaction, under a share lock on the profile row that switching demo mode
+ * off locks for update, so a one-click session is never started after demo
+ * mode went off, even by a click sent at that moment (GAP-088: switching it off
+ * ends every one-click session). Returns false, with nothing written, when demo
+ * mode is off.
  */
-export async function startSession(userId: number, method: SessionMethod, event: SecurityEventInput): Promise<void> {
+export async function startSession(
+  userId: number,
+  method: SessionMethod,
+  event: SecurityEventInput,
+  opts: { onlyInDemoMode?: boolean } = {}
+): Promise<boolean> {
   const id = randomBytes(32).toString("base64url");
   const now = new Date();
   const expiresAt = new Date(now.getTime() + SESSION_HOURS * 3_600_000);
-  await db.transaction(async (tx) => {
+  const started = await db.transaction(async (tx) => {
+    if (opts.onlyInDemoMode) {
+      const profile = await tx.select({ demoMode: hospitalProfile.demoMode }).from(hospitalProfile).for("share").then(first);
+      if (!profile?.demoMode) return false;
+    }
     await tx.insert(session).values({ id, userId, createdAt: now, expiresAt, method });
     await recordSecurityEvent(tx, event);
+    return true;
   });
+  if (!started) return false;
   (await cookies()).set(SESSION_COOKIE, id, {
     path: "/",
     httpOnly: true,
@@ -102,6 +120,7 @@ export async function startSession(userId: number, method: SessionMethod, event:
     // http://localhost. Never opted out on Vercel or production (HMIS-088).
     secure: secureCookies(),
   });
+  return true;
 }
 
 export async function endSession(): Promise<void> {

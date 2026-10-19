@@ -120,7 +120,11 @@ workstreams produce one coherent application rather than seven dialects.
   A signed-in user refused a screen (`requirePageAccess` or the shell) or an
   action (`authorize`) is recorded too (GAP-090), once per login and target a
   minute; signed-out requests are not. Switching demo mode off ends every
-  one-click session in the same transaction (GAP-088).
+  one-click session in the same transaction (GAP-088), and a one-click
+  sign-in re-reads demo mode under the same row lock as its session starts.
+- **Bill numbers belong to final bills (GAP-066).** Before a visit is billed
+  (and while a voided bill awaits its revision) `/print/bill` prints a
+  PROVISIONAL BILL with no bill number, and the claim screen shows none.
 - **Sign-in lock.** Five unsuccessful password attempts for one username in
   15 minutes lock it (`@/lib/sign-in-lock`, counted in `@/lib/sign-in-throttle`
   under an advisory lock, so parallel guesses cannot pass the limit). The

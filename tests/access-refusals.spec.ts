@@ -305,7 +305,7 @@ test("GAP-154: an id beyond the integer range is not found on every id route, ne
     ["billing", [`/billing/${big}`, `/insurance/claims/${big}`]],
     ["lab", [`/lab/results/${big}`]],
     ["nurse", [`/nurse/vitals/${big}`, `/nurse/inpatients/${justOver}`]],
-    ["doctor", [`/doctor/consult/${big}`, `/doctor/inpatients/${big}`]],
+    ["doctor", [`/doctor/consult/${big}`, `/doctor/inpatients/${big}`, `/surgeries/${big}`]],
     ["radiology", [`/radiology/report/${big}`]],
     ["pharmacy", [`/pharmacy/${big}`]],
     ["insurance", [`/insurance/${big}`]],
@@ -368,6 +368,29 @@ test("GAP-066: an unbilled visit prints a PROVISIONAL BILL with no bill number; 
       expect(r.body).not.toMatch(/RFH\/B\/\d{4}\/\d{5}/);
       expect(r.body).toContain("data-provisional-bill");
     }
+
+    // The claim screen of an insured visit not billed yet names no bill number
+    // either, and opens the provisional bill as such.
+    const unbilledIds = (await billing.page.locator("a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? "")))
+      .filter((h) => /^\/billing\/\d+$/.test(h))
+      .map((h) => h.split("/").pop()!);
+    let claimScreen: string | null = null;
+    for (const id of [...new Set(unbilledIds)]) {
+      // A cash visit has no claim screen (not found); the first insured one does.
+      const r = await get(billing.ctx, `/insurance/claims/${id}`);
+      if (r.v === "allowed") {
+        claimScreen = id;
+        expect(r.body).not.toMatch(/RFH\/B\/\d{4}\/\d{5}/);
+        break;
+      }
+    }
+    expect(claimScreen, "an insured visit not billed yet").not.toBeNull();
+    await billing.page.goto(`/insurance/claims/${claimScreen}`);
+    await pageShown(billing.page);
+    await expect(billing.page.locator("main")).toContainText("Not billed yet");
+    await expect(billing.page.locator("main")).not.toContainText(/RFH\/B\/\d{4}\/\d{5}/);
+    await expect(billing.page.getByRole("link", { name: "Open Provisional Bill" })).toHaveAttribute("href", `/print/bill/${claimScreen}`);
+    await expect(billing.page.getByRole("link", { name: "Open Final Bill" })).toHaveCount(0);
 
     await billing.page.goto("/billing/history");
     await pageShown(billing.page);
