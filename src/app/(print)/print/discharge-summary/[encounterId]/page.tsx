@@ -23,8 +23,14 @@ import { DocBlock } from "@/app/(app)/doctor/_lib/doc-block";
 import { encounterInvestigations } from "@/app/(app)/doctor/_lib/investigations";
 import { requireSignedIn } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
+import { dischargeSummaryTitle } from "@/lib/document-titles";
 
 export const dynamic = "force-dynamic";
+
+/** The tab and "Save as PDF" name: the summary and its IP number (UI-12). */
+export async function generateMetadata({ params }: { params: Promise<{ encounterId: string }> }) {
+  return dischargeSummaryTitle((await params).encounterId);
+}
 
 export default async function DischargeSummaryDocument({
   params,

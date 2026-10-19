@@ -362,7 +362,11 @@ export default async function PostChargesPage({
                   </div>
                   <div>
                     <Cap>Category</Cap>
-                    <Select name="category" defaultValue="Pharmacy" required>
+                    {/* No category chosen for the clerk (UI-14). */}
+                    <Select name="category" defaultValue="" required>
+                      <option value="" disabled>
+                        Choose…
+                      </option>
                       {BILL_CATEGORIES.map((c) => (
                         <option key={c} value={c}>
                           {c}

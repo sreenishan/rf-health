@@ -13,6 +13,7 @@ import { Toaster } from "@/components/toaster";
 import { CommandPalette, OPEN_PALETTE_EVENT } from "@/components/command-palette";
 import { HelpMenu, NotificationsMenu } from "@/components/header-menus";
 import { PatientQuickView } from "@/components/patient-quick-view";
+import { RememberPrintReturn } from "@/components/print-return";
 import { useFocusTrap } from "@/components/ui/use-focus-trap";
 import type { Flash } from "@/lib/flash";
 
@@ -237,6 +238,7 @@ export function ShellFrame({
       <Toaster flash={flash} />
       <CommandPalette nav={nav} />
       <PatientQuickView role={role} />
+      <RememberPrintReturn />
     </div>
   );
 }

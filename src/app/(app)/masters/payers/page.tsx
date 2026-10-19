@@ -91,28 +91,37 @@ export default async function MastersPayersPage({
                   <Input name="name" defaultValue={editing?.name} required />
                 </Field>
                 <Field label="Type" required span={12}>
-                  <Select name="type" defaultValue={editing?.type ?? "tpa"} required>
+                  {/* A new payer starts with nothing chosen or filled in (UI-14). */}
+                  <Select name="type" defaultValue={editing?.type ?? ""} required>
+                    <option value="" disabled>
+                      Choose a type…
+                    </option>
                     <option value="cash">Cash</option>
                     <option value="tpa">TPA</option>
                     <option value="corporate">Corporate</option>
                   </Select>
                 </Field>
-                <Field label="Patient Co-Pay (%)" required span={6}>
+                <Field label="Patient Co-Pay (%)" required span={6} hint="0 if the payer covers it all.">
                   <Input
                     name="copayPercent"
                     type="number"
                     min={0}
                     max={100}
-                    defaultValue={editing?.copayPercent ?? 10}
+                    defaultValue={editing?.copayPercent}
                     required
                   />
                 </Field>
-                <Field label="Covered Room Rate (₹/day)" required span={6}>
+                <Field
+                  label="Covered Room Rate (₹/day)"
+                  required
+                  span={6}
+                  hint="0 puts all room rent on the patient."
+                >
                   <Input
                     name="coveredRoomRate"
                     type="number"
                     min={0}
-                    defaultValue={editing?.coveredRoomRate ?? 0}
+                    defaultValue={editing?.coveredRoomRate}
                     required
                   />
                 </Field>

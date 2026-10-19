@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Files } from "lucide-react";
+import { Files, Printer } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { getBilledEncounters } from "@/lib/billing";
 import { inr } from "@/lib/money";
@@ -97,7 +97,7 @@ export default async function BillHistoryPage() {
                   Balance
                 </TH>
                 <TH className="w-[132px]">Settlement</TH>
-                <TH className="w-[86px]" />
+                <TH className="w-[86px]" srLabel="Print" />
               </TR>
             </THead>
             <TBody>
@@ -106,7 +106,15 @@ export default async function BillHistoryPage() {
                 return (
                   <TR key={r.encounterId}>
                     <TDCode className="whitespace-nowrap font-medium text-ink">
-                      {r.billNo}
+                      {/* The bill's own screen, where it can be voided and its
+                          history read (UI-12); the print is beside it. */}
+                      <Link
+                        href={`/billing/${r.encounterId}`}
+                        title="Open this bill: its charges, void and history"
+                        className="text-accent hover:underline"
+                      >
+                        {r.billNo}
+                      </Link>
                       <span className="mt-[3px] block">
                         <Badge tone="neutral">{r.type.toUpperCase()}</Badge>
                       </span>
@@ -170,9 +178,11 @@ export default async function BillHistoryPage() {
                     <TD className="text-right">
                       <Link
                         href={`/print/bill/${r.encounterId}`}
+                        aria-label={`Print bill ${r.billNo}`}
                         className={buttonVariants({ variant: "secondary", size: "sm" })}
                       >
-                        View Bill
+                        <Printer size={12} strokeWidth={2} aria-hidden className="text-ink-3" />
+                        Print
                       </Link>
                     </TD>
                   </TR>

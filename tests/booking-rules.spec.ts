@@ -168,6 +168,8 @@ test("a cancelled slot is free again: the same consultant and time book for anot
   expect(cancelledId).not.toBe("");
 
   await page.goto(`/appointments/${cancelledId}`);
+  // No reason is chosen for the clerk (UI-14): pick one.
+  await page.locator('select[name="cancelReason"]').selectOption("Patient requested cancellation");
   await page.getByRole("button", { name: "Cancel Appointment" }).click();
   await expect(page.getByText("Appointment cancelled. The slot is free to book again.")).toBeVisible();
 

@@ -47,6 +47,8 @@ import { cn, fmtDate, fmtDateTime, SEX_LABEL } from "@/lib/utils";
 import { dayOfStay } from "@/lib/money";
 import { LAB_STAGE_TONE, amendmentsFor, labRows } from "../../lab/_lib/queries";
 import { CRITICAL_ROW, CriticalMark } from "../../lab/_lib/ui";
+import { ipNo, opNo } from "../../doctor/_lib/notes";
+import { billNos } from "@/lib/billing";
 import { addendaFor, radiologyRows } from "../../radiology/_lib/queries";
 import { AddendaList, AmendedBadge, OriginalValue } from "@/components/result-corrections";
 import { followUpsForPatient } from "@/lib/follow-up";
@@ -214,24 +216,46 @@ export default async function PatientProfilePage({
   // Printable documents: only ones whose print page will actually render. A
   // title names the visit, never a consultant: each document names its own,
   // as of its own time (the prescription as of its note, GAP-005).
-  type Doc = { key: string; kind: string; title: string; at: Date; href: string; icon: typeof FileText };
+  // Each row shows its time and its document number (UI-12), and a final bill
+  // also opens the bill's own screen for a role that may open billing.
+  type Doc = {
+    key: string;
+    kind: string;
+    title: string;
+    at: Date;
+    href: string;
+    icon: typeof FileText;
+    number?: string;
+    openHref?: string;
+  };
   const docs: Doc[] = [];
+  const billNumbers =
+    tab === "documents" ? await billNos(encounters.filter((e) => e.status === "billed").map((e) => e.id)) : new Map<number, string>();
   for (const e of encounters) {
     const stay = stayByEnc.get(e.id);
     const visit = `${e.department} · ${e.type.toUpperCase()}`;
     if (e.status === "billed") {
-      docs.push({ key: `bill-${e.id}`, kind: "Final Bill", title: visit, at: e.endedAt ?? e.startedAt, href: `/print/bill/${e.id}`, icon: Receipt });
+      docs.push({
+        key: `bill-${e.id}`,
+        kind: "Final Bill",
+        title: visit,
+        at: e.endedAt ?? e.startedAt,
+        href: `/print/bill/${e.id}`,
+        icon: Receipt,
+        number: billNumbers.get(e.id),
+        openHref: canAccess(me.role, `/billing/${e.id}`) ? `/billing/${e.id}` : undefined,
+      });
     }
     if (stay?.dischargedAt) {
-      docs.push({ key: `ds-${e.id}`, kind: "Discharge Summary", title: visit, at: stay.dischargedAt, href: `/print/discharge-summary/${e.id}`, icon: BedDouble });
+      docs.push({ key: `ds-${e.id}`, kind: "Discharge Summary", title: visit, at: stay.dischargedAt, href: `/print/discharge-summary/${e.id}`, icon: BedDouble, number: ipNo(stay.id, stay.admittedAt) });
     }
     const firstRx = rx.find((r) => r.encounterId === e.id);
     if (firstRx) {
-      docs.push({ key: `rx-${e.id}`, kind: "Prescription", title: visit, at: firstRx.orderedAt, href: `/print/prescription/${e.id}`, icon: Pill });
+      docs.push({ key: `rx-${e.id}`, kind: "Prescription", title: visit, at: firstRx.orderedAt, href: `/print/prescription/${e.id}`, icon: Pill, number: opNo(e.id, e.startedAt) });
     }
   }
   for (const l of labs.filter((l) => l.stage === "validated")) {
-    docs.push({ key: `lab-${l.order.id}`, kind: "Lab Report", title: `${l.order.testName}${l.order.amendedAt ? " · Amended" : ""}`, at: l.validatedAt ?? l.order.orderedAt, href: `/print/lab-report/${l.order.id}`, icon: FlaskConical });
+    docs.push({ key: `lab-${l.order.id}`, kind: "Lab Report", title: `${l.order.testName}${l.order.amendedAt ? " · Amended" : ""}`, at: l.validatedAt ?? l.order.orderedAt, href: `/print/lab-report/${l.order.id}`, icon: FlaskConical, number: l.sample?.sampleNo });
   }
   for (const r of imaging.filter((r) => r.report)) {
     docs.push({ key: `rad-${r.order.id}`, kind: "Imaging Report", title: `${r.order.studyName}${addenda.has(r.order.id) ? " · with addendum" : ""}`, at: r.report!.reportedAt, href: `/print/radiology-report/${r.order.id}`, icon: ScanLine });
@@ -672,21 +696,37 @@ export default async function PatientProfilePage({
               {docs.map((d) => {
                 const Icon = d.icon;
                 return (
-                  <li key={d.key}>
-                    <Link href={d.href} className="group flex items-center gap-[14px] px-[20px] py-[12px] hover:bg-surface-3">
+                  <li key={d.key} data-document={d.key} className="flex items-center gap-[10px] pr-[20px] hover:bg-surface-3">
+                    <Link href={d.href} className="group flex min-w-0 flex-1 items-center gap-[14px] py-[12px] pl-[20px]">
                       <span className="flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-[8px] border border-line bg-surface-3 text-ink-3 group-hover:text-accent">
                         <Icon size={17} strokeWidth={1.75} />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[13.5px] font-semibold text-ink">{d.kind}</span>
+                        <span className="flex flex-wrap items-baseline gap-x-[8px] text-[13.5px] font-semibold text-ink">
+                          {d.kind}
+                          {d.number && (
+                            <span data-document-number className="font-mono text-[12px] font-medium text-ink-2 tnum">
+                              {d.number}
+                            </span>
+                          )}
+                        </span>
                         <span className="block truncate text-[12.5px] text-ink-3">{d.title}</span>
                       </span>
-                      <span className="hidden text-[12.5px] tnum text-ink-3 sm:block">{fmtDate(d.at)}</span>
+                      <span className="hidden whitespace-nowrap text-[12.5px] tnum text-ink-3 sm:block">{fmtDateTime(d.at)}</span>
                       <span className="inline-flex items-center gap-[6px] text-[12.5px] font-medium text-accent">
                         <Printer size={14} strokeWidth={2} />
-                        Open
+                        Print
                       </span>
                     </Link>
+                    {d.openHref && (
+                      <Link
+                        href={d.openHref}
+                        aria-label={`Open bill${d.number ? ` ${d.number}` : ""}`}
+                        className={buttonVariants({ variant: "secondary", size: "sm" })}
+                      >
+                        Open bill
+                      </Link>
+                    )}
                   </li>
                 );
               })}

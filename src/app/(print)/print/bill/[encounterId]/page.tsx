@@ -16,8 +16,14 @@ import { inr } from "@/lib/money";
 import { ageSex, fmtDate } from "@/lib/utils";
 import { requireSignedIn } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
+import { billTitle } from "@/lib/document-titles";
 
 export const dynamic = "force-dynamic";
+
+/** The tab and "Save as PDF" name: the bill and its number (UI-12). */
+export async function generateMetadata({ params }: { params: Promise<{ encounterId: string }> }) {
+  return billTitle((await params).encounterId);
+}
 
 const PAYER_TYPE_LABEL: Record<string, string> = {
   cash: "Cash",

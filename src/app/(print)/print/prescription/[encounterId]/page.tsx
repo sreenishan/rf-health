@@ -25,8 +25,14 @@ import { latestByEncounter, vitalsParts } from "@/app/(app)/doctor/_lib/vitals";
 import { requireSignedIn } from "@/lib/auth";
 import { consultantsOfRecord } from "@/lib/stay-movements";
 import { parseId } from "@/lib/ids";
+import { prescriptionTitle } from "@/lib/document-titles";
 
 export const dynamic = "force-dynamic";
+
+/** The tab and "Save as PDF" name: the prescription and its OP number (UI-12). */
+export async function generateMetadata({ params }: { params: Promise<{ encounterId: string }> }) {
+  return prescriptionTitle((await params).encounterId);
+}
 
 export default async function PrescriptionDocument({
   params,

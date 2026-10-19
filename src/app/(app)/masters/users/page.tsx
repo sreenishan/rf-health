@@ -192,7 +192,11 @@ export default async function MastersUsersPage({
                   />
                 </Field>
                 <Field label="Role" required span={12} hint={roleHint}>
-                  <Select name="role" defaultValue={editing?.role ?? "front_desk"} required>
+                  {/* A new login starts with no role (UI-14): the access it gets is chosen. */}
+                  <Select name="role" defaultValue={editing?.role ?? ""} required>
+                    <option value="" disabled>
+                      Select a role…
+                    </option>
                     {ROLES.map((r) => (
                       <option key={r} value={r}>
                         {ROLE_LABEL[r]}

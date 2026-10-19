@@ -82,7 +82,11 @@ export default async function MastersServicesPage({
                   <Input name="name" defaultValue={editing?.name} required />
                 </Field>
                 <Field label="Category" required span={7}>
-                  <Select name="category" defaultValue={editing?.category ?? BILL_CATEGORIES[0]} required>
+                  {/* A new service starts with no category chosen (UI-14). */}
+                  <Select name="category" defaultValue={editing?.category ?? ""} required>
+                    <option value="" disabled>
+                      Choose a category…
+                    </option>
                     {BILL_CATEGORIES.map((c) => (
                       <option key={c} value={c}>
                         {c}

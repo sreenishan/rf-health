@@ -161,7 +161,19 @@ workstreams produce one coherent application rather than seven dialects.
   not API routes. Follow with `revalidatePath(...)` then `redirect(...)`.
   On success, call `await flash("Patient registered successfully.")` from
   `@/lib/flash` just before the redirect; the shell shows it once as a toast.
-  Validation exits and refusals keep their on-page messages instead.
+  Validation exits and refusals keep their on-page messages instead. An
+  `"error"` or `"warning"` toast stays until it is dismissed (on a tinted
+  ground); a success or info toast leaves after five seconds, paused while
+  hovered or focused (UI-10). A toast that stays never blocks the page: clicks
+  pass through it to what it covers (only its dismiss button takes them), the
+  same message again replaces it, and a later success clears it.
+- **Choices start empty.** Where the user must decide (a reason, a ward, a
+  role, a category, a payer's terms), a select opens on a disabled "Choose…"
+  option and stays `required`; nothing is chosen for them (UI-14).
+- **Prints go back where they came from.** The print toolbar's back link
+  returns to the screen that opened the document (noted by the shell, or an
+  in-app `?from=`), else "/". A print page exports its tab title with the
+  document and its number, never the patient's name (UI-12).
 - **A form that writes a new record carries a one-time token** (GAP-057,
   migration 0016, `form_submission`). Put `<SubmissionToken />` from
   `@/components/submission-token` (a server component: a fresh random token

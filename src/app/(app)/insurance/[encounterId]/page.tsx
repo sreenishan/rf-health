@@ -7,6 +7,7 @@ import {
   getUnbilledItems,
   groupLinesByCategory,
   reversalsByLine,
+  STATUS_BILLED,
   wardLabel,
 } from "@/lib/billing";
 import { decidePreauth, raisePreauth } from "@/app/actions/insurance";
@@ -95,13 +96,22 @@ export default async function PreauthRecordPage({
           </>
         }
         actions={
-          // Only to a role that may open the billing screen (GAP-201): not the insurance desk.
+          // Only to a role that may open the billing screen (GAP-201): not the
+          // insurance desk, which gets the printed final bill once there is
+          // one (UI-11; any signed-in login prints).
           canAccess(user.role, `/billing/${encounterId}`) ? (
             <Link
               href={`/billing/${encounterId}`}
               className={buttonVariants({ variant: "secondary" })}
             >
               Open Billing
+            </Link>
+          ) : enc.status === STATUS_BILLED ? (
+            <Link
+              href={`/print/bill/${encounterId}`}
+              className={buttonVariants({ variant: "secondary" })}
+            >
+              Open Final Bill
             </Link>
           ) : undefined
         }
