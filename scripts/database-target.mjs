@@ -130,7 +130,7 @@ export function isProductionRun({ envFiles, lifecycleEvent, explicit }) {
  */
 export function targetDecision({ url, files, production }) {
   const identity = `database: ${databaseIdentity(url)}`;
-  if (files.length === 0) return { ok: true, line: `${identity} (DATABASE_URL from the environment; no env file named)` };
+  if (files.length === 0) return { ok: true, line: url ? `${identity} (DATABASE_URL from the environment; no env file named)` : `${identity} (no env file named)` };
 
   const named = files.map((f) => f.name).join(", ");
   const unreadable = files.filter((f) => f.unreadable).map((f) => f.name);
@@ -155,10 +155,12 @@ export function targetDecision({ url, files, production }) {
     if (production) {
       return {
         ok: false,
-        message: `Refusing to run: ${named} sets no DATABASE_URL, so the one in this shell (${databaseIdentity(url)}) would be used. Nothing was run.`,
+        message: url
+          ? `Refusing to run: ${named} sets no DATABASE_URL, so the one in this shell (${databaseIdentity(url)}) would be used. Nothing was run.`
+          : `Refusing to run: ${named} sets no DATABASE_URL. Nothing was run.`,
       };
     }
-    return { ok: true, line: `${identity} (DATABASE_URL from the shell: ${named} sets none)` };
+    return { ok: true, line: url ? `${identity} (DATABASE_URL from the shell: ${named} sets none)` : `${identity} (${named} sets none)` };
   }
   if (url === fromFile) return { ok: true, line: `${identity} (DATABASE_URL from ${source})` };
 

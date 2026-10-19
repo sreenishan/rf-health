@@ -119,6 +119,10 @@ test("a production run is refused when the shell's DATABASE_URL is not the env f
     ok: false,
     message: "Refusing to run: .env.prod.local sets no DATABASE_URL, so the one in this shell (project ref …2222, port 6543) would be used. Nothing was run.",
   });
+  expect(targetDecision({ url: undefined, files: [{ name: ".env.prod.local" }], production: true })).toEqual({
+    ok: false,
+    message: "Refusing to run: .env.prod.local sets no DATABASE_URL. Nothing was run.",
+  });
   expect(targetDecision({ url: fileUrl, files: [{ name: ".env.prod.local", unreadable: true }], production: true }).ok).toBe(false);
 
   // Several files: Node lets the later one win, and so does the comparison.
@@ -142,6 +146,11 @@ test("a dev run is never refused: it says where its DATABASE_URL came from", () 
   expect(targetDecision({ url: shellUrl, files: [], production: true })).toEqual({
     ok: true,
     line: "database: project ref …2222, port 6543 (DATABASE_URL from the environment; no env file named)",
+  });
+  expect(targetDecision({ url: undefined, files: [], production: false })).toEqual({ ok: true, line: "database: DATABASE_URL is not set (no env file named)" });
+  expect(targetDecision({ url: undefined, files: [{ name: ".env.local" }], production: false })).toEqual({
+    ok: true,
+    line: "database: DATABASE_URL is not set (.env.local sets none)",
   });
   for (const d of [targetDecision({ url: shellUrl, files, production: false }), targetDecision({ url: undefined, files, production: false })]) {
     expect(d.ok).toBe(true);
