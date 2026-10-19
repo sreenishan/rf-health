@@ -784,7 +784,8 @@ test("a surgery, a received batch, a ward indent, new masters rows and a field m
       done: "Consultant saved.",
       key: "name",
       values: (m) => ({
-        name: m === "back to back" ? "Dr. Meenakshi Sundaram" : "Dr. Karthik Raghavan",
+        // Late in the alphabet, so no list that defaults to its first consultant changes.
+        name: m === "back to back" ? "Dr. Vasanthi Venkatesan" : "Dr. Yamuna Thiagarajan",
         qualification: "MBBS, MD (General Medicine)",
         regNo: `TNMC/${tail}${m === "back to back" ? "1" : "2"}`,
         department: "General Medicine",
@@ -840,11 +841,13 @@ test("a surgery, a received batch, a ward indent, new masters rows and a field m
       const username = `${mode === "back to back" ? "anitha" : "rajesh"}.k${tail}`;
       await open(page, "/masters/users");
       const form = page.locator('form:has(input[name="username"])');
+      // Added disabled: no extra one-click card or switcher entry is left behind.
       await fillNamed(form, {
         name: mode === "back to back" ? "Anitha Kannan" : "Rajesh Kumaravel",
         username,
         role: "nurse",
         password: freshPassword("Ward"),
+        active: "disabled",
       });
       const pair = await replay(page, mode, "/masters/users", await fieldsOf(form));
       wroteOnce(mode, pair, "new login", /^User saved\./);
@@ -858,7 +861,7 @@ test("a surgery, a received batch, a ward indent, new masters rows and a field m
     const filled = async (name: string): Promise<Fields> => {
       await open(page, "/masters/users");
       const form = page.locator('form:has(input[name="username"])');
-      await fillNamed(form, { name, username, role: "nurse", password: freshPassword("Ward") });
+      await fillNamed(form, { name, username, role: "nurse", password: freshPassword("Ward"), active: "disabled" });
       return fieldsOf(form);
     };
     const one = await filled("Meena Sundaram");
