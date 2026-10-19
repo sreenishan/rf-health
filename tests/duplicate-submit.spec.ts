@@ -30,6 +30,8 @@ import {
  *     patient" form), a casualty arrival, and two staff registering the same
  *     patient's arrival from two forms at once (GAP-023: one arrival, the
  *     other refused, pointing at it). A post without a token still registers.
+ *     A registration form sent again lands on the very patient it registered,
+ *     on either path, even with later records of the same name and mobile.
  *  2. An OPD visit on a TPA payer: pre-authorisation raised and decided,
  *     consultation note, laboratory and imaging orders, a note addendum, a
  *     study raised at the radiology desk, a part quantity dispensed, a manual
@@ -192,17 +194,7 @@ test("registration: the same form sent twice registers one patient, on the plain
 
   // The confirmed "Register as a new patient" form (same name and mobile as
   // patient a): sent twice, one more patient, not two.
-  const toConfirm = async (): Promise<Fields> => {
-    await filledRegistration(page, a);
-    await page.getByRole("button", { name: "Register Patient" }).click();
-    await page.waitForURL(/\/patients\/new\?duplicate=\d+$/);
-    // Loaded as served (a client navigation renders the form without the
-    // fields a form without JavaScript posts); what was typed is held for it.
-    await page.reload();
-    await pageShown(page);
-    await expect(page.getByRole("button", { name: "Register as a new patient" })).toBeVisible();
-    return fieldsOf(page.locator('form:has(input[name="consent"])'), ["confirmDuplicate", "1"]);
-  };
+  const toConfirm = () => confirmedRegistration(page, a);
   pair = await backToBack(page, "/patients/new", await toConfirm());
   once(pair, "confirmed registration", "Patient registered successfully.");
   expect(await patientsWithPhone(page, a.phone)).toBe(2);
@@ -216,6 +208,47 @@ test("registration: the same form sent twice registers one patient, on the plain
   expect(plain.status).toBe(303);
   expect(plain.flash).toBe("Patient registered successfully.");
   expect(await patientsWithPhone(page, c.phone)).toBe(1);
+});
+
+/** The confirmed "Register as a new patient" form for `p` (a record of the same name and mobile exists), as served. */
+async function confirmedRegistration(page: Page, p: NewPatient): Promise<Fields> {
+  await filledRegistration(page, p);
+  await page.getByRole("button", { name: "Register Patient" }).click();
+  await page.waitForURL(/\/patients\/new\?duplicate=\d+$/);
+  // Loaded as served (a client navigation renders the form without the
+  // fields a form without JavaScript posts); what was typed is held for it.
+  await page.reload();
+  await pageShown(page);
+  await expect(page.getByRole("button", { name: "Register as a new patient" })).toBeVisible();
+  return fieldsOf(page.locator('form:has(input[name="consent"])'), ["confirmDuplicate", "1"]);
+}
+
+test("registration sent again lands on the patient that very form registered, not a later one of the same name and mobile", async ({ page }) => {
+  await signInAs(page, "front_desk");
+  const p = person("Muthulakshmi Rajagopal", "Female", "41", "No. 14, Thiruvalluvar Street, Thanjavur 613001");
+
+  // The plain form registers the first record of this name and mobile.
+  const plain = await fieldsOf(await filledRegistration(page, p));
+  const first = await send(page, "/patients/new", plain);
+  expect(first.flash).toBe("Patient registered successfully.");
+  expect(first.location).toMatch(/\/patients\/\d+$/);
+
+  // A confirmed form registers a second record; another confirmed form, a third (the newest).
+  const confirmed = await confirmedRegistration(page, p);
+  const second = await send(page, "/patients/new", confirmed);
+  expect(second.flash).toBe("Patient registered successfully.");
+  const third = await send(page, "/patients/new", await confirmedRegistration(page, p));
+  expect(third.flash).toBe("Patient registered successfully.");
+  expect(new Set([first.location, second.location, third.location]).size, "three records").toBe(3);
+
+  // Each form sent again: written once, and it lands on its own patient.
+  const plainAgain = await send(page, "/patients/new", plain);
+  expect(plainAgain.flash).toBe(ALREADY_SENT);
+  expect(plainAgain.location, "the plain form lands on the first record, not the newest").toBe(first.location);
+  const confirmedAgain = await send(page, "/patients/new", confirmed);
+  expect(confirmedAgain.flash).toBe(ALREADY_SENT);
+  expect(confirmedAgain.location, "the confirmed form lands on the record it registered, not the newest").toBe(second.location);
+  expect(await patientsWithPhone(page, p.phone)).toBe(3);
 });
 
 /** The casualty intake for a registered patient, filled: acuity and complaint. */
