@@ -68,7 +68,9 @@ export function VitalsTable({ rows, recorders }: { rows: Vitals[]; recorders: Re
         {rows.map((v) => (
           <TR key={v.id}>
             <TD className="tnum whitespace-nowrap text-ink-2">{fmtDate(v.recordedAt)}</TD>
-            <TD className="tnum whitespace-nowrap text-ink-2">{fmtTime(v.recordedAt)}</TD>
+            <TD className="tnum whitespace-nowrap text-ink-2">
+              <time dateTime={v.recordedAt.toISOString()}>{fmtTime(v.recordedAt)}</time>
+            </TD>
             <TD className="tnum font-medium">{v.bp ?? "–"}</TD>
             <TD className="tnum">{v.pulse ?? "–"}</TD>
             <TD className="tnum">{v.temp ?? "–"}</TD>

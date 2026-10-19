@@ -453,6 +453,17 @@ function isUniqueViolation(e: unknown): boolean {
 }
 
 /**
+ * The duplicate refused was a login's username: app_user's unique username
+ * constraint (app_user_username_unique; a copied schema names it
+ * app_user_username_key).
+ */
+function usernameTaken(e: unknown): boolean {
+  const err = e as { constraint?: string; cause?: { constraint?: string } } | null;
+  const constraint = err?.constraint ?? err?.cause?.constraint ?? "";
+  return isUniqueViolation(e) && /^app_user_username_/.test(constraint);
+}
+
+/**
  * A specialty: which note template its consultations use, whether it performs
  * surgery, and whether it is offered for booking and for new consultants.
  *
@@ -934,6 +945,10 @@ function isRole(value: string): value is AppUser["role"] {
  * there are: the second waits, then finds it is no longer an administrator and
  * is refused. A role value that is not one of the roles is refused, not guessed.
  *
+ * The username is checked again under that lock, so of two saves of the same
+ * new login sent at once (NEW-006) the second is told the username is taken,
+ * as it would be from the form, rather than failing on the unique constraint.
+ *
  * A password the administrator sets (on a new login, or a reset) is one they
  * know, so the user must replace it at their next password sign-in
  * (must_change_password, HMIS-018/150). Not for the administrator's own login.
@@ -1011,6 +1026,15 @@ export async function saveUser(formData: FormData): Promise<void> {
         .for("update");
     if (!admins.some((a) => a.id === me.id)) return { kind: "not-admin" as const };
 
+    // The username, read again once the lock is held: every save waits on it,
+    // so a login another save created a moment ago is seen here (NEW-006).
+    const owner = await tx
+        .select({ id: appUser.id })
+        .from(appUser)
+        .where(and(eq(appUser.username, username), id ? ne(appUser.id, id) : undefined))
+        .then(first);
+    if (owner) return { kind: "taken" as const };
+
     // The login as the Audit Log shows it (the linked consultant by name).
     const consultantName = async (cid: number | null) =>
       cid ? ((await tx.select({ name: consultant.name }).from(consultant).where(eq(consultant.id, cid)).then(first))?.name ?? null) : null;
@@ -1058,14 +1082,20 @@ export async function saveUser(formData: FormData): Promise<void> {
       consultant: await consultantName(current.consultantId),
     });
     return { kind: "saved" as const, savedId: id };
-  })).catch(async (e: unknown) => {
-    // Two different forms taking the same username at the same moment (each
-    // passed the check above before either wrote): the second is refused, as
-    // the check would have refused it, rather than failing with an error.
-    if (!isUniqueViolation(e)) throw e;
+  })).catch((e: unknown) => {
+    // The unique username refused it anyway (a writer that does not take the
+    // administrators' lock): the same refusal, nothing written.
+    if (usernameTaken(e)) return { kind: "taken" as const };
+    throw e;
+  });
+  if (outcome.kind === "taken") {
+    // Two forms taking the same username at the same moment: the second waited
+    // on the administrators' lock and found it taken. Taken by this very form,
+    // sent at the same moment: "Already recorded" (@/lib/submission).
+    if (await alreadySubmitted(sent)) await alreadySent("/masters/users");
     await flash(`The username "${username}" is already taken.`, "error");
     redirect(back);
-  });
+  }
   if (outcome.kind === "not-admin") {
     // Their landing screen: the users master is no longer theirs to open.
     await flash("Your administrator access changed. Nothing was saved.", "error");

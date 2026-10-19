@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import {
   appointment,
   auditLog,
@@ -142,8 +142,8 @@ async function claimDiary(tx: Tx, consultantId: number): Promise<boolean> {
   return !!row;
 }
 
-/** Is this consultant's slot held by a live appointment? */
-async function slotTaken(tx: Tx, consultantId: number, at: Date): Promise<boolean> {
+/** Is this consultant's slot held by a live appointment (other than `except`)? */
+async function slotTaken(tx: Tx, consultantId: number, at: Date, except?: number): Promise<boolean> {
   const row = await tx
       .select({ id: appointment.id })
       .from(appointment)
@@ -151,7 +151,8 @@ async function slotTaken(tx: Tx, consultantId: number, at: Date): Promise<boolea
         and(
           eq(appointment.consultantId, consultantId),
           eq(appointment.slotAt, at),
-          inArray(appointment.status, HOLDS_SLOT)
+          inArray(appointment.status, HOLDS_SLOT),
+          except ? ne(appointment.id, except) : undefined
         )
       ).then(first);
   return !!row;
@@ -668,8 +669,10 @@ export async function markNoShow(formData: FormData) {
  * the same transaction as the move.
  *
  * The move is conditional on the appointment still being exactly as it was
- * read (same status, slot and consultant), so it cannot revive an appointment
- * cancelled or arrived in the meantime, and the audit's "from" is true.
+ * read (same status, slot and consultant), re-read under its row lock after the
+ * diary claim, so it cannot revive an appointment cancelled or arrived in the
+ * meantime, and the audit's "from" is true. The same move sent twice at once
+ * moves it once; the second is told it is already in that slot.
  */
 export async function rescheduleAppointment(formData: FormData) {
   const user = await authorize(["front_desk"]);
@@ -712,7 +715,33 @@ export async function rescheduleAppointment(formData: FormData) {
 
   const outcome = await db.transaction(async (tx) => {
       if (!(await claimDiary(tx, consultantId))) return "taken" as const;
-      if (await slotTaken(tx, consultantId, at)) return "taken" as const;
+      // The appointment as it stands now, held until this move commits. Two
+      // identical moves sent at once (NEW-009) queue on the diary claim above:
+      // the second then finds it already in the slot asked for, and is told
+      // so rather than of a clash with itself.
+      const current = await tx
+            .select({ status: appointment.status, slotAt: appointment.slotAt, consultantId: appointment.consultantId })
+            .from(appointment)
+            .where(eq(appointment.id, appointmentId))
+            .for("update")
+            .then(first);
+      if (
+        current &&
+        AWAITING.includes(current.status as (typeof AWAITING)[number]) &&
+        current.slotAt.getTime() === at.getTime() &&
+        current.consultantId === consultantId
+      ) {
+        return "already" as const;
+      }
+      if (
+        !current ||
+        current.status !== appt.status ||
+        current.slotAt.getTime() !== appt.slotAt.getTime() ||
+        current.consultantId !== appt.consultantId
+      ) {
+        return "stale" as const;
+      }
+      if (await slotTaken(tx, consultantId, at, appointmentId)) return "taken" as const;
 
       const now = new Date();
       const updated = await tx
@@ -753,6 +782,11 @@ export async function rescheduleAppointment(formData: FormData) {
   if (outcome === "stale") {
     revalidatePath(back);
     await flash("This appointment changed after you opened it. Reload the page and try again.", "error");
+    redirect(back);
+  }
+  if (outcome === "already") {
+    revalidatePath(back);
+    await flash(`Already rescheduled to that slot: ${fmtDateTime(at)} with ${to.name}. Nothing more was changed.`, "info");
     redirect(back);
   }
 
