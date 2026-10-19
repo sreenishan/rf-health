@@ -8,6 +8,7 @@ import type { EncounterStatus } from "@/lib/constants";
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
 import { isClosedVisit } from "@/lib/visit-closure";
+import { claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
 
 /**
  * Nursing mutations — triage vitals off the OPD queue (§5.4) and the two things
@@ -64,8 +65,9 @@ function vitalsRow(form: FormData, encounterId: number, recordedBy: number) {
 export async function recordOpdVitals(formData: FormData) {
   const user = await authorize(["nurse"]);
   const encounterId = Number(formData.get("encounterId"));
+  const sent = submissionOf(formData, "recordOpdVitals", user.id);
 
-  const outcome = await db.transaction(async (tx) => {
+  const outcome = await sentOnce("/nurse", () => db.transaction(async (tx) => {
     const enc = Number.isInteger(encounterId) && encounterId > 0
       ? await tx
           .select({ status: encounter.status })
@@ -77,13 +79,15 @@ export async function recordOpdVitals(formData: FormData) {
     if (!enc) return "missing" as const;
     if (isClosedVisit(enc.status)) return "closed" as const;
 
+    // The same vitals form sent twice files one reading (@/lib/submission).
+    await claimSubmission(tx, sent);
     await tx.insert(vitals).values(vitalsRow(formData, encounterId, user.id));
 
     await tx.update(encounter)
           .set({ status: VITALS_DONE })
           .where(and(eq(encounter.id, encounterId), eq(encounter.status, WAITING)));
     return "recorded" as const;
-  });
+  }));
   if (outcome === "missing") redirect("/nurse");
   if (outcome === "closed") {
     revalidatePath("/nurse");
@@ -116,17 +120,23 @@ async function openStay(admissionId: number, chart: string) {
   return row;
 }
 
-/** A shift observation on a ward chart. */
+/** A shift observation on a ward chart. The same note form sent twice adds one note. */
 export async function addNursingNote(formData: FormData) {
   const user = await authorize(["nurse"]);
   const admissionId = Number(formData.get("admissionId"));
   const note = String(formData.get("note") ?? "").trim();
   const shift = String(formData.get("shift") ?? "");
   const chart = `/nurse/inpatients/${admissionId}`;
+  const sent = submissionOf(formData, "addNursingNote", user.id);
 
   await openStay(admissionId, chart);
-  await db.insert(nursingNote)
-        .values({ admissionId, note, shift, recordedAt: new Date(), recordedBy: user.id });
+  await sentOnce(chart, () =>
+    db.transaction(async (tx) => {
+      await claimSubmission(tx, sent);
+      await tx.insert(nursingNote)
+            .values({ admissionId, note, shift, recordedAt: new Date(), recordedBy: user.id });
+    })
+  );
 
   revalidatePath(chart);
   await flash("Nursing note added to the chart.");
@@ -141,14 +151,23 @@ export async function addNursingNote(formData: FormData) {
  *
  * Admission does not touch the encounter status: the patient is already
  * `admitted`, and a set of observations is not a lifecycle event.
+ *
+ * The same vitals form sent twice adds one set; a later set, from the form as
+ * the chart shows it again, is a new entry.
  */
 export async function addWardVitals(formData: FormData) {
   const user = await authorize(["nurse"]);
   const admissionId = Number(formData.get("admissionId"));
   const chart = `/nurse/inpatients/${admissionId}`;
+  const sent = submissionOf(formData, "addWardVitals", user.id);
 
   const row = await openStay(admissionId, chart);
-  await db.insert(vitals).values(vitalsRow(formData, row.encounterId, user.id));
+  await sentOnce(chart, () =>
+    db.transaction(async (tx) => {
+      await claimSubmission(tx, sent);
+      await tx.insert(vitals).values(vitalsRow(formData, row.encounterId, user.id));
+    })
+  );
 
   revalidatePath(chart);
   await flash("Vitals added to the chart.");

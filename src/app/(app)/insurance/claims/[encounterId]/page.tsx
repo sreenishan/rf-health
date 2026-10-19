@@ -17,6 +17,7 @@ import { BillLineDescription } from "@/components/bill-line-description";
 import { StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Input, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -139,6 +140,7 @@ export default async function ClaimRecordPage({
                 </p>
                 {isBilled && claimable > 0 ? (
                   <form action={submitClaim}>
+                    <SubmissionToken />
                     <input type="hidden" name="encounterId" value={encounterId} />
                     <SubmitButton>Submit Claim · {inr(claimable)}</SubmitButton>
                   </form>
@@ -190,6 +192,7 @@ export default async function ClaimRecordPage({
                 </div>
               ) : (
                 <form action={recordClaimOutcome} className="border-t border-line bg-surface-3">
+                  <SubmissionToken />
                   <input type="hidden" name="encounterId" value={encounterId} />
 
                   <div className="grid grid-cols-1 md:grid-cols-[150px_150px_minmax(0,1fr)] items-start gap-3 px-3 py-3">

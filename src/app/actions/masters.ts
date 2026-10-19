@@ -31,6 +31,14 @@ import { recordSecurityEvent, requestSource, type RequestSource } from "@/lib/se
 import { changedFields, loginSaveEvents, specialtyFieldEvent, type Change } from "@/lib/security-events";
 import { getSpecialty } from "@/lib/specialties";
 import {
+  alreadySent,
+  alreadySubmitted,
+  claimSubmission,
+  sentOnce,
+  submissionOf,
+  type Submission,
+} from "@/lib/submission";
+import {
   SPECIALTY_FIELD_TYPES,
   addSpecialtyField,
   isNoteTemplateKey,
@@ -212,10 +220,13 @@ export async function saveService(formData: FormData): Promise<void> {
   if (!values.name || !values.category) done("/masters/services", null);
 
   const source = await requestSource();
-  const savedId = await db.transaction(async (tx) => {
+  const sent = submissionOf(formData, "saveService", me.id);
+  const savedId = await sentOnce("/masters/services", () => db.transaction(async (tx) => {
     const before = id ? await tx.select().from(service).where(eq(service.id, id)).for("update").then(first) : undefined;
     // An id that is not in the master: nothing to change, nothing recorded.
     if (id && !before) return id;
+    // A new service: the same form sent twice adds it once.
+    if (!id) await claimSubmission(tx, sent);
     const saved = id
       ? ((await tx.update(service).set(values).where(eq(service.id, id))), id)
       : (await tx.insert(service).values(values).returning({ id: service.id }).then(one)).id;
@@ -227,7 +238,7 @@ export async function saveService(formData: FormData): Promise<void> {
       changes: changedFields(before ?? null, values, SERVICE_LABELS),
     });
     return saved;
-  });
+  }));
 
   revalidatePath("/billing");
   await flash("Service saved.");
@@ -254,9 +265,12 @@ export async function saveWard(formData: FormData): Promise<void> {
   if (!values.name || !values.roomType) done("/masters/wards", null);
 
   const source = await requestSource();
-  const savedId = await db.transaction(async (tx) => {
+  const sent = submissionOf(formData, "saveWard", me.id);
+  const savedId = await sentOnce("/masters/wards", () => db.transaction(async (tx) => {
     const before = id ? await tx.select().from(ward).where(eq(ward.id, id)).for("update").then(first) : undefined;
     if (id && !before) return id;
+    // A new ward: the same form sent twice adds it once.
+    if (!id) await claimSubmission(tx, sent);
     const saved = id
       ? ((await tx.update(ward).set(values).where(eq(ward.id, id))), id)
       : (await tx.insert(ward).values(values).returning({ id: ward.id }).then(one)).id;
@@ -268,7 +282,7 @@ export async function saveWard(formData: FormData): Promise<void> {
       changes: changedFields(before ?? null, values, WARD_LABELS),
     });
     return saved;
-  });
+  }));
 
   revalidatePath("/beds");
   revalidatePath("/masters/beds");
@@ -298,7 +312,8 @@ export async function saveBed(formData: FormData): Promise<void> {
   if (!bedNumber) done("/masters/beds", null);
 
   const source = await requestSource();
-  const { savedId, wardKept } = await db.transaction(async (tx) => {
+  const sent = submissionOf(formData, "saveBed", me.id);
+  const { savedId, wardKept } = await sentOnce("/masters/beds", () => db.transaction(async (tx) => {
     // The bed as the Audit Log names it: its number and its ward's name.
     const view = async (bedId: number) =>
       (await tx
@@ -346,6 +361,8 @@ export async function saveBed(formData: FormData): Promise<void> {
       return { savedId: id, wardKept: kept };
     }
     if (!hasWard) return { savedId: null, wardKept: false };
+    // A new bed: the same form sent twice adds it once.
+    await claimSubmission(tx, sent);
     const inserted = (await tx.insert(bed).values({ bedNumber, wardId, status: "vacant" }).returning({ id: bed.id }).then(one)).id;
     await recordMasterChange(tx, me.id, source, {
       entity: "bed",
@@ -355,7 +372,7 @@ export async function saveBed(formData: FormData): Promise<void> {
       changes: changedFields(null, (await view(inserted)) ?? { bedNumber }, BED_LABELS),
     });
     return { savedId: inserted, wardKept: false };
-  });
+  }));
 
   revalidatePath("/beds");
   if (wardKept) {
@@ -399,9 +416,12 @@ export async function saveConsultant(formData: FormData): Promise<void> {
   }
 
   const source = await requestSource();
-  const savedId = await db.transaction(async (tx) => {
+  const sent = submissionOf(formData, "saveConsultant", me.id);
+  const savedId = await sentOnce("/masters/consultants", () => db.transaction(async (tx) => {
     const before = id ? await tx.select().from(consultant).where(eq(consultant.id, id)).for("update").then(first) : undefined;
     if (id && !before) return id;
+    // A new consultant: the same form sent twice adds them once.
+    if (!id) await claimSubmission(tx, sent);
     const saved = id
       ? ((await tx.update(consultant).set(values).where(eq(consultant.id, id))), id)
       : (await tx.insert(consultant).values(values).returning({ id: consultant.id }).then(one)).id;
@@ -413,7 +433,7 @@ export async function saveConsultant(formData: FormData): Promise<void> {
       changes: changedFields(before ?? null, values, CONSULTANT_LABELS),
     });
     return saved;
-  });
+  }));
 
   revalidatePath("/opd");
   revalidatePath("/appointments");
@@ -552,13 +572,16 @@ export async function saveSpecialty(formData: FormData): Promise<void> {
  * changes. `change` returns the new list, or a refusal for the administrator.
  * Returns the specialty's name, or the refusal; nothing is written on a refusal.
  * The change's security event is written in the same transaction: `key` is the
- * field saved or moved, null for a field being added.
+ * field saved or moved, null for a field being added. `sent`: the form's
+ * one-time token, claimed under the lock once the change is accepted, so the
+ * same form sent twice changes the list once (AlreadySubmitted otherwise).
  */
 async function changeSpecialtyFields(
   specialtyId: number,
   key: string | null,
   audit: { actorId: number; source: RequestSource },
-  change: (fields: SpecialtyField[]) => { fields: SpecialtyField[] } | { error: string }
+  change: (fields: SpecialtyField[]) => { fields: SpecialtyField[] } | { error: string },
+  sent: Submission = null
 ): Promise<{ name: string } | { error: string }> {
   return await db.transaction(async (tx) => {
     const row = await tx
@@ -571,6 +594,7 @@ async function changeSpecialtyFields(
     const before = parseSpecialtyFields(row.templateFields);
     const result = change(before);
     if ("error" in result) return result;
+    await claimSubmission(tx, sent);
     const written = await tx
         .update(specialty)
         .set({ templateFields: result.fields })
@@ -632,7 +656,10 @@ export async function saveSpecialtyField(formData: FormData): Promise<void> {
   redirect(list);
 }
 
-/** Move a specialty field one place up or down in its notes. */
+/**
+ * Move a specialty field one place up or down in its notes. The same move
+ * form sent twice moves the field one place, not two (@/lib/submission).
+ */
 export async function moveSpecialtyField(formData: FormData): Promise<void> {
   const me = await authorize(["admin"]);
   const specialtyId = Number(str(formData, "specialtyId"));
@@ -640,12 +667,21 @@ export async function moveSpecialtyField(formData: FormData): Promise<void> {
   const key = str(formData, "key");
   const direction = str(formData, "direction") === "up" ? "up" : "down";
   const list = `/masters/specialties?edit=${specialtyId}`;
+  const sent = submissionOf(formData, "moveSpecialtyField", me.id);
 
   const audit = { actorId: me.id, source: await requestSource() };
-  const result = await changeSpecialtyFields(specialtyId, key, audit, (fields) => {
-    const next = moveField(fields, key, direction);
-    return next ? { fields: next } : { error: "That field cannot move further." };
-  });
+  const result = await sentOnce(list, () =>
+    changeSpecialtyFields(
+      specialtyId,
+      key,
+      audit,
+      (fields) => {
+        const next = moveField(fields, key, direction);
+        return next ? { fields: next } : { error: "That field cannot move further." };
+      },
+      sent
+    )
+  );
   if ("error" in result) {
     await flash(result.error, "error");
     redirect(list);
@@ -735,7 +771,10 @@ export async function saveDrug(formData: FormData): Promise<void> {
     if (outcome === "missing") done("/masters/drugs", null);
     savedId = id;
   } else {
-    savedId = await db.transaction(async (tx) => {
+    // A new item: the same form sent twice adds it once.
+    const sent = submissionOf(formData, "saveDrug", me.id);
+    savedId = await sentOnce("/masters/drugs", () => db.transaction(async (tx) => {
+      await claimSubmission(tx, sent);
       const inserted = (await tx.insert(drug).values(values).returning({ id: drug.id }).then(one)).id;
       await recordMasterChange(tx, me.id, source, {
         entity: "drug",
@@ -745,7 +784,7 @@ export async function saveDrug(formData: FormData): Promise<void> {
         changes: changedFields(null, values, DRUG_LABELS),
       });
       return inserted;
-    });
+    }));
   }
 
   revalidatePath("/pharmacy");
@@ -782,9 +821,12 @@ export async function savePayer(formData: FormData): Promise<void> {
   if (!values.name) done("/masters/payers", null);
 
   const source = await requestSource();
-  const savedId = await db.transaction(async (tx) => {
+  const sent = submissionOf(formData, "savePayer", me.id);
+  const savedId = await sentOnce("/masters/payers", () => db.transaction(async (tx) => {
     const before = id ? await tx.select().from(payer).where(eq(payer.id, id)).for("update").then(first) : undefined;
     if (id && !before) return id;
+    // A new payer: the same form sent twice adds it once.
+    if (!id) await claimSubmission(tx, sent);
     const saved = id
       ? ((await tx.update(payer).set(values).where(eq(payer.id, id))), id)
       : (await tx.insert(payer).values(values).returning({ id: payer.id }).then(one)).id;
@@ -796,7 +838,7 @@ export async function savePayer(formData: FormData): Promise<void> {
       changes: changedFields(before ?? null, values, PAYER_LABELS),
     });
     return saved;
-  });
+  }));
 
   revalidatePath("/billing");
   revalidatePath("/insurance");
@@ -927,8 +969,12 @@ export async function saveUser(formData: FormData): Promise<void> {
     await flash("Username: 3 to 32 characters, lower-case letters, numbers, dot, dash or underscore.", "error");
     redirect(back);
   }
+  // A new login's form carries a one-time token: sent twice, it adds the login once.
+  const sent = id ? null : submissionOf(formData, "saveUser", me.id);
   const clash = await db.select({ id: appUser.id }).from(appUser).where(eq(appUser.username, username)).then(first);
   if (clash && clash.id !== id) {
+    // Taken by this very form, sent a moment ago.
+    if (await alreadySubmitted(sent)) await alreadySent("/masters/users");
     await flash(`The username "${username}" is already taken.`, "error");
     redirect(back);
   }
@@ -955,7 +1001,7 @@ export async function saveUser(formData: FormData): Promise<void> {
   // nothing. Otherwise two administrators demoting each other could both
   // succeed whenever a third remains, and a stale form could put a login that
   // was just demoted back to Administrator.
-  const outcome = await db.transaction(async (tx) => {
+  const outcome = await sentOnce("/masters/users", () => db.transaction(async (tx) => {
     // Every active administrator, locked until this save commits.
     const admins = await tx
         .select({ id: appUser.id })
@@ -981,6 +1027,8 @@ export async function saveUser(formData: FormData): Promise<void> {
     };
 
     if (!id) {
+      // A new login: the same form sent twice adds it once.
+      await claimSubmission(tx, sent);
       const inserted = await tx.insert(appUser).values(withPassword).returning({ id: appUser.id });
       const newId = inserted[0]?.id ?? null;
       if (newId) await record(newId, null);
@@ -1010,6 +1058,13 @@ export async function saveUser(formData: FormData): Promise<void> {
       consultant: await consultantName(current.consultantId),
     });
     return { kind: "saved" as const, savedId: id };
+  })).catch(async (e: unknown) => {
+    // Two different forms taking the same username at the same moment (each
+    // passed the check above before either wrote): the second is refused, as
+    // the check would have refused it, rather than failing with an error.
+    if (!isUniqueViolation(e)) throw e;
+    await flash(`The username "${username}" is already taken.`, "error");
+    redirect(back);
   });
   if (outcome.kind === "not-admin") {
     // Their landing screen: the users master is no longer theirs to open.

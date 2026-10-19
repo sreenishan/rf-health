@@ -17,6 +17,7 @@ import { BillLineDescription } from "@/components/bill-line-description";
 import { StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Input, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -120,6 +121,7 @@ export default async function PreauthRecordPage({
               bodyClassName="p-0"
             >
               <form action={raisePreauth}>
+                <SubmissionToken />
                 <input type="hidden" name="encounterId" value={encounterId} />
 
                 <div className="grid grid-cols-1 md:grid-cols-[150px_minmax(0,1fr)_150px] items-start gap-3 border-b border-line px-[20px] py-3">
@@ -226,6 +228,7 @@ export default async function PreauthRecordPage({
                 </div>
               ) : (
                 <form action={decidePreauth} className="border-t border-line bg-surface-3">
+                  <SubmissionToken />
                   <input type="hidden" name="encounterId" value={encounterId} />
 
                   <div className="grid grid-cols-1 md:grid-cols-[170px_minmax(0,1fr)] items-start gap-3 px-3 py-3">

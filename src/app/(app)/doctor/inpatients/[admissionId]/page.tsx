@@ -30,6 +30,7 @@ import { NoteAddenda } from "@/components/note-addenda";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Select } from "@/components/ui/field";
 import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -337,6 +338,7 @@ export default async function InpatientChartPage({
                 bodyClassName="p-0"
               >
                 <form action={saveRoundNote}>
+                  <SubmissionToken />
                   <input type="hidden" name="admissionId" value={adm.id} />
                   <input type="hidden" name="templateKey" value={template.key} />
                   {/* Keeps the round note through an order raised meanwhile or a
@@ -368,6 +370,7 @@ export default async function InpatientChartPage({
                 bodyClassName="p-0"
               >
                 <form action={dischargePatient}>
+                  <SubmissionToken />
                   <input type="hidden" name="admissionId" value={adm.id} />
                   {/* Keeps the summary through an order raised meanwhile or a refused discharge. */}
                   <NoteDraftKeeper draftKey={dischargeDraftKey} />

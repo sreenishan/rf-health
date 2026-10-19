@@ -14,6 +14,7 @@ import { bookableSpecialties } from "@/lib/specialties";
 import { cn, fmtDateTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { InpatientNotice } from "@/components/inpatient-notice";
@@ -167,6 +168,7 @@ export default async function CasualtyIntakePage({
         />
       ) : (
         <form action={registerCasualtyArrival}>
+          <SubmissionToken />
           <input type="hidden" name="consultantId" value={chosen.id} />
 
           <PatientPicker

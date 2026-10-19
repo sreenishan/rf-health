@@ -10,6 +10,7 @@ import { claimNo, getClaim, getPreauth, preauthNo } from "@/app/(app)/insurance/
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
 import { isClosedVisit } from "@/lib/visit-closure";
+import { alreadySent, alreadySubmitted, claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
 
 /**
  * Pre-authorisation (§5.12) and claims (§5.13).
@@ -69,28 +70,40 @@ async function payerFor(encounterId: number): Promise<{ id: number; type: string
  * Raise the request. The request number is generated here from the encounter,
  * mirroring the bill series, so the pre-auth, the bill and the claim on one
  * admission read as one run of documents.
+ *
+ * A request already raised is never raised twice: that is read under the
+ * encounter's row lock, so two requests sent at the same moment write one.
+ * The same form sent again is told "Already recorded" (@/lib/submission).
  */
 export async function raisePreauth(formData: FormData): Promise<void> {
-  await authorize(["insurance"]);
+  const user = await authorize(["insurance"]);
   const encounterId = Number(formData.get("encounterId"));
   const diagnosis = text(formData.get("diagnosis"));
   const estimatedAmount = rupees(formData.get("estimatedAmount"));
+  const back = `/insurance/${encounterId}`;
+  const sent = submissionOf(formData, "raisePreauth", user.id);
 
   const p = await payerFor(encounterId);
-  // A cash patient has nobody to seek authorisation from, and a request already
-  // raised is never raised twice.
-  if (p && p.type !== "cash" && diagnosis && !(await getPreauth(encounterId))) {
+  // A cash patient has nobody to seek authorisation from.
+  if (p && p.type !== "cash" && diagnosis) {
     // One instant for the row's date and its number's year.
     const requestedAt = new Date();
     // Never on a visit closed without a consultation, read under the row lock
     // closeVisit takes, so a close and a request on one visit never interleave.
-    const raised = await db.transaction(async (tx) => {
+    const raised = await sentOnce(back, () => db.transaction(async (tx) => {
       const [enc] = await tx
         .select({ status: encounter.status })
         .from(encounter)
         .where(eq(encounter.id, encounterId))
         .for("update");
-      if (enc && isClosedVisit(enc.status)) return false;
+      if (enc && isClosedVisit(enc.status)) return "closed" as const;
+      const [already] = await tx
+        .select({ id: preauth.id })
+        .from(preauth)
+        .where(eq(preauth.encounterId, encounterId))
+        .limit(1);
+      if (already) return "exists" as const;
+      await claimSubmission(tx, sent);
       await tx.insert(preauth)
               .values({
                 encounterId,
@@ -101,18 +114,20 @@ export async function raisePreauth(formData: FormData): Promise<void> {
                 status: "requested",
                 requestedAt,
               });
-      return true;
-    });
-    if (!raised) {
+      return "raised" as const;
+    }));
+    if (raised === "closed") {
       refresh(encounterId);
       await flash("Not raised. This visit was closed without a consultation; nothing can be requested on it.", "error");
-      redirect(`/insurance/${encounterId}`);
+      redirect(back);
     }
+    // Raised by this very form a moment ago (back to back, or at the same moment).
+    if (raised === "exists" && (await alreadySubmitted(sent))) await alreadySent(back);
   }
 
   refresh(encounterId);
   await flash("Pre-authorisation request raised.");
-  redirect(`/insurance/${encounterId}`);
+  redirect(back);
 }
 
 /**
@@ -123,13 +138,16 @@ export async function raisePreauth(formData: FormData): Promise<void> {
  *  - partially approved — the payer sanctioned less, capped at the estimate;
  *  - rejected — nothing is sanctioned, and the remarks carry the reason.
  *
- * Only a request still awaiting a decision can be decided.
+ * Only a request still awaiting a decision can be decided. The same decision
+ * form sent twice is told "Already recorded" (@/lib/submission).
  */
 export async function decidePreauth(formData: FormData): Promise<void> {
-  await authorize(["insurance"]);
+  const user = await authorize(["insurance"]);
   const encounterId = Number(formData.get("encounterId"));
   const decision = text(formData.get("decision"));
   const remarks = text(formData.get("remarks"));
+  const back = `/insurance/${encounterId}`;
+  const sent = submissionOf(formData, "decidePreauth", user.id);
 
   const existing = await getPreauth(encounterId);
   if (existing && existing.status === "requested") {
@@ -141,20 +159,28 @@ export async function decidePreauth(formData: FormData): Promise<void> {
           : null;
 
     if (decision === "approved" || decision === "partially_approved" || decision === "rejected") {
-      await db.update(preauth)
-                .set({
-                  status: decision,
-                  approvedAmount,
-                  decidedAt: new Date(),
-                  remarks: remarks || null,
-                })
-                .where(and(eq(preauth.id, existing.id), eq(preauth.status, "requested")));
+      await sentOnce(back, () =>
+        db.transaction(async (tx) => {
+          await claimSubmission(tx, sent);
+          await tx.update(preauth)
+                    .set({
+                      status: decision,
+                      approvedAmount,
+                      decidedAt: new Date(),
+                      remarks: remarks || null,
+                    })
+                    .where(and(eq(preauth.id, existing.id), eq(preauth.status, "requested")));
+        })
+      );
     }
+  } else if (await alreadySubmitted(sent)) {
+    // Decided by this very form a moment ago.
+    await alreadySent(back);
   }
 
   refresh(encounterId);
   await flash("Payer decision recorded.");
-  redirect(`/insurance/${encounterId}`);
+  redirect(back);
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -173,8 +199,9 @@ export async function decidePreauth(formData: FormData): Promise<void> {
  * on, and the browser never gets to name the figure.
  */
 export async function submitClaim(formData: FormData): Promise<void> {
-  await authorize(["insurance", "billing"]);
+  const user = await authorize(["insurance", "billing"]);
   const encounterId = Number(formData.get("encounterId"));
+  const sent = submissionOf(formData, "submitClaim", user.id);
 
   const [enc] = await db
       .select({ status: encounter.status })
@@ -194,16 +221,18 @@ export async function submitClaim(formData: FormData): Promise<void> {
   const claimedAmount = (await getBillSummary(encounterId)).payerTotal;
 
   if (enc && p && p.type !== "cash" && claimedAmount > 0 && !(await getClaim(encounterId))) {
-    const filed = await db.transaction(async (tx) => {
+    const filed = await sentOnce(back, () => db.transaction(async (tx) => {
           // Hold the encounter row, still billed, while the claim is written: a
           // void racing this either commits first (and the claim is refused) or
-          // waits and then finds the claim. A second submit queues here too.
+          // waits and then finds the claim. A second submit queues here too,
+          // and the same form sent twice is then told "Already recorded".
           const [billed] = await tx
                 .select({ id: encounter.id })
                 .from(encounter)
                 .where(and(eq(encounter.id, encounterId), eq(encounter.status, STATUS_BILLED)))
                 .for("update");
           if (!billed) return false;
+          await claimSubmission(tx, sent);
           const [already] = await tx
                 .select({ id: claim.id })
                 .from(claim)
@@ -222,12 +251,15 @@ export async function submitClaim(formData: FormData): Promise<void> {
                   submittedAt,
                 });
           return true;
-        });
+        }));
     if (!filed) {
       refresh(encounterId);
       await flash("Generate the final bill before raising a claim.", "error");
       redirect(back);
     }
+  } else if (await alreadySubmitted(sent)) {
+    // Submitted by this very form a moment ago.
+    await alreadySent(back);
   }
 
   refresh(encounterId);
@@ -248,51 +280,71 @@ export async function submitClaim(formData: FormData): Promise<void> {
  *    case: claimed − settled − disallowed still reads nil outstanding, and the
  *    write-off shows in full where the disallowances are counted.
  *
- * A claim already settled or rejected is never moved again.
+ * A claim already settled or rejected is never moved again. The same outcome
+ * form sent twice is told "Already recorded" (@/lib/submission).
  */
 export async function recordClaimOutcome(formData: FormData): Promise<void> {
-  await authorize(["insurance", "billing"]);
+  const user = await authorize(["insurance", "billing"]);
   const encounterId = Number(formData.get("encounterId"));
   const outcome = text(formData.get("outcome"));
   const remarks = text(formData.get("remarks"));
+  const back = `/insurance/claims/${encounterId}`;
+  const sent = submissionOf(formData, "recordClaimOutcome", user.id);
 
   const existing = await getClaim(encounterId);
   const open = existing && (CLAIM_OPEN as string[]).includes(existing.status);
 
+  // The one write this outcome makes, from the statuses it may move.
+  let change: { set: Partial<typeof claim.$inferInsert>; from: ClaimStatus[] } | null = null;
   if (existing && open) {
     if (outcome === "queried" && existing.status === CLAIM_SUBMITTED) {
-      await db.update(claim)
-                .set({ status: CLAIM_QUERIED, remarks: remarks || null })
-                .where(and(eq(claim.id, existing.id), eq(claim.status, CLAIM_SUBMITTED)));
+      change = { set: { status: CLAIM_QUERIED, remarks: remarks || null }, from: [CLAIM_SUBMITTED] };
     } else if (outcome === "settled") {
       const settledAmount = rupees(formData.get("settledAmount"), existing.claimedAmount);
       const disallowedAmount = rupees(
         formData.get("disallowedAmount"),
         existing.claimedAmount - settledAmount
       );
-      await db.update(claim)
-                .set({
-                  status: CLAIM_SETTLED,
-                  settledAmount,
-                  disallowedAmount,
-                  settledAt: new Date(),
-                  remarks: remarks || null,
-                })
-                .where(and(eq(claim.id, existing.id), inArray(claim.status, CLAIM_OPEN)));
+      change = {
+        set: {
+          status: CLAIM_SETTLED,
+          settledAmount,
+          disallowedAmount,
+          settledAt: new Date(),
+          remarks: remarks || null,
+        },
+        from: CLAIM_OPEN,
+      };
     } else if (outcome === "rejected") {
-      await db.update(claim)
-                .set({
-                  status: CLAIM_REJECTED,
-                  settledAmount: 0,
-                  disallowedAmount: existing.claimedAmount,
-                  settledAt: new Date(),
-                  remarks: remarks || null,
-                })
-                .where(and(eq(claim.id, existing.id), inArray(claim.status, CLAIM_OPEN)));
+      change = {
+        set: {
+          status: CLAIM_REJECTED,
+          settledAmount: 0,
+          disallowedAmount: existing.claimedAmount,
+          settledAt: new Date(),
+          remarks: remarks || null,
+        },
+        from: CLAIM_OPEN,
+      };
     }
+  }
+
+  if (existing && change) {
+    const { set, from } = change;
+    await sentOnce(back, () =>
+      db.transaction(async (tx) => {
+        await claimSubmission(tx, sent);
+        await tx.update(claim)
+                  .set(set)
+                  .where(and(eq(claim.id, existing.id), inArray(claim.status, from)));
+      })
+    );
+  } else if (await alreadySubmitted(sent)) {
+    // Recorded by this very form a moment ago.
+    await alreadySent(back);
   }
 
   refresh(encounterId);
   await flash("Claim outcome recorded.");
-  redirect(`/insurance/claims/${encounterId}`);
+  redirect(back);
 }

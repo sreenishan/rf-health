@@ -20,6 +20,7 @@ import { PageHeader, Panel, EmptyState, Stat, StatStrip } from "@/components/ui/
 import { StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Select, Textarea } from "@/components/ui/field";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { PatientHeader } from "@/components/patient-header";
@@ -185,6 +186,7 @@ export default async function WardChartPage({
             bodyClassName="p-0"
           >
             <form action={addNursingNote}>
+              <SubmissionToken />
               <input type="hidden" name="admissionId" value={row.adm.id} />
               <div className="px-3.5 py-4">
                 <FieldGrid>
@@ -235,6 +237,7 @@ export default async function WardChartPage({
             bodyClassName="p-0"
           >
             <form action={addWardVitals}>
+              <SubmissionToken />
               <input type="hidden" name="admissionId" value={row.adm.id} />
               <div className="px-3.5 py-4">
                 <VitalsFields span={6} />

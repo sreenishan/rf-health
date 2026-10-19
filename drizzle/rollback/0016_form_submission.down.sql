@@ -1,0 +1,29 @@
+-- Rollback for drizzle/0016_form_submission.sql. RUN BY HAND ONLY (psql or the
+-- Supabase SQL editor), and only together with a deploy of code that predates
+-- 0016: every covered action (registerPatient, registerCasualtyArrival,
+-- recordOpdVitals, addLabOrder, dispenseLine, addManualLine, the masters saves
+-- and the others listed in src/lib/submission.ts) claims its form's token in
+-- this table, so code from 0016 on fails a form that carries a token against a
+-- database without it. The migrator never runs this file (it reads only the
+-- migrations listed in drizzle/meta/_journal.json).
+--
+-- DATA LOSS: none that matters. The table holds only which form tokens were
+-- already used (with the action, the login and the time), to stop a form being
+-- written twice; no record of care, billing or stock lives here, and every
+-- record the forms wrote stays where it is. After the rollback the older code
+-- simply ignores the token field the forms no longer send.
+--
+-- It drops only what 0016 created (the table, its index, checks, foreign key
+-- and grants). No other table or row is touched.
+--
+-- The history row (drizzle.__drizzle_migrations, created_at = 0016's "when" in
+-- drizzle/meta/_journal.json):
+--   * If 0016 is the newest applied migration, delete that row:
+--       DELETE FROM drizzle.__drizzle_migrations WHERE created_at = <that "when">;
+--     `npm run db:migrate` then applies 0016 again with a later deploy.
+--   * If any later migration is applied, deleting the row does NOT bring 0016
+--     back: the migrator applies only migrations newer than the newest history
+--     row. Leave the row in place and, to restore the table, run
+--     drizzle/0016_form_submission.sql by hand; or roll back the later
+--     migrations first.
+DROP TABLE IF EXISTS "form_submission";

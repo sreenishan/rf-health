@@ -7,6 +7,7 @@ import { fmtDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -272,6 +273,7 @@ export default async function StockPage() {
               </p>
             ) : (
               <form action={receiveBatch} className="space-y-2.5">
+                <SubmissionToken />
                 {/* Nothing is chosen or dated for the storekeeper: the drug and
                     the expiry are read off the pack, and the server refuses a
                     batch without them or one that is not good beyond today. */}

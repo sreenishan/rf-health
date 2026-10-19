@@ -7,6 +7,7 @@ import { PageHeader, Panel } from "@/components/ui/panel";
 import { Field, FieldGrid, FormSection, Input, Select, Textarea } from "@/components/ui/field";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { BLOOD_GROUPS, SEXES } from "@/lib/constants";
 import { formatUhid } from "@/lib/numbering";
 import { SEX_LABEL, ageSex } from "@/lib/utils";
@@ -88,6 +89,8 @@ export default async function NewPatientPage({
       />
 
       <form action={registerPatient}>
+        {/* Sent twice (either button), the form registers one patient. */}
+        <SubmissionToken />
         {/* Pressing Enter submits the form's first submit button. Keep that the
             plain save (which asks again about a likely duplicate), never the
             "Register as a new patient" confirmation in the warning below. */}

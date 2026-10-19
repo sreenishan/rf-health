@@ -5,6 +5,7 @@ import { addNoteAddendum } from "@/app/actions/clinical";
 import { getCurrentUser } from "@/lib/auth";
 import { fmtDateTime } from "@/lib/utils";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Textarea } from "@/components/ui/field";
 
 /**
@@ -44,6 +45,7 @@ export async function NoteAddenda({ noteId, returnTo }: { noteId: number; return
             Add addendum
           </summary>
           <form action={addNoteAddendum} className="mt-[10px]">
+            <SubmissionToken />
             <input type="hidden" name="noteId" value={noteId} />
             <input type="hidden" name="returnTo" value={returnTo} />
             <label className="block">

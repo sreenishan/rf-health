@@ -19,6 +19,7 @@ import {
 } from "@/lib/db";
 import { isDeadlock } from "@/lib/db/errors";
 import { authorize } from "@/lib/auth";
+import { claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
 import { flash } from "@/lib/flash";
 import type { Change } from "@/lib/audit";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
@@ -249,12 +250,14 @@ function clashUrl(back: string, clash: Clash, form: "schedule" | "reschedule", s
  * optional anaesthesia (free text), notes, the visit or admission it belongs
  * to, a tentative date and a preferred theatre. Nothing is reserved. The
  * surgeon's specialty must perform surgery now; its name is kept on the case.
+ * The same plan form sent twice files one case (@/lib/submission).
  */
 export async function planSurgery(formData: FormData) {
   const user = await authorize(["doctor"]);
   const patientId = parsePositiveId(field(formData, "patientId"));
   if (!patientId) redirect("/surgeries/new");
   const back = withParams("/surgeries/new", { patientId });
+  const sent = submissionOf(formData, "planSurgery", user.id);
 
   const surgeonId = parsePositiveId(field(formData, "surgeonId"));
   const rawEncounter = field(formData, "encounterId");
@@ -310,7 +313,7 @@ export async function planSurgery(formData: FormData) {
     await flash("Not planned. Choose the surgeon from the list.", "error");
     redirect(back);
   }
-  const outcome = await guarded(() =>
+  const outcome = await sentOnce("/surgeries", () => guarded(() =>
     db.transaction(async (tx): Promise<{ id: number } | { incapable: string } | { refused: string }> => {
       // The visit it belongs to, read under the row lock closeVisit takes, so a
       // visit closed a moment ago is seen, and one being closed waits for this
@@ -341,6 +344,7 @@ export async function planSurgery(formData: FormData) {
         .then(first);
       const department = current?.department ?? surgeon.department;
       if (!current || !(await surgeryCapable(tx, department))) return { incapable: department };
+      await claimSubmission(tx, sent);
       const row = await tx
         .insert(surgery)
         .values({
@@ -365,7 +369,7 @@ export async function planSurgery(formData: FormData) {
         .values({ surgeryId: row.id, fromStatus: null, toStatus: TENTATIVE, at: now, byUser: user.id });
       return { id: row.id };
     })
-  );
+  ));
 
   if (outcome === "busy") {
     await flash("Not planned. The surgeon's record was changed at the same moment. Try again.", "error");

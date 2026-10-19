@@ -5,6 +5,7 @@ import { inr } from "@/lib/money";
 import { ageSex, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
@@ -90,6 +91,7 @@ export default async function RadiologyWorklistPage() {
           action={raiseRadiologyOrder}
           className="grid grid-cols-1 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] items-end gap-2 px-3 py-2.5"
         >
+          <SubmissionToken />
           <div className="min-w-0">
             <label className="microlabel mb-1 block" htmlFor="encounterId">
               Patient / Encounter

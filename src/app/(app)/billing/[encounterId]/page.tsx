@@ -40,6 +40,7 @@ import { BillLineDescription } from "@/components/bill-line-description";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -210,6 +211,7 @@ export default async function PostChargesPage({
                       </span>
                       {postable.length > 0 && (
                         <form action={postAllCharges}>
+                          <SubmissionToken />
                           <input type="hidden" name="encounterId" value={encounterId} />
                           <SubmitButton size="sm">
                             Post All ({postable.length})
@@ -270,6 +272,7 @@ export default async function PostChargesPage({
                               <span className="text-[11.5px] text-ink-3">Running</span>
                             ) : (
                               <form action={postCharge}>
+                                <SubmissionToken />
                                 <input type="hidden" name="encounterId" value={encounterId} />
                                 <input type="hidden" name="sourceKind" value={item.sourceKind} />
                                 <input type="hidden" name="sourceId" value={item.sourceId} />
@@ -331,6 +334,7 @@ export default async function PostChargesPage({
                   action={addManualLine}
                   className="grid grid-cols-2 md:grid-cols-[minmax(0,1fr)_140px_58px_104px_auto] items-end gap-2 px-3 py-2.5"
                 >
+                  <SubmissionToken />
                   <input type="hidden" name="encounterId" value={encounterId} />
                   {/* Caption above control, as siblings — the same shape every
                       form in this app uses, at the density of a toolbar. */}
@@ -384,6 +388,7 @@ export default async function PostChargesPage({
                   <span className="microlabel mr-1">Quick issue</span>
                   {PHARMACY_QUICK_ADD.map((q) => (
                     <form key={q.description} action={addManualLine}>
+                      <SubmissionToken />
                       <input type="hidden" name="encounterId" value={encounterId} />
                       <input type="hidden" name="description" value={q.description} />
                       <input type="hidden" name="category" value={q.category} />
@@ -918,6 +923,7 @@ function PossiblyChargedConsultation({
         tick the box and post this one too.
       </p>
       <form action={postCharge} className="mt-[10px] flex flex-wrap items-center gap-x-4 gap-y-2">
+        <SubmissionToken />
         <input type="hidden" name="encounterId" value={encounterId} />
         <input type="hidden" name="sourceKind" value={item.sourceKind} />
         <input type="hidden" name="sourceId" value={item.sourceId} />

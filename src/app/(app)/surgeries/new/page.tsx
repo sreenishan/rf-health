@@ -20,6 +20,7 @@ import {
 import { ageSex, fmtDate } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
@@ -158,6 +159,7 @@ async function PlanForm({
 
   return (
     <form action={planSurgery}>
+      <SubmissionToken />
       <input type="hidden" name="patientId" value={patientRow.id} />
       <PatientHeader
         patient={patientRow}

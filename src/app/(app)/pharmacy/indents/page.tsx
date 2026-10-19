@@ -8,6 +8,7 @@ import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -349,6 +350,7 @@ export default async function WardIndentsPage({
               </p>
             ) : (
               <form action={raiseIndent} className="space-y-2.5">
+                <SubmissionToken />
                 <div>
                   <Cap>Ward</Cap>
                   <Select name="wardId" required defaultValue={wards[0].id}>

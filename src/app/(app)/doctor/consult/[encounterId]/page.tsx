@@ -24,6 +24,7 @@ import { NoteAddenda } from "@/components/note-addenda";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { adviseAdmission, saveConsultationNote } from "@/app/actions/clinical";
@@ -221,6 +222,7 @@ export default async function ConsultationPage({
                     {printLink}
                     {canAdvise ? (
                       <form action={adviseAdmission}>
+                        <SubmissionToken />
                         <input type="hidden" name="encounterId" value={enc.id} />
                         <SubmitButton variant="secondary">
                           <BedDouble size={14} />
@@ -238,6 +240,7 @@ export default async function ConsultationPage({
                 /* One of three sibling forms on this screen — never nested, so
                    raising an order can never carry the unsaved note with it. */
                 <form action={saveConsultationNote}>
+                  <SubmissionToken />
                   <input type="hidden" name="encounterId" value={enc.id} />
                   <input type="hidden" name="templateKey" value={template.key} />
                   {/* Raising a lab order or prescription redirects back to this

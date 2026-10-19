@@ -17,6 +17,7 @@ import { Table, THead, TBody, TR, TH, TD, TDCode } from "@/components/ui/table";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { SubmissionToken } from "@/components/submission-token";
 import { Badge } from "@/components/ui/badge";
 import { moveSpecialtyField, saveSpecialty, saveSpecialtyField } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
@@ -284,6 +285,7 @@ export default async function MastersSpecialtiesPage({
                             <div className="flex items-center gap-[4px]">
                               {(["up", "down"] as const).map((direction) => (
                                 <form key={direction} action={moveSpecialtyField}>
+                                  <SubmissionToken />
                                   <input type="hidden" name="specialtyId" value={editing.id} />
                                   <input type="hidden" name="key" value={f.key} />
                                   <input type="hidden" name="direction" value={direction} />

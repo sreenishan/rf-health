@@ -136,6 +136,27 @@ workstreams produce one coherent application rather than seven dialects.
   On success, call `await flash("Patient registered successfully.")` from
   `@/lib/flash` just before the redirect; the shell shows it once as a toast.
   Validation exits and refusals keep their on-page messages instead.
+- **A form that writes a new record carries a one-time token** (GAP-057,
+  migration 0016, `form_submission`). Put `<SubmissionToken />` from
+  `@/components/submission-token` (a server component: a fresh random token
+  per render) inside the form. In the action, read it with
+  `submissionOf(fd, "actionName", user.id)` and claim it with
+  `claimSubmission(tx, sent)` inside the transaction that writes, after the
+  locks and refusals and just before the first write, with the transaction
+  wrapped in `sentOnce(back, ...)` (all from `@/lib/submission`). The same
+  rendered form sent twice, back to back or at the same moment, then writes
+  once, and the second answer is "Already recorded: this form was sent once
+  already." A refusal or an error rolls the claim back, so the form can be sent
+  again. Where a path writes nothing because this form already moved the
+  record on, check `alreadySubmitted(sent)` and answer with `alreadySent(back)`
+  instead of the success message. A post without a token behaves as before.
+  Every success must re-render the form (a redirect or a revalidated page), so
+  the next entry on the same screen gets a new token. Used tokens are purged
+  after 30 days by the claims themselves.
+- **One open casualty arrival per patient** (GAP-023): under the patient's row
+  lock, `registerCasualtyArrival` refuses a new arrival while the patient has
+  one still to be seen and not closed (`openCasualtyArrival` in
+  `@/lib/casualty`), and the board opens on the existing arrival.
 - Data access is Drizzle + Postgres (Supabase), imported from `@/lib/db`.
   Every query is **async**: `await db.select()...`. One row:
   `.then(first)` (row or undefined); an `INSERT ... RETURNING` row:

@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq, getTableName, sql } from "drizzle-orm";
+import { and, desc, eq, getTableName, sql } from "drizzle-orm";
 import { db, auditLog, patient, patientConsent, encounter, encounterPayer, type Patient, first, one } from "@/lib/db";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { formatUhid } from "@/lib/numbering";
@@ -23,6 +23,7 @@ import {
 } from "@/lib/open-visits";
 import { isDeadlock } from "@/lib/db/errors";
 import { withParams } from "@/app/(app)/appointments/_lib/scheduling";
+import { alreadySent, alreadySubmitted, claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
 
 /**
  * Registration (§ step 2) and OPD booking (§ step 3).
@@ -97,12 +98,24 @@ export async function registerPatient(formData: FormData) {
     redirect("/patients/new?consent=required");
   }
 
+  // The form's one-time token: the same registration form sent twice (back to
+  // back or at the same moment, either path) registers one patient. A form
+  // already sent lands on the patient it registered, when that can be found.
+  const sent = submissionOf(formData, "registerPatient", user.id);
+  const registeredBefore = async () => {
+    await clearRegistrationDraft();
+    const match = await findLikelyDuplicate(name, phone, "newest");
+    return match ? `/patients/${match.id}` : "/patients";
+  };
+
   // Likely the same person already registered (same name, same mobile number)?
   // Ask before creating a second record. Nothing is blocked or merged: the
   // clerk sees the match and either opens it or confirms a new registration.
   if (formData.get("confirmDuplicate") !== "1") {
     const match = await findLikelyDuplicate(name, phone);
     if (match) {
+      // The match is this very form's own registration, sent once already.
+      if (await alreadySubmitted(sent)) await alreadySent(await registeredBefore());
       // The clerk did tick consent on this submission; the form puts their
       // tick back so "Register as a new patient" submits what they confirmed.
       await saveRegistrationDraft(draft(true));
@@ -110,7 +123,10 @@ export async function registerPatient(formData: FormData) {
     }
   }
 
-  const id = await db.transaction(async (tx) => {
+  const id = await sentOnce(registeredBefore, () => db.transaction(async (tx) => {
+      // Claimed first: nothing below can refuse, and a second submission of
+      // this form waits here for the first and then writes nothing.
+      await claimSubmission(tx, sent);
       // The registration time: the record's created_at and its UHID's year.
       const now = new Date();
       // A sequence value is never handed out twice, so no other registration
@@ -160,7 +176,7 @@ export async function registerPatient(formData: FormData) {
       });
 
       return created.id;
-    });
+    }));
 
   await clearRegistrationDraft();
   revalidatePath("/patients");
@@ -172,9 +188,10 @@ export async function registerPatient(formData: FormData) {
  * An existing patient with the same name (ignoring case and spacing) and the
  * same mobile number (ignoring spaces and punctuation), or undefined. A soft
  * check for the counter, not identity resolution: different people can share
- * both, which is why the clerk can still register anyway.
+ * both, which is why the clerk can still register anyway. The earliest such
+ * record, or with "newest" the latest (the one a form sent twice registered).
  */
-async function findLikelyDuplicate(name: string, phone: string) {
+async function findLikelyDuplicate(name: string, phone: string, which: "earliest" | "newest" = "earliest") {
   const digits = phone.replace(/\D/g, "");
   if (!name || !digits) return undefined;
   return await db
@@ -186,7 +203,7 @@ async function findLikelyDuplicate(name: string, phone: string) {
           sql`regexp_replace(${patient.phone}, '\\D', '', 'g') = ${digits}`
         )
       )
-      .orderBy(patient.id)
+      .orderBy(which === "newest" ? desc(patient.id) : patient.id)
       .limit(1)
       .then(first);
 }

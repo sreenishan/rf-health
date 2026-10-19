@@ -6,6 +6,7 @@ import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import {
   db,
   admission,
+  auditLog,
   bed,
   bedOccupancy,
   clinicalNote,
@@ -29,9 +30,16 @@ import {
 import { flash } from "@/lib/flash";
 import { drugLabel, exactStockMatch, samePrescribedDrug } from "@/lib/drug-identity";
 import { DRUG_NAME_MAX, NOT_STOCKED, prescriptionLineError } from "@/lib/prescribing";
-import { recordAudit } from "@/lib/audit";
 import { lockUnbilledEncounter } from "@/lib/billing";
 import { isClosedVisit } from "@/lib/visit-closure";
+import {
+  alreadySent,
+  alreadySubmitted,
+  claimSubmission,
+  sentOnce,
+  submissionOf,
+  type Submission,
+} from "@/lib/submission";
 import { inferModality, isImagingService, type RadiologyStage } from "@/app/(app)/radiology/_lib/studies";
 
 /**
@@ -136,20 +144,27 @@ export async function openConsultation(fd: FormData) {
  * the form, where the draft keeper puts back what was typed.
  */
 export async function saveConsultationNote(fd: FormData) {
-  await authorize(["doctor"]);
-  await finishConsultation(fd, str(fd, "intent") === "advise" ? "advise" : "sign");
+  const user = await authorize(["doctor"]);
+  await finishConsultation(fd, str(fd, "intent") === "advise" ? "advise" : "sign", submissionOf(fd, "saveConsultationNote", user.id));
 }
 
 /** "Advise Admission" once the note is already signed and read-only. */
 export async function adviseAdmission(fd: FormData) {
-  await authorize(["doctor"]);
-  await finishConsultation(fd, "advise");
+  const user = await authorize(["doctor"]);
+  await finishConsultation(fd, "advise", submissionOf(fd, "adviseAdmission", user.id));
 }
 
-async function finishConsultation(fd: FormData, intent: "sign" | "advise") {
+/**
+ * The same note form (or Advise Admission form) sent twice signs and advances
+ * once: its one-time token is claimed under the encounter lock, before
+ * anything is written, and a second submission is told "Already recorded"
+ * (@/lib/submission).
+ */
+async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent: Submission) {
   const encounterId = num(fd, "encounterId");
   const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
   if (!enc) redirect("/doctor");
+  const done = intent === "advise" ? "/doctor" : `/doctor/consult/${encounterId}`;
 
   const template = await submittedTemplate(fd, enc);
   const note = await composeNoteForDepartment(
@@ -164,7 +179,7 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise") {
   // and the other then finds it signed and only advances the status. A visit
   // closed without a consultation (read under the same lock closeVisit takes)
   // takes no note.
-  const outcome = await db.transaction(async (tx) => {
+  const outcome = await sentOnce(done, () => db.transaction(async (tx) => {
         const locked = await tx.select({ status: encounter.status })
                 .from(encounter)
                 .where(eq(encounter.id, encounterId))
@@ -182,8 +197,14 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise") {
                 )
               )
               .limit(1);
-        if (signed.length > 0) return "already_signed" as const;
+        // From here on this form writes (the note, or only the status move that
+        // follows it): once per form.
+        if (signed.length > 0) {
+          await claimSubmission(tx, sent);
+          return "already_signed" as const;
+        }
         if (!note.ok) return "refused" as const;
+        await claimSubmission(tx, sent);
         if (note.hasValues) {
           await tx.insert(clinicalNote)
                   .values({
@@ -196,7 +217,7 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise") {
                   });
         }
         return "signed" as const;
-      });
+      }));
   if (outcome === "closed") {
     await flash("Not signed. This visit has been closed, so no note can be added to it.", "error");
     redirect(`/doctor/consult/${encounterId}`);
@@ -214,7 +235,7 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise") {
       ? "Note signed. Admission advised; the front desk will allot a bed."
       : "Consultation note signed and saved."
   );
-  redirect(intent === "advise" ? "/doctor" : `/doctor/consult/${encounterId}`);
+  redirect(done);
 }
 
 /* ── Orders ──────────────────────────────────────────────────────────────── */
@@ -237,9 +258,12 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise") {
  * before the bill closes or is refused.
  */
 export async function addLabOrder(fd: FormData) {
-  await authorize(["doctor"]);
+  const user = await authorize(["doctor"]);
   const encounterId = num(fd, "encounterId");
   const to = backTo(fd, `/doctor/consult/${encounterId}`);
+  // The same order form sent twice raises one order; the pad shows a new form
+  // (a new token) for the next one.
+  const sent = submissionOf(fd, "addLabOrder", user.id);
   const svc = await db.select().from(service).where(eq(service.id, num(fd, "serviceId"))).then(first);
 
   const imaging = !!svc && isImagingService(svc);
@@ -250,8 +274,9 @@ export async function addLabOrder(fd: FormData) {
   // Clinical history travels only with an imaging study; a lab order has no column for it.
   const clinicalHistory = imaging ? str(fd, "clinicalHistory").slice(0, 500) || null : null;
 
-  const placed = await db.transaction(async (tx) => {
+  const placed = await sentOnce(to, () => db.transaction(async (tx) => {
     if (!(await lockOpenEncounter(tx, encounterId))) return false;
+    await claimSubmission(tx, sent);
     const orderedAt = new Date();
     if (imaging) {
       await tx.insert(radiologyOrder).values({
@@ -272,7 +297,7 @@ export async function addLabOrder(fd: FormData) {
       });
     }
     return true;
-  });
+  }));
   if (!placed) {
     await flash("This visit is closed. No further investigations can be ordered on it.", "error");
     redirect(to);
@@ -413,8 +438,10 @@ export async function addPrescription(fd: FormData) {
  * plus the specialty's fields, checked as on a consultation note.
  */
 export async function saveRoundNote(fd: FormData) {
-  await authorize(["doctor"]);
+  const doctor = await authorize(["doctor"]);
   const admissionId = num(fd, "admissionId");
+  // The same round form sent twice signs one note (@/lib/submission).
+  const sent = submissionOf(fd, "saveRoundNote", doctor.id);
   const adm = await db.select().from(admission).where(eq(admission.id, admissionId)).then(first);
   if (!adm) redirect("/doctor/inpatients");
 
@@ -436,7 +463,7 @@ export async function saveRoundNote(fd: FormData) {
     const template = await submittedTemplate(fd, enc);
     // A round note belongs to an open stay. The admission row is locked so a
     // discharge committing at the same moment is seen, as nursing notes do.
-    const saved = await db.transaction(async (tx) => {
+    const saved = await sentOnce(`/doctor/inpatients/${admissionId}`, () => db.transaction(async (tx) => {
       const open = await tx
           .select({ id: admission.id })
           .from(admission)
@@ -452,6 +479,7 @@ export async function saveRoundNote(fd: FormData) {
           .for("update", { of: admission })
           .then(first);
       if (!open) return false;
+      await claimSubmission(tx, sent);
       await tx.insert(clinicalNote)
               .values({
                 encounterId: enc.id,
@@ -464,7 +492,7 @@ export async function saveRoundNote(fd: FormData) {
                 signed: true,
               });
       return true;
-    });
+    }));
     if (!saved) {
       await flash("Not saved. This stay has ended, so no more round notes can be added.", "error");
       redirect(`/doctor/inpatients/${admissionId}`);
@@ -483,15 +511,21 @@ export async function saveRoundNote(fd: FormData) {
  * All of it is one transaction, opened by closing the admission itself: the
  * UPDATE only matches a stay that is still open, so of two doctors pressing
  * Discharge at once exactly one writes the summary and the other goes straight
- * to it.
+ * to it. The same discharge form sent twice is told "Already recorded" (its
+ * one-time token, claimed first in that transaction; @/lib/submission).
  */
 export async function dischargePatient(fd: FormData) {
-  await authorize(["doctor"]);
+  const doctor = await authorize(["doctor"]);
   const admissionId = num(fd, "admissionId");
   const adm = await db.select().from(admission).where(eq(admission.id, admissionId)).then(first);
   if (!adm) redirect("/doctor/inpatients");
 
   const encounterId = adm.encounterId;
+  const summary = `/print/discharge-summary/${encounterId}`;
+  const sent = submissionOf(fd, "dischargePatient", doctor.id);
+
+  // This very form discharged the patient already: say so, on the summary.
+  if (adm.dischargedAt && (await alreadySubmitted(sent))) await alreadySent(summary);
 
   // Already discharged — go straight to the summary rather than writing twice.
   if (!adm.dischargedAt) {
@@ -506,7 +540,10 @@ export async function dischargePatient(fd: FormData) {
     const user = await getCurrentUser();
     const payload = collectTemplatePayload(fd);
 
-    await db.transaction(async (tx) => {
+    await sentOnce(summary, () => db.transaction(async (tx) => {
+          // Claimed first: the same form sent at the same moment waits here
+          // for the first and writes nothing.
+          await claimSubmission(tx, sent);
           const closed = await tx
                 .update(admission)
                 .set({ dischargedAt: now, dischargeType })
@@ -542,23 +579,26 @@ export async function dischargePatient(fd: FormData) {
           await tx.update(encounter)
                   .set({ endedAt: now })
                   .where(and(eq(encounter.id, encounterId), isNull(encounter.endedAt)));
-        });
+        }));
   }
 
   revalidatePath("/", "layout");
   await flash("Patient discharged. The discharge summary is ready to print.");
-  redirect(`/print/discharge-summary/${encounterId}`);
+  redirect(summary);
 }
 
 /**
  * A signed correction to a signed note. The note itself is never changed; the
- * addendum is shown beneath it, signed and timed, and goes on the audit trail.
+ * addendum is shown beneath it, signed and timed, and goes on the audit trail,
+ * written in the same transaction. The same addendum form sent twice adds one
+ * addendum (@/lib/submission).
  */
 export async function addNoteAddendum(fd: FormData) {
   const user = await authorize(["doctor"]);
   const noteId = Number(fd.get("noteId"));
   const text = String(fd.get("text") ?? "").trim();
   const to = backTo(fd, "/doctor");
+  const sent = submissionOf(fd, "addNoteAddendum", user.id);
 
   const note = await db
       .select({ id: clinicalNote.id, signed: clinicalNote.signed, encounterId: clinicalNote.encounterId, patientId: encounter.patientId })
@@ -571,15 +611,27 @@ export async function addNoteAddendum(fd: FormData) {
     redirect(to);
   }
 
-  await db.insert(noteAddendum).values({ noteId, text, authoredBy: user.id, createdAt: new Date() });
-  await recordAudit({
-    entity: "clinical_note",
-    entityId: noteId,
-    patientId: note.patientId,
-    action: "addendum",
-    summary: "Signed addendum added to a clinical note",
-    changes: [{ field: "Addendum", from: null, to: text }],
-  });
+  await sentOnce(to, () =>
+    db.transaction(async (tx) => {
+      await claimSubmission(tx, sent);
+      const now = new Date();
+      await tx.insert(noteAddendum).values({ noteId, text, authoredBy: user.id, createdAt: now });
+      // Written on this transaction rather than through recordAudit() (which
+      // uses its own connection), so the addendum and its history commit
+      // together. Same row recordAudit() would write.
+      await tx.insert(auditLog).values({
+        at: now,
+        userId: user.id,
+        entity: "clinical_note",
+        entityId: noteId,
+        patientId: note.patientId,
+        action: "addendum",
+        summary: "Signed addendum added to a clinical note",
+        changes: [{ field: "Addendum", from: null, to: text }],
+        reason: null,
+      });
+    })
+  );
 
   revalidatePath(to);
   await flash("Addendum signed and added beneath the note.");
