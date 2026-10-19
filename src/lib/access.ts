@@ -128,7 +128,7 @@ const OPEN_TO_ALL = [/^\/patients\/\d+$/, /^\/account$/, /^\/no-access$/];
  * (GAP-210). The page keeps its own canAct check, and the action its
  * authorize(): the server stays the authority.
  */
-const ACTION_SCREENS: { pattern: RegExp; action: ActionName }[] = [
+export const ACTION_SCREENS: readonly { pattern: RegExp; action: ActionName }[] = [
   // The front desk and the nurses read the surgery list; planning is a doctor's.
   { pattern: /^\/surgeries\/new$/, action: "planSurgery" },
   // A doctor reads the appointment book; booking is the front desk's.
