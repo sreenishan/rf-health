@@ -59,6 +59,7 @@ import { InvestigationsPanel, PrescriptionPanel, investigationsTotal } from "../
 import { requirePageAccess } from "@/lib/auth";
 import { handoverConsultants, stayMovements } from "@/lib/stay-movements";
 import { ChangeConsultantForm, StayMovementsList } from "@/components/stay-transfers";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -69,7 +70,8 @@ export default async function InpatientChartPage({
 }) {
   const user = await requirePageAccess();
   const { admissionId } = await params;
-  const id = Number(admissionId);
+  const id = parseId(admissionId);
+  if (!id) notFound();
 
   const row = await db
       .select()

@@ -31,6 +31,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { refText, templateFor, type LabTest } from "../../_lib/analytes";
 import { labContext, type LabContext } from "../../_lib/queries";
 import { FlagMark, RailList, RailRow, StageBadge } from "../../_lib/ui";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -60,8 +61,8 @@ export default async function LabOrderPage({
 }) {
   await requirePageAccess();
   const { labOrderId: raw } = await params;
-  const labOrderId = Number(raw);
-  if (!Number.isInteger(labOrderId)) notFound();
+  const labOrderId = parseId(raw);
+  if (!labOrderId) notFound();
 
   const ctx = await labContext(labOrderId);
   if (!ctx) notFound();

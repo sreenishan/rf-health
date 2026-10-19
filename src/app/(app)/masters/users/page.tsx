@@ -8,10 +8,11 @@ import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
 import { Badge } from "@/components/ui/badge";
-import { saveUser } from "@/app/actions/masters";
+import { clearSignInLock, saveUser } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
 import { requirePageAccess } from "@/lib/auth";
 import { PASSWORD_MIN_LENGTH, PASSWORD_RULE } from "@/lib/passwords";
+import { lockedUsernames } from "@/lib/sign-in-throttle";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,9 @@ export default async function MastersUsersPage({
   const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
   const consultantName = new Map(consultants.map((c) => [c.id, c.name]));
   const disabledCount = rows.filter((r) => !r.active).length;
+  // Logins refused at sign-in for now: too many unsuccessful attempts (GAP-091).
+  const locked = await lockedUsernames(rows.map((r) => r.username ?? ""));
+  const lockedCount = rows.filter((r) => r.username && locked.has(r.username)).length;
   // The hospital always keeps an active administrator (saveUser enforces it).
   const activeAdmins = rows.filter((r) => r.role === "admin" && r.active).length;
   const editingActiveAdmin = !!editing && editing.role === "admin" && editing.active;
@@ -49,7 +53,15 @@ export default async function MastersUsersPage({
         <div className="col-span-12 2xl:col-span-8">
           <Panel
             title={`Logins (${rows.length})`}
-            actions={disabledCount > 0 ? <span className="text-[12.5px] text-ink-3">{disabledCount} disabled</span> : undefined}
+            actions={
+              disabledCount > 0 || lockedCount > 0 ? (
+                <span className="text-[12.5px] text-ink-3">
+                  {[disabledCount > 0 && `${disabledCount} disabled`, lockedCount > 0 && `${lockedCount} locked out of sign-in`]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              ) : undefined
+            }
             bodyClassName="p-0"
           >
             {rows.length === 0 ? (
@@ -68,13 +80,25 @@ export default async function MastersUsersPage({
                   </TR>
                 </THead>
                 <TBody>
-                  {rows.map((r) => (
-                    <TR key={r.id} data-username={r.username ?? undefined} data-user-id={r.id}>
+                  {rows.map((r) => {
+                    const failures = r.username ? locked.get(r.username) : undefined;
+                    return (
+                    <TR
+                      key={r.id}
+                      data-username={r.username ?? undefined}
+                      data-user-id={r.id}
+                      data-sign-in-locked={failures}
+                    >
                       <TD className="font-medium">
                         <span className={r.active ? undefined : "text-ink-3"}>{r.name}</span>
                         {!r.active && (
                           <Badge tone="critical" dot className="ml-[8px]">
                             Disabled
+                          </Badge>
+                        )}
+                        {failures !== undefined && (
+                          <Badge tone="warn" dot className="ml-[8px]">
+                            Sign-in locked
                           </Badge>
                         )}
                       </TD>
@@ -94,16 +118,32 @@ export default async function MastersUsersPage({
                         {r.consultantId ? (consultantName.get(r.consultantId) ?? "–") : "–"}
                       </TD>
                       <TD>
-                        <Link
-                          href={`/masters/users?edit=${r.id}`}
-                          aria-label={`Edit ${r.name}`}
-                          className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
-                        >
-                          Edit
-                        </Link>
+                        <span className="flex items-center gap-[16px]">
+                          <Link
+                            href={`/masters/users?edit=${r.id}`}
+                            aria-label={`Edit ${r.name}`}
+                            className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
+                          >
+                            Edit
+                          </Link>
+                          {failures !== undefined && (
+                            <form action={clearSignInLock}>
+                              <input type="hidden" name="id" value={r.id} />
+                              <SubmitButton
+                                variant="secondary"
+                                size="sm"
+                                aria-label={`Clear sign-in lock for ${r.name}`}
+                                title={`${failures} unsuccessful sign-ins in the last 15 minutes`}
+                              >
+                                Clear sign-in lock
+                              </SubmitButton>
+                            </form>
+                          )}
+                        </span>
                       </TD>
                     </TR>
-                  ))}
+                    );
+                  })}
                 </TBody>
               </Table>
             )}
@@ -135,9 +175,11 @@ export default async function MastersUsersPage({
                   span={12}
                   hint={
                     editing
-                      ? editing.id === me.id
-                        ? `Leave blank to keep your current password. ${PASSWORD_RULE}`
-                        : `Leave blank to keep the current password. A new one must be changed by the user at their next sign-in. ${PASSWORD_RULE}`
+                      ? `${editing.username && locked.has(editing.username) ? "Locked out of sign-in after too many unsuccessful attempts: a new password also clears the lock. " : ""}${
+                          editing.id === me.id
+                            ? `Leave blank to keep your current password. ${PASSWORD_RULE}`
+                            : `Leave blank to keep the current password. A new one must be changed by the user at their next sign-in. ${PASSWORD_RULE}`
+                        }`
                       : `The user must change it at their first sign-in. ${PASSWORD_RULE}`
                   }
                 >

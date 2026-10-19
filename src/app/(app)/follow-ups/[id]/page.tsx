@@ -13,6 +13,7 @@ import { PatientHeader } from "@/components/patient-header";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { CancelFollowUpForm, FollowUpBadges, FollowUpOutcome } from "../_lib/follow-up-ui";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -24,8 +25,8 @@ export const dynamic = "force-dynamic";
 export default async function FollowUpPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requirePageAccess();
   const { id } = await params;
-  const followUpId = Number(id);
-  if (!Number.isInteger(followUpId) || followUpId <= 0) notFound();
+  const followUpId = parseId(id);
+  if (!followUpId) notFound();
 
   const f = await followUpById(followUpId);
   if (!f) notFound();

@@ -194,17 +194,26 @@ test("re-enabling a login, an administrator's password reset and the user's own 
 
 test("switching demo mode writes one event each way; saving it unchanged writes none", async ({ page, browser }) => {
   // Demo mode goes off only while an administrator has a password to sign in with.
-  await ensurePassword(browser, "admin");
+  const adminPassword = await ensurePassword(browser, "admin");
   await signInAsAdmin(page);
   const before = await eventTotal(page, { type: "settings" });
   const save = async (mode: RegExp) => {
     await page.goto("/masters/security");
+    if (new URL(page.url()).pathname === "/login") {
+      await signInWithPassword(page, "admin", adminPassword);
+      await page.waitForURL(/\/dashboard/);
+      await page.goto("/masters/security");
+    }
     await page.getByLabel(mode).first().check();
     await page.getByRole("button", { name: "Save Sign-in Mode" }).click();
   };
   await save(/Passwords required/);
   try {
     await expect(page.getByText("Demo mode is off")).toBeVisible();
+    // The administrator's own one-click session ended with demo mode (GAP-088).
+    await page.waitForURL(/\/login/);
+    await signInWithPassword(page, "admin", adminPassword);
+    await page.waitForURL(/\/dashboard/);
     expect(await eventTotal(page, { type: "settings" })).toBe(before + 1);
     const [off] = await newestEvents(page, { type: "settings" }, 1);
     expect(off.action).toBe("security.demo_mode");

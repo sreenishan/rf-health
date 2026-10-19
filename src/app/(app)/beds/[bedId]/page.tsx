@@ -29,6 +29,7 @@ import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { recorderNames } from "@/lib/signers";
 import { freeBedsByWard, stayMovements } from "@/lib/stay-movements";
 import { StayMovementsList, TransferBedForm } from "@/components/stay-transfers";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -44,8 +45,8 @@ function noteTitle(templateKey: string, department: string): string {
 export default async function BedDetailPage({ params }: { params: Promise<{ bedId: string }> }) {
   const user = await requirePageAccess();
   const { bedId: raw } = await params;
-  const bedId = Number(raw);
-  if (!Number.isInteger(bedId)) notFound();
+  const bedId = parseId(raw);
+  if (!bedId) notFound();
 
   const found = await findBoardBed(bedId);
   if (!found) notFound();

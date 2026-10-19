@@ -29,6 +29,8 @@ import { hashPassword, passwordProblem, passwordsRequiredProblem } from "@/lib/p
 import { ROLE_LABEL } from "@/lib/constants";
 import { recordSecurityEvent, requestSource, type RequestSource } from "@/lib/security-log";
 import { changedFields, loginSaveEvents, specialtyFieldEvent, type Change } from "@/lib/security-events";
+import { clearFailuresIn } from "@/lib/sign-in-throttle";
+import { FAILURE_WINDOW_MS } from "@/lib/sign-in-lock";
 import { getSpecialty } from "@/lib/specialties";
 import {
   alreadySent,
@@ -952,6 +954,8 @@ function isRole(value: string): value is AppUser["role"] {
  * A password the administrator sets (on a new login, or a reset) is one they
  * know, so the user must replace it at their next password sign-in
  * (must_change_password, HMIS-018/150). Not for the administrator's own login.
+ * It also clears the sign-in lock on the username (GAP-091), in the same
+ * transaction, so a locked-out user can sign in with it straight away.
  *
  * Each kind of change is one security event (HMIS-019), written in the same
  * transaction: created, details, role, disabled or enabled, password set. The
@@ -1039,11 +1043,17 @@ export async function saveUser(formData: FormData): Promise<void> {
     const consultantName = async (cid: number | null) =>
       cid ? ((await tx.select({ name: consultant.name }).from(consultant).where(eq(consultant.id, cid)).then(first))?.name ?? null) : null;
     const after = { name: values.name, username, role, active, consultant: await consultantName(consultantId) };
-    const record = async (targetId: number, before: Parameters<typeof loginSaveEvents>[0]) => {
+    // A password the administrator sets lets the login in again: it clears
+    // the sign-in lock on the username (and on the one it had before, when the
+    // same save renames it), and the event says so when it was locked (GAP-091).
+    const clearLock = async (usernames: (string | null)[]) =>
+      password ? (await clearFailuresIn(tx, usernames.filter((u): u is string => !!u), new Date())).wasLocked : false;
+    const record = async (targetId: number, before: Parameters<typeof loginSaveEvents>[0], signInLockCleared: boolean) => {
       const events = loginSaveEvents(before, after, {
         passwordSet: !!password,
         ownAccount,
         roleLabel: (r) => ROLE_LABEL[r] ?? r,
+        signInLockCleared,
       });
       for (const e of events) {
         await recordSecurityEvent(tx, { ...e, actorId: me.id, targetUserId: targetId, source });
@@ -1055,7 +1065,7 @@ export async function saveUser(formData: FormData): Promise<void> {
       await claimSubmission(tx, sent);
       const inserted = await tx.insert(appUser).values(withPassword).returning({ id: appUser.id });
       const newId = inserted[0]?.id ?? null;
-      if (newId) await record(newId, null);
+      if (newId) await record(newId, null, await clearLock([username]));
       return { kind: "saved" as const, savedId: newId };
     }
     const isAdminNow = admins.some((a) => a.id === id);
@@ -1074,13 +1084,17 @@ export async function saveUser(formData: FormData): Promise<void> {
         .where(eq(appUser.id, id))
         .returning({ id: appUser.id });
     if (updated.length !== 1) return { kind: "missing" as const };
-    await record(id, {
-      name: current.name,
-      username: current.username,
-      role: current.role,
-      active: current.active,
-      consultant: await consultantName(current.consultantId),
-    });
+    await record(
+      id,
+      {
+        name: current.name,
+        username: current.username,
+        role: current.role,
+        active: current.active,
+        consultant: await consultantName(current.consultantId),
+      },
+      await clearLock([current.username, username])
+    );
     return { kind: "saved" as const, savedId: id };
   })).catch((e: unknown) => {
     // The unique username refused it anyway (a writer that does not take the
@@ -1138,6 +1152,52 @@ export async function saveUser(formData: FormData): Promise<void> {
 }
 
 /**
+ * Clear a login's sign-in lock (GAP-091): after too many unsuccessful
+ * password attempts a username is refused for 15 minutes; the administrator
+ * can let the user back in before then without changing the password. The
+ * clear and its security event share one transaction, under the same lock on
+ * the username that sign-in counts under. A login that is not locked (the
+ * window has passed, or the form was sent twice) is left alone and nothing is
+ * recorded.
+ */
+export async function clearSignInLock(formData: FormData): Promise<void> {
+  const me = await authorize(["admin"]);
+  const id = idOf(formData);
+  if (!id) redirect("/masters/users");
+  const source = await requestSource();
+  const outcome = await db.transaction(async (tx) => {
+    const login = await tx
+      .select({ id: appUser.id, name: appUser.name, username: appUser.username })
+      .from(appUser)
+      .where(eq(appUser.id, id))
+      .then(first);
+    if (!login?.username) return { kind: "missing" as const };
+    const { wasLocked, failures } = await clearFailuresIn(tx, [login.username], new Date());
+    if (!wasLocked) return { kind: "not-locked" as const, name: login.name };
+    await recordSecurityEvent(tx, {
+      action: "user.sign_in_lock_cleared",
+      actorId: me.id,
+      targetUserId: login.id,
+      summary: `Cleared the sign-in lock on ${login.name} (${login.username}) after ${failures} unsuccessful attempts`,
+      changes: [{ field: "Sign-in lock", from: `Locked (${failures} unsuccessful attempts in ${FAILURE_WINDOW_MS / 60_000} minutes)`, to: "Cleared" }],
+      source,
+    });
+    return { kind: "cleared" as const, name: login.name };
+  });
+  if (outcome.kind === "missing") {
+    await flash("That login has no username to sign in with. Nothing was changed.", "error");
+    redirect("/masters/users");
+  }
+  revalidatePath("/masters/users");
+  if (outcome.kind === "not-locked") {
+    await flash(`${outcome.name} is not locked out of sign-in. Nothing was changed.`, "info");
+    redirect("/masters/users");
+  }
+  await flash(`Sign-in lock cleared. ${outcome.name} can sign in again now.`);
+  redirect("/masters/users");
+}
+
+/**
  * Security settings. Demo mode on: one-click profiles and the role switcher.
  * Off: every sign-in needs a username and password, and one-click sign-in is
  * refused on the server.
@@ -1148,11 +1208,19 @@ export async function saveUser(formData: FormData): Promise<void> {
  * Demo mode goes off only while an active administrator has a password
  * (HMIS-018): otherwise nobody could sign in to switch it back once the
  * one-click session ends. Refused with the logins to set first.
+ *
+ * Switching it off ends every one-click session (GAP-088), the administrator's
+ * own included, in the same transaction as the setting, and the event counts
+ * them: once passwords are required, nobody stays signed in without one. A
+ * save that keeps it off also ends any one-click session still open (one from
+ * before this rule), and then records that; otherwise it records nothing.
  */
 export async function saveSecurity(formData: FormData): Promise<void> {
   const me = await authorize(["admin"]);
   const demoMode = String(formData.get("demoMode")) === "on";
   const source = await requestSource();
+  const thisSession = (await cookies()).get(SESSION_COOKIE)?.value ?? "";
+  let endedOwn = false;
   const refused = await db.transaction(async (tx) => {
     const before = await tx.select({ id: hospitalProfile.id, demoMode: hospitalProfile.demoMode }).from(hospitalProfile).for("update");
     const was = before[0]?.demoMode;
@@ -1171,15 +1239,28 @@ export async function saveSecurity(formData: FormData): Promise<void> {
       if (problem) return problem;
     }
     await tx.update(hospitalProfile).set({ demoMode });
-    if (before.length > 0 && was !== demoMode) {
+    // Passwords required: no session started without one stays open.
+    const ended = demoMode
+      ? []
+      : await tx.delete(session).where(eq(session.method, "one_click")).returning({ id: session.id });
+    endedOwn = ended.some((s) => s.id === thisSession);
+    const endedNote =
+      ended.length === 0
+        ? null
+        : `${ended.length} one-click session${ended.length === 1 ? " was" : "s were"} signed out${endedOwn ? ", including the administrator's own" : ""}`;
+    const changed = before.length > 0 && was !== demoMode;
+    if (changed || endedNote) {
       const label = (on: boolean) => (on ? "Demo mode (one-click sign-in)" : "Passwords required");
       await recordSecurityEvent(tx, {
         action: "security.demo_mode",
         actorId: me.id,
         summary: demoMode
           ? "Switched demo mode on: one-click sign-in and the role switcher are available"
-          : "Switched demo mode off: every sign-in needs a username and password",
-        changes: [{ field: "Sign-in mode", from: label(was ?? false), to: label(demoMode) }],
+          : `${changed ? "Switched demo mode off" : "Demo mode stays off"}: every sign-in needs a username and password${endedNote ? `; ${endedNote}` : ""}`,
+        changes: [
+          ...(changed ? [{ field: "Sign-in mode", from: label(was ?? false), to: label(demoMode) }] : []),
+          ...(demoMode ? [] : [{ field: "One-click sessions ended", from: null, to: String(ended.length) }]),
+        ],
         source,
       });
     }
@@ -1190,6 +1271,12 @@ export async function saveSecurity(formData: FormData): Promise<void> {
     redirect("/masters/security");
   }
   revalidatePath("/", "layout");
+  if (endedOwn) {
+    // This browser's one-click session was one of them: sign in with a password.
+    (await cookies()).delete(SESSION_COOKIE);
+    await flash("Demo mode is off: passwords are required to sign in. Every one-click session was signed out, yours included.", "success");
+    redirect("/login");
+  }
   await flash(
     demoMode ? "Demo mode is on: one-click sign-in is available." : "Demo mode is off: passwords are required to sign in.",
     demoMode ? "info" : "success"

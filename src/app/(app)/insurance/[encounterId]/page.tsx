@@ -23,7 +23,8 @@ import { PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { coverage, getPreauth, noteDiagnosis, preauthNo } from "../_lib/data";
 import { Cap, CoverageBar, Fact, Figure, LedgerRow, PreauthBadge, RailList, RailRow } from "../_lib/ui";
-import { requirePageAccess } from "@/lib/auth";
+import { canAccess, requirePageAccess } from "@/lib/auth";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -49,10 +50,10 @@ export default async function PreauthRecordPage({
 }: {
   params: Promise<{ encounterId: string }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const { encounterId: raw } = await params;
-  const encounterId = Number(raw);
-  if (!Number.isInteger(encounterId)) notFound();
+  const encounterId = parseId(raw);
+  if (!encounterId) notFound();
 
   const ctx = await getBillingContext(encounterId);
   if (!ctx) notFound();
@@ -93,12 +94,15 @@ export default async function PreauthRecordPage({
           </>
         }
         actions={
-          <Link
-            href={`/billing/${encounterId}`}
-            className={buttonVariants({ variant: "secondary" })}
-          >
-            Open Billing
-          </Link>
+          // Only to a role that may open the billing screen (GAP-201): not the insurance desk.
+          canAccess(user.role, `/billing/${encounterId}`) ? (
+            <Link
+              href={`/billing/${encounterId}`}
+              className={buttonVariants({ variant: "secondary" })}
+            >
+              Open Billing
+            </Link>
+          ) : undefined
         }
       />
 

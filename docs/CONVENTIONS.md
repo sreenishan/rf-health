@@ -117,6 +117,25 @@ workstreams produce one coherent application rather than seven dialects.
   passwords set or changed, demo mode, Reset Demo and every masters save write
   a `security_event` row via `recordSecurityEvent()` from `@/lib/security-log`,
   in the same transaction as the change, never with a password or a hash.
+  A signed-in user refused a screen (`requirePageAccess` or the shell) or an
+  action (`authorize`) is recorded too (GAP-090), once per login and target a
+  minute; signed-out requests are not. Switching demo mode off ends every
+  one-click session in the same transaction (GAP-088), and a one-click
+  sign-in re-reads demo mode under the same row lock as its session starts.
+- **Bill numbers belong to final bills (GAP-066).** Before a visit is billed
+  (and while a voided bill awaits its revision) `/print/bill` prints a
+  PROVISIONAL BILL with no bill number, and the claim screen shows none.
+- **Sign-in lock.** Five unsuccessful password attempts for one username in
+  15 minutes lock it (`@/lib/sign-in-lock`, counted in `@/lib/sign-in-throttle`
+  under an advisory lock, so parallel guesses cannot pass the limit). The
+  current-password check on My Account counts towards the same lock. An
+  administrator's new password, or "Clear sign-in lock" in Users & Roles,
+  clears it.
+- **Pages that only run one action** (`/surgeries/new`, `/appointments/new`)
+  open for exactly the roles of that action (`ACTION_SCREENS` in
+  `@/lib/access`, from `ACTION_ROLES`). A link to another module's screen is
+  shown only when `canAccess` allows it. Route ids are read with `parseId`
+  (`@/lib/ids`): an id outside the integer range is not found, not an error.
 - **Safe by default.** Reset Demo, auto-seeding and non-Secure cookies need an
   explicit environment flag (`@/lib/deployment`); no password is ever written
   in the code (seeded logins use `HMS_SEED_PASSWORD`).

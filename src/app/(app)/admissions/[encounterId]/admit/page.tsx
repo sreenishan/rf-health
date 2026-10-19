@@ -29,6 +29,7 @@ import { countPending, OccupancyMeter } from "../../../beds/board-ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { describeStay, openStays } from "@/lib/open-stay";
 import { buttonVariants } from "@/components/ui/button";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -92,8 +93,8 @@ export default async function AdmitPage({
   const user = await requirePageAccess();
   const { encounterId: raw } = await params;
   const { bed: bedError, when: whenError, after, stay: stayRefused } = await searchParams;
-  const encounterId = Number(raw);
-  if (!Number.isInteger(encounterId)) notFound();
+  const encounterId = parseId(raw);
+  if (!encounterId) notFound();
 
   const enc = (await db
       .select({

@@ -22,6 +22,7 @@ import { DISCHARGE_FIELDS, DISCHARGE_TEMPLATE_KEY, ipNo } from "@/app/(app)/doct
 import { DocBlock } from "@/app/(app)/doctor/_lib/doc-block";
 import { encounterInvestigations } from "@/app/(app)/doctor/_lib/investigations";
 import { requireSignedIn } from "@/lib/auth";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,8 @@ export default async function DischargeSummaryDocument({
 }) {
   await requireSignedIn();
   const { encounterId } = await params;
-  const id = Number(encounterId);
+  const id = parseId(encounterId);
+  if (!id) notFound();
 
   const row = await db
       .select()

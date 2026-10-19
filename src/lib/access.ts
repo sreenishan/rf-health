@@ -1,3 +1,5 @@
+import { ACTION_ROLES, type ActionName } from "@/lib/action-roles";
+
 export type Role =
   | "front_desk"
   | "doctor"
@@ -119,13 +121,28 @@ export function landingFor(role: string): string {
 /** Screens every signed-in user may open, whatever their menu. */
 const OPEN_TO_ALL = [/^\/patients\/\d+$/, /^\/account$/, /^\/no-access$/];
 
+/**
+ * Screens that exist only to run one server action, opened by exactly the
+ * roles that action accepts (ACTION_ROLES, a copy of its authorize() call), so
+ * a menu, a link or an address never opens a form the server would refuse
+ * (GAP-210). The page keeps its own canAct check, and the action its
+ * authorize(): the server stays the authority.
+ */
+const ACTION_SCREENS: { pattern: RegExp; action: ActionName }[] = [
+  // The front desk and the nurses read the surgery list; planning is a doctor's.
+  { pattern: /^\/surgeries\/new$/, action: "planSurgery" },
+  // A doctor reads the appointment book; booking is the front desk's.
+  { pattern: /^\/appointments\/new$/, action: "bookAppointment" },
+];
+
 /** Screens narrower than their menu section. The administrator is always allowed. */
-const NARROWER: { pattern: RegExp; roles: Role[] }[] = [
+const NARROWER: { pattern: RegExp; roles: readonly string[] }[] = [
   { pattern: /^\/patients\/\d+\/edit$/, roles: ["front_desk"] },
   { pattern: /^\/patients\/new$/, roles: ["front_desk"] },
   // Registering a casualty arrival is the front desk's and the nurses' (as
   // registerCasualtyArrival authorises); a doctor reads the board only.
   { pattern: /^\/emergency\/new$/, roles: ["front_desk", "nurse"] },
+  ...ACTION_SCREENS.map((s) => ({ pattern: s.pattern, roles: ACTION_ROLES[s.action] })),
 ];
 
 /**
@@ -136,7 +153,7 @@ const NARROWER: { pattern: RegExp; roles: Role[] }[] = [
 export function canAccess(role: string, pathname: string): boolean {
   if (role === "admin") return true;
   const narrower = NARROWER.find((n) => n.pattern.test(pathname));
-  if (narrower) return narrower.roles.includes(role as Role);
+  if (narrower) return narrower.roles.includes(role);
   if (OPEN_TO_ALL.some((p) => p.test(pathname))) return true;
   if (pathname === "/") return true;
   return (NAV_BY_ROLE[role] ?? []).some((i) => pathname === i.href || pathname.startsWith(i.href + "/"));

@@ -23,6 +23,7 @@ import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
 import { isoDate, withParams } from "../appointments/_lib/scheduling";
 import { FollowUpBadges } from "./_lib/follow-up-ui";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +49,7 @@ export default async function FollowUpsPage({
   const now = new Date();
   const { today } = followUpWindows(now);
 
-  const consultantId = Number(sp.consultantId) > 0 ? Number(sp.consultantId) : undefined;
+  const consultantId = parseId(sp.consultantId) ?? undefined;
   const from = parseDay(sp.from);
   const to = parseDay(sp.to);
   const q = (sp.q ?? "").trim().slice(0, 80);

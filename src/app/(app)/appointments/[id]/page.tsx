@@ -70,6 +70,7 @@ import { isClosedVisit } from "@/lib/visit-closure";
 import { recorderNames } from "@/lib/signers";
 import { VisitClosedPanel } from "@/components/visit-closure";
 import { FollowUpBadges } from "../../follow-ups/_lib/follow-up-ui";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -102,8 +103,8 @@ export default async function AppointmentPage({
   const user = await requirePageAccess();
   const { id } = await params;
   const sp = await searchParams;
-  const appointmentId = Number(id);
-  if (!Number.isInteger(appointmentId)) notFound();
+  const appointmentId = parseId(id);
+  if (!appointmentId) notFound();
 
   const row = await db
       .select({

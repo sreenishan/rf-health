@@ -236,7 +236,7 @@ export function ShellFrame({
 
       <Toaster flash={flash} />
       <CommandPalette nav={nav} />
-      <PatientQuickView />
+      <PatientQuickView role={role} />
     </div>
   );
 }

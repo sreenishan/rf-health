@@ -13,11 +13,19 @@ import { SPECIALTY_FIELD_TYPE_LABEL, type SpecialtyField } from "@/lib/templates
 
 export type Change = { field: string; from: string | null; to: string | null };
 
-export type SecurityCategory = "sign_in" | "sign_in_refused" | "users" | "passwords" | "settings" | "masters";
+export type SecurityCategory =
+  | "sign_in"
+  | "sign_in_refused"
+  | "access_refused"
+  | "users"
+  | "passwords"
+  | "settings"
+  | "masters";
 
 export const SECURITY_CATEGORY_LABEL: Record<SecurityCategory, string> = {
   sign_in: "Sign-ins and sign-outs",
   sign_in_refused: "Refused sign-ins",
+  access_refused: "Refused screens and actions",
   users: "User accounts and roles",
   passwords: "Passwords",
   settings: "Security settings and Reset Demo",
@@ -30,13 +38,17 @@ export const SECURITY_ACTIONS = {
   "sign_in.switch": { label: "Switched user", category: "sign_in", tone: "info" },
   "sign_in.refused": { label: "Sign-in refused", category: "sign_in_refused", tone: "critical" },
   "sign_out": { label: "Signed out", category: "sign_in", tone: "neutral" },
+  "access.page_refused": { label: "Screen refused", category: "access_refused", tone: "critical" },
+  "access.action_refused": { label: "Action refused", category: "access_refused", tone: "critical" },
   "user.created": { label: "Login created", category: "users", tone: "ok" },
   "user.updated": { label: "Login details changed", category: "users", tone: "info" },
   "user.role_changed": { label: "Role changed", category: "users", tone: "warn" },
   "user.disabled": { label: "Login disabled", category: "users", tone: "critical" },
   "user.enabled": { label: "Login enabled", category: "users", tone: "ok" },
+  "user.sign_in_lock_cleared": { label: "Sign-in lock cleared", category: "users", tone: "warn" },
   "user.password_reset": { label: "Password set by administrator", category: "passwords", tone: "warn" },
   "password.changed": { label: "Password changed", category: "passwords", tone: "info" },
+  "password.change_refused": { label: "Password change refused", category: "passwords", tone: "critical" },
   "security.demo_mode": { label: "Demo mode changed", category: "settings", tone: "warn" },
   "demo.reset": { label: "Demo data reset", category: "settings", tone: "critical" },
   "master.created": { label: "Master record added", category: "masters", tone: "info" },
@@ -111,14 +123,21 @@ export type LoginFields = {
  * edit can be up to four: details (name, username, linked consultant), role,
  * enabled or disabled, and a password set by the administrator. A save that
  * changes nothing writes nothing. `roleLabel` turns a role key into its name.
+ *
+ * `signInLockCleared`: the password the administrator set also cleared a
+ * sign-in lock on the username (GAP-091); the created or password event says so.
  */
 export function loginSaveEvents(
   before: LoginFields | null,
   after: LoginFields,
-  opts: { passwordSet: boolean; ownAccount: boolean; roleLabel: (role: string) => string }
+  opts: { passwordSet: boolean; ownAccount: boolean; roleLabel: (role: string) => string; signInLockCleared?: boolean }
 ): EventDraft[] {
   const who = after.username ? `${after.name} (${after.username})` : after.name;
   const status = (active: boolean) => (active ? "Active" : "Disabled");
+  const lockCleared: Change[] =
+    opts.passwordSet && opts.signInLockCleared
+      ? [{ field: "Sign-in lock", from: "Locked (too many unsuccessful sign-ins)", to: "Cleared by the new password" }]
+      : [];
   if (!before) {
     return [
       {
@@ -131,6 +150,7 @@ export function loginSaveEvents(
           { field: "Status", from: null, to: status(after.active) },
           ...(after.consultant ? [{ field: "Linked consultant", from: null, to: after.consultant }] : []),
           { field: "Password", from: null, to: "Set by the administrator; to be changed at first sign-in" },
+          ...lockCleared,
         ],
       },
     ];
@@ -167,10 +187,87 @@ export function loginSaveEvents(
           from: null,
           to: opts.ownAccount ? "Set by the administrator for their own login" : "Set by the administrator; to be changed at next sign-in",
         },
+        ...lockCleared,
       ],
     });
   }
   return events;
+}
+
+/* ── Refused screens and actions (GAP-090) ──────────────────────────────── */
+
+/**
+ * A signed-in login refused the same screen, or the same action, again within
+ * this long is not recorded again: a reload loop writes one row a minute, not
+ * one a request. Signed-out requests are never recorded (nobody to attribute
+ * them to); refused sign-ins are recorded as they always were.
+ */
+export const REFUSAL_REPEAT_MS = 60_000;
+
+/** The longest address kept on a refusal: the rest is cut (an address can be anything a client types). */
+const PATH_MAX = 200;
+
+export type AccessRefusal =
+  /** A screen outside the role's own (requirePageAccess, or the app shell). `path`: null when the request carried none. */
+  | { kind: "page"; path: string | null }
+  /**
+   * A server action whose authorize() refused the role. `action` is the action's
+   * name when the request identifies it (a form sent by the page's script);
+   * `actionId` the id it was sent with; `path` the address it was sent to;
+   * `allowedRoles` the roles authorize() accepts (the administrator also passes).
+   */
+  | { kind: "action"; action: string | null; actionId: string | null; path: string | null; allowedRoles: readonly string[] };
+
+/** An address as a refusal keeps it: printable, and at most PATH_MAX characters. */
+export function refusedPath(path: string | null | undefined): string | null {
+  // eslint-disable-next-line no-control-regex
+  const value = path?.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  if (!value) return null;
+  return value.length > PATH_MAX ? `${value.slice(0, PATH_MAX)}…` : value;
+}
+
+/**
+ * The event one refusal of a signed-in login records. `entity` is what it is
+ * deduplicated on, with the login and the action (REFUSAL_REPEAT_MS): the
+ * screen's address, or the action's name (its id when the name is not known,
+ * the address it was sent to when neither is). Never anything the form held.
+ */
+export function accessRefusedEvent(
+  who: { name: string; role: string },
+  refusal: AccessRefusal,
+  roleLabel: (role: string) => string
+): { action: SecurityAction; entity: string; summary: string; changes: Change[] } {
+  const role = roleLabel(who.role);
+  const path = refusedPath(refusal.path);
+  if (refusal.kind === "page") {
+    const screen = path ?? "(no address)";
+    return {
+      action: "access.page_refused",
+      entity: screen,
+      summary: `${who.name} (${role}) was refused the screen ${screen}: it is not one of the ${role} role's screens`,
+      changes: [
+        { field: "Screen", from: null, to: screen },
+        { field: "Role", from: null, to: role },
+      ],
+    };
+  }
+  const id = refusal.actionId && /^[0-9a-zA-Z]{1,128}$/.test(refusal.actionId) ? refusal.actionId : null;
+  const name = refusal.action && /^[A-Za-z_$][\w$]{0,63}$/.test(refusal.action) ? refusal.action : null;
+  const allowed = refusal.allowedRoles.map(roleLabel).join(", ") || "none";
+  const sentFrom = path ? `, sent from ${path}` : "";
+  return {
+    action: "access.action_refused",
+    entity: name ?? (id ? `#${id}` : `(not identified) ${path ?? "(no address)"}`),
+    summary: name
+      ? `${who.name} (${role}) was refused the action ${name}${sentFrom}: it is for ${allowed}`
+      : `${who.name} (${role}) was refused an action${sentFrom} (${id ? `id ${id}` : "not identified: the form was sent without its script"}): it is for ${allowed}`,
+    changes: [
+      { field: "Action", from: null, to: name ?? (id ? `Not named (id ${id})` : "Not identified") },
+      { field: "Sent from", from: null, to: path },
+      { field: "Role", from: null, to: role },
+      { field: "Allowed roles", from: null, to: allowed },
+    ],
+  };
 }
 
 /* ── Specialty clinical fields (Masters > Specialties) ──────────────────── */

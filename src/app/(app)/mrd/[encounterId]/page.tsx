@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/field";
 import { codeEncounter } from "@/app/actions/mrd";
 import { getCodingContext, noteExcerpts, searchIcd } from "../_lib/data";
 import { Code, DiagnosisTypeBadge, CaseSheetList, RailList, RailRow } from "../_lib/ui";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -30,8 +31,9 @@ export default async function CodeEncounterPage({
 }) {
   await requirePageAccess();
   const { encounterId } = await params;
-  const id = Number(encounterId);
-  const ctx = id ? (await getCodingContext(id)) : null;
+  const id = parseId(encounterId);
+  if (!id) notFound();
+  const ctx = await getCodingContext(id);
   if (!ctx) notFound();
 
   const { q = "" } = await searchParams;

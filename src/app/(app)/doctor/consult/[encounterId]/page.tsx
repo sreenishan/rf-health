@@ -54,6 +54,7 @@ import {
 import { encounterInvestigations } from "../../_lib/investigations";
 import { InvestigationsPanel, PrescriptionPanel } from "../../_lib/order-pad";
 import { canAccess, requirePageAccess } from "@/lib/auth";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -64,7 +65,8 @@ export default async function ConsultationPage({
 }) {
   const user = await requirePageAccess();
   const { encounterId } = await params;
-  const id = Number(encounterId);
+  const id = parseId(encounterId);
+  if (!id) notFound();
 
   const row = await db
       .select()

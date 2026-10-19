@@ -4,6 +4,7 @@ import { ageSex, fmtDate } from "@/lib/utils";
 import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-layout";
 import { AddendaList } from "@/components/result-corrections";
 import { requireSignedIn } from "@/lib/auth";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,7 @@ export default async function RadiologyReportDocument({
 }) {
   await requireSignedIn();
   const { orderId } = await params;
-  const id = Number(orderId);
+  const id = parseId(orderId);
   const ctx = id ? (await radiologyContext(id)) : null;
   if (!ctx || !ctx.report) notFound();
 

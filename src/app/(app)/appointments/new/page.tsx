@@ -34,6 +34,7 @@ import { canAccess, requirePageAccess } from "@/lib/auth";
 import { readBookingReason } from "@/lib/booking-draft";
 import { FOLLOW_UP_REASON, FOLLOW_UP_STATUS, followUpById, followUpFlags, type FollowUpStatus } from "@/lib/follow-up";
 import { FollowUpOutcome } from "../../follow-ups/_lib/follow-up-ui";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -90,15 +91,15 @@ export default async function BookAppointmentPage({
   const selectedPatient = await db
       .select()
       .from(patient)
-      .where(eq(patient.id, Number(sp.patientId ?? 0))).then(first);
+      .where(eq(patient.id, parseId(sp.patientId) ?? 0)).then(first);
 
   // Booking a follow-up (the Book link on /follow-ups): the form is the same,
   // with the follow-up named above it and its id posted with the booking, which
   // links the two in one transaction. Only while the chosen patient is the
   // follow-up's own; changing the patient makes this a plain booking.
-  const followUpId = Number(sp.followUpId);
+  const followUpId = parseId(sp.followUpId);
   const fu =
-    Number.isInteger(followUpId) && followUpId > 0 && selectedPatient
+    followUpId && selectedPatient
       ? await followUpById(followUpId)
       : undefined;
   const forFollowUp = fu && selectedPatient && fu.patientId === selectedPatient.id ? fu : undefined;

@@ -17,6 +17,7 @@ import { requirePageAccess } from "@/lib/auth";
 import { recorderNames } from "@/lib/signers";
 import { isClosedVisit } from "@/lib/visit-closure";
 import { VisitClosedPanel } from "@/components/visit-closure";
+import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -34,8 +35,8 @@ export default async function RecordVitalsPage({
 }) {
   await requirePageAccess();
   const { encounterId } = await params;
-  const id = Number(encounterId);
-  if (!Number.isFinite(id)) notFound();
+  const id = parseId(encounterId);
+  if (!id) notFound();
 
   const row = await db
       .select({ enc: encounter, pat: patient, doc: consultant })
