@@ -37,6 +37,7 @@ import { canAct } from "@/lib/action-roles";
 import { auditEntries } from "@/lib/audit";
 import { registrationConsent, type ConsentOnRecord } from "@/lib/consent";
 import { AuditTrail } from "@/components/audit-trail";
+import { CurrentTabInView } from "@/components/current-tab-in-view";
 import { PatientHeader } from "@/components/patient-header";
 import { EmptyState, Panel, Stat } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -314,8 +315,13 @@ export default async function PatientProfilePage({
       <PatientHeader patient={p} linkToProfile={false} right={headerActions} />
 
       {/* ── Tabs ─────────────────────────────────────────────────────────── */}
-      <nav aria-label="Patient record" className="-mx-[4px] mb-[20px] overflow-x-auto px-[4px]">
-        <ul className="flex min-w-max gap-[4px] border-b border-line">
+      {/* All eight fit on one row from 1280 (UI-09): 10px tab padding, counts
+          as 11px pills, icons only from 2xl. Narrower, the strip wraps to a
+          second row rather than hiding tabs; should it ever have to scroll,
+          the current tab is scrolled into view. (No .table-scroll edge
+          shading: it paints white, and the strip sits on the grey page.) */}
+      <nav aria-label="Patient record" data-record-tabs className="-mx-[4px] mb-[20px] overflow-x-auto px-[4px]">
+        <ul className="flex flex-wrap gap-x-[2px] border-b border-line xl:min-w-max xl:flex-nowrap">
           {TABS.map((t) => {
             const on = tab === t.key;
             const Icon = t.icon;
@@ -326,16 +332,21 @@ export default async function PatientProfilePage({
                   href={t.key === "overview" ? `/patients/${p.id}` : `/patients/${p.id}?tab=${t.key}`}
                   aria-current={on ? "page" : undefined}
                   className={cn(
-                    "-mb-px flex h-[44px] items-center gap-[8px] border-b-2 px-[14px] text-[13.5px] whitespace-nowrap",
+                    "-mb-px flex h-[44px] items-center gap-[6px] border-b-2 px-[10px] text-[13.5px] whitespace-nowrap",
                     on ? "border-accent font-semibold text-ink" : "border-transparent text-ink-2 hover:text-ink"
                   )}
                 >
-                  <Icon size={16} strokeWidth={1.75} className={on ? "text-accent" : "text-ink-3"} />
+                  <Icon
+                    size={16}
+                    strokeWidth={1.75}
+                    aria-hidden
+                    className={cn("hidden 2xl:block", on ? "text-accent" : "text-ink-3")}
+                  />
                   {t.label}
                   {n !== null && (
                     <span
                       className={cn(
-                        "min-w-[22px] rounded-[6px] px-[6px] text-center text-[11.5px] font-semibold tnum",
+                        "min-w-[20px] rounded-full px-[6px] text-center text-[11px] font-semibold leading-[16px] tnum",
                         on ? "bg-accent-soft text-accent" : "bg-surface-2 text-ink-3"
                       )}
                     >
@@ -347,6 +358,7 @@ export default async function PatientProfilePage({
             );
           })}
         </ul>
+        <CurrentTabInView current={tab} />
       </nav>
 
       {tab === "overview" && (
