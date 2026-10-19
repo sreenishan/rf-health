@@ -51,10 +51,11 @@ import type { Role } from "../src/lib/access";
  * own cookies, so the server decides and each answer carries its own redirect
  * and message.
  *
- * WRITES DATA (about a dozen patients with OPD visits, admissions, discharges,
- * reservations and admitted patients left in their beds; surgery cases on days
- * months ahead with nothing else booked, cancelled at the end; one appointment;
- * three logins, created disabled): run it against a disposable server.
+ * WRITES DATA (about fifteen patients with OPD visits, admissions and
+ * discharges, every bed it took given back vacant at the end; surgery cases on
+ * days months ahead with nothing else booked, cancelled at the end; one
+ * appointment; three logins, created disabled): run it against a disposable
+ * server.
  */
 
 test.describe.configure({ mode: "serial" });
@@ -205,12 +206,21 @@ async function ensureVacantBeds(page: Page, want: number): Promise<void> {
     if ((await vacantBeds(page)).length >= want) return;
     const cleaning = page.locator('a[href^="/beds/"][title*=" · Cleaning"]').first();
     if ((await cleaning.count()) === 0) break;
-    await page.goto((await cleaning.getAttribute("href"))!);
-    await pageShown(page);
-    await page.getByRole("button", { name: /Mark Clean/ }).click();
-    await expect(page.getByText("Bed cleaned and ready for the next admission.")).toBeVisible();
+    await turnRound(page, (await cleaning.getAttribute("href"))!.replace(/^\/beds\//, ""));
   }
   expect((await vacantBeds(page)).length, `${want} vacant beds on the board`).toBeGreaterThanOrEqual(want);
+}
+
+/**
+ * Housekeeping turns a bed round once its patient has left (Mark Clean &
+ * Ready). The discharge tests do this for every bed they free, so a run leaves
+ * the ward with as many vacant beds as it found.
+ */
+async function turnRound(page: Page, bedId: string): Promise<void> {
+  await page.goto(`/beds/${bedId}`);
+  await pageShown(page);
+  await page.getByRole("button", { name: /Mark Clean/ }).click();
+  await expect(page.getByText("Bed cleaned and ready for the next admission.")).toBeVisible();
 }
 
 /** A bed's number ("G-03"), off its own page ("General Ward · G-03"). */
@@ -436,7 +446,7 @@ test("GAP-033: one patient's overlapping cases in two theatres: one scheduled, t
 
 /* ── 2 · Two discharges of one stay (GAP-126) ────────────────────────────── */
 
-/** A new patient admitted into a vacant bed: the stay's doctor's chart and ward chart. */
+/** A new patient admitted into a vacant bed: the bed, the stay's doctor's chart and ward chart. */
 async function admittedStay(page: Page, desk: Page, nurse: Page) {
   const { patient, encounterId } = await advisedVisit(page);
   await ensureVacantBeds(desk, 1);
@@ -444,7 +454,7 @@ async function admittedStay(page: Page, desk: Page, nurse: Page) {
   const admitted = await admit(desk, encounterId, bedId);
   expect(admitted.to, seen(admitted)).toBe(`/beds?admitted=${bedId}`);
   const admissionId = await admissionOf(nurse, patient.uhid);
-  return { admissionId, chart: `/doctor/inpatients/${admissionId}`, ward: `/nurse/inpatients/${admissionId}` };
+  return { bedId, admissionId, chart: `/doctor/inpatients/${admissionId}`, ward: `/nurse/inpatients/${admissionId}` };
 }
 
 /** The discharge form's fields, a summary tagged so it can be found (or not) on the chart. */
@@ -478,7 +488,7 @@ test("GAP-126: two doctors discharge one stay at once: one discharge; the other 
   const desk = await session(browser, "front_desk");
   try {
     for (const [i, offset] of [0, 40, 80].entries()) {
-      const { admissionId, chart } = await admittedStay(page, desk, nurse);
+      const { bedId, admissionId, chart } = await admittedStay(page, desk, nurse);
       const discharge = await actionOf(doctor, "dischargePatient", chart, (p) =>
         p.locator("form").filter({ has: p.locator('select[name="dischargeType"]') })
       );
@@ -525,6 +535,7 @@ test("GAP-126: two doctors discharge one stay at once: one discharge; the other 
         await expect(doctor.getByRole("heading", { name: "Discharge Summary", exact: true })).toHaveCount(1);
         await expect(doctor.getByText(tag("stale"))).toHaveCount(0);
       }
+      await turnRound(desk, bedId);
     }
   } finally {
     await closeAll([doctor, admin, nurse, desk]);
@@ -546,7 +557,7 @@ test("GAP-125: a nurse charts a note and vitals while the doctor discharges: eac
     // iterations they land before, during and after it.
     const OFFSETS = [0, 100, 200, 300, 450];
     for (const [i, offset] of OFFSETS.entries()) {
-      const { admissionId, chart, ward } = await admittedStay(page, desk, nurse);
+      const { bedId, admissionId, chart, ward } = await admittedStay(page, desk, nurse);
       const discharge = await actionOf(doctor, "dischargePatient", chart, (p) =>
         p.locator("form").filter({ has: p.locator('select[name="dischargeType"]') })
       );
@@ -612,6 +623,7 @@ test("GAP-125: a nurse charts a note and vitals while the doctor discharges: eac
         await expect(panel(nurse, "Nursing Notes").getByRole("row").filter({ hasText: late })).toHaveCount(0);
         await expect(panel(nurse, "Vitals Chart").getByRole("row").filter({ hasText: "118/76" })).toHaveCount(0);
       }
+      await turnRound(desk, bedId);
     }
   } finally {
     await closeAll([doctor, nurse, desk]);
@@ -626,6 +638,9 @@ test("GAP-142: a reservation moved to a bed taken a moment earlier is refused an
 }) => {
   const nurse = await session(browser, "nurse");
   const desk = await session(browser, "front_desk");
+  const doctor = await session(browser, "doctor");
+  /** The patients this test admits, discharged again at its end with their beds turned round. */
+  const inBeds: { uhid: string; bedId: string }[] = [];
   try {
     const held = await advisedVisit(page);
     await ensureVacantBeds(desk, 4);
@@ -653,6 +668,7 @@ test("GAP-142: a reservation moved to a bed taken a moment earlier is refused an
     const [bedT] = (await vacantBeds(desk)).filter((b) => b !== bedA);
     const admitted = await admit(desk, other.encounterId, bedT);
     expect(admitted.to, seen(admitted)).toBe(`/beds?admitted=${bedT}`);
+    inBeds.push({ uhid: other.patient.uhid, bedId: bedT });
     const stale = await reserveFor(bedT);
     expect(stale.flash, seen(stale)).toMatch(refusal);
     await holds(bedA);
@@ -673,6 +689,7 @@ test("GAP-142: a reservation moved to a bed taken a moment earlier is refused an
       expect([admittedNow, movedNow].filter(Boolean), `iteration ${i}: the bed went to one of them (${seen(move)} | ${seen(admission)})`).toHaveLength(1);
       record(`move ${i}: ${admittedNow ? "the admission took the bed; the move was refused" : "the move took the bed; the admission was refused"}`);
       if (admittedNow) {
+        inBeds.push({ uhid: other.patient.uhid, bedId: target });
         expect(move.flash).toMatch(refusal);
         await holds(holding);
         other = await advisedVisit(page);
@@ -682,8 +699,25 @@ test("GAP-142: a reservation moved to a bed taken a moment earlier is refused an
         await holds(target);
       }
     }
+
+    // The ward as it was found: the reservation released, and each patient
+    // admitted here discharged with their bed turned round.
+    await desk.goto(`/beds/${holding}`);
+    await pageShown(desk);
+    await desk.getByRole("button", { name: "Release Reservation" }).click();
+    await expect(desk.getByText("Reservation released. The bed is vacant.")).toBeVisible();
+    for (const stay of inBeds) {
+      const admissionId = await admissionOf(nurse, stay.uhid);
+      const chart = `/doctor/inpatients/${admissionId}`;
+      const discharge = await actionOf(doctor, "dischargePatient", chart, (p) =>
+        p.locator("form").filter({ has: p.locator('select[name="dischargeType"]') })
+      );
+      const done = await post(doctor, chart, discharge, dischargeForm(admissionId, `(after GAP-142 ${RUN})`));
+      expect(done.flash, seen(done)).toMatch(/^Patient discharged/);
+      await turnRound(desk, stay.bedId);
+    }
   } finally {
-    await closeAll([nurse, desk]);
+    await closeAll([nurse, desk, doctor]);
   }
 });
 
