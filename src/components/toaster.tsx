@@ -15,10 +15,10 @@ const LIFETIME_MS = 5000;
  * never read as a confirmation. Successes and notes leave after five seconds,
  * paused while hovered or focused.
  *
- * A toast that stays must not stand in the way of putting things right: the
- * page beneath it still takes clicks (only its dismiss button is its own), the
- * same message sent again replaces it rather than stacking, and an action that
- * then succeeds clears the errors and warnings it has overtaken.
+ * A toast that stays leaves only through its own Dismiss button: nothing that
+ * happens afterwards (a later success, more toasts) takes it away. The same
+ * message sent again replaces it rather than stacking, and only the toasts
+ * that leave by themselves are capped (the oldest goes first).
  */
 const TONE: Record<FlashTone, { icon: typeof Info; className: string; iconClass: string; stays: boolean }> = {
   success: { icon: CheckCircle2, className: "border-ok-border bg-white", iconClass: "text-ok", stays: false },
@@ -27,11 +27,21 @@ const TONE: Record<FlashTone, { icon: typeof Info; className: string; iconClass:
   error: { icon: XCircle, className: "border-critical-border bg-critical-soft", iconClass: "text-critical", stays: true },
 };
 
+const stays = (t: Flash) => (TONE[t.tone] ?? TONE.success).stays;
+
+/** At most this many toasts that leave by themselves are shown at once. */
+const PASSING_MAX = 3;
+
 /**
  * Shows the flash message a server action left behind, once. Compact, bottom
- * right on desktop and full width at the bottom on phones (raised clear of a
- * sticky action bar). Each toast carries its own role: errors are announced
- * assertively (alert), everything else politely (status).
+ * right on desktop and full width at the bottom on phones. While a sticky
+ * action bar (`data-sticky-action-bar`, the consultation's Sign bar) is on the
+ * page, the stack rises clear of it at every width (globals.css).
+ *
+ * Errors are announced assertively: each is inserted as its own role="alert".
+ * Successes, notes and warnings are announced politely through one live region
+ * (role="status") that is always mounted, so a toast inserted into it is read
+ * out; they carry no role of their own, and the two are siblings, never nested.
  */
 export function Toaster({ flash }: { flash: Flash | null }) {
   const [toasts, setToasts] = useState<Flash[]>([]);
@@ -43,20 +53,34 @@ export function Toaster({ flash }: { flash: Flash | null }) {
     // Secure when the page is (the server sets the cookie Secure by default).
     document.cookie = `${FLASH_COOKIE}=; path=/; max-age=0; samesite=lax${window.isSecureContext ? "; secure" : ""}`;
     setToasts((t) => {
-      const kept = t.filter(
-        (x) => x.message !== flash.message && !(flash.tone === "success" && (TONE[x.tone] ?? TONE.success).stays)
-      );
-      return [...kept.slice(-2), flash];
+      const kept = t.filter((x) => x.message !== flash.message);
+      // Room for the new one: drop the oldest passing toasts past the cap.
+      let drop = Math.max(0, kept.filter((x) => !stays(x)).length - (PASSING_MAX - 1));
+      return [...kept.filter((x) => stays(x) || drop-- <= 0), flash];
     });
   }, [flash]);
 
   const dismiss = (id: string) => setToasts((t) => t.filter((x) => x.id !== id));
+  const errors = toasts.filter((t) => t.tone === "error");
+  const polite = toasts.filter((t) => t.tone !== "error");
 
   return (
-    <div className="no-print pointer-events-none fixed inset-x-[16px] bottom-[88px] z-[60] flex flex-col items-stretch gap-[8px] sm:inset-x-auto sm:right-[24px] sm:bottom-[24px] sm:w-[380px]">
-      {toasts.map((t) => (
-        <Toast key={t.id} toast={t} onDismiss={() => dismiss(t.id)} />
-      ))}
+    <div
+      data-toast-stack
+      className="no-print pointer-events-none fixed inset-x-[16px] bottom-[88px] z-[60] flex flex-col items-stretch sm:inset-x-auto sm:right-[24px] sm:bottom-[24px] sm:w-[380px]"
+    >
+      <div className="flex flex-col items-stretch gap-[8px]">
+        {errors.map((t) => (
+          <Toast key={t.id} toast={t} role="alert" onDismiss={() => dismiss(t.id)} />
+        ))}
+      </div>
+      {/* Always mounted, so a toast inserted later is announced; spaced from
+          the errors above only while it holds a toast. */}
+      <div role="status" data-toast-region className="flex flex-col items-stretch gap-[8px] [&:not(:empty)]:mt-[8px]">
+        {polite.map((t) => (
+          <Toast key={t.id} toast={t} onDismiss={() => dismiss(t.id)} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -65,7 +89,7 @@ export function Toaster({ flash }: { flash: Flash | null }) {
  * One toast. Its timer lives here, keyed by the toast, so the next navigation
  * (a new or no flash) never cancels it; a toast that stays has none.
  */
-function Toast({ toast: t, onDismiss }: { toast: Flash; onDismiss: () => void }) {
+function Toast({ toast: t, role, onDismiss }: { toast: Flash; role?: "alert"; onDismiss: () => void }) {
   const tone = TONE[t.tone] ?? TONE.success;
   const Icon = tone.icon;
   const [paused, setPaused] = useState(false);
@@ -87,7 +111,7 @@ function Toast({ toast: t, onDismiss }: { toast: Flash; onDismiss: () => void })
 
   return (
     <div
-      role={t.tone === "error" ? "alert" : "status"}
+      role={role}
       data-toast={t.tone}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
@@ -96,11 +120,9 @@ function Toast({ toast: t, onDismiss }: { toast: Flash; onDismiss: () => void })
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPaused(false);
       }}
       className={cn(
-        "toast-in flex items-start gap-[10px] rounded-[10px] border border-l-[3px] py-[12px] pl-[14px] pr-[8px] shadow-[var(--shadow-pop)]",
-        // A toast that stays lets clicks through to the page beneath it (the
-        // button it covers still works); a passing one takes the pointer, so
-        // hovering it holds it.
-        tone.stays ? "pointer-events-none" : "pointer-events-auto",
+        // Every toast takes the pointer, so a click on it never presses a
+        // control hidden beneath it; it leaves only through its Dismiss button.
+        "toast-in pointer-events-auto flex items-start gap-[10px] rounded-[10px] border border-l-[3px] py-[12px] pl-[14px] pr-[8px] shadow-[var(--shadow-pop)]",
         tone.className
       )}
     >
@@ -112,7 +134,7 @@ function Toast({ toast: t, onDismiss }: { toast: Flash; onDismiss: () => void })
         type="button"
         onClick={onDismiss}
         aria-label="Dismiss notification"
-        className="group/x pointer-events-auto -m-[4px] shrink-0 rounded-[8px] p-[4px] text-ink-3"
+        className="group/x -m-[4px] shrink-0 rounded-[8px] p-[4px] text-ink-3"
       >
         <span className="flex h-[28px] w-[28px] items-center justify-center rounded-[6px] transition-colors duration-150 group-hover/x:bg-white/70 group-hover/x:text-ink">
           <X size={15} strokeWidth={2} aria-hidden />

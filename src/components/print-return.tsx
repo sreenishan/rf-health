@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { inAppReturnPath } from "@/lib/return-path";
 
 /**
  * The way back from a printed document to the screen that opened it (UI-12).
@@ -11,19 +12,12 @@ import { ArrowLeft } from "lucide-react";
  * (a link to /print/..., or a form whose action lands on a print, such as
  * Generate Final Bill), and the print's back link returns there.
  *
- * A `?from=` on the print's address, when it names an in-app screen, wins;
- * otherwise the noted screen; otherwise "/". Per tab (sessionStorage), never
- * sent anywhere, and only an in-app path is ever used.
+ * Only that note is read, never the print's own address (a `?from=` there
+ * could be written by anyone who sends a link), and the note is checked by
+ * `inAppReturnPath` before it is used; otherwise "/". Per tab
+ * (sessionStorage), never sent anywhere.
  */
 const KEY = "rf:print-return";
-
-/** An in-app screen path: "/..." (not "//host"), not a print, not the sign-in page. */
-export function inAppReturnPath(value: string | null | undefined): string | null {
-  if (!value || value.length > 512) return null;
-  if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return null;
-  if (/^\/(print|login|api)(\/|\?|$)/.test(value)) return null;
-  return value;
-}
 
 /** Mounted once in the app shell: notes the current screen when a print may be opened from it. */
 export function RememberPrintReturn() {
@@ -57,8 +51,7 @@ export function PrintBackLink() {
     try {
       noted = sessionStorage.getItem(KEY);
     } catch {}
-    const from = new URLSearchParams(window.location.search).get("from");
-    setHref(inAppReturnPath(from) ?? inAppReturnPath(noted) ?? "/");
+    setHref(inAppReturnPath(noted) ?? "/");
   }, []);
   return (
     <Link

@@ -1,25 +1,30 @@
 import { expect, test, type Page } from "@playwright/test";
 import { canAccess, type Role } from "../src/lib/access";
+import { inAppReturnPath } from "../src/lib/return-path";
 import { RUN, signInAs } from "./support/journey";
 
 /**
  * UI review Batch 1c, feedback and dead ends (presentation only):
  *
- *  UI-10  An error toast stays until it is dismissed (on a tinted ground); a
- *         success toast still leaves by itself.
+ *  UI-10  An error toast stays until it is dismissed (on a tinted ground),
+ *         takes the pointer, and outlives a later success; a success toast
+ *         still leaves by itself, read out through the always-mounted status
+ *         region.
  *  UI-11  A role is never offered a button to a screen it cannot open: the
  *         insurance desk gets the printed final bill instead of Billing, the
  *         pharmacy no Open Bill, and every link on their screens opens.
  *  UI-12  A raised bill's own screen (where it is voided) opens from the Bill
  *         History and the record's Documents; a print goes back to the screen
- *         that opened it, and its tab title names the document and number.
+ *         that opened it (never to a `?from=` on its address), and its tab
+ *         title names the document and number.
  *  UI-14  No reason or choice is chosen for the user: cancel and reschedule
  *         reasons, the indent's ward and drug, a new login's role, a new
  *         payer's type and figures, a new service's and a charge's category
  *         all start empty.
  *
  * WRITES DATA: one patient registered; one refused save (a duplicate
- * specialty name, which writes nothing).
+ * specialty name, which writes nothing); General Medicine saved unchanged
+ * (the same values written back, no change recorded).
  */
 
 test.describe.configure({ mode: "serial" });
@@ -40,6 +45,9 @@ async function expectEveryLinkOpens(page: Page, role: Role) {
 test("UI-10: an error toast stays until dismissed; a success toast leaves by itself", async ({ page }) => {
   await signInAs(page, "admin");
   await page.goto("/masters/specialties");
+  // The polite live region is there before any toast, so one inserted later is read out.
+  const region = page.locator('[data-toast-region][role="status"]');
+  await expect(region).toHaveCount(1);
   const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Add Specialty" }) });
   await form.locator('input[name="name"]').fill("General Medicine");
   await form.getByRole("button", { name: "Add Specialty" }).click();
@@ -47,9 +55,20 @@ test("UI-10: an error toast stays until dismissed; a success toast leaves by its
   await expect(error).toBeVisible();
   await expect(error).toHaveAttribute("data-toast", "error");
   await expect(error).toHaveClass(/bg-critical-soft/);
-  // It never blocks the form beneath it: clicks pass through, and the same
-  // refusal again replaces it rather than stacking.
-  expect(await error.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe("none");
+  // Not nested in the polite region: an error is its own alert.
+  await expect(region.locator('[data-toast="error"]')).toHaveCount(0);
+  // It takes the pointer (a click on it never presses what lies beneath), and
+  // a click anywhere on it but its Dismiss button leaves it where it is.
+  expect(await error.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe("auto");
+  const box = (await error.boundingBox())!;
+  const hit = await page.evaluate(
+    ([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-toast="error"]'),
+    [box.x + box.width / 2, box.y + box.height / 2]
+  );
+  expect(hit, "the toast, not the page beneath, is under its centre").toBe(true);
+  await error.locator("p").click();
+  await expect(error).toBeVisible();
+  // The same refusal again replaces it rather than stacking.
   await form.locator('input[name="name"]').fill("General Medicine");
   await form.getByRole("button", { name: "Add Specialty" }).click();
   await page.waitForLoadState("networkidle");
@@ -57,6 +76,19 @@ test("UI-10: an error toast stays until dismissed; a success toast leaves by its
   await page.mouse.move(5, 5);
   await page.waitForTimeout(7_000);
   await expect(error, "still there after seven seconds").toBeVisible();
+
+  // A success after it (General Medicine saved unchanged, which records no
+  // change) does not take the error away; the success leaves by itself.
+  await page.getByRole("link", { name: "Edit General Medicine" }).click();
+  await page.waitForURL(/\/masters\/specialties\?edit=\d+$/);
+  await page.getByRole("button", { name: "Save Changes" }).click();
+  await page.mouse.move(5, 5);
+  const saved = region.locator('[data-toast="success"]').filter({ hasText: "Specialty saved." });
+  await expect(saved).toBeVisible();
+  await expect(saved, "a polite toast carries no role of its own").not.toHaveAttribute("role", /.*/);
+  await expect(error, "the error outlives a later success").toBeVisible();
+  await expect(saved, "gone by itself").toHaveCount(0, { timeout: 9_000 });
+  await expect(error, "and is still there after it").toBeVisible();
   await error.getByRole("button", { name: "Dismiss notification" }).click();
   await expect(error).toHaveCount(0);
 
@@ -79,9 +111,10 @@ test("UI-10: an error toast stays until dismissed; a success toast leaves by its
     await page.mouse.move(5, 5);
     await page.waitForURL(/\/patients\/\d+$/);
   }
-  const success = page.getByRole("status").filter({ hasText: "Patient registered successfully." });
+  const success = page
+    .locator('[data-toast-region][role="status"] [data-toast="success"]')
+    .filter({ hasText: "Patient registered successfully." });
   await expect(success).toBeVisible();
-  await expect(success).toHaveAttribute("data-toast", "success");
   await expect(success, "gone by itself").toHaveCount(0, { timeout: 9_000 });
 });
 
@@ -127,6 +160,51 @@ test("UI-11: the pharmacy's dispensing sheet offers no Open Bill, and every link
 
 /* ── UI-12 ─────────────────────────────────────────────────────────────── */
 
+test("UI-12: a print's way back is only ever an in-app screen", () => {
+  const kept: [string, string][] = [
+    ["/billing/history", "/billing/history"],
+    ["/patients/12?tab=documents", "/patients/12?tab=documents"],
+    ["/lab/reports#r-4", "/lab/reports#r-4"],
+    ["/billing/./history", "/billing/history"],
+    ["/patients?q=Ravi%20Teja", "/patients?q=Ravi%20Teja"],
+  ];
+  for (const [given, back] of kept) expect(inAppReturnPath(given), given).toBe(back);
+  const refused: unknown[] = [
+    null,
+    undefined,
+    42,
+    "",
+    "billing/history",
+    "//evil.example",
+    "/\t/evil.example",
+    "/\n/evil.example",
+    "/\r/evil.example",
+    "/\u0000x",
+    "/\u007f",
+    "/\u0085/evil.example",
+    "/ /evil.example",
+    "/\\evil.example",
+    "\\/evil.example",
+    // Escaped, the same characters are refused too.
+    "/%09/evil.example",
+    "/%0A/evil.example",
+    "/%5Cevil.example",
+    "/%2F%2Fevil.example",
+    "/%2Fevil.example",
+    "/%E0%A4%A",
+    "https://evil.example/",
+    "javascript:alert(1)",
+    "/print/bill/7",
+    "/PRINT/bill/7",
+    "/%70rint/bill/7",
+    "/login",
+    "/login?error=invalid",
+    "/api/health",
+    `/${"a".repeat(512)}`,
+  ];
+  for (const given of refused) expect(inAppReturnPath(given), JSON.stringify(given)).toBeNull();
+});
+
 test("UI-12: a raised bill's screen opens from Bill History and the record; prints go back where they came from", async ({ page }) => {
   await signInAs(page, "billing");
   await page.goto("/billing/history");
@@ -146,6 +224,24 @@ test("UI-12: a raised bill's screen opens from Bill History and the record; prin
   await expect(back).toHaveAttribute("href", "/billing/history");
   await back.click();
   await page.waitForURL(/\/billing\/history$/);
+
+  // A `?from=` on a print's address is never read: a tab or line break that
+  // browsers drop ("/<tab>/evil.example" would resolve as "//evil.example")
+  // leaves the back link on the screen this tab noted.
+  for (const from of ["/%09/evil.example", "/%0A/evil.example"]) {
+    await page.goto(`/print/bill/${encounterId}?from=${from}`);
+    await expect(back).toHaveAttribute("data-print-back", "/billing/history");
+    await expect(back).toHaveAttribute("href", "/billing/history");
+    expect(new URL((await back.getAttribute("href"))!, page.url()).origin).toBe(new URL(page.url()).origin);
+  }
+  // A tab that noted no screen (a link opened fresh) goes back to "/".
+  const fresh = await page.context().newPage();
+  await fresh.goto(`/print/bill/${encounterId}?from=/%09/evil.example`);
+  await fresh.waitForLoadState("networkidle");
+  await fresh.waitForTimeout(500);
+  await expect(fresh.getByRole("link", { name: /Back to hospital system/ })).toHaveAttribute("data-print-back", "/");
+  await fresh.close();
+  await page.goto("/billing/history");
 
   // The bill number opens the bill's own screen: the billed state, with Void (or why not).
   await page.locator(`a[href="/billing/${encounterId}"]`).first().click();

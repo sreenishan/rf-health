@@ -235,6 +235,20 @@ body {
   }
 }
 
+/* While a sticky action bar (a note's Sign bar) is on the page, the toast
+   stack rises clear of it, so a toast that stays never sits over the Sign
+   buttons (UI-10): from sm the bar is about 80px tall, on a phone it wraps to
+   about 140px. Elsewhere the stack keeps its own place. Unlayered, so it
+   outranks the stack's bottom utilities. */
+body:has([data-sticky-action-bar]) [data-toast-stack] {
+  bottom: 96px;
+}
+@media (width < 40rem) {
+  body:has([data-sticky-action-bar]) [data-toast-stack] {
+    bottom: 168px;
+  }
+}
+
 /* Tabular figures everywhere a number is compared down a column. */
 .tnum {
   font-variant-numeric: tabular-nums;

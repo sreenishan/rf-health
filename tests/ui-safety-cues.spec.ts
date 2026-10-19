@@ -2,13 +2,14 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   RUN,
   bookWalkIn,
+  noteForm,
   openConsultation,
   orderInvestigation,
   registerPatient,
   signInAs,
   type Registered,
 } from "./support/journey";
-import { panel, rx } from "./support/ui";
+import { pageShown, panel, rx } from "./support/ui";
 
 /**
  * UI review Batch 1a, safety cues (presentation only), in the browser:
@@ -17,17 +18,22 @@ import { panel, rx } from "./support/ui";
  *         recorded, "Allergies: Nil known" for a none-phrase, an amber
  *         "Allergies not recorded" when blank (with Update for a role that may
  *         edit the patient), on the banner, the record and the prints. The
- *         registration hint and its "No known allergies" button. The blood
- *         group chip is no longer red.
- *  UI-03  Empty vitals and radiology report boxes show no value-like
- *         placeholder: units and formats in labels and hints, prompts only.
+ *         registration hint and its "No known allergies" button, which never
+ *         overwrites a recorded allergy on Edit Patient. The blood group chip
+ *         (banner and Clinical Flags) is no longer red.
+ *  UI-03  Empty vitals, radiology report and culture result boxes show no
+ *         value-like placeholder: units and formats in labels and hints,
+ *         prompts only.
  *  UI-04  A critical lab value is set apart from a merely out-of-range one on
  *         Result Entry, Released Reports and the patient record.
  *  UI-07  On an unsigned note the second submit reads "Sign & Advise
  *         Admission", and the bar says both buttons sign the note.
+ *  UI-10  On that note, an error toast sits clear of the sticky Sign bar on a
+ *         desktop (1024) and a phone (390).
  *
- * WRITES DATA (three patients, two OPD visits, two lab orders entered and
- * released, one imaging study marked performed): run on a disposable copy.
+ * WRITES DATA (four patients, two OPD visits, two lab orders entered and
+ * released, one culture ordered and collected, one imaging study marked
+ * performed): run on a disposable copy.
  */
 
 test.describe.configure({ mode: "serial" });
@@ -35,9 +41,13 @@ test.describe.configure({ mode: "serial" });
 const DEPARTMENT = "General Medicine";
 const RBS = "Random Blood Sugar (RBS)";
 const ELECTROLYTES = "Serum Electrolytes (Na / K / Cl)";
+const CULTURE = "Blood Culture & Sensitivity";
 
 let blank: Registered;
+let allergic: Registered;
+let nil: Registered;
 let blankVisit = "";
+let nilVisit = "";
 let rbsId = "";
 let lytesId = "";
 
@@ -45,8 +55,17 @@ async function toast(page: Page, text: string | RegExp) {
   await expect(page.locator('[role="status"], [role="alert"]').filter({ hasText: text }).first()).toBeVisible();
 }
 
-/** Register with allergy text typed in (the shared helper leaves the field blank). */
-async function registerWithAllergy(page: Page, name: string, phone: string, allergies: string): Promise<Registered> {
+/**
+ * Register with allergy text typed in (the shared helper leaves the field
+ * blank), and a blood group when one is given.
+ */
+async function registerWithAllergy(
+  page: Page,
+  name: string,
+  phone: string,
+  allergies: string,
+  bloodGroup?: string
+): Promise<Registered> {
   await page.goto("/patients/new");
   const form = page.locator('form:has(input[name="consent"])');
   await form.locator('input[name="name"]').fill(name);
@@ -54,6 +73,7 @@ async function registerWithAllergy(page: Page, name: string, phone: string, alle
   await form.locator('select[name="sex"]').selectOption({ label: "Female" });
   await form.locator('input[name="phone"]').fill(phone);
   await form.locator('textarea[name="address"]').fill("No. 9, Gandhi Road, Tambaram, Chennai 600045");
+  if (bloodGroup) await form.locator('select[name="bloodGroup"]').selectOption(bloodGroup);
   await form.locator('[name="allergies"]').fill(allergies);
   await form.getByRole("checkbox", { name: /I confirm that the patient has provided consent/ }).check();
   await page.getByRole("button", { name: "Register Patient" }).click();
@@ -113,19 +133,42 @@ test("UI-01: the banner and the record show all three allergy states; the blood 
   await expect(page.locator("[data-patient-banner] [data-allergy-banner]")).toHaveCount(0);
   await expect(page.locator('[data-patient-banner] [data-allergy-status="not-recorded"]')).toHaveCount(0);
 
-  // Recorded: the red strip, unchanged.
-  await registerWithAllergy(page, `Bhuvaneswari Rajan ${RUN}`, `83${RUN}`, "Penicillin");
+  // Recorded: the red strip, unchanged. Registered with a blood group too.
+  allergic = await registerWithAllergy(page, `Bhuvaneswari Rajan ${RUN}`, `83${RUN}`, "Penicillin", "B+");
   await expect(page.locator("[data-patient-banner] [data-allergy-banner]")).toContainText("Penicillin");
   await expect(page.locator("[data-patient-banner] [data-allergy-status]")).toHaveCount(0);
 
-  // The blood group: a neutral chip wherever it shows (a seeded patient has one).
-  await page.goto("/patients");
-  await page.locator('tbody a[href^="/patients/"]').first().click();
-  await page.waitForURL(/\/patients\/\d+$/);
-  const chips = page.locator("[data-blood-group]");
-  if ((await chips.count()) > 0) {
-    for (const chip of await chips.all()) await expect(chip).not.toHaveClass(/critical/);
+  // The blood group: a neutral chip on the banner and in the record's Clinical Flags.
+  const bannerGroup = page.locator("[data-patient-banner] [data-blood-group]");
+  const flagsGroup = panel(page, "Clinical Flags").locator("[data-blood-group]");
+  await expect(bannerGroup).toHaveCount(1);
+  await expect(flagsGroup).toHaveCount(1);
+  for (const chip of [bannerGroup, flagsGroup]) {
+    await expect(chip).toHaveText("B+");
+    await expect(chip).not.toHaveClass(/critical/);
   }
+});
+
+test("UI-01: on Edit Patient, No known allergies never overwrites a recorded allergy", async ({ page }) => {
+  await signInAs(page, "front_desk");
+  await page.goto(`/patients/${allergic.id}/edit`);
+  const field = page.locator('input[name="allergies"]');
+  const fill = page.getByRole("button", { name: "No known allergies" });
+  await expect(field).toHaveValue("Penicillin");
+  await expect(fill).toBeDisabled();
+  await expect(fill).toHaveAttribute("title", "Clear the field first");
+  await fill.click({ force: true });
+  await expect(field, "the recorded allergy is left as it was").toHaveValue("Penicillin");
+  // Cleared by hand, the button writes the phrase; over a none-phrase too.
+  // (Nothing is saved: the form is left unsent.)
+  await field.fill("");
+  await expect(fill).toBeEnabled();
+  await field.fill("NKDA");
+  await expect(fill).toBeEnabled();
+  await fill.click();
+  await expect(field).toHaveValue("No known allergies");
+  await field.fill("Sulpha drugs");
+  await expect(fill).toBeDisabled();
 });
 
 test("UI-01: a doctor sees the amber state without Update, and the prescription prints Not recorded", async ({ page }) => {
@@ -152,6 +195,40 @@ test("UI-07: on an unsigned note, Advise Admission says it signs, and the bar sa
   // Print Prescription stays in the page header only, not in the signing bar.
   await expect(form.getByRole("link", { name: "Print Prescription" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Print Prescription" })).toHaveCount(1);
+});
+
+test("UI-10: on the consultation, an error toast sits clear of the sticky Sign bar, on a desktop and a phone", async ({ page }) => {
+  await signInAs(page, "doctor");
+  await page.goto(`/doctor/consult/${blankVisit}`);
+  await pageShown(page);
+  // A real server refusal, which writes nothing: the order pad sent with no
+  // investigation chosen (the browser's own required check lifted).
+  const pad = panel(page, /^Investigations$/);
+  await pad.getByRole("combobox", { name: "Investigation", exact: true }).evaluate((el) => el.removeAttribute("required"));
+  await pad.getByRole("button", { name: "Add", exact: true }).click();
+  const error = page.locator('[role="alert"][data-toast="error"]').filter({ hasText: "Choose an investigation from the list." });
+  await expect(error).toBeVisible();
+  const bar = noteForm(page).locator("[data-sticky-action-bar]");
+  await expect(bar).toHaveCount(1);
+  const barBottom = async () => {
+    const b = await bar.boundingBox();
+    return b ? Math.round(b.y + b.height) : -1;
+  };
+  for (const [width, height] of [
+    [1024, 768],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    // The note runs past the bottom of the screen, so its bar sticks there.
+    await noteForm(page).evaluate((f) => window.scrollTo(0, f.getBoundingClientRect().top + window.scrollY - 140));
+    await expect.poll(barBottom).toBe(height);
+    const t = (await error.boundingBox())!;
+    const b = (await bar.boundingBox())!;
+    expect(t.x < b.x + b.width && b.x < t.x + t.width, `at ${width} the toast and the bar share columns`).toBe(true);
+    expect(t.y + t.height, `at ${width} the toast ends above the Sign bar`).toBeLessThanOrEqual(b.y);
+  }
+  await error.getByRole("button", { name: "Dismiss notification" }).click();
+  await expect(error).toHaveCount(0);
 });
 
 /* ── UI-03 ─────────────────────────────────────────────────────────────── */
@@ -198,10 +275,10 @@ test("UI-03: the radiology report form shows prompts, not a written report, and 
 
 test("UI-04: a critical value is set apart from an out-of-range one on Result Entry, Released Reports and the record", async ({ page }) => {
   await signInAs(page, "front_desk");
-  const nil = await registerWithAllergy(page, `Saranya Velmurugan ${RUN}`, `84${RUN}`, "Nil known");
+  nil = await registerWithAllergy(page, `Saranya Velmurugan ${RUN}`, `84${RUN}`, "Nil known");
   await bookWalkIn(page, nil.id, DEPARTMENT);
   await signInAs(page, "doctor");
-  await openConsultation(page, nil.uhid, DEPARTMENT);
+  nilVisit = await openConsultation(page, nil.uhid, DEPARTMENT);
   await orderInvestigation(page, "lab", new RegExp(`^${rx(RBS)}\\s*·`));
   await orderInvestigation(page, "lab", new RegExp(`^${rx(ELECTROLYTES)}\\s*·`));
 
@@ -269,4 +346,38 @@ test("UI-04: a critical value is set apart from an out-of-range one on Result En
   await expect(recLow.locator("[data-critical-mark]")).toHaveCount(0);
   await expect(recLow.locator("[data-out-of-range]")).toHaveText("1 of 4 outside range");
   await expect(recLow.locator("[data-out-of-range]")).not.toHaveClass(/text-critical/);
+});
+
+/* ── UI-03, extended to the culture entry screen ───────────────────────── */
+
+test("UI-03: the culture entry screen prompts for the organism and sensitivity, never shows one", async ({ page }) => {
+  await signInAs(page, "doctor");
+  await page.goto(`/doctor/consult/${nilVisit}`);
+  await pageShown(page);
+  const ordered = await orderInvestigation(page, "lab", new RegExp(`^${rx(CULTURE)}\\s*·`));
+  expect(ordered, `${CULTURE} on the service master`).toBe(CULTURE);
+
+  await signInAs(page, "lab");
+  const pending = panel(page, "Awaiting Collection").getByRole("row").filter({ hasText: nil.uhid }).filter({ hasText: CULTURE });
+  await pending.getByRole("button", { name: "Collect" }).click();
+  await toast(page, "Sample collected.");
+  await page.goto("/lab/results");
+  const bench = panel(page, /Samples on the Bench/).getByRole("row").filter({ hasText: nil.uhid }).filter({ hasText: CULTURE });
+  const id = ((await bench.locator('a[href^="/lab/results/"]').getAttribute("href")) ?? "").match(/(\d+)$/)?.[1] ?? "";
+  expect(id).not.toBe("");
+  await page.goto(`/lab/results/${id}`);
+
+  const entry = page.locator('form:has(input[name="labOrderId"]):has([name^="v_"])');
+  await expect(entry.locator('input[name="v_1"]')).toHaveAttribute("placeholder", "Organism, as identified");
+  await expect(entry.locator('input[name="v_2"]')).toHaveAttribute("placeholder", "Antibiotics tested: sensitive / resistant");
+  // No value-like placeholder anywhere on the form: no figure, no organism, no drug.
+  const VALUE_LIKE = /\d|klebsiella|coli|staph|strep|pseudomonas|acinetobacter|salmonella|enterococc|candida|cillin|penem|mycin|micin|ceph|cef|floxacin|cycline|colistin|vancomycin/i;
+  const fields = entry.locator("input[placeholder]");
+  expect(await fields.count()).toBeGreaterThan(0);
+  for (const field of await fields.all()) {
+    const placeholder = (await field.getAttribute("placeholder")) ?? "";
+    expect(placeholder, "a prompt, not a result").not.toMatch(VALUE_LIKE);
+    await expect(field).toHaveClass(/placeholder:italic/);
+    await expect(field).toHaveValue("");
+  }
 });

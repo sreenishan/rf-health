@@ -552,19 +552,20 @@ export const LAB_TESTS: Record<string, LabTest> = {
       },
       // A growth is reported with its organism and sensitivity, never alone
       // (results are entered once and cannot be completed later); no growth
-      // carries neither.
+      // carries neither. The placeholders are prompts with no clinical
+      // content (UI-03): never an organism or a sensitivity pattern.
       {
         kind: "text",
         name: "Organism Isolated",
         refText: "–",
-        placeholder: "Klebsiella pneumoniae",
+        placeholder: "Organism, as identified",
         requiredWhen: { analyte: "Culture, Aerobic (48 hours)", values: ["Growth seen"] },
       },
       {
         kind: "text",
         name: "Antibiotic Sensitivity",
         refText: "–",
-        placeholder: "Sensitive to Meropenem, Amikacin; resistant to Ceftriaxone, Ciprofloxacin",
+        placeholder: "Antibiotics tested: sensitive / resistant",
         requiredWhen: { analyte: "Culture, Aerobic (48 hours)", values: ["Growth seen"] },
       },
     ],

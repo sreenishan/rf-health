@@ -41,6 +41,20 @@ async function addLogin(admin: Page, name: string, username: string, password: s
   return id;
 }
 
+/**
+ * A refusal shown as an error toast, then dismissed. An error toast stays
+ * until its Dismiss button is pressed and takes the pointer (UI-10); on My
+ * Account the refusals, stacked over the sign-in's "choose your own password"
+ * warning, rise over Change Password, so each is dismissed before the next
+ * attempt, as a person would.
+ */
+async function dismissRefusal(page: Page, text: string): Promise<void> {
+  const refusal = page.getByRole("alert").filter({ hasText: text });
+  await expect(refusal).toBeVisible();
+  await refusal.getByRole("button", { name: "Dismiss notification" }).click();
+  await expect(refusal).toHaveCount(0);
+}
+
 async function disableLogin(admin: Page, id: string): Promise<void> {
   await admin.goto(`/masters/users?edit=${id}`);
   await expect(admin.getByRole("button", { name: "Save Changes" })).toBeVisible();
@@ -246,10 +260,12 @@ test("wrong current passwords on My Account count towards the sign-in lock, and 
     for (let i = 0; i < 5; i++) {
       await attempt(`NotIt-${i}-${RUN}x`);
       await expect(user.getByText("Your current password is not correct.").first()).toBeVisible();
+      await dismissRefusal(user, "Your current password is not correct.");
     }
     // The sixth, with the right current password, is refused unchecked.
     await attempt(given);
     await expect(user.getByText("Too many unsuccessful attempts at the current password. Wait 15 minutes, then try again.")).toBeVisible();
+    await dismissRefusal(user, "Too many unsuccessful attempts at the current password.");
     // Sign-in for the username is locked by the same count.
     expect(await signInFresh(browser, username, given)).toBe("locked");
 
