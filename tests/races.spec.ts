@@ -30,11 +30,13 @@ import type { Role } from "../src/lib/access";
  *     one is scheduled, the other refused naming it; a reschedule into an
  *     overlap with the patient's other case is refused the same way; the same
  *     reschedule sent twice at once moves the case once (NEW-009).
- *  2. GAP-126 / C-DIS-1 and GAP-125 / C-NUR-1: two doctors discharge one stay
- *     with different summaries while a nurse charts a note and vitals: one
- *     discharge and its summary; the other doctor is told who discharged it and
- *     when, and nothing of theirs is written; a note or reading is either
- *     recorded before the discharge or refused, never after it.
+ *  2. GAP-126 / C-DIS-1: two doctors discharge one stay with different
+ *     summaries at once: one discharge and its summary; the other doctor is
+ *     told who discharged it and when, and nothing of theirs is written (as is
+ *     a discharge form sent after the discharge).
+ *  2b. GAP-125 / C-NUR-1: a nurse charts a note and vitals while the doctor
+ *     discharges the stay: each is either recorded before the discharge or
+ *     refused, never after it.
  *  3. GAP-142 / C-ADM-4: a reservation moved to a bed taken a moment earlier
  *     (from a stale page, and racing the admission) is refused and the original
  *     reservation stays exactly as it was.
@@ -52,7 +54,7 @@ import type { Role } from "../src/lib/access";
  * WRITES DATA (about a dozen patients with OPD visits, admissions, discharges,
  * reservations and admitted patients left in their beds; surgery cases on days
  * months ahead with nothing else booked, cancelled at the end; one appointment;
- * three logins): run it against a disposable server.
+ * three logins, created disabled): run it against a disposable server.
  */
 
 test.describe.configure({ mode: "serial" });
@@ -432,9 +434,37 @@ test("GAP-033: one patient's overlapping cases in two theatres: one scheduled, t
   }
 });
 
-/* ── 2 · Two discharges and a nurse charting (GAP-126, GAP-125) ──────────── */
+/* ── 2 · Two discharges of one stay (GAP-126) ────────────────────────────── */
 
-test("GAP-126 and GAP-125: two doctors discharge one stay while a nurse charts: one discharge, the other told who and when; nothing lands after it", async ({
+/** A new patient admitted into a vacant bed: the stay's doctor's chart and ward chart. */
+async function admittedStay(page: Page, desk: Page, nurse: Page) {
+  const { patient, encounterId } = await advisedVisit(page);
+  await ensureVacantBeds(desk, 1);
+  const [bedId] = await vacantBeds(desk);
+  const admitted = await admit(desk, encounterId, bedId);
+  expect(admitted.to, seen(admitted)).toBe(`/beds?admitted=${bedId}`);
+  const admissionId = await admissionOf(nurse, patient.uhid);
+  return { admissionId, chart: `/doctor/inpatients/${admissionId}`, ward: `/nurse/inpatients/${admissionId}` };
+}
+
+/** The discharge form's fields, a summary tagged so it can be found (or not) on the chart. */
+function dischargeForm(admissionId: string, tag: string) {
+  return {
+    admissionId,
+    dischargeType: "Routine Discharge",
+    f_diagnosis: `Community-acquired pneumonia, resolved ${tag}`,
+    f_course_in_hospital: "Treated with intravenous antibiotics; afebrile for 48 hours before discharge.",
+  };
+}
+
+/** The discharge time shown on the doctor's chart, in ms. */
+async function dischargedAtOn(doctor: Page, chart: string): Promise<number> {
+  await doctor.goto(chart);
+  await pageShown(doctor);
+  return instant(doctor.locator('xpath=//div[div[normalize-space(.)="Discharged"]]//time'));
+}
+
+test("GAP-126: two doctors discharge one stay at once: one discharge; the other told who discharged it and when, nothing of theirs written", async ({
   page,
   browser,
 }) => {
@@ -447,18 +477,76 @@ test("GAP-126 and GAP-125: two doctors discharge one stay while a nurse charts: 
   const nurse = await session(browser, "nurse");
   const desk = await session(browser, "front_desk");
   try {
-    // The nurse's note and vitals go out this long after the two discharges, so
-    // over the iterations they land before, during and after them.
-    const OFFSETS = [0, 150, 300, 450];
+    for (const [i, offset] of [0, 40, 80].entries()) {
+      const { admissionId, chart } = await admittedStay(page, desk, nurse);
+      const discharge = await actionOf(doctor, "dischargePatient", chart, (p) =>
+        p.locator("form").filter({ has: p.locator('select[name="dischargeType"]') })
+      );
+      const tag = (who: string) => `(${who} ${RUN}-${i})`;
+      const [byDoctor, byAdmin] = await Promise.all([
+        after(i % 2 ? offset : 0, () => post(doctor, chart, discharge, dischargeForm(admissionId, tag("first")))),
+        after(i % 2 ? 0 : offset, () => post(admin, chart, discharge, dischargeForm(admissionId, tag("second")))),
+      ]);
+      expect([byDoctor.status, byAdmin.status], `iteration ${i}: both answered with a redirect, never an error page`).toEqual([303, 303]);
+
+      // One discharge; the other doctor is told who discharged and when, on the chart.
+      const discharged = [byDoctor, byAdmin].filter((r) => r.flash.startsWith("Patient discharged"));
+      expect(discharged, `iteration ${i}: exactly one discharge (${seen(byDoctor)} | ${seen(byAdmin)})`).toHaveLength(1);
+      const doctorWon = discharged[0] === byDoctor;
+      const lost = doctorWon ? byAdmin : byDoctor;
+      const at = await dischargedAtOn(doctor, chart);
+      const when = await doctor.locator('xpath=//div[div[normalize-space(.)="Discharged"]]//time').first().innerText();
+      expect(lost.flash, "the second doctor is told who discharged the patient, and when").toBe(
+        `Not discharged. ${doctorWon ? names.doctor : names.admin} already discharged this patient on ${when}. ` +
+          "Their discharge summary is on record; nothing you entered was saved."
+      );
+      expect(when, "the discharge time, as the chart shows it").not.toBe("");
+      expect(lost.tone).toBe("error");
+      expect(lost.to).toBe(chart);
+
+      // One summary on the chart: the winner's. Nothing of the other's was written.
+      await expect(doctor.getByRole("heading", { name: "Discharge Summary", exact: true }), "one discharge summary").toHaveCount(1);
+      await expect(doctor.getByText(tag(doctorWon ? "first" : "second"))).toHaveCount(1);
+      await expect(doctor.getByText(tag(doctorWon ? "second" : "first")), "the second summary is not kept").toHaveCount(0);
+      expect(at).toBeGreaterThan(0);
+      record(`discharge ${i}: discharged by the ${doctorWon ? "doctor" : "administrator"}, the other refused`);
+
+      if (i === 2) {
+        // A discharge form drawn before the discharge and sent after it: refused the same way.
+        const stale = await post(doctor, chart, discharge, dischargeForm(admissionId, tag("stale")));
+        expect(stale.status).toBe(303);
+        expect(stale.flash, seen(stale)).toBe(
+          doctorWon
+            ? `Not discharged again. You already discharged this patient on ${when}; that discharge summary is on record and nothing more was saved.`
+            : `Not discharged. ${names.admin} already discharged this patient on ${when}. Their discharge summary is on record; nothing you entered was saved.`
+        );
+        await doctor.goto(chart);
+        await pageShown(doctor);
+        await expect(doctor.getByRole("heading", { name: "Discharge Summary", exact: true })).toHaveCount(1);
+        await expect(doctor.getByText(tag("stale"))).toHaveCount(0);
+      }
+    }
+  } finally {
+    await closeAll([doctor, admin, nurse, desk]);
+  }
+});
+
+/* ── 2b · The ward chart while the stay is discharged (GAP-125) ──────────── */
+
+test("GAP-125: a nurse charts a note and vitals while the doctor discharges: each lands before the discharge or is refused, never after it", async ({
+  page,
+  browser,
+}) => {
+  const doctor = await session(browser, "doctor");
+  const nurse = await session(browser, "nurse");
+  const desk = await session(browser, "front_desk");
+  const closed = "This patient has been discharged. The ward chart is closed to new entries.";
+  try {
+    // The note and the vitals go out this long after the discharge, so over the
+    // iterations they land before, during and after it.
+    const OFFSETS = [0, 100, 200, 300, 450];
     for (const [i, offset] of OFFSETS.entries()) {
-      const { patient, encounterId } = await advisedVisit(page);
-      await ensureVacantBeds(desk, 1);
-      const [bedId] = await vacantBeds(desk);
-      const admitted = await admit(desk, encounterId, bedId);
-      expect(admitted.to, seen(admitted)).toBe(`/beds?admitted=${bedId}`);
-      const admissionId = await admissionOf(nurse, patient.uhid);
-      const chart = `/doctor/inpatients/${admissionId}`;
-      const ward = `/nurse/inpatients/${admissionId}`;
+      const { admissionId, chart, ward } = await admittedStay(page, desk, nurse);
       const discharge = await actionOf(doctor, "dischargePatient", chart, (p) =>
         p.locator("form").filter({ has: p.locator('select[name="dischargeType"]') })
       );
@@ -468,47 +556,23 @@ test("GAP-126 and GAP-125: two doctors discharge one stay while a nurse charts: 
       const addVitals = await actionOf(nurse, "addWardVitals", ward, (p) =>
         p.locator("form").filter({ has: p.locator('input[name="bp"]') })
       );
-
-      const tag = (who: string) => `(${who} ${RUN}-${i})`;
-      const summary = (who: string) => ({
-        admissionId,
-        dischargeType: "Routine Discharge",
-        f_diagnosis: `Community-acquired pneumonia, resolved ${tag(who)}`,
-        f_course_in_hospital: "Treated with intravenous antibiotics; afebrile for 48 hours before discharge.",
-      });
-      const noteText = `Comfortable on room air, walking to the washroom with help ${tag("ward")}`;
+      const tag = `(ward ${RUN}-${i})`;
+      const noteText = `Comfortable on room air, walking to the washroom with help ${tag}`;
       const bp = `${120 + i}/${80 + i}`;
-      const [byDoctor, byAdmin, charted, reading] = await Promise.all([
-        post(doctor, chart, discharge, summary("first")),
-        post(admin, chart, discharge, summary("second")),
+      const [discharged, charted, reading] = await Promise.all([
+        post(doctor, chart, discharge, dischargeForm(admissionId, tag)),
         after(offset, () => post(nurse, ward, addNote, { admissionId, shift: SHIFTS[0], note: noteText })),
         after(offset + 40, () => post(nurse, ward, addVitals, { admissionId, bp, pulse: String(72 + i), temp: "", spo2: "98", weight: "" })),
       ]);
-      for (const r of [byDoctor, byAdmin, charted, reading]) {
+      for (const r of [discharged, charted, reading]) {
         expect(r.status, `iteration ${i}: every request answered with a redirect (${seen(r)})`).toBe(303);
       }
+      expect(discharged.flash, seen(discharged)).toMatch(/^Patient discharged/);
+      const dischargedAt = await dischargedAtOn(doctor, chart);
 
-      // GAP-126: one discharge; the other doctor is told who discharged and when, and nothing of theirs is kept.
-      const discharged = [byDoctor, byAdmin].filter((r) => r.flash.startsWith("Patient discharged"));
-      expect(discharged, `iteration ${i}: exactly one discharge (${seen(byDoctor)} | ${seen(byAdmin)})`).toHaveLength(1);
-      const doctorWon = discharged[0] === byDoctor;
-      const lost = doctorWon ? byAdmin : byDoctor;
-      expect(lost.flash, "the second doctor is told who discharged the patient").toMatch(/^Not discharged\./);
-      expect(lost.flash).toContain(doctorWon ? names.doctor : names.admin);
-      expect(lost.tone).toBe("error");
-      expect(lost.to).toBe(chart);
-
-      await doctor.goto(chart);
-      await pageShown(doctor);
-      await expect(doctor.getByRole("heading", { name: "Discharge Summary", exact: true }), "one discharge summary").toHaveCount(1);
-      await expect(doctor.getByText(tag(doctorWon ? "first" : "second"))).toHaveCount(1);
-      await expect(doctor.getByText(tag(doctorWon ? "second" : "first")), "the second summary is not kept").toHaveCount(0);
-      const dischargedAt = await instant(doctor.locator('xpath=//div[div[normalize-space(.)="Discharged"]]//time'));
-
-      // GAP-125: the note and the reading are recorded before the discharge, or refused.
+      // Each entry is on the chart timed before the discharge, or was refused and is not there.
       await nurse.goto(ward);
       await pageShown(nurse);
-      const closed = "This patient has been discharged. The ward chart is closed to new entries.";
       const noteRow = panel(nurse, "Nursing Notes").getByRole("row").filter({ hasText: noteText });
       if (charted.flash === "Nursing note added to the chart.") {
         await expect(noteRow).toHaveCount(1);
@@ -517,6 +581,7 @@ test("GAP-126 and GAP-125: two doctors discharge one stay while a nurse charts: 
         );
       } else {
         expect(charted.flash, seen(charted)).toBe(closed);
+        expect(charted.to).toBe(ward);
         await expect(noteRow).toHaveCount(0);
       }
       const readingRow = panel(nurse, "Vitals Chart").getByRole("row").filter({ hasText: bp });
@@ -527,29 +592,29 @@ test("GAP-126 and GAP-125: two doctors discharge one stay while a nurse charts: 
         );
       } else {
         expect(reading.flash, seen(reading)).toBe(closed);
+        expect(reading.to).toBe(ward);
         await expect(readingRow).toHaveCount(0);
       }
       record(
-        `discharge ${i} (ward entries ${offset} ms later): discharged by the ${doctorWon ? "doctor" : "administrator"}; ` +
-          `note ${charted.flash === closed ? "refused" : "recorded before it"}; vitals ${reading.flash === closed ? "refused" : "recorded before it"}`
+        `ward entries ${offset} ms after the discharge: note ${charted.flash === closed ? "refused" : "recorded before it"}; ` +
+          `vitals ${reading.flash === closed ? "refused" : "recorded before it"}`
       );
 
       if (i === OFFSETS.length - 1) {
-        // A stale discharge form, sent after the stay was discharged: refused, nothing written.
-        const stale = await post(doctor, chart, discharge, summary("stale"));
-        expect(stale.flash, seen(stale)).toMatch(/^Not discharged/);
-        expect(stale.flash).toContain(doctorWon ? "You already discharged" : names.admin);
-        await doctor.goto(chart);
-        await pageShown(doctor);
-        await expect(doctor.getByRole("heading", { name: "Discharge Summary", exact: true })).toHaveCount(1);
-        await expect(doctor.getByText(tag("stale"))).toHaveCount(0);
-        // A stale ward chart: refused too.
-        const late = await post(nurse, ward, addNote, { admissionId, shift: SHIFTS[0], note: `Late entry ${tag("ward")}` });
-        expect(late.flash).toBe(closed);
+        // A ward chart drawn before the discharge, sent after it: refused, nothing written.
+        const late = `Late entry ${tag}`;
+        expect((await post(nurse, ward, addNote, { admissionId, shift: SHIFTS[0], note: late })).flash).toBe(closed);
+        expect((await post(nurse, ward, addVitals, { admissionId, bp: "118/76", pulse: "70", temp: "", spo2: "99", weight: "" })).flash).toBe(
+          closed
+        );
+        await nurse.goto(ward);
+        await pageShown(nurse);
+        await expect(panel(nurse, "Nursing Notes").getByRole("row").filter({ hasText: late })).toHaveCount(0);
+        await expect(panel(nurse, "Vitals Chart").getByRole("row").filter({ hasText: "118/76" })).toHaveCount(0);
       }
     }
   } finally {
-    await closeAll([doctor, admin, nurse, desk]);
+    await closeAll([doctor, nurse, desk]);
   }
 });
 
@@ -635,19 +700,24 @@ test("NEW-006: the same new login created by two administrators at once: one sav
     );
     for (const i of [0, 1, 2]) {
       const username = `race.${RUN}.${i}`;
+      // Created disabled, as the other login specs leave theirs: no extra
+      // one-click profile ever appears for the specs that pick one by role.
       const form = {
         name: `Selvi Murugan ${RUN.slice(-4)}${i}`,
         role: "nurse",
         username,
         password: freshPassword("Ward"),
-        active: "active",
+        active: "disabled",
         consultantId: "",
       };
       const [r1, r2] = await Promise.all([post(first, "/masters/users", save, form), post(second, "/masters/users", save, form)]);
       expect([r1.status, r2.status], `iteration ${i}: both answered with a redirect, never an error page (${seen(r1)} | ${seen(r2)})`).toEqual([
         303, 303,
       ]);
-      expect([r1.flash, r2.flash].filter((f) => f === "User saved."), `iteration ${i}: one saved`).toHaveLength(1);
+      expect(
+        [r1.flash, r2.flash].filter((f) => f.startsWith("User saved.")),
+        `iteration ${i}: one saved (${seen(r1)} | ${seen(r2)})`
+      ).toHaveLength(1);
       expect(
         [r1.flash, r2.flash].filter((f) => f === `The username "${username}" is already taken.`),
         `iteration ${i}: the other told the username is taken`

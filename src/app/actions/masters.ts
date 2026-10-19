@@ -432,10 +432,15 @@ function isUniqueViolation(e: unknown): boolean {
   return err?.code === "23505" || err?.cause?.code === "23505";
 }
 
-/** The duplicate refused was a login's username (app_user_username_unique). */
+/**
+ * The duplicate refused was a login's username: app_user's unique username
+ * constraint (app_user_username_unique; a copied schema names it
+ * app_user_username_key).
+ */
 function usernameTaken(e: unknown): boolean {
   const err = e as { constraint?: string; cause?: { constraint?: string } } | null;
-  return isUniqueViolation(e) && (err?.constraint ?? err?.cause?.constraint) === "app_user_username_unique";
+  const constraint = err?.constraint ?? err?.cause?.constraint ?? "";
+  return isUniqueViolation(e) && /^app_user_username_/.test(constraint);
 }
 
 /**
