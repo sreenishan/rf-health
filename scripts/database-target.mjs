@@ -81,6 +81,13 @@ export function envFileDatabaseUrl(text) {
  */
 export function databaseIdentity(url) {
   if (!url) return "DATABASE_URL is not set";
+  // A password with an unencoded '/', '?' or '#' ends the authority early:
+  // `user:12345/rest@host` parses as host `user`, port 12345, so the port
+  // would show the password's leading digits. An '@' after the end of the
+  // authority is that misparse; such a URL is not shown at all.
+  const rest = url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
+  const end = rest.search(/[/?#]/);
+  if (end !== -1 && rest.slice(end).includes("@")) return "DATABASE_URL is not a valid URL (not shown)";
   /** @type {URL} */
   let u;
   try {

@@ -8,8 +8,9 @@ import { pageShown } from "./support/ui";
  * server:
  *
  * 1. A page whose data cannot be read shows "Unable to load this page" with
- *    the shell (header, sidebar, the masters rail) still in place, Try Again,
- *    a way back to the workspace, and nothing technical.
+ *    the shell (header, sidebar) still in place, Try Again, a way back to the
+ *    workspace, and nothing technical. The masters rail goes with the page:
+ *    the nearest boundary, (app)/error.tsx, sits above masters/layout.tsx.
  * 2. Try Again asks the server again; while the cause remains, the failure
  *    stays.
  * 3. Once the cause is gone, Try Again brings the page back in place (same
@@ -22,9 +23,13 @@ import { pageShown } from "./support/ui";
  * dropped table would (42P01), and renames it back. No product code is
  * changed. It never touches public or production:
  *
- * - it is skipped unless MIG_SCHEMA names a mig_* schema (never public), and
- *   DATABASE_URL is set (the dev database's, given to Playwright with
- *   --env-file), and the server is on this computer;
+ * - it is skipped unless MIG_SCHEMA names a mig_* schema (never public, never
+ *   mig_test, the schema full-suite runs share), TRY_AGAIN_SCHEMA names the
+ *   same schema (its own opt-in, so a MIG_SCHEMA left in the shell never
+ *   un-skips it in a full suite), DATABASE_URL is set (the dev database's,
+ *   given to Playwright with --env-file), and HMS_URL is set explicitly to a
+ *   server on this computer (never the config's default, the shared suite
+ *   server on 3100);
  * - every statement names the schema; the renames each run in their own short
  *   transaction with SET LOCAL lock_timeout, and nothing sets anything for the
  *   session;
@@ -36,19 +41,27 @@ import { pageShown } from "./support/ui";
  * another run is using). Writes nothing but the two renames.
  *
  *   # schema and server: .harness/test-schema.mjs create, build, serve 3130 (MIG_SCHEMA=mig_retry)
- *   $env:MIG_SCHEMA = 'mig_retry'; $env:HMS_URL = 'http://localhost:3130'
+ *   $env:MIG_SCHEMA = 'mig_retry'; $env:TRY_AGAIN_SCHEMA = 'mig_retry'; $env:HMS_URL = 'http://localhost:3130'
  *   node --env-file=.env.local node_modules/@playwright/test/cli.js test -c .harness/playwright.disposable.config.ts tests/try-again.spec.ts
  */
 
 test.describe.configure({ mode: "serial" });
 
 const SCHEMA = process.env.MIG_SCHEMA ?? "";
-const DISPOSABLE = /^mig_[a-z0-9_]+$/.test(SCHEMA) && SCHEMA !== "public";
+/** The schema every full-suite run shares: never this spec's. */
+const SHARED_SCHEMA = "mig_test";
+const DISPOSABLE = /^mig_[a-z0-9_]+$/.test(SCHEMA) && SCHEMA !== SHARED_SCHEMA;
+/** This spec's own opt-in: the same schema named a second time. */
+const OPTED_IN = DISPOSABLE && process.env.TRY_AGAIN_SCHEMA === SCHEMA;
+const HMS_URL = process.env.HMS_URL ?? "";
 const LOCAL_SERVER = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\/?$/;
 
-test.skip(!DISPOSABLE, "needs MIG_SCHEMA: the disposable mig_* schema the server under test reads (never public)");
+test.skip(!/^mig_[a-z0-9_]+$/.test(SCHEMA), "needs MIG_SCHEMA: the disposable mig_* schema the server under test reads (never public)");
+test.skip(SCHEMA === SHARED_SCHEMA, "mig_test is the shared suite schema: use a schema of this spec's own, e.g. mig_retry");
+test.skip(!OPTED_IN, "needs TRY_AGAIN_SCHEMA set to the same schema as MIG_SCHEMA (this spec renames a table in it)");
 test.skip(!process.env.DATABASE_URL, "needs DATABASE_URL for that schema's database (start Playwright with node --env-file=.env.local)");
-test.skip(({ baseURL }) => !LOCAL_SERVER.test(baseURL ?? ""), "only against a server on this computer, serving the disposable schema");
+test.skip(!LOCAL_SERVER.test(HMS_URL), "needs HMS_URL set explicitly to this spec's own local server (never the config's 3100 default)");
+test.skip(({ baseURL }) => baseURL !== HMS_URL, "the config's baseURL is not HMS_URL: run it with .harness/playwright.disposable.config.ts");
 
 /** The table the page reads, and the name it is moved aside to. */
 const TABLE = "icd_code";
@@ -84,7 +97,7 @@ async function tableState(): Promise<{ inPlace: boolean; aside: boolean }> {
 
 /** Renames a table of the disposable schema, in one short transaction that gives up rather than queue the server. */
 async function rename(from: string, to: string): Promise<void> {
-  if (!DISPOSABLE) throw new Error("refusing: MIG_SCHEMA is not a disposable mig_* schema");
+  if (!OPTED_IN) throw new Error("refusing: MIG_SCHEMA is not this spec's own disposable mig_* schema (never mig_test; TRY_AGAIN_SCHEMA must name it too)");
   await withClient(async (c) => {
     await c.query("begin");
     try {
@@ -107,7 +120,7 @@ async function breakIcd(): Promise<void> {
 
 /** The cause removed: icd_code back in place, if this spec (or a crashed run of it) moved it aside. Safe to repeat. */
 async function mendIcd(): Promise<void> {
-  if (!DISPOSABLE || !process.env.DATABASE_URL) return;
+  if (!OPTED_IN || !process.env.DATABASE_URL) return;
   const state = await tableState();
   if (state.aside && !state.inPlace) await rename(ASIDE, TABLE);
 }
@@ -142,7 +155,10 @@ test("Try Again: the failure is shown in the shell, stays while its cause remain
     await expect(page.getByRole("link", { name: "Back to my workspace" })).toHaveAttribute("href", "/");
     await expect(page.locator("[data-app-header]")).toBeVisible();
     await expect(page.locator("[data-app-sidebar]")).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Masters sections" }), "the masters layout stays: only the page failed").toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "Masters sections" }),
+      "(app)/error.tsx sits above masters/layout.tsx, so the masters rail goes with the page"
+    ).toHaveCount(0);
     await expect(page.locator("main")).not.toContainText(/icd_code|relation|does not exist|digest|stack|42P01/i);
 
     // 2. Try Again while the cause remains: the server is asked again, and the failure stays.

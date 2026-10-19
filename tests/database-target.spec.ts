@@ -50,6 +50,21 @@ test("the identity line names the project reference's last four characters and t
   expect(databaseIdentity("")).toBe("DATABASE_URL is not set");
   const notAUrl = "host=db.example.com password=Not-A-Url-Secret-12";
   expect(databaseIdentity(notAUrl)).toBe("DATABASE_URL is not a valid URL (not shown)");
+
+  // An unencoded '/', '#' or '?' after a password's leading digits would make
+  // `user:digits` parse as host:port: never shown, so the digits never print.
+  const misparsed: [string, string][] = [
+    ["postgresql://postgres.dummyrefxxxxxxxx1111:12345/abc@aws-0.pooler.example.com:6543/postgres", "12345"],
+    ["postgresql://postgres.dummyrefxxxxxxxx1111:4417#Rest@aws-0.pooler.example.com:6543/postgres", "4417"],
+    ["postgresql://postgres.dummyrefxxxxxxxx1111:4418?Rest@aws-0.pooler.example.com:6543/postgres", "4418"],
+    ["postgresql://u.dummyrefxxxxxxxx2222:ab@h2:999/cd@aws-0.pooler.example.com:6543/postgres", "999"],
+  ];
+  for (const [url, digits] of misparsed) {
+    const identity = databaseIdentity(url);
+    expect(identity, url).toBe("DATABASE_URL is not a valid URL (not shown)");
+    expect(identity).not.toContain(digits);
+    expectNoneOf(identity, url, identity);
+  }
 });
 
 test("the env files are read off Node's own flags, as node and tsx both pass them", () => {

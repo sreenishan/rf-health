@@ -152,7 +152,9 @@ npx vercel deploy --prod --scope d302   # manual fallback for new code (see belo
 
 The CLI fallback uploads the folder it runs in, exactly as it is: run it only
 from a clean checkout of `main`, never from a worktree, which may be on
-another branch.
+another branch. Link that checkout once first: `npx vercel link --scope d302`
+and choose the existing `rf-health` project (answer Yes to "Link to existing
+project?"); never create a new one.
 
 **A change to environment variables only** (a rotated `DATABASE_URL`,
 `HMS_ENV`, any flag) needs no new code and no CLI deploy. Vercel applies
