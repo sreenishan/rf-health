@@ -13,12 +13,17 @@
  * prints how many logins were checked, how many match, and each matching
  * login's username, role and status. It never prints a hash. Exit code 1 when
  * any login matches, so it can gate a deployment.
+ *
+ * It prints which database it reads first (project reference and port only),
+ * and the :prod run refuses when a DATABASE_URL in the shell would win over
+ * .env.prod.local (./database-target.mjs).
  */
 import readline from "node:readline";
 import { asc, sql } from "drizzle-orm";
 import { db, appUser } from "@/lib/db";
 import { failureMessage } from "@/lib/db/errors";
 import { verifyPassword } from "@/lib/passwords";
+import { checkDatabaseTarget } from "./database-target.mjs";
 
 /** Ask for the password without echoing it (a pipe is read as is). */
 function askHidden(question: string): Promise<string> {
@@ -38,6 +43,9 @@ function askHidden(question: string): Promise<string> {
 }
 
 async function main() {
+  // Which database, before the password is asked for; refused (nothing checked) when a
+  // shell DATABASE_URL would win over .env.prod.local.
+  checkDatabaseTarget();
   const candidate = process.env.HMS_CHECK_PASSWORD || (await askHidden("Password to look for (not shown): "));
   if (!candidate) {
     console.log("No password given. Nothing checked.");

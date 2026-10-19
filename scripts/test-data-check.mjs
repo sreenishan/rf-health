@@ -2,9 +2,13 @@
 // (patients with phones 70000xxxxx and everything hanging off them). Prints each check;
 // exits 1 if any "bad" count is not 0 or a patient has no consent record.
 //   npm run db:testdata:check  /  npm run db:testdata:check:prod
+// Prints which database it reads first (project reference and port only); the :prod run
+// refuses when a DATABASE_URL in the shell would win over .env.prod.local (./database-target.mjs).
 import pg from "pg";
+import { checkDatabaseTarget } from "./database-target.mjs";
 const schema = process.argv[2] ?? "public";
 if (!/^[a-z_][a-z0-9_]*$/.test(schema)) throw new Error(`not a schema name: ${schema}`);
+checkDatabaseTarget();
 let failed = 0;
 const c = new pg.Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
 await c.connect();
