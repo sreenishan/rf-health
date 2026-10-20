@@ -12,7 +12,7 @@ import {
   givenPassword,
   passwordSource,
 } from "../scripts/check-passwords-rules";
-import { TSX, runScript, secretsOf, standInDatabase } from "./support/scripts";
+import { TSX_LOADER, expectExited, runScript, secretsOf, standInDatabase } from "./support/scripts";
 
 /**
  * The owner's password check (scripts/check-passwords.ts; SEC-16, SEC-05,
@@ -28,7 +28,9 @@ import { TSX, runScript, secretsOf, standInDatabase } from "./support/scripts";
  *   connection or query is 3.
  *
  * Pure rules, plus the script started against a stand-in listener on
- * 127.0.0.1. No page, no server, no real database; every value is a dummy.
+ * 127.0.0.1, with the npm script's Node flags but tsx as a loader in one
+ * process rather than the tsx CLI (tests/support/scripts.ts says why). No
+ * page, no server, no real database; every value is a dummy.
  */
 
 test("exit codes: one meaning each, and only 0 and 1 mean the logins were checked", () => {
@@ -133,7 +135,8 @@ test.describe("the script itself, against a stand-in database", () => {
 
   test("input closed and no HMS_CHECK_PASSWORD: no prompt, exit 2, nothing checked, nothing connected", async () => {
     const before = db.offered();
-    const r = await runScript([TSX, "--conditions=react-server", envFile(), "scripts/check-passwords.ts"]);
+    const r = await runScript([TSX_LOADER, "--conditions=react-server", envFile(), "scripts/check-passwords.ts"]);
+    expectExited(r);
     expect(r.out).toContain(`database: project ref …1111, port ${db.port}`);
     expect(r.out).toContain(NOT_A_TERMINAL);
     expect(r.out).not.toContain("Password to look for");
@@ -145,8 +148,12 @@ test.describe("the script itself, against a stand-in database", () => {
 
   test("started without --conditions=react-server: its modules do not load, exit 4 (never 1), nothing connected", async () => {
     const before = db.offered();
-    const r = await runScript([TSX, envFile(), "scripts/check-passwords.ts"], { HMS_CHECK_PASSWORD: "dummy-check-value" });
+    const r = await runScript([TSX_LOADER, envFile(), "scripts/check-passwords.ts"], { HMS_CHECK_PASSWORD: "dummy-check-value" });
+    expectExited(r);
     expect(r.out).toContain("The check could not start:");
+    // The cause is the missing condition, not tsx: the TypeScript and the @/ paths
+    // loaded, and server-only's default (non react-server) entry threw.
+    expect(r.out).toContain("It should only be used from a Server Component.");
     expect(r.out).toContain("Nothing checked.");
     expect(r.status, r.out).toBe(CHECK_EXIT.setupFailed);
     expect(db.offered() - before).toBe(0);
@@ -155,7 +162,8 @@ test.describe("the script itself, against a stand-in database", () => {
 
   test("no DATABASE_URL anywhere: exit 4, nothing connected", async () => {
     const before = db.offered();
-    const r = await runScript([TSX, "--conditions=react-server", "scripts/check-passwords.ts"], { HMS_CHECK_PASSWORD: "dummy-check-value" });
+    const r = await runScript([TSX_LOADER, "--conditions=react-server", "scripts/check-passwords.ts"], { HMS_CHECK_PASSWORD: "dummy-check-value" });
+    expectExited(r);
     expect(r.out).toContain("DATABASE_URL is not set. Nothing checked.");
     expect(r.status, r.out).toBe(CHECK_EXIT.setupFailed);
     expect(db.offered() - before).toBe(0);
@@ -163,7 +171,8 @@ test.describe("the script itself, against a stand-in database", () => {
 
   test("the connection fails: exit 3, one line, no URL and no password", async () => {
     const before = db.offered();
-    const r = await runScript([TSX, "--conditions=react-server", envFile(), "scripts/check-passwords.ts"], { HMS_CHECK_PASSWORD: "dummy-check-value" });
+    const r = await runScript([TSX_LOADER, "--conditions=react-server", envFile(), "scripts/check-passwords.ts"], { HMS_CHECK_PASSWORD: "dummy-check-value" });
+    expectExited(r);
     expect(r.status, r.out).toBe(CHECK_EXIT.queryFailed);
     expect(db.offered() - before, "it reached the connection").toBeGreaterThan(0);
     expect(r.out).not.toContain("Logins that still sign in");

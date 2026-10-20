@@ -10,7 +10,7 @@ import {
   targetDecision,
 } from "../scripts/database-target.mjs";
 import { CHECK_EXIT } from "../scripts/check-passwords-rules";
-import { TSX, runScript, secretsOf, standInDatabase } from "./support/scripts";
+import { TSX_CLI, TSX_LOADER, expectExited, runScript, secretsOf, standInDatabase } from "./support/scripts";
 
 /**
  * Which database a script acts on (SEC-03), as pure rules plus the scripts
@@ -71,6 +71,8 @@ test("the env files are read off Node's own flags, as node and tsx both pass the
   // tsx starts Node with its loader first, then the flags as the npm script gave them.
   const tsx = ["--require", "C:\\repo\\node_modules\\tsx\\dist\\preflight.cjs", "--import", "file:///C:/repo/node_modules/tsx/dist/loader.mjs", "--conditions=react-server", "--env-file=.env.prod.local"];
   expect(envFilesOf(tsx)).toEqual([{ name: ".env.prod.local", optional: false }]);
+  // tsx as a loader in the one Node process, as the script tests below start them.
+  expect(envFilesOf(["--import=tsx", "--conditions=react-server", "--env-file=.env.prod.local"])).toEqual([{ name: ".env.prod.local", optional: false }]);
   expect(envFilesOf(["--env-file", ".env.local"])).toEqual([{ name: ".env.local", optional: false }]);
   expect(envFilesOf(["--env-file=.env.local", "--env-file-if-exists=.env.extra"])).toEqual([
     { name: ".env.local", optional: false },
@@ -196,18 +198,23 @@ test.describe("the :prod scripts refuse a shell DATABASE_URL before they connect
   const prodFile = () => `--env-file=${path.join(dir, ".env.prod.local")}`;
   const devFile = () => `--env-file=${path.join(dir, ".env.local")}`;
 
+  // Each with its npm script's Node flags and arguments. The .ts ones run with
+  // tsx as a loader in one Node process, not through the tsx CLI the npm
+  // scripts use (tests/support/scripts.ts says why); the CLI's own hand-over of
+  // the flags and the exit code is the probe test after these.
   const scripts: [string, () => string[], number][] = [
-    ["db:migrate:prod", () => [TSX, "--conditions=react-server", prodFile(), "scripts/db.ts", "migrate"], 2],
-    ["db:backup:prod", () => [TSX, "--conditions=react-server", prodFile(), "scripts/backup.ts", "backup", "prod"], 2],
-    ["db:testdata:prod (dry run)", () => [TSX, prodFile(), "--conditions=react-server", "scripts/test-data.ts", "--target=prod"], 2],
+    ["db:migrate:prod", () => [TSX_LOADER, "--conditions=react-server", prodFile(), "scripts/db.ts", "migrate"], 2],
+    ["db:backup:prod", () => [TSX_LOADER, "--conditions=react-server", prodFile(), "scripts/backup.ts", "backup", "prod"], 2],
+    ["db:testdata:prod (dry run)", () => [TSX_LOADER, prodFile(), "--conditions=react-server", "scripts/test-data.ts", "--target=prod"], 2],
     ["db:testdata:check:prod", () => [prodFile(), "scripts/test-data-check.mjs"], 2],
-    ["db:check-passwords:prod", () => [TSX, "--conditions=react-server", prodFile(), "scripts/check-passwords.ts"], CHECK_EXIT.setupFailed],
+    ["db:check-passwords:prod", () => [TSX_LOADER, "--conditions=react-server", prodFile(), "scripts/check-passwords.ts"], CHECK_EXIT.setupFailed],
   ];
 
   for (const [name, args, exit] of scripts) {
     test(`${name}: refused, nothing connected, no URL printed`, async () => {
       const before = db.offered();
       const r = await runScript(args(), { DATABASE_URL: shellUrl, HMS_CHECK_PASSWORD: "dummy-check-value" });
+      expectExited(r);
       expect(r.out).toContain(`Refusing to run: DATABASE_URL in this shell (project ref …2222, port ${port}) is not the one in`);
       expect(r.status, r.out).toBe(exit);
       expect(db.offered() - before, "connections offered to the stand-in database").toBe(0);
@@ -216,9 +223,26 @@ test.describe("the :prod scripts refuse a shell DATABASE_URL before they connect
     });
   }
 
+  test("the tsx CLI, as the npm scripts start it, gives the script's process their flags and returns its exit code", async () => {
+    // What the refusals above rest on when the npm scripts run them: the CLI starts
+    // the script in a second Node process whose process.execArgv holds the npm
+    // script's --conditions and --env-file, and exits with the script's code (the
+    // password check's code gates a deployment). A probe that reports its flags
+    // and exits 3; the one run through the CLI in these specs.
+    const probe = path.join(dir, "probe.ts");
+    fs.writeFileSync(probe, "const flags: string[] = process.execArgv;\nconsole.log(JSON.stringify(flags));\nprocess.exit(3);\n");
+    const r = await runScript([TSX_CLI, "--conditions=react-server", prodFile(), probe]);
+    expectExited(r);
+    expect(r.status, r.out).toBe(3);
+    const flags = JSON.parse(r.out.trim().split("\n").pop() ?? "[]") as string[];
+    expect(flags, "the script ran under tsx's loader").toEqual(expect.arrayContaining(["--import", "--conditions=react-server"]));
+    expect(envFilesOf(flags)).toEqual([{ name: path.join(dir, ".env.prod.local"), optional: false }]);
+  });
+
   test("the same script with the shell clear names the env file's database, then connects", async () => {
     const before = db.offered();
     const r = await runScript([prodFile(), "scripts/test-data-check.mjs"], {});
+    expectExited(r);
     expect(r.out).toContain(`database: project ref …1111, port ${port} (DATABASE_URL from ${path.join(dir, ".env.prod.local")})`);
     expect(r.status).not.toBe(0);
     expect(db.offered() - before, "it went on to connect").toBeGreaterThan(0);
@@ -228,6 +252,7 @@ test.describe("the :prod scripts refuse a shell DATABASE_URL before they connect
   test("a dev run with a shell value is not refused: it says the shell's database is used, then connects", async () => {
     const before = db.offered();
     const r = await runScript([devFile(), "scripts/test-data-check.mjs"], { DATABASE_URL: shellUrl });
+    expectExited(r);
     expect(r.out).toContain(`database: project ref …2222, port ${port} (DATABASE_URL from the shell, not ${path.join(dir, ".env.local")})`);
     expect(r.out).not.toContain("Refusing to run");
     expect(db.offered() - before, "it went on to connect").toBeGreaterThan(0);
