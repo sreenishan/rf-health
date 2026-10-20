@@ -17,6 +17,8 @@ import { requirePageAccess } from "@/lib/auth";
 import { recorderNames } from "@/lib/signers";
 import { isClosedVisit } from "@/lib/visit-closure";
 import { VisitClosedPanel } from "@/components/visit-closure";
+import { VOIDED_VISIT_NOTE, canRecordOpdVitals, reopenedForBilling } from "@/lib/void-reopen";
+import { voidCount } from "@/lib/billing";
 import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +28,8 @@ export const dynamic = "force-dynamic";
  * above it so the nurse is never guessing whose cuff reading they are typing.
  * Saving files the reading and moves the encounter on to the doctor's queue.
  * A visit closed without a consultation takes no readings: its closure is
- * shown in place of the form.
+ * shown in place of the form. Nor does a visit that has ended (billed, or its
+ * bill voided): a note says so in place of the form.
  */
 export default async function RecordVitalsPage({
   params,
@@ -58,6 +61,14 @@ export default async function RecordVitalsPage({
   // Who recorded each reading, and who closed the visit if it is closed, by name.
   const closed = isClosedVisit(row.enc.status);
   const recorders = await recorderNames([...earlier.map((v) => v.recordedBy), closed ? row.enc.closedBy : null]);
+  // A visit that has ended (billed, or its bill voided: reopened for billing
+  // only, D-06, owner 20 Oct 2026) takes no reading either; recordOpdVitals
+  // refuses it too. Said as the doctor's pads say it.
+  const ended = !closed && !canRecordOpdVitals(row.enc);
+  const voids = ended && row.enc.status !== "billed" ? await voidCount(id) : 0;
+  const endedNote = reopenedForBilling(row.enc, voids)
+    ? VOIDED_VISIT_NOTE
+    : "This visit is closed: it has been billed or has ended, so nothing more can be added to it.";
 
   return (
     <>
@@ -90,6 +101,10 @@ export default async function RecordVitalsPage({
         <VisitClosedPanel
           c={{ ...row.enc, closedByName: row.enc.closedBy ? (recorders.get(row.enc.closedBy) ?? null) : null }}
         />
+      ) : ended ? (
+        <Panel title="Observations" bodyClassName="px-[20px] py-[14px]">
+          <p className="text-[13px] leading-[19px] text-ink">{endedNote}</p>
+        </Panel>
       ) : (
         <Panel title="Observations" bodyClassName="p-0">
           <form action={recordOpdVitals}>

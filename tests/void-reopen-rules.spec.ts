@@ -5,8 +5,10 @@ import { ENCOUNTER_STATUS_ORDER } from "../src/lib/constants";
 import { CLOSED_VISIT_STATUSES } from "../src/lib/visit-closure";
 import {
   ENDED_VISIT_NO_ADMISSION,
+  ENDED_VISIT_NO_VITALS,
   VOIDED_VISIT_NOTE,
   canAdviseAdmission,
+  canRecordOpdVitals,
   reopenedForBilling,
   visitEnded,
 } from "../src/lib/void-reopen";
@@ -18,6 +20,10 @@ import {
  * billing, the wording, and that the consultation screen, adviseAdmission,
  * admitPatient and CONVENTIONS hold to it while the pharmacy's issue is left
  * as it was. Driven on screens in void-billing-only.spec.ts.
+ *
+ * And OPD vitals (owner decision 20 Oct 2026, completing D-06): refused on an
+ * ended or billed visit, by recordOpdVitals and on the nurse's screens, while
+ * ward vitals keep their own rule. Driven on screens in void-vitals-refused.spec.ts.
  */
 
 const REPO = path.resolve(__dirname, "..");
@@ -72,6 +78,61 @@ test("reopened for billing: a void on record, ended, not billed now and not clos
 test("the wording is the report's", () => {
   expect(ENDED_VISIT_NO_ADMISSION).toBe("This visit has ended (billed or voided); advise admission on a new visit.");
   expect(VOIDED_VISIT_NOTE).toBe("This visit's bill was voided for correction; clinical work goes on a new visit.");
+  expect(ENDED_VISIT_NO_VITALS).toBe("Not recorded. This visit has ended (billed or voided); record vitals on a new visit.");
+});
+
+test("OPD vitals are recorded only on a visit neither closed nor ended (owner 20 Oct 2026)", () => {
+  for (const status of ENCOUNTER_STATUS_ORDER) {
+    // Open: every stage short of billed (which always carries an end time once billed).
+    expect(canRecordOpdVitals({ status, endedAt: null }), `${status}, open`).toBe(status !== "billed");
+    // Ended: a billed visit, a voided OPD visit (consulted with an end time), a discharged stay.
+    expect(canRecordOpdVitals({ status, endedAt: ENDED }), `${status}, ended`).toBe(false);
+  }
+  for (const status of CLOSED_VISIT_STATUSES) {
+    expect(canRecordOpdVitals({ status, endedAt: null }), status).toBe(false);
+    expect(canRecordOpdVitals({ status, endedAt: ENDED }), status).toBe(false);
+  }
+  // The voided OPD visit of the report, exactly.
+  expect(reopenedForBilling({ status: "consulted", endedAt: ENDED }, 1)).toBe(true);
+  expect(canRecordOpdVitals({ status: "consulted", endedAt: ENDED })).toBe(false);
+});
+
+test("recordOpdVitals refuses an ended visit under the encounter lock, before the token or any write; ward vitals are unchanged", () => {
+  const opd = fnBody("src/app/actions/nursing.ts", "recordOpdVitals");
+  expect(opd).toContain(".select({ status: encounter.status, endedAt: encounter.endedAt })");
+  expect(opd).toMatch(/\.where\(eq\(encounter\.id, encounterId\)\)\s*\.for\("update"\)/);
+  expect(opd).toContain('if (visitEnded(enc)) return "ended" as const;');
+  // Refused after the lock, before the form's token is claimed or a reading or a status is written.
+  const ended = opd.indexOf('return "ended" as const');
+  expect(ended).toBeGreaterThan(opd.indexOf('.for("update")'));
+  expect(ended).toBeLessThan(opd.indexOf("claimSubmission("));
+  expect(ended).toBeLessThan(opd.indexOf("tx.insert(vitals)"));
+  expect(ended).toBeLessThan(opd.indexOf("tx.update(encounter)"));
+  expect(opd).toMatch(/if \(outcome === "ended"\) \{\s*revalidatePath\("\/nurse"\);\s*await flash\(ENDED_VISIT_NO_VITALS, "error"\);/);
+
+  // Inpatient ward vitals are admission-based and keep their own rule (refused once discharged).
+  const ward = fnBody("src/app/actions/nursing.ts", "addWardVitals");
+  expect(ward).toContain("lockOpenStay(tx, admissionId)");
+  expect(ward).not.toContain("visitEnded");
+  expect(ward).not.toContain("ENDED_VISIT_NO_VITALS");
+});
+
+test("the nurse's queue and vitals screen offer no reading on an ended visit, through canRecordOpdVitals", () => {
+  const queue = read("src/app/(app)/nurse/page.tsx");
+  expect(queue).toContain("endedAt: encounter.endedAt,");
+  expect(queue).toContain("const takesVitals = canRecordOpdVitals(r);");
+  // Both Record Vitals and Repeat Reading sit behind it.
+  const cell = queue.slice(queue.indexOf("{!takesVitals ? null : r.status === WAITING ? ("));
+  expect(cell.indexOf("{!takesVitals ? null : r.status === WAITING ? (")).toBe(0);
+  expect(cell.indexOf("Record Vitals")).toBeGreaterThan(0);
+  expect(cell.indexOf("Repeat Reading")).toBeGreaterThan(cell.indexOf("Record Vitals"));
+
+  const screen = read("src/app/(app)/nurse/vitals/[encounterId]/page.tsx");
+  expect(screen).toContain("const ended = !closed && !canRecordOpdVitals(row.enc);");
+  expect(screen).toMatch(/reopenedForBilling\(row\.enc, voids\)\s*\?\s*VOIDED_VISIT_NOTE/);
+  // The form (and its Save Vitals) only after the closed and ended branches.
+  expect(screen.indexOf(") : ended ? (")).toBeGreaterThan(-1);
+  expect(screen.indexOf(") : ended ? (")).toBeLessThan(screen.indexOf("<form action={recordOpdVitals}>"));
 });
 
 test("the consultation screen offers Advise Admission only through canAdviseAdmission, and names a voided visit", () => {
@@ -116,4 +177,7 @@ test("CONVENTIONS states the rule", () => {
   expect(conventions).toContain("It reopens **for billing only** (owner decision D-06, 19 Oct 2026; `@/lib/void-reopen`)");
   expect(conventions).toContain("the pharmacy may still issue the prescribed quantities");
   expect(conventions).toContain("Advise Admission is neither offered nor accepted on a visit that has ended");
+  expect(conventions).toContain("OPD vitals are refused on an ended or billed visit too (owner decision 20 Oct 2026; `canRecordOpdVitals`)");
+  expect(conventions).toContain(`("${ENDED_VISIT_NO_VITALS}")`);
+  expect(conventions).toContain("Ward vitals on a stay are unchanged");
 });

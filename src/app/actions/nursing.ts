@@ -8,6 +8,7 @@ import type { EncounterStatus } from "@/lib/constants";
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
 import { isClosedVisit } from "@/lib/visit-closure";
+import { ENDED_VISIT_NO_VITALS, visitEnded } from "@/lib/void-reopen";
 import { claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
 
 /**
@@ -61,6 +62,12 @@ function vitalsRow(form: FormData, encounterId: number, recordedBy: number) {
  * lock closeVisit takes, so a reading and a closure arriving together are
  * decided one after the other: the reading lands first (and Entered in Error
  * is then refused), or the visit is closed first and the reading is refused.
+ *
+ * Nor does a visit that has ended (owner decision 20 Oct 2026, completing
+ * D-06): billed, or its bill voided, which reopens it for billing only, not
+ * for care. Read under the same row lock the final bill takes, before the
+ * form's token is claimed or anything is written, so a reading and a final
+ * bill arriving together are decided one after the other too.
  */
 export async function recordOpdVitals(formData: FormData) {
   const user = await authorize(["nurse"]);
@@ -70,7 +77,7 @@ export async function recordOpdVitals(formData: FormData) {
   const outcome = await sentOnce("/nurse", () => db.transaction(async (tx) => {
     const enc = Number.isInteger(encounterId) && encounterId > 0
       ? await tx
-          .select({ status: encounter.status })
+          .select({ status: encounter.status, endedAt: encounter.endedAt })
           .from(encounter)
           .where(eq(encounter.id, encounterId))
           .for("update")
@@ -78,6 +85,7 @@ export async function recordOpdVitals(formData: FormData) {
       : undefined;
     if (!enc) return "missing" as const;
     if (isClosedVisit(enc.status)) return "closed" as const;
+    if (visitEnded(enc)) return "ended" as const;
 
     // The same vitals form sent twice files one reading (@/lib/submission).
     await claimSubmission(tx, sent);
@@ -92,6 +100,11 @@ export async function recordOpdVitals(formData: FormData) {
   if (outcome === "closed") {
     revalidatePath("/nurse");
     await flash("Not recorded. This visit has been closed, so no vitals can be added to it.", "error");
+    redirect("/nurse");
+  }
+  if (outcome === "ended") {
+    revalidatePath("/nurse");
+    await flash(ENDED_VISIT_NO_VITALS, "error");
     redirect("/nurse");
   }
 

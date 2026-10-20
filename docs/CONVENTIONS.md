@@ -41,9 +41,15 @@ workstreams produce one coherent application rather than seven dialects.
     prescriptions and follow-ups stay refused; Advise Admission is neither
     offered nor accepted on a visit that has ended (`canAdviseAdmission`), and
     `admitPatient` refuses an ended encounter ("This visit has ended (billed
-    or voided); advise admission on a new visit."). The doctor's screens say
-    "This visit's bill was voided for correction; clinical work goes on a new
-    visit."
+    or voided); advise admission on a new visit."). OPD vitals are refused on
+    an ended or billed visit too (owner decision 20 Oct 2026;
+    `canRecordOpdVitals`): the nurse's queue and vitals screen offer no Record
+    Vitals or Repeat Reading on it, and `recordOpdVitals` refuses it under the
+    encounter row lock ("Not recorded. This visit has ended (billed or
+    voided); record vitals on a new visit."). Ward vitals on a stay are
+    unchanged (refused once the stay is discharged). The doctor's screens and
+    the nurse's vitals screen say "This visit's bill was voided for
+    correction; clinical work goes on a new visit."
   - **Reversal entry** (`reverseBillLine`, GAP-010): while a bill is voided
     (the visit not billed and at least one `bill_void` row on it), a wrong
     charge line is reversed with a reason from `REVERSAL_REASONS` and an
