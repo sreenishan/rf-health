@@ -516,8 +516,8 @@ const ROW_ONE = 22;
 /**
  * The department row as drawn with the grid scrolled down (both header rows
  * pinned), in the grid's CSS px: each department cell's text, title, how many
- * lines its name takes, its line height and how far its content runs past the
- * cell; row 1's height; how far row 1's bottom is below row 2's top
+ * lines its name takes, its height with one line of it, how far its content
+ * runs past the cell and whether the name is cut short; row 1's height; how far row 1's bottom is below row 2's top
  * (`overlap`: positive when row 2 is drawn over row 1, negative for a gap);
  * and the grid's scroll width beside the table's width.
  */
@@ -541,11 +541,18 @@ async function departmentRow(grid: Locator) {
       tops.sort((a, b) => a - b);
       const label = (th.firstElementChild as HTMLElement | null) ?? th;
       const style = getComputedStyle(label);
+      const cell = getComputedStyle(th);
       return {
         text: th.textContent?.trim() ?? "",
         title: th.getAttribute("title"),
         lines: tops.filter((top, i) => i === 0 || top - tops[i - 1] > 4).length,
-        lineHeight: parseFloat(style.lineHeight) || 0,
+        // The cell's height with one line of the name: its line, padding and borders.
+        oneLine:
+          (parseFloat(style.lineHeight) || 0) +
+          parseFloat(cell.paddingTop) +
+          parseFloat(cell.paddingBottom) +
+          parseFloat(cell.borderTopWidth) +
+          parseFloat(cell.borderBottomWidth),
         spill: th.scrollWidth - th.clientWidth,
         // Shown cut short: longer than its box, which ends it with an ellipsis.
         cut: label.scrollWidth > label.clientWidth && style.textOverflow === "ellipsis",
@@ -578,7 +585,7 @@ async function expectDepartmentRow(grid: Locator, what: string) {
   expect(h.departments.length, `${what}: a department row`).toBeGreaterThan(0);
   const cells = grid.locator("thead tr").first().locator('th[scope="colgroup"]');
   expect(await cells.count(), `${what}: every department cell keeps scope="colgroup"`).toBe(h.departments.length);
-  const oneLine = Math.max(ROW_ONE, ...h.departments.map((d) => d.lineHeight));
+  const oneLine = Math.max(ROW_ONE, ...h.departments.map((d) => d.oneLine));
   expect.soft(h.rowOne, `${what}: row 1 is one line high (${oneLine}px)`).toBeLessThanOrEqual(oneLine + 0.5);
   expect.soft(h.overlap, `${what}: row 1's bottom is at or above row 2's top (row 2 never drawn over it)`).toBeLessThanOrEqual(0.5);
   expect.soft(h.overlap, `${what}: row 2 starts where row 1 ends (no gap between them)`).toBeGreaterThanOrEqual(-0.5);
