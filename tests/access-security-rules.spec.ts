@@ -207,7 +207,7 @@ const TRY_LOCK = "select pg_try_advisory_xact_lock(hashtext('access_refused'), h
 
 test("F2: a refusal being recorded by another request: the lock is only tried, and it returns at once without a read or a write", async () => {
   const { db, sent } = refusalClient({ held: true });
-  // With the blocking lock (the code before 5cc6002) this never settles: it waits for the holder.
+  // With a blocking lock (pg_advisory_xact_lock, which F2 replaced on the hardening branch before PR #14 merged) this never settles: it waits for the holder.
   expect(await settled(recordRefusalOnce(db, REFUSAL, REFUSED_AT)), "it waited for the other request's lock").toBe("being-recorded");
   expect(steps(sent)).toEqual(["begin", "try-lock", "commit"]);
   expect(sent[1].text).toBe(TRY_LOCK);

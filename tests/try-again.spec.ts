@@ -11,6 +11,7 @@ import { pageShown } from "./support/ui";
  *    the shell (header, sidebar) still in place, Try Again, a way back to the
  *    workspace, and nothing technical. The masters rail goes with the page:
  *    the nearest boundary, (app)/error.tsx, sits above masters/layout.tsx.
+ *    pageShown fails on it (TL-03).
  * 2. Try Again asks the server again; while the cause remains, the failure
  *    stays.
  * 3. Once the cause is gone, Try Again brings the page back in place (same
@@ -148,8 +149,9 @@ test("Try Again: the failure is shown in the shell, stays while its cause remain
     // 1. The cause: the page's table is gone. The failure is shown, in the shell.
     await breakIcd();
     await page.goto("/masters/icd");
-    await pageShown(page, { allow: "error" });
     await expect(failed).toBeVisible();
+    // pageShown fails on the error screen (TL-03): its h1 is not the page's.
+    await expect(pageShown(page), "pageShown passed on the error screen").rejects.toThrow(/toHaveCount/);
     await expect(icd).toHaveCount(0);
     await expect(tryAgain).toBeVisible();
     await expect(page.getByRole("link", { name: "Back to my workspace" })).toHaveAttribute("href", "/");

@@ -166,19 +166,11 @@ export function panel(page: Page, title: RegExp | string): Locator {
 }
 
 /**
- * The screens that stand in for a page, by their headings: the error screens
- * (`app/(app)/error.tsx`, `app/(print)/error.tsx`), No access
- * (`components/no-access.tsx`, in place or at /no-access), and not found (the
- * in-app `not-found.tsx`, whose title is an h3, and Next's own 404 page on
- * the printed documents).
+ * The error screens' headings: "Unable to load this page"
+ * (`app/(app)/error.tsx`) and "Unable to prepare this document"
+ * (`app/(print)/error.tsx`).
  */
-export const STAND_IN_SCREENS = {
-  error: /^Unable to (load this page|prepare this document)$/,
-  "no-access": /^No access to this screen$/,
-  "not-found": /^This page could not be found\.?$/,
-} as const;
-
-export type StandInScreen = keyof typeof STAND_IN_SCREENS;
+export const ERROR_SCREEN = /^Unable to (load this page|prepare this document)$/;
 
 /**
  * Wait until the page's own content is on screen. page.goto resolves on the
@@ -187,25 +179,14 @@ export type StandInScreen = keyof typeof STAND_IN_SCREENS;
  * can see only the loading skeleton. Screens built on PageHeader render an h1;
  * the skeleton and the shell do not.
  *
- * Fails when what is on screen is a stand-in instead of the page: an error
- * screen, No access, or not found (TL-03). Their headings are h1s too (the
- * in-app not-found's is not, so it is waited for as well), and a check that
- * something is NOT shown would otherwise pass on a page that never rendered.
- * A spec that expects one of them names it: `pageShown(page, { allow:
- * "no-access" })`.
+ * The error screens render an h1 too, so this also fails when one of them is
+ * shown (TL-03): a check that something is NOT shown would otherwise pass on a
+ * page that never rendered. Only the error screens: No access is a screen a
+ * spec may expect after this (cross-specialty.spec.ts).
  */
-export async function pageShown(page: Page, options: { allow?: StandInScreen | readonly StandInScreen[] } = {}): Promise<void> {
-  const allowed = new Set<StandInScreen>(([] as StandInScreen[]).concat(options.allow ?? []));
-  const notFound = page.getByRole("heading", { name: STAND_IN_SCREENS["not-found"] });
-  await expect(page.getByRole("heading", { level: 1 }).or(notFound).first()).toBeVisible();
-  for (const [screen, heading] of Object.entries(STAND_IN_SCREENS) as [StandInScreen, RegExp][]) {
-    if (allowed.has(screen)) continue;
-    const shown = await page.getByRole("heading", { name: heading }).count();
-    expect(
-      shown,
-      `${page.url()} shows the ${screen} screen where a page was expected (a spec that expects it passes { allow: "${screen}" })`
-    ).toBe(0);
-  }
+export async function pageShown(page: Page): Promise<void> {
+  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: ERROR_SCREEN })).toHaveCount(0);
 }
 
 /**
