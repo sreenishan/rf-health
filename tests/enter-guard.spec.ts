@@ -4,6 +4,7 @@ import { inr } from "../src/lib/money";
 import {
   RUN,
   bookWalkIn,
+  isoDay,
   noteForm,
   openConsultation,
   orderInvestigation,
@@ -24,21 +25,31 @@ import { control, fillField, fillRemainingRequired, pageShown, panel, rowFor, rx
  * something: Approve in Full (after a partial amount was typed), Record
  * Settlement, Reserve Selected Bed (instead of Confirm Admission, and without
  * validation), Save Correction, Amend Result, Close Visit, Reverse Charge,
- * Issue, Cancel Follow-up. Each now opens on a disabled default button
- * (`<NoImplicitSubmit />`), so Enter sends nothing, and each explicit button
- * still works exactly as before. Each test types into the form, presses Enter
- * in its one-line fields (nothing is posted, nothing changes on the server),
- * then clicks the button and sees the work done.
+ * Issue, Cancel Follow-up, Move Patient, Change Consultant, Record Decision,
+ * Reschedule Surgery. Each now opens on `<NoImplicitSubmit />`, so Enter sends
+ * nothing, and each explicit button still works exactly as before. Each test
+ * types into the form, presses Enter in its fields (nothing is posted, nothing
+ * changes on the server), then clicks the button and sees the work done.
+ *
+ * Enter in a date or time field, or on a radio button (a bed tile, a surgery
+ * decision), is a case of its own: the browser passes over a disabled default
+ * button there and presses the first real one, so only the guard's Enter key
+ * handler stops it. The admission, bed tile, Record Decision and Reschedule
+ * Surgery tests press Enter there.
  *
  * The rule over every form in the source is tests/no-implicit-submit.spec.ts.
  * The consultation note's own test is tests/note-enter-key.spec.ts.
  *
  * Each test sets up its own patient, so one failing never skips the others.
- * WRITES DATA (nine patients with OPD visits; a pre-authorisation, a final
- * bill and a settled claim; an admission; two lab orders corrected or
- * amended; a closed visit; a voided bill with a reversal; a dispensed line; a
- * cancelled follow-up): run it against a disposable server, or reset the demo
- * afterwards.
+ * WRITES DATA (fifteen patients: thirteen with OPD visits, five of them
+ * advised admission, and two with surgery cases; a pre-authorisation, a final
+ * bill and a settled claim; four admissions and a reserved bed; a bed move
+ * and a change of consultant; two lab orders corrected or amended; a closed
+ * visit; a voided bill with a reversal; a dispensed line; a ward indent raised
+ * and issued; a cancelled follow-up; a surgery case deferred, and one
+ * scheduled, moved and cancelled; beds in Cleaning marked clean when the board
+ * has too few vacant ones): run it against a disposable server, or reset the
+ * demo afterwards.
  */
 
 const DEPARTMENT = "General Medicine";
@@ -50,23 +61,47 @@ const GLUCOSE = "Blood Glucose, Random";
 /* ── People ──────────────────────────────────────────────────────────────── */
 
 let seq = 0;
-/** A new patient for this run: realistic details, a mobile number unique to the run (prefixes 90 to 99). */
+/** A new patient for this run: realistic details, a mobile number unique to the run (prefixes 70 to 89). */
 function person(name: string, sex: "Male" | "Female", age: string, address: string): NewPatient {
   seq += 1;
-  return { name, sex, age, address, phone: `${89 + seq}${RUN}` };
+  return { name, sex, age, address, phone: `${69 + seq}${RUN}` };
 }
 
 /* ── What Enter does ─────────────────────────────────────────────────────── */
 
 /**
+ * Wait until the page's script has taken the form over. Before then only the
+ * guard's disabled default button is there, which stops Enter in a text-type
+ * field but not in a date or time field or on a radio button; after it, the
+ * guard's Enter key handler stops those too. The probe is an Enter keydown
+ * the page sends itself, on which the browser takes no action: the handler
+ * cancels it. Where there is no handler (code from before it), this gives up
+ * after five seconds and the real Enter shows what it does.
+ */
+async function scriptReady(field: Locator): Promise<void> {
+  await field.page().waitForLoadState("networkidle");
+  const cancelled = () =>
+    field.evaluate((el) => {
+      const probe = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+      el.dispatchEvent(probe);
+      return probe.defaultPrevented;
+    });
+  for (let i = 0; i < 25 && !(await cancelled()); i++) await field.page().waitForTimeout(200);
+}
+
+/**
  * Press Enter in `field` and wait a moment: nothing is posted to the screen
  * (no server action, and no form sent without script), the screen stays where
- * it was, and what was typed is still in the field.
+ * it was, and what was typed (or, on a radio button or checkbox, chosen) is
+ * still there.
  */
 async function enterSendsNothing(page: Page, field: Locator, what: string): Promise<void> {
+  await scriptReady(field);
   const here = page.url();
   const path = new URL(here).pathname;
-  const value = await field.inputValue();
+  const checkable = await field.evaluate((el) => el instanceof HTMLInputElement && (el.type === "radio" || el.type === "checkbox"));
+  const checked = checkable && (await field.isChecked());
+  const value = checkable ? "" : await field.inputValue();
   const posts: string[] = [];
   const seen = (r: Request) => {
     if (r.method() === "POST" && new URL(r.url()).pathname === path) posts.push(r.url());
@@ -80,7 +115,8 @@ async function enterSendsNothing(page: Page, field: Locator, what: string): Prom
   }
   expect(posts, `Enter in ${what} sent nothing`).toEqual([]);
   expect(page.url(), `Enter in ${what} left the screen as it was`).toBe(here);
-  await expect(field, `what was typed in ${what} is kept`).toHaveValue(value);
+  if (checkable) await expect(field, `${what} is still chosen as it was`).toBeChecked({ checked });
+  else await expect(field, `what was typed in ${what} is kept`).toHaveValue(value);
 }
 
 /**
@@ -160,6 +196,83 @@ async function ensureVacantBeds(page: Page, want: number): Promise<void> {
   }
   expect(await vacant(), `${want} vacant beds on the board`).toBeGreaterThanOrEqual(want);
 }
+
+/** A new patient's General Medicine walk-in, signed off by the doctor with admission advised. Ends on the doctor's queue. */
+async function advisedAdmission(page: Page, p: NewPatient): Promise<{ patient: Registered; encounterId: string }> {
+  const patient = await walkIn(page, p);
+  await signInAs(page, "doctor");
+  const encounterId = await openConsultation(page, patient.uhid, DEPARTMENT);
+  await fillRemainingRequired(noteForm(page), "Admit for observation and intravenous fluids.");
+  await page.getByRole("button", { name: "Sign & Advise Admission" }).click();
+  await page.waitForURL(/\/doctor$/);
+  return { patient, encounterId };
+}
+
+/** The admission form of a visit advised admission. */
+const admissionForm = (page: Page) => page.locator('form:has(input[name="attendantName"])');
+
+/**
+ * A new patient admitted by the front desk into the first vacant bed, with a
+ * second bed left vacant to move to. Returns the stay's id on the ward list.
+ */
+async function admittedStay(page: Page, p: NewPatient): Promise<{ patient: Registered; admissionId: string }> {
+  const { patient, encounterId } = await advisedAdmission(page, p);
+  await signInAs(page, "front_desk");
+  await ensureVacantBeds(page, 2);
+  await open(page, `/admissions/${encounterId}/admit`);
+  const form = admissionForm(page);
+  await form.locator('label:has(input[name="bedId"])').first().click();
+  await form.locator('input[name="attendantName"]').fill("Murali Krishnan");
+  await form.locator('input[name="attendantPhone"]').fill("9840012345");
+  await form.getByRole("button", { name: "Confirm Admission" }).click();
+  await page.waitForURL(/\/beds\?admitted=\d+$/);
+
+  await signInAs(page, "nurse");
+  await open(page, "/nurse/inpatients");
+  const href = await rowFor(page, patient.uhid).locator('a[href^="/nurse/inpatients/"]').first().getAttribute("href");
+  const admissionId = href?.match(/\/nurse\/inpatients\/(\d+)$/)?.[1] ?? "";
+  expect(admissionId, "the stay on the ward list").not.toBe("");
+  return { patient, admissionId };
+}
+
+/** The stay's bed moves and consultant changes, on the ward and inpatient charts. */
+const movesPanel = (page: Page) => panel(page, "Bed Moves and Consultant Changes");
+const NO_MOVES = "No bed moves or consultant changes during this stay.";
+
+const OBG_SURGEON = "Dr. Padmaja Nair · Obstetrics & Gynaecology";
+/** A calendar day `days` from today, as date fields take it. */
+function dayAhead(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return isoDay(d);
+}
+/** This run's theatre day, months ahead, and an hour on it, so runs do not book over each other. */
+const SURGERY_DAY = dayAhead(60 + Math.floor(Math.random() * 240));
+const SURGERY_HOUR = 8 + Math.floor(Math.random() * 6);
+/** A Start value on this run's theatre day. */
+const slot = (hour: number) => `${SURGERY_DAY}T${String(hour).padStart(2, "0")}:00`;
+
+/**
+ * A new patient's surgery case, planned by the doctor for the gynaecologist
+ * and sent for review. Returns its path; ends on it, as the doctor.
+ */
+async function caseUnderReview(page: Page, p: NewPatient, procedure: string): Promise<string> {
+  await signInAs(page, "front_desk");
+  const patient = await registerPatient(page, p);
+  await signInAs(page, "doctor");
+  await open(page, `/surgeries/new?patientId=${patient.id}`);
+  await page.getByLabel("Procedure").fill(procedure);
+  await page.getByLabel("Surgeon").selectOption({ label: OBG_SURGEON });
+  await page.getByRole("button", { name: "Plan Surgery" }).click();
+  await page.waitForURL(/\/surgeries\/\d+$/);
+  const here = new URL(page.url()).pathname;
+  await page.getByRole("button", { name: "Send for Review" }).click();
+  await toast(page, /^Sent for review\./);
+  await expect(page.getByRole("button", { name: "Record Decision" })).toBeVisible();
+  return here;
+}
+
+const decisionForm = (page: Page) => page.locator('form:has(input[name="reviewOn"])');
 
 const resultRow = (page: Page, analyte: string) => page.locator(`[data-result-row="${analyte}"]`);
 const revisions = (page: Page) => page.locator("[data-revision]");
@@ -293,18 +406,16 @@ test("claim outcome: Enter in Settled or Disallowed records nothing; Record Sett
 test("admission: Enter in the attendant or advance fields reserves no bed and admits no one; Confirm Admission admits", async ({
   page,
 }) => {
-  const p = await walkIn(page, person("Saravanan Pillai", "Male", "61", "No. 33, Gandhi Road, Tambaram, Chennai 600045"));
-  await signInAs(page, "doctor");
-  const encounterId = await openConsultation(page, p.uhid, DEPARTMENT);
-  await fillRemainingRequired(noteForm(page), "Admit for observation and intravenous fluids.");
-  await page.getByRole("button", { name: "Sign & Advise Admission" }).click();
-  await page.waitForURL(/\/doctor$/);
+  const { patient: p, encounterId } = await advisedAdmission(
+    page,
+    person("Saravanan Pillai", "Male", "61", "No. 33, Gandhi Road, Tambaram, Chennai 600045")
+  );
 
   await signInAs(page, "front_desk");
   await ensureVacantBeds(page, 1);
   const here = `/admissions/${encounterId}/admit`;
   await open(page, here);
-  const form = page.locator('form:has(input[name="attendantName"])');
+  const form = admissionForm(page);
   await expectGuarded(form, "the admission");
   const bed = form.locator('label:has(input[name="bedId"])').first();
   await bed.click();
@@ -336,6 +447,151 @@ test("admission: Enter in the attendant or advance fields reserves no bed and ad
   await pageShown(page);
   await expect(inBed, "in an occupied bed on the board").toHaveCount(1);
   await expect(inBed).toHaveAttribute("title", / · Occupied · /);
+});
+
+test("admission: Enter in Admitted On (a date and time field) reserves no bed and admits no one; Confirm Admission admits", async ({
+  page,
+}) => {
+  const { patient: p, encounterId } = await advisedAdmission(
+    page,
+    person("Thenmozhi Arumugam", "Female", "57", "No. 14, Kambar Street, Saidapet, Chennai 600015")
+  );
+
+  await signInAs(page, "front_desk");
+  await ensureVacantBeds(page, 1);
+  const here = `/admissions/${encounterId}/admit`;
+  await open(page, here);
+  const form = admissionForm(page);
+  await expectGuarded(form, "the admission");
+  const bed = form.locator('label:has(input[name="bedId"])').first();
+  await bed.click();
+  await expect(bed.locator('input[name="bedId"]')).toBeChecked();
+  const attendant = form.locator('input[name="attendantName"]');
+  const phone = form.locator('input[name="attendantPhone"]');
+  await attendant.fill("Arumugam Velu");
+  await phone.fill("9840054321");
+  // Without the guard's key handler, Enter here presses Reserve Selected Bed, unvalidated.
+  await enterSendsNothing(page, form.locator('input[name="admittedAt"]'), "Admitted On");
+
+  // From the server: no bed reserved for the patient, and no stay opened.
+  await open(page, here);
+  await expect(page.getByText(/is reserved for this patient/), "no bed reserved").toHaveCount(0);
+  await expect(form.getByRole("button", { name: "Confirm Admission" }), "still awaiting admission").toBeVisible();
+  const inBed = page.locator(`a[href^="/beds/"][title*="(${p.uhid})"]`);
+  await open(page, "/beds");
+  await expect(inBed, "in no bed on the board").toHaveCount(0);
+
+  // Confirm Admission, clicked, admits as before.
+  await open(page, here);
+  await bed.click();
+  await attendant.fill("Arumugam Velu");
+  await phone.fill("9840054321");
+  await form.getByRole("button", { name: "Confirm Admission" }).click();
+  await page.waitForURL(/\/beds\?admitted=\d+$/);
+  await pageShown(page);
+  await expect(inBed, "in an occupied bed on the board").toHaveCount(1);
+});
+
+test("admission: Enter on a bed tile (a radio button) reserves nothing; Reserve Selected Bed reserves it", async ({ page }) => {
+  const { encounterId } = await advisedAdmission(
+    page,
+    person("Ilango Sivakumar", "Male", "66", "No. 2, Pillaiyar Koil Street, Villivakkam, Chennai 600049")
+  );
+
+  await signInAs(page, "front_desk");
+  await ensureVacantBeds(page, 1);
+  const here = `/admissions/${encounterId}/admit`;
+  await open(page, here);
+  const form = admissionForm(page);
+  await expectGuarded(form, "the admission");
+  const bed = form.locator('label:has(input[name="bedId"])').first();
+  await bed.click();
+  const tile = bed.locator('input[name="bedId"]');
+  await expect(tile).toBeChecked();
+  // Without the guard's key handler, Enter here presses Reserve Selected Bed.
+  await enterSendsNothing(page, tile, "the chosen bed tile");
+
+  // From the server: no bed reserved for the patient.
+  await open(page, here);
+  await expect(page.getByText(/is reserved for this patient/), "no bed reserved").toHaveCount(0);
+  await expect(form.getByRole("button", { name: "Confirm Admission" }), "still awaiting admission").toBeVisible();
+
+  // Reserve Selected Bed, clicked, reserves it as before.
+  await bed.click();
+  await form.getByRole("button", { name: "Reserve Selected Bed" }).click();
+  await toast(page, "Bed reserved for this admission.");
+  await expect(page.getByText(/is reserved for this patient/)).toBeVisible();
+});
+
+/* ── Transfers during a stay ─────────────────────────────────────────────── */
+
+test("move a patient: Enter in the note moves no one; Move Patient moves them", async ({ page }) => {
+  const { admissionId } = await admittedStay(
+    page,
+    person("Kannagi Ramalingam", "Female", "70", "No. 8, Kalaignar Street, Ashok Nagar, Chennai 600083")
+  );
+  const here = `/nurse/inpatients/${admissionId}`;
+  await open(page, here);
+  const form = page.locator("form[data-transfer-form]");
+  await expectGuarded(form, "Move Patient");
+  const toBed = form.locator('select[name="toBedId"]');
+  const reason = form.locator('select[name="reason"]');
+  const note = form.locator('input[name="note"]');
+  await toBed.selectOption({ index: 1 });
+  const target = await toBed.inputValue();
+  const targetText = (await toBed.locator(`option[value="${target}"]`).innerText()).trim();
+  await reason.selectOption("Step-up of care");
+  await note.fill("Needs closer monitoring overnight.");
+  await enterSendsNothing(page, note, "the note");
+
+  // From the server: still in the bed admitted into, no move recorded.
+  await open(page, here);
+  await expect(movesPanel(page)).toContainText(NO_MOVES);
+  await expect(panel(page, "Move to Another Bed")).not.toContainText(`Now in ${targetText}`);
+
+  // Move Patient, clicked, moves them as before.
+  await toBed.selectOption(target);
+  await reason.selectOption("Step-up of care");
+  await note.fill("Needs closer monitoring overnight.");
+  await form.getByRole("button", { name: "Move Patient" }).click();
+  await toast(page, `moved to ${targetText}.`);
+  await expect(movesPanel(page).locator('[data-movement="bed"]')).toHaveCount(1);
+  await expect(panel(page, "Move to Another Bed")).toContainText(`Now in ${targetText}`);
+});
+
+test("change consultant: Enter in the note hands nothing over; Change Consultant hands the stay over", async ({ page }) => {
+  const { admissionId } = await admittedStay(
+    page,
+    person("Rajendran Muthusamy", "Male", "59", "No. 27, Sannathi Street, Thiruvanmiyur, Chennai 600041")
+  );
+  await signInAs(page, "doctor");
+  const here = `/doctor/inpatients/${admissionId}`;
+  await open(page, here);
+  const form = page.locator("form[data-consultant-form]");
+  await expectGuarded(form, "Change Consultant");
+  const to = form.locator('select[name="toConsultantId"]');
+  const reason = form.locator('select[name="reason"]');
+  const note = form.locator('input[name="note"]');
+  await to.selectOption({ index: 1 });
+  const next = await to.inputValue();
+  const nextName = (await to.locator(`option[value="${next}"]`).innerText()).split(" · ")[0].trim();
+  await reason.selectOption("Consultant unavailable or on leave");
+  await note.fill("On leave until Monday.");
+  await enterSendsNothing(page, note, "the note");
+
+  // From the server: the same treating consultant, no change recorded.
+  await open(page, here);
+  await expect(movesPanel(page)).toContainText(NO_MOVES);
+  await expect(panel(page, "Treating Consultant").locator("header")).not.toContainText(nextName);
+
+  // Change Consultant, clicked, hands the stay over as before.
+  await to.selectOption(next);
+  await reason.selectOption("Consultant unavailable or on leave");
+  await note.fill("On leave until Monday.");
+  await form.getByRole("button", { name: "Change Consultant" }).click();
+  await toast(page, `${nextName} is now the treating consultant.`);
+  await expect(movesPanel(page).locator('[data-movement="consultant"]')).toHaveCount(1);
+  await expect(panel(page, "Treating Consultant").locator("header")).toContainText(nextName);
 });
 
 /* ── Laboratory ──────────────────────────────────────────────────────────── */
@@ -508,6 +764,42 @@ test("pharmacy: Enter in the quantity issues nothing; Issue dispenses it", async
   await expect(issued).toHaveText("5");
 });
 
+test("ward indent: Enter in the quantity issues nothing; Issue issues it to the ward", async ({ page }) => {
+  await signInAs(page, "pharmacy");
+  const here = "/pharmacy/indents";
+  await open(page, here);
+  /** The open indents the store can issue now, by id. */
+  const issuable = () =>
+    page.locator('form input[name="indentId"]').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+  const before = new Set(await issuable());
+  const raise = page.locator('form:has(input[name="qtyRequested"])');
+  await raise.locator('select[name="wardId"]').selectOption({ index: 1 });
+  const drug = raise.locator('select[name="drugId"] option').filter({ hasText: new RegExp(`^${rx(STATIN)}`) }).first();
+  await raise.locator('select[name="drugId"]').selectOption((await drug.getAttribute("value"))!);
+  await raise.locator('input[name="qtyRequested"]').fill("6");
+  await raise.getByRole("button", { name: "Raise Indent" }).click();
+  await toast(page, "Ward indent raised.");
+  await open(page, here);
+  const mine = (await issuable()).filter((id) => !before.has(id));
+  expect(mine, "the new indent, issuable from a batch on the shelf").toHaveLength(1);
+
+  const form = page.locator(`form:has(input[name="indentId"][value="${mine[0]}"])`);
+  await expectGuarded(form, "Issue (ward indent)");
+  const qty = form.locator('input[name="qty"]');
+  await qty.fill("4");
+  await enterSendsNothing(page, qty, "the quantity to issue");
+
+  // From the server: the indent is still open.
+  await open(page, here);
+  await expect(form, "still waiting on the store").toHaveCount(1);
+
+  // Issue, clicked, issues it as before.
+  await qty.fill("4");
+  await form.getByRole("button", { name: "Issue", exact: true }).click();
+  await toast(page, "Indent issued to the ward.");
+  await expect(form).toHaveCount(0);
+});
+
 test("cancel a follow-up: Enter in the reason cancels nothing; Cancel Follow-up cancels it", async ({ page }) => {
   const { encounterId } = await consultedVisit(page, person("Revathi Chandrasekaran", "Female", "34", "No. 7, Gandhi Street, Mylapore, Chennai 600004"));
   await recordFollowUp(page, "14", "Review with the fasting sugar report.");
@@ -529,4 +821,92 @@ test("cancel a follow-up: Enter in the reason cancels nothing; Cancel Follow-up 
   await form.getByRole("button", { name: "Cancel Follow-up" }).click();
   await toast(page, "Follow-up cancelled.");
   await expect(form).toHaveCount(0);
+});
+
+/* ── Surgery ─────────────────────────────────────────────────────────────── */
+
+test("surgery decision: Enter in Review on, or on the decision chosen, records nothing; Record Decision records it", async ({ page }) => {
+  const here = await caseUnderReview(
+    page,
+    person("Vasanthi Gopalakrishnan", "Female", "42", "No. 11, Thyagaraja Street, Alwarpet, Chennai 600018"),
+    "Laparoscopic ovarian cystectomy, right ovary"
+  );
+  const notes = "Haemoglobin 9.2 g/dL; correct the anaemia first and review again.";
+  const review = dayAhead(14);
+
+  const form = decisionForm(page);
+  await expectGuarded(form, "Record Decision");
+  const deferred = form.getByRole("radio", { name: /^Deferred/ });
+  const notesBox = form.getByLabel("Decision notes");
+  const reviewOn = form.locator('input[name="reviewOn"]');
+  await deferred.check();
+  await notesBox.fill(notes);
+  await reviewOn.fill(review);
+  // Without the guard's key handler, Enter in either presses Record Decision.
+  await enterSendsNothing(page, reviewOn, "Review on");
+  await enterSendsNothing(page, deferred, "the decision chosen");
+
+  // From the server: still under review, nothing decided.
+  await open(page, here);
+  await expect(form.getByRole("button", { name: "Record Decision" }), "the decision is still to be recorded").toBeVisible();
+  await expect(panel(page, "Status History")).not.toContainText("Deferred");
+
+  // Record Decision, clicked, records it as before.
+  await deferred.check();
+  await notesBox.fill(notes);
+  await reviewOn.fill(review);
+  await form.getByRole("button", { name: "Record Decision" }).click();
+  await toast(page, /^Recorded: deferred\. Review on /);
+  await expect(page.getByRole("button", { name: "Record Decision" })).toHaveCount(0);
+  await expect(panel(page, "Status History")).toContainText("Deferred");
+});
+
+test("surgery reschedule: Enter in Start or in the reason moves nothing; Reschedule Surgery moves it", async ({ page }) => {
+  const here = await caseUnderReview(
+    page,
+    person("Sumathi Balakrishnan", "Female", "47", "No. 5, Ellaiamman Koil Street, West Mambalam, Chennai 600033"),
+    "Diagnostic hysterolaparoscopy"
+  );
+  // Found fit and booked into a slot, by clicking, as before.
+  const decision = decisionForm(page);
+  await decision.getByRole("radio", { name: /^Fit for surgery/ }).check();
+  await decision.getByLabel("Decision notes").fill("Fit for surgery under general anaesthesia; haemoglobin 12.1 g/dL.");
+  await decision.getByRole("button", { name: "Record Decision" }).click();
+  await toast(page, /^Recorded: fit for surgery\./);
+  const schedule = page.locator('form:has(input[name="scheduledAt"])');
+  await schedule.locator('input[name="scheduledAt"]').fill(slot(SURGERY_HOUR));
+  await schedule.locator('select[name="theatre"]').selectOption("Minor OT");
+  await schedule.locator('input[name="durationMinutes"]').fill("60");
+  await schedule.getByRole("button", { name: "Schedule Surgery" }).click();
+  await toast(page, /^Surgery scheduled in Minor OT/);
+
+  const form = page.locator('form:has(input[name="scheduledAt"]):has(input[name="reason"])');
+  await expectGuarded(form, "Reschedule Surgery");
+  const start = form.locator('input[name="scheduledAt"]');
+  const reason = form.locator('input[name="reason"]');
+  const why = "Theatre list reshuffled for an emergency case";
+  await expect(start).toHaveValue(slot(SURGERY_HOUR));
+  await start.fill(slot(SURGERY_HOUR + 2));
+  await reason.fill(why);
+  // Without the guard's key handler, Enter in Start presses Reschedule Surgery.
+  await enterSendsNothing(page, start, "Start");
+  await enterSendsNothing(page, reason, "the reason for rescheduling");
+
+  // From the server: still in its first slot.
+  await open(page, here);
+  await expect(start, "still booked at the first time").toHaveValue(slot(SURGERY_HOUR));
+  await expect(panel(page, "Status History")).not.toContainText("Rescheduled");
+
+  // Reschedule Surgery, clicked, moves it as before.
+  await start.fill(slot(SURGERY_HOUR + 2));
+  await reason.fill(why);
+  await form.getByRole("button", { name: "Reschedule Surgery" }).click();
+  await toast(page, /^Surgery moved to .* in Minor OT\./);
+  await expect(start).toHaveValue(slot(SURGERY_HOUR + 2));
+  await expect(panel(page, "Status History")).toContainText("Rescheduled");
+
+  // Cancelled, so the slot is free again for later runs.
+  await page.getByLabel("Reason for cancelling").fill("Patient chose to have the procedure nearer home");
+  await page.getByRole("button", { name: "Cancel Surgery" }).click();
+  await toast(page, /^Surgery cancelled\./);
 });
