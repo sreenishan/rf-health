@@ -57,6 +57,8 @@ import {
 import { encounterInvestigations } from "../../_lib/investigations";
 import { InvestigationsPanel, PrescriptionPanel, investigationsTotal } from "../../_lib/order-pad";
 import { requirePageAccess } from "@/lib/auth";
+import { voidCount } from "@/lib/billing";
+import { VOIDED_VISIT_NOTE, reopenedForBilling } from "@/lib/void-reopen";
 import { handoverConsultants, stayMovements } from "@/lib/stay-movements";
 import { ChangeConsultantForm, StayMovementsList } from "@/components/stay-transfers";
 import { parseId } from "@/lib/ids";
@@ -140,7 +142,11 @@ export default async function InpatientChartPage({
   // Orders and prescriptions are taken until the stay ends; the server refuses
   // them on a billed or ended encounter in any case.
   const chartOpen = !discharged && enc.status !== "billed" && !enc.endedAt;
-  const closedNote = "This stay has ended, so nothing more can be added to it.";
+  // A stay whose final bill was voided is reopened for billing only (D-06).
+  const voids = !chartOpen && enc.status !== "billed" ? await voidCount(enc.id) : 0;
+  const closedNote = reopenedForBilling(enc, voids)
+    ? VOIDED_VISIT_NOTE
+    : "This stay has ended, so nothing more can be added to it.";
   const stay = dayOfStay(adm.admittedAt, adm.dischargedAt ?? new Date());
   const labTotal = investigationsTotal(investigations);
 

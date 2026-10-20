@@ -1153,6 +1153,16 @@ export async function billNos(encounterIds: number[]): Promise<Map<number, strin
   return new Map(rows.map((r) => [r.id, formatBillNo(r.id, r.startedAt, r.voids)]));
 }
 
+/** How many final bills on this visit were voided (bill_void rows). */
+export async function voidCount(encounterId: number): Promise<number> {
+  const row = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(billVoid)
+    .where(eq(billVoid.encounterId, encounterId))
+    .then(first);
+  return Number(row?.n ?? 0);
+}
+
 /** What a bill number is made of: the visit's start and how many bills on it were voided. */
 async function billNumberFacts(ids: number[]): Promise<{ id: number; startedAt: Date; voids: number }[]> {
   if (ids.length === 0) return [];

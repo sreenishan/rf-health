@@ -32,7 +32,18 @@ workstreams produce one coherent application rather than seven dialects.
   only and both audited in the same transaction as the change:
   - **Void** (`voidBill`): a final bill is voided with a reason from
     `VOID_REASONS`; it stays on record (`bill_void`), the visit reopens for
-    billing and the next final bill is a revision (`…-R1`).
+    billing and the next final bill is a revision (`…-R1`). It reopens **for
+    billing only** (owner decision D-06, 19 Oct 2026; `@/lib/void-reopen`): a
+    void corrects money, it does not reopen care. The visit keeps the
+    `ended_at` its final bill stamped. Derived charges, manual lines,
+    reversals and the revised bill go on, and the pharmacy may still issue
+    the prescribed quantities (charged to the revised bill). Orders, imaging,
+    prescriptions and follow-ups stay refused; Advise Admission is neither
+    offered nor accepted on a visit that has ended (`canAdviseAdmission`), and
+    `admitPatient` refuses an ended encounter ("This visit has ended (billed
+    or voided); advise admission on a new visit."). The doctor's screens say
+    "This visit's bill was voided for correction; clinical work goes on a new
+    visit."
   - **Reversal entry** (`reverseBillLine`, GAP-010): while a bill is voided
     (the visit not billed and at least one `bill_void` row on it), a wrong
     charge line is reversed with a reason from `REVERSAL_REASONS` and an

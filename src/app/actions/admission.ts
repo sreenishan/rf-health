@@ -2,9 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { authorize } from "@/lib/auth";
 import { admission, bed, bedOccupancy, db, encounter, first } from "@/lib/db";
+import { ENDED_VISIT_NO_ADMISSION, visitEnded } from "@/lib/void-reopen";
 import { isDeadlock } from "@/lib/db/errors";
 import type { EncounterStatus } from "@/lib/constants";
 import { flash } from "@/lib/flash";
@@ -54,7 +55,11 @@ function before(at: Date, bound: Date): boolean {
  * clerk is sent; null means the encounter itself was no longer admittable.
  */
 class AdmissionRefused extends Error {
-  constructor(readonly to: string | null) {
+  constructor(
+    readonly to: string | null,
+    /** Said to the clerk on the Admission Requests list, when `to` is null. */
+    readonly refusal: string | null = null
+  ) {
     super("Admission refused");
   }
 }
@@ -116,7 +121,10 @@ export async function admitPatient(formData: FormData) {
 
           // Then the encounter. A second confirm of the same request (another
           // tab, a double click) waits on the lock above until the first
-          // commits, then finds the status moved on and matches nothing.
+          // commits, then finds the status moved on and matches nothing. A
+          // visit that has ended is never admitted (its bill was raised, or
+          // raised and voided: reopened for billing only, D-06; the stay would
+          // start already ended and refuse its own orders and round notes).
           const claimed = await tx
                 .update(encounter)
                 .set({ type: "ipd", status: ADMITTED })
@@ -124,11 +132,20 @@ export async function admitPatient(formData: FormData) {
                   and(
                     eq(encounter.id, encounterId),
                     eq(encounter.patientId, owner.patientId),
-                    eq(encounter.status, ADMISSION_ADVISED)
+                    eq(encounter.status, ADMISSION_ADVISED),
+                    isNull(encounter.endedAt)
                   )
                 )
                 .returning({ id: encounter.id });
-          if (claimed.length !== 1) throw new AdmissionRefused(null);
+          if (claimed.length !== 1) {
+            const current = await tx
+                  .select({ status: encounter.status, endedAt: encounter.endedAt })
+                  .from(encounter)
+                  .where(eq(encounter.id, encounterId))
+                  .then(first);
+            const ended = current?.status === ADMISSION_ADVISED && visitEnded(current);
+            throw new AdmissionRefused(null, ended ? ENDED_VISIT_NO_ADMISSION : null);
+          }
 
           const existing = await tx
                 .select({ id: admission.id })
@@ -204,6 +221,10 @@ export async function admitPatient(formData: FormData) {
     revalidatePath("/admissions");
     revalidatePath("/beds");
     if (e.to) redirect(e.to);
+    if (e.refusal) {
+      await flash(e.refusal, "error");
+      redirect("/admissions");
+    }
     // Already admitted from another tab? Send the presenter to the board rather
     // than opening a second stay on the same encounter.
     const stay = await db
