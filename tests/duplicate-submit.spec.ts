@@ -531,6 +531,10 @@ test("an OPD visit: pre-auth, note, orders, addendum, radiology desk, part dispe
       wroteOnce(v.mode, pair, "claim", "Claim submitted to the payer.");
       await open(page, claimPage);
       const outcome = page.locator('form:has(input[name="settledAmount"])');
+      // The amounts start empty (D-17): settled in full, nothing disallowed.
+      const settled = outcome.locator('input[name="settledAmount"]');
+      await settled.fill((await settled.getAttribute("max")) ?? "");
+      await outcome.locator('input[name="disallowedAmount"]').fill("0");
       pair = await replay(page, v.mode, claimPage, await fieldsOf(outcome, ["outcome", "settled"]));
       wroteOnce(v.mode, pair, "claim outcome", "Claim outcome recorded.");
     });

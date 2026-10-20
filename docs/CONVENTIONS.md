@@ -198,6 +198,12 @@ workstreams produce one coherent application rather than seven dialects.
   role, a category, a payer's terms), a select opens on a disabled "Choose…"
   option and stays `required`; nothing is chosen for them (UI-14).
   Not yet converted (UI Batch 2): Appointment Arrival 'Billed to' (Cash pre-selected), bed maintenance reason, admission type ('Planned'), the consultation note templates' example placeholders, and the registration allergy example.
+  **Amounts start empty too** (owner decision D-17, GAP-071): the insurance
+  Estimate, Amount approved, Settled and Disallowed carry no value; each is
+  `required`, and a button whose outcome uses none of them is `formNoValidate`
+  (Approve in Full, Payer Raised Query, Record Rejection). A suggested figure
+  is offered beside the field with a one-click "Use", never filled in. Not
+  yet decided: the admission advance (GAP-073).
 - **Prints go back where they came from.** The print toolbar's back link
   returns to the screen that opened the document (noted by the shell in the
   tab's sessionStorage and checked by `inAppReturnPath` from
