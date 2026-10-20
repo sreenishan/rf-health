@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AlertTriangle, UserPlus } from "lucide-react";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db, patient, first } from "@/lib/db";
 import { registerPatient } from "@/app/actions/patients";
 import { PageHeader, Panel } from "@/components/ui/panel";
@@ -10,7 +10,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
 import { AllergyInput } from "@/components/allergy-input";
 import { BLOOD_GROUPS, SEXES } from "@/lib/constants";
-import { formatUhid } from "@/lib/numbering";
+import { expectedUhid } from "@/lib/uhid-allocation";
 import { SEX_LABEL, ageSex } from "@/lib/utils";
 import { readRegistrationDraft } from "@/lib/registration-draft";
 import { REGISTRATION_CONSENT } from "@/lib/consent";
@@ -18,29 +18,6 @@ import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
-
-
-
-/**
- * The number `registerPatient` will most likely allocate, read without taking
- * it: the patient id sequence's next value, skipping any UHID already in use
- * (as the action does). Another counter saving first can still take it, which
- * is why the panel calls it the expected number, not a reserved one. The year
- * is this year in India time, as the action takes it from the moment of saving
- * (a save after midnight on 31 December carries the new year).
- */
-async function nextUhid(): Promise<string> {
-  const { rows } = await db.execute<{ n: number }>(
-    sql`select coalesce(pg_sequence_last_value(pg_get_serial_sequence('patient', 'id')::regclass), 0)::int + 1 as n`
-  );
-  let serial = Number(rows[0]?.n) || 1;
-  const now = new Date();
-  const format = (n: number) => formatUhid(n, now);
-  while ((await db.select({ id: patient.id }).from(patient).where(eq(patient.uhid, format(serial))).then(first))) {
-    serial += 1;
-  }
-  return format(serial);
-}
 
 /**
  * Step 2 — front-desk registration. Validation is the browser's `required` and
@@ -56,19 +33,24 @@ export default async function NewPatientPage({
   searchParams: Promise<{ duplicate?: string; consent?: string }>;
 }) {
   await requirePageAccess();
-  const uhid = await nextUhid();
   const sp = await searchParams;
 
   // Back from a save that stopped on a likely duplicate: show the match and put
-  // what the clerk typed back into the form.
+  // what the clerk typed back into the form. Read at the same time as the
+  // expected number: one statement each (@/lib/uhid-allocation). The year in
+  // the number is this year in India time, as the action takes it from the
+  // moment of saving (a save after midnight on 31 December carries the new year).
   const duplicateId = parseId(sp.duplicate);
-  const match = duplicateId
-    ? await db
-        .select({ id: patient.id, uhid: patient.uhid, name: patient.name, age: patient.age, sex: patient.sex, phone: patient.phone })
-        .from(patient)
-        .where(eq(patient.id, duplicateId))
-        .then(first)
-    : undefined;
+  const [uhid, match] = await Promise.all([
+    expectedUhid(db, new Date()),
+    duplicateId
+      ? db
+          .select({ id: patient.id, uhid: patient.uhid, name: patient.name, age: patient.age, sex: patient.sex, phone: patient.phone })
+          .from(patient)
+          .where(eq(patient.id, duplicateId))
+          .then(first)
+      : undefined,
+  ]);
   // Back from a save refused because the consent box was not ticked: the same
   // values come back, the box stays unticked, and the reason is shown by it.
   const consentRefused = !match && sp.consent === "required";
