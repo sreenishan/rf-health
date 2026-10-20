@@ -345,7 +345,9 @@ export default async function CasualtyIntakePage({
                 label="Billed to"
                 required
                 span={6}
-                hint="Casualty charges split against this payer from the first minute. A cash arrival can be reconciled with a TPA later at the billing counter."
+                // Promises no payer change: none exists yet (GAP-011, owner
+                // decision D-15; the change itself is a later migration batch).
+                hint="Casualty charges split against this payer from the first minute. The payer cannot be changed after arrival."
               >
                 <Select name="payerId" required defaultValue={String(defaultPayer.id)}>
                   {payers.map((p) => (
