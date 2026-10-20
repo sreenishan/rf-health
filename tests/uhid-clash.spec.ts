@@ -56,7 +56,9 @@ async function plantedId(page: Page): Promise<number | null> {
 
 async function uhidOn(page: Page, id: number): Promise<string> {
   await page.goto(`/patients/${id}`);
-  await pageShown(page);
+  // The record page has no level-1 heading (the name is the banner's h2), so
+  // pageShown would wait out its timeout; wait for the banner instead.
+  await expect(page.locator("[data-patient-banner]")).toBeVisible();
   return (await page.getByText(UHID).first().innerText()).trim();
 }
 
