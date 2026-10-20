@@ -13,14 +13,24 @@ import ts from "typescript";
  * (a local function, or one imported from `src` by `@/...` or a relative
  * path), placing a component's `children` and JSX props where the component
  * renders them, so a field or a button inside `<Field>`, `<NoteActionBar>` or
- * a confirm control is found where the browser would find it.
+ * a confirm control is found where the browser would find it. It also looks
+ * through a helper rendered in place: a JSX value (`{fields}`) or a function
+ * called for its JSX (`{slotFields({...})}`, `{rows.map(renderRow)}`),
+ * declared in an enclosing scope or imported, read where it is rendered and
+ * not where it is declared.
  *
  * It is a reading of the source, not a renderer: every branch of a condition
  * counts, and a dynamic `type` is a one-line field unless all its literal
  * values are other types.
  */
 
-/** Input types the browser submits a form from on Enter (HTML: "fields that block implicit submission"). */
+/**
+ * Input types the browser submits a form from on Enter (HTML: "fields that
+ * block implicit submission"). In a guarded form, the guard's disabled default
+ * button stops Enter in the text-type ones (text, number, email, tel, search,
+ * url, password) and its Enter key handler in the date and time ones, which
+ * the browser lets past a disabled default (src/components/no-implicit-submit.tsx).
+ */
 export const ONE_LINE_TYPES = new Set([
   "text",
   "number",
@@ -302,20 +312,176 @@ function isSubmit(el: ts.JsxElement | ts.JsxSelfClosingElement): boolean {
   return t.toLowerCase() === "submit";
 }
 
-/** Whether `id` stands where its value is rendered: `{x}`, `{c ? x : y}`, `{c && x}`. */
-function inRenderPosition(id: ts.Node): boolean {
+function isLogical(op: ts.SyntaxKind): boolean {
+  return op === ts.SyntaxKind.AmpersandAmpersandToken || op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken;
+}
+
+/**
+ * Whether `id` stands where its value is rendered: `{x}`, `{c ? x : y}`,
+ * `{c && x}`. With `returned`, also where a function returns it (`return x`,
+ * `() => x`): a helper's own return, or a `.map` callback's.
+ */
+function inRenderPosition(id: ts.Node, returned = false): boolean {
   const p = id.parent;
   if (!p) return false;
   if (ts.isJsxExpression(p)) return true;
-  if (ts.isParenthesizedExpression(p)) return inRenderPosition(p);
-  if (ts.isConditionalExpression(p)) return (p.whenTrue === id || p.whenFalse === id) && inRenderPosition(p);
-  if (ts.isBinaryExpression(p)) {
-    const op = p.operatorToken.kind;
-    const logical =
-      op === ts.SyntaxKind.AmpersandAmpersandToken || op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken;
-    return logical && p.right === id && inRenderPosition(p);
-  }
+  if (returned && (ts.isReturnStatement(p) || (ts.isArrowFunction(p) && p.body === id))) return true;
+  if (ts.isParenthesizedExpression(p)) return inRenderPosition(p, returned);
+  if (ts.isConditionalExpression(p)) return (p.whenTrue === id || p.whenFalse === id) && inRenderPosition(p, returned);
+  if (ts.isBinaryExpression(p)) return isLogical(p.operatorToken.kind) && p.right === id && inRenderPosition(p, returned);
   return false;
+}
+
+/* ── Helpers rendered in place ───────────────────────────────────────────── */
+
+type FnLike = ts.SignatureDeclaration & { body?: ts.Node };
+type Declared = ts.VariableDeclaration | ts.FunctionDeclaration;
+
+/** A scope whose statements can declare a helper. */
+function isScope(n: ts.Node): n is ts.Block | ts.SourceFile | ts.ModuleBlock | ts.CaseClause | ts.DefaultClause {
+  return ts.isBlock(n) || ts.isSourceFile(n) || ts.isModuleBlock(n) || ts.isCaseClause(n) || ts.isDefaultClause(n);
+}
+
+/** Whether a binding (a parameter, a destructured const) binds `name`. */
+function bindsName(b: ts.BindingName, name: string): boolean {
+  if (ts.isIdentifier(b)) return b.text === name;
+  return b.elements.some((e) => !ts.isOmittedExpression(e) && bindsName(e.name, name));
+}
+
+/**
+ * The declaration `id` refers to: a `const`/`let` or a function declared in a
+ * scope around it, the nearest first. "bound" when a parameter or a
+ * destructuring binds the name first (a prop, a `.map` item, a hook's value:
+ * not a helper); null when nothing in the file declares it (an import, a
+ * global).
+ */
+function declarationOf(id: ts.Identifier): Declared | "bound" | null {
+  const name = id.text;
+  for (let scope: ts.Node | undefined = id.parent; scope; scope = scope.parent) {
+    if (ts.isFunctionLike(scope) && scope.parameters.some((p) => bindsName(p.name, name))) return "bound";
+    if (!isScope(scope)) continue;
+    for (const st of scope.statements) {
+      if (ts.isFunctionDeclaration(st) && st.name?.text === name) return st;
+      if (!ts.isVariableStatement(st)) continue;
+      for (const d of st.declarationList.declarations) {
+        if (ts.isIdentifier(d.name) && d.name.text === name) return d;
+        if (bindsName(d.name, name)) return "bound";
+      }
+    }
+  }
+  return null;
+}
+
+/** The function a declaration holds (a function declaration, or a const set to an arrow or function), if any. */
+function functionDeclared(decl: Declared): FnLike | null {
+  return ts.isFunctionDeclaration(decl) ? decl : functionOf(decl.initializer);
+}
+
+/**
+ * How `id` is rendered, if it is: called for its JSX (`{fields()}`, or
+ * `{rows.map(renderRow)}`, once per row), or as a value (`{fields}`).
+ */
+function renderUse(id: ts.Identifier): "call" | "value" | null {
+  const p = id.parent;
+  if (ts.isCallExpression(p) && p.expression === id) return inRenderPosition(p, true) ? "call" : null;
+  if (
+    ts.isCallExpression(p) &&
+    p.arguments[0] === id &&
+    ts.isPropertyAccessExpression(p.expression) &&
+    (p.expression.name.text === "map" || p.expression.name.text === "flatMap")
+  ) {
+    return inRenderPosition(p, true) ? "call" : null;
+  }
+  return inRenderPosition(id, true) ? "value" : null;
+}
+
+/** Whether a use fits a declaration: a function is called, a value is rendered as it is. */
+function fits(use: "call" | "value", decl: Declared): boolean {
+  return (use === "call") === (functionDeclared(decl) !== null);
+}
+
+const renderedAt = new WeakMap<ts.Node, boolean>();
+/**
+ * Whether a declaration is rendered by name in its scope. Its JSX is then
+ * read where it is rendered, in tree order there, and not where it is
+ * declared (a button declared above the guard but rendered after it comes
+ * after it).
+ */
+function renderedByName(decl: Declared): boolean {
+  const known = renderedAt.get(decl);
+  if (known !== undefined) return known;
+  const name = decl.name && ts.isIdentifier(decl.name) ? decl.name.text : undefined;
+  let scope: ts.Node | undefined = decl.parent;
+  while (scope && !isScope(scope)) scope = scope.parent;
+  let found = false;
+  const visit = (n: ts.Node) => {
+    if (found) return;
+    if (ts.isIdentifier(n) && n.text === name && n !== decl.name) {
+      const use = renderUse(n);
+      found = !!use && fits(use, decl) && declarationOf(n) === decl;
+    } else ts.forEachChild(n, visit);
+  };
+  if (name && scope) visit(scope);
+  renderedAt.set(decl, found);
+  return found;
+}
+
+/**
+ * The helper `id` names, read where it is rendered (`use`): a value's
+ * initializer, or a function's body. A helper declared inside a function sees
+ * the slots of the component around it (it can render `children`); one
+ * declared at the top of a file, or imported, sees none. False when `id`
+ * names no helper the scan can read that way, or one it is already inside
+ * (the recursion guard).
+ */
+function walkHelper(id: ts.Identifier, use: "call" | "value", ctx: Ctx, out: Control[]): boolean {
+  const found = declarationOf(id);
+  if (found === "bound") return false;
+  let target: { sf: ts.SourceFile; at: ts.Node; fn: FnLike | null; value?: ts.Expression; local: boolean };
+  if (found) {
+    if (!fits(use, found)) return false;
+    let local = false;
+    for (let a: ts.Node | undefined = found.parent; a && !local; a = a.parent) local = ts.isFunctionLike(a);
+    target = {
+      sf: found.getSourceFile(),
+      at: found,
+      fn: functionDeclared(found),
+      value: ts.isVariableDeclaration(found) ? found.initializer : undefined,
+      local,
+    };
+  } else {
+    // An imported function called for its JSX.
+    const comp = use === "call" ? ctx.project.component(id.getSourceFile(), id.text) : null;
+    if (!comp) return false;
+    target = { sf: comp.sf, at: comp.fn, fn: comp.fn, local: false };
+  }
+  const body = target.fn ? target.fn.body : target.value;
+  if (!body) return false;
+  const key = `helper ${target.sf.fileName}:${target.at.pos}`;
+  if (ctx.stack.length >= MAX_DEPTH || ctx.stack.includes(key)) return false;
+  const inner: Ctx = target.local
+    ? { ...ctx, sf: target.sf, stack: [...ctx.stack, key] }
+    : { project: ctx.project, sf: target.sf, slots: new Map(), stack: [...ctx.stack, key] };
+  if (ts.isBlock(body)) walk(body, inner, out);
+  else walkRendered(body as ts.Expression, inner, out);
+  return true;
+}
+
+/** An expression rendered where it stands: a helper's value, or what an arrow returns. */
+function walkRendered(expr: ts.Expression, ctx: Ctx, out: Control[]): void {
+  if (ts.isParenthesizedExpression(expr)) return walkRendered(expr.expression, ctx, out);
+  if (ts.isConditionalExpression(expr)) {
+    walkRendered(expr.whenTrue, ctx, out);
+    walkRendered(expr.whenFalse, ctx, out);
+    return;
+  }
+  if (ts.isBinaryExpression(expr) && isLogical(expr.operatorToken.kind)) return walkRendered(expr.right, ctx, out);
+  if (ts.isIdentifier(expr) && walkHelper(expr, "value", ctx, out)) return;
+  if (ts.isCallExpression(expr) && ts.isIdentifier(expr.expression) && walkHelper(expr.expression, "call", ctx, out)) {
+    for (const a of expr.arguments) walk(a, ctx, out);
+    return;
+  }
+  walk(expr, ctx, out);
 }
 
 /** The prop a node refers to in its component (`children`, or `props.children`), if it is a slot. */
@@ -343,6 +509,13 @@ function walk(node: ts.Node, ctx: Ctx, out: Control[]): void {
     for (const n of slot.nodes) walk(n, slot.ctx, out);
     return;
   }
+  // A helper rendered here: read it here.
+  if (ts.isIdentifier(node)) {
+    const use = renderUse(node);
+    if (use && walkHelper(node, use, ctx, out)) return;
+  }
+  // A helper rendered by name elsewhere in its scope: read there, not here.
+  if ((ts.isVariableDeclaration(node) || ts.isFunctionDeclaration(node)) && renderedByName(node)) return;
   ts.forEachChild(node, (n) => walk(n, ctx, out));
 }
 

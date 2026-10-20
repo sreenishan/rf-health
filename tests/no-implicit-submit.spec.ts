@@ -41,8 +41,9 @@ import {
  *
  * A self-test at the end runs the same rule on small inline samples and
  * proves it reports a missing guard, a guard placed after a button, a
- * consequential formAction, a field inside a component, and an unclassified
- * action. The browser tests are tests/enter-guard.spec.ts and
+ * consequential formAction, a field inside a component, a field rendered by a
+ * helper (`{slotFields()}`, `{fields}`, `{rows.map(row)}`), and an
+ * unclassified action. The browser tests are tests/enter-guard.spec.ts and
  * tests/note-enter-key.spec.ts.
  */
 
@@ -115,6 +116,11 @@ const ENTER_SUBMITS = [
   "raiseRadiologyOrder",
   "enterResults",
   "planSurgery",
+  // Books the theatre slot (Schedule Surgery): Enter in Start or Duration
+  // presses it. First seen by this rule on 20 Oct 2026, once the scan read the
+  // fields slotFields() renders; not on the owner's list of 20 Oct, so it
+  // stays here until the owner decides (CONSEQUENTIAL would mean guarding it).
+  "scheduleSurgery",
   // Billing, insurance and pharmacy entries.
   "addManualLine",
   "raisePreauth",
@@ -211,6 +217,17 @@ test("the scan reads every form of the application", () => {
     note[0].controls.filter((c) => c.kind === "submit").map((c) => (c.kind === "submit" ? c.label : "")),
     "the note's buttons, through NoteActionBar"
   ).toEqual(["Sign & Advise Admission", "Sign & Save Note"]);
+
+  // And through a helper rendered in place: the surgery slot's fields come
+  // from slotFields(), in the Schedule and Reschedule forms.
+  for (const action of ["scheduleSurgery", "rescheduleSurgery"]) {
+    const slot = all.filter((f) => f.actions.includes(action));
+    expect(slot).toHaveLength(1);
+    expect(
+      oneLineFields(slot[0]).map((o) => o.label),
+      `the ${action} form's slot fields, through slotFields()`
+    ).toEqual(expect.arrayContaining(["Input scheduledAt", "Input durationMinutes"]));
+  }
 });
 
 test("NoImplicitSubmit is a disabled, hidden default submit button, with an Enter key handler on its form", () => {
@@ -413,6 +430,85 @@ const SAMPLES: Record<string, { tsx: string; verdict: "guarded" | "missing" | "n
         );
       }`,
   },
+  // The field comes from a helper function called in the form (as the surgery slot's slotFields()).
+  "field-in-helper": {
+    verdict: "missing",
+    tsx: `
+      import { Input } from "@/components/ui/field";
+      import { SubmitButton } from "@/components/ui/submit-button";
+      const amount = () => <Input name="amount" type="number" />;
+      export function Decide() {
+        return (
+          <form action={decidePreauth}>
+            {amount()}
+            <SubmitButton name="decision" value="approved">Approve in Full</SubmitButton>
+          </form>
+        );
+      }`,
+  },
+  // A helper declared in the component renders a JSX value declared beside it, inside a Field;
+  // a helper that calls itself is read once (the recursion guard).
+  "field-in-nested-helpers": {
+    verdict: "missing",
+    tsx: `
+      import { Field, Input } from "@/components/ui/field";
+      import { SubmitButton } from "@/components/ui/submit-button";
+      export function Reschedule({ at }: { at: string }) {
+        const start = <Input type="datetime-local" name="scheduledAt" defaultValue={at} />;
+        const slotFields = (d: { at: string }) => <Field label="Start">{d.at ? start : null}</Field>;
+        const forever = (): React.ReactNode => forever();
+        return (
+          <form action={rescheduleSurgery}>
+            {slotFields({ at })}
+            {forever()}
+            <SubmitButton>Reschedule Surgery</SubmitButton>
+          </form>
+        );
+      }`,
+  },
+  // A row helper handed to .map.
+  "rows-by-map": {
+    verdict: "missing",
+    tsx: `
+      import { Input } from "@/components/ui/field";
+      import { SubmitButton } from "@/components/ui/submit-button";
+      function row(id: string) {
+        return <Input key={id} name="qty" type="number" />;
+      }
+      export function Issue({ ids }: { ids: string[] }) {
+        return (
+          <form action={issueIndent}>
+            {ids.map(row)}
+            <SubmitButton>Issue</SubmitButton>
+          </form>
+        );
+      }`,
+  },
+  // A button declared above the guard but rendered after it comes after it.
+  "guard-before-declared-button": {
+    verdict: "guarded",
+    tsx: `
+      import { NoImplicitSubmit } from "@/components/no-implicit-submit";
+      import { Input } from "@/components/ui/field";
+      import { SubmitButton } from "@/components/ui/submit-button";
+      function Actions() {
+        const approve = <SubmitButton name="decision" value="approved">Approve in Full</SubmitButton>;
+        return (
+          <>
+            <NoImplicitSubmit />
+            {approve}
+          </>
+        );
+      }
+      export function Decide() {
+        return (
+          <form action={decidePreauth}>
+            <Input name="approvedAmount" type="number" />
+            <Actions />
+          </form>
+        );
+      }`,
+  },
   search: {
     verdict: "not applicable",
     tsx: `
@@ -469,6 +565,10 @@ test("self-test: the rule reports a missing guard in an inline sample, and passe
   expect(byFormAction).toContain("admitPatient");
   // The note box was found through the import and through Field.
   expect(verdict.missing.find((l) => l.includes("/guard-too-late.tsx:"))).toContain("one-line fields: Input note");
+  // Fields rendered by helpers are found where they are rendered.
+  expect(verdict.missing.find((l) => l.includes("/field-in-helper.tsx:"))).toContain("one-line fields: Input amount");
+  expect(verdict.missing.find((l) => l.includes("/field-in-nested-helpers.tsx:"))).toContain("one-line fields: Input scheduledAt");
+  expect(verdict.missing.find((l) => l.includes("/rows-by-map.tsx:"))).toContain("one-line fields: Input qty");
 
   // The same samples, with the guard added first, all pass.
   const fixed: Record<string, string> = { ...virtual };
