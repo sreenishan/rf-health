@@ -8,7 +8,9 @@ import { signInAs } from "./support/journey";
  *         9:00 am row: the header rows stick to the top of the grid box (its
  *         own scroller) instead of being drawn over the first rows, and the
  *         slot times stay in view when the grid scrolls sideways; a slot that
- *         takes keyboard focus is scrolled clear of them.
+ *         takes keyboard focus is scrolled clear of them. Department names
+ *         stay on one line (cut short, full name kept), so the doctors' row
+ *         never covers them and the grid never scrolls past the table.
  *  UI-09  The patient record's eight tabs all show: on one row at 1440, and
  *         wrapped (never clipped) on narrower screens; a tab's focus ring is
  *         drawn inside it.
@@ -476,6 +478,184 @@ for (const size of [
     const at = await focusPartlyHidden(page, slots, i - 1, n, ["times"]);
     expect(forced(at.hidden), `slot ${i} put ${pct(at.hidden)} under the slot times (70-90%)`).toBe(true);
     await expectClear(slots.nth(i - 1), `after coming back, slot ${i} focused ${pct(at.hidden)} under the slot times`);
+  });
+}
+
+/*
+ * UI-02, the department row of the pinned header. The grid's header is two
+ * pinned rows: row 1 the departments, one line (22px) high, and row 2 the
+ * doctors, pinned where row 1 ends. A department's name stays on one line in
+ * its cell, cut short with an ellipsis where its columns are too narrow for
+ * it, with its full name as the cell's title and accessible name. Wrapped, it
+ * made row 1 taller while row 2 stayed pinned 22px down, so once the grid was
+ * scrolled down row 2 was drawn over the name's second line; and a one-word
+ * name wider than its columns at the end of the row (CARDIOLOGY, a
+ * one-doctor department) ran past the table, so the grid scrolled sideways
+ * onto a blank strip.
+ *
+ * Checked as the page draws the grid (12 doctor columns on a fresh copy, 15
+ * or more once the suite has added consultants); then, whatever the data,
+ * with the doctor columns narrowed until every department's name is longer
+ * than its columns, as enough doctors would make them (the grid box no wider
+ * than the table); and with larger header text, as a browser's minimum font
+ * size gives, where one line of row 1 is taller than 22px and row 2 must
+ * still start where it ends.
+ */
+
+const HEADER_WIDTHS = [
+  { width: 1440, height: 900 },
+  { width: 1280, height: 800 },
+  { width: 1024, height: 768 },
+  { width: 768, height: 1024 },
+  { width: 390, height: 844 },
+];
+
+/** Row 1's height at the default text size, in CSS px: one line of department names. */
+const ROW_ONE = 22;
+
+/**
+ * The department row as drawn with the grid scrolled down (both header rows
+ * pinned), in the grid's CSS px: each department cell's text, title, how many
+ * lines its name takes, its line height and how far its content runs past the
+ * cell; row 1's height; how far row 1's bottom is below row 2's top
+ * (`overlap`: positive when row 2 is drawn over row 1, negative for a gap);
+ * and the grid's scroll width beside the table's width.
+ */
+async function departmentRow(grid: Locator) {
+  return grid.evaluate((node) => {
+    const el = node as HTMLElement;
+    // Window px per CSS px of the grid (the page's zoom on large displays).
+    const z = el.getBoundingClientRect().width / el.offsetWidth;
+    const table = el.querySelector("table")!;
+    const [one, two] = Array.from(el.querySelectorAll("thead tr"));
+    el.scrollTop = Math.min(240, el.scrollHeight - el.clientHeight);
+    const departments = Array.from(one.querySelectorAll<HTMLElement>('th[scope="colgroup"]'), (th) => {
+      // The lines the name takes: the distinct tops of its text's boxes.
+      const tops: number[] = [];
+      const walk = document.createTreeWalker(th, NodeFilter.SHOW_TEXT);
+      for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(t);
+        for (const r of Array.from(range.getClientRects())) if (r.width > 0) tops.push(r.top / z);
+      }
+      tops.sort((a, b) => a - b);
+      const label = (th.firstElementChild as HTMLElement | null) ?? th;
+      const style = getComputedStyle(label);
+      return {
+        text: th.textContent?.trim() ?? "",
+        title: th.getAttribute("title"),
+        lines: tops.filter((top, i) => i === 0 || top - tops[i - 1] > 4).length,
+        lineHeight: parseFloat(style.lineHeight) || 0,
+        spill: th.scrollWidth - th.clientWidth,
+        // Shown cut short: longer than its box, which ends it with an ellipsis.
+        cut: label.scrollWidth > label.clientWidth && style.textOverflow === "ellipsis",
+      };
+    });
+    const bottom = (row: Element) => Math.max(...Array.from(row.children, (c) => c.getBoundingClientRect().bottom));
+    const top = (row: Element) => Math.min(...Array.from(row.children, (c) => c.getBoundingClientRect().top));
+    return {
+      columns: two.querySelectorAll('th[scope="col"]').length,
+      scrolled: el.scrollTop,
+      rowOne: one.getBoundingClientRect().height / z,
+      overlap: (bottom(one) - top(two)) / z,
+      scrollWidth: el.scrollWidth,
+      tableWidth: table.getBoundingClientRect().width / z,
+      departments,
+    };
+  });
+}
+
+const escapeRx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Every department name on one line in its cell, with its full name as the
+ * cell's title and accessible name; row 2 starting where row 1 ends; nothing
+ * past the table. Soft checks, so a failure reports every one that fails.
+ */
+async function expectDepartmentRow(grid: Locator, what: string) {
+  const h = await departmentRow(grid);
+  expect(h.scrolled, `${what}: the grid is scrolled down, both header rows pinned`).toBeGreaterThan(0);
+  expect(h.departments.length, `${what}: a department row`).toBeGreaterThan(0);
+  const cells = grid.locator("thead tr").first().locator('th[scope="colgroup"]');
+  expect(await cells.count(), `${what}: every department cell keeps scope="colgroup"`).toBe(h.departments.length);
+  const oneLine = Math.max(ROW_ONE, ...h.departments.map((d) => d.lineHeight));
+  expect.soft(h.rowOne, `${what}: row 1 is one line high (${oneLine}px)`).toBeLessThanOrEqual(oneLine + 0.5);
+  expect.soft(h.overlap, `${what}: row 1's bottom is at or above row 2's top (row 2 never drawn over it)`).toBeLessThanOrEqual(0.5);
+  expect.soft(h.overlap, `${what}: row 2 starts where row 1 ends (no gap between them)`).toBeGreaterThanOrEqual(-0.5);
+  expect
+    .soft(h.scrollWidth, `${what}: the grid scrolls no further than the table's ${h.tableWidth}px (no blank strip)`)
+    .toBeLessThanOrEqual(h.tableWidth + 1);
+  for (const [i, d] of h.departments.entries()) {
+    expect(d.text, `${what}: department ${i + 1} has a name`).not.toBe("");
+    expect.soft(d.lines, `${what}: ${d.text} takes one line`).toBe(1);
+    expect.soft(d.spill, `${what}: ${d.text} stays inside its cell`).toBeLessThanOrEqual(1);
+    expect.soft(d.title, `${what}: ${d.text}'s cell carries its full name as its title`).toBe(d.text);
+    await expect
+      .soft(cells.nth(i), `${what}: ${d.text}'s cell is named by its full name`)
+      .toHaveAccessibleName(new RegExp(`^${escapeRx(d.text)}$`, "i"), { timeout: 2_000 });
+  }
+  return h;
+}
+
+for (const size of HEADER_WIDTHS) {
+  test(`UI-02: at ${size.width} the department names stay on one line under the pinned header, inside the table`, async ({
+    page,
+  }) => {
+    const grid = await dayGrid(page, size);
+    const h = await expectDepartmentRow(grid, `as drawn at ${size.width}`);
+    test.info().annotations.push({ type: "doctor columns", description: String(h.columns) });
+  });
+
+  test(`UI-02: at ${size.width} department names longer than their columns stay on one line, cut short, inside the table`, async ({
+    page,
+  }) => {
+    const grid = await dayGrid(page, size);
+    // The doctor columns narrowed to 1px less than the widest at which any
+    // department's name, on one line from its cell's left border and padding,
+    // ends inside its cell: every name is then longer than its columns (and
+    // the last runs past the table unless it is cut short). The grid box is
+    // made no wider than the table.
+    const narrowed = await grid.evaluate((node) => {
+      const el = node as HTMLElement;
+      const table = el.querySelector("table")!;
+      const [one, two] = Array.from(el.querySelectorAll("thead tr"));
+      const slotColumn = (two.firstElementChild as HTMLElement).offsetWidth;
+      const doctors = two.querySelectorAll('th[scope="col"]');
+      const fits = Array.from(one.querySelectorAll<HTMLTableCellElement>('th[scope="colgroup"]'), (th) => {
+        const probe = document.createElement("span");
+        probe.textContent = th.textContent;
+        probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap";
+        th.appendChild(probe);
+        const natural = probe.offsetWidth;
+        probe.remove();
+        return (natural + th.clientLeft + parseFloat(getComputedStyle(th).paddingLeft)) / th.colSpan;
+      });
+      const now = (doctors[0] as HTMLElement).offsetWidth;
+      const column = Math.min(Math.floor(Math.min(...fits)) - 1, now);
+      const width = slotColumn + doctors.length * column;
+      table.style.minWidth = "0px";
+      table.style.width = `${width}px`;
+      if (el.clientWidth > width) el.style.width = `${width + el.offsetWidth - el.clientWidth}px`;
+      return { column, doctors: doctors.length, width };
+    });
+    expect(narrowed.column, "a doctor column keeps some width").toBeGreaterThan(0);
+    await settled(page);
+    await settled(page);
+    const what = `${narrowed.doctors} doctor columns ${narrowed.column}px wide (every name longer than its columns) at ${size.width}`;
+    const h = await expectDepartmentRow(grid, what);
+    for (const d of h.departments) expect.soft(d.cut, `${what}: ${d.text} is cut short with an ellipsis`).toBe(true);
+  });
+}
+
+for (const size of [HEADER_WIDTHS[0], HEADER_WIDTHS[2], HEADER_WIDTHS[4]]) {
+  test(`UI-02: at ${size.width} with larger header text, row 2 still starts where row 1's one line ends`, async ({ page }) => {
+    const grid = await dayGrid(page, size);
+    // As a browser's minimum font size of 20px would draw the header text.
+    await page.addStyleTag({ content: "[data-day-grid] thead th, [data-day-grid] thead th * { font-size: 20px !important; }" });
+    await settled(page);
+    await settled(page);
+    const h = await expectDepartmentRow(grid, `with 20px header text at ${size.width}`);
+    expect(h.rowOne, "one line of the larger text makes row 1 taller than 22px").toBeGreaterThan(ROW_ONE + 2);
   });
 }
 

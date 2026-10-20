@@ -33,6 +33,7 @@ import {
 import { AppointmentBadge, Figure, FigureRule, FillMeter } from "./_lib/scheduling-ui";
 import { ListView } from "./_lib/list-view";
 import { FocusClearOfPinned } from "@/components/focus-clear-of-pinned";
+import { PinnedRowOffset } from "@/components/pinned-row-offset";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 
@@ -274,12 +275,20 @@ export default async function AppointmentsPage({
             leaves a partly visible slot under them, however many doctors
             there are and however tall the header rows wrap. The outermost
             slots keep 4px to the slot column, the right edge and the bottom,
-            room for the ring where the grid can scroll no further. */}
+            room for the ring where the grid can scroll no further.
+            A department's name stays on one line, cut short with an ellipsis
+            where its columns are too narrow (its full name in the cell's text
+            and title), so the department row stays one line (22px) high and
+            never reaches past the table (a doctor's cell clips what it cannot
+            fit, too, however many doctors there are); the doctors' row sticks
+            where it ends (--pinned-row-1, set by PinnedRowOffset, which
+            follows that one line when a larger text size makes it taller). */}
         <div
           data-day-grid
-          className="table-scroll relative max-h-[max(360px,calc(100vh-260px))] scroll-pt-[70px] scroll-pl-[66px] overflow-auto"
+          className="table-scroll relative max-h-[max(360px,calc(100vh-260px))] scroll-pt-[calc(var(--pinned-row-1,22px)+48px)] scroll-pl-[66px] overflow-auto"
         >
         <FocusClearOfPinned />
+        <PinnedRowOffset />
         <table className="w-full min-w-[940px] table-fixed border-separate border-spacing-0">
           <colgroup>
             <col className="w-[62px]" />
@@ -296,14 +305,15 @@ export default async function AppointmentsPage({
                   key={g.department}
                   colSpan={g.span}
                   scope="colgroup"
+                  title={g.department}
                   className="microlabel sticky top-0 z-20 h-[22px] border-b border-l border-line bg-surface-3 px-2 text-left"
                 >
-                  {g.department}
+                  <span className="block truncate">{g.department}</span>
                 </th>
               ))}
             </tr>
             <tr>
-              <th className="microlabel sticky left-0 top-[22px] z-30 h-[38px] border-b border-line-2 bg-white px-2 text-left align-middle">
+              <th className="microlabel sticky left-0 top-[var(--pinned-row-1,22px)] z-30 h-[38px] border-b border-line-2 bg-white px-2 text-left align-middle">
                 Slot
               </th>
               {doctors.map((c) => {
@@ -312,7 +322,7 @@ export default async function AppointmentsPage({
                   <th
                     key={c.id}
                     scope="col"
-                    className="sticky top-[22px] z-20 h-[38px] border-b border-line-2 border-l border-l-line bg-white px-2 text-left align-middle"
+                    className="sticky top-[var(--pinned-row-1,22px)] z-20 h-[38px] overflow-hidden border-b border-line-2 border-l border-l-line bg-white px-2 text-left align-middle"
                   >
                     <span className="block truncate text-[12px] font-semibold leading-tight tracking-[-0.01em] text-ink">
                       {c.name}
