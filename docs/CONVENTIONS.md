@@ -230,8 +230,9 @@ workstreams produce one coherent application rather than seven dialects.
   after 30 days by the claims themselves.
 - **Enter never submits a consequential form** (owner decision, 20 Oct 2026).
   Enter in a one-line field presses the form's first submit button. A form
-  whose buttons decide something (sign, approve, settle, admit, correct,
-  close, reverse, issue, cancel, move) opens on `<NoImplicitSubmit />` from
+  whose buttons decide something (sign, approve, settle, admit, discharge,
+  correct, close, reverse, issue, receive, charge, book, cancel, move) opens
+  on `<NoImplicitSubmit />` from
   `@/components/no-implicit-submit`, FIRST among its submit buttons, so Enter
   sends nothing and only a click submits. It is two things: a disabled default
   button, which stops Enter in text-type fields (text, number, tel and the
@@ -248,9 +249,13 @@ workstreams produce one coherent application rather than seven dialects.
   `CONSEQUENTIAL`, and a new action posted from such a form fails until it is
   listed there or in `ENTER_SUBMITS`. `tests/enter-guard.spec.ts` presses
   Enter in each guarded form, date fields and radio buttons included.
-  Open for the owner: Schedule Surgery (`scheduleSurgery`, Enter in Start or
-  Duration books the slot) was first seen by the rule after the 20 Oct list
-  and is in `ENTER_SUBMITS`, unguarded, until decided.
+  Guarded (`GUARDED` in the spec, 19 forms): the 13 of the first 20 Oct
+  list (pre-authorisation decision, claim outcome, admission, bed move,
+  change of consultant, lab correction and amendment, close visit, reverse
+  charge, dispense, ward indent issue, cancel follow-up, surgery decision,
+  reschedule surgery), the consultation note, and the five the owner added
+  later that day: Complete Discharge, the signed ward round note, Schedule
+  Surgery, Receive Batch and Add Charge.
 - **One open casualty arrival per patient** (GAP-023): under the patient's row
   lock, `registerCasualtyArrival` refuses a new arrival while the patient has
   one still to be seen and not closed (`openCasualtyArrival` in

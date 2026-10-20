@@ -528,6 +528,7 @@ export default async function SurgeryPage({
           {canSchedule && (
             <Panel title={<PanelTitle icon={CalendarCheck}>Schedule</PanelTitle>}>
               <form action={scheduleSurgery}>
+                <NoImplicitSubmit />
                 <input type="hidden" name="surgeryId" value={s.id} />
                 <FieldGrid>
                   {slotFields({

@@ -347,6 +347,7 @@ export default async function PostChargesPage({
                   data-add-charge
                   className="grid grid-cols-2 items-end gap-2 px-3 py-2.5 @min-[680px]:grid-cols-[minmax(0,1fr)_140px_58px_104px_auto]"
                 >
+                  <NoImplicitSubmit />
                   <SubmissionToken />
                   <input type="hidden" name="encounterId" value={encounterId} />
                   {/* Caption above control, as siblings — the same shape every

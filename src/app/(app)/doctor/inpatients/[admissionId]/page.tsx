@@ -30,6 +30,7 @@ import { NoteAddenda } from "@/components/note-addenda";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Select } from "@/components/ui/field";
 import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
@@ -356,6 +357,7 @@ export default async function InpatientChartPage({
                 bodyClassName="p-0"
               >
                 <form action={saveRoundNote}>
+                  <NoImplicitSubmit />
                   <SubmissionToken />
                   <input type="hidden" name="admissionId" value={adm.id} />
                   <input type="hidden" name="templateKey" value={template.key} />
@@ -388,6 +390,7 @@ export default async function InpatientChartPage({
                 bodyClassName="p-0"
               >
                 <form action={dischargePatient}>
+                  <NoImplicitSubmit />
                   <SubmissionToken />
                   <input type="hidden" name="admissionId" value={adm.id} />
                   {/* Keeps the summary through an order raised meanwhile or a refused discharge. */}

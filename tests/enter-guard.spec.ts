@@ -26,28 +26,38 @@ import { control, fillField, fillRemainingRequired, pageShown, panel, rowFor, rx
  * Settlement, Reserve Selected Bed (instead of Confirm Admission, and without
  * validation), Save Correction, Amend Result, Close Visit, Reverse Charge,
  * Issue, Cancel Follow-up, Move Patient, Change Consultant, Record Decision,
- * Reschedule Surgery. Each now opens on `<NoImplicitSubmit />`, so Enter sends
- * nothing, and each explicit button still works exactly as before. Each test
- * types into the form, presses Enter in its fields (nothing is posted, nothing
- * changes on the server), then clicks the button and sees the work done.
+ * Reschedule Surgery; and, added by the owner later the same day, Complete
+ * Discharge, Save Round Note (a signed note cannot be edited), Schedule
+ * Surgery, Receive Into Store and Add Charge. Each now opens on
+ * `<NoImplicitSubmit />`, so Enter sends nothing, and each explicit button
+ * still works exactly as before. Each test types into the form, presses Enter
+ * in its fields (nothing is posted, nothing changes on the server), then
+ * clicks the button and sees the work done.
  *
  * Enter in a date or time field, or on a radio button (a bed tile, a surgery
  * decision), is a case of its own: the browser passes over a disabled default
  * button there and presses the first real one, so only the guard's Enter key
- * handler stops it. The admission, bed tile, Record Decision and Reschedule
- * Surgery tests press Enter there.
+ * handler stops it. The admission, bed tile, Record Decision, Schedule
+ * Surgery, Reschedule Surgery, Receive Batch and discharge tests press Enter
+ * there.
+ *
+ * The discharge summary draws no one-line field today (a list and boxes, where
+ * Enter sends nothing), so its test adds a text field and a date field to the
+ * form, as a summary field would be drawn, and presses Enter in those.
  *
  * The rule over every form in the source is tests/no-implicit-submit.spec.ts.
  * The consultation note's own test is tests/note-enter-key.spec.ts.
  *
  * Each test sets up its own patient, so one failing never skips the others.
- * WRITES DATA (fifteen patients: thirteen with OPD visits, five of them
- * advised admission, and two with surgery cases; a pre-authorisation, a final
- * bill and a settled claim; four admissions and a reserved bed; a bed move
- * and a change of consultant; two lab orders corrected or amended; a closed
- * visit; a voided bill with a reversal; a dispensed line; a ward indent raised
- * and issued; a cancelled follow-up; a surgery case deferred, and one
- * scheduled, moved and cancelled; beds in Cleaning marked clean when the board
+ * WRITES DATA (nineteen patients: sixteen with OPD visits, seven of them
+ * advised admission, and three with surgery cases; a pre-authorisation, a
+ * final bill and a settled claim; six admissions, one of them with a signed
+ * round note and one discharged, and a reserved bed; a bed move and a change
+ * of consultant; two lab orders corrected or amended; a closed visit; a voided
+ * bill with a reversal, and a manual charge on another bill; a dispensed line;
+ * a ward indent raised and issued; a stock batch received; a cancelled
+ * follow-up; a surgery case deferred, one scheduled, moved and cancelled, and
+ * one scheduled and cancelled; beds in Cleaning marked clean when the board
  * has too few vacant ones): run it against a disposable server, or reset the
  * demo afterwards.
  */
@@ -132,6 +142,25 @@ async function expectGuarded(form: Locator, what: string): Promise<void> {
   );
   expect.soft(submits[0], `${what}: the first submit button is the disabled default (${JSON.stringify(submits)})`).toBe("(disabled)");
   expect.soft(submits.length, `${what}: a real button after it`).toBeGreaterThan(1);
+}
+
+/**
+ * Add a one-line field of `type` to `form`, as a field of the form would be
+ * drawn, and return it. It has no name, so nothing of it is posted. Added once
+ * the page's script has taken the form over, so React leaves it in place.
+ */
+async function addOneLineField(form: Locator, type: "text" | "date"): Promise<Locator> {
+  await form.page().waitForLoadState("networkidle");
+  await form.evaluate((f, t) => {
+    const input = document.createElement("input");
+    input.type = t;
+    input.setAttribute("data-enter-probe", t);
+    input.setAttribute("aria-label", `Added ${t} field`);
+    f.appendChild(input);
+  }, type);
+  const field = form.locator(`input[data-enter-probe="${type}"]`);
+  await expect(field).toHaveCount(1);
+  return field;
 }
 
 /* ── Screens ─────────────────────────────────────────────────────────────── */
@@ -594,6 +623,93 @@ test("change consultant: Enter in the note hands nothing over; Change Consultant
   await expect(panel(page, "Treating Consultant").locator("header")).toContainText(nextName);
 });
 
+/* ── Inpatient chart ─────────────────────────────────────────────────────── */
+
+/** The ward round note on the doctor's inpatient chart. */
+const roundForm = (page: Page) => page.locator("form").filter({ has: page.getByRole("button", { name: "Save Round Note" }) });
+/** The signed round notes on the chart. */
+const roundNotes = (page: Page) => page.getByRole("heading", { level: 3, name: "Ward Round Note", exact: true });
+/** The discharge form on the doctor's inpatient chart. */
+const dischargeForm = (page: Page) => page.locator('form:has(select[name="dischargeType"])');
+/** The signed discharge summary on the chart. */
+const dischargeSummary = (page: Page) => page.getByRole("heading", { level: 3, name: "Discharge Summary", exact: true });
+
+test("ward round note: Enter in an examination field signs nothing; Save Round Note signs it", async ({ page }) => {
+  const { admissionId } = await admittedStay(
+    page,
+    person("Selvaraj Annamalai", "Male", "64", "No. 15, Market Road, Pallavaram, Chennai 600043")
+  );
+  await signInAs(page, "doctor");
+  const here = `/doctor/inpatients/${admissionId}`;
+  await open(page, here);
+  const form = roundForm(page);
+  await expectGuarded(form, "Save Round Note");
+  await expect(roundNotes(page), "no round note yet").toHaveCount(0);
+  const today = "Fever settled since last evening; taking orals well.";
+  const subjective = form.getByRole("textbox", { name: "Subjective / Complaints Today", exact: true });
+  const cvs = form.getByRole("textbox", { name: "Cardiovascular (CVS)", exact: true });
+  const cns = form.getByRole("textbox", { name: "Central Nervous System (CNS)", exact: true });
+  const fill = async () => {
+    await subjective.fill(today);
+    await cvs.fill("S1 S2 heard, no murmur");
+    await cns.fill("Conscious, oriented");
+    // Every required field filled, so nothing but the guard stands between Enter and a signed note.
+    await fillRemainingRequired(form, today);
+  };
+  await fill();
+  await enterSendsNothing(page, cvs, "CVS");
+  await enterSendsNothing(page, cns, "CNS");
+
+  // From the server: no round note signed.
+  await open(page, here);
+  await expect(roundNotes(page), "no round note signed").toHaveCount(0);
+
+  // Save Round Note, clicked, signs it as before.
+  await fill();
+  await form.getByRole("button", { name: "Save Round Note" }).click();
+  await toast(page, "Round note signed and saved.");
+  await expect(roundNotes(page)).toHaveCount(1);
+});
+
+test("discharge: Enter in a one-line field of the summary discharges no one; Complete Discharge discharges", async ({ page }) => {
+  const { admissionId } = await admittedStay(
+    page,
+    person("Pushpavalli Natarajan", "Female", "68", "No. 4, Kovil Street, Kodambakkam, Chennai 600024")
+  );
+  await signInAs(page, "doctor");
+  const here = `/doctor/inpatients/${admissionId}`;
+  await open(page, here);
+  const form = dischargeForm(page);
+  await expectGuarded(form, "Complete Discharge");
+  const fill = async () => {
+    await form.locator('select[name="dischargeType"]').selectOption({ index: 1 });
+    await fillRemainingRequired(form, "Recovered, afebrile and ambulant.");
+  };
+  await fill();
+  // The summary's own fields are a list and boxes, where Enter sends nothing.
+  // Without the guard, Enter in a one-line field of the form presses Complete
+  // Discharge (in a date field even past the disabled default button).
+  const text = await addOneLineField(form, "text");
+  await text.fill("Review in the medical OPD after one week");
+  await enterSendsNothing(page, text, "a one-line field of the summary");
+  const date = await addOneLineField(form, "date");
+  await date.fill(dayAhead(7));
+  await enterSendsNothing(page, date, "a date field of the summary");
+
+  // From the server: still admitted, no summary signed.
+  await open(page, here);
+  await expect(form, "the discharge is still to be completed").toHaveCount(1);
+  await expect(dischargeSummary(page), "no discharge summary").toHaveCount(0);
+
+  // Complete Discharge, clicked, discharges as before.
+  await fill();
+  await form.getByRole("button", { name: /Complete Discharge/ }).click();
+  await page.waitForURL(/\/print\/discharge-summary\/\d+$/);
+  await open(page, here);
+  await expect(dischargeSummary(page)).toHaveCount(1);
+  await expect(form, "nothing left to discharge").toHaveCount(0);
+});
+
 /* ── Laboratory ──────────────────────────────────────────────────────────── */
 
 test("lab correction before release: Enter in the new value or the note saves nothing; Save Correction saves it", async ({ page }) => {
@@ -736,6 +852,42 @@ test("reverse a charge on a voided bill: Enter in the note reverses nothing; Rev
   await expect(lines(`Reversal of ${description}`)).toHaveCount(1);
 });
 
+test("add a charge: Enter in the description, Qty or Rate adds nothing; Add Charge adds it to the bill", async ({ page }) => {
+  const { encounterId } = await consultedVisit(page, person("Arulmozhi Varadarajan", "Female", "52", "No. 10, Car Street, Triplicane, Chennai 600005"));
+  const description = `Dressing of abrasion, left forearm (${RUN})`;
+  const here = `/billing/${encounterId}`;
+  const lines = panel(page, /^Posted Charges/).locator("tr[data-line-id]").filter({ hasText: description });
+
+  await signInAs(page, "billing");
+  await open(page, here);
+  const addCharge = panel(page, /^Add Charge$/);
+  const form = page.locator("form[data-add-charge]");
+  await expectGuarded(form, "Add Charge");
+  const what = control(addCharge, /^Description/);
+  const qty = control(addCharge, /^Qty/);
+  const rate = control(addCharge, /^Rate/);
+  const fill = async () => {
+    await what.fill(description);
+    await selectField(addCharge, /^Category/, "Procedure");
+    await qty.fill("1");
+    await rate.fill("150");
+  };
+  await fill();
+  await enterSendsNothing(page, what, "Description");
+  await enterSendsNothing(page, qty, "Qty");
+  await enterSendsNothing(page, rate, "Rate");
+
+  // From the server: nothing added to the bill.
+  await open(page, here);
+  await expect(lines, "no such charge on the bill").toHaveCount(0);
+
+  // Add Charge, clicked, adds it as before.
+  await fill();
+  await form.getByRole("button", { name: "Add Charge" }).click();
+  await toast(page, "Charge added to the bill.");
+  await expect(lines).toHaveCount(1);
+});
+
 test("pharmacy: Enter in the quantity issues nothing; Issue dispenses it", async ({ page }) => {
   const { encounterId } = await consultedVisit(page, person("Dinesh Kumar Pandian", "Male", "38", "No. 5, Bharathiyar Road, Coimbatore 641044"));
   await prescribe(page, { name: STATIN, dose: "1 tab", frequency: "0-0-1", duration: "5 days", quantity: "10" });
@@ -800,6 +952,49 @@ test("ward indent: Enter in the quantity issues nothing; Issue issues it to the 
   await expect(form).toHaveCount(0);
 });
 
+/** A seeded drug-master item, as the Receive Batch drug list names it (as in tests/goods-inward.spec.ts). */
+const CETIRIZINE = "Tab. Cetirizine 10mg · Tablet";
+
+test("goods inward: Enter in Batch No., Quantity or Expiry receives nothing; Receive Into Store receives the batch", async ({ page }) => {
+  await signInAs(page, "pharmacy");
+  const here = "/pharmacy/stock";
+  /** Open the screen and wait for its script: a value typed before it can be lost (tests/goods-inward.spec.ts). */
+  const openStock = async () => {
+    await open(page, here);
+    await page.waitForLoadState("networkidle");
+  };
+  await openStock();
+  const form = panel(page, /^Receive Batch$/).locator("form");
+  await expectGuarded(form, "Receive Into Store");
+  const batchNo = `EG${RUN}B`;
+  const batch = form.locator('input[name="batchNo"]');
+  const qty = form.locator('input[name="qty"]');
+  const expiry = form.locator('input[name="expiryAt"]');
+  const ledger = panel(page, /Drug Master & Batches/).getByRole("row").filter({ hasText: new RegExp(`\\b${rx(batchNo)}\\b`) });
+  const fill = async () => {
+    await form.locator('select[name="drugId"]').selectOption({ label: CETIRIZINE });
+    await batch.fill(batchNo);
+    await qty.fill("120");
+    await expiry.fill(dayAhead(400));
+  };
+  await fill();
+  await enterSendsNothing(page, batch, "Batch No.");
+  await enterSendsNothing(page, qty, "Quantity");
+  // Without the guard's key handler, Enter in Expiry (a date field) presses Receive Into Store.
+  await enterSendsNothing(page, expiry, "Expiry");
+
+  // From the server: no such batch in the store.
+  await openStock();
+  await expect(ledger, "the batch was not received").toHaveCount(0);
+
+  // Receive Into Store, clicked, receives it as before.
+  await fill();
+  await form.getByRole("button", { name: "Receive Into Store" }).click();
+  await toast(page, "Stock batch received.");
+  await expect(ledger).toHaveCount(1);
+  await expect(ledger).toContainText("120 tablets on the shelf");
+});
+
 test("cancel a follow-up: Enter in the reason cancels nothing; Cancel Follow-up cancels it", async ({ page }) => {
   const { encounterId } = await consultedVisit(page, person("Revathi Chandrasekaran", "Female", "34", "No. 7, Gandhi Street, Mylapore, Chennai 600004"));
   await recordFollowUp(page, "14", "Review with the fasting sugar report.");
@@ -859,6 +1054,55 @@ test("surgery decision: Enter in Review on, or on the decision chosen, records n
   await toast(page, /^Recorded: deferred\. Review on /);
   await expect(page.getByRole("button", { name: "Record Decision" })).toHaveCount(0);
   await expect(panel(page, "Status History")).toContainText("Deferred");
+});
+
+test("surgery schedule: Enter in Start or Duration books nothing; Schedule Surgery books the slot", async ({ page }) => {
+  const here = await caseUnderReview(
+    page,
+    person("Kalaiselvi Murugan", "Female", "36", "No. 19, Pillaiyar Koil Street, Ayanavaram, Chennai 600023"),
+    "Hysteroscopic polypectomy"
+  );
+  // Found fit, by clicking, as before.
+  const decision = decisionForm(page);
+  await decision.getByRole("radio", { name: /^Fit for surgery/ }).check();
+  await decision.getByLabel("Decision notes").fill("Fit for surgery under general anaesthesia; haemoglobin 12.4 g/dL.");
+  await decision.getByRole("button", { name: "Record Decision" }).click();
+  await toast(page, /^Recorded: fit for surgery\./);
+
+  const book = page.getByRole("button", { name: "Schedule Surgery", exact: true });
+  const form = page.locator("form").filter({ has: book });
+  await expectGuarded(form, "Schedule Surgery");
+  const start = form.locator('input[name="scheduledAt"]');
+  const duration = form.locator('input[name="durationMinutes"]');
+  // Clear of the reschedule test's two slots for the same surgeon, on this run's theatre day.
+  const at = slot(SURGERY_HOUR + 4);
+  const fill = async () => {
+    await start.fill(at);
+    await form.locator('select[name="theatre"]').selectOption("Minor OT");
+    await duration.fill("45");
+  };
+  await fill();
+  // Without the guard's key handler, Enter in Start presses Schedule Surgery.
+  await enterSendsNothing(page, start, "Start");
+  await enterSendsNothing(page, duration, "Duration");
+
+  // From the server: found fit, not booked into a slot.
+  await open(page, here);
+  await expect(book, "still to be scheduled").toBeVisible();
+  await expect(page.getByRole("button", { name: "Mark Completed" }), "no surgery day").toHaveCount(0);
+
+  // Schedule Surgery, clicked, books the slot as before.
+  await fill();
+  await book.click();
+  await toast(page, /^Surgery scheduled in Minor OT/);
+  await expect(book).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Mark Completed" })).toBeVisible();
+  await expect(page.locator('form:has(input[name="scheduledAt"]):has(input[name="reason"]) input[name="scheduledAt"]')).toHaveValue(at);
+
+  // Cancelled, so the slot is free again for later runs.
+  await page.getByLabel("Reason for cancelling").fill("Patient chose to have the procedure nearer home");
+  await page.getByRole("button", { name: "Cancel Surgery" }).click();
+  await toast(page, /^Surgery cancelled\./);
 });
 
 test("surgery reschedule: Enter in Start or in the reason moves nothing; Reschedule Surgery moves it", async ({ page }) => {
