@@ -207,9 +207,18 @@ test("the scan reads every form of the application", () => {
   ).toEqual(["Sign & Advise Admission", "Sign & Save Note"]);
 });
 
-test("NoImplicitSubmit is a disabled, hidden default submit button", () => {
+test("NoImplicitSubmit is a disabled, hidden default submit button, with an Enter key handler on its form", () => {
   const file = path.join(REPO, "src", "components", "no-implicit-submit.tsx");
-  const sf = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const text = fs.readFileSync(file, "utf8");
+  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  // The button alone stops Enter in text-type fields only; date and time
+  // fields, radio buttons and checkboxes need the handler, which runs in the
+  // browser (tests/enter-guard.spec.ts presses Enter in each).
+  expect(sf.statements[0] && ts.isExpressionStatement(sf.statements[0]) && sf.statements[0].expression.getText(sf), "a client component").toBe(
+    '"use client"'
+  );
+  expect(text, "a keydown listener on the button's form").toMatch(/ref\.current\?\.form[\s\S]*addEventListener\("keydown"/);
+  expect(text, "removed again on unmount").toMatch(/removeEventListener\("keydown"/);
   const elements: ts.JsxSelfClosingElement[] = [];
   const visit = (n: ts.Node) => {
     if (ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n)) elements.push(n as ts.JsxSelfClosingElement);
@@ -220,7 +229,7 @@ test("NoImplicitSubmit is a disabled, hidden default submit button", () => {
   const attrs = Object.fromEntries(
     elements[0].attributes.properties.filter(ts.isJsxAttribute).map((a) => [a.name.getText(), a.initializer ? a.initializer.getText() : "true"])
   );
-  expect(attrs).toEqual({ type: '"submit"', disabled: "true", hidden: "true", "aria-hidden": '"true"', tabIndex: "{-1}" });
+  expect(attrs).toEqual({ ref: "{ref}", type: '"submit"', disabled: "true", hidden: "true", "aria-hidden": '"true"', tabIndex: "{-1}" });
   const exported = sf.statements.find(
     (s): s is ts.FunctionDeclaration => ts.isFunctionDeclaration(s) && s.name?.text === GUARD_TAG
   );
