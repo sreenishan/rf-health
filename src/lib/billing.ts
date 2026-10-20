@@ -1224,19 +1224,7 @@ export function amountInWords(amount: number): string {
   return `${sign}Rupees ${parts.join(" ")} Only`;
 }
 
-/**
- * Common ward pharmacy issues, priced at the hospital's in-house rates. These
- * are one-click shortcuts on the posting screen; anything else goes in through
- * the manual line form.
- */
-export const PHARMACY_QUICK_ADD: {
-  description: string;
-  category: BillCategory;
-  qty: number;
-  rate: number;
-}[] = [
-  { description: "Inj. Ceftriaxone 1 g", category: "Pharmacy", qty: 6, rate: 185 },
-  { description: "Tab. Pantoprazole 40 mg", category: "Pharmacy", qty: 10, rate: 38 },
-  { description: "IV Fluid, Ringer Lactate 500 ml", category: "Pharmacy", qty: 4, rate: 68 },
-  { description: "IV Cannula 20G with dressing", category: "Pharmacy", qty: 2, rate: 78 },
-];
+// No quick-issue list (GAP-063, owner decision D-16 A): the billing screen's
+// quick-issue chips posted fixed prices that differed from the drug master
+// (Ceftriaxone 185 against 95) and moved no stock, so they were removed. A
+// pharmacy charge is a typed Add Charge line or comes from dispensing.

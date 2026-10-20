@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Ban, CheckCircle2, Plus, Undo2 } from "lucide-react";
+import { Ban, CheckCircle2, Undo2 } from "lucide-react";
 import { desc, eq } from "drizzle-orm";
 import { appUser, billVoid, claim, db, first, type BillLine } from "@/lib/db";
 import { auditEntries } from "@/lib/audit";
@@ -19,7 +19,6 @@ import {
   reversalsByLine,
   roomDifferentialPerDay,
   wardLabel,
-  PHARMACY_QUICK_ADD,
   STATUS_BILLED,
   type LineReversal,
   type UnbilledItem,
@@ -405,27 +404,10 @@ export default async function PostChargesPage({
                   <SubmitButton>Add Charge</SubmitButton>
                 </form>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-1.5 border-t border-line bg-surface-3 px-[20px] py-2">
-                  <span className="microlabel mr-1">Quick issue</span>
-                  {PHARMACY_QUICK_ADD.map((q) => (
-                    <form key={q.description} action={addManualLine}>
-                      <SubmissionToken />
-                      <input type="hidden" name="encounterId" value={encounterId} />
-                      <input type="hidden" name="description" value={q.description} />
-                      <input type="hidden" name="category" value={q.category} />
-                      <input type="hidden" name="qty" value={q.qty} />
-                      <input type="hidden" name="rate" value={q.rate} />
-                      <SubmitButton variant="secondary" size="sm">
-                        <Plus size={11} strokeWidth={2.5} className="text-ink-3" />
-                        {q.description}
-                        <span className="tnum text-ink-3">
-                          {q.qty} × {inr(q.rate)}
-                        </span>
-                      </SubmitButton>
-                    </form>
-                  ))}
-                </div>
+                {/* No quick-issue chips (GAP-063, owner decision D-16 A): they
+                    posted fixed prices that differed from the drug master and
+                    moved no stock. A pharmacy charge is typed here or comes
+                    from dispensing. */}
               </Panel>
             </>
           )}
