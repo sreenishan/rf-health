@@ -12,7 +12,7 @@ import {
   vitals, first } from "@/lib/db";
 import { ENCOUNTER_STATUS, ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { isClosedVisit } from "@/lib/visit-closure";
-import { VOIDED_VISIT_NOTE, canAdviseAdmission, reopenedForBilling } from "@/lib/void-reopen";
+import { VOIDED_VISIT_NOTE, canAdviseAdmission, reopenedForBilling, visitEnded } from "@/lib/void-reopen";
 import { voidCount } from "@/lib/billing";
 import { VisitClosedPanel } from "@/components/visit-closure";
 import { encounterNoteTemplate, noteSpecialtySection } from "@/lib/specialties";
@@ -124,6 +124,9 @@ export default async function ConsultationPage({
   // Not on a visit that has ended: a voided bill reopens it for billing only
   // (D-06), and adviseAdmission refuses it too.
   const canAdvise = canAdviseAdmission(enc);
+  // The unsigned note's "Sign & Advise Admission": as before, except never on
+  // a visit that has ended.
+  const adviseFromNote = !visitEnded(enc);
   const adviceReached =
     ENCOUNTER_STATUS_ORDER.indexOf(enc.status as EncounterStatus) >=
     ENCOUNTER_STATUS_ORDER.indexOf("admission_advised");
@@ -271,14 +274,17 @@ export default async function ConsultationPage({
                     note={
                       <>
                         <Lock size={12} className="shrink-0" />
-                        Both buttons sign the note. Signing is final: a note cannot be edited, withdrawn or unsigned.
+                        {adviseFromNote ? "Both buttons sign the note. " : ""}Signing is final: a note cannot be edited, withdrawn or unsigned.
                       </>
                     }
                   >
-                    <SubmitButton name="intent" value="advise" variant="secondary">
-                      <BedDouble size={14} />
-                      Sign &amp; Advise Admission
-                    </SubmitButton>
+                    {/* Not on a visit that has ended (D-06): the action refuses it too. */}
+                    {adviseFromNote && (
+                      <SubmitButton name="intent" value="advise" variant="secondary">
+                        <BedDouble size={14} />
+                        Sign &amp; Advise Admission
+                      </SubmitButton>
+                    )}
                     <SubmitButton name="intent" value="sign" size="lg">
                       <PenLine size={14} />
                       Sign &amp; Save Note

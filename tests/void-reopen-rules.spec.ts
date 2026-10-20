@@ -77,6 +77,9 @@ test("the wording is the report's", () => {
 test("the consultation screen offers Advise Admission only through canAdviseAdmission, and names a voided visit", () => {
   const page = read("src/app/(app)/doctor/consult/[encounterId]/page.tsx");
   expect(page).toContain("const canAdvise = canAdviseAdmission(enc);");
+  // An unsigned note's "Sign & Advise Admission" is not offered on an ended visit either.
+  expect(page).toContain("const adviseFromNote = !visitEnded(enc);");
+  expect(page).toMatch(/\{adviseFromNote && \(\s*<SubmitButton name="intent" value="advise"/);
   // No "Admission advised" badge on a visit that never reached it (a voided one).
   expect(page).toContain(") : closed || !adviceReached ? null : (");
   expect(page).toMatch(/reopenedForBilling\(enc, voids\)\s*\?\s*VOIDED_VISIT_NOTE/);
