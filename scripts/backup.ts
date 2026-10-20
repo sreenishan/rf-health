@@ -10,6 +10,10 @@
  * table and a manifest. Restore refuses any database that already has data
  * (beyond the default rows a migration ships, see MIGRATION_FILLED), so it can
  * never overwrite anything: migrate a fresh database, then restore.
+ *
+ * Each prints which database it acts on first (project reference and port
+ * only), and `db:backup:prod` refuses to run when a DATABASE_URL in the shell
+ * would win over .env.prod.local (./database-target.mjs).
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -17,6 +21,7 @@ import { getTableName, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { WIPE_ORDER } from "@/lib/db/bootstrap";
 import { failureMessage } from "@/lib/db/errors";
+import { checkDatabaseTarget } from "./database-target.mjs";
 
 /**
  * Every table except the short-lived security ones: a live session id is a
@@ -96,6 +101,7 @@ async function restore(dir: string) {
 
 async function main() {
   const [command, arg] = process.argv.slice(2);
+  if (command === "backup" || command === "restore") checkDatabaseTarget({ production: command === "backup" && arg === "prod" });
   if (command === "backup") await backup(arg || "dev");
   else if (command === "restore") await restore(arg);
   else {

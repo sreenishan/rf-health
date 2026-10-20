@@ -12,6 +12,8 @@ import {
   type LoginFields,
 } from "../src/lib/security-events";
 import { FAILURE_WINDOW_MS, MAX_FAILURES, isLocked, throttleKey, whenCountingFails, windowStart } from "../src/lib/sign-in-lock";
+import { recordRefusalOnce, type RefusalRecord } from "../src/lib/security-record";
+import * as schema from "../src/lib/db/schema";
 import { DrizzleQueryError, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 
@@ -25,7 +27,10 @@ import { drizzle } from "drizzle-orm/node-postgres";
  * - GAP-154: route ids are parsed with a range check: nothing outside 1 to
  *   2,147,483,647 (the integer id columns) reaches the database.
  * - GAP-090: what a refused screen or action records, and the one-a-minute
- *   repeat rule.
+ *   repeat rule. F2: recording a refusal only TRIES its advisory lock
+ *   (pg_try_advisory_xact_lock) and returns at once when another request holds
+ *   it; the blocking form is never sent, so no request waits on another's
+ *   logging (recordRefusalOnce, against a stand-in client).
  * - GAP-091: the sign-in lock's threshold and window are unchanged, and a
  *   password the administrator sets says when it cleared a lock. An attempt
  *   that cannot be counted is refused unchecked, except where the lock's
@@ -132,6 +137,107 @@ test("GAP-090: refusals are recorded once a minute per login and target, under t
   expect(actionsIn("access_refused").sort()).toEqual(["access.action_refused", "access.page_refused"]);
   expect(SECURITY_ACTIONS["user.sign_in_lock_cleared"].category).toBe("users");
   expect(SECURITY_ACTIONS["password.change_refused"].category).toBe("passwords");
+});
+
+/* ── F2: recording a refusal tries its lock and never waits for it ───────── */
+
+type SentQuery = { text: string; params: unknown[] };
+
+/**
+ * A stand-in pg client for recordRefusalOnce, answering as Postgres would.
+ * `held`: another request holds this refusal's advisory lock, so the TRIED
+ * lock answers false at once, and the BLOCKING form (pg_advisory_xact_lock)
+ * never answers: it would wait for that request. `recent`: rows the repeat
+ * check finds. `lockFails`: the lock statement itself fails.
+ */
+function refusalClient(o: { held: boolean; recent?: number; lockFails?: Error }) {
+  const sent: SentQuery[] = [];
+  const client = {
+    query: (q: string | { text: string }, params?: unknown[]) => {
+      const text = typeof q === "string" ? q : q.text;
+      sent.push({ text, params: params ?? [] });
+      if (/pg_try_advisory_xact_lock\(/.test(text)) {
+        return o.lockFails ? Promise.reject(o.lockFails) : Promise.resolve({ rows: [{ locked: !o.held }], rowCount: 1 });
+      }
+      if (/pg_advisory_xact_lock\(/.test(text)) return o.held ? new Promise(() => {}) : Promise.resolve({ rows: [{}], rowCount: 1 });
+      if (/^select .* from "security_event"/i.test(text)) {
+        return Promise.resolve({ rows: Array.from({ length: o.recent ?? 0 }, (_, i) => [i + 1]), rowCount: o.recent ?? 0 });
+      }
+      return Promise.resolve({ rows: [], rowCount: 0 });
+    },
+  };
+  // The app's schema, as the real database has it.
+  return { db: drizzle(client as never, { schema }), sent };
+}
+
+/** Each statement sent, as the step it is. */
+const steps = (sent: SentQuery[]) =>
+  sent.map(({ text }) =>
+    /^begin/i.test(text) ? "begin"
+    : /^commit/i.test(text) ? "commit"
+    : /^rollback/i.test(text) ? "rollback"
+    : /pg_try_advisory_xact_lock\(/.test(text) ? "try-lock"
+    : /pg_advisory_xact_lock\(/.test(text) ? "wait-lock"
+    : /^select/i.test(text) ? "select"
+    : /^insert/i.test(text) ? "insert"
+    : text
+  );
+
+/** The promise's value, or "still waiting" if it has not settled within `ms`. */
+async function settled<T>(p: Promise<T>, ms = 2_000): Promise<T | "still waiting"> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waiting = new Promise<"still waiting">((resolve) => (timer = setTimeout(() => resolve("still waiting"), ms)));
+  try {
+    return await Promise.race([p, waiting]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const REFUSAL: RefusalRecord = {
+  actorId: 7,
+  action: "access.page_refused",
+  entity: "/billing/1",
+  summary: "Sujatha (Nurse) was refused the screen /billing/1",
+  changes: [],
+  source: { ip: null, userAgent: null },
+};
+const REFUSED_AT = new Date("2026-10-19T10:00:00Z");
+const TRY_LOCK = "select pg_try_advisory_xact_lock(hashtext('access_refused'), hashtext($1)) as locked";
+
+test("F2: a refusal being recorded by another request: the lock is only tried, and it returns at once without a read or a write", async () => {
+  const { db, sent } = refusalClient({ held: true });
+  // With a blocking lock (pg_advisory_xact_lock, which F2 replaced on the hardening branch before PR #14 merged) this never settles: it waits for the holder.
+  expect(await settled(recordRefusalOnce(db, REFUSAL, REFUSED_AT)), "it waited for the other request's lock").toBe("being-recorded");
+  expect(steps(sent)).toEqual(["begin", "try-lock", "commit"]);
+  expect(sent[1].text).toBe(TRY_LOCK);
+  expect(sent[1].params).toEqual(["7|access.page_refused|/billing/1"]);
+  expect(sent.filter((q) => /pg_advisory_xact_lock\(/.test(q.text)), "the blocking lock is never sent").toEqual([]);
+});
+
+test("F2: with the lock, a refusal already recorded this minute is not written again", async () => {
+  const { db, sent } = refusalClient({ held: false, recent: 1 });
+  expect(await settled(recordRefusalOnce(db, REFUSAL, REFUSED_AT))).toBe("already-recorded");
+  expect(steps(sent)).toEqual(["begin", "try-lock", "select", "commit"]);
+  // The repeat check: this action, since one minute before, by this login, on this target.
+  expect(sent[2].params).toEqual(["access.page_refused", "2026-10-19T09:59:00.000Z", 7, "/billing/1", 1]);
+});
+
+test("F2: with the lock and nothing recorded this minute, exactly one event is inserted", async () => {
+  const { db, sent } = refusalClient({ held: false, recent: 0 });
+  expect(await settled(recordRefusalOnce(db, REFUSAL, REFUSED_AT))).toBe("recorded");
+  expect(steps(sent)).toEqual(["begin", "try-lock", "select", "insert", "commit"]);
+  expect(sent[1].text).toBe(TRY_LOCK);
+  expect(sent[3].text).toMatch(/^insert into "security_event"/);
+  expect(sent[3].params).toEqual(expect.arrayContaining(["access.page_refused", 7, "/billing/1", REFUSAL.summary]));
+});
+
+test("F2: a lock statement that fails rolls the transaction back and rejects (the caller treats recording as best effort)", async () => {
+  const cancelled = Object.assign(new Error("canceling statement due to statement timeout"), { code: "57014" });
+  const { db, sent } = refusalClient({ held: false, lockFails: cancelled });
+  const outcome = await settled(recordRefusalOnce(db, REFUSAL, REFUSED_AT).then(() => "resolved", () => "rejected"));
+  expect(outcome).toBe("rejected");
+  expect(steps(sent)).toEqual(["begin", "try-lock", "rollback"]);
 });
 
 test("GAP-091: the lock's threshold and window are unchanged; My Account counts under the username", () => {

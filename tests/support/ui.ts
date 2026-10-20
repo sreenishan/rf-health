@@ -166,14 +166,27 @@ export function panel(page: Page, title: RegExp | string): Locator {
 }
 
 /**
+ * The error screens' headings: "Unable to load this page"
+ * (`app/(app)/error.tsx`) and "Unable to prepare this document"
+ * (`app/(print)/error.tsx`).
+ */
+export const ERROR_SCREEN = /^Unable to (load this page|prepare this document)$/;
+
+/**
  * Wait until the page's own content is on screen. page.goto resolves on the
  * load event, but React 19.2+ (Next 16) reveals streamed content a moment
  * later, so a count(), innerText() or toHaveCount(0) read straight after goto
  * can see only the loading skeleton. Screens built on PageHeader render an h1;
  * the skeleton and the shell do not.
+ *
+ * The error screens render an h1 too, so this also fails when one of them is
+ * shown (TL-03): a check that something is NOT shown would otherwise pass on a
+ * page that never rendered. Only the error screens: No access is a screen a
+ * spec may expect after this (cross-specialty.spec.ts).
  */
 export async function pageShown(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: ERROR_SCREEN })).toHaveCount(0);
 }
 
 /**

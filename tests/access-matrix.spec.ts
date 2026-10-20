@@ -26,8 +26,9 @@ import { RUN, registerPatient, signInAs } from "./support/journey";
  *     crafted post (as a form without script sends it) is refused by the role
  *     check ("Your role does not allow that action.", or sign-in), never an
  *     error, and writes nothing: no audit row, no security event other than
- *     the refusal itself (GAP-090). The administrator passes every role check
- *     (owner decision P0-15), so it is never in the refused set.
+ *     the refusal itself (GAP-090). The administrator passes every role check,
+ *     so it is never in the refused set: current design; P0-15 decided 19 Oct
+ *     (administrator to stop authoring clinical records), not yet implemented.
  *  3. Every page route x every role and signed out: a screen the role may
  *     open renders; any other shows No access (signed out: sign-in), and a
  *     refused response carries no patient's UHID.

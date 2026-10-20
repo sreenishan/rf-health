@@ -147,8 +147,26 @@ Vercel project `rf-health (Vercel account sreenivasanshanmugham@gmail.com, team 
 
 ```bash
 git push                  # deploys automatically (Vercel is connected to GitHub)
-npx vercel deploy --prod --scope d302   # manual fallback
+npx vercel deploy --prod --scope d302   # manual fallback for new code (see below)
 ```
+
+The CLI fallback uploads the folder it runs in, exactly as it is: run it only
+from a clean checkout of `main`, never from a worktree, which may be on
+another branch. Link that checkout once first: `npx vercel link --scope d302`
+and choose the existing `rf-health` project (answer Yes to "Link to existing
+project?"); never create a new one.
+
+**A change to environment variables only** (a rotated `DATABASE_URL`,
+`HMS_ENV`, any flag) needs no new code and no CLI deploy. Vercel applies
+changed variables only to new deployments, so after saving them open the
+Vercel Dashboard, **Deployments**, the current **Production** deployment,
+the ⋯ menu, **Redeploy**: the same commit is deployed again with the new
+values.
+
+**Instant Rollback** (or promoting an older deployment) brings back that
+deployment's environment values as well, an old `DATABASE_URL` included.
+After rotating a credential, do not roll back to a deployment made before the
+rotation; fix forward and redeploy instead.
 
 Server times are pinned to India Standard Time in `src/instrumentation.ts`,
 because Vercel runs on UTC.
@@ -276,9 +294,22 @@ password, and names the logins to set first.
   password must differ from the current one.
 - Logins created before this rule may still use the old shared demo password.
   The owner checks, read-only, how many still do (prints usernames, never a
-  hash; exit code 1 if any): `npm run db:check-passwords:prod` (or
-  `db:check-passwords` for dev), then types the old password at the prompt.
-  Reset each one listed in Masters, Users & Roles.
+  hash): `npm run db:check-passwords:prod` (or `db:check-passwords` for dev),
+  with the old password in `HMS_CHECK_PASSWORD` for that one command, or typed
+  at the hidden prompt. The prompt is offered only in a terminal (PowerShell,
+  Windows Terminal); where input is not one (Git Bash's window, a CI job, input
+  redirected or closed) it asks for `HMS_CHECK_PASSWORD` instead. It first
+  prints which database it reads (project reference and port). Reset each
+  login listed in Masters, Users & Roles. Exit codes:
+  - `0`: no login matches, and only together with the line "Logins that
+    still sign in with this password: 0.";
+  - `1`: at least one login matches (each is listed);
+  - `2`: no password given (none typed, the input closed, or no terminal to
+    ask at): nothing checked;
+  - `3`: the connection or the query failed: nothing checked;
+  - `4`: it could not start (its modules, no `DATABASE_URL`, or a
+    `DATABASE_URL` in the shell that would win over `.env.prod.local`):
+    nothing checked.
 - Locked out with demo mode off? In the Supabase SQL editor run
   `update hospital_profile set demo_mode = true;` and reload the login page.
 

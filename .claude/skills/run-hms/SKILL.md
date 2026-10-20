@@ -51,8 +51,15 @@ the other.
   `npm run db:seed` seeds it. Reset Demo needs `HMS_ALLOW_RESET=1` in
   `.env.local` (restart after adding it). Cookies are Secure by default, which
   `http://localhost` accepts. `.env.example` lists every variable.
-- **Production:** https://rf-health.vercel.app. Redeploy with
-  `npx vercel deploy --prod --scope d302`. Env vars
+- **Production:** https://rf-health.vercel.app. A change to environment
+  variables only: Vercel Dashboard > Deployments > current Production > ⋯ >
+  Redeploy (never a CLI deploy). New code deploys on `git push`; the CLI
+  fallback (`npx vercel deploy --prod --scope d302`) is for new code only, run
+  from a clean, linked checkout of `main`, never a worktree. Link that checkout
+  once first: `npx vercel link --scope d302` and choose the existing
+  `rf-health` project (answer Yes to "Link to existing project?"); never create
+  a new one. Instant Rollback or promoting an older deployment brings back its
+  old environment values (an old `DATABASE_URL` included). Env vars
   there: `DATABASE_URL` (sensitive) and `HMS_ENV=production` (Reset Demo and
   auto-seeding refused, cookies Secure). Server time is
   pinned to IST in `src/instrumentation.ts`. Use the `pg` driver on port 6543 (postgres.js stalled; session mode 5432 hit the 15-connection limit);

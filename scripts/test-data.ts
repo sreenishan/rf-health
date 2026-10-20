@@ -22,6 +22,10 @@
  *   npm run db:testdata          dev (.env.local)
  *   npm run db:testdata:prod     production (.env.prod.local, --target=prod); back up first
  *   npm run db:testdata:check    read-only consistency check of the batch (…:prod for production)
+ *
+ * It prints which database it acts on first (project reference and port
+ * only), and a production run refuses when a DATABASE_URL in the shell would
+ * win over .env.prod.local (./database-target.mjs).
  */
 process.env.TZ = "Asia/Kolkata";
 import fs from "node:fs";
@@ -37,6 +41,7 @@ import { templateFor, refText, deriveFlag, rangeFor, sampleNo, isImaging, type A
 import { inferModality, defaultTechnique } from "@/app/(app)/radiology/_lib/studies";
 import { drugLabel, exactStockMatch } from "@/lib/drug-identity";
 import { prescriptionLineError } from "@/lib/prescribing";
+import { checkDatabaseTarget } from "./database-target.mjs";
 
 const COMMIT = process.argv.includes("--commit");
 // Dev by default. Production only when named explicitly (owner request, 14 Oct 2026).
@@ -257,6 +262,7 @@ function normalValue(a: Analyte, p: P, testName: string): string | null {
 
 /* ── main ───────────────────────────────────────────────────────────────── */
 async function main() {
+  checkDatabaseTarget({ production: TARGET === "prod" });
   if (new Date().getTimezoneOffset() !== -330) throw new Error("timezone must be IST (TZ=Asia/Kolkata)");
   const url = new URL(process.env.DATABASE_URL ?? "postgres://x");
   const ref = url.username.split(".")[1] ?? "";
