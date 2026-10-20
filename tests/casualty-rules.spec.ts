@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { expect, test } from "@playwright/test";
 import {
   STILL_TO_BE_SEEN,
@@ -265,6 +267,28 @@ test.describe("who may open the casualty board (HMIS-004)", () => {
     for (const role of ROLES) {
       expect(canAccess(role, "/emergency"), `${role} on the board`).toBe(board.includes(role));
       expect(canAccess(role, "/emergency/new"), `${role} on the intake`).toBe(intake.includes(role));
+    }
+  });
+});
+
+/* ── Casualty intake: the picker's Register link (CD-1) ── */
+
+const REPO = path.resolve(__dirname, "..");
+const read = (p: string) => fs.readFileSync(path.join(REPO, p), "utf8");
+
+test.describe("casualty intake", () => {
+  test("Register Patient is offered on the intake only to roles that can open it; a nurse is told to ask the front desk (CD-1)", () => {
+    // Every role that opens the intake, and whether it may register.
+    expect(canAccess("front_desk", "/patients/new")).toBe(true);
+    expect(canAccess("admin", "/patients/new")).toBe(true);
+    expect(canAccess("nurse", "/patients/new")).toBe(false);
+    expect(canAccess("nurse", "/emergency/new")).toBe(true);
+
+    const picker = read("src/app/(app)/appointments/_lib/scheduling-ui.tsx");
+    expect(picker).toContain('export const ASK_FRONT_DESK = "Ask the front desk to register the patient.";');
+    expect(picker).toMatch(/canRegister \? \(\s*<Link href="\/patients\/new"/);
+    for (const page of ["src/app/(app)/emergency/new/page.tsx", "src/app/(app)/appointments/new/page.tsx"]) {
+      expect(read(page), page).toContain('const canRegister = canAccess(user.role, "/patients/new");');
     }
   });
 });
