@@ -73,6 +73,8 @@ export default async function BookAppointmentPage({
   if (!canAct(user.role, "bookAppointment")) redirect("/no-access");
   await ensureSeeded();
   const sp = await searchParams;
+  // The picker's "Register Patient" (after a search that finds nobody), only where it opens (CD-1).
+  const canRegister = canAccess(user.role, "/patients/new");
 
   const today = new Date();
   const day = parseIsoDate(sp.date, today);
@@ -312,6 +314,7 @@ export default async function BookAppointmentPage({
           carry={pickerCarry}
           q={q}
           note={`· for ${chosen ? `${chosen.name}, ` : ""}${fmtDate(day)}${wanted ? ` at ${slotLabel(wanted)}` : ""}`}
+          canRegister={canRegister}
         />
       ) : (
         <form action={bookAppointment}>
@@ -325,6 +328,7 @@ export default async function BookAppointmentPage({
             carry={pickerCarry}
             q={q}
             selected={selectedPatient}
+            canRegister={canRegister}
           />
 
           {/* ── 2 · Consultant ─────────────────────────────────────────── */}

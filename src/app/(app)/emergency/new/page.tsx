@@ -20,7 +20,7 @@ import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { InpatientNotice } from "@/components/inpatient-notice";
 import { withParams } from "../../appointments/_lib/scheduling";
 import { PatientPicker, StepTitle } from "../../appointments/_lib/scheduling-ui";
-import { requirePageAccess } from "@/lib/auth";
+import { canAccess, requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
@@ -81,9 +81,12 @@ export default async function CasualtyIntakePage({
     complaint?: string;
   }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   await ensureSeeded();
   const sp = await searchParams;
+  // Nurses open the intake but not registration: the picker offers "Register
+  // Patient" only where it opens, and tells anyone else to ask the front desk (CD-1).
+  const canRegister = canAccess(user.role, "/patients/new");
 
   const now = new Date();
   const q = (sp.q ?? "").trim();
@@ -167,6 +170,7 @@ export default async function CasualtyIntakePage({
           carry={carry}
           q={q}
           note="· identify the arrival before triaging"
+          canRegister={canRegister}
         />
       ) : (
         <form action={registerCasualtyArrival}>
@@ -179,6 +183,7 @@ export default async function CasualtyIntakePage({
             carry={carry}
             q={q}
             selected={selectedPatient}
+            canRegister={canRegister}
           />
 
           {/* An inpatient right now: warned, not refused (owner roadmap P0-13). */}
