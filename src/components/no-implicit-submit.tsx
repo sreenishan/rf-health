@@ -16,6 +16,11 @@
  * included). Enter in a box (a textarea) still starts a new line, and Enter on
  * a focused button still presses it.
  *
+ * Not covered: Enter on a focused radio button or checkbox. Chromium does not
+ * treat those as one-line fields; it presses the first submit button that is
+ * NOT disabled, past this one (checked 20 Oct 2026 in the headless shell the
+ * tests use). Stopping that needs a keydown handler, i.e. client JavaScript.
+ *
  * Put it FIRST in the form, before any other submit button: only the first
  * submit button is the default one. tests/no-implicit-submit.spec.ts holds
  * every consequential form to that.
