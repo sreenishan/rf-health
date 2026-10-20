@@ -235,6 +235,42 @@ body {
   }
 }
 
+/* While a sticky action bar (a note's Sign bar) is on the page, the toast
+   stack rises clear of it, so a toast that stays never sits over the Sign
+   buttons (UI-10): from sm the bar is about 80px tall, on a phone it wraps to
+   about 140px. Elsewhere the stack keeps its own place. Unlayered, so it
+   outranks the stack's bottom utilities. */
+body:has([data-sticky-action-bar]) [data-toast-stack] {
+  bottom: 96px;
+}
+@media (width < 40rem) {
+  body:has([data-sticky-action-bar]) [data-toast-stack] {
+    bottom: 168px;
+  }
+}
+
+/* While a dialog is open (the patient quick view, the search palette, the
+   phone nav drawer), the stack sits beneath its scrim, so a toast that stays
+   never covers the dialog's own controls; it is on top again once the dialog
+   closes (UI-10). Unlayered, so it outranks the stack's z-[60]. */
+body:has([aria-modal="true"]) [data-toast-stack] {
+  z-index: 40;
+}
+
+/* While a toast that stays is shown, the Toaster sets --toast-stack-clear to
+   the room the stack takes up from the bottom of the window. The page gains
+   that much room at its end, so its last control can always be scrolled clear
+   of the stack, and focus scrolling keeps a focused control above it (UI-10).
+   The main column's own padding is unchanged. */
+#main-content::after {
+  content: "";
+  display: block;
+  height: var(--toast-stack-clear, 0px);
+}
+html {
+  scroll-padding-bottom: var(--toast-stack-clear, 0px);
+}
+
 /* Tabular figures everywhere a number is compared down a column. */
 .tnum {
   font-variant-numeric: tabular-nums;

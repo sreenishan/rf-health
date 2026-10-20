@@ -353,7 +353,11 @@ export default async function WardIndentsPage({
                 <SubmissionToken />
                 <div>
                   <Cap>Ward</Cap>
-                  <Select name="wardId" required defaultValue={wards[0].id}>
+                  {/* Nothing chosen for the ward (UI-14): ward and drug are picked. */}
+                  <Select name="wardId" required defaultValue="">
+                    <option value="" disabled>
+                      Choose a ward…
+                    </option>
                     {wards.map((w) => (
                       <option key={w.id} value={w.id}>
                         {w.name}
@@ -363,7 +367,10 @@ export default async function WardIndentsPage({
                 </div>
                 <div>
                   <Cap>Drug</Cap>
-                  <Select name="drugId" required defaultValue={drugs[0].id}>
+                  <Select name="drugId" required defaultValue="">
+                    <option value="" disabled>
+                      Choose a drug…
+                    </option>
                     {drugs.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.name}
@@ -380,7 +387,6 @@ export default async function WardIndentsPage({
                     min={1}
                     step={1}
                     required
-                    placeholder="50"
                     className="tnum text-right"
                   />
                 </div>

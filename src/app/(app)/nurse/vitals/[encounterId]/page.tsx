@@ -104,7 +104,7 @@ export default async function RecordVitalsPage({
                 <>
                   <Activity size={12} className="shrink-0" />
                   Saving files the reading and sends {row.pat.name.split(" ")[0]} through to{" "}
-                  {row.doc.name} as Vitals Done.
+                  {row.doc.name} as Vitals Done. Leave a box empty if it was not measured.
                 </>
               }
             >

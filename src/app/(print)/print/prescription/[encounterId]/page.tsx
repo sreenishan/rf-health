@@ -10,7 +10,7 @@ import {
   drug,
   prescription,
   vitals, first, type Consultant, type Prescription } from "@/lib/db";
-import { hasRecordedAllergy } from "@/lib/allergy";
+import { AllergyPrintLine } from "@/components/allergy-status";
 import { encounterNoteTemplate } from "@/lib/specialties";
 import { documentSignedByText, recorderNames, signerOf, signersById } from "@/lib/signers";
 import { recordedByText, recorderName } from "@/lib/recorded-by";
@@ -25,8 +25,14 @@ import { latestByEncounter, vitalsParts } from "@/app/(app)/doctor/_lib/vitals";
 import { requireSignedIn } from "@/lib/auth";
 import { consultantsOfRecord } from "@/lib/stay-movements";
 import { parseId } from "@/lib/ids";
+import { prescriptionTitle } from "@/lib/document-titles";
 
 export const dynamic = "force-dynamic";
+
+/** The tab and "Save as PDF" name: the prescription and its OP number (UI-12). */
+export async function generateMetadata({ params }: { params: Promise<{ encounterId: string }> }) {
+  return prescriptionTitle((await params).encounterId);
+}
 
 export default async function PrescriptionDocument({
   params,
@@ -166,21 +172,8 @@ export default async function PrescriptionDocument({
       />
 
       {/* Red only when the text names an allergy (the shared rule in
-          @/lib/allergy); a none-phrase such as "Nil known" prints plainly. */}
-      {allergies &&
-        (hasRecordedAllergy(allergies) ? (
-          <p
-            data-allergy="recorded"
-            className="avoid-break mt-2.5 border border-critical-border bg-critical-soft px-2 py-1 text-[11px] font-semibold text-critical"
-          >
-            KNOWN ALLERGIES: {allergies}
-          </p>
-        ) : (
-          <p data-allergy="none-known" className="avoid-break mt-2.5 text-[10px] text-ink-2">
-            <span className="uppercase tracking-wide text-ink-3">Known allergies: </span>
-            {allergies}
-          </p>
-        ))}
+          @/lib/allergy); "Nil known" and "Not recorded" print plainly. */}
+      <AllergyPrintLine allergies={allergies} />
 
       {latestVitals && (
         <p className="avoid-break mt-2.5 text-[10px] text-ink-2">

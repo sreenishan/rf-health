@@ -42,6 +42,19 @@ async function expectHeldOnAccount(page: Page) {
   await expect(page.locator("[data-password-change-required]")).toBeVisible();
 }
 
+/**
+ * A refusal shown as an error toast, then dismissed. An error toast stays
+ * until its Dismiss button is pressed and takes the pointer (UI-10); on My
+ * Account two refusals stacked rise over Change Password, which the next
+ * attempt presses, so each is dismissed first, as a person would.
+ */
+async function dismissRefusal(page: Page, text: RegExp) {
+  const refusal = page.getByRole("alert").filter({ hasText: text });
+  await expect(refusal).toBeVisible();
+  await refusal.getByRole("button", { name: "Dismiss notification" }).click();
+  await expect(refusal).toHaveCount(0);
+}
+
 test("a password reset by the administrator must be changed at the next sign-in; nothing else opens until then", async ({
   page,
   browser,
@@ -74,13 +87,16 @@ test("a password reset by the administrator must be changed at the next sign-in;
   await changeOwnPassword(user, temporary, "Welcome@2026");
   await expect(user.getByText(/too common or too simple/)).toBeVisible();
   await expectHeldOnAccount(user);
+  await dismissRefusal(user, /too common or too simple/);
   await changeOwnPassword(user, temporary, temporary);
   await expect(user.getByText(/different from your current one/)).toBeVisible();
   await expectHeldOnAccount(user);
+  await dismissRefusal(user, /different from your current one/);
   await changeOwnPassword(user, temporary, `${temporary}x`.replace("Reset", "Priya"));
   // The refusal itself: the password hint under the form also says "the username or the person's name".
   await expect(user.getByText(/Do not use the username or the person's name/)).toBeVisible();
   await expectHeldOnAccount(user);
+  await dismissRefusal(user, /Do not use the username or the person's name/);
 
   // Their own password: the workspace opens, and the next sign-in goes straight there.
   const own = freshPassword("Own");

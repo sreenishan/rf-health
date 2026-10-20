@@ -1,8 +1,9 @@
+import { AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { LAB_ORDER_STATUS } from "@/lib/constants";
 import { flagLabel, flagMark, type Analyte, type Flag } from "./analytes";
-import { LAB_STAGE_TONE, type LabStage } from "./queries";
+import { LAB_STAGE_TONE, type FlagCounts, type LabStage } from "./queries";
 
 /**
  * Laboratory-local furniture. Two things this module needs that no other screen
@@ -99,3 +100,59 @@ export function FlagMark({
     </span>
   );
 }
+
+const MARK =
+  "inline-flex items-center gap-1 whitespace-nowrap rounded-[3px] border px-1.5 py-[2px] text-[10.5px] font-semibold leading-none tracking-[0.04em]";
+
+/**
+ * A critical value on a list (UI-04): its own red mark, with an icon and
+ * the words, ahead of everything else in the cell. Red is kept for critical.
+ */
+export function CriticalMark({ count, className }: { count: number; className?: string }) {
+  return (
+    <span data-critical-mark className={cn(MARK, "border-critical-border bg-critical-soft text-critical", className)}>
+      <AlertTriangle size={11} strokeWidth={2.5} aria-hidden />
+      <span className="tnum">C *</span>
+      {count} critical
+    </span>
+  );
+}
+
+/**
+ * The out-of-range values of one order on a list (UI-04): a critical value
+ * first, in red, then which way the others are off, in warn ("H 2", "L 2",
+ * "A 1" for a choice outside its normal set), then "4 of 9". Letters as well
+ * as colour, as on the report.
+ */
+export function FlagSummary({ flags, abnormal, total }: { flags: FlagCounts; abnormal: number; total: number }) {
+  if (abnormal === 0) return <span className="text-[12px] text-ink-3">All within range</span>;
+  const others: [string, number, string][] = [
+    ["H", flags.high, "High"],
+    ["L", flags.low, "Low"],
+    ["A", flags.abnormal, "Abnormal"],
+  ];
+  return (
+    <span
+      data-flag-summary
+      data-critical={flags.critical}
+      className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] font-medium"
+    >
+      {flags.critical > 0 && <CriticalMark count={flags.critical} />}
+      {others
+        .filter(([, n]) => n > 0)
+        .map(([mark, n, label]) => (
+          <span key={mark} title={`${n} ${label}`} className={cn(MARK, "border-warn-border bg-warn-soft text-warn")}>
+            <span className="tnum">{mark}</span>
+            {n}
+          </span>
+        ))}
+      <span className={cn("tnum", flags.critical > 0 ? "text-ink-2" : "text-warn")}>
+        {abnormal} of {total}
+      </span>
+    </span>
+  );
+}
+
+/** A list row holding a critical value: tinted, with a red edge on its first cell. */
+export const CRITICAL_ROW =
+  "bg-critical-soft/60 [&>td:first-child]:shadow-[inset_3px_0_0_var(--color-critical)]";

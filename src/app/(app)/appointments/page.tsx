@@ -32,6 +32,8 @@ import {
 } from "./_lib/scheduling";
 import { AppointmentBadge, Figure, FigureRule, FillMeter } from "./_lib/scheduling-ui";
 import { ListView } from "./_lib/list-view";
+import { FocusClearOfPinned } from "@/components/focus-clear-of-pinned";
+import { PinnedRowOffset } from "@/components/pinned-row-offset";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 
@@ -260,10 +262,34 @@ export default async function AppointmentsPage({
           </span>
         }
       >
-        {/* Eight consultant columns need room: below that width the grid
-            scrolls sideways inside the panel rather than crushing the slots. */}
-        <div className="table-scroll overflow-x-auto">
-        <table className="w-full min-w-[940px] table-fixed border-collapse">
+        {/* The grid box is its own scroller (UI-02): the two header rows stick
+            to its top and the slot times to its left edge, so the day reads
+            from the first session band and 9:00 am, a column never loses its
+            doctor, and below eight columns' width the grid scrolls sideways
+            with the times still in view. Separate borders, so the pinned
+            cells keep theirs while the grid scrolls under them. A slot that
+            takes keyboard focus ends clear of the pinned parts and the grid's
+            edges, its 3px focus ring included: the scroll padding (the header
+            rows and the slot column, plus the ring) guides the browser's own
+            scroll, and FocusClearOfPinned finishes it where the browser
+            leaves a partly visible slot under them, however many doctors
+            there are and however tall the header rows wrap. The outermost
+            slots keep 4px to the slot column, the right edge and the bottom,
+            room for the ring where the grid can scroll no further.
+            A department's name stays on one line, cut short with an ellipsis
+            where its columns are too narrow (its full name in the cell's text
+            and title), so the department row stays one line (22px) high and
+            never reaches past the table (a doctor's cell clips what it cannot
+            fit, too, however many doctors there are); the doctors' row sticks
+            where it ends (--pinned-row-1, set by PinnedRowOffset, which
+            follows that one line when a larger text size makes it taller). */}
+        <div
+          data-day-grid
+          className="table-scroll relative max-h-[max(360px,calc(100vh-260px))] scroll-pt-[calc(var(--pinned-row-1,22px)+48px)] scroll-pl-[66px] overflow-auto"
+        >
+        <FocusClearOfPinned />
+        <PinnedRowOffset />
+        <table className="w-full min-w-[940px] table-fixed border-separate border-spacing-0">
           <colgroup>
             <col className="w-[62px]" />
             {doctors.map((c) => (
@@ -272,23 +298,22 @@ export default async function AppointmentsPage({
           </colgroup>
 
           <thead>
-            {/* Two header rows, both pinned under the application header, so a
-                column never loses the name of the doctor it belongs to. */}
             <tr>
-              <th className="sticky top-[60px] z-10 h-[22px] border-b border-line bg-surface-3" />
+              <th className="sticky left-0 top-0 z-30 h-[22px] border-b border-line bg-surface-3" />
               {groups.map((g) => (
                 <th
                   key={g.department}
                   colSpan={g.span}
                   scope="colgroup"
-                  className="microlabel sticky top-[60px] z-10 h-[22px] border-b border-l border-line bg-surface-3 px-2 text-left"
+                  title={g.department}
+                  className="microlabel sticky top-0 z-20 h-[22px] border-b border-l border-line bg-surface-3 px-2 text-left"
                 >
-                  {g.department}
+                  <span className="block truncate">{g.department}</span>
                 </th>
               ))}
             </tr>
             <tr>
-              <th className="microlabel sticky top-[82px] z-10 h-[38px] border-b border-line-2 bg-white px-2 text-left align-middle">
+              <th className="microlabel sticky left-0 top-[var(--pinned-row-1,22px)] z-30 h-[38px] border-b border-line-2 bg-white px-2 text-left align-middle">
                 Slot
               </th>
               {doctors.map((c) => {
@@ -297,7 +322,7 @@ export default async function AppointmentsPage({
                   <th
                     key={c.id}
                     scope="col"
-                    className="sticky top-[82px] z-10 h-[38px] border-b border-line-2 border-l border-l-line bg-white px-2 text-left align-middle"
+                    className="sticky top-[var(--pinned-row-1,22px)] z-20 h-[38px] overflow-hidden border-b border-line-2 border-l border-l-line bg-white px-2 text-left align-middle"
                   >
                     <span className="block truncate text-[12px] font-semibold leading-tight tracking-[-0.01em] text-ink">
                       {c.name}
@@ -314,32 +339,47 @@ export default async function AppointmentsPage({
           <tbody>
             {SESSIONS.map((session) => (
               <Fragment key={session.name}>
-                <tr>
+                <tr data-session={session.name}>
                   <td
                     colSpan={doctors.length + 1}
                     className="border-y border-line bg-surface-3 px-2 py-[3px]"
                   >
-                    <span className="microlabel">
+                    <span className="microlabel sticky left-2 inline-block">
                       {session.name} · {slotLabel(session.slots[0])} –{" "}
                       {slotLabel(session.slots[session.slots.length - 1])}
                     </span>
                   </td>
                 </tr>
-                {session.slots.map((slot) => {
+                {session.slots.map((slot, i) => {
                   const onTheHour = slot.endsWith(":00");
+                  // The hour rule sits on the cells (separate borders); the
+                  // session band above the first slot already draws one.
+                  const rule = onTheHour && i > 0 && "border-t border-line";
+                  const lastOfDay =
+                    session === SESSIONS[SESSIONS.length - 1] && i === session.slots.length - 1;
                   return (
-                    <tr key={slot} className={cn(onTheHour && "border-t border-line")}>
+                    <tr key={slot} data-slot={slot}>
                       <th
                         scope="row"
                         className={cn(
-                          "tnum h-[38px] border-r border-line px-2 text-right align-middle text-[11px] font-medium",
-                          onTheHour ? "text-ink-2" : "text-ink-3"
+                          "tnum sticky left-0 z-10 h-[38px] border-r border-line bg-white px-2 text-right align-middle text-[11px] font-medium",
+                          onTheHour ? "text-ink-2" : "text-ink-3",
+                          rule
                         )}
                       >
                         {onTheHour ? slotLabel(slot) : slot.slice(2)}
                       </th>
-                      {doctors.map((c) => (
-                        <td key={c.id} className="p-[2px] align-middle">
+                      {doctors.map((c, j) => (
+                        <td
+                          key={c.id}
+                          className={cn(
+                            "p-[2px] align-middle",
+                            j === 0 && "pl-[4px]",
+                            j === doctors.length - 1 && "pr-[4px]",
+                            lastOfDay && "pb-[4px]",
+                            rule
+                          )}
+                        >
                           <SlotCell
                             booking={cells.get(`${c.id}|${slot}`)}
                             consultantId={c.id}

@@ -47,6 +47,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Cap, Figure, LedgerRow, RailList, RailRow, SplitBar } from "../_lib/figures";
 import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
+import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
 export const dynamic = "force-dynamic";
 
@@ -138,7 +139,12 @@ export default async function PostChargesPage({
 
       <PatientHeader patient={patient} right={<StatusBadge status={enc.status} />} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px] items-start gap-4">
+      {/* Two columns from xl, as every sibling work screen (UI-17): beside
+          the 280px menu at 1024 a 320px rail left the work surface ~360px. */}
+      <div
+        data-bill-layout
+        className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px] items-start gap-4"
+      >
         {/* ── Work surface ─────────────────────────────────────────────────── */}
         <div className="min-w-0 space-y-4">
           {isBilled ? (
@@ -331,26 +337,37 @@ export default async function PostChargesPage({
                 }
                 bodyClassName="p-0"
               >
+                {/* The row follows the panel's own width, not the window's
+                    (UI-17): one line once the panel has room for it (680px,
+                    so the description keeps room for its prompt), else the
+                    description on its own line above two columns. */}
+                <div className="@container">
                 <form
                   action={addManualLine}
-                  className="grid grid-cols-2 md:grid-cols-[minmax(0,1fr)_140px_58px_104px_auto] items-end gap-2 px-3 py-2.5"
+                  data-add-charge
+                  className="grid grid-cols-2 items-end gap-2 px-3 py-2.5 @min-[680px]:grid-cols-[minmax(0,1fr)_140px_58px_104px_auto]"
                 >
                   <SubmissionToken />
                   <input type="hidden" name="encounterId" value={encounterId} />
                   {/* Caption above control, as siblings — the same shape every
                       form in this app uses, at the density of a toolbar. */}
-                  <div className="min-w-0">
+                  <div className="col-span-2 min-w-0 @min-[680px]:col-span-1">
                     <Cap>Description</Cap>
                     <Input
                       name="description"
                       required
                       autoComplete="off"
-                      placeholder="Inj. Ceftriaxone 1 g"
+                      placeholder="What was issued or done"
+                      className={PROMPT_PLACEHOLDER}
                     />
                   </div>
                   <div>
                     <Cap>Category</Cap>
-                    <Select name="category" defaultValue="Pharmacy" required>
+                    {/* No category chosen for the clerk (UI-14). */}
+                    <Select name="category" defaultValue="" required>
+                      <option value="" disabled>
+                        Choose…
+                      </option>
                       {BILL_CATEGORIES.map((c) => (
                         <option key={c} value={c}>
                           {c}
@@ -378,12 +395,12 @@ export default async function PostChargesPage({
                       min={0}
                       step={1}
                       required
-                      placeholder="185"
                       className="tnum text-right"
                     />
                   </div>
                   <SubmitButton>Add Charge</SubmitButton>
                 </form>
+                </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 border-t border-line bg-surface-3 px-[20px] py-2">
                   <span className="microlabel mr-1">Quick issue</span>
@@ -602,7 +619,13 @@ export default async function PostChargesPage({
         </div>
 
         {/* ── The instrument ───────────────────────────────────────────────── */}
-        <aside className="sticky top-[68px] space-y-3">
+        {/* Sticky only beside the work surface (xl), and below the sticky
+            patient banner rather than under it: lower when the banner carries
+            the red allergy strip. */}
+        <aside
+          data-bill-rail
+          className="space-y-3 xl:sticky xl:top-[184px] xl:[body:has([data-allergy-banner])_&]:top-[218px]"
+        >
           <Panel
             title={
               <h2 className="text-[12px] font-semibold text-ink">

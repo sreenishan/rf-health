@@ -86,6 +86,10 @@ export const dynamic = "force-dynamic";
  * payer is asked here, once, and written with the encounter in one transaction.
  */
 
+/** Cancel Appointment as an outline danger button (UI-14): final, but not the loudest control on the screen. */
+const DANGER_OUTLINE =
+  "border-critical-border text-critical hover:border-critical hover:bg-critical-soft";
+
 const PAYER_TYPE_LABEL: Record<string, string> = {
   cash: "Self-paying",
   tpa: "TPA",
@@ -458,12 +462,15 @@ export default async function AppointmentPage({
                     </form>
                   )}
                   {slotPassed && canNoShow && (
-                    <form action={markNoShow}>
+                    <form action={markNoShow} className="flex flex-col items-start gap-[6px]">
                       <input type="hidden" name="appointmentId" value={appt.id} />
-                      <SubmitButton variant="secondary">
+                      <SubmitButton variant="secondary" aria-describedby={`noshow-final-${appt.id}`}>
                         <UserX size={15} strokeWidth={2} />
                         Mark No-show
                       </SubmitButton>
+                      <p id={`noshow-final-${appt.id}`} className="text-[12px] text-ink-3">
+                        Final: the slot is released.
+                      </p>
                     </form>
                   )}
                 </div>
@@ -487,7 +494,12 @@ export default async function AppointmentPage({
                 <div className="mt-[12px] flex flex-wrap items-end gap-[8px]">
                   <label className="min-w-[220px] flex-1">
                     <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Reason</span>
-                    <Select name="cancelReason" required defaultValue={CANCEL_REASONS[0]}>
+                    {/* Nothing chosen for the clerk (UI-14): the audited
+                        reason is one they pick. */}
+                    <Select name="cancelReason" required defaultValue="">
+                      <option value="" disabled>
+                        Choose a reason…
+                      </option>
                       {CANCEL_REASONS.map((r) => (
                         <option key={r} value={r}>
                           {r}
@@ -495,11 +507,18 @@ export default async function AppointmentPage({
                       ))}
                     </Select>
                   </label>
-                  <SubmitButton variant="danger">
+                  <SubmitButton
+                    variant="secondary"
+                    className={DANGER_OUTLINE}
+                    aria-describedby={`cancel-final-${appt.id}`}
+                  >
                     <XCircle size={15} strokeWidth={2} />
                     Cancel Appointment
                   </SubmitButton>
                 </div>
+                <p id={`cancel-final-${appt.id}`} className="mt-[8px] text-[12px] text-ink-3">
+                  Final: the slot is released.
+                </p>
               </form>
             )}
           </div>
@@ -541,7 +560,10 @@ export default async function AppointmentPage({
                 </Select>
               </Field>
               <Field label="Reason" required span={3}>
-                <Select name="reason" required defaultValue={RESCHEDULE_REASONS[0]}>
+                <Select name="reason" required defaultValue="">
+                  <option value="" disabled>
+                    Choose a reason…
+                  </option>
                   {RESCHEDULE_REASONS.map((r) => (
                     <option key={r} value={r}>
                       {r}

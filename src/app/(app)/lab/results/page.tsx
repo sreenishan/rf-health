@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { ClipboardCheck, FlaskConical } from "lucide-react";
-import { ageSex, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
+import { ageSex, cn, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
 import { AmendedBadge } from "@/components/result-corrections";
-import { FlagMark, StageBadge } from "../_lib/ui";
+import { CRITICAL_ROW, FlagSummary, StageBadge } from "../_lib/ui";
 import { waitedFor } from "../_lib/analytes";
 import {
   CRITICAL_WINDOW_HOURS,
@@ -130,7 +130,12 @@ export default async function ResultEntryPage({
             </THead>
             <TBody>
               {toValidate.map((r) => (
-                <TR key={r.order.id} clickable className="relative hover:bg-warn-soft/50">
+                <TR
+                  key={r.order.id}
+                  clickable
+                  data-critical-row={r.flags.critical > 0 || undefined}
+                  className={cn("relative hover:bg-warn-soft/50", r.flags.critical > 0 && CRITICAL_ROW)}
+                >
                   <PatientCell row={r} />
                   <TDCode>{r.patient.uhid}</TDCode>
                   <TD className="text-ink">{r.order.testName}</TD>
@@ -139,14 +144,7 @@ export default async function ResultEntryPage({
                     {r.resultCount}
                   </TD>
                   <TD>
-                    {r.abnormalCount > 0 ? (
-                      <span className="flex items-center gap-1.5 text-[12px] font-medium text-warn">
-                        <FlagMark flag="high" />
-                        {r.abnormalCount} of {r.resultCount}
-                      </span>
-                    ) : (
-                      <span className="text-[12px] text-ink-3">All within range</span>
-                    )}
+                    <FlagSummary flags={r.flags} abnormal={r.abnormalCount} total={r.resultCount} />
                   </TD>
                   <TD className="tnum text-[12px] text-ink-2">
                     {r.enteredAt ? fmtTime(r.enteredAt) : "–"}

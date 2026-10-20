@@ -30,13 +30,14 @@ import {
   patient,
   prescription,
   ward, first } from "@/lib/db";
-import { hasRecordedAllergy } from "@/lib/allergy";
+import { BloodGroupChip, NIL_KNOWN, NOT_RECORDED, allergyState } from "@/components/allergy-status";
 import { LAB_ORDER_STATUS, RADIOLOGY_STATUS } from "@/lib/constants";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { auditEntries } from "@/lib/audit";
 import { registrationConsent, type ConsentOnRecord } from "@/lib/consent";
 import { AuditTrail } from "@/components/audit-trail";
+import { CurrentTabInView } from "@/components/current-tab-in-view";
 import { PatientHeader } from "@/components/patient-header";
 import { EmptyState, Panel, Stat } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -45,6 +46,9 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn, fmtDate, fmtDateTime, SEX_LABEL } from "@/lib/utils";
 import { dayOfStay } from "@/lib/money";
 import { LAB_STAGE_TONE, amendmentsFor, labRows } from "../../lab/_lib/queries";
+import { CRITICAL_ROW, CriticalMark } from "../../lab/_lib/ui";
+import { ipNo, opNo } from "../../doctor/_lib/notes";
+import { billNos } from "@/lib/billing";
 import { addendaFor, radiologyRows } from "../../radiology/_lib/queries";
 import { AddendaList, AmendedBadge, OriginalValue } from "@/components/result-corrections";
 import { followUpsForPatient } from "@/lib/follow-up";
@@ -212,29 +216,52 @@ export default async function PatientProfilePage({
   // Printable documents: only ones whose print page will actually render. A
   // title names the visit, never a consultant: each document names its own,
   // as of its own time (the prescription as of its note, GAP-005).
-  type Doc = { key: string; kind: string; title: string; at: Date; href: string; icon: typeof FileText };
+  // Each row shows its time and its document number (UI-12), and a final bill
+  // also opens the bill's own screen for a role that may open billing.
+  type Doc = {
+    key: string;
+    kind: string;
+    title: string;
+    at: Date;
+    href: string;
+    icon: typeof FileText;
+    number?: string;
+    openHref?: string;
+  };
   const docs: Doc[] = [];
+  const billNumbers =
+    tab === "documents" ? await billNos(encounters.filter((e) => e.status === "billed").map((e) => e.id)) : new Map<number, string>();
   for (const e of encounters) {
     const stay = stayByEnc.get(e.id);
     const visit = `${e.department} · ${e.type.toUpperCase()}`;
     if (e.status === "billed") {
-      docs.push({ key: `bill-${e.id}`, kind: "Final Bill", title: visit, at: e.endedAt ?? e.startedAt, href: `/print/bill/${e.id}`, icon: Receipt });
+      docs.push({
+        key: `bill-${e.id}`,
+        kind: "Final Bill",
+        title: visit,
+        at: e.endedAt ?? e.startedAt,
+        href: `/print/bill/${e.id}`,
+        icon: Receipt,
+        number: billNumbers.get(e.id),
+        openHref: canAccess(me.role, `/billing/${e.id}`) ? `/billing/${e.id}` : undefined,
+      });
     }
     if (stay?.dischargedAt) {
-      docs.push({ key: `ds-${e.id}`, kind: "Discharge Summary", title: visit, at: stay.dischargedAt, href: `/print/discharge-summary/${e.id}`, icon: BedDouble });
+      docs.push({ key: `ds-${e.id}`, kind: "Discharge Summary", title: visit, at: stay.dischargedAt, href: `/print/discharge-summary/${e.id}`, icon: BedDouble, number: ipNo(stay.id, stay.admittedAt) });
     }
     const firstRx = rx.find((r) => r.encounterId === e.id);
     if (firstRx) {
-      docs.push({ key: `rx-${e.id}`, kind: "Prescription", title: visit, at: firstRx.orderedAt, href: `/print/prescription/${e.id}`, icon: Pill });
+      docs.push({ key: `rx-${e.id}`, kind: "Prescription", title: visit, at: firstRx.orderedAt, href: `/print/prescription/${e.id}`, icon: Pill, number: opNo(e.id, e.startedAt) });
     }
   }
   for (const l of labs.filter((l) => l.stage === "validated")) {
-    docs.push({ key: `lab-${l.order.id}`, kind: "Lab Report", title: `${l.order.testName}${l.order.amendedAt ? " · Amended" : ""}`, at: l.validatedAt ?? l.order.orderedAt, href: `/print/lab-report/${l.order.id}`, icon: FlaskConical });
+    docs.push({ key: `lab-${l.order.id}`, kind: "Lab Report", title: `${l.order.testName}${l.order.amendedAt ? " · Amended" : ""}`, at: l.validatedAt ?? l.order.orderedAt, href: `/print/lab-report/${l.order.id}`, icon: FlaskConical, number: l.sample?.sampleNo });
   }
   for (const r of imaging.filter((r) => r.report)) {
     docs.push({ key: `rad-${r.order.id}`, kind: "Imaging Report", title: `${r.order.studyName}${addenda.has(r.order.id) ? " · with addendum" : ""}`, at: r.report!.reportedAt, href: `/print/radiology-report/${r.order.id}`, icon: ScanLine });
   }
   docs.sort((a, b) => b.at.getTime() - a.at.getTime());
+  const anyOpenBill = docs.some((d) => d.openHref);
 
   const history = await auditEntries({ patientId: p.id });
   const consent = tab === "overview" ? await registrationConsent(p.id) : null;
@@ -313,8 +340,13 @@ export default async function PatientProfilePage({
       <PatientHeader patient={p} linkToProfile={false} right={headerActions} />
 
       {/* ── Tabs ─────────────────────────────────────────────────────────── */}
-      <nav aria-label="Patient record" className="-mx-[4px] mb-[20px] overflow-x-auto px-[4px]">
-        <ul className="flex min-w-max gap-[4px] border-b border-line">
+      {/* All eight fit on one row from 1280 (UI-09): 10px tab padding, counts
+          as 11px pills, icons only from 2xl. Narrower, the strip wraps to a
+          second row rather than hiding tabs; should it ever have to scroll,
+          the current tab is scrolled into view. (No .table-scroll edge
+          shading: it paints white, and the strip sits on the grey page.) */}
+      <nav aria-label="Patient record" data-record-tabs className="-mx-[4px] mb-[20px] overflow-x-auto px-[4px]">
+        <ul className="flex flex-wrap gap-x-[2px] border-b border-line xl:min-w-max xl:flex-nowrap">
           {TABS.map((t) => {
             const on = tab === t.key;
             const Icon = t.icon;
@@ -325,16 +357,23 @@ export default async function PatientProfilePage({
                   href={t.key === "overview" ? `/patients/${p.id}` : `/patients/${p.id}?tab=${t.key}`}
                   aria-current={on ? "page" : undefined}
                   className={cn(
-                    "-mb-px flex h-[44px] items-center gap-[8px] border-b-2 px-[14px] text-[13.5px] whitespace-nowrap",
+                    // focus-inset: the ring is drawn inside the tab, so the
+                    // strip's scroller cannot clip its top and bottom.
+                    "focus-inset -mb-px flex h-[44px] items-center gap-[6px] border-b-2 px-[10px] text-[13.5px] whitespace-nowrap",
                     on ? "border-accent font-semibold text-ink" : "border-transparent text-ink-2 hover:text-ink"
                   )}
                 >
-                  <Icon size={16} strokeWidth={1.75} className={on ? "text-accent" : "text-ink-3"} />
+                  <Icon
+                    size={16}
+                    strokeWidth={1.75}
+                    aria-hidden
+                    className={cn("hidden 2xl:block", on ? "text-accent" : "text-ink-3")}
+                  />
                   {t.label}
                   {n !== null && (
                     <span
                       className={cn(
-                        "min-w-[22px] rounded-[6px] px-[6px] text-center text-[11.5px] font-semibold tnum",
+                        "min-w-[20px] rounded-full px-[6px] text-center text-[11px] font-semibold leading-[16px] tnum",
                         on ? "bg-accent-soft text-accent" : "bg-surface-2 text-ink-3"
                       )}
                     >
@@ -346,6 +385,7 @@ export default async function PatientProfilePage({
             );
           })}
         </ul>
+        <CurrentTabInView current={tab} />
       </nav>
 
       {tab === "overview" && (
@@ -357,6 +397,7 @@ export default async function PatientProfilePage({
           bookOpd={bookOpd}
           canConsult={canConsult}
           canOpenBeds={canOpenBeds}
+          canEdit={canEdit}
           consent={consent}
         />
       )}
@@ -466,7 +507,12 @@ export default async function PatientProfilePage({
                 </THead>
                 <TBody>
                   {labs.map((l) => (
-                    <TR key={l.order.id} data-lab-order={l.order.id}>
+                    <TR
+                      key={l.order.id}
+                      data-lab-order={l.order.id}
+                      data-critical-row={l.flags.critical > 0 || undefined}
+                      className={l.flags.critical > 0 ? CRITICAL_ROW : undefined}
+                    >
                       <TD className="font-semibold">{l.order.testName}</TD>
                       <TD className="whitespace-nowrap text-[13px] tnum text-ink-2">{fmtDateTime(l.order.orderedAt)}</TD>
                       <TD className="text-ink-2">{(consultantAt(l.encounter, l.order.orderedAt) ?? l.consultant).name}</TD>
@@ -482,8 +528,12 @@ export default async function PatientProfilePage({
                         {l.resultCount === 0 ? (
                           <span className="text-ink-3">Awaiting results</span>
                         ) : l.abnormalCount > 0 ? (
-                          <span className="font-medium text-critical">
-                            {l.abnormalCount} of {l.resultCount} outside range
+                          // Red only for a critical value (UI-04); out of range is warn.
+                          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                            {l.flags.critical > 0 && <CriticalMark count={l.flags.critical} />}
+                            <span data-out-of-range className="font-medium text-warn">
+                              {l.abnormalCount} of {l.resultCount} outside range
+                            </span>
                           </span>
                         ) : (
                           <span className="text-ok">All {l.resultCount} within range</span>
@@ -649,21 +699,49 @@ export default async function PatientProfilePage({
               {docs.map((d) => {
                 const Icon = d.icon;
                 return (
-                  <li key={d.key}>
-                    <Link href={d.href} className="group flex items-center gap-[14px] px-[20px] py-[12px] hover:bg-surface-3">
+                  <li key={d.key} data-document={d.key} className="flex items-center gap-[10px] pr-[20px] hover:bg-surface-3">
+                    <Link href={d.href} className="group flex min-w-0 flex-1 items-center gap-[14px] py-[12px] pl-[20px]">
                       <span className="flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-[8px] border border-line bg-surface-3 text-ink-3 group-hover:text-accent">
                         <Icon size={17} strokeWidth={1.75} />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[13.5px] font-semibold text-ink">{d.kind}</span>
+                        <span className="flex flex-wrap items-baseline gap-x-[8px] text-[13.5px] font-semibold text-ink">
+                          {d.kind}
+                          {d.number && (
+                            <span data-document-number className="font-mono text-[12px] font-medium text-ink-2 tnum">
+                              {d.number}
+                            </span>
+                          )}
+                        </span>
                         <span className="block truncate text-[12.5px] text-ink-3">{d.title}</span>
                       </span>
-                      <span className="hidden text-[12.5px] tnum text-ink-3 sm:block">{fmtDate(d.at)}</span>
+                      <span className="hidden whitespace-nowrap text-[12.5px] tnum text-ink-3 sm:block">{fmtDateTime(d.at)}</span>
                       <span className="inline-flex items-center gap-[6px] text-[12.5px] font-medium text-accent">
                         <Printer size={14} strokeWidth={2} />
-                        Open
+                        Print
                       </span>
                     </Link>
+                    {d.openHref ? (
+                      <Link
+                        href={d.openHref}
+                        aria-label={`Open bill${d.number ? ` ${d.number}` : ""}`}
+                        className={buttonVariants({ variant: "secondary", size: "sm" })}
+                      >
+                        Open bill
+                      </Link>
+                    ) : (
+                      // Where any row has Open bill, the others keep its width
+                      // (unseen), so dates and Print line up down the list.
+                      anyOpenBill && (
+                        <span
+                          aria-hidden
+                          data-open-bill-spacer
+                          className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "invisible")}
+                        >
+                          Open bill
+                        </span>
+                      )
+                    )}
                   </li>
                 );
               })}
@@ -763,6 +841,7 @@ function Overview({
   bookOpd,
   canConsult,
   canOpenBeds,
+  canEdit,
   consent,
 }: {
   p: typeof patient.$inferSelect;
@@ -772,6 +851,8 @@ function Overview({
   bookOpd: React.ReactNode;
   canConsult: boolean;
   canOpenBeds: boolean;
+  /** May open Edit Patient: a blank allergy field then offers "Update". */
+  canEdit: boolean;
   /** Registration consent on record, or null: shown as "Consent not recorded". */
   consent: ConsentOnRecord | null;
 }) {
@@ -785,7 +866,7 @@ function Overview({
   const firstSeen = seen[seen.length - 1]?.startedAt;
   const departments = [...new Set(seen.map((e) => e.department))];
   const allergies = p.allergies?.trim();
-  const hasAllergy = hasRecordedAllergy(allergies);
+  const allergy = allergyState(allergies);
 
   // An OPD visit still moving through today's clinic.
   const activeOpd = encounters.find(
@@ -857,6 +938,56 @@ function Overview({
       </div>
 
       <div className="col-span-12 flex flex-col gap-[20px] xl:col-span-4">
+        {/* Clinical Flags first (UI-01): on a phone it is the first thing
+            under the visits, ahead of the registration details. */}
+        <Panel title="Clinical Flags" bodyClassName="px-[20px] py-[8px]">
+          <div className="divide-y divide-line">
+            <RailRow
+              label="Blood Group"
+              value={p.bloodGroup ? <BloodGroupChip group={p.bloodGroup} /> : "Not recorded"}
+              tone={p.bloodGroup ? "default" : "muted"}
+            />
+            <div className="py-[8px]">
+              <div className="microlabel">Allergies</div>
+              {allergy === "recorded" ? (
+                <p
+                  data-allergy="recorded"
+                  className="mt-[6px] flex items-start gap-1.5 rounded-[8px] border border-critical-border bg-critical-soft px-[10px] py-[8px] text-[12.5px] font-medium leading-snug text-critical"
+                >
+                  <TriangleAlert size={13} strokeWidth={2.5} className="mt-px shrink-0" />
+                  {allergies}
+                </p>
+              ) : allergy === "none-known" ? (
+                <p className="mt-[6px]">
+                  <span
+                    data-allergy="none-known"
+                    title={allergies}
+                    className="inline-flex rounded-[5px] border border-line bg-surface-3 px-[7px] text-[12.5px] font-medium leading-[22px] text-ink-2"
+                  >
+                    {NIL_KNOWN}
+                  </span>
+                </p>
+              ) : (
+                <p
+                  data-allergy="not-recorded"
+                  className="mt-[6px] flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-[8px] border border-warn-border bg-warn-soft px-[10px] py-[7px] text-[12.5px] font-semibold leading-snug text-warn"
+                >
+                  <TriangleAlert size={13} strokeWidth={2.5} aria-hidden className="shrink-0" />
+                  {NOT_RECORDED}
+                  {canEdit && (
+                    <>
+                      <span aria-hidden>·</span>
+                      <Link href={`/patients/${p.id}/edit`} className="underline underline-offset-2 hover:text-ink">
+                        Update
+                      </Link>
+                    </>
+                  )}
+                </p>
+              )}
+            </div>
+          </div>
+        </Panel>
+
         <Panel title="Registration" bodyClassName="px-[20px] py-[8px]">
           <div className="divide-y divide-line">
             <RailRow label="UHID" value={p.uhid} />
@@ -879,28 +1010,6 @@ function Overview({
                 </p>
               ) : (
                 <p className="mt-[4px] text-[13px] leading-snug text-ink-3">Consent not recorded</p>
-              )}
-            </div>
-          </div>
-        </Panel>
-
-        <Panel title="Clinical Flags" bodyClassName="px-[20px] py-[8px]">
-          <div className="divide-y divide-line">
-            <RailRow label="Blood Group" value={p.bloodGroup ?? "Not recorded"} tone={p.bloodGroup ? "critical" : "muted"} />
-            <div className="py-[8px]">
-              <div className="microlabel">Allergies</div>
-              {hasAllergy ? (
-                <p
-                  data-allergy="recorded"
-                  className="mt-[6px] flex items-start gap-1.5 rounded-[8px] border border-critical-border bg-critical-soft px-[10px] py-[8px] text-[12.5px] font-medium leading-snug text-critical"
-                >
-                  <TriangleAlert size={13} strokeWidth={2.5} className="mt-px shrink-0" />
-                  {allergies}
-                </p>
-              ) : (
-                <p data-allergy={allergies ? "none-known" : "not-recorded"} className="mt-[4px] text-[13px] leading-snug text-ink-3">
-                  {allergies || "None recorded"}
-                </p>
               )}
             </div>
           </div>

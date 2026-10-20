@@ -14,7 +14,7 @@ import {
   type NewPatient,
   type Registered,
 } from "./support/journey";
-import { control, fillField, fillRemainingRequired, pageShown, panel, rowFor } from "./support/ui";
+import { control, fillField, fillRemainingRequired, pageShown, panel, rowFor, selectField } from "./support/ui";
 
 /**
  * Closing a visit without a consultation (GAP-004, GAP-009; owner decision),
@@ -727,6 +727,8 @@ test("on a closed visit, vitals, a signed note, an order, a charge and a surgery
     await page.goto(`/billing/${closedVisit}`);
     const addCharge = panel(page, /^Add Charge$/);
     await fillField(addCharge, /^Description/, "Inj. Ondansetron 4 mg");
+    // No category is chosen for the clerk (UI-14): pick one.
+    await selectField(addCharge, /^Category/, "Pharmacy");
     await control(addCharge, /^Rate/).fill("45");
     await addCharge.getByRole("button", { name: "Add Charge" }).click();
     await expectToast(page, "This visit was closed without a consultation; nothing can be charged or issued on it.");

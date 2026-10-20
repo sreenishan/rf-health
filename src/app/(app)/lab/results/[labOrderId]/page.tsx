@@ -32,6 +32,7 @@ import { refText, templateFor, type LabTest } from "../../_lib/analytes";
 import { labContext, type LabContext } from "../../_lib/queries";
 import { FlagMark, RailList, RailRow, StageBadge } from "../../_lib/ui";
 import { parseId } from "@/lib/ids";
+import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
 export const dynamic = "force-dynamic";
 
@@ -231,7 +232,7 @@ export default async function LabOrderPage({
                                 autoComplete="off"
                                 placeholder={a.placeholder}
                                 aria-describedby={a.requiredWhen ? `v_${i}_when` : undefined}
-                                className="h-[32px] pointer-coarse:h-[36px] w-[194px] text-[12px]"
+                                className={cn("h-[32px] pointer-coarse:h-[36px] w-[194px] text-[12px]", PROMPT_PLACEHOLDER)}
                               />
                               {/* The server refuses a growth without its organism
                                   and sensitivity, and either one with no growth. */}

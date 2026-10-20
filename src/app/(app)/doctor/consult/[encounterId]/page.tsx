@@ -42,7 +42,6 @@ import { canAct } from "@/lib/action-roles";
 import { noteMode } from "../../_lib/notes";
 import { VitalsInstrument, latestByEncounter, vitalsTakenAt } from "../../_lib/vitals";
 import {
-  ActionSplit,
   NoteActionBar,
   NoteBands,
   NoteReadBands,
@@ -242,6 +241,13 @@ export default async function ConsultationPage({
                 /* One of three sibling forms on this screen — never nested, so
                    raising an order can never carry the unsaved note with it. */
                 <form action={saveConsultationNote}>
+                  {/* Enter never signs the note (owner decision, 20 Oct 2026).
+                      Enter in a one-line field presses the form's first submit
+                      button, which would be Sign & Advise Admission. A disabled
+                      default button blocks that implicit submission (HTML
+                      spec); clicking either Sign button still submits. Keep it
+                      first in the form. */}
+                  <button type="submit" disabled hidden aria-hidden="true" tabIndex={-1} />
                   <SubmissionToken />
                   <input type="hidden" name="encounterId" value={enc.id} />
                   <input type="hidden" name="templateKey" value={template.key} />
@@ -251,20 +257,22 @@ export default async function ConsultationPage({
                   <NoteBands>
                     <TemplateForm template={template} mode="consult" specialty={specialtySection} />
                   </NoteBands>
+                  {/* Both buttons sign the note (UI-07): advising admission
+                      from an unsigned note signs it too, so it sits with the
+                      final action, past the split, and says so. Print
+                      Prescription stays in the page header. */}
                   <NoteActionBar
                     note={
                       <>
                         <Lock size={12} className="shrink-0" />
-                        Signing is final. A note cannot be edited, withdrawn or unsigned.
+                        Both buttons sign the note. Signing is final: a note cannot be edited, withdrawn or unsigned.
                       </>
                     }
                   >
-                    {printLink}
                     <SubmitButton name="intent" value="advise" variant="secondary">
                       <BedDouble size={14} />
-                      Advise Admission
+                      Sign &amp; Advise Admission
                     </SubmitButton>
-                    <ActionSplit />
                     <SubmitButton name="intent" value="sign" size="lg">
                       <PenLine size={14} />
                       Sign &amp; Save Note

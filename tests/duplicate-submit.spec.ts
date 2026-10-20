@@ -775,6 +775,8 @@ test("a surgery, a received batch, a ward indent, new masters rows and a field m
     await test.step(`ward indent, ${mode}`, async () => {
       await open(page, "/pharmacy/indents");
       const form = page.locator('form:has(input[name="qtyRequested"])');
+      // No ward is chosen for the nurse (UI-14): the first ward on the list.
+      await form.locator('select[name="wardId"]').selectOption({ index: 1 });
       const drug = form.locator('select[name="drugId"] option').filter({ hasText: /^Tab\. Montelukast/ }).first();
       await form.locator('select[name="drugId"]').selectOption((await drug.getAttribute("value"))!);
       await form.locator('input[name="qtyRequested"]').fill("40");

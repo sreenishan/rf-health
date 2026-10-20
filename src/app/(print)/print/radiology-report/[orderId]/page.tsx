@@ -5,8 +5,14 @@ import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-lay
 import { AddendaList } from "@/components/result-corrections";
 import { requireSignedIn } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
+import { radiologyReportTitle } from "@/lib/document-titles";
 
 export const dynamic = "force-dynamic";
+
+/** The tab and "Save as PDF" name: the report, its study and date (UI-12). */
+export async function generateMetadata({ params }: { params: Promise<{ orderId: string }> }) {
+  return radiologyReportTitle((await params).orderId);
+}
 
 /**
  * The radiology report. Only a reported study renders — `radiologyContext`

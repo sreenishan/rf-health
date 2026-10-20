@@ -123,23 +123,35 @@ export function defaultTechnique(studyName: string, modality: string): string {
 }
 
 /**
- * What a report of this modality reads like, shown as the placeholder in the
- * findings box. Never stored — it is there so the radiologist starts from the
- * house structure rather than a blank rectangle.
+ * The structures a report of this study walks through, shown as the
+ * placeholder in the findings box (UI-03): a prompt naming what to describe,
+ * never a sentence a report could contain, so an empty box can never pass for
+ * a written (or a normal) report. Never stored.
  */
-const FINDINGS_HINT: Record<Modality, string> = {
-  "X-Ray":
-    "Both lung fields are clear. Cardiothoracic ratio is within normal limits. Hila are normal in size and density. Both costophrenic angles are clear. Visualised bony thorax and soft tissues are unremarkable.",
-  Ultrasound:
-    "Liver is normal in size and echotexture with no focal lesion. Intrahepatic biliary radicles are not dilated. Gall bladder is well distended with normal wall thickness and no calculus. Both kidneys are normal in size, position and echotexture with maintained corticomedullary differentiation. No free fluid in the peritoneal cavity.",
-  CT: "Grey-white matter differentiation is preserved. No acute intracranial haemorrhage, infarct or mass lesion. Ventricles and basal cisterns are normal in size and configuration. No midline shift. Visualised paranasal sinuses and mastoid air cells are clear.",
-  MRI: "Signal intensity of the visualised structures is within normal limits on all sequences. No abnormal enhancement, diffusion restriction or marrow oedema.",
-  ECG: "Sinus rhythm at 78 beats per minute. Normal axis. PR interval 0.16 s, QRS duration 0.08 s, QTc 0.41 s. No ST-segment or T-wave changes.",
-  Echo: "All cardiac chambers are normal in size. No regional wall motion abnormality. Left ventricular ejection fraction 60%. Valves are structurally normal with no regurgitation or stenosis. No pericardial effusion.",
+const FINDINGS_PROMPT_BY_STUDY: Record<string, string> = {
+  "X-Ray Chest PA View": "Lungs · Heart and mediastinum · Pleura · Diaphragm · Bones and soft tissues",
+  "X-Ray Limb / Joint (AP & Lateral)": "Alignment · Bones · Joint spaces · Soft tissues",
+  "Ultrasound Abdomen & Pelvis":
+    "Liver · Gall bladder and bile ducts · Pancreas · Spleen · Kidneys · Urinary bladder · Pelvic organs · Free fluid",
+  "CT Brain (Plain)": "Brain parenchyma · Ventricles and cisterns · Midline · Skull and scalp · Sinuses and mastoids",
 };
 
-export function findingsHint(modality: string): string {
-  return FINDINGS_HINT[modality as Modality] ?? FINDINGS_HINT["X-Ray"];
+const FINDINGS_PROMPT: Record<Modality, string> = {
+  "X-Ray": "Each structure in the part examined: alignment · bones · joints · soft tissues",
+  Ultrasound: "Each organ examined in turn: size · echotexture · focal lesions · free fluid",
+  CT: "Each structure in the region examined: density · lesions · bones · soft tissues",
+  MRI: "Each structure on each sequence: signal · enhancement · diffusion · marrow",
+  ECG: "Rhythm and rate · Axis · PR, QRS and QTc intervals · ST segments and T waves",
+  Echo: "Chambers · Wall motion · LV ejection fraction · Valves · Pericardium",
+};
+
+export function findingsHint(studyName: string, modality: string): string {
+  return FINDINGS_PROMPT_BY_STUDY[studyName] ?? FINDINGS_PROMPT[modality as Modality] ?? FINDINGS_PROMPT["X-Ray"];
 }
 
-export const IMPRESSION_HINT = "No significant abnormality detected.";
+/** The impression box's prompt: what it is for, not what it might say. */
+export const IMPRESSION_HINT = "One-line conclusion the ward will act on";
+
+/** Under the pre-filled Technique: it is the standard one, to check against the study actually done. */
+export const TECHNIQUE_HINT =
+  "Standard technique for this study. Edit it if the study was done differently (portable, supine, AP).";

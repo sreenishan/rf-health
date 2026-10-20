@@ -14,6 +14,10 @@ import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
  * the nurse what is expected before they type instead of after, and it keeps the
  * row on one line.
  *
+ * An empty box looks empty (UI-03): no example reading inside it, which an eye
+ * running down the form would take for a recorded value. BP's format and the
+ * optional fields are said in the hint under the box instead.
+ *
  * Phones open a number pad for the single figures (inputMode); BP keeps the
  * full keyboard, because the slash in 120/80 is not on a numeric pad.
  *
@@ -23,20 +27,20 @@ import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 export function VitalsFields({ span = 2 }: { span?: number }) {
   return (
     <FieldGrid>
-      <Field label="BP · mmHg" required span={span}>
-        <Input name="bp" placeholder="120/80" autoComplete="off" required />
+      <Field label="BP · mmHg" required span={span} hint="systolic / diastolic">
+        <Input name="bp" autoComplete="off" required />
       </Field>
       <Field label="Pulse · /min" required span={span}>
-        <Input name="pulse" placeholder="78" inputMode="numeric" autoComplete="off" required />
+        <Input name="pulse" inputMode="numeric" autoComplete="off" required />
       </Field>
-      <Field label="Temp · °F" span={span}>
-        <Input name="temp" placeholder="98.6" inputMode="decimal" autoComplete="off" />
+      <Field label="Temp · °F" span={span} hint="Optional">
+        <Input name="temp" inputMode="decimal" autoComplete="off" />
       </Field>
-      <Field label="SpO₂ · %" span={span}>
-        <Input name="spo2" placeholder="98" inputMode="numeric" autoComplete="off" />
+      <Field label="SpO₂ · %" span={span} hint="Optional">
+        <Input name="spo2" inputMode="numeric" autoComplete="off" />
       </Field>
-      <Field label="Weight · kg" span={span}>
-        <Input name="weight" placeholder="64" inputMode="decimal" autoComplete="off" />
+      <Field label="Weight · kg" span={span} hint="Optional">
+        <Input name="weight" inputMode="decimal" autoComplete="off" />
       </Field>
     </FieldGrid>
   );

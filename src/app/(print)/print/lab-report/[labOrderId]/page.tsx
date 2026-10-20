@@ -8,8 +8,14 @@ import { OriginalValue } from "@/components/result-corrections";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requireSignedIn } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
+import { labReportTitle } from "@/lib/document-titles";
 
 export const dynamic = "force-dynamic";
+
+/** The tab and "Save as PDF" name: the report and its lab number (UI-12). */
+export async function generateMetadata({ params }: { params: Promise<{ labOrderId: string }> }) {
+  return labReportTitle((await params).labOrderId);
+}
 
 /**
  * The laboratory report (§5.9-equivalent for diagnostics). An order only

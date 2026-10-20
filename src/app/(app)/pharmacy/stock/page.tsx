@@ -3,7 +3,8 @@ import { Boxes } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { receiveBatch } from "@/app/actions/pharmacy";
 import { inr } from "@/lib/money";
-import { fmtDate } from "@/lib/utils";
+import { cn, fmtDate } from "@/lib/utils";
+import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -298,8 +299,8 @@ export default async function StockPage() {
                       name="batchNo"
                       required
                       autoComplete="off"
-                      placeholder="CFX24118"
-                      className="tnum"
+                      placeholder="As printed on the pack"
+                      className={cn("tnum", PROMPT_PLACEHOLDER)}
                     />
                   </div>
                   <div>
@@ -311,7 +312,6 @@ export default async function StockPage() {
                       max={2147483647}
                       step={1}
                       required
-                      placeholder="200"
                       className="tnum text-right"
                     />
                   </div>

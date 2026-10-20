@@ -15,7 +15,9 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { Select, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { radiologyContext, reportingConsultants } from "../../_lib/queries";
-import { defaultTechnique, findingsHint, IMPRESSION_HINT } from "../../_lib/studies";
+import { defaultTechnique, findingsHint, IMPRESSION_HINT, TECHNIQUE_HINT } from "../../_lib/studies";
+import { DefaultTextarea } from "@/components/default-textarea";
+import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 import { ModalityTag, RailList, RailRow, StageBadge } from "../../_lib/ui";
 import { parseId } from "@/lib/ids";
 
@@ -130,13 +132,17 @@ export default async function RadiologyReportPage({
                     <label className="microlabel mb-1 block" htmlFor="technique">
                       Technique
                     </label>
-                    <Textarea
+                    <DefaultTextarea
                       id="technique"
                       name="technique"
                       rows={2}
                       className="min-h-[52px]"
+                      aria-describedby="technique-hint"
                       defaultValue={defaultTechnique(order.studyName, order.modality)}
                     />
+                    <p id="technique-hint" className="mt-1 text-[11px] leading-snug text-ink-3">
+                      {TECHNIQUE_HINT}
+                    </p>
                   </div>
 
                   <div>
@@ -148,8 +154,8 @@ export default async function RadiologyReportPage({
                       name="findings"
                       required
                       rows={14}
-                      className="min-h-[280px] leading-relaxed"
-                      placeholder={findingsHint(order.modality)}
+                      className={cn("min-h-[280px] leading-relaxed", PROMPT_PLACEHOLDER)}
+                      placeholder={findingsHint(order.studyName, order.modality)}
                     />
                     <p className="mt-1 text-[11px] leading-snug text-ink-3">
                       Describe each structure examined in turn. Long findings break cleanly across
@@ -166,7 +172,7 @@ export default async function RadiologyReportPage({
                       name="impression"
                       required
                       rows={3}
-                      className="min-h-[72px] leading-relaxed"
+                      className={cn("min-h-[72px] leading-relaxed", PROMPT_PLACEHOLDER)}
                       placeholder={IMPRESSION_HINT}
                     />
                   </div>

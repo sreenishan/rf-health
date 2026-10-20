@@ -139,6 +139,10 @@ export function NoteReadBands({
  * The bar a long note ends on. It sticks to the bottom of the viewport while
  * the note is being written, so the primary action is never a scroll away, and
  * carries the consequence of pressing it in plain words on the left.
+ *
+ * A sticky bar is marked `data-sticky-action-bar`: while one is on the page
+ * the toast stack rises clear of it, so a toast that stays never sits over
+ * the Sign buttons (UI-10, globals.css).
  */
 export function NoteActionBar({
   note,
@@ -151,6 +155,7 @@ export function NoteActionBar({
 }) {
   return (
     <div
+      data-sticky-action-bar={sticky ? "" : undefined}
       className={cn(
         "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-b-[5px]",
         "border-t border-line bg-surface-3 px-3.5 py-2.5",

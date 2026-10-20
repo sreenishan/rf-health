@@ -162,6 +162,32 @@ workstreams produce one coherent application rather than seven dialects.
   On success, call `await flash("Patient registered successfully.")` from
   `@/lib/flash` just before the redirect; the shell shows it once as a toast.
   Validation exits and refusals keep their on-page messages instead.
+  Errors and warnings stay until dismissed or until you leave the screen that
+  raised them. They sit on a tinted ground; a success or info toast leaves
+  after five seconds, paused while hovered or focused (UI-10). A toast that
+  stays is dismissed with its own Dismiss button (or Escape while focus is
+  inside it); the screen that raised it is the path it was shown on, after any
+  redirect, so a new path removes it and a new query string on the same path
+  keeps it. The same message again replaces it; dismissing the focused toast
+  moves focus to the next toast or back to `#main-content`. Every toast takes the pointer (a click on
+  it never presses what it covers), and the stack sits clear of a sticky
+  action bar at every width (mark a new sticky bar `data-sticky-action-bar`,
+  as `NoteActionBar` does) and beneath any open dialog (`aria-modal="true"`).
+  While a toast that stays is shown, the page gains room at its end for the
+  stack (`--toast-stack-clear`), so the last control can be scrolled clear of
+  it. Errors are each a `role="alert"`; every other toast is read out through
+  one always-mounted `role="status"` region beside them.
+- **Choices start empty.** Where the user must decide (a reason, a ward, a
+  role, a category, a payer's terms), a select opens on a disabled "Choose…"
+  option and stays `required`; nothing is chosen for them (UI-14).
+  Not yet converted (UI Batch 2): Appointment Arrival 'Billed to' (Cash pre-selected), bed maintenance reason, admission type ('Planned'), the consultation note templates' example placeholders, and the registration allergy example.
+- **Prints go back where they came from.** The print toolbar's back link
+  returns to the screen that opened the document (noted by the shell in the
+  tab's sessionStorage and checked by `inAppReturnPath` from
+  `@/lib/return-path` and by `canAccess` for the signed-in role; never read
+  from the print's address; forgotten on sign-out and on switching user),
+  else "/". A print page exports its tab title with the document and its
+  number, never the patient's name (UI-12).
 - **A form that writes a new record carries a one-time token** (GAP-057,
   migration 0016, `form_submission`). Put `<SubmissionToken />` from
   `@/components/submission-token` (a server component: a fresh random token
@@ -259,6 +285,13 @@ on-brand by default.
   is capped at 1680px (2000px on very wide screens).
 - **Motion.** 150–200ms colour/transform transitions only. No entrance
   animations, no blur over data.
+- **Placeholders.** A placeholder never shows a value that could be read as
+  data: no example reading, dose, batch number, rate or report sentence in an
+  empty box. Units go in the label, formats and "Optional" in the field's
+  hint, and what stays as a placeholder is a prompt with no clinical content,
+  set italic with `PROMPT_PLACEHOLDER` from `@/lib/placeholder`
+  (UI-03).
+  Not yet converted (UI Batch 2): Appointment Arrival 'Billed to' (Cash pre-selected), bed maintenance reason, admission type ('Planned'), the consultation note templates' example placeholders, and the registration allergy example.
 - Empty states always explain themselves and offer the next action
   (`<EmptyState>`). Route-level loading skeleton and error surface live in
   `app/(app)/loading.tsx` and `error.tsx`.

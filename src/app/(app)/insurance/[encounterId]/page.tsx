@@ -7,6 +7,7 @@ import {
   getUnbilledItems,
   groupLinesByCategory,
   reversalsByLine,
+  STATUS_BILLED,
   wardLabel,
 } from "@/lib/billing";
 import { decidePreauth, raisePreauth } from "@/app/actions/insurance";
@@ -25,6 +26,7 @@ import { coverage, getPreauth, noteDiagnosis, preauthNo } from "../_lib/data";
 import { Cap, CoverageBar, Fact, Figure, LedgerRow, PreauthBadge, RailList, RailRow } from "../_lib/ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
+import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
 export const dynamic = "force-dynamic";
 
@@ -94,13 +96,22 @@ export default async function PreauthRecordPage({
           </>
         }
         actions={
-          // Only to a role that may open the billing screen (GAP-201): not the insurance desk.
+          // Only to a role that may open the billing screen (GAP-201): not the
+          // insurance desk, which gets the printed final bill once there is
+          // one (UI-11; any signed-in login prints).
           canAccess(user.role, `/billing/${encounterId}`) ? (
             <Link
               href={`/billing/${encounterId}`}
               className={buttonVariants({ variant: "secondary" })}
             >
               Open Billing
+            </Link>
+          ) : enc.status === STATUS_BILLED ? (
+            <Link
+              href={`/print/bill/${encounterId}`}
+              className={buttonVariants({ variant: "secondary" })}
+            >
+              Open Final Bill
             </Link>
           ) : undefined
         }
@@ -255,8 +266,8 @@ export default async function PreauthRecordPage({
                       <Cap>Payer remarks</Cap>
                       <Textarea
                         name="remarks"
-                        placeholder="Room rent restricted to the Semi-Private tariff; enhancement to be sought before discharge"
-                        className="min-h-[56px]"
+                        placeholder="The payer's conditions, as written on their letter"
+                        className={`min-h-[56px] ${PROMPT_PLACEHOLDER}`}
                       />
                     </div>
                   </div>
