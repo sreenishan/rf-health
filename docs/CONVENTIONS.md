@@ -180,6 +180,7 @@ workstreams produce one coherent application rather than seven dialects.
 - **Choices start empty.** Where the user must decide (a reason, a ward, a
   role, a category, a payer's terms), a select opens on a disabled "Choose…"
   option and stays `required`; nothing is chosen for them (UI-14).
+  Not yet converted (UI Batch 2): Appointment Arrival 'Billed to' (Cash pre-selected), bed maintenance reason, admission type ('Planned'), the consultation note templates' example placeholders, and the registration allergy example.
 - **Prints go back where they came from.** The print toolbar's back link
   returns to the screen that opened the document (noted by the shell in the
   tab's sessionStorage and checked by `inAppReturnPath` from
@@ -290,6 +291,7 @@ on-brand by default.
   hint, and what stays as a placeholder is a prompt with no clinical content,
   set italic with `PROMPT_PLACEHOLDER` from `@/lib/placeholder`
   (UI-03).
+  Not yet converted (UI Batch 2): Appointment Arrival 'Billed to' (Cash pre-selected), bed maintenance reason, admission type ('Planned'), the consultation note templates' example placeholders, and the registration allergy example.
 - Empty states always explain themselves and offer the next action
   (`<EmptyState>`). Route-level loading skeleton and error surface live in
   `app/(app)/loading.tsx` and `error.tsx`.
