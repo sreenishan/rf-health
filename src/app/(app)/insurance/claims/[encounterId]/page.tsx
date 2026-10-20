@@ -205,8 +205,9 @@ export default async function ClaimRecordPage({
 
                   <div className="grid grid-cols-1 md:grid-cols-[150px_150px_minmax(0,1fr)] items-start gap-3 px-3 py-3">
                     <div>
-                      <Cap>Settled amount ₹</Cap>
+                      <Cap htmlFor="claim-settled">Settled amount ₹</Cap>
                       <Input
+                        id="claim-settled"
                         name="settledAmount"
                         type="number"
                         min={0}
@@ -217,8 +218,9 @@ export default async function ClaimRecordPage({
                       />
                     </div>
                     <div>
-                      <Cap>Disallowed ₹</Cap>
+                      <Cap htmlFor="claim-disallowed">Disallowed ₹</Cap>
                       <Input
+                        id="claim-disallowed"
                         name="disallowedAmount"
                         type="number"
                         min={0}
@@ -229,8 +231,9 @@ export default async function ClaimRecordPage({
                       />
                     </div>
                     <div className="min-w-0">
-                      <Cap>Payer remarks</Cap>
+                      <Cap htmlFor="claim-remarks">Payer remarks</Cap>
                       <Textarea
+                        id="claim-remarks"
                         name="remarks"
                         placeholder="The payer's reasons, as written on their letter"
                         className={`min-h-[56px] ${PROMPT_PLACEHOLDER}`}

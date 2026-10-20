@@ -127,9 +127,18 @@ export function RailList({ children }: { children: React.ReactNode }) {
   return <dl className="divide-y divide-line">{children}</dl>;
 }
 
-/** Field caption inside a compact tool — table-head weight, sitting on its control. */
-export function Cap({ children }: { children: React.ReactNode }) {
-  return <label className="microlabel mb-1 block">{children}</label>;
+/**
+ * Field caption inside a compact tool — table-head weight, sitting on its
+ * control, and tied to it by `htmlFor`, the control's `id` (UI-34), so a
+ * screen reader names the field by its caption. The id is unique on the page:
+ * a control drawn once per row carries the row's id in it.
+ */
+export function Cap({ htmlFor, children }: { htmlFor: string; children: React.ReactNode }) {
+  return (
+    <label htmlFor={htmlFor} className="microlabel mb-1 block">
+      {children}
+    </label>
+  );
 }
 
 /* ── Refusals ────────────────────────────────────────────────────────────── */

@@ -279,8 +279,8 @@ export default async function StockPage() {
                     the expiry are read off the pack, and the server refuses a
                     batch without them or one that is not good beyond today. */}
                 <div>
-                  <Cap>Drug</Cap>
-                  <Select name="drugId" required defaultValue="">
+                  <Cap htmlFor="receive-drug">Drug</Cap>
+                  <Select id="receive-drug" name="drugId" required defaultValue="">
                     <option value="" disabled>
                       Choose a drug…
                     </option>
@@ -294,8 +294,9 @@ export default async function StockPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <Cap>Batch No.</Cap>
+                    <Cap htmlFor="receive-batch-no">Batch No.</Cap>
                     <Input
+                      id="receive-batch-no"
                       name="batchNo"
                       required
                       autoComplete="off"
@@ -304,8 +305,9 @@ export default async function StockPage() {
                     />
                   </div>
                   <div>
-                    <Cap>Quantity</Cap>
+                    <Cap htmlFor="receive-quantity">Quantity</Cap>
                     <Input
+                      id="receive-quantity"
                       name="qty"
                       type="number"
                       min={1}
@@ -317,8 +319,9 @@ export default async function StockPage() {
                   </div>
                 </div>
                 <div>
-                  <Cap>Expiry</Cap>
+                  <Cap htmlFor="receive-expiry">Expiry</Cap>
                   <Input
+                    id="receive-expiry"
                     name="expiryAt"
                     type="date"
                     required

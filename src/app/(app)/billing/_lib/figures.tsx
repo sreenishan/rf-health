@@ -170,9 +170,23 @@ export function RailList({ children }: { children: React.ReactNode }) {
 
 /**
  * Field caption inside a compact tool — a table-head-weight label sitting on
- * its control. A real `<label>` immediately before the control it names, which
- * is the pairing the rest of the app's forms use.
+ * its control. A real `<label>` immediately before the control it names, and
+ * tied to it by `htmlFor`, the control's `id` (UI-34), so a screen reader
+ * names the field by its caption. The id is unique on the page: a control
+ * drawn once per row carries the row's id in it.
  */
-export function Cap({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <label className={cn("microlabel mb-1 block", className)}>{children}</label>;
+export function Cap({
+  htmlFor,
+  children,
+  className,
+}: {
+  htmlFor: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <label htmlFor={htmlFor} className={cn("microlabel mb-1 block", className)}>
+      {children}
+    </label>
+  );
 }

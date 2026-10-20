@@ -142,15 +142,20 @@ export default async function PreauthRecordPage({
 
                 <div className="grid grid-cols-1 md:grid-cols-[150px_minmax(0,1fr)_150px] items-start gap-3 border-b border-line px-[20px] py-3">
                   <div>
-                    <Cap>Request No.</Cap>
-                    <p className="tnum flex h-8 items-center rounded-[5px] border border-line bg-surface-3 px-2.5 text-[12.5px] text-ink-2">
+                    <Cap htmlFor="preauth-request-no">Request No.</Cap>
+                    {/* An <output> (not a field: nothing is sent) so the caption can name it. */}
+                    <output
+                      id="preauth-request-no"
+                      className="tnum flex h-8 items-center rounded-[5px] border border-line bg-surface-3 px-2.5 text-[12.5px] text-ink-2"
+                    >
                       {/* The number it gets if raised now (its year is the request's own). */}
                       {preauthNo(encounterId, new Date())}
-                    </p>
+                    </output>
                   </div>
                   <div className="min-w-0">
-                    <Cap>Working diagnosis</Cap>
+                    <Cap htmlFor="preauth-diagnosis">Working diagnosis</Cap>
                     <Textarea
+                      id="preauth-diagnosis"
                       name="diagnosis"
                       required
                       defaultValue={diagnosis}
@@ -159,8 +164,9 @@ export default async function PreauthRecordPage({
                     />
                   </div>
                   <div>
-                    <Cap>Estimated amount ₹</Cap>
+                    <Cap htmlFor="preauth-estimate">Estimated amount ₹</Cap>
                     <Input
+                      id="preauth-estimate"
                       name="estimatedAmount"
                       type="number"
                       min={0}
@@ -250,8 +256,9 @@ export default async function PreauthRecordPage({
 
                   <div className="grid grid-cols-1 md:grid-cols-[170px_minmax(0,1fr)] items-start gap-3 px-3 py-3">
                     <div>
-                      <Cap>Amount approved ₹</Cap>
+                      <Cap htmlFor="preauth-approved">Amount approved ₹</Cap>
                       <Input
+                        id="preauth-approved"
                         name="approvedAmount"
                         type="number"
                         min={0}
@@ -265,8 +272,9 @@ export default async function PreauthRecordPage({
                       </p>
                     </div>
                     <div className="min-w-0">
-                      <Cap>Payer remarks</Cap>
+                      <Cap htmlFor="preauth-remarks">Payer remarks</Cap>
                       <Textarea
+                        id="preauth-remarks"
                         name="remarks"
                         placeholder="The payer's conditions, as written on their letter"
                         className={`min-h-[56px] ${PROMPT_PLACEHOLDER}`}

@@ -354,9 +354,9 @@ export default async function WardIndentsPage({
               <form action={raiseIndent} className="space-y-2.5">
                 <SubmissionToken />
                 <div>
-                  <Cap>Ward</Cap>
+                  <Cap htmlFor="indent-ward">Ward</Cap>
                   {/* Nothing chosen for the ward (UI-14): ward and drug are picked. */}
-                  <Select name="wardId" required defaultValue="">
+                  <Select id="indent-ward" name="wardId" required defaultValue="">
                     <option value="" disabled>
                       Choose a ward…
                     </option>
@@ -368,8 +368,8 @@ export default async function WardIndentsPage({
                   </Select>
                 </div>
                 <div>
-                  <Cap>Drug</Cap>
-                  <Select name="drugId" required defaultValue="">
+                  <Cap htmlFor="indent-drug">Drug</Cap>
+                  <Select id="indent-drug" name="drugId" required defaultValue="">
                     <option value="" disabled>
                       Choose a drug…
                     </option>
@@ -382,8 +382,9 @@ export default async function WardIndentsPage({
                   </Select>
                 </div>
                 <div>
-                  <Cap>Quantity</Cap>
+                  <Cap htmlFor="indent-quantity">Quantity</Cap>
                   <Input
+                    id="indent-quantity"
                     name="qtyRequested"
                     type="number"
                     min={1}

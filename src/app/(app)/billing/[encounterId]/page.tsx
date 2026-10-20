@@ -353,8 +353,9 @@ export default async function PostChargesPage({
                   {/* Caption above control, as siblings — the same shape every
                       form in this app uses, at the density of a toolbar. */}
                   <div className="col-span-2 min-w-0 @min-[680px]:col-span-1">
-                    <Cap>Description</Cap>
+                    <Cap htmlFor="add-charge-description">Description</Cap>
                     <Input
+                      id="add-charge-description"
                       name="description"
                       required
                       autoComplete="off"
@@ -363,9 +364,9 @@ export default async function PostChargesPage({
                     />
                   </div>
                   <div>
-                    <Cap>Category</Cap>
+                    <Cap htmlFor="add-charge-category">Category</Cap>
                     {/* No category chosen for the clerk (UI-14). */}
-                    <Select name="category" defaultValue="" required>
+                    <Select id="add-charge-category" name="category" defaultValue="" required>
                       <option value="" disabled>
                         Choose…
                       </option>
@@ -377,8 +378,9 @@ export default async function PostChargesPage({
                     </Select>
                   </div>
                   <div>
-                    <Cap>Qty</Cap>
+                    <Cap htmlFor="add-charge-qty">Qty</Cap>
                     <Input
+                      id="add-charge-qty"
                       name="qty"
                       type="number"
                       min={1}
@@ -389,8 +391,9 @@ export default async function PostChargesPage({
                     />
                   </div>
                   <div>
-                    <Cap>Rate ₹</Cap>
+                    <Cap htmlFor="add-charge-rate">Rate ₹</Cap>
                     <Input
+                      id="add-charge-rate"
                       name="rate"
                       type="number"
                       min={0}
@@ -880,8 +883,14 @@ function PostedLineDescription({
             <input type="hidden" name="encounterId" value={line.encounterId} />
             <input type="hidden" name="lineId" value={line.id} />
             <div className="min-w-[200px] flex-1">
-              <Cap>Reason</Cap>
-              <Select name="reason" required defaultValue="" className="h-[30px] text-[12.5px]">
+              <Cap htmlFor={`reverse-${line.id}-reason`}>Reason</Cap>
+              <Select
+                id={`reverse-${line.id}-reason`}
+                name="reason"
+                required
+                defaultValue=""
+                className="h-[30px] text-[12.5px]"
+              >
                 <option value="" disabled>
                   Select a reason
                 </option>
@@ -893,8 +902,14 @@ function PostedLineDescription({
               </Select>
             </div>
             <div className="min-w-[160px] flex-1">
-              <Cap>Note (optional)</Cap>
-              <Input name="note" maxLength={300} autoComplete="off" className="h-[30px] text-[12.5px]" />
+              <Cap htmlFor={`reverse-${line.id}-note`}>Note (optional)</Cap>
+              <Input
+                id={`reverse-${line.id}-note`}
+                name="note"
+                maxLength={300}
+                autoComplete="off"
+                className="h-[30px] text-[12.5px]"
+              />
             </div>
             <SubmitButton variant="danger" size="sm">
               Reverse Charge
