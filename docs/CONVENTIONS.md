@@ -209,12 +209,20 @@ workstreams produce one coherent application rather than seven dialects.
   Enter in a one-line field presses the form's first submit button. A form
   whose buttons decide something (sign, approve, settle, admit, correct,
   close, reverse, issue, cancel, move) opens on `<NoImplicitSubmit />` from
-  `@/components/no-implicit-submit`, FIRST among its submit buttons: a disabled
-  default button, so Enter sends nothing and only a click submits.
-  `tests/no-implicit-submit.spec.ts` reads every form in the source: a form
-  with a one-line field must be guarded if its action is in `CONSEQUENTIAL`,
-  and a new action posted from such a form fails until it is listed there or
-  in `ENTER_SUBMITS`.
+  `@/components/no-implicit-submit`, FIRST among its submit buttons, so Enter
+  sends nothing and only a click submits. It is two things: a disabled default
+  button, which stops Enter in text-type fields (text, number, tel and the
+  like) even before the page's script loads; and, once it has, a keydown
+  handler on the form for the fields the browser passes a disabled default
+  button over (date, time and datetime-local fields, radio buttons and
+  checkboxes, where Enter would press the first enabled button). Without
+  JavaScript only text-type fields are covered. Enter in a textarea still
+  starts a new line, and Enter on a button still presses it.
+  `tests/no-implicit-submit.spec.ts` reads every form in the source:
+  a form with a one-line field must be guarded if its action is in
+  `CONSEQUENTIAL`, and a new action posted from such a form fails until it is
+  listed there or in `ENTER_SUBMITS`. `tests/enter-guard.spec.ts` presses
+  Enter in each guarded form, date fields and radio buttons included.
 - **One open casualty arrival per patient** (GAP-023): under the patient's row
   lock, `registerCasualtyArrival` refuses a new arrival while the patient has
   one still to be seen and not closed (`openCasualtyArrival` in

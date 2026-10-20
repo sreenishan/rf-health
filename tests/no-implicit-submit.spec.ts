@@ -20,9 +20,15 @@ import {
  * Enter in a one-line field (an `<input>` of type text, number, date, time,
  * tel and the like, or with no type) submits its form by pressing the form's
  * first submit button. Where that button decides something, the form opens on
- * `<NoImplicitSubmit />` (src/components/no-implicit-submit.tsx), a disabled
- * default button, so Enter sends nothing and only a click on a real button
- * submits.
+ * `<NoImplicitSubmit />` (src/components/no-implicit-submit.tsx), so Enter
+ * sends nothing and only a click on a real button submits. Its disabled
+ * default button stops Enter in the text-type fields (text, number, tel and
+ * the like), from the server HTML on; the browser lets Enter in a date or time
+ * field, or on a radio button or checkbox, past a disabled default to the
+ * first real button, and the guard's Enter key handler stops those once the
+ * page's script runs (without JavaScript only text-type fields are covered).
+ * This spec checks the guard is there and first; tests/enter-guard.spec.ts
+ * presses Enter in the browser.
  *
  * This is the rule over the source, read with the TypeScript compiler (no
  * server, no browser): every `<form>` in src/app and src/components that has a
