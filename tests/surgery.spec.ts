@@ -8,8 +8,10 @@ import { panel } from "./support/ui";
  *   performs surgery) with a tentative date and preferred theatre, sends it for
  *   review, records "additional investigations", resumes the review, records
  *   "fit", and schedules it; a second case found fit and booked into the same
- *   theatre at an overlapping time is refused, naming the clash; completing
- *   before the start is refused; the administrator is not offered the decision
+ *   theatre at an overlapping time is refused, naming the clash; before the
+ *   start Mark Completed is disabled, and a completion sent anyway is refused
+ *   (tests/surgery-mark-completed.spec.ts: enabled once the start has passed);
+ *   the administrator is not offered the decision
  *   form; with Orthopaedics' surgery capability turned off, Orthopaedics
  *   surgeons are no longer offered for planning while the existing case still
  *   shows and can still be cancelled (capability is turned back on in finally).
@@ -213,12 +215,19 @@ test("a second case in the same theatre at an overlapping time is refused", asyn
   await expect(panel(page, "Status History")).not.toContainText("Fit for surgery to");
 });
 
-test("completing a surgery before its start time is refused", async ({ page }) => {
+test("before its start time Mark Completed is disabled, and completing is still refused", async ({ page }) => {
   await asDoctor(page);
   await page.goto(firstUrl);
-  await page.getByRole("button", { name: "Mark Completed" }).click();
+  // CD-6 (go-ahead G-10): disabled until the start, with the reason and the reload hint beside it.
+  const button = page.getByRole("button", { name: "Mark Completed" });
+  await expect(button).toBeDisabled();
+  await expect(
+    page.getByText(/^Scheduled to start on .+\. Mark Completed becomes available once it has started; if this page is still open then, reload it\.$/)
+  ).toBeVisible();
+  // The server rule is unchanged: the same form, sent anyway, is refused.
+  await button.evaluate((b) => (b as HTMLButtonElement).form!.requestSubmit());
   await expect(page.getByText(/^Not recorded\. This surgery is scheduled to start on/).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Mark Completed" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mark Completed" })).toBeDisabled();
   await expect(panel(page, "Status History")).not.toContainText("Completed");
 });
 

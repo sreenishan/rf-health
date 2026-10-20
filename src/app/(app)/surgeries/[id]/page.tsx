@@ -555,14 +555,23 @@ export default async function SurgeryPage({
           {mayComplete && (
             <Panel title="Surgery Day" bodyClassName="px-[20px] py-[16px]">
               <div className="flex flex-col gap-[12px] sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-[13px] leading-[20px] text-ink-3">
+                <p id="mark-completed-when" className="text-[13px] leading-[20px] text-ink-3">
                   {started
                     ? "The scheduled start has passed. Record the surgery as completed once it has taken place."
-                    : `Scheduled to start on ${fmtDateTime(s.scheduledAt)}. It can be recorded as completed once it has started.`}
+                    : `Scheduled to start on ${fmtDateTime(s.scheduledAt)}. Mark Completed becomes available once it has started; if this page is still open then, reload it.`}
                 </p>
+                {/* Disabled until the start (CD-6, go-ahead G-10). `started` is
+                    read when the page is drawn, so a page left open across the
+                    start keeps the button disabled until it is reloaded, as the
+                    note says. The server refuses a completion before the start
+                    whatever the button shows. */}
                 <form action={completeSurgery} className="shrink-0">
                   <input type="hidden" name="surgeryId" value={s.id} />
-                  <SubmitButton variant={started ? "primary" : "secondary"}>
+                  <SubmitButton
+                    variant={started ? "primary" : "secondary"}
+                    disabled={!started}
+                    aria-describedby="mark-completed-when"
+                  >
                     <CheckCircle2 size={15} strokeWidth={2} />
                     Mark Completed
                   </SubmitButton>
