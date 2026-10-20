@@ -241,6 +241,13 @@ export default async function ConsultationPage({
                 /* One of three sibling forms on this screen — never nested, so
                    raising an order can never carry the unsaved note with it. */
                 <form action={saveConsultationNote}>
+                  {/* Enter never signs the note (owner decision, 20 Oct 2026).
+                      Enter in a one-line field presses the form's first submit
+                      button, which would be Sign & Advise Admission. A disabled
+                      default button blocks that implicit submission (HTML
+                      spec); clicking either Sign button still submits. Keep it
+                      first in the form. */}
+                  <button type="submit" disabled hidden aria-hidden="true" tabIndex={-1} />
                   <SubmissionToken />
                   <input type="hidden" name="encounterId" value={enc.id} />
                   <input type="hidden" name="templateKey" value={template.key} />
