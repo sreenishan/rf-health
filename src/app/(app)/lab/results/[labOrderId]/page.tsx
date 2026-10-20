@@ -25,6 +25,7 @@ import { AmendedBadge, OriginalValue } from "@/components/result-corrections";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { Input, Select } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -514,6 +515,7 @@ function RevisionForm({ ctx, test, stage }: { ctx: LabContext; test: LabTest; st
   const onRecord = new Map(ctx.results.map((r) => [r.analyte, r]));
   return (
     <form action={amending ? amendLabResult : correctLabResult} data-revision-form={stage}>
+      <NoImplicitSubmit />
       <input type="hidden" name="labOrderId" value={ctx.order.id} />
       <input type="hidden" name="basis" value={ctx.revisions.length} />
       <Panel

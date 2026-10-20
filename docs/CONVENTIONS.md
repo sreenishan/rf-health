@@ -205,6 +205,16 @@ workstreams produce one coherent application rather than seven dialects.
   Every success must re-render the form (a redirect or a revalidated page), so
   the next entry on the same screen gets a new token. Used tokens are purged
   after 30 days by the claims themselves.
+- **Enter never submits a consequential form** (owner decision, 20 Oct 2026).
+  Enter in a one-line field presses the form's first submit button. A form
+  whose buttons decide something (sign, approve, settle, admit, correct,
+  close, reverse, issue, cancel, move) opens on `<NoImplicitSubmit />` from
+  `@/components/no-implicit-submit`, FIRST among its submit buttons: a disabled
+  default button, so Enter sends nothing and only a click submits.
+  `tests/no-implicit-submit.spec.ts` reads every form in the source: a form
+  with a one-line field must be guarded if its action is in `CONSEQUENTIAL`,
+  and a new action posted from such a form fails until it is listed there or
+  in `ENTER_SUBMITS`.
 - **One open casualty arrival per patient** (GAP-023): under the patient's row
   lock, `registerCasualtyArrival` refuses a new arrival while the patient has
   one still to be seen and not closed (`openCasualtyArrival` in

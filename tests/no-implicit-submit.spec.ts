@@ -1,0 +1,470 @@
+import fs from "node:fs";
+import path from "node:path";
+import ts from "typescript";
+import { expect, test } from "@playwright/test";
+import {
+  GUARD_TAG,
+  Project,
+  defaultButton,
+  enterActions,
+  firstSubmit,
+  oneLineFields,
+  scanFiles,
+  tsxFiles,
+  type ScannedForm,
+} from "./support/form-scan";
+
+/**
+ * Owner decision, 20 Oct 2026: Enter never submits a consequential form.
+ *
+ * Enter in a one-line field (an `<input>` of type text, number, date, time,
+ * tel and the like, or with no type) submits its form by pressing the form's
+ * first submit button. Where that button decides something, the form opens on
+ * `<NoImplicitSubmit />` (src/components/no-implicit-submit.tsx), a disabled
+ * default button, so Enter sends nothing and only a click on a real button
+ * submits.
+ *
+ * This is the rule over the source, read with the TypeScript compiler (no
+ * server, no browser): every `<form>` in src/app and src/components that has a
+ * one-line field and whose action, or whose first submit button's formAction,
+ * is one of CONSEQUENTIAL opens on NoImplicitSubmit as its first submit
+ * control. The forms that do are listed in GUARDED, and every other
+ * server-action form with a one-line field is listed by its action in
+ * ENTER_SUBMITS: a new form, or a new action, with a one-line field fails here
+ * until someone decides which list it belongs in.
+ *
+ * A self-test at the end runs the same rule on small inline samples and
+ * proves it reports a missing guard, a guard placed after a button, a
+ * consequential formAction, a field inside a component, and an unclassified
+ * action. The browser tests are tests/enter-guard.spec.ts and
+ * tests/note-enter-key.spec.ts.
+ */
+
+const REPO = path.resolve(__dirname, "..");
+const SOURCES = [path.join(REPO, "src", "app"), path.join(REPO, "src", "components")];
+
+/** The server actions whose button Enter must never press, and what that button does. */
+const CONSEQUENTIAL: Record<string, string> = {
+  saveConsultationNote: "signs the note; the first button is Sign & Advise Admission (UI Batch 1)",
+  decidePreauth: "records the payer's decision; the first button is Approve in Full, whatever amount was typed",
+  recordClaimOutcome: "records the claim's outcome; the first button is Record Settlement",
+  correctLabResult: "corrects a lab value before release (Save Correction)",
+  amendLabResult: "amends a released lab value and alerts the doctor (Amend Result)",
+  reverseBillLine: "reverses a charge on a voided bill (Reverse Charge)",
+  closeVisit: "closes a visit for good (Close Visit)",
+  cancelFollowUp: "cancels a follow-up (Cancel Follow-up)",
+  admitPatient: "admits; its first button is Reserve Selected Bed, sent without validation",
+  transferBed: "moves the patient to another bed (Move Patient)",
+  changeConsultant: "hands the stay to another consultant (Change Consultant)",
+  recordSurgeryDecision: "records the surgery decision (Record Decision)",
+  rescheduleSurgery: "reschedules the surgery (Reschedule Surgery)",
+  dispenseLine: "issues stock to the patient (Issue)",
+  issueIndent: "issues stock to the ward (Issue)",
+};
+
+/**
+ * Every form guarded today: `<file> › <its consequential actions>`. The 13
+ * forms of the 20 Oct decision and the consultation note. (The lab's
+ * correction and amendment are one form, drawn with one action or the other.)
+ */
+const GUARDED = [
+  "src/app/(app)/admissions/[encounterId]/admit/page.tsx › admitPatient",
+  "src/app/(app)/billing/[encounterId]/page.tsx › reverseBillLine",
+  "src/app/(app)/doctor/consult/[encounterId]/page.tsx › saveConsultationNote",
+  "src/app/(app)/follow-ups/_lib/follow-up-ui.tsx › cancelFollowUp",
+  "src/app/(app)/insurance/[encounterId]/page.tsx › decidePreauth",
+  "src/app/(app)/insurance/claims/[encounterId]/page.tsx › recordClaimOutcome",
+  "src/app/(app)/lab/results/[labOrderId]/page.tsx › amendLabResult | correctLabResult",
+  "src/app/(app)/pharmacy/[encounterId]/page.tsx › dispenseLine",
+  "src/app/(app)/pharmacy/indents/page.tsx › issueIndent",
+  "src/app/(app)/surgeries/[id]/page.tsx › recordSurgeryDecision",
+  "src/app/(app)/surgeries/[id]/page.tsx › rescheduleSurgery",
+  "src/components/stay-transfers.tsx › changeConsultant",
+  "src/components/stay-transfers.tsx › transferBed",
+  "src/components/visit-closure.tsx › closeVisit",
+];
+
+/**
+ * Every other server action posted from a form with a one-line field: Enter
+ * submits these, as it always has (not part of the 20 Oct decision). Moving
+ * one to CONSEQUENTIAL means guarding its form.
+ */
+const ENTER_SUBMITS = [
+  // Sign-in and the user's own password.
+  "signIn",
+  "changePassword",
+  // Registration, appointments and arrivals.
+  "registerPatient",
+  "updatePatient",
+  "bookAppointment",
+  "rescheduleAppointment",
+  "registerCasualtyArrival",
+  // Clinical entries: vitals, orders, prescriptions, follow-ups, notes, discharge, results.
+  "recordOpdVitals",
+  "addWardVitals",
+  "addPrescription",
+  "recommendFollowUp",
+  "saveRoundNote",
+  "dischargePatient",
+  "raiseRadiologyOrder",
+  "enterResults",
+  "planSurgery",
+  // Billing, insurance and pharmacy entries.
+  "addManualLine",
+  "raisePreauth",
+  "mapPrescriptionDrug",
+  "raiseIndent",
+  "receiveBatch",
+  // Masters.
+  "saveHospitalProfile",
+  "saveBed",
+  "saveConsultant",
+  "saveDrug",
+  "saveIcdCode",
+  "savePayer",
+  "saveService",
+  "saveSpecialty",
+  "saveSpecialtyField",
+  "saveUser",
+  "saveWard",
+];
+
+/* ── The rule ────────────────────────────────────────────────────────────── */
+
+const consequential = (a: string) => Object.hasOwn(CONSEQUENTIAL, a);
+
+/** A form as a line of a failure message. */
+function describe(f: ScannedForm): string {
+  const pressed = defaultButton(f);
+  const fields = oneLineFields(f).map((o) => o.label);
+  return `${f.file}:${f.line} (action ${enterActions(f).join(" | ") || "none"}; Enter presses "${
+    pressed?.label || "(a button with no fixed label)"
+  }"; one-line fields: ${fields.join(", ") || "none"})`;
+}
+
+/** A guarded form's entry in GUARDED. */
+function key(f: ScannedForm): string {
+  return `${f.file} › ${enterActions(f).filter(consequential).sort().join(" | ")}`;
+}
+
+type Verdict = {
+  /** The forms the rule applies to: a one-line field, and Enter would send a consequential action. */
+  needsGuard: ScannedForm[];
+  /** Of those, the ones whose first submit control is not NoImplicitSubmit. */
+  missing: string[];
+  /** Forms with a NoImplicitSubmit that is not their first submit control (it guards nothing there). */
+  misplaced: string[];
+  /** Server-action forms with a one-line field whose action is in neither list. */
+  unclassified: string[];
+};
+
+function check(forms: ScannedForm[], enterSubmits: readonly string[] = ENTER_SUBMITS): Verdict {
+  const posting = forms.filter((f) => !f.get && oneLineFields(f).length > 0);
+  const needsGuard = posting.filter((f) => enterActions(f).some(consequential));
+  return {
+    needsGuard,
+    missing: needsGuard.filter((f) => firstSubmit(f)?.kind !== "guard").map(describe),
+    misplaced: forms.filter((f) => f.controls.some((c) => c.kind === "guard") && firstSubmit(f)?.kind !== "guard").map(describe),
+    unclassified: posting
+      .filter((f) => !enterActions(f).some((a) => consequential(a) || enterSubmits.includes(a)))
+      .map(describe),
+  };
+}
+
+let scanned: ScannedForm[] | undefined;
+/** Every form of the application, read once. */
+function forms(): ScannedForm[] {
+  scanned ??= scanFiles(new Project(REPO), SOURCES.flatMap(tsxFiles));
+  return scanned;
+}
+
+/* ── The application ─────────────────────────────────────────────────────── */
+
+test("the scan reads every form of the application", () => {
+  const all = forms();
+  // `<form` in the source text, comments aside.
+  const inSource = SOURCES.flatMap(tsxFiles)
+    .map(
+      (f) =>
+        fs
+          .readFileSync(f, "utf8")
+          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .replace(/(^|[^:])\/\/.*$/gm, "$1")
+          .match(/<form[\s>]/g)?.length ?? 0
+    )
+    .reduce((a, b) => a + b, 0);
+  expect(all.length, "one scanned form for each <form> in the source").toBe(inSource);
+  expect(all.length).toBeGreaterThanOrEqual(90);
+
+  // It sees fields and buttons through components: the note's fields are
+  // rendered by TemplateForm, its buttons inside NoteActionBar.
+  const note = all.filter((f) => f.actions.includes("saveConsultationNote"));
+  expect(note).toHaveLength(1);
+  expect(oneLineFields(note[0]).length, "the note's one-line fields, through TemplateForm").toBeGreaterThan(0);
+  expect(
+    note[0].controls.filter((c) => c.kind === "submit").map((c) => (c.kind === "submit" ? c.label : "")),
+    "the note's buttons, through NoteActionBar"
+  ).toEqual(["Sign & Advise Admission", "Sign & Save Note"]);
+});
+
+test("NoImplicitSubmit is a disabled, hidden default submit button", () => {
+  const file = path.join(REPO, "src", "components", "no-implicit-submit.tsx");
+  const sf = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const elements: ts.JsxSelfClosingElement[] = [];
+  const visit = (n: ts.Node) => {
+    if (ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n)) elements.push(n as ts.JsxSelfClosingElement);
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  expect(elements.map((e) => e.tagName.getText()), "it renders one element, a button").toEqual(["button"]);
+  const attrs = Object.fromEntries(
+    elements[0].attributes.properties.filter(ts.isJsxAttribute).map((a) => [a.name.getText(), a.initializer ? a.initializer.getText() : "true"])
+  );
+  expect(attrs).toEqual({ type: '"submit"', disabled: "true", hidden: "true", "aria-hidden": '"true"', tabIndex: "{-1}" });
+  const exported = sf.statements.find(
+    (s): s is ts.FunctionDeclaration => ts.isFunctionDeclaration(s) && s.name?.text === GUARD_TAG
+  );
+  expect(exported, `exports ${GUARD_TAG}`).toBeTruthy();
+});
+
+test("every consequential form with a one-line field opens on NoImplicitSubmit", () => {
+  const { missing } = check(forms());
+  expect(missing, "forms where Enter in a one-line field would press a consequential button").toEqual([]);
+});
+
+test("the guarded forms are exactly the ones listed (a new one is a deliberate decision)", () => {
+  const { needsGuard } = check(forms());
+  expect(needsGuard.map(key).sort(), "GUARDED, in this spec").toEqual([...GUARDED].sort());
+  expect(GUARDED).toHaveLength(14);
+  // Every consequential action is still posted by a form somewhere.
+  const posted = new Set(forms().flatMap(enterActions));
+  expect(Object.keys(CONSEQUENTIAL).filter((a) => !posted.has(a)), "CONSEQUENTIAL actions no form posts").toEqual([]);
+});
+
+test("a NoImplicitSubmit is always its form's first submit control", () => {
+  expect(check(forms()).misplaced, "a guard after a submit button guards nothing").toEqual([]);
+});
+
+test("every other server-action form with a one-line field is classified", () => {
+  const { unclassified } = check(forms());
+  expect(
+    unclassified,
+    "add the action to CONSEQUENTIAL (and guard its form with NoImplicitSubmit) or to ENTER_SUBMITS"
+  ).toEqual([]);
+  // No stale entry: each action in ENTER_SUBMITS is still posted from a form with a one-line field.
+  const posting = new Set(forms().filter((f) => !f.get && oneLineFields(f).length > 0).flatMap(enterActions));
+  expect(ENTER_SUBMITS.filter((a) => !posting.has(a)), "ENTER_SUBMITS actions no such form posts").toEqual([]);
+  expect(ENTER_SUBMITS.filter(consequential), "an action in both lists").toEqual([]);
+});
+
+/* ── Self-test ───────────────────────────────────────────────────────────── */
+
+const SAMPLE_DIR = path.join(REPO, "src", "app", "__enter-guard-sample__");
+
+/** Small forms, each in its own file, with the verdict the rule must reach. */
+const SAMPLES: Record<string, { tsx: string; verdict: "guarded" | "missing" | "not applicable" | "unclassified" }> = {
+  // The defect: a partial amount, and Enter approves the whole estimate. The field is in a local component.
+  unguarded: {
+    verdict: "missing",
+    tsx: `
+      import { Input } from "@/components/ui/field";
+      import { SubmitButton } from "@/components/ui/submit-button";
+      function Amount() {
+        return <Input name="approvedAmount" type="number" />;
+      }
+      export function Decide() {
+        return (
+          <form action={decidePreauth}>
+            <Amount />
+            <SubmitButton name="decision" value="approved">Approve in Full</SubmitButton>
+            <SubmitButton name="decision" value="partially_approved">Approve Partially</SubmitButton>
+          </form>
+        );
+      }`,
+  },
+  guarded: {
+    verdict: "guarded",
+    tsx: `
+      import { NoImplicitSubmit } from "@/components/no-implicit-submit";
+      import { SubmissionToken } from "@/components/submission-token";
+      import { Input } from "@/components/ui/field";
+      import { SubmitButton } from "@/components/ui/submit-button";
+      export function Decide() {
+        return (
+          <form action={decidePreauth}>
+            <SubmissionToken />
+            <NoImplicitSubmit />
+            <Input name="approvedAmount" type="number" />
+            <SubmitButton name="decision" value="approved">Approve in Full</SubmitButton>
+          </form>
+        );
+      }`,
+  },
+  // A guard after the button guards nothing; the note box is imported from another file and wrapped in Field.
+  "guard-too-late": {
+    verdict: "missing",
+    tsx: `
+      import { NoImplicitSubmit } from "@/components/no-implicit-submit";
+      import { SubmitButton } from "@/components/ui/submit-button";
+      import { NoteBox } from "./note-box";
+      export function Close() {
+        return (
+          <form action={closeVisit}>
+            <NoteBox />
+            <SubmitButton>Close Visit</SubmitButton>
+            <NoImplicitSubmit />
+          </form>
+        );
+      }`,
+  },
+  // The guard passed as children to a component that renders its own button before them.
+  "guard-after-component-button": {
+    verdict: "missing",
+    tsx: `
+      import { NoImplicitSubmit } from "@/components/no-implicit-submit";
+      import { Input } from "@/components/ui/field";
+      import { SubmitButton } from "@/components/ui/submit-button";
+      function Bar({ children }: { children: React.ReactNode }) {
+        return <div><SubmitButton>Move Patient</SubmitButton>{children}</div>;
+      }
+      export function Move() {
+        return (
+          <form action={transferBed}>
+            <Bar>
+              <NoImplicitSubmit />
+              <Input name="note" />
+            </Bar>
+          </form>
+        );
+      }`,
+  },
+  // Enter presses the first button, whose formAction is consequential, on a form whose own action is not.
+  "by-form-action": {
+    verdict: "missing",
+    tsx: `
+      import { SubmitButton } from "@/components/ui/submit-button";
+      export function Plan() {
+        return (
+          <form action={saveDrug}>
+            <input name="attendantName" />
+            <SubmitButton formAction={admitPatient} formNoValidate>Admit Now</SubmitButton>
+            <SubmitButton>Save</SubmitButton>
+          </form>
+        );
+      }`,
+  },
+  // No one-line field: Enter in a select, a box or a hidden field submits nothing.
+  "no-one-line-field": {
+    verdict: "not applicable",
+    tsx: `
+      import { Select, Textarea } from "@/components/ui/field";
+      import { SubmitButton } from "@/components/ui/submit-button";
+      export function Reverse() {
+        return (
+          <form action={reverseBillLine}>
+            <input type="hidden" name="lineId" value="1" />
+            <Select name="reason" />
+            <Textarea name="detail" />
+            <SubmitButton>Reverse Charge</SubmitButton>
+          </form>
+        );
+      }`,
+  },
+  "enter-submits": {
+    verdict: "not applicable",
+    tsx: `
+      import { Input } from "@/components/ui/field";
+      import { SubmitButton } from "@/components/ui/submit-button";
+      export function Drug() {
+        return (
+          <form action={saveDrug}>
+            <Input name="name" />
+            <SubmitButton>Save Drug</SubmitButton>
+          </form>
+        );
+      }`,
+  },
+  unclassified: {
+    verdict: "unclassified",
+    tsx: `
+      import { Input } from "@/components/ui/field";
+      import { SubmitButton } from "@/components/ui/submit-button";
+      export function Launch() {
+        return (
+          <form action={writeOffBalance}>
+            <Input name="amount" type={kind === "money" ? "number" : "text"} />
+            <SubmitButton>Write Off</SubmitButton>
+          </form>
+        );
+      }`,
+  },
+  search: {
+    verdict: "not applicable",
+    tsx: `
+      import { Input } from "@/components/ui/field";
+      export function Search() {
+        return (
+          <form method="get" action="/patients">
+            <Input name="q" type="search" />
+            <button>Search</button>
+          </form>
+        );
+      }`,
+  },
+};
+
+const NOTE_BOX = `
+  import { Field, Input } from "@/components/ui/field";
+  export function NoteBox() {
+    return (
+      <Field label="Note">
+        <Input name="note" maxLength={200} />
+      </Field>
+    );
+  }`;
+
+test("self-test: the rule reports a missing guard in an inline sample, and passes a guarded one", () => {
+  const virtual: Record<string, string> = { [path.resolve(SAMPLE_DIR, "note-box.tsx")]: NOTE_BOX };
+  for (const [name, s] of Object.entries(SAMPLES)) virtual[path.resolve(SAMPLE_DIR, `${name}.tsx`)] = s.tsx;
+  const files = Object.keys(SAMPLES).map((name) => path.resolve(SAMPLE_DIR, `${name}.tsx`));
+  const sample = scanFiles(new Project(REPO, virtual), files);
+  expect(sample).toHaveLength(files.length);
+
+  const verdict = check(sample);
+  const named = (lines: string[]) =>
+    Object.keys(SAMPLES).filter((name) => lines.some((l) => l.startsWith(`src/app/__enter-guard-sample__/${name}.tsx:`)));
+  const guardedNames = verdict.needsGuard
+    .filter((f) => firstSubmit(f)?.kind === "guard")
+    .map((f) => path.basename(f.file, ".tsx"));
+  const expected = (v: string) => Object.keys(SAMPLES).filter((name) => SAMPLES[name].verdict === v);
+
+  expect(named(verdict.missing), "missing a guard").toEqual(expected("missing"));
+  expect(guardedNames, "guarded").toEqual(expected("guarded"));
+  expect(named(verdict.unclassified), "unclassified").toEqual(expected("unclassified"));
+  expect(named(verdict.misplaced), "a guard that is not the first submit control").toEqual([
+    "guard-too-late",
+    "guard-after-component-button",
+  ]);
+
+  // The message names what Enter would press, and the field.
+  const unguarded = verdict.missing.find((l) => l.includes("/unguarded.tsx:"))!;
+  expect(unguarded).toContain('Enter presses "Approve in Full"');
+  expect(unguarded).toContain("one-line fields: Input approvedAmount");
+  const byFormAction = verdict.missing.find((l) => l.includes("/by-form-action.tsx:"))!;
+  expect(byFormAction).toContain("admitPatient");
+  // The note box was found through the import and through Field.
+  expect(verdict.missing.find((l) => l.includes("/guard-too-late.tsx:"))).toContain("one-line fields: Input note");
+
+  // The same samples, with the guard added first, all pass.
+  const fixed: Record<string, string> = { ...virtual };
+  for (const name of [...expected("missing")]) {
+    const file = path.resolve(SAMPLE_DIR, `${name}.tsx`);
+    fixed[file] = `import { NoImplicitSubmit } from "@/components/no-implicit-submit";\n${SAMPLES[name].tsx
+      .replace(/import \{ NoImplicitSubmit \} from "@\/components\/no-implicit-submit";/, "")
+      .replace(/<NoImplicitSubmit \/>/g, "")
+      .replace(/(<form [^>]*>)/, "$1<NoImplicitSubmit />")}`;
+  }
+  const again = check(scanFiles(new Project(REPO, fixed), files));
+  expect(again.missing, "with the guard first").toEqual([]);
+  expect(again.misplaced).toEqual([]);
+});

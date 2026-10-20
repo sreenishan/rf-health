@@ -69,6 +69,7 @@ import { PatientHeader } from "@/components/patient-header";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -397,6 +398,7 @@ export default async function SurgeryPage({
           {canDecide && (
             <Panel title={<PanelTitle icon={ClipboardCheck}>Record Decision</PanelTitle>}>
               <form action={recordSurgeryDecision} className="group">
+                <NoImplicitSubmit />
                 <input type="hidden" name="surgeryId" value={s.id} />
                 <fieldset>
                   <legend className="mb-[8px] block text-[12.5px] font-medium leading-[16px] text-ink-2">
@@ -572,6 +574,7 @@ export default async function SurgeryPage({
           {canReschedule && (
             <Panel title={<PanelTitle icon={CalendarClock}>Reschedule</PanelTitle>}>
               <form action={rescheduleSurgery}>
+                <NoImplicitSubmit />
                 <input type="hidden" name="surgeryId" value={s.id} />
                 <FieldGrid>
                   {slotFields({

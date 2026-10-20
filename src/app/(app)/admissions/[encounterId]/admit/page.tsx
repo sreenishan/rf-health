@@ -20,6 +20,7 @@ import { canAct } from "@/lib/action-roles";
 import { inr } from "@/lib/money";
 import { cn, fmtDateTime } from "@/lib/utils";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { StatusBadge } from "@/components/ui/badge";
 import { Field, FieldGrid, FormSection, Input, Select } from "@/components/ui/field";
 import { PageHeader, Panel, Stat } from "@/components/ui/panel";
@@ -303,6 +304,7 @@ export default async function AdmitPage({
       {/* `group` is what lets the summary panel react to the chosen bed with no
           client JavaScript at all — see WARD_REVEAL above. */}
       <form action={admitPatient} className="group space-y-4">
+        <NoImplicitSubmit />
         <input type="hidden" name="encounterId" value={encounterId} />
 
         {/* ── Bed board picker ────────────────────────────────────────────────

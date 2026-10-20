@@ -24,6 +24,7 @@ import { NoteAddenda } from "@/components/note-addenda";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
@@ -241,13 +242,10 @@ export default async function ConsultationPage({
                 /* One of three sibling forms on this screen — never nested, so
                    raising an order can never carry the unsaved note with it. */
                 <form action={saveConsultationNote}>
-                  {/* Enter never signs the note (owner decision, 20 Oct 2026).
-                      Enter in a one-line field presses the form's first submit
-                      button, which would be Sign & Advise Admission. A disabled
-                      default button blocks that implicit submission (HTML
-                      spec); clicking either Sign button still submits. Keep it
-                      first in the form. */}
-                  <button type="submit" disabled hidden aria-hidden="true" tabIndex={-1} />
+                  {/* Enter never signs the note (owner decision, 20 Oct 2026):
+                      without this, Enter in a one-line field would press Sign &
+                      Advise Admission. Keep it first in the form. */}
+                  <NoImplicitSubmit />
                   <SubmissionToken />
                   <input type="hidden" name="encounterId" value={enc.id} />
                   <input type="hidden" name="templateKey" value={template.key} />

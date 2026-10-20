@@ -10,6 +10,7 @@ import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { SubmissionToken } from "@/components/submission-token";
 import { Input, Select } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
@@ -661,6 +662,7 @@ function IssueControl({
         Batches of <span className="font-medium text-ink-2">{drugLabel(line.drug)}</span>
       </p>
       <form action={dispenseLine} className="flex items-center gap-1.5">
+        <NoImplicitSubmit />
         <SubmissionToken />
         <input type="hidden" name="encounterId" value={encounterId} />
         <input type="hidden" name="prescriptionId" value={line.rx.id} />
