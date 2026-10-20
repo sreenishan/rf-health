@@ -8,6 +8,7 @@ import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { SubmissionToken } from "@/components/submission-token";
 import { Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
@@ -212,6 +213,7 @@ export default async function WardIndentsPage({
                           </span>
                         ) : r.suggested ? (
                           <form action={issueIndent} className="flex items-center justify-end gap-1.5">
+                            <NoImplicitSubmit />
                             <input type="hidden" name="indentId" value={r.id} />
                             <Input
                               name="qty"

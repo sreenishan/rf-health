@@ -174,6 +174,9 @@ test("administrator gives Cardiology a required number field and a list field", 
   await form.getByLabel("Status").selectOption("active");
   await form.getByRole("button", { name: isNew ? "Add Specialty" : "Save Changes" }).click();
   await page.waitForURL(/\/masters\/specialties$/);
+  // A new specialty is added on this same URL, so the URL wait above returns at once; wait until
+  // the list shows it before the consultant form needs it in its Department list.
+  await expect(page.getByRole("link", { name: `Edit ${SPECIALTY}`, exact: true })).toBeVisible();
 
   // A consultant in Cardiology to book with.
   await page.goto("/masters/consultants");

@@ -205,6 +205,29 @@ workstreams produce one coherent application rather than seven dialects.
   Every success must re-render the form (a redirect or a revalidated page), so
   the next entry on the same screen gets a new token. Used tokens are purged
   after 30 days by the claims themselves.
+- **Enter never submits a consequential form** (owner decision, 20 Oct 2026).
+  Enter in a one-line field presses the form's first submit button. A form
+  whose buttons decide something (sign, approve, settle, admit, correct,
+  close, reverse, issue, cancel, move) opens on `<NoImplicitSubmit />` from
+  `@/components/no-implicit-submit`, FIRST among its submit buttons, so Enter
+  sends nothing and only a click submits. It is two things: a disabled default
+  button, which stops Enter in text-type fields (text, number, tel and the
+  like) even before the page's script loads; and, once it has, a keydown
+  handler on the form for the fields the browser passes a disabled default
+  button over (date, time and datetime-local fields, radio buttons and
+  checkboxes, where Enter would press the first enabled button). Without
+  JavaScript only text-type fields are covered. Enter in a textarea still
+  starts a new line, and Enter on a button still presses it.
+  `tests/no-implicit-submit.spec.ts` reads every form in the source,
+  including fields a local or imported helper renders in place
+  (`{slotFields({...})}`, `{fields}`, `{rows.map(row)}`):
+  a form with a one-line field must be guarded if its action is in
+  `CONSEQUENTIAL`, and a new action posted from such a form fails until it is
+  listed there or in `ENTER_SUBMITS`. `tests/enter-guard.spec.ts` presses
+  Enter in each guarded form, date fields and radio buttons included.
+  Open for the owner: Schedule Surgery (`scheduleSurgery`, Enter in Start or
+  Duration books the slot) was first seen by the rule after the 20 Oct list
+  and is in `ENTER_SUBMITS`, unguarded, until decided.
 - **One open casualty arrival per patient** (GAP-023): under the patient's row
   lock, `registerCasualtyArrival` refuses a new arrival while the patient has
   one still to be seen and not closed (`openCasualtyArrival` in

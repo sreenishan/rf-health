@@ -17,6 +17,7 @@ import { BillLineDescription } from "@/components/bill-line-description";
 import { StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { SubmissionToken } from "@/components/submission-token";
 import { Input, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
@@ -198,6 +199,7 @@ export default async function ClaimRecordPage({
                 </div>
               ) : (
                 <form action={recordClaimOutcome} className="border-t border-line bg-surface-3">
+                  <NoImplicitSubmit />
                   <SubmissionToken />
                   <input type="hidden" name="encounterId" value={encounterId} />
 

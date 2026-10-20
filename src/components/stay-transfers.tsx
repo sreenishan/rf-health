@@ -7,6 +7,7 @@ import { inr } from "@/lib/money";
 import { cn, fmtDateTime } from "@/lib/utils";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 
 /**
  * Transfers during an inpatient stay (GAP-005): the Move Patient form (nurses
@@ -43,6 +44,7 @@ export function TransferBedForm({
   }
   return (
     <form action={transferBed} data-transfer-form>
+      <NoImplicitSubmit />
       <input type="hidden" name="admissionId" value={admissionId} />
       <input type="hidden" name="fromBedId" value={fromBed.id} />
       <input type="hidden" name="returnTo" value={returnTo} />
@@ -120,6 +122,7 @@ export function ChangeConsultantForm({
   const departments = [...new Set(others.map((c) => c.department))];
   return (
     <form action={changeConsultant} data-consultant-form>
+      <NoImplicitSubmit />
       <input type="hidden" name="admissionId" value={admissionId} />
       <input type="hidden" name="fromConsultantId" value={current.id} />
       <input type="hidden" name="returnTo" value={returnTo} />

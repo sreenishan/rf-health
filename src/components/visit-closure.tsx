@@ -7,6 +7,7 @@ import { Panel } from "@/components/ui/panel";
 import { StatusBadge } from "@/components/ui/badge";
 import { Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 
 /**
  * Closing a visit without a consultation (Entered in Error, Left Without Being
@@ -88,6 +89,7 @@ export function CloseVisitControl({
         Close visit
       </summary>
       <form action={closeVisit} className="mt-[6px] flex min-w-[208px] flex-col gap-[6px]">
+        <NoImplicitSubmit />
         <input type="hidden" name="encounterId" value={encounterId} />
         <input type="hidden" name="returnTo" value={returnTo} />
         <Select

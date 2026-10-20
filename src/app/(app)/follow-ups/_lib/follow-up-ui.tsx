@@ -14,6 +14,7 @@ import { ENTERED_IN_ERROR } from "@/lib/visit-closure";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { Input } from "@/components/ui/field";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 
@@ -152,6 +153,7 @@ export function CancelFollowUpForm({
   const inputId = `follow-up-cancel-reason-${followUpId}`;
   return (
     <form action={cancelFollowUp} id="cancel-follow-up">
+      <NoImplicitSubmit />
       <input type="hidden" name="followUpId" value={followUpId} />
       <input type="hidden" name="returnTo" value={returnTo} />
       <div className="flex flex-col gap-[8px] sm:flex-row sm:items-end">
