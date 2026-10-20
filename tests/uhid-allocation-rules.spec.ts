@@ -32,7 +32,11 @@ import {
  * What the statement returns for a given sequence and table (called,
  * uncalled, taken serials ahead) needs a database: uhid-preview.spec.ts
  * checks the shown number against the saved one on a fresh disposable clone
- * (uncalled sequence) and after one registration (called).
+ * (uncalled sequence) and after one registration (called); uhid-clash.spec.ts
+ * (T5, after tests/disposable/setup.ts t5-plant) with a serial whose id is
+ * held ahead of the sequence, through the page and the action; and
+ * `setup.ts uhid-plan` runs the statement and its plan at 10^4 and 10^5
+ * patients, called, uncalled and with taken serials ahead (G-04's risk).
  */
 
 const REPO = path.resolve(__dirname, "..");

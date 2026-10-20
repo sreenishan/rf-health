@@ -165,11 +165,24 @@ test("after a refusal, choosing another department keeps the complaint; another 
 
 test("a registered arrival clears the kept complaint", async ({ page }) => {
   await signInAs(page, "front_desk");
+  // A refusal first, so there is a kept complaint to clear: every test starts
+  // in a new browser context (serial mode only fixes the order), with no
+  // cookie from the tests above. page.request shares this context's cookies.
+  const fields = await fieldsOf(await filledArrival(page, arrival));
+  await send(page, withValue(fields, "level", "purple"));
+  expect(
+    (await page.context().cookies()).find((c) => c.name === "rf_casualty_complaint"),
+    "the refusal kept the complaint"
+  ).toBeTruthy();
+
   await filledArrival(page, arrival);
   await page.getByRole("button", { name: "Register Arrival" }).click();
   await page.waitForURL((u) => u.pathname === "/emergency" && u.searchParams.has("arrived"));
   expectCleanRedirect(page.url());
-  expect((await page.context().cookies()).find((c) => c.name === "rf_casualty_complaint")).toBeUndefined();
+  expect(
+    (await page.context().cookies()).find((c) => c.name === "rf_casualty_complaint"),
+    "the registered arrival cleared it"
+  ).toBeUndefined();
 
   await page.goto(`/emergency/new?refused=1&patientId=${arrival.id}`);
   await pageShown(page);

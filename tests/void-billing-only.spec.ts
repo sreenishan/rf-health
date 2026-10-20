@@ -30,10 +30,12 @@ import { ENDED_VISIT_NO_ADMISSION, VOIDED_VISIT_NOTE } from "../src/lib/void-reo
  *    is charged to the revised bill (…-R1). Unchanged behaviour, checked.
  *
  * Not driven here: admitPatient's refusal of an encounter that is advised AND
- * ended. After this change no screen can produce one (that is the fix); it
- * needs a disposable-schema setup (an admission_advised encounter with
- * ended_at set). The rule and the WHERE are held in void-reopen-rules.spec.ts.
- * The voided IPD stay's chart note is the same helper, also held there.
+ * ended. After this change no screen can produce one (that is the fix), so it
+ * is admit-ended-visit.spec.ts, after a disposable-schema setup
+ * (tests/disposable/setup.ts ended-advised). The rule and the WHERE are also
+ * held in void-reopen-rules.spec.ts. The voided IPD stay's chart note is the
+ * same helper, also held there; OD-5's "the same on a voided IPD bill" has no
+ * spec yet.
  *
  * WRITES DATA (two patients, two OPD visits, signed notes, a prescription, a
  * bill voided and reissued, a dispense): run it against a disposable server.

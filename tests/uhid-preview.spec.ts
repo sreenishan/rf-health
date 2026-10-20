@@ -15,10 +15,10 @@ import { RUN, signInAs } from "./support/journey";
  *
  *  T1 Timing. As the front desk, /patients/new shows a usable Full Name field
  *     within the budget, and within twice the time /patients takes in the same
- *     test (the median of three loads each). THE BUDGET IS A PROPOSAL, NOT AN
- *     OWNER DECISION: OD-2 in d4-uhid.md proposes 1 s on the demo laptop and
- *     2 s on a fresh disposable clone. Default 2000 ms (the clone);
- *     HMS_REGISTER_BUDGET_MS=1000 for the demo laptop.
+ *     test (the median of three loads each). The budget is the owner's: D-47
+ *     option A, approved 19 Oct 2026 (the OD-2 values in d4-uhid.md): 2 s on
+ *     a fresh disposable clone, 1 s on the demo laptop. Default 2000 ms (the
+ *     clone); HMS_REGISTER_BUDGET_MS=1000 for the demo laptop.
  *  T4 With no other saves at the same time, the expected number shown is the
  *     UHID the saved record gets: on the run's first registration (on a fresh
  *     clone, an uncalled sequence) and on the next one (a called sequence).
@@ -28,7 +28,7 @@ import { RUN, signInAs } from "./support/journey";
 
 test.describe.configure({ mode: "serial" });
 
-/** OD-2's proposed budget (not owner-approved): 2 s on a fresh disposable clone, 1 s on the demo laptop. */
+/** The approved budget (D-47 option A, 19 Oct 2026; the OD-2 values): 2 s on a fresh disposable clone, 1 s on the demo laptop. */
 const BUDGET_MS = Number(process.env.HMS_REGISTER_BUDGET_MS) || 2000;
 
 /** Milliseconds from navigating to `path` until `ready` resolves. */
@@ -44,7 +44,7 @@ const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.len
 const fullName = (page: Page) => page.locator('form:has(input[name="consent"]) input[name="name"]');
 const expectedNumber = (page: Page) => panel(page, /^UHID Allocation$/).getByText(/^RFH\/\d{4}\/\d{5,}$/);
 
-test("T1: Register Patient is usable within the proposed budget (OD-2 PROPOSAL: 2 s fresh clone, 1 s demo), and within twice the patient list's time", async ({ page }) => {
+test("T1: Register Patient is usable within the approved budget (D-47 option A: 2 s fresh clone, 1 s demo), and within twice the patient list's time", async ({ page }) => {
   await signInAs(page, "front_desk");
   const list: number[] = [];
   const register: number[] = [];
@@ -61,9 +61,9 @@ test("T1: Register Patient is usable within the proposed budget (OD-2 PROPOSAL: 
   const registerMs = median(register);
   test.info().annotations.push({
     type: "timing",
-    description: `/patients ${list.join(", ")} ms (median ${listMs}); /patients/new ${register.join(", ")} ms (median ${registerMs}); budget ${BUDGET_MS} ms (OD-2 proposal, not owner-approved)`,
+    description: `/patients ${list.join(", ")} ms (median ${listMs}); /patients/new ${register.join(", ")} ms (median ${registerMs}); budget ${BUDGET_MS} ms (D-47 option A, approved 19 Oct 2026)`,
   });
-  expect(registerMs, `Register Patient usable within ${BUDGET_MS} ms (OD-2 proposal)`).toBeLessThanOrEqual(BUDGET_MS);
+  expect(registerMs, `Register Patient usable within ${BUDGET_MS} ms (D-47 option A budget)`).toBeLessThanOrEqual(BUDGET_MS);
   expect(registerMs, "within twice the patient list's time").toBeLessThanOrEqual(2 * listMs);
 });
 
