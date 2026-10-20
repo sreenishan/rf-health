@@ -118,6 +118,8 @@ test("pre-authorisation: the estimate starts empty with a Use hint; Reject needs
   const use = raise.getByRole("button", { name: /^Use the suggested estimate of ₹[\d,]+$/ });
   const suggested = parseRupees((await use.getAttribute("aria-label")) ?? "");
   await expect(raise).toContainText(`Suggested ${inr(suggested)}`);
+  // Use is a client button: clicked before hydration, it does nothing.
+  await page.waitForLoadState("networkidle");
   await use.click();
   await expect(estimate).toHaveValue(String(suggested));
   await expect(estimate).toBeFocused();
