@@ -76,53 +76,238 @@ for (const size of WIDTHS) {
   });
 }
 
+/*
+ * UI-02, keyboard focus in the day grid. Whatever the number of doctor
+ * columns (a fresh copy has 12; the full suite adds consultants first), a slot
+ * that takes keyboard focus while partly hidden (under its row's pinned slot
+ * time, under the pinned header rows, or past the grid's right or bottom edge)
+ * ends fully in view: its box and its 3px focus ring (2px outline, 1px offset)
+ * clear of all four, and nothing drawn over it. The hidden state is forced by
+ * scrolling the grid, not left to how many doctors there are.
+ */
+
+/** The focus ring outside a slot: a 2px outline 1px off it. */
+const RING = 3;
+
+type Side = "times" | "right" | "head" | "bottom";
+
+/** Waits two frames: the browser's own scroll on focus, then anything run after it. */
+async function settled(page: Page) {
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+}
+
+/** Focuses `el` without scrolling anything, and lets the page settle. */
+async function focusQuietly(page: Page, el: Locator) {
+  await el.evaluate((node) => (node as HTMLElement).focus({ preventScroll: true }));
+  await settled(page);
+}
+
+/** The day grid at `size`, its whole box in the window below the app's top bar. */
+async function dayGrid(page: Page, size: { width: number; height: number }): Promise<Locator> {
+  await page.setViewportSize(size);
+  await signInAs(page, "front_desk");
+  await page.goto("/appointments");
+  const grid = page.locator("[data-day-grid]");
+  await expect(grid).toBeVisible();
+  await grid.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 72));
+  return grid;
+}
+
+/**
+ * Scrolls the grid (never the page) so that `fraction` of `slot` is hidden on
+ * `side`: under its row's pinned slot time ("times"), past the grid's right
+ * edge ("right"), under the pinned header rows ("head") or below the grid's
+ * bottom edge ("bottom"); with `centre`, the slot is first put in the middle
+ * along the other axis, so only that side hides it. The grid scrolls only so
+ * far, so this returns the fraction of the slot actually hidden there.
+ */
+async function place(slot: Locator, side: Side, fraction: number, centre = true): Promise<number> {
+  return slot.evaluate(
+    (node, [side, fraction, centre]) => {
+      const grid = node.closest("[data-day-grid]") as HTMLElement;
+      const across = side === "times" || side === "right";
+      const edges = () => {
+        const g = grid.getBoundingClientRect();
+        return {
+          times: node.closest("tr")!.querySelector('th[scope="row"]')!.getBoundingClientRect().right,
+          head: Math.max(...Array.from(grid.querySelectorAll("thead th"), (th) => th.getBoundingClientRect().bottom)),
+          right: g.left + grid.clientLeft + grid.clientWidth,
+          bottom: g.top + grid.clientTop + grid.clientHeight,
+        };
+      };
+      const hidden = () => {
+        const r = node.getBoundingClientRect();
+        const e = edges();
+        if (side === "times") return (e.times - r.left) / r.width;
+        if (side === "right") return (r.right - e.right) / r.width;
+        if (side === "head") return (e.head - r.top) / r.height;
+        return (r.bottom - e.bottom) / r.height;
+      };
+      // A few passes: the header rows only settle at their pinned place once the grid has scrolled.
+      for (let pass = 0; pass < 3; pass++) {
+        const r = node.getBoundingClientRect();
+        const e = edges();
+        if (centre && across) grid.scrollTop += (r.top + r.bottom) / 2 - (e.head + e.bottom) / 2;
+        if (centre && !across) grid.scrollLeft += (r.left + r.right) / 2 - (e.times + e.right) / 2;
+        const by = (fraction - hidden()) * (across ? r.width : r.height);
+        if (side === "times") grid.scrollLeft += by;
+        else if (side === "right") grid.scrollLeft -= by;
+        else if (side === "head") grid.scrollTop += by;
+        else grid.scrollTop -= by;
+      }
+      return hidden();
+    },
+    [side, fraction, centre] as const
+  );
+}
+
+/** True when 70-90% of the slot was hidden: the state the browser leaves alone. */
+const forced = (hidden: number) => hidden >= 0.7 && hidden <= 0.9;
+
+/**
+ * Focuses slot `i` of a row's `n` slots from the keyboard, as the front desk
+ * moves along a row (Shift+Tab from the next slot; Tab from the previous one
+ * for the last), with the grid first scrolled so that 80% of it is hidden on
+ * the first of `sides` that the grid can scroll that far (else the one that
+ * hides the most of it). Returns the side and the fraction hidden as the key
+ * was pressed.
+ */
+async function focusPartlyHidden(page: Page, slots: Locator, i: number, n: number, sides: Side[]) {
+  const target = slots.nth(i);
+  const last = i === n - 1;
+  await focusQuietly(page, slots.nth(last ? i - 1 : i + 1));
+  let best = { side: sides[0], hidden: -Infinity };
+  for (const side of sides) {
+    const hidden = await place(target, side, 0.8);
+    if (hidden > best.hidden) best = { side, hidden };
+    if (forced(hidden)) break;
+  }
+  best.hidden = await place(target, best.side, 0.8);
+  await page.keyboard.press(last ? "Tab" : "Shift+Tab");
+  await expect(target).toBeFocused();
+  await settled(page);
+  return best;
+}
+
+/**
+ * Where `slot` and its focus ring sit, as margins in px (each >= 0 when clear):
+ * `times` past its row's pinned slot time, `head` below the pinned header rows,
+ * `right` and `bottom` inside the grid's edges (scrollbars excluded); and
+ * whether the slot itself is what lies at its left-centre, top-centre and centre.
+ */
+async function clearance(slot: Locator) {
+  return slot.evaluate((node, ring) => {
+    const grid = node.closest("[data-day-grid]") as HTMLElement;
+    const r = node.getBoundingClientRect();
+    const g = grid.getBoundingClientRect();
+    const time = node.closest("tr")!.querySelector('th[scope="row"]')!.getBoundingClientRect();
+    const head = Math.max(...Array.from(grid.querySelectorAll("thead th"), (th) => th.getBoundingClientRect().bottom));
+    const at = (x: number, y: number) => {
+      const hit = document.elementFromPoint(x, y);
+      return !!hit && (hit === node || node.contains(hit));
+    };
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    return {
+      times: r.left - ring - time.right,
+      head: r.top - ring - head,
+      right: g.left + grid.clientLeft + grid.clientWidth - (r.right + ring),
+      bottom: g.top + grid.clientTop + grid.clientHeight - (r.bottom + ring),
+      hit: { leftCentre: at(r.left + 1, cy), topCentre: at(cx, r.top + 1), centre: at(cx, cy) },
+    };
+  }, RING);
+}
+
+async function expectClear(slot: Locator, what: string) {
+  const c = await clearance(slot);
+  expect(c.times, `${what}: it and its ring are clear of the pinned slot times`).toBeGreaterThanOrEqual(-0.5);
+  expect(c.head, `${what}: it and its ring are below the pinned header rows`).toBeGreaterThanOrEqual(-0.5);
+  expect(c.right, `${what}: it and its ring are inside the grid's right edge`).toBeGreaterThanOrEqual(-0.5);
+  expect(c.bottom, `${what}: it and its ring are above the grid's bottom edge`).toBeGreaterThanOrEqual(-0.5);
+  expect(c.hit, `${what}: nothing is drawn over it`).toEqual({ leftCentre: true, topCentre: true, centre: true });
+}
+
+const pct = (hidden: number) => `${Math.round(hidden * 100)}%`;
+
 for (const size of [
   { width: 1024, height: 768 },
+  { width: 768, height: 1024 },
   { width: 390, height: 844 },
 ]) {
-  test(`UI-02: a slot that takes keyboard focus is never left under the pinned times or headers at ${size.width}`, async ({
+  test(`UI-02: at ${size.width} a slot focused while partly under the slot times or past the right edge ends clear of both`, async ({
     page,
   }) => {
-    await page.setViewportSize(size);
-    await signInAs(page, "front_desk");
-    await page.goto("/appointments");
-    const grid = page.locator("[data-day-grid]");
-    await expect(grid).toBeVisible();
-    await grid.scrollIntoViewIfNeeded();
-    const rows = grid.locator("tbody tr[data-slot]");
-    const slots = (row: Locator) => row.locator("td :is(a, button)");
-
-    // Back along a row with Shift+Tab, from the last doctor's slot to the
-    // first's, as the front desk does: the grid scrolls sideways, and every
-    // slot that takes focus is in view, not drawn over by the slot times.
-    const row = rows.nth(3);
-    const n = await slots(row).count();
+    const grid = await dayGrid(page, size);
+    expect(await grid.evaluate((el) => el.scrollWidth - el.clientWidth), "the grid scrolls sideways at this width").toBeGreaterThan(0);
+    const row = grid.locator("tbody tr[data-slot]").nth(3);
+    const slots = row.locator("td :is(a, button)");
+    const n = await slots.count();
     expect(n, "a slot per doctor").toBeGreaterThan(3);
-    await slots(row).last().focus();
+
+    // Every slot of the row in turn, 80% of it scrolled under the slot times
+    // where the grid scrolls that far, else 80% past the right edge (the last
+    // doctors' slots never reach the slot times).
+    const count = { times: 0, right: 0 };
+    for (let i = 0; i < n; i++) {
+      const at = await focusPartlyHidden(page, slots, i, n, ["times", "right"]);
+      if (forced(at.hidden)) count[at.side as "times" | "right"]++;
+      const where = at.side === "times" ? "under the slot times" : "past the right edge";
+      await expectClear(slots.nth(i), `slot ${i + 1} of ${n}, focused ${pct(at.hidden)} ${where}`);
+    }
+    expect(count.times, "slots focused 70-90% under the slot times").toBeGreaterThan(0);
+    expect(count.right, "slots focused 70-90% past the right edge").toBeGreaterThan(0);
+
+    // And back along the row with Shift+Tab from the last doctor's slot, as
+    // the front desk does: each slot ends clear as the grid scrolls sideways.
+    await grid.evaluate((el) => (el.scrollLeft = 0));
+    await slots.last().focus();
     for (let i = n - 2; i >= 0; i--) {
       await page.keyboard.press("Shift+Tab");
-      await expect(slots(row).nth(i)).toBeFocused();
-      expect(await onTop(slots(row).nth(i)), `slot ${i + 1} of ${n} not under the slot times`).toBe(true);
+      await expect(slots.nth(i)).toBeFocused();
+      await settled(page);
+      await expectClear(slots.nth(i), `walking back, slot ${i + 1} of ${n}`);
+    }
+  });
+
+  test(`UI-02: at ${size.width} a slot focused while partly under the header rows or below the bottom edge ends clear of both`, async ({
+    page,
+  }) => {
+    const grid = await dayGrid(page, size);
+    expect(await grid.evaluate((el) => el.scrollHeight - el.clientHeight), "the grid scrolls down at this width").toBeGreaterThan(0);
+    const rows = grid.locator("tbody tr[data-slot]");
+    const total = await rows.count();
+
+    // Every slot of an early row with 80% of it under the header rows, and of
+    // a late row with 80% of it below the bottom edge.
+    for (const [side, row] of [
+      ["head", rows.nth(5)],
+      ["bottom", rows.nth(total - 6)],
+    ] as const) {
+      const slots = row.locator("td :is(a, button)");
+      const n = await slots.count();
+      expect(n, "a slot per doctor").toBeGreaterThan(3);
+      for (let i = 0; i < n; i++) {
+        const at = await focusPartlyHidden(page, slots, i, n, [side]);
+        const where = side === "head" ? "under the header rows" : "below the bottom edge";
+        expect(forced(at.hidden), `slot ${i + 1} of ${n} put ${pct(at.hidden)} ${where} (70-90%)`).toBe(true);
+        await expectClear(slots.nth(i), `slot ${i + 1} of ${n}, focused ${pct(at.hidden)} ${where}`);
+      }
     }
 
-    // Up a row: with the previous row 20px under the header rows, Shift+Tab
-    // from this row's first slot goes to the previous row's last, which is
-    // scrolled clear of the header, its focus ring included.
-    const prev = rows.nth(5);
-    const next = rows.nth(6);
-    await prev.locator("td").first().evaluate((td) => {
-      const scroller = td.closest("[data-day-grid]")!;
-      const head = scroller.querySelector("thead tr:last-child th")!.getBoundingClientRect();
-      scroller.scrollTop += td.getBoundingClientRect().top - (head.bottom - 20);
-    });
-    await slots(next).first().evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+    // Up a row: Shift+Tab from a row's first slot goes to the previous row's
+    // last, which is 80% under the header rows and, at the grid's left end,
+    // past the right edge too.
+    const prev = rows.nth(5).locator("td :is(a, button)");
+    const next = rows.nth(6).locator("td :is(a, button)");
+    await grid.evaluate((el) => (el.scrollLeft = 0));
+    await focusQuietly(page, next.first());
+    await grid.evaluate((el) => (el.scrollLeft = 0));
+    const hidden = await place(prev.last(), "head", 0.8, false);
+    expect(forced(hidden), `the previous row's last slot put ${pct(hidden)} under the header rows (70-90%)`).toBe(true);
     await page.keyboard.press("Shift+Tab");
-    const last = slots(prev).last();
-    await expect(last).toBeFocused();
-    const head = (await grid.locator("thead tr:last-child th").first().boundingBox())!;
-    const t = (await last.boundingBox())!;
-    expect(t.y - 3, "the focused slot and its ring are below the header rows").toBeGreaterThanOrEqual(head.y + head.height - 0.5);
-    expect(await onTop(last), "nothing drawn over the focused slot").toBe(true);
+    await expect(prev.last()).toBeFocused();
+    await settled(page);
+    await expectClear(prev.last(), "up a row, the previous row's last slot");
   });
 }
 

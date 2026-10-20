@@ -32,6 +32,7 @@ import {
 } from "./_lib/scheduling";
 import { AppointmentBadge, Figure, FigureRule, FillMeter } from "./_lib/scheduling-ui";
 import { ListView } from "./_lib/list-view";
+import { FocusClearOfPinned } from "@/components/focus-clear-of-pinned";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 
@@ -265,15 +266,20 @@ export default async function AppointmentsPage({
             from the first session band and 9:00 am, a column never loses its
             doctor, and below eight columns' width the grid scrolls sideways
             with the times still in view. Separate borders, so the pinned
-            cells keep theirs while the grid scrolls under them. Its scroll
-            padding is each pinned part plus the 3px focus ring and a pixel or
-            two to spare: the header rows (up to 64.3px, when the doctor row
-            wraps its counts) and the slot column (62px). So a slot that takes
-            keyboard focus is scrolled clear of them, never under them. */}
+            cells keep theirs while the grid scrolls under them. A slot that
+            takes keyboard focus ends clear of the pinned parts and the grid's
+            edges, its 3px focus ring included: the scroll padding (the header
+            rows and the slot column, plus the ring) guides the browser's own
+            scroll, and FocusClearOfPinned finishes it where the browser
+            leaves a partly visible slot under them, however many doctors
+            there are and however tall the header rows wrap. The outermost
+            slots keep 4px to the slot column, the right edge and the bottom,
+            room for the ring where the grid can scroll no further. */}
         <div
           data-day-grid
           className="table-scroll relative max-h-[max(360px,calc(100vh-260px))] scroll-pt-[70px] scroll-pl-[66px] overflow-auto"
         >
+        <FocusClearOfPinned />
         <table className="w-full min-w-[940px] table-fixed border-separate border-spacing-0">
           <colgroup>
             <col className="w-[62px]" />
@@ -339,6 +345,8 @@ export default async function AppointmentsPage({
                   // The hour rule sits on the cells (separate borders); the
                   // session band above the first slot already draws one.
                   const rule = onTheHour && i > 0 && "border-t border-line";
+                  const lastOfDay =
+                    session === SESSIONS[SESSIONS.length - 1] && i === session.slots.length - 1;
                   return (
                     <tr key={slot} data-slot={slot}>
                       <th
@@ -351,8 +359,17 @@ export default async function AppointmentsPage({
                       >
                         {onTheHour ? slotLabel(slot) : slot.slice(2)}
                       </th>
-                      {doctors.map((c) => (
-                        <td key={c.id} className={cn("p-[2px] align-middle", rule)}>
+                      {doctors.map((c, j) => (
+                        <td
+                          key={c.id}
+                          className={cn(
+                            "p-[2px] align-middle",
+                            j === 0 && "pl-[4px]",
+                            j === doctors.length - 1 && "pr-[4px]",
+                            lastOfDay && "pb-[4px]",
+                            rule
+                          )}
+                        >
                           <SlotCell
                             booking={cells.get(`${c.id}|${slot}`)}
                             consultantId={c.id}
