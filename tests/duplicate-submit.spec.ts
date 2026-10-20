@@ -5,6 +5,7 @@ import { assertPasswordWritesAllowed, freshPassword } from "./support/passwords"
 import {
   RUN,
   bookWalkIn,
+  chooseDrug,
   noteForm,
   openConsultation,
   orderInvestigation,
@@ -44,6 +45,9 @@ import {
  *     (service, ward, bed, consultant, drug, payer, login) and a specialty
  *     field moved up. Two different forms for one new username at the same
  *     moment: one login, the other refused as taken (not a server error).
+ *  5. The prescription pad (DG-07): the same form sent twice adds one line,
+ *     whether or not "Add it again" is ticked; a post without a token still
+ *     meets the duplicate-drug question as before.
  *
  * WRITES DATA (patients, visits, stays, orders, charges, bills, a claim, a
  * surgery, stock, an indent and masters rows): run it against a disposable
@@ -947,5 +951,70 @@ test("a surgery, a received batch, a ward indent, new masters rows and a field m
       // One place up, not two.
       expect(after).toEqual([...before.slice(0, -2), last, before[before.length - 2]]);
     }
+  });
+});
+
+/* ── 5 · The prescription pad (DG-07) ────────────────────────────────────── */
+
+const CETIRIZINE = "Tab. Cetirizine 10mg";
+
+/** The consultation's prescription form, filled for `drug`; "Add it again" ticked whenever the pad asks. */
+async function filledRx(page: Page, consult: string, drug: string): Promise<{ form: Locator; again: boolean }> {
+  await open(page, consult);
+  const pad = panel(page, /^Prescription$/);
+  expect(await chooseDrug(pad, drug), `${drug} is a stocked item`).toBe(true);
+  await pad.getByRole("combobox", { name: "Dose", exact: true }).selectOption("1 tab");
+  await pad.getByRole("combobox", { name: "Frequency", exact: true }).selectOption("0-0-1");
+  await pad.getByRole("combobox", { name: "Duration", exact: true }).selectOption("5 days");
+  await pad.getByRole("spinbutton", { name: /^Quantity/ }).fill("5");
+  const tick = pad.getByRole("checkbox", { name: "Add it again as a second line" });
+  const again = (await tick.count()) > 0;
+  if (again) await tick.check();
+  return { form: pad.locator('form:has(select[name="drugId"])'), again };
+}
+
+test("the prescription pad: the same form sent twice adds one line, with 'Add it again' ticked or not", async ({ page }) => {
+  await signInAs(page, "front_desk");
+  const p = await registerPatient(page, person("Kalaivani Sekar", "Female", "34", "No. 22, Bharathi Street, Puducherry 605001"));
+  await bookWalkIn(page, p.id, DEPARTMENT);
+
+  await signInAs(page, "doctor");
+  const encounterId = await openConsultation(page, p.uhid, DEPARTMENT);
+  const consult = `/doctor/consult/${encounterId}`;
+  const lines = async () => {
+    await open(page, consult);
+    return panel(page, /^Prescription$/).getByRole("listitem").filter({ hasText: CETIRIZINE }).count();
+  };
+
+  await test.step("the first line, its form sent twice back to back (no 'Add it again'): one line", async () => {
+    const { form, again } = await filledRx(page, consult, CETIRIZINE);
+    expect(again, "the first line is not a repeat").toBe(false);
+    once(await backToBack(page, consult, await fieldsOf(form)), "first prescription line", "Added to the prescription.");
+    expect(await lines()).toBe(1);
+  });
+
+  await test.step("a second line with 'Add it again' ticked, sent twice back to back: one more line", async () => {
+    const { form, again } = await filledRx(page, consult, CETIRIZINE);
+    expect(again, "the pad asks to confirm a second line").toBe(true);
+    const fields = await fieldsOf(form);
+    expect(fields).toContainEqual(["confirmDuplicate", "yes"]);
+    once(await backToBack(page, consult, fields), "second line, 'Add it again' ticked", "Added to the prescription.");
+    expect(await lines()).toBe(2);
+  });
+
+  await test.step("a third line with 'Add it again' ticked, sent twice at the same moment: one more line", async () => {
+    const { form, again } = await filledRx(page, consult, CETIRIZINE);
+    expect(again).toBe(true);
+    onceTogether(await together(page, consult, await fieldsOf(form)), "third line, 'Add it again' ticked", "Added to the prescription.");
+    expect(await lines()).toBe(3);
+  });
+
+  await test.step("posted without a token, as before: the duplicate check still asks before a repeat", async () => {
+    const { form } = await filledRx(page, consult, CETIRIZINE);
+    const plain = withoutToken(await fieldsOf(form)).filter(([k]) => k !== "confirmDuplicate");
+    const sent = await send(page, consult, plain);
+    expect(sent.status).toBe(303);
+    expect(sent.flash ?? "").toMatch(/is already on this prescription\. To add a second line of it, tick "Add it again"/);
+    expect(await lines()).toBe(3);
   });
 });

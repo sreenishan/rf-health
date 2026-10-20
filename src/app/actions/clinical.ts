@@ -331,13 +331,20 @@ export async function addLabOrder(fd: FormData) {
  * closed visit by a stale tab. The duplicate check reads the lines under that
  * lock too.
  *
+ * The same prescription form sent twice (back to back or at the same moment)
+ * adds one line, "Add it again" ticked or not: its one-time token is claimed
+ * under the encounter lock, after the refusals and just before the insert,
+ * and the second submission is told "Already recorded" (@/lib/submission).
+ * The pad shows a new form (a new token) for the next drug.
+ *
  * The prescription row has no prescriber column, so nothing here records who
  * added the drug (deferred schema change).
  */
 export async function addPrescription(fd: FormData) {
-  await authorize(["doctor"]);
+  const user = await authorize(["doctor"]);
   const encounterId = num(fd, "encounterId");
   const to = backTo(fd, `/doctor/consult/${encounterId}`);
+  const sent = submissionOf(fd, "addPrescription", user.id);
   const choice = str(fd, "drugId");
   const dose = str(fd, "dose");
   const frequency = str(fd, "frequency");
@@ -379,7 +386,7 @@ export async function addPrescription(fd: FormData) {
   }
 
   const drugsById = new Map(drugs.map((d) => [d.id, d]));
-  const outcome = await db.transaction(async (tx) => {
+  const outcome = await sentOnce(to, () => db.transaction(async (tx) => {
     if (!(await lockOpenEncounter(tx, encounterId))) return { kind: "closed" as const };
     if (chosen) {
       // The item as it stands now, held against a master edit until this line
@@ -400,6 +407,8 @@ export async function addPrescription(fd: FormData) {
       );
       if (same) return { kind: "duplicate" as const, name: same.drugName };
     }
+    // Claimed under the encounter lock, after every refusal, just before the write.
+    await claimSubmission(tx, sent);
     await tx.insert(prescription).values({
       encounterId,
       drugId: chosen?.id ?? null,
@@ -411,7 +420,7 @@ export async function addPrescription(fd: FormData) {
       orderedAt: new Date(),
     });
     return { kind: "placed" as const };
-  });
+  }));
   if (outcome.kind === "closed") {
     await flash("This visit is closed. Nothing more can be prescribed on it.", "error");
     redirect(to);
@@ -421,6 +430,8 @@ export async function addPrescription(fd: FormData) {
     redirect(to);
   }
   if (outcome.kind === "duplicate") {
+    // This very form added that line already (sent twice without "Add it again").
+    if (await alreadySubmitted(sent)) await alreadySent(to);
     await flash(
       `${outcome.name} is already on this prescription. To add a second line of it, tick "Add it again" and add it once more.`,
       "error"

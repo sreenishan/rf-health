@@ -287,6 +287,8 @@ export async function PrescriptionPanel({
 
       {canPrescribe ? (
         <form key={`rx-${rxs.length}`} action={addPrescription}>
+          {/* Sent twice ("Add it again" ticked or not), the form adds one line. */}
+          <SubmissionToken />
           <input type="hidden" name="encounterId" value={encounterId} />
           <input type="hidden" name="returnTo" value={returnTo} />
           <RaiseBlock title="Prescribe a drug">
