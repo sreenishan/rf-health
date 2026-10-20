@@ -15,6 +15,7 @@ import {
   triage, first, one } from "@/lib/db";
 import { authorize } from "@/lib/auth";
 import { keepBookingReason } from "@/lib/booking-draft";
+import { keepCasualtyComplaint } from "@/lib/casualty-draft";
 import { ATTENDED, FU_BOOKED, LAPSABLE, RECOMMENDED, appointmentLapsed, hasOpenFollowUp } from "@/lib/follow-up";
 import {
   APPOINTMENT_STATUS,
@@ -836,15 +837,22 @@ export async function registerCasualtyArrival(formData: FormData) {
   const complaint = field(formData, "complaint");
   const arrivalModeRaw = field(formData, "arrivalMode");
 
-  const back = withParams("/emergency/new", { patientId, consultantId, level, complaint });
-  if (!patientId || !consultantId || !payerId) redirect(back);
-  if (!LEVEL_VALUES.includes(level) || !complaint) redirect(back);
+  // Back to the intake after a refusal, with what was chosen (ids and the
+  // acuity). The typed complaint goes back in a short-lived cookie, never the
+  // URL (HMIS-106, owner decision D-21; see keepCasualtyComplaint).
+  const back = withParams("/emergency/new", { refused: 1, patientId, consultantId, level });
+  const backToIntake = async (): Promise<never> => {
+    await keepCasualtyComplaint(complaint, patientId);
+    redirect(back);
+  };
+  if (!patientId || !consultantId || !payerId) return backToIntake();
+  if (!LEVEL_VALUES.includes(level) || !complaint) return backToIntake();
 
   const doctor = await db.select().from(consultant).where(eq(consultant.id, consultantId)).then(first);
-  if (!doctor) redirect(back);
+  if (!doctor) return backToIntake();
   if (!(await specialtyIsActive(doctor.department))) {
     await flash(notOffered(doctor.department), "error");
-    redirect(back);
+    return backToIntake();
   }
 
   const arrivalMode =
@@ -914,14 +922,17 @@ export async function registerCasualtyArrival(formData: FormData) {
         revalidatePath("/emergency");
         await flash(e.refusal, "error");
       }
+      if (e.to === back) return backToIntake();
       redirect(e.to);
     }
     // Crossed with another write on this patient and lost: nothing was written.
     if (!isDeadlock(e)) throw e;
     await flash("This patient's record was being changed at the same moment. Nothing was registered; register the arrival again.", "error");
-    redirect(back);
+    return backToIntake();
   }
 
+  // Registered: no complaint kept from an earlier refusal comes back.
+  await keepCasualtyComplaint("");
   revalidatePath("/emergency");
   revalidatePath("/opd");
   revalidatePath("/nurse");

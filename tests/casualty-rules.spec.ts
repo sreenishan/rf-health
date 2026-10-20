@@ -271,7 +271,7 @@ test.describe("who may open the casualty board (HMIS-004)", () => {
   });
 });
 
-/* ── Casualty intake: the picker's Register link (CD-1) ── */
+/* ── Casualty intake: the picker's Register link (CD-1) and the complaint (D-21) ── */
 
 const REPO = path.resolve(__dirname, "..");
 const read = (p: string) => fs.readFileSync(path.join(REPO, p), "utf8");
@@ -290,5 +290,30 @@ test.describe("casualty intake", () => {
     for (const page of ["src/app/(app)/emergency/new/page.tsx", "src/app/(app)/appointments/new/page.tsx"]) {
       expect(read(page), page).toContain('const canRegister = canAccess(user.role, "/patients/new");');
     }
+  });
+
+  test("a refused arrival carries its complaint in a short-lived http-only cookie, never in a URL (D-21)", () => {
+    const actions = read("src/app/actions/scheduling.ts");
+    const action = actions.slice(actions.indexOf("export async function registerCasualtyArrival("));
+    expect(action).toContain('const back = withParams("/emergency/new", { refused: 1, patientId, consultantId, level });');
+    expect(action).toContain("await keepCasualtyComplaint(complaint, patientId);");
+    expect(action).not.toMatch(/withParams\([^)]*complaint/);
+    // Every refusal back to the intake goes through backToIntake: its redirect(back) is the only one.
+    expect(action.split("redirect(back)")).toHaveLength(2);
+    expect(action).toMatch(/const backToIntake = async \(\): Promise<never> => \{\s*await keepCasualtyComplaint\(complaint, patientId\);\s*redirect\(back\);/);
+    expect(action).toContain("if (e.to === back) return backToIntake();");
+    expect(action).toContain('await keepCasualtyComplaint("");');
+
+    const page = read("src/app/(app)/emergency/new/page.tsx");
+    expect(page).toContain("sp.refused ? await readCasualtyComplaint(parseId(sp.patientId) ?? 0)");
+    expect(page).not.toContain("sp.complaint");
+    const carry = page.slice(page.indexOf("const carry = {"), page.indexOf("};", page.indexOf("const carry = {")));
+    expect(carry).not.toMatch(/^\s*complaint\b/m);
+
+    const draft = read("src/lib/casualty-draft.ts");
+    expect(draft).toContain('const INTAKE = "/emergency/new";');
+    expect(draft).toMatch(/maxAge: 300,\s*httpOnly: true,\s*sameSite: "lax",/);
+    // Tied to the patient it was typed for.
+    expect(draft).toContain("v.p === patientId");
   });
 });

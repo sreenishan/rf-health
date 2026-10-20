@@ -21,6 +21,7 @@ import { InpatientNotice } from "@/components/inpatient-notice";
 import { withParams } from "../../appointments/_lib/scheduling";
 import { PatientPicker, StepTitle } from "../../appointments/_lib/scheduling-ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
+import { readCasualtyComplaint } from "@/lib/casualty-draft";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
@@ -78,7 +79,7 @@ export default async function CasualtyIntakePage({
     consultantId?: string;
     department?: string;
     level?: string;
-    complaint?: string;
+    refused?: string;
   }>;
 }) {
   const user = await requirePageAccess();
@@ -90,7 +91,9 @@ export default async function CasualtyIntakePage({
 
   const now = new Date();
   const q = (sp.q ?? "").trim();
-  const complaint = (sp.complaint ?? "").trim();
+  // Back from a refused arrival: the complaint typed comes from a short-lived
+  // cookie, never the URL (HMIS-106, D-21), and only for the same patient.
+  const complaint = (sp.refused ? await readCasualtyComplaint(parseId(sp.patientId) ?? 0) : "").trim();
 
   const doctors = await db.select().from(consultant).orderBy(asc(consultant.name));
   // Active specialties that have someone to receive the patient.
@@ -135,7 +138,10 @@ export default async function CasualtyIntakePage({
   const carry = {
     consultantId: chosen.id,
     level,
-    complaint,
+    // Never the complaint itself. Back from a refusal with a complaint kept,
+    // the links say so, and the page reads it again from the cookie (a
+    // department or consultant chosen after the refusal keeps it, as before).
+    refused: complaint ? 1 : undefined,
     patientId: selectedPatient?.id,
   };
 
