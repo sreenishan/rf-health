@@ -161,13 +161,15 @@ workstreams produce one coherent application rather than seven dialects.
   not API routes. Follow with `revalidatePath(...)` then `redirect(...)`.
   On success, call `await flash("Patient registered successfully.")` from
   `@/lib/flash` just before the redirect; the shell shows it once as a toast.
-  Validation exits and refusals keep their on-page messages instead. An
-  `"error"` or `"warning"` toast stays until it is dismissed (on a tinted
-  ground); a success or info toast leaves after five seconds, paused while
-  hovered or focused (UI-10). A toast that stays leaves only through its own
-  Dismiss button (or Escape while focus is inside it), and the same message
-  again replaces it; dismissing the focused toast moves focus to the next
-  toast or back to `#main-content`. Every toast takes the pointer (a click on
+  Validation exits and refusals keep their on-page messages instead.
+  Errors and warnings stay until dismissed or until you leave the screen that
+  raised them. They sit on a tinted ground; a success or info toast leaves
+  after five seconds, paused while hovered or focused (UI-10). A toast that
+  stays is dismissed with its own Dismiss button (or Escape while focus is
+  inside it); the screen that raised it is the path it was shown on, after any
+  redirect, so a new path removes it and a new query string on the same path
+  keeps it. The same message again replaces it; dismissing the focused toast
+  moves focus to the next toast or back to `#main-content`. Every toast takes the pointer (a click on
   it never presses what it covers), and the stack sits clear of a sticky
   action bar at every width (mark a new sticky bar `data-sticky-action-bar`,
   as `NoteActionBar` does) and beneath any open dialog (`aria-modal="true"`).

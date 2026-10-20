@@ -2,16 +2,20 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { canAccess, type Role } from "../src/lib/access";
 import { inAppReturnPath } from "../src/lib/return-path";
 import { RUN, signInAs } from "./support/journey";
+import { pageShown } from "./support/ui";
 
 /**
  * UI review Batch 1c, feedback and dead ends (presentation only):
  *
- *  UI-10  An error toast stays until it is dismissed (on a tinted ground),
- *         takes the pointer, and outlives a later success; a success toast
- *         still leaves by itself, read out through the always-mounted status
- *         region. While one stays, the page makes room for the stack at its
- *         end, an open dialog sits above it, and dismissing it from the
- *         keyboard (Dismiss or Escape) returns focus to the page.
+ *  UI-10  Errors and warnings stay until dismissed or until you leave the
+ *         screen that raised them (owner decision, 20 Oct 2026). An error
+ *         toast is on a tinted ground, takes the pointer, and outlives a later
+ *         success on the same screen; leaving the screen removes it (and the
+ *         page's room for it). A success toast still leaves by itself, read
+ *         out through the always-mounted status region. While one stays, the
+ *         page makes room for the stack at its end, an open dialog sits above
+ *         it, and dismissing it from the keyboard (Dismiss or Escape) returns
+ *         focus to the page.
  *  UI-11  A role is never offered a button to a screen it cannot open: the
  *         insurance desk gets the printed final bill instead of Billing, the
  *         pharmacy no Open Bill, and every link on their screens opens.
@@ -26,9 +30,9 @@ import { RUN, signInAs } from "./support/journey";
  *         payer's type and figures, a new service's and a charge's category
  *         all start empty.
  *
- * WRITES DATA: one patient registered; one refused save (a duplicate
- * specialty name, which writes nothing); General Medicine saved unchanged
- * (the same values written back, no change recorded).
+ * WRITES DATA: one patient registered; refused saves (duplicate specialty
+ * names, which write nothing); General Medicine saved unchanged (the same
+ * values written back, no change recorded).
  */
 
 test.describe.configure({ mode: "serial" });
@@ -135,6 +139,14 @@ test("UI-10: a toast that stays never hides a control: the page makes room, a di
   page,
 }) => {
   await signInAs(page, "admin");
+  // A patient for the quick view below.
+  await page.goto("/patients");
+  const patientId = Number(
+    (await page.locator('a[href^="/patients/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? "")))
+      .map((h) => h.match(/^\/patients\/(\d+)$/)?.[1])
+      .find(Boolean) ?? 0
+  );
+  expect(patientId, "a patient on the list").toBeGreaterThan(0);
   await page.goto("/masters/specialties");
   const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Add Specialty" }) });
   const refuse = async () => {
@@ -170,15 +182,14 @@ test("UI-10: a toast that stays never hides a control: the page makes room, a di
   expect(await page.evaluate(() => document.activeElement?.id)).toBe("main-content");
   expect(await clearance()).toBe("");
 
-  // Again, then to the patient list in the app (the toast stays): while the
-  // quick view is open, the stack sits beneath it and Open full record is
-  // not covered; closed, the toast is on top again.
+  // Again, with the patient quick view opened over it on the same screen
+  // (through the event its Quick view buttons send: no screen offering those
+  // buttons raises a toast that stays, and leaving this one removes the
+  // toast). While the quick view is open, the stack sits beneath it and Open
+  // full record is not covered; closed, the toast is on top again.
   await refuse();
   await expect(error).toBeVisible();
-  await page.locator('[data-app-sidebar] a[href="/patients"]').first().click();
-  await page.waitForURL(/\/patients$/);
-  await expect(error, "still there on the next screen").toBeVisible();
-  await page.getByRole("button", { name: /^Quick view: / }).first().click();
+  await page.evaluate((id) => window.dispatchEvent(new CustomEvent("hms:patient-quick-view", { detail: id })), patientId);
   const open = page.getByRole("dialog", { name: "Patient quick view" }).getByRole("link", { name: "Open full record" });
   await expect(open).toBeVisible();
   await expect(stack).toHaveCSS("z-index", "40");
@@ -193,6 +204,72 @@ test("UI-10: a toast that stays never hides a control: the page makes room, a di
   await page.keyboard.press("Enter");
   await expect(error).toHaveCount(0);
   expect(await page.evaluate(() => document.activeElement?.id)).toBe("main-content");
+});
+
+test("UI-10: errors stay until dismissed or until you leave the screen that raised them", async ({ page }) => {
+  await signInAs(page, "admin");
+  await page.goto("/masters/specialties");
+  const labels = await page
+    .locator('a[aria-label^="Edit "][href^="/masters/specialties?edit="]')
+    .evaluateAll((as) => as.map((a) => (a.getAttribute("aria-label") ?? "").replace(/^Edit /, "")));
+  const other = labels.find((n) => n !== "General Medicine");
+  expect(labels, "General Medicine on the list").toContain("General Medicine");
+  expect(other, "a second specialty on the list").toBeTruthy();
+
+  const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Add Specialty" }) });
+  const refuse = async (name: string) => {
+    await form.locator('input[name="name"]').fill(name);
+    await form.getByRole("button", { name: "Add Specialty" }).click();
+    await page.mouse.move(5, 5);
+  };
+  const errors = page.locator('[data-toast-stack] [role="alert"][data-toast="error"]');
+  const first = errors.filter({ hasText: 'A specialty named "General Medicine" already exists.' });
+  const second = errors.filter({ hasText: `A specialty named "${other}" already exists.` });
+  const clearance = () => page.evaluate(() => document.documentElement.style.getPropertyValue("--toast-stack-clear"));
+
+  // Two distinct refusals on this screen: both stay.
+  await refuse("General Medicine");
+  await expect(first).toBeVisible();
+  await refuse(other!);
+  await expect(second).toBeVisible();
+  await expect(errors).toHaveCount(2);
+  await expect.poll(async () => parseFloat(await clearance()), { message: "room kept for the stack" }).toBeGreaterThan(24);
+
+  // Still on this screen (a new query string, then a success): both stay.
+  await page.getByRole("link", { name: "Edit General Medicine" }).click();
+  await page.waitForURL(/\/masters\/specialties\?edit=\d+$/);
+  await expect(errors).toHaveCount(2);
+  await page.getByRole("button", { name: "Save Changes" }).click();
+  await page.mouse.move(5, 5);
+  await expect(page.locator('[data-toast-region] [data-toast="success"]').filter({ hasText: "Specialty saved." })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/masters/specialties");
+  await page.waitForTimeout(1_000);
+  await expect(first, "the first error outlives a success on the same screen").toBeVisible();
+  await expect(second, "and so does the second").toBeVisible();
+
+  // Leaving the screen (Patients in the sidebar): no error toast remains, and
+  // the page's room for the stack is given back.
+  await page.locator('[data-app-sidebar] a[href="/patients"]').first().click();
+  await page.waitForURL(/\/patients$/);
+  await pageShown(page);
+  await expect(page.locator('[data-toast-stack] [data-toast="error"]'), "no error toast on the next screen").toHaveCount(0);
+  await expect.poll(clearance, { message: "--toast-stack-clear removed" }).toBe("");
+
+  // Back on a screen, a new error appears as before (and the old ones do not come back).
+  await page.goBack();
+  await page.waitForURL((url) => url.pathname === "/masters/specialties");
+  await pageShown(page);
+  await page.waitForTimeout(500);
+  await expect(errors, "the errors left behind do not come back").toHaveCount(0);
+  await refuse(other!);
+  await expect(second).toBeVisible();
+  await expect(errors).toHaveCount(1);
+  await expect.poll(async () => parseFloat(await clearance()), { message: "room kept again" }).toBeGreaterThan(24);
+  await page.waitForTimeout(6_000);
+  await expect(second, "and it stays").toBeVisible();
+  await second.getByRole("button", { name: "Dismiss notification" }).click();
+  await expect(errors).toHaveCount(0);
+  await expect.poll(clearance).toBe("");
 });
 
 /* ── UI-11 ─────────────────────────────────────────────────────────────── */

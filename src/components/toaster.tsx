@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
 import type { Flash, FlashTone } from "@/lib/flash";
 import { cn } from "@/lib/utils";
@@ -9,17 +10,19 @@ const FLASH_COOKIE = "rf_flash";
 const LIFETIME_MS = 5000;
 
 /**
- * Errors and warnings stay until dismissed (UI-10): many refusals exist only
+ * Errors and warnings stay until dismissed or until you leave the screen that
+ * raised them (UI-10, owner decision of 20 Oct 2026): many refusals exist only
  * as a toast, and one that vanished while the user looked away left them
  * believing something was saved. They also carry a tinted ground, so they
  * never read as a confirmation. Successes and notes leave after five seconds,
  * paused while hovered or focused.
  *
- * A toast that stays leaves only through its own Dismiss button (or Escape
- * while focus is inside it): nothing that happens afterwards (a later
- * success, more toasts) takes it away. The same message sent again replaces
- * it rather than stacking, and only the toasts that leave by themselves are
- * capped (the oldest goes first).
+ * A toast that stays leaves through its own Dismiss button (or Escape while
+ * focus is inside it), or when the path changes away from the screen that
+ * showed it (a new query string on the same path keeps it): nothing else that
+ * happens afterwards (a later success, more toasts) takes it away. The same
+ * message sent again replaces it rather than stacking, and only the toasts
+ * that leave by themselves are capped (the oldest goes first).
  */
 const TONE: Record<FlashTone, { icon: typeof Info; className: string; iconClass: string; stays: boolean }> = {
   success: { icon: CheckCircle2, className: "border-ok-border bg-white", iconClass: "text-ok", stays: false },
@@ -29,6 +32,9 @@ const TONE: Record<FlashTone, { icon: typeof Info; className: string; iconClass:
 };
 
 const stays = (t: Flash) => (TONE[t.tone] ?? TONE.success).stays;
+
+/** A toast on screen. One that stays carries the path of the screen that showed it. */
+type Shown = Flash & { screen?: string };
 
 /** Set on <html> while a toast that stays is shown: the room the stack takes from the bottom of the window. */
 const CLEAR_VAR = "--toast-stack-clear";
@@ -56,9 +62,16 @@ const PASSING_MAX = 3;
  * Dismissing the toast that holds focus (its Dismiss button, or Escape inside
  * it) moves focus to the next toast's Dismiss button, or back to the page
  * (#main-content) when none is left, never to <body>.
+ *
+ * Leaving the screen removes the toasts that stay from it: when the path
+ * changes, every one tagged with another path goes (and the page's room for
+ * the stack with the last of them). A flash arrives in the same render as the
+ * redirect that carried it, so a toast is tagged with the screen that shows
+ * the refusal.
  */
 export function Toaster({ flash }: { flash: Flash | null }) {
-  const [toasts, setToasts] = useState<Flash[]>([]);
+  const pathname = usePathname();
+  const [toasts, setToasts] = useState<Shown[]>([]);
   const seen = useRef(new Set<string>());
   const stackRef = useRef<HTMLDivElement>(null);
   const anyStays = toasts.some(stays);
@@ -91,13 +104,30 @@ export function Toaster({ flash }: { flash: Flash | null }) {
     seen.current.add(flash.id);
     // Secure when the page is (the server sets the cookie Secure by default).
     document.cookie = `${FLASH_COOKIE}=; path=/; max-age=0; samesite=lax${window.isSecureContext ? "; secure" : ""}`;
+    // Tagged with the path it is shown on (after any redirect it came with).
+    const shown: Shown = stays(flash) ? { ...flash, screen: pathname } : flash;
     setToasts((t) => {
       const kept = t.filter((x) => x.message !== flash.message);
       // Room for the new one: drop the oldest passing toasts past the cap.
       let drop = Math.max(0, kept.filter((x) => !stays(x)).length - (PASSING_MAX - 1));
-      return [...kept.filter((x) => stays(x) || drop-- <= 0), flash];
+      return [...kept.filter((x) => stays(x) || drop-- <= 0), shown];
     });
-  }, [flash]);
+  }, [flash, pathname]);
+
+  // Leaving the screen: the toasts that stay from another path are removed (a
+  // new query string on the same path keeps them). Focus held in one of them
+  // goes back to the page, never to <body>.
+  useEffect(() => {
+    const held = document.activeElement?.closest<HTMLElement>("[data-toast-screen]");
+    const losesFocus = !!held && !!stackRef.current?.contains(held) && held.dataset.toastScreen !== pathname;
+    setToasts((t) => {
+      const left = t.filter((x) => !stays(x) || x.screen === pathname);
+      return left.length === t.length ? t : left;
+    });
+    if (losesFocus) {
+      requestAnimationFrame(() => document.getElementById("main-content")?.focus({ preventScroll: true }));
+    }
+  }, [pathname]);
 
   const dismiss = useCallback((id: string) => {
     // In the order they are shown (errors, then the rest).
@@ -143,7 +173,7 @@ export function Toaster({ flash }: { flash: Flash | null }) {
  * One toast. Its timer lives here, keyed by the toast, so the next navigation
  * (a new or no flash) never cancels it; a toast that stays has none.
  */
-function Toast({ toast: t, role, onDismiss }: { toast: Flash; role?: "alert"; onDismiss: () => void }) {
+function Toast({ toast: t, role, onDismiss }: { toast: Shown; role?: "alert"; onDismiss: () => void }) {
   const tone = TONE[t.tone] ?? TONE.success;
   const Icon = tone.icon;
   const [paused, setPaused] = useState(false);
@@ -168,6 +198,7 @@ function Toast({ toast: t, role, onDismiss }: { toast: Flash; role?: "alert"; on
       role={role}
       data-toast={t.tone}
       data-toast-id={t.id}
+      data-toast-screen={t.screen}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -180,8 +211,8 @@ function Toast({ toast: t, role, onDismiss }: { toast: Flash; role?: "alert"; on
       }}
       className={cn(
         // Every toast takes the pointer, so a click on it never presses a
-        // control hidden beneath it; it leaves only through its Dismiss button
-        // (or Escape while focus is inside it).
+        // control hidden beneath it, and a click on it anywhere but its
+        // Dismiss button leaves it where it is.
         "toast-in pointer-events-auto flex items-start gap-[10px] rounded-[10px] border border-l-[3px] py-[12px] pl-[14px] pr-[8px] shadow-[var(--shadow-pop)]",
         tone.className
       )}
