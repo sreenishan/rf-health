@@ -108,9 +108,29 @@ test("a bill prints for the insurance desk; the front desk is shown No access an
     await expect(desk.page.locator(`[data-document="bill-${encounterId}"]`)).toHaveCount(0);
     await expect(desk.page.locator('a[href^="/print/bill/"]')).toHaveCount(0);
     // Other documents print for the front desk as before (stage 2 not decided).
-    const other = await desk.page.locator('a[href^="/print/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
+    // Take the first billed patient whose record offers the front desk another
+    // printed document (a prescription, discharge summary or report).
+    const records = [
+      ...new Set(
+        await billing.page
+          .locator('tbody tr a[href^="/patients/"]')
+          .evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))
+      ),
+    ].filter((h) => /^\/patients\/\d+$/.test(h));
+    let other: string[] = [];
+    for (const r of [record, ...records.filter((h) => h !== record)].slice(0, 8)) {
+      await desk.page.goto(`${r}?tab=documents`);
+      await expect(desk.page.locator("[data-patient-banner]")).toBeVisible();
+      await expect(desk.page.locator('a[href^="/print/bill/"]')).toHaveCount(0);
+      other = await desk.page
+        .locator('[data-document] a[href^="/print/"]')
+        .evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
+      if (other.length > 0) break;
+    }
+    expect(other.length, "another printed document on a billed patient's record").toBeGreaterThan(0);
     for (const href of other.slice(0, 2)) {
       await desk.page.goto(href);
+      await expect(desk.page.locator(".print-sheet .doc-section-title").first(), `${href} prints`).toBeVisible();
       await expect(desk.page.getByRole("heading", { name: "No access to this screen" }), href).toHaveCount(0);
     }
   } finally {

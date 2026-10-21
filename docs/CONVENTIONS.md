@@ -41,7 +41,11 @@ workstreams produce one coherent application rather than seven dialects.
   ("Your role does not allow that action."), before anything is read or
   written, and records the refusal (GAP-090); `canAct` hides those forms and
   buttons on every screen; `canAccess` closes a screen that only runs one of
-  them (`/surgeries/new`, `/emergency/new`). The administrator keeps every other
+  them (`/surgeries/new`, `/emergency/new`; a departure from option B's
+  "canAccess unchanged", taken because each screen is only a form for a refused
+  action (GAP-210, UI-11), awaiting the owner's acceptance; if refused, the
+  administrator gets both screens back read-only, with no form and a
+  `<ReadOnlyNotice>`). The administrator keeps every other
   screen, the clinical ones read-only (`<ReadOnlyNotice>` from
   `@/components/read-only-notice` says so), the masters, users, audit and
   reports, and every other operational and financial action. No break-glass: a

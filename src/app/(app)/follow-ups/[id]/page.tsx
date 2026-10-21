@@ -41,6 +41,8 @@ export default async function FollowUpPage({ params }: { params: Promise<{ id: s
   const canCancel = canAct(user.role, "cancelFollowUp");
   const canOpenAppointments = canAccess(user.role, "/appointments/0");
   const canOpenConsult = canAccess(user.role, `/doctor/consult/${f.encounterId}`);
+  // The administrator opens the consultation read-only: "View visit" (UI-11).
+  const consultWrites = canAct(user.role, "saveConsultationNote");
   const here = `/follow-ups/${f.id}`;
 
   return (
@@ -88,7 +90,7 @@ export default async function FollowUpPage({ params }: { params: Promise<{ id: s
               Recorded at the consultation of {fmtDateTime(f.visitAt)}
               {canOpenConsult && (
                 <Link href={`/doctor/consult/${f.encounterId}`} className="font-medium text-accent hover:underline">
-                  Open consultation
+                  {consultWrites ? "Open consultation" : "View visit"}
                 </Link>
               )}
             </p>

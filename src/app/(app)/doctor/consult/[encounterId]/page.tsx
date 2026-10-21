@@ -319,7 +319,11 @@ export default async function ConsultationPage({
             rows={investigations}
             canOrder={visitOpen && canAct(user.role, "addLabOrder")}
             closedNote={visitOpen ? undefined : closedNote}
-            empty="No investigations ordered for this visit yet. A laboratory test goes to the lab, an imaging study to the Radiology worklist, and both to the bill at once."
+            empty={
+              canAct(user.role, "addLabOrder")
+                ? "No investigations ordered for this visit yet. A laboratory test goes to the lab, an imaging study to the Radiology worklist, and both to the bill at once."
+                : "No investigations ordered for this visit."
+            }
           />
 
           <PrescriptionPanel
@@ -329,7 +333,11 @@ export default async function ConsultationPage({
             rxs={rxs}
             canPrescribe={visitOpen && canAct(user.role, "addPrescription")}
             closedNote={visitOpen ? undefined : closedNote}
-            empty="Nothing prescribed yet. Drugs added here print on the prescription the patient carries out."
+            empty={
+              canAct(user.role, "addPrescription")
+                ? "Nothing prescribed yet. Drugs added here print on the prescription the patient carries out."
+                : "Nothing prescribed for this visit."
+            }
           />
 
           <Panel

@@ -128,6 +128,27 @@ const CHECKED_AS: { pattern: RegExp; card: RegExp }[] = [
   { pattern: /^\/billing\/\d+$/, card: /, Billing$/ },
 ];
 
+/**
+ * The administrator's read-only variants of the clinical screens (D-09): the
+ * Read only notice, the placeholder panels and the narrower tables. Checked as
+ * the administrator alongside the role pass above. `notice`: the screen says
+ * Read only at the top.
+ */
+const ADMIN_READ_ONLY: { route: string | RegExp; notice: boolean }[] = [
+  { route: "/lab", notice: true },
+  { route: "/radiology", notice: true },
+  { route: /^\/doctor\/consult\/\d+$/, notice: true },
+  { route: /^\/doctor\/inpatients\/\d+$/, notice: true },
+  { route: /^\/nurse\/vitals\/\d+$/, notice: true },
+  { route: /^\/nurse\/inpatients\/\d+$/, notice: true },
+  { route: /^\/lab\/results\/\d+$/, notice: true },
+  { route: /^\/radiology\/report\/\d+$/, notice: true },
+  { route: /^\/pharmacy\/\d+$/, notice: true },
+  { route: /^\/mrd\/\d+$/, notice: true },
+  { route: /^\/surgeries\/\d+$/, notice: false },
+  { route: /^\/billing\/\d+$/, notice: false },
+];
+
 /** Every same-origin path rendered as a link on the page, without query strings. */
 async function linksOn(page: Page): Promise<string[]> {
   return page.$$eval("a[href^='/']", (as) =>
@@ -194,8 +215,8 @@ async function readableText(page: Page): Promise<string[]> {
   });
 }
 
-async function checkRoute(page: Page, path: string) {
-  const as = CHECKED_AS.find((c) => c.pattern.test(path.split("?")[0]));
+async function checkRoute(page: Page, path: string, asAdministrator = false) {
+  const as = asAdministrator ? undefined : CHECKED_AS.find((c) => c.pattern.test(path.split("?")[0]));
   if (as) await signIn(page, as.card);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
@@ -257,6 +278,19 @@ for (const vp of VIEWPORTS) {
         const href = await resolveDetail(page, /^\/patients\/\d+$/);
         test.skip(!href, "no patient record is linked in the current demo data");
         await checkRoute(page, `${href}?tab=${tabName}`);
+      });
+    }
+
+    for (const { route, notice } of ADMIN_READ_ONLY) {
+      const label =
+        typeof route === "string"
+          ? route
+          : route.source.replace(/\\\/|\^|\$/g, (m) => (m === "\\/" ? "/" : "")).replace(/\\d\+/g, ":id");
+      test(`${label} as the administrator (read only)`, async ({ page }) => {
+        const href = typeof route === "string" ? route : await resolveDetail(page, route);
+        test.skip(!href, `no ${label} link is reachable in the current demo data`);
+        await checkRoute(page, href!, true);
+        if (notice) await expect(page.locator("[data-read-only-notice]"), `${href} says Read only`).toBeVisible();
       });
     }
 
