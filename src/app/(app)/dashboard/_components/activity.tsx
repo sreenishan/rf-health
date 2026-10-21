@@ -3,23 +3,24 @@ import Link from "next/link";
 import {
   CalendarDays,
   DoorOpen,
+  Info,
   LogIn,
+  ReceiptText,
   Scissors,
   UserPlus,
   Users,
   type LucideIcon,
 } from "lucide-react";
-import { StatStrip } from "@/components/ui/panel";
 import { Sparkline } from "@/components/ui/charts";
 import { inr } from "@/lib/money";
 import { cn, fmtDate } from "@/lib/utils";
 import { addDays, type DateRange } from "../../reports/_lib/range";
-import { RangeControl } from "../../reports/_lib/range-control";
 import type { Movement, OpdActivity, Revenue } from "../../reports/_lib/report-data";
-import { Figure, FigureRule, oneDp, SplitBar } from "../../reports/_lib/report-ui";
+import { oneDp, SplitBar } from "../../reports/_lib/report-ui";
 import type { AppointmentCounts, Trends } from "../_lib/insights";
 import { datesText, periodName, reportsHref, type DashboardPreset } from "../_lib/period";
-import { QuietLine, TextLink } from "./ui";
+import { PeriodControl } from "./period-control";
+import { CardHeader, DashCard, DashEmpty, TextLink, Trend } from "./ui";
 
 /**
  * Activity: what happened in the chosen period, each figure beside the same
@@ -169,27 +170,33 @@ export function ActivitySection(d: ActivityData) {
   const longer = `/reports?from=${shiftKey(today.to, -89)}&to=${today.to}`;
 
   return (
-    <section id="activity" aria-labelledby="activity-title" className="mb-[20px] scroll-mt-[80px]">
-      <div className="mb-[10px] flex flex-wrap items-end justify-between gap-[12px]">
+    <section id="activity" aria-labelledby="activity-title" className="min-w-0 scroll-mt-[80px]">
+      {/* Heading on the left, period control on the right; the control drops under the
+          heading when the column is narrow. The period line stays the section's first <p>. */}
+      <div className="mb-[14px] flex flex-wrap items-end justify-between gap-x-[24px] gap-y-[12px]">
         <div className="min-w-0">
-          <h2 id="activity-title" className="text-[14px] font-semibold tracking-[-0.01em] text-ink">
+          <h2 id="activity-title" className="text-section-title font-semibold text-ink">
             Activity
           </h2>
-          <p className="mt-[2px] text-[12.5px] text-ink-3">
-            {periodName(range, presets)} · {dates} · compared with {datesText(prev)}
+          <p className="mt-[2px] text-label text-ink-3">
+            <span className="font-medium text-ink-2">{periodName(range, presets)}</span> · {dates} · compared with{" "}
+            {datesText(prev)}
           </p>
           {d.capped && (
-            <p className="mt-[2px] text-[12.5px] text-ink-3">
+            <p className="mt-[2px] text-label text-ink-3">
               Showing the last 92 days. Longer periods: <TextLink href={reportsHref(d.requested)}>Reports &amp; MIS</TextLink>
             </p>
           )}
         </div>
-        <RangeControl range={range} basePath="/dashboard" presets={presets} anchor="activity" />
+        <PeriodControl range={range} presets={presets} basePath="/dashboard" anchor="activity" />
       </div>
 
       {empty && (
-        <p className="mb-[12px] flex flex-wrap items-center gap-x-[8px] gap-y-[4px] rounded-[10px] border border-line bg-white px-[16px] py-[10px] text-[13px] text-ink-2">
-          <span>Nothing was recorded in this period.</span>
+        <p className="mb-[12px] flex flex-wrap items-center gap-x-[12px] gap-y-[4px] rounded-control border border-line bg-surface px-gutter-sm py-[10px] text-body text-ink-2 shadow-card">
+          <span className="inline-flex items-center gap-[8px]">
+            <Info size={15} strokeWidth={2} aria-hidden className="shrink-0 text-ink-3" />
+            Nothing was recorded in this period.
+          </span>
           {range.days < 7 && week && (
             <TextLink href={`/dashboard?from=${week.from}&to=${week.to}#activity`}>See the last 7 days</TextLink>
           )}
@@ -200,7 +207,9 @@ export function ActivitySection(d: ActivityData) {
         </p>
       )}
 
-      <div className="grid grid-cols-2 gap-[12px] md:grid-cols-3 2xl:grid-cols-6">
+      {/* Two across on a phone, three on a tablet or a laptop, all six in one row from
+          about 1280px of content (a 1920 screen and up), so no row is ever left ragged. */}
+      <div className="grid grid-cols-2 gap-[12px] @dash-md/dash:grid-cols-3 @dash-md/dash:gap-stack @dash-xl/dash:grid-cols-6">
         {tiles.map((t) => (
           <ActivityTile
             key={t.figure}
@@ -224,6 +233,12 @@ function shiftKey(key: string, days: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/**
+ * One activity figure. Label and icon on top, the number with its sparkline,
+ * any context line, then a footer that always sits on the tile's bottom edge:
+ * the change as an arrow and words, and the comparison figure it is measured
+ * against. The change is neutral grey: more admissions is neither good nor bad.
+ */
 function ActivityTile({
   tile: t,
   prevLabel,
@@ -237,41 +252,41 @@ function ActivityTile({
   trendWords?: string;
 }) {
   const Icon = t.icon;
-  const diff = t.value - t.previous;
-  const delta =
-    t.value === 0 && t.previous === 0 ? "" : diff > 0 ? ` · up ${diff}` : diff < 0 ? ` · down ${-diff}` : " · no change";
-  // Hover colour only on a tile that opens something: the accent marks what can be clicked.
+  // As before: no change line when there is nothing in either period.
+  const showChange = !(t.value === 0 && t.previous === 0);
+  // Hover lift only on a tile that opens something.
   const shell = cn(
-    "flex min-h-[132px] min-w-0 flex-col rounded-[12px] border border-line bg-white px-[16px] py-[14px] shadow-[var(--shadow-card)]",
-    t.href && "group hover:border-accent-border"
+    "flex h-full min-h-[148px] min-w-0 flex-col rounded-card border border-line bg-surface px-[14px] pb-[12px] pt-[14px] shadow-card sm:px-gutter-sm",
+    t.href &&
+      "group transition-[border-color,box-shadow] duration-150 hover:border-line-2 hover:shadow-card-hover active:bg-surface-3/50"
   );
   const body = (
     <>
       <div className="flex items-start justify-between gap-[8px]">
-        <span className="microlabel">{t.label}</span>
+        <span className="microlabel min-w-0">{t.label}</span>
         <span
           aria-hidden
           className={cn(
-            "hidden h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[8px] bg-surface-3 text-ink-3 sm:flex",
-            t.href && "group-hover:bg-accent-soft group-hover:text-accent"
+            "hidden h-[28px] w-[28px] shrink-0 items-center justify-center rounded-control border border-line bg-surface-2 text-ink-3 sm:flex",
+            t.href && "transition-colors duration-150 group-hover:border-accent-border group-hover:bg-accent-soft group-hover:text-accent"
           )}
         >
           <Icon size={15} strokeWidth={1.75} />
         </span>
       </div>
-      <div className="mt-[6px] flex items-end justify-between gap-[10px]">
+
+      <div className="mt-[8px] flex items-end justify-between gap-[10px]">
         <span
           data-value
-          className={cn(
-            "text-[22px] font-semibold leading-none tracking-[-0.02em] tnum sm:text-[26px]",
-            t.value === 0 ? "text-ink-3" : "text-ink"
-          )}
+          // A template string, not cn(): tailwind-merge reads the text-kpi tokens as colours
+          // and would drop them beside text-ink.
+          className={`text-kpi-sm font-semibold tnum sm:text-kpi ${t.value === 0 ? "text-ink-3" : "text-ink"}`}
         >
           {t.value}
         </span>
-        <span className="h-[28px] w-[56px] shrink-0 text-ink-2 sm:w-[76px]">
-          {t.trend &&
-            (trendWords ? (
+        {t.trend && (
+          <span className="mb-[2px] h-[28px] w-[56px] shrink-0 text-ink-3 group-hover:text-ink-2 sm:w-[72px]">
+            {trendWords ? (
               <>
                 <span aria-hidden className="block">
                   <Sparkline values={t.trend} label={trendLabel} />
@@ -280,14 +295,21 @@ function ActivityTile({
               </>
             ) : (
               <Sparkline values={t.trend} label={trendLabel} />
-            ))}
-        </span>
+            )}
+          </span>
+        )}
       </div>
-      <p className="mt-[8px] text-[12px] leading-[17px] text-ink-3">
-        {prevLabel}: <span data-previous className="tnum">{t.previous}</span>
-        {delta}
-      </p>
-      {t.context && <p className="mt-auto pt-[4px] text-[12px] leading-[17px] text-ink-3">{t.context}</p>}
+
+      {t.context && <p className="mt-[6px] text-[12px] leading-[17px] text-ink-2">{t.context}</p>}
+
+      <div className="mt-auto pt-[10px]">
+        <div className="flex flex-wrap items-center gap-x-[8px] gap-y-[2px] border-t border-line pt-[8px] text-[12px] leading-[17px] text-ink-3">
+          {showChange && <Trend current={t.value} previous={t.previous} className="text-[12px] leading-[17px]" />}
+          <span className="min-w-0">
+            {prevLabel}: <span data-previous className="font-medium text-ink-2 tnum">{t.previous}</span>
+          </span>
+        </div>
+      </div>
     </>
   );
   return t.href ? (
@@ -301,52 +323,75 @@ function ActivityTile({
   );
 }
 
-/** What was billed in the period, with Reports' own labels and notes. No comparison: revenue is read once. */
+/**
+ * What was billed in the period, with Reports' own labels and notes. No
+ * comparison: revenue is read once. Gross leads; the four parts that make it
+ * up (and the advances against it) follow, separated by hairlines on a wide
+ * column and in a two-up grid on a phone.
+ */
 function BilledCharges({ revenue, dates, reports }: { revenue: Revenue; dates: string; reports: string }) {
   const { gross, payerShare, patientShare } = revenue;
   const share = (n: number) => (gross === 0 ? 0 : Math.round((n / gross) * 100));
-  const detail = <TextLink href={reports}>Revenue detail in Reports &amp; MIS</TextLink>;
+  const detail = (
+    <TextLink href={reports} className="inline-flex min-h-[32px] items-center text-[12.5px] pointer-coarse:min-h-[40px]">
+      Revenue detail in Reports &amp; MIS
+    </TextLink>
+  );
+  // Cells after the first get a left hairline once all six share one row.
+  const cell = "min-w-0 @dash-lg/dash:border-l @dash-lg/dash:border-line @dash-lg/dash:pl-[20px]";
 
   return (
-    <div className="mt-[16px]">
-      <h3 className="microlabel mb-[8px]">Billed charges · {dates}</h3>
+    <DashCard as="div" className="mt-stack">
+      <CardHeader
+        as="h3"
+        title="Billed charges"
+        note={dates}
+        leading={
+          <span
+            aria-hidden
+            className="flex h-[28px] w-[28px] items-center justify-center rounded-control border border-line bg-surface-2 text-ink-3"
+          >
+            <ReceiptText size={15} strokeWidth={1.75} />
+          </span>
+        }
+        action={detail}
+      />
       {revenue.lineCount === 0 ? (
-        <div className="rounded-[12px] border border-line bg-white shadow-[var(--shadow-card)]">
-          <QuietLine action={detail}>No charge was posted to any bill in this period.</QuietLine>
-        </div>
+        <DashEmpty icon={<ReceiptText aria-hidden />} title="No charge was posted to any bill in this period." />
       ) : (
-        <StatStrip className="mb-0 grid grid-cols-2 items-start gap-x-[16px] gap-y-[14px] px-[16px] max-sm:[&_.microlabel]:whitespace-normal sm:flex sm:items-center sm:gap-x-[24px] sm:px-[20px]">
-          <div data-figure="billed-gross" className="col-span-2 min-w-0">
-            <Figure
+        <div className="grid grid-cols-2 gap-x-[16px] gap-y-[18px] px-gutter-sm py-[16px] sm:px-gutter @dash-md/dash:grid-cols-3 @dash-lg/dash:grid-cols-[minmax(0,1.25fr)_repeat(5,minmax(0,1fr))] @dash-lg/dash:gap-x-[20px]">
+          <div data-figure="billed-gross" className="col-span-2 min-w-0 @dash-md/dash:col-span-1">
+            <BillFigure
               label="Billed Gross"
               value={inr(gross)}
               note={`${revenue.lineCount} lines · ${revenue.encounters} ${plural(revenue.encounters, "encounter", "encounters")}`}
             />
           </div>
-          <span className="hidden sm:inline-flex">
-            <FigureRule />
-          </span>
-          <div data-figure="payer-share" className="min-w-0">
-            <Figure label="Payer Share" value={inr(payerShare)} size="md" tone="muted" note={`${share(payerShare)}% of gross`} />
+          <div data-figure="payer-share" className={cell}>
+            <BillFigure label="Payer Share" value={inr(payerShare)} size="md" tone="muted" note={`${share(payerShare)}% of gross`} />
           </div>
-          <div data-figure="patient-share" className="min-w-0">
-            <Figure label="Patient Share" value={inr(patientShare)} size="md" note={`${share(patientShare)}% of gross`} />
+          <div data-figure="patient-share" className={cell}>
+            <BillFigure label="Patient Share" value={inr(patientShare)} size="md" note={`${share(patientShare)}% of gross`} />
           </div>
-          <div className="col-span-2 w-full sm:w-[150px]">
-            <SplitBar payer={payerShare} patient={patientShare} />
-            <div className="mt-1.5 flex items-baseline justify-between text-[11px] leading-none text-ink-3">
-              <span>Payer</span>
-              <span>Patient</span>
+          <div className={cn("col-span-2 flex min-w-0 flex-col justify-center @dash-md/dash:col-span-1", cell)}>
+            <span className="microlabel">Who pays</span>
+            <SplitBar payer={payerShare} patient={patientShare} className="mt-[10px] h-[6px] rounded-full" />
+            <div className="mt-[6px] flex items-baseline justify-between text-micro text-ink-3">
+              <span className="inline-flex items-center gap-[4px]">
+                <span aria-hidden className="h-[6px] w-[6px] rounded-full bg-line-2" />
+                Payer
+              </span>
+              <span className="inline-flex items-center gap-[4px]">
+                Patient
+                <span aria-hidden className="h-[6px] w-[6px] rounded-full bg-ink" />
+              </span>
             </div>
           </div>
-          <span className="hidden sm:inline-flex">
-            <FigureRule />
-          </span>
-          <div data-figure="advances-held" className="min-w-0">
-            <Figure label="Advances Held" value={inr(revenue.advances)} size="md" tone="muted" note="collected at admission" />
+          <div data-figure="advances-held" className={cell}>
+            <BillFigure label="Advances Held" value={inr(revenue.advances)} size="md" tone="muted" note="collected at admission" />
           </div>
-          <div data-figure="balance-outstanding" className="min-w-0">
-            <Figure
+          <div data-figure="balance-outstanding" className={cell}>
+            <BillFigure
               label="Balance Outstanding"
               value={inr(revenue.outstanding)}
               size="md"
@@ -354,9 +399,40 @@ function BilledCharges({ revenue, dates, reports }: { revenue: Revenue; dates: s
               note="patient share less advance"
             />
           </div>
-          <span className="col-span-2 text-[12.5px] sm:ml-auto">{detail}</span>
-        </StatStrip>
+        </div>
       )}
+    </DashCard>
+  );
+}
+
+/**
+ * One billed figure: micro-label, the amount, one line of note. Local rather
+ * than the shared StatValue because StatValue passes its text-kpi size and its
+ * colour through cn(), and tailwind-merge (not taught the new size tokens)
+ * keeps only the colour. Same look as StatValue otherwise.
+ */
+function BillFigure({
+  label,
+  value,
+  note,
+  size = "lg",
+  tone = "default",
+}: {
+  label: string;
+  value: string;
+  note?: string;
+  size?: "lg" | "md";
+  tone?: "default" | "muted" | "ok" | "critical";
+}) {
+  const colour =
+    tone === "muted" ? "text-ink-2" : tone === "ok" ? "text-ok" : tone === "critical" ? "text-critical" : "text-ink";
+  return (
+    <div className="flex min-w-0 flex-col">
+      <span className="microlabel">{label}</span>
+      <span className={`mt-[6px] break-words font-semibold tnum ${size === "lg" ? "text-kpi" : "text-kpi-sm"} ${colour}`}>
+        {value}
+      </span>
+      {note && <span className="mt-[4px] text-label text-ink-3">{note}</span>}
     </div>
   );
 }

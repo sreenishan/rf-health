@@ -50,7 +50,7 @@ export function PeriodControl({
             name="from"
             defaultValue={range.fromKey}
             max={range.toKey}
-            className="h-[32px] min-w-0 px-[10px] text-label tnum sm:w-[136px] pointer-coarse:h-[40px]"
+            className="h-[32px] min-w-0 px-[10px] text-[12.5px] tnum sm:w-[136px] pointer-coarse:h-[40px]"
           />
         </label>
         <label className="flex min-w-0 flex-col gap-[4px] sm:flex-row sm:items-center sm:gap-[6px]">
@@ -59,7 +59,7 @@ export function PeriodControl({
             type="date"
             name="to"
             defaultValue={range.toKey}
-            className="h-[32px] min-w-0 px-[10px] text-label tnum sm:w-[136px] pointer-coarse:h-[40px]"
+            className="h-[32px] min-w-0 px-[10px] text-[12.5px] tnum sm:w-[136px] pointer-coarse:h-[40px]"
           />
         </label>
         <Button type="submit" variant="secondary" size="sm" className="h-[32px] active:bg-surface-2 pointer-coarse:h-[40px]">
