@@ -15,6 +15,7 @@ import {
 } from "./_lib/data";
 import { Figure } from "./_lib/ui";
 import { requirePageAccess } from "@/lib/auth";
+import { canAct } from "@/lib/action-roles";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,9 @@ export const dynamic = "force-dynamic";
  * bill is shown rather than asserted.
  */
 export default async function DispensingWorklistPage() {
-  await requirePageAccess();
+  const user = await requirePageAccess();
+  // Dispensing is the pharmacy's: anyone else (the administrator, D-09) views the sheet.
+  const dispenses = canAct(user.role, "dispenseLine");
   await ensureSeeded();
 
   const now = new Date();
@@ -200,9 +203,9 @@ export default async function DispensingWorklistPage() {
                   <TD className="text-right">
                     <Link
                       href={`/pharmacy/${r.encounterId}`}
-                      className={buttonVariants({ variant: "primary", size: "sm" })}
+                      className={buttonVariants({ variant: dispenses ? "primary" : "secondary", size: "sm" })}
                     >
-                      Dispense
+                      {dispenses ? "Dispense" : "View"}
                     </Link>
                   </TD>
                 </TR>

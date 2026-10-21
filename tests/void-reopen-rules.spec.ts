@@ -120,24 +120,27 @@ test("recordOpdVitals refuses an ended visit under the encounter lock, before th
 test("the nurse's queue and vitals screen offer no reading on an ended visit, through canRecordOpdVitals", () => {
   const queue = read("src/app/(app)/nurse/page.tsx");
   expect(queue).toContain("endedAt: encounter.endedAt,");
-  expect(queue).toContain("const takesVitals = canRecordOpdVitals(r);");
+  // A role that records vitals (D-09: not the administrator), on a visit that takes them.
+  expect(queue).toContain("const takesVitals = recordsVitals && canRecordOpdVitals(r);");
   // Both Record Vitals and Repeat Reading sit behind it.
-  const cell = queue.slice(queue.indexOf("{!takesVitals ? null : r.status === WAITING ? ("));
-  expect(cell.indexOf("{!takesVitals ? null : r.status === WAITING ? (")).toBe(0);
+  const cell = queue.slice(queue.indexOf(") : !takesVitals ? null : r.status === WAITING ? ("));
+  expect(cell.indexOf(") : !takesVitals ? null : r.status === WAITING ? (")).toBe(0);
   expect(cell.indexOf("Record Vitals")).toBeGreaterThan(0);
   expect(cell.indexOf("Repeat Reading")).toBeGreaterThan(cell.indexOf("Record Vitals"));
 
   const screen = read("src/app/(app)/nurse/vitals/[encounterId]/page.tsx");
   expect(screen).toContain("const ended = !closed && !canRecordOpdVitals(row.enc);");
   expect(screen).toMatch(/reopenedForBilling\(row\.enc, voids\)\s*\?\s*VOIDED_VISIT_NOTE/);
-  // The form (and its Save Vitals) only after the closed and ended branches.
+  // The form (and its Save Vitals) only after the closed, ended and read-only (D-09) branches.
   expect(screen.indexOf(") : ended ? (")).toBeGreaterThan(-1);
-  expect(screen.indexOf(") : ended ? (")).toBeLessThan(screen.indexOf("<form action={recordOpdVitals}>"));
+  expect(screen.indexOf(") : ended ? (")).toBeLessThan(screen.indexOf(") : !records ? ("));
+  expect(screen.indexOf(") : !records ? (")).toBeLessThan(screen.indexOf("<form action={recordOpdVitals}>"));
 });
 
 test("the consultation screen offers Advise Admission only through canAdviseAdmission, and names a voided visit", () => {
   const page = read("src/app/(app)/doctor/consult/[encounterId]/page.tsx");
-  expect(page).toContain("const canAdvise = canAdviseAdmission(enc);");
+  // And only to a role that advises admission (D-09: not the administrator).
+  expect(page).toContain('const canAdvise = canAdviseAdmission(enc) && canAct(user.role, "adviseAdmission");');
   // An unsigned note's "Sign & Advise Admission" is not offered on an ended visit either.
   expect(page).toContain("const adviseFromNote = !visitEnded(enc);");
   expect(page).toMatch(/\{adviseFromNote && \(\s*<SubmitButton name="intent" value="advise"/);

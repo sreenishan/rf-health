@@ -126,7 +126,8 @@ test.describe("submission tokens", () => {
     const clinical = read("src/app/actions/clinical.ts");
     const action = clinical.slice(clinical.indexOf("export async function addPrescription("));
     const body = action.slice(0, action.indexOf("\nexport async function"));
-    expect(body).toMatch(/const user = await authorize\(\["doctor"\]\);/);
+    // A doctor's alone: it names itself, so the administrator is refused it (D-09).
+    expect(body).toMatch(/const user = await authorize\(\["doctor"\], "addPrescription"\);/);
     expect(body).toContain('submissionOf(fd, "addPrescription", user.id)');
     expect(body).toContain("sentOnce(to, () => db.transaction(");
     // Claimed after every refusal, just before the line is written.

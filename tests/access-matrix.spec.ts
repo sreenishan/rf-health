@@ -3,7 +3,7 @@ import path from "node:path";
 import ts from "typescript";
 import { expect, test, type APIRequestContext, type APIResponse, type Browser, type BrowserContext } from "@playwright/test";
 import { ACTION_SCREENS, NAV_BY_ROLE, canAccess, landingFor, type Role } from "../src/lib/access";
-import { ACTION_ROLES, canAct, type ActionName } from "../src/lib/action-roles";
+import { ACTION_ROLES, ADMIN_REFUSED, canAct, type ActionName } from "../src/lib/action-roles";
 import { MAX_ROW_ID } from "../src/lib/ids";
 import { REFUSAL_REPEAT_MS } from "../src/lib/security-events";
 import { RUN, registerPatient, signInAs } from "./support/journey";
@@ -20,15 +20,18 @@ import { RUN, registerPatient, signInAs } from "./support/journey";
  *
  *  1. Every server action begins with its role check, `authorize([...])`, as
  *     its first statement, and ACTION_ROLES is an exact copy of that list
- *     (source, no server). ACTION_SCREENS screens open for exactly the roles
- *     of their action.
- *  2. Every server action x every role it does not allow, and signed out: a
- *     crafted post (as a form without script sends it) is refused by the role
- *     check ("Your role does not allow that action.", or sign-in), never an
- *     error, and writes nothing: no audit row, no security event other than
- *     the refusal itself (GAP-090). The administrator passes every role check,
- *     so it is never in the refused set: current design; P0-15 decided 19 Oct
- *     (administrator to stop authoring clinical records), not yet implemented.
+ *     (source, no server). The check names its own action exactly when the
+ *     action is in ADMIN_REFUSED. ACTION_SCREENS screens open for exactly the
+ *     roles of their action, the administrator included.
+ *  2. Every server action x every role it does not allow (canAct), and signed
+ *     out: a crafted post (as a form without script sends it) is refused by
+ *     the role check ("Your role does not allow that action.", or sign-in),
+ *     never an error, and writes nothing: no audit row, no security event
+ *     other than the refusal itself (GAP-090). The administrator is in the
+ *     refused set for exactly ADMIN_REFUSED (owner decision D-09, option B,
+ *     P0-15: clinical records are authored by clinical roles only, and the
+ *     bill is voided and reversed by billing only; G-07: now implemented), and
+ *     each of those refusals is one security event naming the action.
  *  3. Every page route x every role and signed out: a screen the role may
  *     open renders; any other shows No access (signed out: sign-in), and a
  *     refused response carries no patient's UHID.
@@ -109,12 +112,14 @@ function patternOf(route: string): RegExp {
 
 const isDynamic = (route: string) => route.includes("[");
 
-type SourceAction = { name: string; file: string; roles: string[] | null; first: string };
+type SourceAction = { name: string; file: string; roles: string[] | null; named: string | null; first: string };
 
 /**
  * Every exported function of src/app/actions/*.ts: its first statement, and
- * the roles of `authorize([...])` when that statement is the role check.
- * session.ts holds the sign-in actions, which have no role to check.
+ * the roles of `authorize([...])` when that statement is the role check, with
+ * the action's name when the check names it (`authorize(["doctor"],
+ * "addPrescription")`). session.ts holds the sign-in actions, which have no
+ * role to check.
  */
 function sourceActions(): SourceAction[] {
   const dir = path.join(APP, "actions");
@@ -131,9 +136,9 @@ function sourceActions(): SourceAction[] {
       );
       if (!ts.isFunctionDeclaration(st) || !st.name) continue;
       const first = st.body?.statements[0]?.getText(sf).replace(/\s+/g, " ") ?? "";
-      const m = /^(?:const \w+ = )?await authorize\(\[([^\]]*)\]\);$/.exec(first);
+      const m = /^(?:const \w+ = )?await authorize\(\[([^\]]*)\](?:, "(\w+)")?\);$/.exec(first);
       const roles = m ? [...m[1].matchAll(/"([a-z_]+)"/g)].map((r) => r[1]) : null;
-      out.push({ name: st.name.text, file, roles, first });
+      out.push({ name: st.name.text, file, roles, named: m?.[2] ?? null, first });
     }
   }
   return out;
@@ -396,8 +401,16 @@ test("every server action starts with its role check, ACTION_ROLES is an exact c
     expect([...(ACTION_ROLES[a.name as ActionName] as readonly string[])].sort(), `${a.name}: ACTION_ROLES matches authorize()`).toEqual(
       [...a.roles!].sort()
     );
+    // D-09: the role check refuses the administrator an action that names itself
+    // there and is in ADMIN_REFUSED; every listed action does, and no other.
+    const refused = ADMIN_REFUSED.has(a.name as ActionName);
+    expect(a.named, `${a.name}: authorize() ${refused ? "names it (ADMIN_REFUSED)" : "names no action (not in ADMIN_REFUSED)"}`).toBe(
+      refused ? a.name : null
+    );
   }
   expect(Object.keys(ACTION_ROLES).sort(), "every ACTION_ROLES entry is an action").toEqual(checked.map((a) => a.name).sort());
+  // No admin-only action is refused to the administrator.
+  for (const name of ADMIN_REFUSED) expect([...ACTION_ROLES[name]], `${name} is not an administrator's action`).not.toContain("admin");
 
   // GAP-210: a screen that only runs one action opens for exactly its roles.
   const { screens } = pageRoutes();
@@ -433,6 +446,27 @@ async function writeTotals(): Promise<{ changes: number; events: number }> {
   return { changes: Number(changes), events: (await total("view=security")) - (await total("view=security&type=access_refused")) };
 }
 
+/** The administrator's login id, off the Users master (the seeded username "admin"). */
+async function adminUserId(): Promise<string> {
+  const res = await send(req("admin"), "/masters/users");
+  const body = await res.text();
+  await res.dispose();
+  const row = [...body.matchAll(/<tr\b[^>]*>/g)].map((m) => m[0]).find((tag) => tag.includes('data-username="admin"'));
+  const id = row && /data-user-id="(\d+)"/.exec(row)?.[1];
+  expect(id, "the administrator's row on the Users master").toBeTruthy();
+  return id!;
+}
+
+/** How many refused screens and actions are on record for a login (the Audit Log's own total). */
+async function refusalEventsOf(userId: string): Promise<number> {
+  const res = await send(req("admin"), `/audit?view=security&type=access_refused&user=${userId}`);
+  const body = await res.text();
+  await res.dispose();
+  const n = /data-security-event-total="(\d+)"/.exec(body)?.[1];
+  expect(n, "the refusal events total on the Audit Log").toBeTruthy();
+  return Number(n);
+}
+
 test("every server action x every role it does not allow, and signed out: refused by the role check, nothing written", async () => {
   const built = builtActions();
   const source = sourceActions();
@@ -446,6 +480,8 @@ test("every server action x every role it does not allow, and signed out: refuse
   expect(html, "the server under test runs this build (saveSecurity's id on its form)").toContain(`$ACTION_ID_${security.id}`);
 
   const before = await writeTotals();
+  const adminId = await adminUserId();
+  const adminRefusalsBefore = await refusalEventsOf(adminId);
   const origin = new URL(baseURL()).origin;
   const posts = built
     .filter((a) => !sessionNames.has(a.name))
@@ -453,6 +489,9 @@ test("every server action x every role it does not allow, and signed out: refuse
       SUBJECTS.filter((s) => s === SIGNED_OUT || !canAct(s, a.name as ActionName)).map((s) => ({ action: a, subject: s }))
     );
   expect(posts.length).toBeGreaterThan(ROLES.length * 10);
+  // D-09: the administrator is refused exactly the ADMIN_REFUSED actions.
+  const adminPosts = posts.filter((p) => p.subject === "admin").map((p) => p.action.name);
+  expect(adminPosts.sort(), "the actions refused to the administrator").toEqual([...ADMIN_REFUSED].sort());
   const answers = await pool(posts, async ({ action, subject }) => {
     const res = await send(req(subject), action.postPath, {
       method: "POST",
@@ -479,9 +518,14 @@ test("every server action x every role it does not allow, and signed out: refuse
 
   // Nothing written but the refusals themselves.
   expect(await writeTotals(), "no audit row and no security event other than refusals").toEqual(before);
+  // Each refusal of the administrator is one security event: the action names
+  // itself, so a form sent without its script is recorded by name too.
+  expect(await refusalEventsOf(adminId), "one refusal event for each action refused to the administrator").toBe(
+    adminRefusalsBefore + ADMIN_REFUSED.size
+  );
   test.info().annotations.push({
     type: "actions",
-    description: `${posts.length} refused posts over ${new Set(posts.map((p) => p.action.name)).size} actions; audit changes ${before.changes}, other security events ${before.events}, unchanged`,
+    description: `${posts.length} refused posts over ${new Set(posts.map((p) => p.action.name)).size} actions (${adminPosts.length} to the administrator); audit changes ${before.changes}, other security events ${before.events}, unchanged`,
   });
 });
 

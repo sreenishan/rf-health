@@ -252,7 +252,7 @@ export async function transferBed(fd: FormData) {
  * and the consultant_transfer and audit rows are written with it.
  */
 export async function changeConsultant(fd: FormData) {
-  const user = await authorize(["doctor"]);
+  const user = await authorize(["doctor"], "changeConsultant");
   const back = backTo(fd, landingFor(user.role));
   const admissionId = id(fd, "admissionId");
   if (!admissionId) redirect(back);

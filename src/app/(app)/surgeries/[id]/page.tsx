@@ -385,16 +385,6 @@ export default async function SurgeryPage({
             </Panel>
           )}
 
-          {/* A role with other moves here (the administrator) is told why the decision is not offered. */}
-          {status === UNDER_REVIEW && !canDecide && anyAction && (
-            <Panel title={<PanelTitle icon={ClipboardCheck}>Fitness Decision</PanelTitle>} bodyClassName="px-[20px] py-[16px]">
-              <p className="text-[13px] leading-[20px] text-ink-3">
-                This case is under review. Only a doctor records the fitness decision for surgery, signed in as
-                themselves.
-              </p>
-            </Panel>
-          )}
-
           {canDecide && (
             <Panel title={<PanelTitle icon={ClipboardCheck}>Record Decision</PanelTitle>}>
               <form action={recordSurgeryDecision} className="group">

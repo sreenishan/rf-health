@@ -1,11 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { bookLatestFreeSlot } from "./support/journey";
+import { bookLatestFreeSlot, loginName, signInAs } from "./support/journey";
 import { pageShown } from "./support/ui";
 
 /**
  * Audited corrections: patient details, a reschedule, a note addendum and a
  * voided-then-reissued bill, each checked on the record's own history and on
- * the administrator's Audit Log.
+ * the administrator's Audit Log. The addendum is the doctor's and the void the
+ * billing desk's (D-09: the administrator authors neither).
  *
  * WRITES DATA, like the demo journey: reset the demo afterwards.
  */
@@ -127,7 +128,8 @@ test("appointment: reschedule to a free slot, recorded on its history", async ({
 });
 
 test("clinical note: a signed addendum appears beneath the unchanged note", async ({ page }) => {
-  await asAdmin(page);
+  const doctor = await loginName(page, "doctor");
+  await signInAs(page, "doctor");
   await page.goto("/doctor/inpatients");
   await page.getByRole("link", { name: "Open Chart" }).first().click();
   await page.waitForURL(/\/doctor\/inpatients\/\d+$/);
@@ -138,11 +140,11 @@ test("clinical note: a signed addendum appears beneath the unchanged note", asyn
   await page.getByRole("button", { name: "Sign Addendum" }).first().click();
   await expect(page.getByText("Addendum signed and added beneath the note.")).toBeVisible();
   await expect(page.getByText(text)).toHaveCount(already + 1);
-  await expect(page.getByText(/Signed by Hospital Administrator/).first()).toBeVisible();
+  await expect(page.getByText(`Signed by ${doctor}`).first()).toBeVisible();
 });
 
 test("bill: void with a reason, then reissue as a revision", async ({ page }) => {
-  await asAdmin(page);
+  await signInAs(page, "billing");
   await page.goto("/billing/history");
   const bills = await page
     .locator('a[href^="/print/bill/"]')

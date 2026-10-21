@@ -667,14 +667,14 @@ test.describe("Cardiology, added by an administrator without code changes", () =
         await expect(other.getByRole("heading", { name: PROCEDURE })).toBeVisible();
         await expect(other.getByRole("button", { name: "Record Decision" })).toHaveCount(0);
         await expect(other.getByRole("radio")).toHaveCount(0);
-        await expect(other.getByText("Only a doctor records the fitness decision for surgery")).toBeVisible();
+        // D-09: no move on the case at all; it is shown for reference.
+        await expect(other.getByText("Doctors review, schedule, complete or cancel surgery cases.")).toBeVisible();
         await other.close();
 
-        // The doctor's screen, now sent as the administrator, is refused.
+        // The doctor's screen, now sent as the administrator, is refused by the
+        // role check (the decision is clinical, D-09).
         await page.getByRole("button", { name: "Record Decision" }).click();
-        await expect(
-          page.getByText("Not recorded. Only a doctor can record a fitness decision for surgery.").first()
-        ).toBeVisible();
+        await expect(page.getByText("Your role does not allow that action.", { exact: true }).first()).toBeVisible();
         await expect(page.getByRole("button", { name: "Record Decision" })).toHaveCount(0);
         await expect(panel(page, "Status History")).toContainText("Under review");
         await expect(panel(page, "Status History")).not.toContainText(DECISION_NOTES);
@@ -906,12 +906,13 @@ const ROLES: Role[] = [
 /**
  * Who may open each new screen. /surgeries/new sits under /surgeries in the
  * menus (front desk and nurses read the OT list), but planning is a doctor's,
- * so canAccess (GAP-210) and the page itself turn everyone else away.
+ * so canAccess (GAP-210) and the page itself turn everyone else away: the
+ * administrator too, since planning is clinical (D-09).
  */
 const ROUTES: { path: string; title: string; roles: Role[] }[] = [
   { path: "/follow-ups", title: "Follow-ups", roles: ["front_desk", "doctor", "admin"] },
   { path: "/surgeries", title: "Surgeries", roles: ["front_desk", "doctor", "nurse", "admin"] },
-  { path: "/surgeries/new", title: "Plan Surgery", roles: ["doctor", "admin"] },
+  { path: "/surgeries/new", title: "Plan Surgery", roles: ["doctor"] },
   { path: "/masters/specialties", title: "Masters & Administration", roles: ["admin"] },
 ];
 
@@ -1036,7 +1037,11 @@ test.describe("role permissions on the new screens", () => {
           await expect(page.getByLabel("Decision notes")).toHaveCount(0);
         }
         if (role === "admin") {
-          await expect(page.getByText("Only a doctor records the fitness decision for surgery")).toBeVisible();
+          // D-09: the administrator has no move on a surgery case; the case is shown for reference.
+          await expect(page.getByText("Doctors review, schedule, complete or cancel surgery cases.")).toBeVisible();
+          for (const name of ["Send for Review", "Resume Review", "Schedule Surgery", "Mark Completed", "Reschedule Surgery", "Cancel Surgery"]) {
+            await expect(page.getByRole("button", { name }), name).toHaveCount(0);
+          }
         }
       });
     });

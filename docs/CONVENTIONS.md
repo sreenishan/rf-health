@@ -22,14 +22,38 @@ workstreams produce one coherent application rather than seven dialects.
   signed-in user, backed by a server-side session. A role opens only the screens
   in its own menu (`canAccess` in `@/lib/access`, checked by the app shell), and
   **every server action that changes data starts with `await authorize([...roles])`**
-  (the administrator always passes). Demo mode (Masters, Security) adds
-  one-click profiles and the role switcher; the server refuses them when it is off.
+  (the administrator passes, except the actions it is refused: below). Demo mode
+  (Masters, Security) adds one-click profiles and the role switcher; the server
+  refuses them when it is off.
+- **Clinical records are authored by clinical roles only** (owner decision D-09,
+  option B, P0-15; 19 and 21 Oct 2026). The administrator is refused every
+  action in `ADMIN_REFUSED` (`@/lib/action-roles`): the 36 `CLINICAL_ACTIONS`
+  (notes and addenda, orders and imaging orders, prescriptions, discharge,
+  follow-ups, the change of treating consultant, every surgery action from
+  planning to completion, the fitness decision included, sample collection,
+  result entry, release, correction and amendment, radiology orders, study
+  performed, reports and addenda, dispensing and drug mapping, OPD and ward
+  vitals, nursing notes, casualty registration with its triage, MRD coding and
+  visit closures) and the two bill corrections, `voidBill` and
+  `reverseBillLine`. That list is the one source: each of those actions names
+  itself to its role check, `await authorize(["doctor"], "addPrescription")`,
+  which refuses the administrator as it refuses any role outside the list
+  ("Your role does not allow that action."), before anything is read or
+  written, and records the refusal (GAP-090); `canAct` hides those forms and
+  buttons on every screen; `canAccess` closes a screen that only runs one of
+  them (`/surgeries/new`, `/emergency/new`). The administrator keeps every other
+  screen, the clinical ones read-only (`<ReadOnlyNotice>` from
+  `@/components/read-only-notice` says so), the masters, users, audit and
+  reports, and every other operational and financial action. No break-glass: a
+  clinician who also administers has two logins. The one-click Administrator
+  card stays (demo mode); its clinical screens are read-only.
 - **Corrections are audited.** A change to an existing record writes an
   `audit_log` row via `recordAudit()` from `@/lib/audit`: who, when, each field's
   old and new value, and a required reason. Clinical notes are never edited
   (add a signed addendum); bills are voided and reissued, never altered.
 - **Owner-approved bill exceptions to forward-only.** Two, both billing role
-  only and both audited in the same transaction as the change:
+  only (the administrator is refused both, D-09) and both audited in the same
+  transaction as the change:
   - **Void** (`voidBill`): a final bill is voided with a reason from
     `VOID_REASONS`; it stays on record (`bill_void`), the visit reopens for
     billing and the next final bill is a revision (`…-R1`). It reopens **for
@@ -151,15 +175,18 @@ workstreams produce one coherent application rather than seven dialects.
   nothing). An attempt that cannot be counted is refused unchecked ("try
   again shortly"); only a missing `sign_in_failure` table (SQLSTATE 42P01)
   lets sign-in through without the lock.
-- **Pages that only run one action** (`/surgeries/new`, `/appointments/new`)
-  open for exactly the roles of that action (`ACTION_SCREENS` in
-  `@/lib/access`, from `ACTION_ROLES`). A link to another module's screen is
+- **Pages that only run one action** (`/surgeries/new`, `/appointments/new`,
+  `/emergency/new`) open for exactly the roles of that action (`ACTION_SCREENS`
+  in `@/lib/access`, by `canAct`: `ACTION_ROLES`, and the administrator unless
+  the action is in `ADMIN_REFUSED`). A link to another module's screen is
   shown only when `canAccess` allows it. Route ids are read with `parseId`
   (`@/lib/ids`): an id outside the integer range is not found, not an error.
   `tests/access-matrix.spec.ts` holds every screen, document, API route and
   server action to these rules for every role (and signed out), and every
   action to `authorize([...])` as its first statement, copied exactly in
-  `ACTION_ROLES`: a new screen or action is covered the day it is added.
+  `ACTION_ROLES` and naming itself exactly when it is in `ADMIN_REFUSED` (the
+  administrator refused those, with one refusal event each): a new screen or
+  action is covered the day it is added.
 - **Safe by default.** Reset Demo, auto-seeding and non-Secure cookies need an
   explicit environment flag (`@/lib/deployment`); no password is ever written
   in the code (seeded logins use `HMS_SEED_PASSWORD`).

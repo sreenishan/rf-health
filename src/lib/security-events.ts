@@ -214,7 +214,8 @@ export type AccessRefusal =
    * A server action whose authorize() refused the role. `action` is the action's
    * name when the request identifies it (a form sent by the page's script);
    * `actionId` the id it was sent with; `path` the address it was sent to;
-   * `allowedRoles` the roles authorize() accepts (the administrator also passes).
+   * `allowedRoles` the roles authorize() accepts (the administrator also passes,
+   * except for the ADMIN_REFUSED actions in @/lib/action-roles).
    */
   | { kind: "action"; action: string | null; actionId: string | null; path: string | null; allowedRoles: readonly string[] };
 

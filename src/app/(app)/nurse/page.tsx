@@ -23,6 +23,7 @@ import { Figure } from "../doctor/_lib/clinical-ui";
 import { requirePageAccess } from "@/lib/auth";
 import { closuresFor, closuresOffered } from "@/lib/visit-closure";
 import { canRecordOpdVitals } from "@/lib/void-reopen";
+import { canAct } from "@/lib/action-roles";
 import { recordedOnVisits } from "@/lib/visit-records";
 import { CloseVisitControl } from "@/components/visit-closure";
 
@@ -106,6 +107,8 @@ export default async function NurseQueuePage() {
 
   // Close visit, per row: only the closures this role may record on that visit as it stands.
   const closes = closuresFor(user.role).length > 0;
+  // Vitals are the nurses' to record (D-09: the administrator reads them in the row).
+  const recordsVitals = canAct(user.role, "recordOpdVitals");
   const recordedOn = closes ? await recordedOnVisits(ids) : new Map();
   const offeredFor = (r: (typeof rows)[number]) =>
     closes
@@ -196,7 +199,8 @@ export default async function NurseQueuePage() {
                   ENCOUNTER_STATUS_ORDER.indexOf("consulted");
                 // Never on a visit that has ended (billed, or its bill voided:
                 // reopened for billing only, D-06); recordOpdVitals refuses it too.
-                const takesVitals = canRecordOpdVitals(r);
+                // Nor to a role that records none (the administrator, D-09).
+                const takesVitals = recordsVitals && canRecordOpdVitals(r);
                 return (
                   <TR key={r.encounterId}>
                     <TD className="tnum whitespace-nowrap text-ink-2">
@@ -227,7 +231,15 @@ export default async function NurseQueuePage() {
                       <VitalsInline v={reading} />
                     </TD>
                     <TD>
-                      {!takesVitals ? null : r.status === WAITING ? (
+                      {!recordsVitals ? (
+                        // Read only (the administrator, D-09): the visit's readings.
+                        <Link
+                          href={`/nurse/vitals/${r.encounterId}`}
+                          className={buttonVariants({ variant: "secondary", size: "sm", className: "w-full" })}
+                        >
+                          View Vitals
+                        </Link>
+                      ) : !takesVitals ? null : r.status === WAITING ? (
                         <Link
                           href={`/nurse/vitals/${r.encounterId}`}
                           className={buttonVariants({ size: "sm", className: "w-full" })}

@@ -16,6 +16,7 @@ import {
   type LabRow,
 } from "../_lib/queries";
 import { requirePageAccess } from "@/lib/auth";
+import { canAct } from "@/lib/action-roles";
 
 export const dynamic = "force-dynamic";
 
@@ -62,8 +63,12 @@ export default async function ResultEntryPage({
 }: {
   searchParams: Promise<{ flag?: string }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   if ((await searchParams).flag === "critical") return <CriticalResults />;
+  // Entry and release are the laboratory's: anyone else (the administrator,
+  // D-09) opens each order to read it.
+  const enters = canAct(user.role, "enterResults");
+  const releases = canAct(user.role, "releaseLabReport");
   const rows = await labRows();
   const now = new Date();
 
@@ -151,7 +156,7 @@ export default async function ResultEntryPage({
                   </TD>
                   <TD className="text-right">
                     <span className={buttonVariants({ variant: "secondary", size: "sm" })}>
-                      Review &amp; Release
+                      {releases ? "Review & Release" : "View"}
                     </span>
                   </TD>
                 </TR>
@@ -216,7 +221,7 @@ export default async function ResultEntryPage({
                     {r.sample ? waitedFor(r.sample.collectedAt, now) : "–"}
                   </TD>
                   <TD className="text-right">
-                    <span className={buttonVariants({ size: "sm" })}>Enter Results</span>
+                    <span className={buttonVariants({ size: "sm" })}>{enters ? "Enter Results" : "View"}</span>
                   </TD>
                 </TR>
               ))}

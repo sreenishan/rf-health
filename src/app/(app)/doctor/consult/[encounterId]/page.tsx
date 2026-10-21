@@ -23,6 +23,7 @@ import { TemplateForm } from "@/components/template-form";
 import { NoteDraftKeeper, NoteDraftSpent } from "@/components/note-draft-keeper";
 import { TemplateView } from "@/components/template-view";
 import { NoteAddenda } from "@/components/note-addenda";
+import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -121,9 +122,12 @@ export default async function ConsultationPage({
 
   const here = `/doctor/consult/${id}`;
   const printHref = `/print/prescription/${id}`;
+  // The note is the doctor's to write and sign; anyone else (the
+  // administrator, D-09) reads the visit with no form on it.
+  const writesNote = canAct(user.role, "saveConsultationNote");
   // Not on a visit that has ended: a voided bill reopens it for billing only
   // (D-06), and adviseAdmission refuses it too.
-  const canAdvise = canAdviseAdmission(enc);
+  const canAdvise = canAdviseAdmission(enc) && canAct(user.role, "adviseAdmission");
   // The unsigned note's "Sign & Advise Admission": as before, except never on
   // a visit that has ended.
   const adviseFromNote = !visitEnded(enc);
@@ -181,6 +185,8 @@ export default async function ConsultationPage({
 
       <PatientHeader patient={pt} right={<StatusBadge status={enc.status} />} />
 
+      <ReadOnlyNotice show={!writesNote} />
+
       {/* ── The gauge cluster. Read before the note is opened. ───────────── */}
       <Panel
         title="Vitals"
@@ -208,9 +214,13 @@ export default async function ConsultationPage({
                   <Badge tone="ok" dot>
                     Signed
                   </Badge>
-                ) : (
+                ) : writesNote ? (
                   <Badge tone="info" dot>
                     Unsigned draft
+                  </Badge>
+                ) : (
+                  <Badge tone="neutral" dot>
+                    Not signed yet
                   </Badge>
                 )
               }
@@ -249,6 +259,11 @@ export default async function ConsultationPage({
                     )}
                   </NoteActionBar>
                 </>
+              ) : !writesNote ? (
+                <PadEmpty>
+                  No consultation note has been signed for this visit yet. The consultant writes and
+                  signs it on this screen.
+                </PadEmpty>
               ) : (
                 /* One of three sibling forms on this screen — never nested, so
                    raising an order can never carry the unsaved note with it. */

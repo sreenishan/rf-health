@@ -46,6 +46,7 @@ import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Cap, Figure, LedgerRow, RailList, RailRow, SplitBar } from "../_lib/figures";
 import { requirePageAccess } from "@/lib/auth";
+import { canAct } from "@/lib/action-roles";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
@@ -68,7 +69,7 @@ export default async function PostChargesPage({
 }: {
   params: Promise<{ encounterId: string }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const { encounterId: raw } = await params;
   const encounterId = parseId(raw);
   if (!encounterId) notFound();
@@ -112,7 +113,10 @@ export default async function PostChargesPage({
   // Reversals (GAP-010): which lines were reversed, and which lines are the
   // reversal entries. While the bill is voided, every other line can be reversed.
   const { reversed, reversing } = reversalsByLine(summary.reversals);
-  const canReverse = reversalOpen(enc.status, voids.length);
+  // Void and reversal are the billing desk's alone (D-09: the administrator
+  // is refused both).
+  const canVoid = canAct(user.role, "voidBill");
+  const canReverse = reversalOpen(enc.status, voids.length) && canAct(user.role, "reverseBillLine");
   const inForce = (l: BillLine) => !reversed.has(l.id) && !reversing.has(l.id);
 
   const roomDiffPerDay = ward ? roomDifferentialPerDay(ward.dailyRate, payer) : 0;
@@ -161,6 +165,11 @@ export default async function PostChargesPage({
                   <p className="text-[13px] leading-[19px] text-ink-3">
                     An insurance claim has been filed against this bill, so it cannot be voided here.
                     Resolve the claim first.
+                  </p>
+                ) : !canVoid ? (
+                  <p className="text-[13px] leading-[19px] text-ink-3">
+                    A final bill is voided by the billing desk, with a reason; the visit then
+                    reopens for billing and the next final bill is issued as a revision.
                   </p>
                 ) : (
                   <form action={voidBill}>

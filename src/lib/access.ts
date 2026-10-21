@@ -1,4 +1,4 @@
-import { ACTION_ROLES, type ActionName } from "@/lib/action-roles";
+import { canAct, type ActionName } from "@/lib/action-roles";
 
 export type Role =
   | "front_desk"
@@ -123,8 +123,9 @@ const OPEN_TO_ALL = [/^\/patients\/\d+$/, /^\/account$/, /^\/no-access$/];
 
 /**
  * Screens that exist only to run one server action, opened by exactly the
- * roles that action accepts (ACTION_ROLES, a copy of its authorize() call), so
- * a menu, a link or an address never opens a form the server would refuse
+ * roles that action accepts (canAct: ACTION_ROLES, a copy of its authorize()
+ * call, and the administrator unless the action is in ADMIN_REFUSED), so a
+ * menu, a link or an address never opens a form the server would refuse
  * (GAP-210). The page keeps its own canAct check, and the action its
  * authorize(): the server stays the authority.
  */
@@ -133,24 +134,27 @@ export const ACTION_SCREENS: readonly { pattern: RegExp; action: ActionName }[] 
   { pattern: /^\/surgeries\/new$/, action: "planSurgery" },
   // A doctor reads the appointment book; booking is the front desk's.
   { pattern: /^\/appointments\/new$/, action: "bookAppointment" },
+  // Registering a casualty arrival (with its triage) is the front desk's and
+  // the nurses'; a doctor and the administrator read the board only.
+  { pattern: /^\/emergency\/new$/, action: "registerCasualtyArrival" },
 ];
 
 /** Screens narrower than their menu section. The administrator is always allowed. */
 const NARROWER: { pattern: RegExp; roles: readonly string[] }[] = [
   { pattern: /^\/patients\/\d+\/edit$/, roles: ["front_desk"] },
   { pattern: /^\/patients\/new$/, roles: ["front_desk"] },
-  // Registering a casualty arrival is the front desk's and the nurses' (as
-  // registerCasualtyArrival authorises); a doctor reads the board only.
-  { pattern: /^\/emergency\/new$/, roles: ["front_desk", "nurse"] },
-  ...ACTION_SCREENS.map((s) => ({ pattern: s.pattern, roles: ACTION_ROLES[s.action] })),
 ];
 
 /**
- * May this role open this path? The administrator opens everything. Anyone
- * else opens what sits under an entry in their own menu, plus a patient's
- * record (every role reaches it from somewhere).
+ * May this role open this path? The administrator opens everything but a
+ * screen that only runs an action it is refused (ACTION_SCREENS: Plan Surgery
+ * and the casualty intake, D-09). Anyone else opens what sits under an entry
+ * in their own menu, plus a patient's record (every role reaches it from
+ * somewhere).
  */
 export function canAccess(role: string, pathname: string): boolean {
+  const actionScreen = ACTION_SCREENS.find((s) => s.pattern.test(pathname));
+  if (actionScreen) return canAct(role, actionScreen.action);
   if (role === "admin") return true;
   const narrower = NARROWER.find((n) => n.pattern.test(pathname));
   if (narrower) return narrower.roles.includes(role);

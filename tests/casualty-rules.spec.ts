@@ -261,9 +261,11 @@ test.describe("who may open the casualty board (HMIS-004)", () => {
     expect([...ACTION_ROLES.registerCasualtyArrival]).toEqual(["front_desk", "nurse"]);
   });
 
-  test("the rest of the access matrix is unchanged", () => {
+  test("the rest of the access matrix is unchanged, but for the administrator's intake", () => {
     const board: Role[] = ["front_desk", "doctor", "nurse", "admin"];
-    const intake: Role[] = ["front_desk", "nurse", "admin"];
+    // D-09: registering an arrival (with its triage) is clinical, refused to the
+    // administrator, who reads the board only, as the doctor does.
+    const intake: Role[] = ["front_desk", "nurse"];
     for (const role of ROLES) {
       expect(canAccess(role, "/emergency"), `${role} on the board`).toBe(board.includes(role));
       expect(canAccess(role, "/emergency/new"), `${role} on the intake`).toBe(intake.includes(role));
@@ -278,9 +280,11 @@ const read = (p: string) => fs.readFileSync(path.join(REPO, p), "utf8");
 
 test.describe("casualty intake", () => {
   test("Register Patient is offered on the intake only to roles that can open it; a nurse is told to ask the front desk (CD-1)", () => {
-    // Every role that opens the intake, and whether it may register.
+    // Every role that opens the intake, and whether it may register. (The
+    // administrator registers patients but no longer opens the intake, D-09.)
     expect(canAccess("front_desk", "/patients/new")).toBe(true);
     expect(canAccess("admin", "/patients/new")).toBe(true);
+    expect(canAccess("admin", "/emergency/new")).toBe(false);
     expect(canAccess("nurse", "/patients/new")).toBe(false);
     expect(canAccess("nurse", "/emergency/new")).toBe(true);
 

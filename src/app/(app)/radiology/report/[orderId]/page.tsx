@@ -9,6 +9,7 @@ import { inr } from "@/lib/money";
 import { ADDENDUM_TEXT_MAX } from "@/lib/result-corrections";
 import { cn, fmtDateTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
+import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { AddendaList } from "@/components/result-corrections";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -59,6 +60,10 @@ export default async function RadiologyReportPage({
   // pre-selected, so the report is never signed in a name nobody picked.
   const ownConsultant = consultants.find((c) => c.id === user?.consultantId)?.id;
   const canAddAddendum = !!report && order.status === "reported" && canAct(user?.role, "addRadiologyAddendum");
+  // Performing and reporting the study are the radiology desk's; anyone else
+  // (the administrator, D-09) reads the study with no form on it.
+  const performs = canAct(user?.role, "markStudyPerformed");
+  const reports = canAct(user?.role, "saveRadiologyReport");
 
   return (
     <>
@@ -90,6 +95,8 @@ export default async function RadiologyReportPage({
 
       <PatientHeader patient={patient} right={<StageBadge stage={order.status} />} />
 
+      <ReadOnlyNotice show={!performs && !reports} />
+
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px] items-start gap-4">
         <div className="min-w-0 space-y-4">
           {/* ── Not acquired yet ───────────────────────────────────────────── */}
@@ -100,20 +107,34 @@ export default async function RadiologyReportPage({
             >
               <div className="flex items-center justify-between gap-4">
                 <p className="text-[12px] leading-relaxed text-ink-2">
-                  This study has been ordered but not acquired. Mark it performed once the patient
-                  has been imaged. A report can only be written against a study that exists.
+                  {performs
+                    ? "This study has been ordered but not acquired. Mark it performed once the patient has been imaged. A report can only be written against a study that exists."
+                    : "This study has been ordered but not acquired. Radiology marks it performed once the patient has been imaged, and reports it here."}
                 </p>
-                <form action={markStudyPerformed}>
-                  <input type="hidden" name="orderId" value={order.id} />
-                  <input type="hidden" name="returnTo" value={`/radiology/report/${order.id}`} />
-                  <SubmitButton>Mark Performed</SubmitButton>
-                </form>
+                {performs && (
+                  <form action={markStudyPerformed}>
+                    <input type="hidden" name="orderId" value={order.id} />
+                    <input type="hidden" name="returnTo" value={`/radiology/report/${order.id}`} />
+                    <SubmitButton>Mark Performed</SubmitButton>
+                  </form>
+                )}
               </div>
             </Panel>
           )}
 
           {/* ── The report form ────────────────────────────────────────────── */}
-          {order.status === "performed" && !report && (
+          {order.status === "performed" && !report && !reports && (
+            <Panel
+              title={<h2 className="text-[12px] font-semibold text-ink">Awaiting Report</h2>}
+              bodyClassName="px-[20px] py-[14px]"
+            >
+              <p className="text-[12px] leading-relaxed text-ink-2">
+                This study has been performed and is waiting for a radiologist to report it on this
+                screen. Nothing prints until it is reported.
+              </p>
+            </Panel>
+          )}
+          {order.status === "performed" && !report && reports && (
             <form action={saveRadiologyReport}>
               <input type="hidden" name="orderId" value={order.id} />
               <Panel

@@ -13,6 +13,8 @@ import { templateFor, waitedFor } from "./_lib/analytes";
 import { awaitingCollection, imagingAwaitingCount, labRows, STALE_MINUTES } from "./_lib/queries";
 import { requirePageAccess } from "@/lib/auth";
 import { canAccess } from "@/lib/access";
+import { canAct } from "@/lib/action-roles";
+import { ReadOnlyNotice } from "@/components/read-only-notice";
 
 export const dynamic = "force-dynamic";
 
@@ -68,6 +70,9 @@ export default async function PendingSamplesPage() {
   const awaitingValidation = rows.filter((r) => r.stage === "resulted");
   const released = rows.filter((r) => r.stage === "validated");
   const imaging = await imagingAwaitingCount();
+  // Collection is the laboratory's; anyone else (the administrator, D-09)
+  // reads the bench with no Collect control.
+  const collects = canAct(user.role, "collectSample");
 
   const overdue = pending.filter(
     (r) => now.getTime() - r.order.orderedAt.getTime() > STALE_MINUTES * 60_000
@@ -85,6 +90,8 @@ export default async function PendingSamplesPage() {
           </Link>
         }
       />
+
+      <ReadOnlyNotice show={!collects} />
 
       <StatStrip className="py-3">
         <Figure label="Awaiting Collection" value={pending.length} />
@@ -138,7 +145,7 @@ export default async function PendingSamplesPage() {
                 <TH className="w-[168px]">Consultant</TH>
                 <TH className="w-[78px]">Ordered</TH>
                 <TH className="w-[92px]">Waiting</TH>
-                <TH className="w-[300px]">Collect Sample</TH>
+                {collects && <TH className="w-[300px]">Collect Sample</TH>}
               </TR>
             </THead>
             <TBody>
@@ -185,30 +192,32 @@ export default async function PendingSamplesPage() {
                         </Badge>
                       )}
                     </TD>
-                    <TD>
-                      <form action={collectSample} className="flex items-center gap-1.5">
-                        <input type="hidden" name="labOrderId" value={r.order.id} />
-                        <input type="hidden" name="returnTo" value="/lab" />
-                        <label className="sr-only" htmlFor={`specimen-${r.order.id}`}>
-                          Specimen for {r.order.testName}
-                        </label>
-                        <Select
-                          id={`specimen-${r.order.id}`}
-                          name="specimen"
-                          defaultValue={templateFor(r.order.testName).specimen}
-                          className="h-[32px] pointer-coarse:h-[36px] w-[188px] text-[12px]"
-                        >
-                          {SPECIMENS.map((s) => (
-                            <option key={s} value={s}>
-                              {s}
-                            </option>
-                          ))}
-                        </Select>
-                        <SubmitButton size="sm">
-                          Collect
-                        </SubmitButton>
-                      </form>
-                    </TD>
+                    {collects && (
+                      <TD>
+                        <form action={collectSample} className="flex items-center gap-1.5">
+                          <input type="hidden" name="labOrderId" value={r.order.id} />
+                          <input type="hidden" name="returnTo" value="/lab" />
+                          <label className="sr-only" htmlFor={`specimen-${r.order.id}`}>
+                            Specimen for {r.order.testName}
+                          </label>
+                          <Select
+                            id={`specimen-${r.order.id}`}
+                            name="specimen"
+                            defaultValue={templateFor(r.order.testName).specimen}
+                            className="h-[32px] pointer-coarse:h-[36px] w-[188px] text-[12px]"
+                          >
+                            {SPECIMENS.map((s) => (
+                              <option key={s} value={s}>
+                                {s}
+                              </option>
+                            ))}
+                          </Select>
+                          <SubmitButton size="sm">
+                            Collect
+                          </SubmitButton>
+                        </form>
+                      </TD>
+                    )}
                   </TR>
                 );
               })}

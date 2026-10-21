@@ -127,7 +127,7 @@ async function submittedTemplate(
 
 /** Queue → consultation screen. Marks the patient as being seen right now. */
 export async function openConsultation(fd: FormData) {
-  await authorize(["doctor"]);
+  await authorize(["doctor"], "openConsultation");
   const encounterId = num(fd, "encounterId");
   await setStatus(db, encounterId, "in_consultation");
 
@@ -149,13 +149,13 @@ export async function openConsultation(fd: FormData) {
  * the form, where the draft keeper puts back what was typed.
  */
 export async function saveConsultationNote(fd: FormData) {
-  const user = await authorize(["doctor"]);
+  const user = await authorize(["doctor"], "saveConsultationNote");
   await finishConsultation(fd, str(fd, "intent") === "advise" ? "advise" : "sign", submissionOf(fd, "saveConsultationNote", user.id));
 }
 
 /** "Advise Admission" once the note is already signed and read-only. */
 export async function adviseAdmission(fd: FormData) {
-  const user = await authorize(["doctor"]);
+  const user = await authorize(["doctor"], "adviseAdmission");
   await finishConsultation(fd, "advise", submissionOf(fd, "adviseAdmission", user.id));
 }
 
@@ -277,7 +277,7 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent:
  * before the bill closes or is refused.
  */
 export async function addLabOrder(fd: FormData) {
-  const user = await authorize(["doctor"]);
+  const user = await authorize(["doctor"], "addLabOrder");
   const encounterId = num(fd, "encounterId");
   const to = backTo(fd, `/doctor/consult/${encounterId}`);
   // The same order form sent twice raises one order; the pad shows a new form
@@ -358,7 +358,7 @@ export async function addLabOrder(fd: FormData) {
  * added the drug (deferred schema change).
  */
 export async function addPrescription(fd: FormData) {
-  const user = await authorize(["doctor"]);
+  const user = await authorize(["doctor"], "addPrescription");
   const encounterId = num(fd, "encounterId");
   const to = backTo(fd, `/doctor/consult/${encounterId}`);
   const sent = submissionOf(fd, "addPrescription", user.id);
@@ -468,7 +468,7 @@ export async function addPrescription(fd: FormData) {
  * plus the specialty's fields, checked as on a consultation note.
  */
 export async function saveRoundNote(fd: FormData) {
-  const doctor = await authorize(["doctor"]);
+  const doctor = await authorize(["doctor"], "saveRoundNote");
   const admissionId = num(fd, "admissionId");
   // The same round form sent twice signs one note (@/lib/submission).
   const sent = submissionOf(fd, "saveRoundNote", doctor.id);
@@ -604,7 +604,7 @@ async function refuseDischarged(
  * lock, after the refusal and just before the first write (@/lib/submission).
  */
 export async function dischargePatient(fd: FormData) {
-  const user = await authorize(["doctor"]);
+  const user = await authorize(["doctor"], "dischargePatient");
   const admissionId = num(fd, "admissionId");
   const adm = await db.select().from(admission).where(eq(admission.id, admissionId)).then(first);
   if (!adm) redirect("/doctor/inpatients");
@@ -696,7 +696,7 @@ export async function dischargePatient(fd: FormData) {
  * addendum (@/lib/submission).
  */
 export async function addNoteAddendum(fd: FormData) {
-  const user = await authorize(["doctor"]);
+  const user = await authorize(["doctor"], "addNoteAddendum");
   const noteId = Number(fd.get("noteId"));
   const text = String(fd.get("text") ?? "").trim();
   const to = backTo(fd, "/doctor");

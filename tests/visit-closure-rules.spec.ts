@@ -215,9 +215,10 @@ test.describe("who may close a visit", () => {
     expect(closuresFor(undefined)).toEqual([]);
   });
 
-  test("the action admits exactly the closers; canAct lets the administrator through, the closure rule does not", () => {
+  test("the action admits exactly the closers; neither canAct nor the closure rule lets the administrator through", () => {
     expect([...ACTION_ROLES.closeVisit].sort()).toEqual(["doctor", "front_desk", "nurse"]);
-    expect(canAct("admin", "closeVisit")).toBe(true);
+    // D-09: a closure is clinical; the role check itself refuses the administrator.
+    expect(canAct("admin", "closeVisit")).toBe(false);
     expect(canCloseVisit("admin", ENTERED_IN_ERROR)).toBe(false);
     expect(canCloseVisit("admin", LEFT_UNSEEN)).toBe(false);
     expect(canAct("pharmacy", "closeVisit")).toBe(false);

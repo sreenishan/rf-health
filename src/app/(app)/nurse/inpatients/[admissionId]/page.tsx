@@ -32,6 +32,7 @@ import { requirePageAccess } from "@/lib/auth";
 import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { recorderNames } from "@/lib/signers";
 import { canAct } from "@/lib/action-roles";
+import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { freeBedsByWard, stayMovements } from "@/lib/stay-movements";
 import { StayMovementsList, TransferBedForm } from "@/components/stay-transfers";
 import { parseId } from "@/lib/ids";
@@ -116,6 +117,10 @@ export default async function WardChartPage({
   const stayOpen = !row.adm.dischargedAt && !row.enc.endedAt && row.enc.status === "admitted";
   const canMove = stayOpen && !!place && canAct(user.role, "transferBed");
   const freeWards = canMove ? await freeBedsByWard() : [];
+  // Notes and vitals are the nurses' to chart; anyone else (the administrator,
+  // D-09) reads the chart with no form on it.
+  const charts = canAct(user.role, "addNursingNote");
+  const takesVitals = canAct(user.role, "addWardVitals");
 
   return (
     <>
@@ -134,6 +139,8 @@ export default async function WardChartPage({
       />
 
       <PatientHeader patient={row.pat} right={<StatusBadge status={row.enc.status} />} />
+
+      <ReadOnlyNotice show={!charts && !takesVitals} />
 
       <StatStrip>
         <Figure label="Day of stay" value={`Day ${day}`} hint={fmtDate(row.adm.admittedAt)} />
@@ -171,96 +178,106 @@ export default async function WardChartPage({
       >
         <VitalsInstrument
           v={lastReading}
-          empty="Nothing recorded on this chart yet. The first set below starts it."
+          empty={
+            takesVitals
+              ? "Nothing recorded on this chart yet. The first set below starts it."
+              : "Nothing recorded on this chart yet."
+          }
         />
       </Panel>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <div id="note-form" className="scroll-mt-[80px] lg:scroll-mt-[220px]">
-          <Panel
-            title="Chart an Observation"
-            actions={
-              <span className="text-[11px] tnum text-ink-3">
-                {lastNote ? `Last charted ${fmtDateTime(lastNote.recordedAt)}` : "First entry"}
-              </span>
-            }
-            className="h-full"
-            bodyClassName="p-0"
-          >
-            <form action={addNursingNote}>
-              <SubmissionToken />
-              <input type="hidden" name="admissionId" value={row.adm.id} />
-              <div className="px-3.5 py-4">
-                <FieldGrid>
-                  <Field label="Shift" required span={6}>
-                    <Select name="shift" defaultValue={shift} required>
-                      {SHIFTS.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Observation" required span={12}>
-                    <Textarea
-                      name="note"
-                      rows={4}
-                      required
-                      placeholder="What you observed and did this shift"
-                      className={PROMPT_PLACEHOLDER}
-                    />
-                  </Field>
-                </FieldGrid>
-              </div>
-              <NoteActionBar
-                sticky={false}
-                note={
-                  <>
-                    <NotebookPen size={12} className="shrink-0" />
-                    Filed against {shift.split(" ")[0].toLowerCase()} shift and read by the
-                    consultant on the round.
-                  </>
+      {(charts || takesVitals) && (
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          {charts && (
+            <div id="note-form" className="scroll-mt-[80px] lg:scroll-mt-[220px]">
+              <Panel
+                title="Chart an Observation"
+                actions={
+                  <span className="text-[11px] tnum text-ink-3">
+                    {lastNote ? `Last charted ${fmtDateTime(lastNote.recordedAt)}` : "First entry"}
+                  </span>
                 }
+                className="h-full"
+                bodyClassName="p-0"
               >
-                <SubmitButton>Save Note</SubmitButton>
-              </NoteActionBar>
-            </form>
-          </Panel>
-        </div>
+                <form action={addNursingNote}>
+                  <SubmissionToken />
+                  <input type="hidden" name="admissionId" value={row.adm.id} />
+                  <div className="px-3.5 py-4">
+                    <FieldGrid>
+                      <Field label="Shift" required span={6}>
+                        <Select name="shift" defaultValue={shift} required>
+                          {SHIFTS.map((s) => (
+                            <option key={s} value={s}>
+                              {s}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+                      <Field label="Observation" required span={12}>
+                        <Textarea
+                          name="note"
+                          rows={4}
+                          required
+                          placeholder="What you observed and did this shift"
+                          className={PROMPT_PLACEHOLDER}
+                        />
+                      </Field>
+                    </FieldGrid>
+                  </div>
+                  <NoteActionBar
+                    sticky={false}
+                    note={
+                      <>
+                        <NotebookPen size={12} className="shrink-0" />
+                        Filed against {shift.split(" ")[0].toLowerCase()} shift and read by the
+                        consultant on the round.
+                      </>
+                    }
+                  >
+                    <SubmitButton>Save Note</SubmitButton>
+                  </NoteActionBar>
+                </form>
+              </Panel>
+            </div>
+          )}
 
-        <div id="vitals-form" className="scroll-mt-[80px] lg:scroll-mt-[220px]">
-          <Panel
-            title="Record Vitals"
-            actions={
-              <span className="text-[11px] tnum text-ink-3">
-                {readings.length} on chart
-              </span>
-            }
-            className="h-full"
-            bodyClassName="p-0"
-          >
-            <form action={addWardVitals}>
-              <SubmissionToken />
-              <input type="hidden" name="admissionId" value={row.adm.id} />
-              <div className="px-3.5 py-4">
-                <VitalsFields span={6} />
-              </div>
-              <NoteActionBar
-                sticky={false}
-                note={
-                  <>
-                    <Activity size={12} className="shrink-0" />
-                    Added to the running chart. Earlier readings are never replaced. Leave a
-                    box empty if it was not measured.
-                  </>
+          {takesVitals && (
+            <div id="vitals-form" className="scroll-mt-[80px] lg:scroll-mt-[220px]">
+              <Panel
+                title="Record Vitals"
+                actions={
+                  <span className="text-[11px] tnum text-ink-3">
+                    {readings.length} on chart
+                  </span>
                 }
+                className="h-full"
+                bodyClassName="p-0"
               >
-                <SubmitButton>Save Vitals</SubmitButton>
-              </NoteActionBar>
-            </form>
-          </Panel>
+                <form action={addWardVitals}>
+                  <SubmissionToken />
+                  <input type="hidden" name="admissionId" value={row.adm.id} />
+                  <div className="px-3.5 py-4">
+                    <VitalsFields span={6} />
+                  </div>
+                  <NoteActionBar
+                    sticky={false}
+                    note={
+                      <>
+                        <Activity size={12} className="shrink-0" />
+                        Added to the running chart. Earlier readings are never replaced. Leave a
+                        box empty if it was not measured.
+                      </>
+                    }
+                  >
+                    <SubmitButton>Save Vitals</SubmitButton>
+                  </NoteActionBar>
+                </form>
+              </Panel>
+            </div>
+          )}
         </div>
-      </div>
+      )}
 
       <div className={canMove ? "mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2" : "mt-4"}>
         {canMove && place && (

@@ -52,7 +52,7 @@ function backTo(fd: FormData, fallback: string): string {
  * "one open follow-up" rule as well.
  */
 export async function recommendFollowUp(fd: FormData) {
-  const user = await authorize(["doctor"]);
+  const user = await authorize(["doctor"], "recommendFollowUp");
   const encounterId = id(fd, "encounterId");
   if (!encounterId) redirect("/doctor");
   const back = `/doctor/consult/${encounterId}`;
@@ -139,7 +139,7 @@ export async function recommendFollowUp(fd: FormData) {
  * lock, cannot stop being lapsed before the update.
  */
 export async function cancelFollowUp(fd: FormData) {
-  await authorize(["doctor", "front_desk"]);
+  await authorize(["doctor", "front_desk"], "cancelFollowUp");
   const followUpId = id(fd, "followUpId");
   if (!followUpId) redirect("/follow-ups");
   const back = backTo(fd, `/follow-ups/${followUpId}`);

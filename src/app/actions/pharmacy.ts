@@ -121,7 +121,7 @@ function qtyFrom(formData: FormData, field = "qty"): number {
  * (@/lib/submission). The next issue on the line is a new form.
  */
 export async function dispenseLine(formData: FormData): Promise<void> {
-  const pharmacist = await authorize(["pharmacy"]);
+  const pharmacist = await authorize(["pharmacy"], "dispenseLine");
   const encounterId = Number(formData.get("encounterId"));
   const prescriptionId = Number(formData.get("prescriptionId"));
   const batchId = Number(formData.get("batchId"));
@@ -356,7 +356,7 @@ export async function dispenseLine(formData: FormData): Promise<void> {
  * on the same visit never interleave.
  */
 export async function mapPrescriptionDrug(formData: FormData): Promise<void> {
-  const user = await authorize(["pharmacy"]);
+  const user = await authorize(["pharmacy"], "mapPrescriptionDrug");
   const encounterId = Number(formData.get("encounterId"));
   const prescriptionId = Number(formData.get("prescriptionId"));
   const drugId = Number(formData.get("drugId"));

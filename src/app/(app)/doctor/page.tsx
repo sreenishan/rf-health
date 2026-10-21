@@ -24,6 +24,7 @@ import {
 import { VitalsInline, latestByEncounter } from "./_lib/vitals";
 import { Figure } from "./_lib/clinical-ui";
 import { requirePageAccess } from "@/lib/auth";
+import { canAct } from "@/lib/action-roles";
 import { closuresFor, closuresOffered } from "@/lib/visit-closure";
 import { recordedOnVisits } from "@/lib/visit-records";
 import { CloseVisitControl } from "@/components/visit-closure";
@@ -88,6 +89,8 @@ export default async function DoctorQueuePage() {
     ids.length ? (await db.select().from(vitals).where(inArray(vitals.encounterId, ids))) : []
   );
 
+  // Opening a consultation is the doctor's (D-09): anyone else reads the visit.
+  const consults = canAct(user.role, "openConsultation");
   // Close visit, per row: only the closures this role may record on that visit as it stands.
   const closes = closuresFor(user.role).length > 0;
   const recordedOn = closes ? await recordedOnVisits(ids) : new Map();
@@ -224,16 +227,27 @@ export default async function DoctorQueuePage() {
                       <StatusBadge status={r.status} />
                     </TD>
                     <TD>
-                      <form action={openConsultation}>
-                        <input type="hidden" name="encounterId" value={r.id} />
-                        <SubmitButton
-                          size="sm"
-                          variant={done ? "secondary" : "primary"}
-                          className="w-full"
+                      {consults ? (
+                        <form action={openConsultation}>
+                          <input type="hidden" name="encounterId" value={r.id} />
+                          <SubmitButton
+                            size="sm"
+                            variant={done ? "secondary" : "primary"}
+                            className="w-full"
+                          >
+                            {done ? "View Note" : "Open Consultation"}
+                          </SubmitButton>
+                        </form>
+                      ) : (
+                        // Read only (the administrator, D-09): the visit opens
+                        // without starting the consultation.
+                        <Link
+                          href={`/doctor/consult/${r.id}`}
+                          className={buttonVariants({ variant: "secondary", size: "sm", className: "w-full" })}
                         >
-                          {done ? "View Note" : "Open Consultation"}
-                        </SubmitButton>
-                      </form>
+                          {done ? "View Note" : "View Visit"}
+                        </Link>
+                      )}
                       <CloseVisitControl
                         encounterId={r.id}
                         offered={offeredFor(r)}

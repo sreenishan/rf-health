@@ -103,12 +103,30 @@ const VIEWPORTS = [
 
 const EM_DASH = "—";
 
-/** Signs in as the administrator, who can reach every screen. */
-async function signIn(page: Page) {
+/** Signs in as the administrator, who reads every screen. */
+async function signIn(page: Page, card: RegExp = /, Administrator$/) {
   await page.goto("/login");
-  await page.getByRole("button", { name: /, Administrator$/ }).click();
+  await page.getByRole("button", { name: card }).click();
   await page.waitForURL((u) => !u.pathname.startsWith("/login"));
 }
+
+/**
+ * Screens checked as the role that works on them: the administrator reads
+ * clinical screens with none of their forms (owner decision D-09) and does not
+ * open the casualty intake at all, so their forms are laid out only for that
+ * role. Every other screen is checked as the administrator.
+ */
+const CHECKED_AS: { pattern: RegExp; card: RegExp }[] = [
+  { pattern: /^\/emergency\/new$/, card: /, Front Desk$/ },
+  { pattern: /^\/doctor(\/|$)/, card: /, Doctor$/ },
+  { pattern: /^\/surgeries\/\d+$/, card: /, Doctor$/ },
+  { pattern: /^\/nurse(\/|$)/, card: /, Nurse$/ },
+  { pattern: /^\/lab(\/|$)/, card: /, Laboratory$/ },
+  { pattern: /^\/radiology(\/|$)/, card: /, Radiology$/ },
+  { pattern: /^\/pharmacy\/\d+$/, card: /, Pharmacy$/ },
+  { pattern: /^\/mrd\/\d+$/, card: /, Medical Records$/ },
+  { pattern: /^\/billing\/\d+$/, card: /, Billing$/ },
+];
 
 /** Every same-origin path rendered as a link on the page, without query strings. */
 async function linksOn(page: Page): Promise<string[]> {
@@ -177,6 +195,8 @@ async function readableText(page: Page): Promise<string[]> {
 }
 
 async function checkRoute(page: Page, path: string) {
+  const as = CHECKED_AS.find((c) => c.pattern.test(path.split("?")[0]));
+  if (as) await signIn(page, as.card);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (m) => {
