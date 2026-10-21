@@ -61,8 +61,8 @@ export function PageHeader({
   return (
     <div className="mb-[24px]">
       {breadcrumb && <div className="mb-[8px] text-[12.5px] text-ink-3">{breadcrumb}</div>}
-      <div className="flex flex-col gap-[16px] sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
+      <div className="flex flex-col gap-[16px] sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+        <div className="min-w-0 sm:min-w-[260px] sm:flex-1">
           <h1 className="text-[26px] font-semibold leading-[1.15] tracking-[-0.025em] text-ink">
             {title}
           </h1>
@@ -70,7 +70,7 @@ export function PageHeader({
             <div className="mt-[6px] text-[13.5px] leading-[20px] text-ink-3">{subtitle}</div>
           )}
         </div>
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+        {actions && <div className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto">{actions}</div>}
       </div>
     </div>
   );
