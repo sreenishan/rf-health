@@ -1,16 +1,150 @@
 import Link from "next/link";
-import { CheckCircle2 } from "lucide-react";
+import { ArrowRight, CalendarDays, CheckCircle2, CircleDashed, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { StatStrip } from "@/components/ui/panel";
-import { Figure, FigureRule, FillMeter } from "../_lib/scheduling-ui";
-import { STATUS_TILE } from "./ui";
+import { ApptStatus, Progress, TONE_TEXT, apptStatusMeta, type DashTone } from "./ui";
 
 /**
- * The figures above the Day and Week views, the Day view's legend, and the
- * notice after a booking. Every figure is computed by page.tsx and passed in.
+ * The figures above the Day and Week views, the Day view's key, and the
+ * notice after a booking. Every figure is computed by page.tsx and passed in;
+ * the only arithmetic here is a percentage of two of them.
+ *
+ * Note on class names: `cn` runs tailwind-merge, which reads a size token
+ * (`text-label`, `text-micro`) as a colour and drops it when a colour class
+ * follows. Inside `cn` the sizes are therefore written in px.
  */
 
-/** The Day view's instrument panel: how much of the day is spoken for, and how far through it the clinic is. */
+/* ── Figure cards ────────────────────────────────────────────────────────── */
+
+type StackAt = 560 | 880;
+
+/**
+ * From this container width a count card sets its label over its number
+ * (below it, one row: label left, number right). Whole literal class names,
+ * so Tailwind finds them.
+ */
+const STACK: Record<StackAt, { card: string; value: string }> = {
+  560: {
+    card: "@min-[560px]:flex-col @min-[560px]:items-start @min-[560px]:justify-between @min-[560px]:gap-[6px] @min-[560px]:px-[14px] @min-[560px]:py-[11px]",
+    value: "@min-[560px]:items-start",
+  },
+  880: {
+    card: "@min-[880px]:flex-col @min-[880px]:items-start @min-[880px]:justify-between @min-[880px]:gap-[6px] @min-[880px]:px-[14px] @min-[880px]:py-[11px]",
+    value: "@min-[880px]:items-start",
+  },
+};
+
+/** The card surface every figure shares: white, hairline, faint shadow. */
+const CARD = "min-w-0 rounded-card border border-line bg-surface shadow-card";
+
+/**
+ * One count as a compact card: the status icon (in its tone) and the word as
+ * a small label, the number beside it. Narrow containers lay the card out as
+ * one row (label left, number right); from `stackAt` up, label over number.
+ */
+function CountCard({
+  label,
+  value,
+  Icon,
+  tone,
+  note,
+  stackAt,
+}: {
+  label: string;
+  value: number;
+  Icon: LucideIcon;
+  tone: DashTone;
+  note?: string;
+  /** The container width from which the card sets its label over its number. */
+  stackAt: StackAt;
+}) {
+  return (
+    <li
+      className={cn(
+        CARD,
+        "flex items-center justify-between gap-[8px] px-[12px] py-[9px]",
+        STACK[stackAt].card
+      )}
+    >
+      <span className="flex min-w-0 items-center gap-[6px]">
+        <Icon size={14} strokeWidth={2} aria-hidden className={cn("shrink-0", TONE_TEXT[tone])} />
+        <span className="microlabel truncate" title={label}>
+          {label}
+        </span>
+      </span>
+      <span className={cn("flex min-w-0 flex-col items-end gap-[2px]", STACK[stackAt].value)}>
+        <span
+          className={cn(
+            "tnum text-[20px] font-semibold leading-[24px] tracking-[-0.015em]",
+            value === 0 ? "text-ink-3" : tone === "warn" ? "text-warn" : "text-ink"
+          )}
+        >
+          {value.toLocaleString("en-IN")}
+        </span>
+        {note && <span className="truncate text-[11px] leading-[16px] text-ink-3">{note}</span>}
+      </span>
+    </li>
+  );
+}
+
+/**
+ * The headline card: booked against capacity, as a number, a percentage and a
+ * thin bar announced in words ("34 of 192 slots booked", as before).
+ */
+function BookedCard({
+  label,
+  booked,
+  capacity,
+  className,
+}: {
+  label: string;
+  booked: number;
+  capacity: number;
+  className?: string;
+}) {
+  const pct = capacity > 0 ? Math.round((booked / capacity) * 100) : 0;
+  return (
+    <li className={cn(CARD, "flex flex-col justify-between gap-[8px] px-[14px] py-[11px]", className)}>
+      <span className="flex items-center gap-[6px]">
+        <CalendarDays size={14} strokeWidth={2} aria-hidden className="shrink-0 text-info" />
+        <span className="microlabel truncate" title={label}>
+          {label}
+        </span>
+      </span>
+      <span className="flex flex-wrap items-baseline justify-between gap-x-[10px] gap-y-[2px]">
+        <span className="tnum text-[22px] font-semibold leading-[28px] tracking-[-0.015em] text-ink">
+          {booked.toLocaleString("en-IN")}
+          <span className="ml-[4px] text-[12.5px] font-medium tracking-normal text-ink-3">
+            of {capacity.toLocaleString("en-IN")}
+          </span>
+        </span>
+        <span className="tnum text-[12.5px] font-medium text-ink-2">{pct}% full</span>
+      </span>
+      <Progress
+        size="sm"
+        total={capacity}
+        segments={[{ value: booked, tone: "info", label: "booked" }]}
+        label={`${booked} of ${capacity} slots booked`}
+      />
+    </li>
+  );
+}
+
+/**
+ * Container-query layouts. The summary measures its own width (`@container`),
+ * so it fits whatever column the page gives it, sidebar open or not.
+ *  - under 560px (phones): two columns, Booked across both, counts as rows;
+ *  - 560 to 880px (tablets, narrow laptops): three columns, Booked across all;
+ *  - from 880px: one row, Booked a little wider, counts stacked.
+ */
+const DAY_GRID =
+  "grid grid-cols-2 gap-[8px] @min-[560px]:grid-cols-3 @min-[560px]:gap-[10px] @min-[880px]:grid-cols-[minmax(0,1.7fr)_repeat(6,minmax(0,1fr))] @min-[880px]:gap-[12px]";
+const DAY_BOOKED = "col-span-2 @min-[560px]:col-span-3 @min-[880px]:col-span-1";
+
+const WEEK_GRID =
+  "grid grid-cols-2 gap-[8px] @min-[560px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] @min-[560px]:gap-[12px]";
+const WEEK_BOOKED = "col-span-2 @min-[560px]:col-span-1";
+
+/** The Day view's figures: how much of the day is spoken for, and where each booking stands. */
 export function DaySummary({
   bookedCount,
   capacity,
@@ -28,27 +162,33 @@ export function DaySummary({
   noShow: number;
   cancelled: number;
 }) {
+  const free = capacity - bookedCount;
+  const status = (key: string) => apptStatusMeta(key);
+  const counts: { label: string; value: number; Icon: LucideIcon; tone: DashTone; note?: string }[] = [
+    { label: "Free", value: free, Icon: CircleDashed, tone: "neutral", note: "slots open" },
+    { label: "Confirmed", value: confirmed, Icon: status("confirmed").Icon, tone: status("confirmed").tone },
+    { label: "Arrived", value: arrived, Icon: status("arrived").Icon, tone: status("arrived").tone },
+    { label: "Seen", value: seen, Icon: status("seen").Icon, tone: status("seen").tone },
+    { label: "No-show", value: noShow, Icon: status("no_show").Icon, tone: status("no_show").tone },
+    {
+      label: "Cancelled",
+      value: cancelled,
+      Icon: status("cancelled").Icon,
+      tone: status("cancelled").tone,
+      note: cancelled > 0 ? "slots released" : undefined,
+    },
+  ];
+
   return (
-    <StatStrip className="gap-x-6 py-2.5">
-      <Figure
-        label="Booked"
-        value={bookedCount}
-        after={<FillMeter filled={bookedCount} total={capacity} className="w-[132px]" />}
-      />
-      <FigureRule />
-      <Figure label="Free" value={capacity - bookedCount} tone="muted" />
-      <FigureRule />
-      <Figure label="Confirmed" value={confirmed} tone="muted" />
-      <FigureRule />
-      <Figure label="Arrived" value={arrived} tone={arrived > 0 ? "info" : "muted"} />
-      <FigureRule />
-      <Figure label="Seen" value={seen} tone={seen > 0 ? "ok" : "muted"} />
-      <FigureRule />
-      <Figure label="No-show" value={noShow} tone={noShow > 0 ? "warn" : "muted"} />
-      <FigureRule />
-      <Figure label="Cancelled" value={cancelled} tone="muted" />
-      <GridLegend className="ml-auto" />
-    </StatStrip>
+    <section aria-label="Day summary" className="@container mb-[20px]">
+      <ul className={DAY_GRID}>
+        <BookedCard label="Booked" booked={bookedCount} capacity={capacity} className={DAY_BOOKED} />
+        {counts.map((c) => (
+          <CountCard key={c.label} {...c} stackAt={880} />
+        ))}
+      </ul>
+      <GridLegend className="mt-[10px]" />
+    </section>
   );
 }
 
@@ -62,20 +202,33 @@ export function WeekSummary({
   capacity: number;
   weekCancelled: number;
 }) {
+  const cancelled = apptStatusMeta("cancelled");
   return (
-    <StatStrip className="gap-x-6 py-2.5">
-      <Figure
-        label="Booked, 7 days"
-        value={weekTotal}
-        after={<FillMeter filled={weekTotal} total={capacity} className="w-[132px]" />}
-      />
-      <FigureRule />
-      <Figure label="Free" value={capacity - weekTotal} tone="muted" />
-      <FigureRule />
-      <Figure label="Cancelled" value={weekCancelled} tone="muted" />
-    </StatStrip>
+    <section aria-label="Week summary" className="@container mb-[20px]">
+      <ul className={WEEK_GRID}>
+        <BookedCard label="Booked, 7 days" booked={weekTotal} capacity={capacity} className={WEEK_BOOKED} />
+        <CountCard
+          label="Free"
+          value={capacity - weekTotal}
+          Icon={CircleDashed}
+          tone="neutral"
+          note="slots open"
+          stackAt={560}
+        />
+        <CountCard
+          label="Cancelled"
+          value={weekCancelled}
+          Icon={cancelled.Icon}
+          tone={cancelled.tone}
+          note={weekCancelled > 0 ? "slots released" : undefined}
+          stackAt={560}
+        />
+      </ul>
+    </section>
   );
 }
+
+/* ── After a booking ─────────────────────────────────────────────────────── */
 
 /** After a booking (`?booked=`): who was booked with whom, and a link to it. */
 export function JustBookedNotice({
@@ -90,51 +243,58 @@ export function JustBookedNotice({
   slotLabel: string;
 }) {
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded border border-ok-border bg-ok-soft px-3 py-2 text-[12px] text-ok">
-      <span className="inline-flex items-center gap-1.5 font-medium">
-        <CheckCircle2 size={14} strokeWidth={2.5} />
-        {patientName} booked with{" "}
-        {consultantName} at{" "}
-        {slotLabel}
-      </span>
+    <div
+      role="status"
+      className="mb-[16px] flex flex-wrap items-center justify-between gap-x-[12px] gap-y-[6px] rounded-card border border-ok-border bg-ok-soft px-[14px] py-[8px] text-[12.5px] leading-[18px] text-ok"
+    >
+      <p className="inline-flex min-w-0 items-center gap-[8px] font-medium">
+        <CheckCircle2 size={15} strokeWidth={2.25} aria-hidden className="shrink-0" />
+        <span>
+          {patientName} booked with{" "}
+          {consultantName} at{" "}
+          {slotLabel}
+        </span>
+      </p>
       <Link
         href={`/appointments/${id}`}
-        className="font-medium underline hover:text-accent"
+        className="inline-flex min-h-[32px] items-center gap-[4px] rounded-control px-[8px] font-semibold underline underline-offset-2 hover:bg-surface/70 active:bg-surface motion-safe:transition-colors pointer-coarse:min-h-[40px]"
       >
         Open appointment
+        <ArrowRight size={13} strokeWidth={2} aria-hidden />
       </Link>
     </div>
   );
 }
 
-/** Miniature tiles, so the legend shows the thing it explains. */
+/* ── Key ─────────────────────────────────────────────────────────────────── */
+
+/** The statuses a Day grid tile can show, in the order a visit moves through them. */
+const KEY_STATUSES = ["booked", "confirmed", "arrived", "seen", "no_show"] as const;
+
+/**
+ * The Day grid's key: a free slot, then each status as its icon and word (the
+ * same ApptStatus a tile carries), so the key never relies on colour.
+ * Cancelled bookings are not drawn in the grid (their slot is free again);
+ * they are listed below it.
+ */
 export function GridLegend({ className }: { className?: string }) {
-  const items: { label: string; shell: string; rail?: string }[] = [
-    { label: "Free", shell: "border-transparent bg-surface-2" },
-    { label: "Booked", shell: STATUS_TILE.booked.shell, rail: STATUS_TILE.booked.rail },
-    { label: "Confirmed", shell: STATUS_TILE.confirmed.shell, rail: STATUS_TILE.confirmed.rail },
-    { label: "Arrived", shell: STATUS_TILE.arrived.shell, rail: STATUS_TILE.arrived.rail },
-    { label: "Seen", shell: STATUS_TILE.seen.shell, rail: STATUS_TILE.seen.rail },
-    { label: "No-show", shell: STATUS_TILE.no_show.shell, rail: STATUS_TILE.no_show.rail },
-  ];
   return (
-    <div className={cn("grid grid-cols-3 gap-x-3 gap-y-[3px]", className)}>
-      {items.map((i) => (
-        <span
-          key={i.label}
-          className="flex items-center gap-1.5 text-[10.5px] leading-none text-ink-3"
-        >
+    <div className={cn("flex flex-wrap items-center gap-x-[14px] gap-y-[6px]", className)}>
+      <span className="microlabel">Key</span>
+      <ul className="flex flex-wrap items-center gap-x-[14px] gap-y-[6px]">
+        <li className="inline-flex items-center gap-[5px] text-[11px] font-semibold leading-none text-ink-2">
           <span
-            className={cn(
-              "relative block h-3 w-[18px] shrink-0 overflow-hidden rounded-[2px] border shadow-none",
-              i.shell
-            )}
-          >
-            {i.rail && <span className={cn("absolute inset-y-0 left-0 w-[2px]", i.rail)} />}
-          </span>
-          {i.label}
-        </span>
-      ))}
+            aria-hidden
+            className="block h-[11px] w-[16px] shrink-0 rounded-[3px] border border-dashed border-line-2 bg-surface-3"
+          />
+          Free
+        </li>
+        {KEY_STATUSES.map((s) => (
+          <li key={s} className="inline-flex">
+            <ApptStatus status={s} variant="inline" className="text-[11px]" />
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
