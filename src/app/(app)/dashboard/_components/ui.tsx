@@ -175,7 +175,7 @@ export function SectionTitle({
   id?: string;
 }) {
   return (
-    <div className="flex min-w-0 flex-1 basis-0 flex-col gap-[2px] sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-[8px]">
+    <div className="flex min-w-0 flex-1 basis-[150px] flex-col gap-[2px] sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-[8px]">
       <Heading id={id} className="text-card-title font-semibold text-ink">
         {title}
       </Heading>
