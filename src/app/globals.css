@@ -120,6 +120,60 @@
   /* Two elevations, both faint and tinted navy rather than black. */
   --shadow-card: 0 1px 2px rgb(15 29 43 / 0.04);
   --shadow-pop: 0 4px 8px -2px rgb(15 29 43 / 0.06), 0 16px 32px -12px rgb(15 29 43 / 0.2);
+  /* A card under the pointer: one step up from shadow-card, still tinted navy. */
+  --shadow-card-hover: 0 1px 2px rgb(15 29 43 / 0.05), 0 4px 12px -4px rgb(15 29 43 / 0.1);
+
+  /* ── Scale tokens (added for the dashboard, usable everywhere) ─────────────
+     Names are new, so no existing utility changes meaning. All in px: the
+     root font is 13px, so rem steps would not land on the 4/8px rhythm. */
+
+  /* Radius: rounded-card (panels, cards), rounded-control (buttons, inputs,
+     segmented controls), rounded-chip (badges, pills, small tiles). */
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --radius-chip: 6px;
+
+  /* Spacing (p-*, gap-*, m-*, space-*): gutter is a panel's inner padding,
+     gutter-sm the compact one, stack the gap between cards in a grid, section
+     the gap between the page's sections. */
+  --spacing-gutter: 20px;
+  --spacing-gutter-sm: 16px;
+  --spacing-stack: 16px;
+  --spacing-section: 28px;
+
+  /* Type scale (text-*), each with its line height and weight where fixed.
+     page-title 26px is the PageHeader size; kpi is the emphasised figure. */
+  --text-page-title: 26px;
+  --text-page-title--line-height: 32px;
+  --text-page-title--letter-spacing: -0.025em;
+  --text-section-title: 15px;
+  --text-section-title--line-height: 22px;
+  --text-section-title--letter-spacing: -0.012em;
+  --text-card-title: 14px;
+  --text-card-title--line-height: 20px;
+  --text-card-title--letter-spacing: -0.01em;
+  --text-kpi: 28px;
+  --text-kpi--line-height: 32px;
+  --text-kpi--letter-spacing: -0.02em;
+  --text-kpi-sm: 22px;
+  --text-kpi-sm--line-height: 28px;
+  --text-kpi-sm--letter-spacing: -0.015em;
+  --text-body: 13.5px;
+  --text-body--line-height: 20px;
+  --text-label: 12.5px;
+  --text-label--line-height: 18px;
+  --text-micro: 11px;
+  --text-micro--line-height: 16px;
+
+  /* Container-query breakpoints (@dash-md:, @dash-xl: ...) measured on the
+     dashboard's own content column, so the grid follows the space it really
+     has (rail open or not, html zoom on QHD/4K) rather than the window. */
+  --container-dash-sm: 560px;
+  --container-dash-md: 640px;
+  --container-dash-lg: 1000px;
+  --container-dash-xl: 1280px;
+  --container-dash-2xl: 1560px;
+  --container-dash-3xl: 1760px;
 }
 
 html {

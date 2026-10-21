@@ -24,9 +24,8 @@ import {
 } from "../../lab/_lib/queries";
 import { addendumNotices, type AddendumNotice } from "../../radiology/_lib/queries";
 import { CORRECTION_ALERT_HOURS } from "@/lib/result-corrections";
-import { waitLabel } from "../../appointments/_lib/scheduling";
 import { casualtyBoard, type CasualtyRow } from "../../emergency/_lib/board";
-import { age, ago } from "./format";
+import { age, ago, duration } from "./format";
 
 /**
  * The dashboard's trend lines, appointment counts and alerts. Trends are
@@ -239,7 +238,7 @@ export function buildAlerts(
       key: `casualty-red-${r.id}`,
       severity: "critical",
       title: `Red casualty case waiting · ${r.patientName}`,
-      detail: `${r.uhid} · ${r.complaint} · ${waitLabel(r.minutes)} since arrival`,
+      detail: `${r.uhid} · ${r.complaint} · ${duration(r.minutes)} since arrival`,
       href: "/emergency",
       at: r.arrivedAt,
       brief: `Red casualty case waiting · ${r.uhid}`,
@@ -499,7 +498,7 @@ export function attentionRows(
       key: "casualty-red",
       severity: "critical",
       title: `${r} red ${plural(r, "case", "cases")} waiting in Casualty`,
-      detail: `longest ${waitLabel(casualty.longestRed)} since arrival`,
+      detail: `longest ${duration(casualty.longestRed)} since arrival`,
       href: "/emergency",
       verb: "Open casualty board",
     });
