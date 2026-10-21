@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { Panel } from "@/components/ui/panel";
+import { AlertOctagon, CircleCheck } from "lucide-react";
 import { CRITICAL_WINDOW_HOURS, amendedValueText, criticalValueText, type CriticalOrder } from "../../lab/_lib/queries";
 import { StageBadge } from "../../lab/_lib/ui";
 import { AmendedBadge } from "@/components/result-corrections";
 import { ago } from "../_lib/format";
-import { PanelLink, QuietLine, SectionTitle, TextLink } from "./ui";
+import { CardHeader, DashCard, DashEmpty, PanelLink, TextLink } from "./ui";
 
 /**
  * Critical results of the last 48 hours: the lab orders the critical results
@@ -21,38 +21,36 @@ const LIST = "/lab/results?flag=critical";
 export function CriticalPanel({ orders, now }: { orders: CriticalOrder[]; now: Date }) {
   const unreleased = orders.filter((o) => !o.released).length;
   return (
-    <Panel
-      bodyClassName="p-0"
-      title={
-        <SectionTitle
-          title="Critical results"
-          note={`last ${CRITICAL_WINDOW_HOURS} hours · ${orders.length} ${orders.length === 1 ? "order" : "orders"} · ${unreleased} not yet released`}
-        />
-      }
-      actions={<PanelLink href={LIST}>All critical results</PanelLink>}
-    >
+    <DashCard>
+      <CardHeader
+        title="Critical results"
+        note={`last ${CRITICAL_WINDOW_HOURS} hours · ${orders.length} ${orders.length === 1 ? "order" : "orders"} · ${unreleased} not yet released`}
+        action={<PanelLink href={LIST}>All critical results</PanelLink>}
+      />
       {orders.length === 0 ? (
-        <QuietLine>No critical value in the last {CRITICAL_WINDOW_HOURS} hours.</QuietLine>
+        <DashEmpty icon={<CircleCheck />} title={`No critical value in the last ${CRITICAL_WINDOW_HOURS} hours.`} />
       ) : (
         <ul className="divide-y divide-line">
           {orders.slice(0, SHOWN).map((o) => (
             <li key={o.orderId}>
               <Link
                 href={`/lab/results/${o.orderId}`}
-                className="focus-inset grid grid-cols-[minmax(0,1fr)_auto] gap-[12px] px-[20px] py-[10px] hover:bg-surface-3"
+                className="focus-inset grid grid-cols-[16px_minmax(0,1fr)_auto] items-start gap-x-[10px] px-gutter-sm py-[12px] transition-colors duration-150 hover:bg-surface-3 active:bg-surface-2 sm:px-gutter"
               >
+                <AlertOctagon size={15} strokeWidth={2} aria-hidden className="mt-[2px] text-critical" />
                 <span className="min-w-0">
-                  <span className="block break-words text-[12.5px] font-medium text-critical tnum">
+                  <span className="block break-words text-body font-semibold text-critical tnum">
+                    <span className="sr-only">Critical value: </span>
                     {o.values.map((v) => (v.amended ? amendedValueText(v) : criticalValueText(v))).join(" · ")}
                   </span>
-                  <span className="mt-[2px] block break-words text-[12px] text-ink-3">
-                    {o.testName} · {o.patientName} · {o.uhid}
+                  <span className="mt-[2px] block break-words text-label text-ink-3">
+                    <span className="font-medium text-ink-2">{o.testName}</span> · {o.patientName} · {o.uhid}
                   </span>
                 </span>
                 <span className="flex flex-col items-end gap-[4px] text-right">
                   <StageBadge stage={o.released ? "validated" : "resulted"} />
                   {o.amended && <AmendedBadge />}
-                  <span className="text-[12px] text-ink-3 tnum">{ago(now, o.at)}</span>
+                  <span className="whitespace-nowrap text-micro text-ink-3 tnum">{ago(now, o.at)}</span>
                 </span>
               </Link>
             </li>
@@ -60,10 +58,10 @@ export function CriticalPanel({ orders, now }: { orders: CriticalOrder[]; now: D
         </ul>
       )}
       {orders.length > SHOWN && (
-        <p className="border-t border-line px-[20px] py-[10px] text-[12.5px]">
+        <p className="border-t border-line px-gutter-sm py-[10px] text-label sm:px-gutter">
           <TextLink href={LIST}>and {orders.length - SHOWN} more</TextLink>
         </p>
       )}
-    </Panel>
+    </DashCard>
   );
 }
