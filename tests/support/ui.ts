@@ -122,6 +122,13 @@ export async function fillRemainingRequired(form: Locator, fallbackText: string)
  * when it does not, so this resolves the field three ways — by label, by a
  * conventional field name, then by input type — and quietly returns false if
  * none of them are on the page.
+ *
+ * The value typed never lies outside the field's own `min`/`max`. A field
+ * bounded by "now" (Admitted On's max is the server's clock, to the minute, as
+ * it rendered the page) would otherwise refuse the test's own `new Date()`
+ * once a minute boundary passes between the render and the fill: the browser
+ * blocks the submit ("Value must be ... or earlier") and nothing is posted.
+ * The values share one fixed-width format, so they compare as strings.
  */
 export async function setOptionalDateTime(
   form: Locator,
@@ -145,9 +152,12 @@ export async function setOptionalDateTime(
   const date = `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}`;
   const time = `${pad(when.getHours())}:${pad(when.getMinutes())}`;
 
-  if (type === "date") await field.fill(date);
-  else if (type === "time") await field.fill(time);
-  else await field.fill(`${date}T${time}`);
+  let value = type === "date" ? date : type === "time" ? time : `${date}T${time}`;
+  const max = await field.getAttribute("max");
+  const min = await field.getAttribute("min");
+  if (max && value > max) value = max;
+  if (min && value < min) value = min;
+  await field.fill(value);
 
   return true;
 }
