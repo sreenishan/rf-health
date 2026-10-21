@@ -217,7 +217,9 @@ export default async function PatientProfilePage({
   // title names the visit, never a consultant: each document names its own,
   // as of its own time (the prescription as of its note, GAP-005).
   // Each row shows its time and its document number (UI-12), and a final bill
-  // also opens the bill's own screen for a role that may open billing.
+  // also opens the bill's own screen for a role that may open billing. A bill
+  // is listed only to a role that may print it (D-10: billing, insurance, the
+  // administrator).
   type Doc = {
     key: string;
     kind: string;
@@ -229,12 +231,15 @@ export default async function PatientProfilePage({
     openHref?: string;
   };
   const docs: Doc[] = [];
+  const printsBills = canAccess(me.role, "/print/bill/0");
   const billNumbers =
-    tab === "documents" ? await billNos(encounters.filter((e) => e.status === "billed").map((e) => e.id)) : new Map<number, string>();
+    tab === "documents" && printsBills
+      ? await billNos(encounters.filter((e) => e.status === "billed").map((e) => e.id))
+      : new Map<number, string>();
   for (const e of encounters) {
     const stay = stayByEnc.get(e.id);
     const visit = `${e.department} · ${e.type.toUpperCase()}`;
-    if (e.status === "billed") {
+    if (e.status === "billed" && printsBills) {
       docs.push({
         key: `bill-${e.id}`,
         kind: "Final Bill",
@@ -271,6 +276,8 @@ export default async function PatientProfilePage({
   const canEdit = canAccess(me.role, `/patients/${p.id}/edit`);
   const canBook = canAct(me.role, "bookOpdVisit") && canAccess(me.role, `/patients/${p.id}/book-opd`);
   const canConsult = canAccess(me.role, "/doctor/consult/0");
+  // The administrator opens the consultation read-only: its link says "View visit" (UI-11).
+  const consultWrites = canAct(me.role, "saveConsultationNote");
   const canOpenBeds = canAccess(me.role, "/beds/0");
   const canOpenRegister = canAccess(me.role, "/patients");
   const surgeries = await patientSurgeries(p.id);
@@ -396,6 +403,7 @@ export default async function PatientProfilePage({
           currentBed={currentBed}
           bookOpd={bookOpd}
           canConsult={canConsult}
+          consultWrites={consultWrites}
           canOpenBeds={canOpenBeds}
           canEdit={canEdit}
           consent={consent}
@@ -412,7 +420,12 @@ export default async function PatientProfilePage({
               action={bookOpd}
             />
           ) : (
-            <VisitsTable encounters={encounters} stayByEnc={stayByEnc} canConsult={canConsult} />
+            <VisitsTable
+              encounters={encounters}
+              stayByEnc={stayByEnc}
+              canConsult={canConsult}
+              consultWrites={consultWrites}
+            />
           )}
         </Panel>
       )}
@@ -691,7 +704,11 @@ export default async function PatientProfilePage({
             <EmptyState
               icon={<FileText strokeWidth={1.5} />}
               title="No documents yet"
-              message="Prescriptions, lab and imaging reports, discharge summaries and final bills appear here once they exist."
+              message={
+                printsBills
+                  ? "Prescriptions, lab and imaging reports, discharge summaries and final bills appear here once they exist."
+                  : "Prescriptions, lab and imaging reports and discharge summaries appear here once they exist."
+              }
               action={emptyAction}
             />
           ) : (
@@ -772,6 +789,7 @@ function VisitsTable({
   stayByEnc,
   compact = false,
   canConsult,
+  consultWrites,
 }: {
   encounters: EncounterRow[];
   stayByEnc: Map<number, { dischargedAt: Date | null; admittedAt: Date }>;
@@ -779,6 +797,8 @@ function VisitsTable({
   compact?: boolean;
   /** Only roles that can open the consultation screen get the link. */
   canConsult: boolean;
+  /** False for a read-only viewer (the administrator): the link says "View visit". */
+  consultWrites: boolean;
 }) {
   return (
     <Table density={compact ? "compact" : "default"} className={compact ? undefined : "min-w-[860px]"}>
@@ -811,7 +831,7 @@ function VisitsTable({
                 {e.type === "opd" ? (
                   canConsult ? (
                     <Link href={`/doctor/consult/${e.id}`} className="font-medium text-accent hover:underline">
-                      {compact ? "Open" : "Open consultation"}
+                      {consultWrites ? (compact ? "Open" : "Open consultation") : compact ? "View" : "View visit"}
                     </Link>
                   ) : (
                     <span className="text-[13px] text-ink-3">OPD visit</span>
@@ -840,6 +860,7 @@ function Overview({
   currentBed,
   bookOpd,
   canConsult,
+  consultWrites,
   canOpenBeds,
   canEdit,
   consent,
@@ -850,6 +871,7 @@ function Overview({
   currentBed?: { bedId: number; bedNumber: string; wardName: string };
   bookOpd: React.ReactNode;
   canConsult: boolean;
+  consultWrites: boolean;
   canOpenBeds: boolean;
   /** May open Edit Patient: a blank allergy field then offers "Update". */
   canEdit: boolean;
@@ -899,7 +921,7 @@ function Overview({
               </p>
               {canConsult && (
                 <Link href={`/doctor/consult/${activeOpd.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
-                  Open consultation
+                  {consultWrites ? "Open consultation" : "View visit"}
                 </Link>
               )}
             </div>
@@ -932,7 +954,13 @@ function Overview({
               action={bookOpd}
             />
           ) : (
-            <VisitsTable encounters={encounters.slice(0, 5)} stayByEnc={new Map()} compact canConsult={canConsult} />
+            <VisitsTable
+              encounters={encounters.slice(0, 5)}
+              stayByEnc={new Map()}
+              compact
+              canConsult={canConsult}
+              consultWrites={consultWrites}
+            />
           )}
         </Panel>
       </div>

@@ -11,6 +11,7 @@ import {
   signInAs,
   type Registered,
 } from "./support/journey";
+import { secondLogin, type SecondLogin } from "./support/second-login";
 
 /**
  * GAP-008, owner decision of 15 Oct 2026: results are corrected, never
@@ -768,129 +769,139 @@ async function bookWithAnotherConsultant(page: Page, patientId: string, exclude:
 
 test("another consultant's visit: its amendment and addendum do not reach a doctor linked to someone else; an added row keeps the release stamp", async ({
   page,
+  browser,
 }) => {
-  const adminName = await loginName(page, "admin");
-
   // From the administrator's list of logins: the consultant the doctor login
-  // is linked to (alerts follow that link), and which of the lab and
-  // administrator logins has the lower id.
+  // is linked to (alerts follow that link), and the laboratory login's id.
   await signInAs(page, "admin");
   await page.goto("/masters/users");
   const login = (name: string) =>
     page.locator("tr[data-user-id]").filter({ has: page.getByRole("link", { name: `Edit ${name}`, exact: true }) }).first();
   const linkedCell = ((await login(doctorName).getByRole("cell").nth(3).innerText()) ?? "").trim();
   const linked = linkedCell && linkedCell !== "–" ? linkedCell : null;
-  const idOf = async (name: string) => Number(await login(name).getAttribute("data-user-id"));
-  const [adminId, labId] = [await idOf(adminName), await idOf(labName)];
-  expect(adminId > 0 && labId > 0 && adminId !== labId, "both logins listed").toBe(true);
-  // The released reports list reads the order's largest stamp, so the report
-  // is released by the login with the lower id and amended by the other: a
-  // stamp the amendment wrote on the rows it adds would show as Released By.
-  const [releaser, amender] = labId < adminId ? (["lab", "admin"] as const) : (["admin", "lab"] as const);
-  const releaserName = releaser === "lab" ? labName : adminName;
-  const amenderName = amender === "lab" ? labName : adminName;
+  const labId = Number(await login(labName).getAttribute("data-user-id"));
+  expect(labId > 0, "the laboratory login listed").toBe(true);
+  // A second laboratory login amends what the first released (the
+  // administrator releases and amends nothing, D-09). It is created once the
+  // laboratory login's own steps are signed in, and disabled at the end.
+  let colleague: SecondLogin | null = null;
+  try {
+    // A second patient, booked with a consultant other than the doctor login's.
+    await signInAs(page, "front_desk");
+    const second = await registerPatient(page, {
+      name: `Venkatesan Raghunathan ${RUN}`,
+      age: "64",
+      sex: "Male",
+      phone: `93${RUN}`,
+      address: "No. 7, Kamarajar Salai, Tambaram West, Chennai 600045",
+    });
+    const visit = await bookWithAnotherConsultant(page, second.id, [doctorName, ...(linked ? [linked] : [])]);
 
-  // A second patient, booked with a consultant other than the doctor login's.
-  await signInAs(page, "front_desk");
-  const second = await registerPatient(page, {
-    name: `Venkatesan Raghunathan ${RUN}`,
-    age: "64",
-    sex: "Male",
-    phone: `93${RUN}`,
-    address: "No. 7, Kamarajar Salai, Tambaram West, Chennai 600045",
-  });
-  const visit = await bookWithAnotherConsultant(page, second.id, [doctorName, ...(linked ? [linked] : [])]);
+    await signInAs(page, "doctor");
+    await openConsultation(page, second.uhid, visit.department);
+    expect(await orderInvestigation(page, "lab", new RegExp(`^${rx(CULTURE)}\\s*·`))).toBe(CULTURE);
+    const study = await orderInvestigation(page, "imaging", null, HISTORY_C);
 
-  await signInAs(page, "doctor");
-  await openConsultation(page, second.uhid, visit.department);
-  expect(await orderInvestigation(page, "lab", new RegExp(`^${rx(CULTURE)}\\s*·`))).toBe(CULTURE);
-  const study = await orderInvestigation(page, "imaging", null, HISTORY_C);
+    // The culture: collected, entered as no growth, released.
+    await signInAs(page, "lab");
+    const toCollect = panel(page, "Awaiting Collection").getByRole("row").filter({ hasText: second.uhid }).filter({ hasText: CULTURE });
+    await expect(toCollect).toHaveCount(1);
+    await toCollect.getByRole("button", { name: "Collect" }).click();
+    await toast(page, "Sample collected.");
+    await page.goto("/lab/results");
+    const onBench = panel(page, /Samples on the Bench/).getByRole("row").filter({ hasText: second.uhid }).filter({ hasText: CULTURE });
+    const cultureId = ((await onBench.locator('a[href^="/lab/results/"]').getAttribute("href")) ?? "").match(/\/lab\/results\/(\d+)$/)?.[1] ?? "";
+    expect(cultureId, "the culture on the bench").not.toBe("");
+    await openOrder(page, cultureId, CULTURE);
+    const entry = page.locator('form:has(input[name="labOrderId"]):has([name^="v_"])');
+    await entry.locator('select[name="v_0"]').selectOption("No growth");
+    await entry.getByRole("button", { name: "Save Results" }).click();
+    await toast(page, "Results saved. The report now awaits pathologist release.");
 
-  // The culture: collected, entered as no growth, released.
-  await signInAs(page, "lab");
-  const toCollect = panel(page, "Awaiting Collection").getByRole("row").filter({ hasText: second.uhid }).filter({ hasText: CULTURE });
-  await expect(toCollect).toHaveCount(1);
-  await toCollect.getByRole("button", { name: "Collect" }).click();
-  await toast(page, "Sample collected.");
-  await page.goto("/lab/results");
-  const onBench = panel(page, /Samples on the Bench/).getByRole("row").filter({ hasText: second.uhid }).filter({ hasText: CULTURE });
-  const cultureId = ((await onBench.locator('a[href^="/lab/results/"]').getAttribute("href")) ?? "").match(/\/lab\/results\/(\d+)$/)?.[1] ?? "";
-  expect(cultureId, "the culture on the bench").not.toBe("");
-  await openOrder(page, cultureId, CULTURE);
-  const entry = page.locator('form:has(input[name="labOrderId"]):has([name^="v_"])');
-  await entry.locator('select[name="v_0"]').selectOption("No growth");
-  await entry.getByRole("button", { name: "Save Results" }).click();
-  await toast(page, "Results saved. The report now awaits pathologist release.");
+    // Released by the laboratory login, signed in on this page already.
+    await openOrder(page, cultureId, CULTURE);
+    await page.getByRole("button", { name: "Release Report" }).click();
+    await page.waitForURL(new RegExp(`/print/lab-report/${cultureId}$`));
 
-  await signInAs(page, releaser);
-  await openOrder(page, cultureId, CULTURE);
-  await page.getByRole("button", { name: "Release Report" }).click();
-  await page.waitForURL(new RegExp(`/print/lab-report/${cultureId}$`));
+    // The released reports list reads the order's largest stamp, so the report
+    // is released by the login with the lower id and amended by the other: a
+    // stamp the amendment wrote on the rows it adds would show as Released By.
+    // A login added now has a higher id than the laboratory login.
+    colleague = await secondLogin(browser, "lab", "Shalini Ganesan", "rc.lab");
+    expect(labId < colleague.id, "the laboratory login has the lower id").toBe(true);
+    const releaserName = labName;
+    const amenderName = colleague.name;
+    const amending = colleague.page;
 
-  // Amended to a growth: the organism and sensitivity, blank at entry, are added.
-  await signInAs(page, amender);
-  await openOrder(page, cultureId, CULTURE);
-  const form = page.locator('form[data-revision-form="after_release"]');
-  await form.getByLabel(`New value for ${CULTURE_RESULT}`).selectOption("Growth seen");
-  await form.getByLabel("New value for Organism Isolated").fill(ORGANISM);
-  await form.getByLabel("New value for Antibiotic Sensitivity").fill(SENSITIVITY);
-  await form.locator('select[name="reason"]').selectOption("Analyser re-run");
-  await form.getByRole("button", { name: "Amend Result" }).click();
-  await toast(page, "Result amended (3 values). The report now reads Amended with the original value, and the ordering doctor is alerted.");
-  const culture = resultRow(page, CULTURE_RESULT);
-  await expect(culture).toContainText("Growth seen");
-  await expect(culture.locator("[data-original-value]")).toHaveText("Original: No growth");
-  // A text or choice value wraps inside its cell.
-  await expect(culture.locator("[data-original-value]")).toHaveCSS("white-space", "normal");
-  await expect(resultRow(page, "Organism Isolated").locator("[data-original-value]")).toHaveText("Original: not reported");
+    // Amended to a growth: the organism and sensitivity, blank at entry, are added.
+    await openOrder(amending, cultureId, CULTURE);
+    const form = amending.locator('form[data-revision-form="after_release"]');
+    await form.getByLabel(`New value for ${CULTURE_RESULT}`).selectOption("Growth seen");
+    await form.getByLabel("New value for Organism Isolated").fill(ORGANISM);
+    await form.getByLabel("New value for Antibiotic Sensitivity").fill(SENSITIVITY);
+    await form.locator('select[name="reason"]').selectOption("Analyser re-run");
+    await form.getByRole("button", { name: "Amend Result" }).click();
+    await toast(amending, "Result amended (3 values). The report now reads Amended with the original value, and the ordering doctor is alerted.");
+    const culture = resultRow(amending, CULTURE_RESULT);
+    await expect(culture).toContainText("Growth seen");
+    await expect(culture.locator("[data-original-value]")).toHaveText("Original: No growth");
+    // A text or choice value wraps inside its cell.
+    await expect(culture.locator("[data-original-value]")).toHaveCSS("white-space", "normal");
+    await expect(resultRow(amending, "Organism Isolated").locator("[data-original-value]")).toHaveText("Original: not reported");
 
-  // Released By stays the pathologist who released it; the amendment is its own row.
-  await page.goto("/lab/reports");
-  await pageShown(page);
-  const listed = page.getByRole("row").filter({ hasText: second.uhid }).filter({ hasText: CULTURE });
-  await expect(listed).toContainText("Amended");
-  await expect(listed.getByRole("cell").nth(4), "Released By").toHaveText(releaserName);
-  await openOrder(page, cultureId, CULTURE);
-  await expect(revisions(page).last()).toContainText(amenderName);
+    // Released By stays the pathologist who released it; the amendment is its own row.
+    await page.goto("/lab/reports");
+    await pageShown(page);
+    const listed = page.getByRole("row").filter({ hasText: second.uhid }).filter({ hasText: CULTURE });
+    await expect(listed).toContainText("Amended");
+    await expect(listed.getByRole("cell").nth(4), "Released By").toHaveText(releaserName);
+    await openOrder(page, cultureId, CULTURE);
+    await expect(revisions(page).last()).toContainText(amenderName);
 
-  // The study: performed, reported, and given an addendum.
-  await signInAs(page, "radiology");
-  const worklist = page.getByRole("row").filter({ hasText: HISTORY_C });
-  await expect(worklist).toHaveCount(1);
-  const studyId = (await worklist.locator('input[name="orderId"]').getAttribute("value")) ?? "";
-  expect(studyId, "the study's order").not.toBe("");
-  await worklist.getByRole("button", { name: "Mark Performed" }).click();
-  await toast(page, "Study marked as performed.");
-  await page.goto(`/radiology/report/${studyId}`);
-  await page.locator("#findings").fill(`Patchy air-space opacity in the right lower zone; no effusion (${RUN}).`);
-  await page.locator("#impression").fill(`Right lower zone consolidation (${RUN}).`);
-  const reportedBy = page.locator('select[name="reportedBy"]');
-  await reportedBy.selectOption((await reportedBy.locator("option:not([disabled])").first().getAttribute("value"))!);
-  await page.getByRole("button", { name: /Sign & Report/ }).click();
-  await page.waitForURL(new RegExp(`/print/radiology-report/${studyId}$`));
-  await page.goto(`/radiology/report/${studyId}`);
-  await pageShown(page);
-  const addendum = page.locator('form:has(textarea[name="text"])');
-  await addendum.locator('select[name="reason"]').selectOption("Second reading");
-  await addendum.locator('textarea[name="text"]').fill(`On second reading, early consolidation in the right lower zone (${RUN}).`);
-  const signedBy = addendum.locator('select[name="signedBy"]');
-  await signedBy.selectOption((await signedBy.locator("option:not([disabled])").first().getAttribute("value"))!);
-  await addendum.getByRole("button", { name: "Sign Addendum" }).click();
-  await toast(page, "Addendum signed. It is shown beneath the original report, and the referring doctor is alerted.");
+    // The study: performed, reported, and given an addendum.
+    await signInAs(page, "radiology");
+    const worklist = page.getByRole("row").filter({ hasText: HISTORY_C });
+    await expect(worklist).toHaveCount(1);
+    const studyId = (await worklist.locator('input[name="orderId"]').getAttribute("value")) ?? "";
+    expect(studyId, "the study's order").not.toBe("");
+    await worklist.getByRole("button", { name: "Mark Performed" }).click();
+    await toast(page, "Study marked as performed.");
+    await page.goto(`/radiology/report/${studyId}`);
+    await page.locator("#findings").fill(`Patchy air-space opacity in the right lower zone; no effusion (${RUN}).`);
+    await page.locator("#impression").fill(`Right lower zone consolidation (${RUN}).`);
+    const reportedBy = page.locator('select[name="reportedBy"]');
+    await reportedBy.selectOption((await reportedBy.locator("option:not([disabled])").first().getAttribute("value"))!);
+    await page.getByRole("button", { name: /Sign & Report/ }).click();
+    await page.waitForURL(new RegExp(`/print/radiology-report/${studyId}$`));
+    await page.goto(`/radiology/report/${studyId}`);
+    await pageShown(page);
+    const addendum = page.locator('form:has(textarea[name="text"])');
+    await addendum.locator('select[name="reason"]').selectOption("Second reading");
+    await addendum.locator('textarea[name="text"]').fill(`On second reading, early consolidation in the right lower zone (${RUN}).`);
+    const signedBy = addendum.locator('select[name="signedBy"]');
+    await signedBy.selectOption((await signedBy.locator("option:not([disabled])").first().getAttribute("value"))!);
+    await addendum.getByRole("button", { name: "Sign Addendum" }).click();
+    await toast(page, "Addendum signed. It is shown beneath the original report, and the referring doctor is alerted.");
 
-  const notices = [`Amended ${CULTURE} · ${second.uhid}`, `Addendum to ${study} · ${second.uhid}`];
-  // Raised: the administrator hears of every amendment and addendum.
-  await signInAs(page, "admin");
-  const toAdmin = await alertTexts(page);
-  for (const n of notices) expect(toAdmin, "the administrator's alerts").toContain(n);
+    const notices = [`Amended ${CULTURE} · ${second.uhid}`, `Addendum to ${study} · ${second.uhid}`];
+    // Raised: the administrator hears of every amendment and addendum.
+    await signInAs(page, "admin");
+    const toAdmin = await alertTexts(page);
+    for (const n of notices) expect(toAdmin, "the administrator's alerts").toContain(n);
 
-  // The signed-in doctor: a login linked to a consultant hears only of that
-  // consultant's visits; a login with no link hears of every one.
-  await signInAs(page, "doctor");
-  const toDoctor = await alertTexts(page);
-  for (const n of notices) {
-    if (linked) expect(toDoctor, `a doctor linked to ${linked}`).not.toContain(n);
-    else expect(toDoctor, "a doctor login with no linked consultant").toContain(n);
+    // The signed-in doctor: a login linked to a consultant hears only of that
+    // consultant's visits; a login with no link hears of every one.
+    await signInAs(page, "doctor");
+    const toDoctor = await alertTexts(page);
+    for (const n of notices) {
+      if (linked) expect(toDoctor, `a doctor linked to ${linked}`).not.toContain(n);
+      else expect(toDoctor, "a doctor login with no linked consultant").toContain(n);
+    }
+  } finally {
+    if (colleague) {
+      await colleague.retire();
+      await colleague.page.context().close();
+    }
   }
 });
 

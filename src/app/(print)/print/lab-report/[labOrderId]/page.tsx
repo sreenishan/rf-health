@@ -9,6 +9,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requireSignedIn } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
 import { labReportTitle } from "@/lib/document-titles";
+import { enteredByText, releaseCaption } from "@/lib/lab-attribution";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,11 @@ export async function generateMetadata({ params }: { params: Promise<{ labOrderI
  * list of the amendments with their reasons, who made them and when. A value
  * corrected before release is simply the value released: nobody outside the
  * laboratory saw the one it replaced.
+ *
+ * Captioned by fact (owner decision D-03, option A; `@/lib/lab-attribution`):
+ * the releasing login is named over the laboratory's release caption unless it
+ * is linked to a consultant (D-03 B), and the login that entered the results
+ * is named above the signature. Who may release is unchanged.
  */
 export default async function LabReportDocument({
   params,
@@ -181,23 +187,33 @@ export default async function LabReportDocument({
         </section>
       )}
 
-      {released?.consultant ? (
-        <SignatureBlock consultant={released.consultant} caption="Reporting Pathologist" />
-      ) : (
-        <div className="sig-block avoid-break mt-10 flex justify-end">
-          <div className="w-[62mm] text-right">
-            <div className="h-[16mm]" />
-            <div className="border-t border-ink pt-1">
-              <p className="text-[11px] font-semibold leading-tight">
-                {released?.name ?? "Laboratory In-Charge"}
-              </p>
-              <p className="mt-0.5 text-[9px] uppercase tracking-wide text-ink-3">
-                Reporting Pathologist
-              </p>
+      {/* Who entered the results and who released them, kept on one page. */}
+      <div className="avoid-break">
+        <p data-entered-by className="mt-3 text-[10px] leading-snug text-ink-2">
+          {enteredByText(ctx.enteredByNames)}
+          {ctx.enteredAt ? ` · ${fmtDateTime(ctx.enteredAt)}` : ""}
+        </p>
+
+        {released?.consultant ? (
+          <div data-released-by>
+            <SignatureBlock consultant={released.consultant} caption={releaseCaption(released)} />
+          </div>
+        ) : (
+          <div data-released-by className="sig-block avoid-break mt-10 flex justify-end">
+            <div className="w-[62mm] text-right">
+              <div className="h-[16mm]" />
+              <div className="border-t border-ink pt-1">
+                <p className="text-[11px] font-semibold leading-tight">
+                  {released?.name ?? "Laboratory In-Charge"}
+                </p>
+                <p className="mt-0.5 text-[9px] uppercase tracking-wide text-ink-3">
+                  {releaseCaption(released)}
+                </p>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </PrintLayout>
   );
 }

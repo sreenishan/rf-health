@@ -1,0 +1,150 @@
+import fs from "node:fs";
+import path from "node:path";
+import { expect, test } from "@playwright/test";
+import { NAV_BY_ROLE, canAccess, type Role } from "../src/lib/access";
+import { ACTION_ROLES, ADMIN_REFUSED, BILL_CORRECTIONS, CLINICAL_ACTIONS, canAct, type ActionName } from "../src/lib/action-roles";
+
+/**
+ * The administrator's scope as pure rules (no page, no server, no database).
+ *
+ * D-09, option B (owner decision of 19 and 21 Oct 2026, P0-15): clinical
+ * records are authored by clinical roles only. The administrator is refused
+ * the 34 clinical actions of the decision's table (decisions-p0.md, D-15),
+ * the surgery fitness decision and visit closures (already refused by their
+ * own rules), and the bill void and line reversal (the owner's answer to the
+ * financial sub-question). It keeps every screen it opened before but the two
+ * that only run an action it is refused, and every other action.
+ */
+
+const ROLES = Object.keys(NAV_BY_ROLE) as Role[];
+const APP = path.resolve(__dirname, "..", "src", "app");
+
+/** The decision's table of clinical actions an administrator could perform (34). */
+const DECISION_TABLE: ActionName[] = [
+  "openConsultation",
+  "saveConsultationNote",
+  "adviseAdmission",
+  "addLabOrder",
+  "addPrescription",
+  "saveRoundNote",
+  "dischargePatient",
+  "addNoteAddendum",
+  "recommendFollowUp",
+  "cancelFollowUp",
+  "changeConsultant",
+  "planSurgery",
+  "sendSurgeryForReview",
+  "resumeSurgeryReview",
+  "scheduleSurgery",
+  "rescheduleSurgery",
+  "completeSurgery",
+  "cancelSurgery",
+  "collectSample",
+  "enterResults",
+  "releaseLabReport",
+  "correctLabResult",
+  "amendLabResult",
+  "raiseRadiologyOrder",
+  "markStudyPerformed",
+  "saveRadiologyReport",
+  "addRadiologyAddendum",
+  "dispenseLine",
+  "mapPrescriptionDrug",
+  "recordOpdVitals",
+  "addWardVitals",
+  "addNursingNote",
+  "registerCasualtyArrival",
+  "codeEncounter",
+];
+
+/** The operational and financial actions the administrator keeps (owner: B, not C). */
+const KEPT: ActionName[] = [
+  "admitPatient",
+  "reserveBed",
+  "releaseBed",
+  "markBedClean",
+  "sendBedToMaintenance",
+  "returnBedToService",
+  "transferBed",
+  "postCharge",
+  "postAllCharges",
+  "addManualLine",
+  "generateFinalBill",
+  "raisePreauth",
+  "decidePreauth",
+  "submitClaim",
+  "recordClaimOutcome",
+  "registerPatient",
+  "bookOpdVisit",
+  "updatePatient",
+  "bookAppointment",
+  "markArrived",
+  "markSeen",
+  "confirmAppointment",
+  "cancelAppointment",
+  "markNoShow",
+  "rescheduleAppointment",
+  "receiveBatch",
+  "raiseIndent",
+  "issueIndent",
+];
+
+test("D-09: the administrator is refused exactly the clinical actions and the two bill corrections", () => {
+  expect(DECISION_TABLE).toHaveLength(34);
+  expect([...CLINICAL_ACTIONS].sort(), "the decision's 34, the fitness decision and visit closure").toEqual(
+    [...DECISION_TABLE, "recordSurgeryDecision", "closeVisit"].sort()
+  );
+  expect([...BILL_CORRECTIONS].sort()).toEqual(["reverseBillLine", "voidBill"]);
+  expect([...ADMIN_REFUSED].sort()).toEqual([...CLINICAL_ACTIONS, ...BILL_CORRECTIONS].sort());
+  expect(ADMIN_REFUSED.size).toBe(38);
+
+  const all = Object.keys(ACTION_ROLES) as ActionName[];
+  const adminOnly = all.filter((a) => (ACTION_ROLES[a] as readonly string[]).includes("admin"));
+  expect(adminOnly, "the masters, users, security and Reset Demo").toHaveLength(15);
+  // Every action is refused, kept, or the administrator's own: 38 + 28 + 15.
+  expect([...ADMIN_REFUSED, ...KEPT, ...adminOnly].sort()).toEqual([...all].sort());
+  for (const a of all) expect(canAct("admin", a), a).toBe(!ADMIN_REFUSED.has(a));
+  for (const a of KEPT) expect(canAct("admin", a), a).toBe(true);
+  for (const a of adminOnly) expect(canAct("admin", a), a).toBe(true);
+});
+
+test("D-09: the roles that run a refused action still may; no other role gains or loses one", () => {
+  for (const a of ADMIN_REFUSED) {
+    for (const role of ROLES.filter((r) => r !== "admin")) {
+      expect(canAct(role, a), `${role} ${a}`).toBe((ACTION_ROLES[a] as readonly string[]).includes(role));
+    }
+  }
+  expect(canAct(null, "addPrescription")).toBe(false);
+  expect(canAct(undefined, "voidBill")).toBe(false);
+});
+
+/** Every screen of the application: each page.tsx under src/app, outside the printed documents. */
+function screens(): string[] {
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name === "page.tsx") {
+        const route = "/" + path.relative(APP, dir).split(path.sep).filter((s) => s && !/^\(.*\)$/.test(s)).join("/");
+        if (!route.startsWith("/print/")) out.push(route.replace(/\[[^\]]+\]/g, "1"));
+      }
+    }
+  };
+  walk(APP);
+  return out.sort();
+}
+
+test("D-09: the administrator opens every screen but Plan Surgery and the casualty intake, which only run actions it is refused", () => {
+  const closed = ["/emergency/new", "/surgeries/new"];
+  const all = screens();
+  expect(all.length).toBeGreaterThan(50);
+  for (const s of closed) expect(all, s).toContain(s);
+  for (const s of all) expect(canAccess("admin", s), s).toBe(!closed.includes(s));
+  // The roles that work there still open them.
+  expect(canAccess("doctor", "/surgeries/new")).toBe(true);
+  expect(canAccess("front_desk", "/emergency/new")).toBe(true);
+  expect(canAccess("nurse", "/emergency/new")).toBe(true);
+  // The administrator's own menu is unchanged and opens.
+  for (const item of NAV_BY_ROLE.admin) expect(canAccess("admin", item.href), item.href).toBe(true);
+});

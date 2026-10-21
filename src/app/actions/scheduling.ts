@@ -829,7 +829,7 @@ class ArrivalRefused extends Error {
  * its one-time token first and told "Already recorded" (@/lib/submission).
  */
 export async function registerCasualtyArrival(formData: FormData) {
-  const staff = await authorize(["front_desk", "nurse"]);
+  const staff = await authorize(["front_desk", "nurse"], "registerCasualtyArrival");
   const patientId = id(formData, "patientId");
   const consultantId = id(formData, "consultantId");
   const payerId = id(formData, "payerId");

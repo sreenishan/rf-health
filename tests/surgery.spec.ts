@@ -11,10 +11,11 @@ import { panel } from "./support/ui";
  *   theatre at an overlapping time is refused, naming the clash; before the
  *   start Mark Completed is disabled, and a completion sent anyway is refused
  *   (tests/surgery-mark-completed.spec.ts: enabled once the start has passed);
- *   the administrator is not offered the decision
- *   form; with Orthopaedics' surgery capability turned off, Orthopaedics
- *   surgeons are no longer offered for planning while the existing case still
- *   shows and can still be cancelled (capability is turned back on in finally).
+ *   the administrator is offered no move on the case, the decision included
+ *   (D-09: surgery is a doctor's); with Orthopaedics' surgery capability turned
+ *   off by the administrator, Orthopaedics surgeons are no longer offered to the
+ *   doctor for planning while the existing case still shows and can still be
+ *   cancelled (capability is turned back on in finally).
  *
  * Needs /surgeries in the doctor's, the front desk's and the nurse's menus
  * (NAV_BY_ROLE in src/lib/access.ts) and migration 0008 applied.
@@ -181,14 +182,18 @@ test("a second case is planned for an Obstetrics & Gynaecology surgeon and sent 
   await expect(page.getByText(/^Sent for review\./).first()).toBeVisible();
 });
 
-test("the administrator is not offered the decision form", async ({ page }) => {
+test("the administrator is not offered the decision form, nor any other move on the case", async ({ page }) => {
   await asAdmin(page);
   await page.goto(secondUrl);
   await expect(page.getByRole("heading", { name: SECOND })).toBeVisible();
   await expect(page.getByRole("button", { name: "Record Decision" })).toHaveCount(0);
   await expect(page.getByRole("radio")).toHaveCount(0);
   await expect(page.getByLabel("Decision notes")).toHaveCount(0);
-  await expect(page.getByText("Only a doctor records the fitness decision for surgery")).toBeVisible();
+  // D-09: every surgery action is clinical; the case is shown for reference.
+  for (const name of ["Send for Review", "Resume Review", "Schedule Surgery", "Mark Completed", "Reschedule Surgery", "Cancel Surgery"]) {
+    await expect(page.getByRole("button", { name }), name).toHaveCount(0);
+  }
+  await expect(page.getByText("Doctors review, schedule, complete or cancel surgery cases.")).toBeVisible();
 });
 
 test("a second case in the same theatre at an overlapping time is refused", async ({ page }) => {
@@ -253,6 +258,8 @@ test("with Orthopaedics' surgery capability off, its surgeons are not offered an
   try {
     await setOrthopaedicsSurgery(page, false);
 
+    // Planning and cancelling are the doctor's (D-09), with the setting the administrator changed.
+    await asDoctor(page);
     // Planning: Orthopaedics surgeons are gone; Obstetrics & Gynaecology still performs surgery.
     await page.goto("/surgeries/new?patientId=3");
     const surgeon = page.getByLabel("Surgeon");
@@ -273,8 +280,10 @@ test("with Orthopaedics' surgery capability off, its surgeons are not offered an
     await page.getByRole("button", { name: "Cancel Surgery" }).click();
     await expect(page.getByText(/^Surgery cancelled\. OT 2 is free at that time again\./).first()).toBeVisible();
   } finally {
+    await asAdmin(page);
     await setOrthopaedicsSurgery(page, true);
   }
+  await asDoctor(page);
   await page.goto("/surgeries/new?patientId=3");
   await expect(page.getByLabel("Surgeon").locator("option", { hasText: ORTHO_SURGEON })).toHaveCount(1);
 });

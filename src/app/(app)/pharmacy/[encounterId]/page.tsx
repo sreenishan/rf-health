@@ -25,6 +25,8 @@ import {
 } from "../_lib/data";
 import { batchOptionLabel, Cap, DASH, Figure, RailList, RailRow, RefusalNotice } from "../_lib/ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
+import { canAct } from "@/lib/action-roles";
+import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
@@ -67,6 +69,10 @@ export default async function DispensePage({
   const sheet = await getEncounterDispensing(encounterId);
   const isBilled = enc.status === STATUS_BILLED;
   const done = sheet.qtyOutstanding === 0;
+  // Issuing and choosing stock items are the pharmacy's; anyone else (the
+  // administrator, D-09) reads the prescription and what went out.
+  const issues = canAct(user.role, "dispenseLine");
+  const maps = canAct(user.role, "mapPrescriptionDrug");
 
   // Drugs on this prescription the store is short of or is about to lose to
   // expiry — the only stock facts that belong on a dispensing screen.
@@ -102,6 +108,8 @@ export default async function DispensePage({
       />
 
       <PatientHeader patient={patient} right={<StatusBadge status={enc.status} />} />
+
+      <ReadOnlyNotice show={!issues && !maps} />
 
       {refused && (
         <Refusal
@@ -167,7 +175,7 @@ export default async function DispensePage({
                   <TH numeric className="w-[52px]">
                     Due
                   </TH>
-                  <TH className="w-[336px]">Issue from batch</TH>
+                  <TH className="w-[336px]">{issues ? "Issue from batch" : "Issue"}</TH>
                 </TR>
               </THead>
               <TBody>
@@ -213,6 +221,8 @@ export default async function DispensePage({
                         drugs={sheet.drugs}
                         encounterId={encounterId}
                         disabled={isBilled}
+                        canIssue={issues}
+                        canMap={maps}
                       />
                     </TD>
                   </TR>
@@ -264,9 +274,9 @@ export default async function DispensePage({
           >
             {sheet.issues.length === 0 ? (
               <p className="px-3 py-4 text-[12px] leading-relaxed text-ink-3">
-                Choose a batch on a line above and issue against it. The batch quantity falls by
-                exactly what goes out, the issue is recorded here, and a Pharmacy line at the
-                drug&apos;s unit rate lands on this patient&apos;s bill.
+                {issues
+                  ? "Choose a batch on a line above and issue against it. The batch quantity falls by exactly what goes out, the issue is recorded here, and a Pharmacy line at the drug's unit rate lands on this patient's bill."
+                  : "Nothing issued yet. The pharmacy issues each line from a batch, and every issue is listed here."}
               </p>
             ) : (
               <Table>
@@ -594,11 +604,16 @@ function IssueControl({
   drugs,
   encounterId,
   disabled,
+  canIssue,
+  canMap,
 }: {
   line: DispenseLine;
   drugs: Drug[];
   encounterId: number;
   disabled: boolean;
+  /** The signed-in role may issue (dispenseLine) and choose stock items (mapPrescriptionDrug). */
+  canIssue: boolean;
+  canMap: boolean;
 }) {
   if (line.outstanding === 0) {
     return (
@@ -615,6 +630,7 @@ function IssueControl({
   }
 
   if (line.source === "unmapped" || !line.drug) {
+    if (!canMap) return <span className="text-[11.5px] text-ink-3">The pharmacy chooses the stock item</span>;
     return <StockItemForm line={line} drugs={drugs} encounterId={encounterId} change={false} />;
   }
 
@@ -624,7 +640,7 @@ function IssueControl({
 
   // A pharmacist's choice can be changed while nothing has gone out against it.
   const changeChoice =
-    line.source === "mapped" && line.dispensed === 0 ? (
+    canMap && line.source === "mapped" && line.dispensed === 0 ? (
       <details className="mt-1.5">
         <summary className="cursor-pointer text-[11.5px] text-ink-3 hover:text-accent">Change stock item</summary>
         <div className="mt-1.5">
@@ -653,6 +669,8 @@ function IssueControl({
       </div>
     );
   }
+
+  if (!canIssue) return <span className="text-[11.5px] text-ink-3">Awaiting issue at the pharmacy counter</span>;
 
   const unit = unitNoun(line.drug.form);
 

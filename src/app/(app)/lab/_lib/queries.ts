@@ -23,6 +23,7 @@ import type { Tone } from "@/components/ui/badge";
 import { CLOSED_VISIT_STATUSES, isClosedVisit } from "@/lib/visit-closure";
 import { consultantAsOf } from "@/lib/stay-movements";
 import { AFTER_RELEASE, historyByResult } from "@/lib/result-corrections";
+import { enteredByIds } from "@/lib/lab-attribution";
 import { isImaging, parseValue, sampleNo, templateFor, type Flag } from "./analytes";
 
 /**
@@ -344,6 +345,11 @@ export type LabRevision = LabResultRevision & { revisedByName: string | null };
 export type LabContext = LabRow & {
   results: LabResult[];
   validatedById: number | null;
+  /**
+   * The logins that entered the results (`entered_by` of the first entry's
+   * rows, `enteredByIds`), by name; empty when none is recorded (D-03 A).
+   */
+  enteredByNames: string[];
   /** Every correction and amendment on the order, oldest first (GAP-008). */
   revisions: LabRevision[];
   /** Who made the latest amendment (the order's amended marker), when amended. */
@@ -393,6 +399,7 @@ export async function labContext(labOrderId: number): Promise<LabContext | null>
       : null,
     validatedByName: validated?.validatedBy ? (names.get(validated.validatedBy) ?? null) : null,
     validatedById: validated?.validatedBy ?? null,
+    enteredByNames: enteredByIds(results).flatMap((id) => names.get(id) ?? []),
     revisions: revisions.map((r) => ({ ...r, revisedByName: names.get(r.revisedBy) ?? null })),
     amendedByName: row.order.amendedBy ? (names.get(row.order.amendedBy) ?? null) : null,
   };

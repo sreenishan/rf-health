@@ -7,7 +7,8 @@ import type { Role } from "@/lib/access";
  * action will accept, so nobody is offered something that ends in "Your role
  * does not allow that action". Keep the two in step when either changes.
  *
- * The administrator passes every `authorize()` call, so `canAct` allows it.
+ * The administrator passes every `authorize()` call except the actions in
+ * ADMIN_REFUSED below, and `canAct` says the same.
  * Pure data with no server imports, so client components can use it too.
  */
 export const ACTION_ROLES = {
@@ -95,17 +96,17 @@ export const ACTION_ROLES = {
   rescheduleAppointment: ["front_desk"],
   registerCasualtyArrival: ["front_desk", "nurse"],
   // visit.ts. closeVisit also refuses by closure: a doctor records Left
-  // Without Being Seen only, and the administrator records neither; pages
-  // ask closuresOffered in @/lib/visit-closure before offering it, not canAct.
+  // Without Being Seen only (the administrator, in ADMIN_REFUSED, records
+  // neither); pages ask closuresOffered in @/lib/visit-closure before
+  // offering it, not canAct.
   closeVisit: ["front_desk", "nurse", "doctor"],
   // transfers.ts (GAP-005): a bed move by the ward nurses or the front desk,
   // a change of treating consultant by a doctor.
   transferBed: ["nurse", "front_desk"],
   changeConsultant: ["doctor"],
-  // surgery.ts (front desk and nurses read the surgery list; doctors run it).
-  // recordSurgeryDecision also refuses every role but doctor itself, the
-  // administrator included: pages ask canRecordSurgeryDecision in
-  // @/lib/surgery before offering the form, not canAct.
+  // surgery.ts (front desk and nurses read the surgery list; doctors run it,
+  // the administrator never: ADMIN_REFUSED). recordSurgeryDecision also asks
+  // canRecordSurgeryDecision in @/lib/surgery: a user whose role IS doctor.
   planSurgery: ["doctor"],
   sendSurgeryForReview: ["doctor"],
   recordSurgeryDecision: ["doctor"],
@@ -118,9 +119,85 @@ export const ACTION_ROLES = {
 
 export type ActionName = keyof typeof ACTION_ROLES;
 
-/** May this role run this server action? The administrator always may. */
+/**
+ * Clinical records are authored by clinical roles only (owner decision D-09,
+ * option B, P0-15; 19 and 21 Oct 2026): notes and addenda, orders (imaging
+ * included), prescriptions, discharge, follow-ups, the change of treating
+ * consultant, the surgery case from planning to completion, sample collection,
+ * results, release and their corrections, radiology studies, reports and
+ * addenda, dispensing and drug mapping, vitals and nursing notes, casualty
+ * registration with its triage, and MRD coding. The surgery fitness decision
+ * and visit closures were already refused to the administrator by their own
+ * rules (canRecordSurgeryDecision, canCloseVisit); they are here too, so the
+ * refusal is the same and is logged (GAP-090).
+ */
+export const CLINICAL_ACTIONS = [
+  // clinical.ts
+  "openConsultation",
+  "saveConsultationNote",
+  "adviseAdmission",
+  "addLabOrder",
+  "addPrescription",
+  "saveRoundNote",
+  "dischargePatient",
+  "addNoteAddendum",
+  // follow-up.ts
+  "recommendFollowUp",
+  "cancelFollowUp",
+  // transfers.ts
+  "changeConsultant",
+  // surgery.ts
+  "planSurgery",
+  "sendSurgeryForReview",
+  "recordSurgeryDecision",
+  "resumeSurgeryReview",
+  "scheduleSurgery",
+  "rescheduleSurgery",
+  "completeSurgery",
+  "cancelSurgery",
+  // diagnostics.ts
+  "collectSample",
+  "enterResults",
+  "releaseLabReport",
+  "correctLabResult",
+  "amendLabResult",
+  "raiseRadiologyOrder",
+  "markStudyPerformed",
+  "saveRadiologyReport",
+  "addRadiologyAddendum",
+  // pharmacy.ts
+  "dispenseLine",
+  "mapPrescriptionDrug",
+  // nursing.ts
+  "recordOpdVitals",
+  "addWardVitals",
+  "addNursingNote",
+  // scheduling.ts
+  "registerCasualtyArrival",
+  // mrd.ts
+  "codeEncounter",
+  // visit.ts
+  "closeVisit",
+] as const satisfies readonly ActionName[];
+
+/** The two owner-approved corrections of a final bill: the billing desk's alone (D-09, owner 21 Oct 2026). */
+export const BILL_CORRECTIONS = ["voidBill", "reverseBillLine"] as const satisfies readonly ActionName[];
+
+/**
+ * The actions the administrator is refused: the one list. Each of these
+ * actions names itself to the role check (`await authorize(["doctor"],
+ * "addPrescription")`), which refuses the administrator as it refuses any
+ * other role outside the list, and records the refusal; canAct hides their
+ * forms and buttons, and canAccess closes a screen that only runs one of them
+ * (ACTION_SCREENS in @/lib/access). The administrator keeps every screen it
+ * opens (clinical ones read-only), the masters, users, audit and reports, and
+ * every other action. No break-glass.
+ */
+export const ADMIN_REFUSED: ReadonlySet<ActionName> = new Set<ActionName>([...CLINICAL_ACTIONS, ...BILL_CORRECTIONS]);
+
+/** May this role run this server action? The administrator may, except the ADMIN_REFUSED actions. */
 export function canAct(role: string | null | undefined, action: ActionName): boolean {
   if (!role) return false;
-  if (role === "admin") return true;
+  if (role === "admin") return !ADMIN_REFUSED.has(action);
   return (ACTION_ROLES[action] as readonly string[]).includes(role);
 }

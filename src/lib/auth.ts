@@ -8,6 +8,7 @@ import { flash } from "@/lib/flash";
 import { secureCookies } from "@/lib/deployment";
 import { recordActionRefused, recordPageRefused, recordSecurityEvent, type SecurityEventInput } from "@/lib/security-log";
 import { NAV_BY_ROLE, canAccess, landingFor, type Role } from "@/lib/access";
+import { ADMIN_REFUSED, type ActionName } from "@/lib/action-roles";
 
 export { NAV_BY_ROLE, canAccess, landingFor };
 
@@ -135,7 +136,9 @@ export async function endSession(): Promise<void> {
  * but Next renders a page segment independently of its layout (and serializes
  * its data into the response), so a layout-only check hides a page without
  * withholding it. Signed out → /login; a password to change first → /account;
- * outside the role's screens → /no-access.
+ * outside the role's screens → /no-access. Also the first statement of a
+ * printed document narrower than every signed-in role: the bill, which only
+ * BILL_PRINT_ROLES print (D-10; canAccess decides, as for a screen).
  */
 export async function requirePageAccess(): Promise<AppUser> {
   const signedIn = await getSignedIn();
@@ -153,7 +156,7 @@ export async function requirePageAccess(): Promise<AppUser> {
   return signedIn.user;
 }
 
-/** First statement of every printable document: any signed-in user may print. */
+/** First statement of every other printable document: any signed-in user may print it (D-10 stage 2 to come). */
 export async function requireSignedIn(): Promise<AppUser> {
   const signedIn = await getSignedIn();
   if (!signedIn) redirect("/login");
@@ -175,12 +178,20 @@ export async function isDemoMode(): Promise<boolean> {
 
 /**
  * Gate for server actions. Signed out → the login page. A password to change
- * first → My Account. Signed in without one of `roles` (the administrator
- * always passes) → back where they came from with an error toast, and a
- * security event naming the login, its role and the action (GAP-090; at most
- * one per login and action a minute). Returns the user when allowed.
+ * first → My Account. Signed in without one of `roles` → back where they came
+ * from with an error toast, and a security event naming the login, its role
+ * and the action (GAP-090; at most one per login and action a minute).
+ * Returns the user when allowed.
+ *
+ * The administrator passes, except for an action in ADMIN_REFUSED (owner
+ * decision D-09: clinical records are authored by clinical roles only, and a
+ * final bill is corrected by billing only). Those actions name themselves,
+ * `await authorize(["doctor"], "addPrescription")`, and the administrator is
+ * refused them exactly as any other role outside `roles` is: before anything
+ * is read or written. The name also names the action in the refusal's event
+ * when the form was sent without its script.
  */
-export async function authorize(roles: Role[] = []): Promise<AppUser> {
+export async function authorize(roles: Role[] = [], action?: ActionName): Promise<AppUser> {
   const signedIn = await getSignedIn();
   if (!signedIn) redirect("/login");
   if (signedIn.passwordChangeRequired) {
@@ -188,8 +199,11 @@ export async function authorize(roles: Role[] = []): Promise<AppUser> {
     redirect("/account");
   }
   const user = signedIn.user;
-  if (roles.length > 0 && user.role !== "admin" && !roles.includes(user.role as Role)) {
-    await recordActionRefused(user, roles);
+  const refused =
+    roles.length > 0 &&
+    (user.role === "admin" ? !!action && ADMIN_REFUSED.has(action) : !roles.includes(user.role as Role));
+  if (refused) {
+    await recordActionRefused(user, roles, action ?? null);
     await flash("Your role does not allow that action.", "error");
     const back = (await headers()).get("referer");
     let path = landingFor(user.role);

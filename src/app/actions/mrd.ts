@@ -19,7 +19,7 @@ import { CLOSED_VISIT_STATUSES, isClosedVisit } from "@/lib/visit-closure";
  * The coder is the signed-in user, never a value posted by the form.
  */
 export async function codeEncounter(formData: FormData): Promise<void> {
-  const user = await authorize(["mrd"]);
+  const user = await authorize(["mrd"], "codeEncounter");
   const encounterId = Number(formData.get("encounterId"));
   const primaryId = Number(formData.get("primaryCodeId"));
   const secondaryIds = formData

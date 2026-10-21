@@ -22,14 +22,60 @@ workstreams produce one coherent application rather than seven dialects.
   signed-in user, backed by a server-side session. A role opens only the screens
   in its own menu (`canAccess` in `@/lib/access`, checked by the app shell), and
   **every server action that changes data starts with `await authorize([...roles])`**
-  (the administrator always passes). Demo mode (Masters, Security) adds
-  one-click profiles and the role switcher; the server refuses them when it is off.
+  (the administrator passes, except the actions it is refused: below). Demo mode
+  (Masters, Security) adds one-click profiles and the role switcher; the server
+  refuses them when it is off.
+- **Clinical records are authored by clinical roles only** (owner decision D-09,
+  option B, P0-15; 19 and 21 Oct 2026). The administrator is refused every
+  action in `ADMIN_REFUSED` (`@/lib/action-roles`): the 36 `CLINICAL_ACTIONS`
+  (notes and addenda, orders and imaging orders, prescriptions, discharge,
+  follow-ups, the change of treating consultant, every surgery action from
+  planning to completion, the fitness decision included, sample collection,
+  result entry, release, correction and amendment, radiology orders, study
+  performed, reports and addenda, dispensing and drug mapping, OPD and ward
+  vitals, nursing notes, casualty registration with its triage, MRD coding and
+  visit closures) and the two bill corrections, `voidBill` and
+  `reverseBillLine`. That list is the one source: each of those actions names
+  itself to its role check, `await authorize(["doctor"], "addPrescription")`,
+  which refuses the administrator as it refuses any role outside the list
+  ("Your role does not allow that action."), before anything is read or
+  written, and records the refusal (GAP-090); `canAct` hides those forms and
+  buttons on every screen; `canAccess` closes a screen that only runs one of
+  them (`/surgeries/new`, `/emergency/new`; a departure from option B's
+  "canAccess unchanged", taken because each screen is only a form for a refused
+  action (GAP-210, UI-11); accepted by the owner on 21 Oct 2026). The administrator keeps every other
+  screen, the clinical ones read-only (`<ReadOnlyNotice>` from
+  `@/components/read-only-notice` says so), the masters, users, audit and
+  reports, and every other operational and financial action. No break-glass: a
+  clinician who also administers has two logins. The one-click Administrator
+  card stays (demo mode); its clinical screens are read-only.
+- **Need-to-know, stage 1** (owner decision D-10, option B, P0-16; 19 and 21
+  Oct 2026). Three role lists in `@/lib/access`, used by the server and the
+  screens alike:
+  - Patient search (Ctrl+K, `/api/search`, which matches names, UHIDs and
+    phone numbers) answers only `PATIENT_SEARCH_ROLES`: the front desk, doctor,
+    billing and the administrator (the patient register's roles). Any other
+    signed-in role gets 403 and nothing else, and the shell offers it no search
+    box, no Ctrl+K and no Help entry for it (`canSearchPatients`). No rate
+    limit (owner: not now).
+  - A bill (`/print/bill/*`, provisional or final) prints for
+    `BILL_PRINT_ROLES` only: billing, insurance and the administrator, not the
+    front desk. The page starts with `requirePageAccess()` and `canAccess`
+    decides, so any other role gets the No access screen and a refusal event
+    (GAP-090), and a link to a bill is shown only where `canAccess` allows it
+    (the patient record's Documents tab lists bills only to those roles).
+    Every other document (prescription, discharge summary, lab and radiology
+    reports) still prints for any signed-in role: per-document lists are
+    stage 2, not decided yet.
+  - The follow-up list shows a patient's mobile number under the name only to
+    `FOLLOW_UP_PHONE_ROLES`: the front desk and the administrator (UI-36).
 - **Corrections are audited.** A change to an existing record writes an
   `audit_log` row via `recordAudit()` from `@/lib/audit`: who, when, each field's
   old and new value, and a required reason. Clinical notes are never edited
   (add a signed addendum); bills are voided and reissued, never altered.
 - **Owner-approved bill exceptions to forward-only.** Two, both billing role
-  only and both audited in the same transaction as the change:
+  only (the administrator is refused both, D-09) and both audited in the same
+  transaction as the change:
   - **Void** (`voidBill`): a final bill is voided with a reason from
     `VOID_REASONS`; it stays on record (`bill_void`), the visit reopens for
     billing and the next final bill is a revision (`…-R1`). It reopens **for
@@ -130,6 +176,18 @@ workstreams produce one coherent application rather than seven dialects.
   - Both forms post `basis`, the count of changes (or addenda) they were
     drawn on: a double submission writes one row ("Already recorded"), and a
     form drawn before someone else's change saves nothing.
+- **A lab report is captioned by fact** (owner decision D-03, option A, 19 Oct
+  2026; `@/lib/lab-attribution`). The printed report names the releasing login
+  over "Released by · Laboratory"; "Reporting Pathologist" is printed only for
+  a releaser linked to a consultant, which no lab or administrator login can
+  be yet (`saveUser` links doctor logins only; D-03 B will link lab logins to
+  a pathology consultant). The result screen and the print name the login that
+  entered the results ("Entered by", the `entered_by` of the first entry; a
+  row a correction adds is named by its change on the result screen; the
+  print lists only amendments after release, so a correction before release
+  is not attributed there). The caption wording is with the owner's advisers
+  and is written only in that module. Who may release is unchanged (D-03 C
+  not approved), and so is the print footer (D-40).
 - **Security events are audited.** Sign-ins, sign-outs, user and role changes,
   passwords set or changed, demo mode, Reset Demo and every masters save write
   a `security_event` row via `recordSecurityEvent()` from `@/lib/security-log`,
@@ -151,15 +209,18 @@ workstreams produce one coherent application rather than seven dialects.
   nothing). An attempt that cannot be counted is refused unchecked ("try
   again shortly"); only a missing `sign_in_failure` table (SQLSTATE 42P01)
   lets sign-in through without the lock.
-- **Pages that only run one action** (`/surgeries/new`, `/appointments/new`)
-  open for exactly the roles of that action (`ACTION_SCREENS` in
-  `@/lib/access`, from `ACTION_ROLES`). A link to another module's screen is
+- **Pages that only run one action** (`/surgeries/new`, `/appointments/new`,
+  `/emergency/new`) open for exactly the roles of that action (`ACTION_SCREENS`
+  in `@/lib/access`, by `canAct`: `ACTION_ROLES`, and the administrator unless
+  the action is in `ADMIN_REFUSED`). A link to another module's screen is
   shown only when `canAccess` allows it. Route ids are read with `parseId`
   (`@/lib/ids`): an id outside the integer range is not found, not an error.
   `tests/access-matrix.spec.ts` holds every screen, document, API route and
   server action to these rules for every role (and signed out), and every
   action to `authorize([...])` as its first statement, copied exactly in
-  `ACTION_ROLES`: a new screen or action is covered the day it is added.
+  `ACTION_ROLES` and naming itself exactly when it is in `ADMIN_REFUSED` (the
+  administrator refused those, with one refusal event each): a new screen or
+  action is covered the day it is added.
 - **Safe by default.** Reset Demo, auto-seeding and non-Secure cookies need an
   explicit environment flag (`@/lib/deployment`); no password is ever written
   in the code (seeded logins use `HMS_SEED_PASSWORD`).
@@ -167,7 +228,12 @@ workstreams produce one coherent application rather than seven dialects.
   no placeholder copy, no screen that renders nothing on the happy path.
 - **Do not build:** audit logs, permission checks, duplicate detection, locking,
   CSV import, dashboards, settings screens, validation beyond `required`. If the journey seems to need one,
-  stop and report rather than building it.
+  stop and report rather than building it. Owner exception (19 and 21 Oct
+  2026): the permission checks of D-09 (`ADMIN_REFUSED` in
+  `@/lib/action-roles`) and of D-10 stage 1 (`PATIENT_SEARCH_ROLES`,
+  `BILL_PRINT_ROLES`, `FOLLOW_UP_PHONE_ROLES` in `@/lib/access`) are approved
+  and kept as code-level lists; anything further (per-document print lists, a
+  view and print log, a permissions screen) still needs the owner first.
 - **Never invent data.** Realistic Indian names, plausible rates. No "Test
   Patient 1", no lorem ipsum.
 

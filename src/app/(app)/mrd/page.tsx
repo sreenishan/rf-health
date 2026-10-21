@@ -7,6 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { getCodingWorklist, getCaseRecords, mrdPosition } from "./_lib/data";
 import { CaseSheetMark } from "./_lib/ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
+import { canAct } from "@/lib/action-roles";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,8 @@ export const dynamic = "force-dynamic";
  */
 export default async function MrdWorklistPage() {
   const user = await requirePageAccess();
+  // Coding is medical records': anyone else (the administrator, D-09) views the case.
+  const codes = canAct(user.role, "codeEncounter");
   const now = new Date();
   const worklist = await getCodingWorklist(now);
   const records = await getCaseRecords(undefined, now);
@@ -122,10 +125,10 @@ export default async function MrdWorklistPage() {
                   <TD>
                     <Link
                       href={`/mrd/${r.encounterId}`}
-                      aria-label={`Code ${r.patientName}, ${r.uhid}`}
+                      aria-label={`${codes ? "Code" : "View"} ${r.patientName}, ${r.uhid}`}
                       className={buttonVariants({ size: "sm", variant: "secondary" })}
                     >
-                      Code
+                      {codes ? "Code" : "View"}
                     </Link>
                   </TD>
                 </TR>

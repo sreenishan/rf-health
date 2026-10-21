@@ -118,7 +118,7 @@ async function lockLabOrder(tx: Tx, labOrderId: number) {
  * inside the same transaction, so two collections can never share a number.
  */
 export async function collectSample(fd: FormData) {
-  const user = await authorize(["lab"]);
+  const user = await authorize(["lab"], "collectSample");
   const labOrderId = num(fd, "labOrderId");
   const to = backTo(fd, "/lab");
 
@@ -176,7 +176,7 @@ export async function collectSample(fd: FormData) {
  * submissions of the same panel cannot both land: the order is claimed first.
  */
 export async function enterResults(fd: FormData) {
-  const user = await authorize(["lab"]);
+  const user = await authorize(["lab"], "enterResults");
   const labOrderId = num(fd, "labOrderId");
   if (!isId(labOrderId)) redirect("/lab/results");
 
@@ -261,7 +261,7 @@ export async function enterResults(fd: FormData) {
  * that would be released, so the pathologist reviews them and releases again.
  */
 export async function releaseLabReport(fd: FormData) {
-  const user = await authorize(["lab"]);
+  const user = await authorize(["lab"], "releaseLabReport");
   const labOrderId = num(fd, "labOrderId");
   if (!isId(labOrderId)) redirect("/lab/results");
   const basis = basisOf(str(fd, "basis"));
@@ -528,7 +528,7 @@ async function reviseLabResult(user: AppUser, fd: FormData, stage: RevisionStage
  * once the report is released: a released value is amended instead.
  */
 export async function correctLabResult(fd: FormData) {
-  const user = await authorize(["lab"]);
+  const user = await authorize(["lab"], "correctLabResult");
   await reviseLabResult(user, fd, BEFORE_RELEASE);
 }
 
@@ -538,7 +538,7 @@ export async function correctLabResult(fd: FormData) {
  * alerted. Refused before release: an unreleased value is corrected instead.
  */
 export async function amendLabResult(fd: FormData) {
-  const user = await authorize(["lab"]);
+  const user = await authorize(["lab"], "amendLabResult");
   await reviseLabResult(user, fd, AFTER_RELEASE);
 }
 
@@ -558,7 +558,7 @@ const REPORTED = "reported" satisfies RadiologyStage;
  * The same form sent twice raises one study (@/lib/submission).
  */
 export async function raiseRadiologyOrder(fd: FormData) {
-  const user = await authorize(["radiology"]);
+  const user = await authorize(["radiology"], "raiseRadiologyOrder");
   const encounterId = num(fd, "encounterId");
   const sent = submissionOf(fd, "raiseRadiologyOrder", user.id);
   const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
@@ -595,7 +595,7 @@ export async function raiseRadiologyOrder(fd: FormData) {
 
 /** The study has been acquired. Ordered → performed, and no further. */
 export async function markStudyPerformed(fd: FormData) {
-  await authorize(["radiology"]);
+  await authorize(["radiology"], "markStudyPerformed");
   const orderId = num(fd, "orderId");
   const to = backTo(fd, "/radiology");
 
@@ -620,16 +620,16 @@ class RolledBack extends Error {}
  * `radiology_addendum` name a consultant, so the name chosen is checked
  * against the session: a login linked to a consultant signs in its own name
  * only. A login with no consultant link (the radiology desk transcribing a
- * dictated report) and the administrator choose the radiologist, who must be
- * one of the radiologists the form offers. Returns the consultant's id, or the
- * sentence to show.
+ * dictated report) chooses the radiologist, who must be one of the
+ * radiologists the form offers (the administrator signs nothing: it is refused
+ * these actions, D-09). Returns the consultant's id, or the sentence to show.
  */
 async function signingRadiologist(
   user: AppUser,
   chosen: number,
   say: { notOwn: string; choose: string }
 ): Promise<{ id: number } | { error: string }> {
-  if (user.role !== "admin" && user.consultantId) {
+  if (user.consultantId) {
     if (isId(chosen) && chosen !== user.consultantId) return { error: say.notOwn };
     return { id: user.consultantId };
   }
@@ -651,11 +651,11 @@ async function signingRadiologist(
  * column for the login that pressed Sign, so the name on the report is checked
  * against the session: a login linked to a consultant signs in its own name
  * only. A login with no consultant link (the radiology desk transcribing a
- * dictated report) and the administrator choose the reporting radiologist, who
- * must be one of the radiologists the form offers.
+ * dictated report) chooses the reporting radiologist, who must be one of the
+ * radiologists the form offers.
  */
 export async function saveRadiologyReport(fd: FormData) {
-  const user = await authorize(["radiology"]);
+  const user = await authorize(["radiology"], "saveRadiologyReport");
   const orderId = num(fd, "orderId");
   if (!isId(orderId)) redirect("/radiology");
   const back = `/radiology/report/${orderId}`;
@@ -747,7 +747,7 @@ export async function saveRadiologyReport(fd: FormData) {
  * transaction.
  */
 export async function addRadiologyAddendum(fd: FormData) {
-  const user = await authorize(["radiology"]);
+  const user = await authorize(["radiology"], "addRadiologyAddendum");
   const orderId = num(fd, "orderId");
   if (!isId(orderId)) redirect("/radiology");
   const back = `/radiology/report/${orderId}`;

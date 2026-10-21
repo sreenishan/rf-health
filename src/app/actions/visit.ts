@@ -71,7 +71,7 @@ const label = (status: string) => ENCOUNTER_STATUS[status as EncounterStatus] ??
  *   still to come, a new appointment is booked, as for any cancellation.
  */
 export async function closeVisit(fd: FormData) {
-  const user = await authorize(["front_desk", "nurse", "doctor"]);
+  const user = await authorize(["front_desk", "nurse", "doctor"], "closeVisit");
   const back = backTo(fd, landingFor(user.role));
   const encounterId = Number(str(fd, "encounterId"));
   if (!Number.isInteger(encounterId) || encounterId <= 0) redirect(back);
@@ -82,7 +82,8 @@ export async function closeVisit(fd: FormData) {
     await flash("Not closed. Choose why the visit is being closed.", "error");
     redirect(back);
   }
-  // authorize() lets the administrator through; the closure rule does not.
+  // The closure rule: a doctor records Left Without Being Seen only (the
+  // administrator was refused by authorize(), D-09).
   if (!canCloseVisit(user.role, closure)) {
     await flash(closerRefusal(user.role, closure), "error");
     redirect(back);

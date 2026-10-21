@@ -77,7 +77,7 @@ import { isClosedVisit } from "@/lib/visit-closure";
  * Clinical safety: nothing here decides anything clinical. A decision is the
  * doctor's explicit choice and notes, attributed to the signed-in user with a
  * timestamp, and only a user whose role is doctor may record one (the
- * administrator passes authorize() but is refused by recordSurgeryDecision).
+ * administrator is refused every surgery action, D-09).
  *
  * Surgery capability is configuration: planning and scheduling require that
  * the surgeon's specialty is active and performs surgery at that moment,
@@ -272,7 +272,7 @@ function clashUrl(back: string, clash: Clash, form: "schedule" | "reschedule", s
  * The same plan form sent twice files one case (@/lib/submission).
  */
 export async function planSurgery(formData: FormData) {
-  const user = await authorize(["doctor"]);
+  const user = await authorize(["doctor"], "planSurgery");
   const patientId = parsePositiveId(field(formData, "patientId"));
   if (!patientId) redirect("/surgeries/new");
   const back = withParams("/surgeries/new", { patientId });
@@ -412,7 +412,7 @@ export async function planSurgery(formData: FormData) {
 
 /** tentative → under_review. */
 export async function sendSurgeryForReview(formData: FormData) {
-  const user = await authorize(["doctor"]);
+  const user = await authorize(["doctor"], "sendSurgeryForReview");
   const surgeryId = await surgeryIdFrom(formData);
   const back = `/surgeries/${surgeryId}`;
 
@@ -437,7 +437,7 @@ export async function sendSurgeryForReview(formData: FormData) {
 
 /** deferred or investigations → under_review: the clinician takes the case up again. */
 export async function resumeSurgeryReview(formData: FormData) {
-  const user = await authorize(["doctor"]);
+  const user = await authorize(["doctor"], "resumeSurgeryReview");
   const surgeryId = await surgeryIdFrom(formData);
   const back = `/surgeries/${surgeryId}`;
 
@@ -474,11 +474,11 @@ const DECISION_DONE: Record<SurgeryDecision, string> = {
  * doctor, as the signed-in user, now.
  */
 export async function recordSurgeryDecision(formData: FormData) {
-  const user = await authorize(["doctor"]);
+  const user = await authorize(["doctor"], "recordSurgeryDecision");
   const surgeryId = await surgeryIdFrom(formData);
   const back = `/surgeries/${surgeryId}`;
-  // authorize() lets the administrator through; a fitness decision is a
-  // clinician's alone (owner decision), so the role itself must be doctor.
+  // A fitness decision is a clinician's alone (owner decision): the role
+  // itself must be doctor (authorize() refuses the administrator, D-09).
   if (!canRecordSurgeryDecision(user.role)) {
     await flash("Not recorded. Only a doctor can record a fitness decision for surgery.", "error");
     redirect(back);
@@ -613,7 +613,7 @@ export async function recordSurgeryDecision(formData: FormData) {
  * reserves a theatre.
  */
 export async function scheduleSurgery(formData: FormData) {
-  const user = await authorize(["doctor"]);
+  const user = await authorize(["doctor"], "scheduleSurgery");
   const surgeryId = await surgeryIdFrom(formData);
   const back = `/surgeries/${surgeryId}`;
 
@@ -692,7 +692,7 @@ export async function scheduleSurgery(formData: FormData) {
  * once; the second is told it is already in that slot.
  */
 export async function rescheduleSurgery(formData: FormData) {
-  const user = await authorize(["doctor"]);
+  const user = await authorize(["doctor"], "rescheduleSurgery");
   const surgeryId = await surgeryIdFrom(formData);
   const back = `/surgeries/${surgeryId}`;
 
@@ -823,7 +823,7 @@ export async function rescheduleSurgery(formData: FormData) {
  * case already scheduled can always be closed.
  */
 export async function completeSurgery(formData: FormData) {
-  const user = await authorize(["doctor"]);
+  const user = await authorize(["doctor"], "completeSurgery");
   const surgeryId = await surgeryIdFrom(formData);
   const back = `/surgeries/${surgeryId}`;
 
@@ -860,7 +860,7 @@ export async function completeSurgery(formData: FormData) {
  * planned again as a new case if it is still needed. No capability check.
  */
 export async function cancelSurgery(formData: FormData) {
-  const user = await authorize(["doctor"]);
+  const user = await authorize(["doctor"], "cancelSurgery");
   const surgeryId = await surgeryIdFrom(formData);
   const back = `/surgeries/${surgeryId}`;
   const reason = field(formData, "reason");

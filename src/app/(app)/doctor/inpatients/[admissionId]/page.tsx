@@ -27,6 +27,7 @@ import { TemplateForm } from "@/components/template-form";
 import { NoteDraftKeeper, NoteDraftSpent } from "@/components/note-draft-keeper";
 import { TemplateView } from "@/components/template-view";
 import { NoteAddenda } from "@/components/note-addenda";
+import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -150,6 +151,10 @@ export default async function InpatientChartPage({
     : "This stay has ended, so nothing more can be added to it.";
   const stay = dayOfStay(adm.admittedAt, adm.dischargedAt ?? new Date());
   const labTotal = investigationsTotal(investigations);
+  // Round notes and the discharge are the doctor's; anyone else (the
+  // administrator, D-09) reads the chart with no form on it.
+  const writesRound = canAct(user.role, "saveRoundNote");
+  const discharges = canAct(user.role, "dischargePatient");
 
   // Bed moves and consultant changes during this stay (GAP-005). The treating
   // consultant may be handed over while the stay is open.
@@ -241,6 +246,8 @@ export default async function InpatientChartPage({
 
       <PatientHeader patient={pt} right={<StatusBadge status={enc.status} />} />
 
+      <ReadOnlyNotice show={!writesRound} />
+
       {/* ── Stay context. Figures first, the facts that carry them after. ── */}
       <StatStrip>
         <Figure label="Day of stay" value={`Day ${stay}`} hint={fmtDate(adm.admittedAt)} />
@@ -299,8 +306,9 @@ export default async function InpatientChartPage({
           >
             {notes.length === 0 ? (
               <PadEmpty>
-                No notes signed on this encounter yet. The first ward round note below starts the
-                chart.
+                {writesRound && !discharged
+                  ? "No notes signed on this encounter yet. The first ward round note below starts the chart."
+                  : "No notes signed on this encounter yet."}
               </PadEmpty>
             ) : (
               notes.map((n) => {
@@ -345,95 +353,95 @@ export default async function InpatientChartPage({
             )}
           </Panel>
 
-          {!discharged && (
-            <>
-              <Panel
-                title="Ward Round Note"
-                actions={
-                  <span className="text-[11px] text-ink-3">
-                    Day {stay} · {fmtDate(new Date())}
-                  </span>
-                }
-                bodyClassName="p-0"
-              >
-                <form action={saveRoundNote}>
-                  <NoImplicitSubmit />
-                  <SubmissionToken />
-                  <input type="hidden" name="admissionId" value={adm.id} />
-                  <input type="hidden" name="templateKey" value={template.key} />
-                  {/* Keeps the round note through an order raised meanwhile or a
-                      refused save; the count of this doctor's own notes retires it once they sign. */}
-                  <NoteDraftKeeper draftKey={roundDraftKey} version={notes.filter((n) => n.authoredBy === user.id).length} />
-                  <NoteBands>
-                    <TemplateForm template={template} mode="round" specialty={specialtySection} />
-                  </NoteBands>
-                  <NoteActionBar
-                    note={
-                      <>
-                        <Lock size={12} className="shrink-0" />
-                        Saved as a fresh signed entry. Earlier notes are never overwritten.
-                      </>
-                    }
-                  >
-                    <SubmitButton>Save Round Note</SubmitButton>
-                  </NoteActionBar>
-                </form>
-              </Panel>
+          {!discharged && writesRound && (
+            <Panel
+              title="Ward Round Note"
+              actions={
+                <span className="text-[11px] text-ink-3">
+                  Day {stay} · {fmtDate(new Date())}
+                </span>
+              }
+              bodyClassName="p-0"
+            >
+              <form action={saveRoundNote}>
+                <NoImplicitSubmit />
+                <SubmissionToken />
+                <input type="hidden" name="admissionId" value={adm.id} />
+                <input type="hidden" name="templateKey" value={template.key} />
+                {/* Keeps the round note through an order raised meanwhile or a
+                    refused save; the count of this doctor's own notes retires it once they sign. */}
+                <NoteDraftKeeper draftKey={roundDraftKey} version={notes.filter((n) => n.authoredBy === user.id).length} />
+                <NoteBands>
+                  <TemplateForm template={template} mode="round" specialty={specialtySection} />
+                </NoteBands>
+                <NoteActionBar
+                  note={
+                    <>
+                      <Lock size={12} className="shrink-0" />
+                      Saved as a fresh signed entry. Earlier notes are never overwritten.
+                    </>
+                  }
+                >
+                  <SubmitButton>Save Round Note</SubmitButton>
+                </NoteActionBar>
+              </form>
+            </Panel>
+          )}
 
-              <Panel
-                title="Discharge"
-                actions={
-                  <Badge tone="warn" dot>
-                    Releases {place ? `bed ${place.bedNumber}` : "the bed"}
-                  </Badge>
-                }
-                bodyClassName="p-0"
-              >
-                <form action={dischargePatient}>
-                  <NoImplicitSubmit />
-                  <SubmissionToken />
-                  <input type="hidden" name="admissionId" value={adm.id} />
-                  {/* Keeps the summary through an order raised meanwhile or a refused discharge. */}
-                  <NoteDraftKeeper draftKey={dischargeDraftKey} />
-                  <div className="border-b border-line px-3.5 py-3">
-                    <FieldGrid>
-                      <Field label="Discharge Type" span={5} required>
-                        <Select name="dischargeType" defaultValue="" required>
-                          <option value="" disabled>
-                            Select…
+          {!discharged && discharges && (
+            <Panel
+              title="Discharge"
+              actions={
+                <Badge tone="warn" dot>
+                  Releases {place ? `bed ${place.bedNumber}` : "the bed"}
+                </Badge>
+              }
+              bodyClassName="p-0"
+            >
+              <form action={dischargePatient}>
+                <NoImplicitSubmit />
+                <SubmissionToken />
+                <input type="hidden" name="admissionId" value={adm.id} />
+                {/* Keeps the summary through an order raised meanwhile or a refused discharge. */}
+                <NoteDraftKeeper draftKey={dischargeDraftKey} />
+                <div className="border-b border-line px-3.5 py-3">
+                  <FieldGrid>
+                    <Field label="Discharge Type" span={5} required>
+                      <Select name="dischargeType" defaultValue="" required>
+                        <option value="" disabled>
+                          Select…
+                        </option>
+                        {DISCHARGE_TYPES.map((d) => (
+                          <option key={d} value={d}>
+                            {d}
                           </option>
-                          {DISCHARGE_TYPES.map((d) => (
-                            <option key={d} value={d}>
-                              {d}
-                            </option>
-                          ))}
-                        </Select>
-                      </Field>
-                    </FieldGrid>
-                  </div>
-                  {chartReference.length > 0 && (
-                    <ChartCarryOver heading="On the chart" groups={chartReference} />
-                  )}
-                  <NoteBands>
-                    <TemplateForm template={DISCHARGE_TEMPLATE} />
-                  </NoteBands>
-                  <NoteActionBar
-                    note={
-                      <>
-                        <Lock size={12} className="shrink-0" />
-                        Completing discharge releases {place ? `bed ${place.bedNumber}` : "the bed"}
-                        {" "}and closes the encounter for billing.
-                      </>
-                    }
-                  >
-                    <SubmitButton size="lg">
-                      <Printer size={14} />
-                      Complete Discharge &amp; Print Summary
-                    </SubmitButton>
-                  </NoteActionBar>
-                </form>
-              </Panel>
-            </>
+                        ))}
+                      </Select>
+                    </Field>
+                  </FieldGrid>
+                </div>
+                {chartReference.length > 0 && (
+                  <ChartCarryOver heading="On the chart" groups={chartReference} />
+                )}
+                <NoteBands>
+                  <TemplateForm template={DISCHARGE_TEMPLATE} />
+                </NoteBands>
+                <NoteActionBar
+                  note={
+                    <>
+                      <Lock size={12} className="shrink-0" />
+                      Completing discharge releases {place ? `bed ${place.bedNumber}` : "the bed"}
+                      {" "}and closes the encounter for billing.
+                    </>
+                  }
+                >
+                  <SubmitButton size="lg">
+                    <Printer size={14} />
+                    Complete Discharge &amp; Print Summary
+                  </SubmitButton>
+                </NoteActionBar>
+              </form>
+            </Panel>
           )}
 
           {discharged && (

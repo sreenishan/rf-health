@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { CalendarCheck, CalendarPlus, ChevronLeft, ChevronRight, Search } from "lucide-react";
-import { asc } from "drizzle-orm";
-import { consultant, db } from "@/lib/db";
+import { asc, inArray } from "drizzle-orm";
+import { consultant, db, patient } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { canAccess, requirePageAccess } from "@/lib/auth";
+import { canSeeFollowUpPhones } from "@/lib/access";
 import { canAct } from "@/lib/action-roles";
 import {
   FOLLOW_UP_VIEWS,
@@ -37,6 +38,10 @@ const PAGE_SIZE = 50;
  * due-date range and a patient search narrow every tab, and the tab counts
  * follow the filters. The same conditions feed the dashboard counts
  * (`getFollowUpCounts` in @/lib/follow-up).
+ *
+ * The front desk calls patients to book their reviews, so it (and the
+ * administrator) sees each patient's mobile number under the name (UI-36);
+ * no other role is shown it (owner decision D-10, FOLLOW_UP_PHONE_ROLES).
  */
 export default async function FollowUpsPage({
   searchParams,
@@ -72,6 +77,15 @@ export default async function FollowUpsPage({
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(pages, Math.max(1, Number(sp.page) || 1));
   const rows = await listFollowUps({ view, filters, now, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
+  // Read only for a role shown them, so no other role's page ever carries them.
+  const ids = [...new Set(rows.map((f) => f.patientId))];
+  const phones = new Map(
+    canSeeFollowUpPhones(user.role) && ids.length > 0
+      ? (await db.select({ id: patient.id, phone: patient.phone }).from(patient).where(inArray(patient.id, ids))).map(
+          (p) => [p.id, p.phone] as const
+        )
+      : []
+  );
   const doctors = await db.select({ id: consultant.id, name: consultant.name }).from(consultant).orderBy(asc(consultant.name));
 
   const canBook = canAct(user.role, "bookAppointment") && canAccess(user.role, "/appointments/new");
@@ -238,6 +252,16 @@ export default async function FollowUpsPage({
                       <Link href={`/patients/${f.patientId}`} className="font-semibold text-ink hover:text-accent hover:underline">
                         {f.patientName}
                       </Link>
+                      {phones.get(f.patientId) && (
+                        <a
+                          href={`tel:${phones.get(f.patientId)}`}
+                          data-follow-up-phone
+                          aria-label={`Call ${f.patientName}, ${phones.get(f.patientId)}`}
+                          className="mt-[2px] block w-fit text-[12.5px] tnum text-ink-2 hover:text-accent hover:underline"
+                        >
+                          {phones.get(f.patientId)}
+                        </a>
+                      )}
                     </TD>
                     <TDCode className="py-[12px] align-top">{f.uhid}</TDCode>
                     <TD className="whitespace-nowrap py-[12px] align-top text-ink-2">{f.consultantName}</TD>

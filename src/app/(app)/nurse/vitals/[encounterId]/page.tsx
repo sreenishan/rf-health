@@ -17,6 +17,8 @@ import { requirePageAccess } from "@/lib/auth";
 import { recorderNames } from "@/lib/signers";
 import { isClosedVisit } from "@/lib/visit-closure";
 import { VisitClosedPanel } from "@/components/visit-closure";
+import { ReadOnlyNotice } from "@/components/read-only-notice";
+import { canAct } from "@/lib/action-roles";
 import { VOIDED_VISIT_NOTE, canRecordOpdVitals, reopenedForBilling } from "@/lib/void-reopen";
 import { voidCount } from "@/lib/billing";
 import { parseId } from "@/lib/ids";
@@ -36,7 +38,7 @@ export default async function RecordVitalsPage({
 }: {
   params: Promise<{ encounterId: string }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const { encounterId } = await params;
   const id = parseId(encounterId);
   if (!id) notFound();
@@ -66,6 +68,9 @@ export default async function RecordVitalsPage({
   // refuses it too. Said as the doctor's pads say it.
   const ended = !closed && !canRecordOpdVitals(row.enc);
   const voids = ended && row.enc.status !== "billed" ? await voidCount(id) : 0;
+  // Vitals are the nurses' to record: anyone else (the administrator, D-09)
+  // reads the readings with no form.
+  const records = canAct(user.role, "recordOpdVitals");
   const endedNote = reopenedForBilling(row.enc, voids)
     ? VOIDED_VISIT_NOTE
     : "This visit is closed: it has been billed or has ended, so nothing more can be added to it.";
@@ -84,6 +89,8 @@ export default async function RecordVitalsPage({
       />
 
       <PatientHeader patient={row.pat} right={<StatusBadge status={row.enc.status} />} />
+
+      <ReadOnlyNotice show={!records} />
 
       {/* The reading being replaced, in the same gauge layout the doctor sees. */}
       {last && (
@@ -104,6 +111,14 @@ export default async function RecordVitalsPage({
       ) : ended ? (
         <Panel title="Observations" bodyClassName="px-[20px] py-[14px]">
           <p className="text-[13px] leading-[19px] text-ink">{endedNote}</p>
+        </Panel>
+      ) : !records ? (
+        <Panel title="Observations" bodyClassName="px-[20px] py-[14px]">
+          <p className="text-[13px] leading-[19px] text-ink-2">
+            {earlier.length > 0
+              ? "A nurse records the next reading on this screen; those on file are shown here."
+              : "No reading recorded on this visit yet. A nurse records it on this screen."}
+          </p>
         </Panel>
       ) : (
         <Panel title="Observations" bodyClassName="p-0">

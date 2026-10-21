@@ -22,8 +22,8 @@ import { claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
  *
  * Every vitals set and nursing note records the signed-in login that wrote it
  * (`recorded_by`, the user `authorize` returns), and the charts and the printed
- * prescription show it ("Recorded by ..."). An administrator passing the nurse
- * check is recorded as the administrator, never as a nurse.
+ * prescription show it ("Recorded by ..."). The administrator records none of
+ * them (D-09: clinical records are authored by clinical roles only).
  */
 
 /** Status keys are typed, never loose literals — a typo fails the build. */
@@ -70,7 +70,7 @@ function vitalsRow(form: FormData, encounterId: number, recordedBy: number) {
  * bill arriving together are decided one after the other too.
  */
 export async function recordOpdVitals(formData: FormData) {
-  const user = await authorize(["nurse"]);
+  const user = await authorize(["nurse"], "recordOpdVitals");
   const encounterId = Number(formData.get("encounterId"));
   const sent = submissionOf(formData, "recordOpdVitals", user.id);
 
@@ -151,7 +151,7 @@ async function refuseEntry(outcome: "missing" | "closed", chart: string): Promis
 
 /** A shift observation on a ward chart. The same note form sent twice adds one note. */
 export async function addNursingNote(formData: FormData) {
-  const user = await authorize(["nurse"]);
+  const user = await authorize(["nurse"], "addNursingNote");
   const admissionId = Number(formData.get("admissionId"));
   const note = String(formData.get("note") ?? "").trim();
   const shift = String(formData.get("shift") ?? "");
@@ -190,7 +190,7 @@ export async function addNursingNote(formData: FormData) {
  * the chart shows it again, is a new entry.
  */
 export async function addWardVitals(formData: FormData) {
-  const user = await authorize(["nurse"]);
+  const user = await authorize(["nurse"], "addWardVitals");
   const admissionId = Number(formData.get("admissionId"));
   const chart = `/nurse/inpatients/${admissionId}`;
   const sent = submissionOf(formData, "addWardVitals", user.id);

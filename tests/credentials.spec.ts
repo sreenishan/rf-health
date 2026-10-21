@@ -76,12 +76,14 @@ test("a password reset by the administrator must be changed at the next sign-in;
   for (const api of apis) expect(await apiStatus(user, api), `${api} while held`).toBe(401);
 
   // One-click sign-in (demo mode) uses no password, so it is not held, and the
-  // same calls from the same role answer: the 401s above were the hold.
+  // same calls from the same role answer: the 401s above were the hold. (The
+  // patient search is the register roles' (D-10): medical records is refused
+  // it by its role, 403, never held, 401.)
   const oneClick = await (await browser.newContext()).newPage();
   await oneClick.goto("/login");
   await oneClick.getByRole("button", { name: /, Medical Records$/ }).click();
   await oneClick.waitForURL(/\/mrd$/);
-  for (const api of apis) expect(await apiStatus(oneClick, api), `${api} signed in`).toBe(200);
+  for (const api of apis) expect(await apiStatus(oneClick, api), `${api} signed in`).toBe(api.startsWith("/api/search") ? 403 : 200);
 
   // The rule still applies to the new password.
   await changeOwnPassword(user, temporary, "Welcome@2026");

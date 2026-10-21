@@ -33,7 +33,8 @@ const ROLE_SCOPE: Record<string, string> = {
   pharmacy: "Dispensing, stock and ward indents",
   insurance: "Pre-authorisation and claims",
   mrd: "Coding worklist and case records",
-  admin: "Every screen, plus demo reset",
+  // Clinical screens read-only (D-09): clinical records are written by clinical roles.
+  admin: "Every screen (clinical records read-only), plus demo reset",
 };
 
 const FEATURES = [
@@ -152,7 +153,7 @@ export default async function LoginPage({
     id: u.id,
     name: u.name,
     roleLabel: ROLE_LABEL[u.role] ?? u.role,
-    scope: u.role === "admin" && !resetAllowed() ? "Every screen, the masters and user accounts" : (ROLE_SCOPE[u.role] ?? ""),
+    scope: u.role === "admin" && !resetAllowed() ? "Every screen (clinical records read-only), the masters and user accounts" : (ROLE_SCOPE[u.role] ?? ""),
     landing: landingFor(u.role),
   }));
 

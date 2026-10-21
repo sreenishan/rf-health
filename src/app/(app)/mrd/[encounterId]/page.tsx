@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { requirePageAccess } from "@/lib/auth";
+import { canAct } from "@/lib/action-roles";
+import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
@@ -29,15 +31,18 @@ export default async function CodeEncounterPage({
   params: Promise<{ encounterId: string }>;
   searchParams: Promise<{ q?: string }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const { encounterId } = await params;
   const id = parseId(encounterId);
   if (!id) notFound();
   const ctx = await getCodingContext(id);
   if (!ctx) notFound();
 
+  // Coding is medical records': anyone else (the administrator, D-09) reads
+  // the case with no coding form.
+  const codes = canAct(user.role, "codeEncounter");
   const { q = "" } = await searchParams;
-  const results = await searchIcd(q);
+  const results = codes ? await searchIcd(q) : [];
   const excerpts = await noteExcerpts(id);
   const alreadyCoded = ctx.codes.length > 0;
 
@@ -56,6 +61,8 @@ export default async function CodeEncounterPage({
 
       <PatientHeader patient={ctx.patient} />
 
+      <ReadOnlyNotice show={!codes} />
+
       <div className="grid grid-cols-12 gap-4">
         <div className="col-span-12 space-y-4 xl:col-span-8">
           {alreadyCoded ? (
@@ -72,6 +79,13 @@ export default async function CodeEncounterPage({
                   </li>
                 ))}
               </ul>
+            </Panel>
+          ) : !codes ? (
+            <Panel title="Assigned Codes">
+              <p className="text-[12.5px] leading-relaxed text-ink-2">
+                Not coded yet. Medical records assigns the ICD-10 codes for this encounter on this
+                screen.
+              </p>
             </Panel>
           ) : (
             <Panel title="Search the ICD-10 Master">

@@ -417,7 +417,7 @@ export async function generateFinalBill(formData: FormData): Promise<void> {
  * filed against the bill: that claim has to be resolved first.
  */
 export async function voidBill(formData: FormData): Promise<void> {
-  const user = await authorize(["billing"]);
+  const user = await authorize(["billing"], "voidBill");
   const encounterId = Number(formData.get("encounterId"));
   const reason = String(formData.get("reason") ?? "");
   const back = `/billing/${encounterId}`;
@@ -521,7 +521,7 @@ const ALREADY_REVERSED = "That charge has already been reversed.";
  * past. The audit row is written in the same transaction.
  */
 export async function reverseBillLine(formData: FormData): Promise<void> {
-  const user = await authorize(["billing"]);
+  const user = await authorize(["billing"], "reverseBillLine");
   const encounterId = Number(formData.get("encounterId"));
   if (!Number.isInteger(encounterId) || encounterId <= 0) redirect("/billing");
   const lineId = Number(formData.get("lineId"));

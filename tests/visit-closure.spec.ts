@@ -391,7 +391,7 @@ test("crafted calls from the administrator and from pharmacy are refused and cha
       { actionKey, encounterId, reason, returnTo }
     );
 
-  await test.step("the administrator: offered nothing, and refused both closures", async () => {
+  await test.step("the administrator: offered nothing, and refused both closures by the role check (D-09)", async () => {
     await signInAs(page, "admin");
     await page.goto("/opd");
     await pageShown(page);
@@ -401,10 +401,8 @@ test("crafted calls from the administrator and from pharmacy are refused and cha
     for (const reason of ["Wrong patient", "Declined to wait"]) {
       await crafted(reason, "/opd");
       await page.goto("/opd");
-      await expectToast(
-        page,
-        "Not closed. A visit is closed by the front desk or a nurse, or by the doctor when the patient left without being seen."
-      );
+      // A closure is clinical: the role check refuses the administrator before the closure rule.
+      await expectToast(page, "Your role does not allow that action.");
       await pageShown(page);
       await expect(rowFor(page, p.uhid), `still waiting after "${reason}"`).toContainText("Waiting");
     }

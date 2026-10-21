@@ -68,14 +68,16 @@ export const recordPageRefused = cache(async (userId: number, name: string, role
 });
 
 /**
- * A server action refused by authorize(). The action is named when the request
- * identifies it: a form sent by the page's script carries the action's id in a
- * Next-Action header, looked up in Next's own action manifest (best effort: not
- * a public interface, so an unknown id is kept as the id). A form sent without
- * script carries the id in its body, out of reach here: the address it was sent
- * to and the roles the action accepts are recorded instead.
+ * A server action refused by authorize(). The action is named when the action
+ * named itself to authorize() (`known`: every action in ADMIN_REFUSED does), or
+ * when the request identifies it: a form sent by the page's script carries the
+ * action's id in a Next-Action header, looked up in Next's own action manifest
+ * (best effort: not a public interface, so an unknown id is kept as the id). A
+ * form sent without script carries the id in its body, out of reach here: for
+ * an action that did not name itself, the address it was sent to and the roles
+ * the action accepts are recorded instead.
  */
-export async function recordActionRefused(user: RefusedLogin, allowedRoles: readonly string[]): Promise<void> {
+export async function recordActionRefused(user: RefusedLogin, allowedRoles: readonly string[], known: string | null = null): Promise<void> {
   let actionId: string | null = null;
   let path: string | null = null;
   try {
@@ -83,7 +85,7 @@ export async function recordActionRefused(user: RefusedLogin, allowedRoles: read
     actionId = h.get("next-action");
     path = h.get("x-pathname");
   } catch {}
-  await recordAccessRefused(user, { kind: "action", action: actionName(actionId), actionId, path, allowedRoles });
+  await recordAccessRefused(user, { kind: "action", action: known ?? actionName(actionId), actionId, path, allowedRoles });
 }
 
 /** The exported name of the server action with this id, from Next's runtime manifest; null when unknown. */

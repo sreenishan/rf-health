@@ -21,6 +21,7 @@ import {
   type RevisionStage,
 } from "@/lib/result-corrections";
 import { PatientHeader } from "@/components/patient-header";
+import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { AmendedBadge, OriginalValue } from "@/components/result-corrections";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -34,6 +35,7 @@ import { labContext, type LabContext } from "../../_lib/queries";
 import { FlagMark, RailList, RailRow, StageBadge } from "../../_lib/ui";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
+import { ENTERED_BY, enterersName } from "@/lib/lab-attribution";
 
 export const dynamic = "force-dynamic";
 
@@ -79,6 +81,11 @@ export default async function LabOrderPage({
     stage === "resulted" ? "before_release" : stage === "validated" ? "after_release" : null;
   const canRevise =
     revising !== null && canAct(user?.role, revising === AFTER_RELEASE ? "amendLabResult" : "correctLabResult");
+  // Collection, entry and release are the laboratory's; anyone else (the
+  // administrator, D-09) reads the order with no form on it.
+  const collects = canAct(user?.role, "collectSample");
+  const enters = canAct(user?.role, "enterResults");
+  const releases = canAct(user?.role, "releaseLabReport");
 
   return (
     <>
@@ -118,10 +125,20 @@ export default async function LabOrderPage({
         }
       />
 
+      <ReadOnlyNotice show={!collects && !enters && !releases} />
+
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px] items-start gap-4">
         <div className="min-w-0 space-y-4">
           {/* ── State 1: nothing drawn yet ─────────────────────────────────── */}
-          {stage === "ordered" && (
+          {stage === "ordered" && !collects && (
+            <Panel title="Sample Not Collected" bodyClassName="px-[20px] py-[14px]">
+              <p className="text-[12.5px] leading-relaxed text-ink-2">
+                The laboratory has not drawn this sample yet. It is collected from the pending
+                samples bench, and its results are entered and released here.
+              </p>
+            </Panel>
+          )}
+          {stage === "ordered" && collects && (
             <Panel
               title={
                 <div className="flex items-baseline gap-2">
@@ -161,7 +178,15 @@ export default async function LabOrderPage({
           )}
 
           {/* ── State 2: the analyte grid ──────────────────────────────────── */}
-          {stage === "collected" && (
+          {stage === "collected" && !enters && (
+            <Panel title="Awaiting Results" bodyClassName="px-[20px] py-[14px]">
+              <p className="text-[12.5px] leading-relaxed text-ink-2">
+                The sample is on the bench. The laboratory enters the analyte values here, and a
+                pathologist then releases the report.
+              </p>
+            </Panel>
+          )}
+          {stage === "collected" && enters && (
             <form action={enterResults}>
               <input type="hidden" name="labOrderId" value={order.id} />
               <Panel
@@ -433,6 +458,7 @@ export default async function LabOrderPage({
                     alerted.
                   </p>
                 )}
+                <EnteredBy names={ctx.enteredByNames} />
                 <Link
                   href={`/print/lab-report/${order.id}`}
                   className={cn(buttonVariants({ variant: "primary" }), "mt-3 w-full")}
@@ -448,16 +474,19 @@ export default async function LabOrderPage({
                   {ctx.enteredAt ? ` on ${fmtDateTime(ctx.enteredAt)}` : ""}. Nothing prints until
                   a pathologist releases the report.
                 </p>
-                <form action={releaseLabReport} className="mt-3">
-                  <input type="hidden" name="labOrderId" value={order.id} />
-                  {/* The corrections these values carry: a correction made after
-                      this page was drawn stops the release (GAP-008). */}
-                  <input type="hidden" name="basis" value={ctx.revisions.length} />
-                  <SubmitButton className="w-full">
-                    Release Report
-                  </SubmitButton>
-                </form>
-                {user && (
+                <EnteredBy names={ctx.enteredByNames} />
+                {releases && (
+                  <form action={releaseLabReport} className="mt-3">
+                    <input type="hidden" name="labOrderId" value={order.id} />
+                    {/* The corrections these values carry: a correction made after
+                        this page was drawn stops the release (GAP-008). */}
+                    <input type="hidden" name="basis" value={ctx.revisions.length} />
+                    <SubmitButton className="w-full">
+                      Release Report
+                    </SubmitButton>
+                  </form>
+                )}
+                {releases && user && (
                   <p className="mt-2 text-[11px] leading-snug text-ink-3">
                     Released as {user.name}. The release is stamped on every analyte row and
                     cannot be undone.
@@ -498,6 +527,20 @@ export default async function LabOrderPage({
         </aside>
       </div>
     </>
+  );
+}
+
+/**
+ * Who entered the results (`lab_result.entered_by`; owner decision D-03,
+ * option A): shown where the report is released, and after it, as the
+ * printed report shows it. It blocks nothing: who may release is unchanged.
+ */
+function EnteredBy({ names }: { names: string[] }) {
+  const who = enterersName(names);
+  return (
+    <dl data-entered-by className="mt-2 border-y border-line">
+      <RailRow label={ENTERED_BY} value={who ?? "Not recorded"} tone={who ? "default" : "muted"} />
+    </dl>
   );
 }
 

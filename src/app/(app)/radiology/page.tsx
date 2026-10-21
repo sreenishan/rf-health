@@ -14,6 +14,8 @@ import { awaitingStudy, openEncounters, radiologyRows } from "./_lib/queries";
 import { studyOptions } from "./_lib/studies";
 import { ModalityTag } from "./_lib/ui";
 import { requirePageAccess } from "@/lib/auth";
+import { canAct } from "@/lib/action-roles";
+import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
 export const dynamic = "force-dynamic";
@@ -43,9 +45,14 @@ function Figure({ label, value }: { label: string; value: number }) {
 }
 
 export default async function RadiologyWorklistPage() {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const now = new Date();
   const rows = await radiologyRows();
+  // Raising, performing and reporting studies are the radiology desk's:
+  // anyone else (the administrator, D-09) reads the worklist.
+  const raises = canAct(user.role, "raiseRadiologyOrder");
+  const performs = canAct(user.role, "markStudyPerformed");
+  const reports = canAct(user.role, "saveRadiologyReport");
   // Not a study still to start on a visit closed without a consultation.
   const toPerform = rows.filter(awaitingStudy);
   const toReport = rows.filter((r) => r.order.status === "performed");
@@ -53,8 +60,8 @@ export default async function RadiologyWorklistPage() {
     (r) => r.report && sameDay(r.report.reportedAt, now)
   ).length;
 
-  const encounters = await openEncounters();
-  const studies = await studyOptions();
+  const encounters = raises ? await openEncounters() : [];
+  const studies = raises ? await studyOptions() : [];
   const modalities = [...new Set(studies.map((s) => s.modality))];
 
   return (
@@ -76,79 +83,83 @@ export default async function RadiologyWorklistPage() {
         <Figure label="Reported Today" value={reportedToday} />
       </StatStrip>
 
+      <ReadOnlyNotice show={!raises && !performs && !reports} />
+
       {/* ── Raising a study ─────────────────────────────────────────────────── */}
-      <Panel
-        title={
-          <div className="flex items-baseline gap-2">
-            <h2 className="text-[12px] font-semibold text-ink">Raise Study</h2>
-            <span className="text-[11px] text-ink-3">
-              against any open encounter; the study is charged at the service rate shown
-            </span>
-          </div>
-        }
-        bodyClassName="p-0"
-      >
-        <form
-          action={raiseRadiologyOrder}
-          className="grid grid-cols-1 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] items-end gap-2 px-3 py-2.5"
+      {raises && (
+        <Panel
+          title={
+            <div className="flex items-baseline gap-2">
+              <h2 className="text-[12px] font-semibold text-ink">Raise Study</h2>
+              <span className="text-[11px] text-ink-3">
+                against any open encounter; the study is charged at the service rate shown
+              </span>
+            </div>
+          }
+          bodyClassName="p-0"
         >
-          <SubmissionToken />
-          <div className="min-w-0">
-            <label className="microlabel mb-1 block" htmlFor="encounterId">
-              Patient / Encounter
-            </label>
-            <Select id="encounterId" name="encounterId" required defaultValue="">
-              <option value="" disabled>
-                Select an open encounter
-              </option>
-              {encounters.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.patientName} · {e.uhid} · {ageSex(e.age, e.sex)} · {e.type.toUpperCase()}{" "}
-                  {e.department} · {e.consultantName}
+          <form
+            action={raiseRadiologyOrder}
+            className="grid grid-cols-1 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] items-end gap-2 px-3 py-2.5"
+          >
+            <SubmissionToken />
+            <div className="min-w-0">
+              <label className="microlabel mb-1 block" htmlFor="encounterId">
+                Patient / Encounter
+              </label>
+              <Select id="encounterId" name="encounterId" required defaultValue="">
+                <option value="" disabled>
+                  Select an open encounter
                 </option>
-              ))}
-            </Select>
-          </div>
+                {encounters.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.patientName} · {e.uhid} · {ageSex(e.age, e.sex)} · {e.type.toUpperCase()}{" "}
+                    {e.department} · {e.consultantName}
+                  </option>
+                ))}
+              </Select>
+            </div>
 
-          <div className="min-w-0">
-            <label className="microlabel mb-1 block" htmlFor="serviceId">
-              Study
-            </label>
-            <Select id="serviceId" name="serviceId" required defaultValue="">
-              <option value="" disabled>
-                Select a study
-              </option>
-              {modalities.map((m) => (
-                <optgroup key={m} label={m}>
-                  {studies
-                    .filter((s) => s.modality === m)
-                    .map((s) => (
-                      <option key={s.serviceId} value={s.serviceId}>
-                        {s.name} · {inr(s.rate)}
-                      </option>
-                    ))}
-                </optgroup>
-              ))}
-            </Select>
-          </div>
+            <div className="min-w-0">
+              <label className="microlabel mb-1 block" htmlFor="serviceId">
+                Study
+              </label>
+              <Select id="serviceId" name="serviceId" required defaultValue="">
+                <option value="" disabled>
+                  Select a study
+                </option>
+                {modalities.map((m) => (
+                  <optgroup key={m} label={m}>
+                    {studies
+                      .filter((s) => s.modality === m)
+                      .map((s) => (
+                        <option key={s.serviceId} value={s.serviceId}>
+                          {s.name} · {inr(s.rate)}
+                        </option>
+                      ))}
+                  </optgroup>
+                ))}
+              </Select>
+            </div>
 
-          <div className="min-w-0">
-            <label className="microlabel mb-1 block" htmlFor="clinicalHistory">
-              Clinical History
-            </label>
-            <Input
-              id="clinicalHistory"
-              name="clinicalHistory"
-              required
-              autoComplete="off"
-              placeholder="The clinical question this study should answer"
-              className={PROMPT_PLACEHOLDER}
-            />
-          </div>
+            <div className="min-w-0">
+              <label className="microlabel mb-1 block" htmlFor="clinicalHistory">
+                Clinical History
+              </label>
+              <Input
+                id="clinicalHistory"
+                name="clinicalHistory"
+                required
+                autoComplete="off"
+                placeholder="The clinical question this study should answer"
+                className={PROMPT_PLACEHOLDER}
+              />
+            </div>
 
-          <SubmitButton>Raise Order</SubmitButton>
-        </form>
-      </Panel>
+            <SubmitButton>Raise Order</SubmitButton>
+          </form>
+        </Panel>
+      )}
 
       {/* ── Acquired, awaiting a radiologist ───────────────────────────────── */}
       <Panel
@@ -211,7 +222,7 @@ export default async function RadiologyWorklistPage() {
                     {r.order.performedAt ? waitedFor(r.order.performedAt, now) : "–"}
                   </TD>
                   <TD className="text-right">
-                    <span className={buttonVariants({ size: "sm" })}>Report</span>
+                    <span className={buttonVariants({ size: "sm" })}>{reports ? "Report" : "View"}</span>
                   </TD>
                 </TR>
               ))}
@@ -235,7 +246,11 @@ export default async function RadiologyWorklistPage() {
           <EmptyState
             icon={<ScanLine size={26} strokeWidth={1.5} />}
             title="Nothing is waiting to be performed"
-            message="Every study raised has been acquired. Raise the next study against an open encounter using the bar above."
+            message={
+              raises
+                ? "Every study raised has been acquired. Raise the next study against an open encounter using the bar above."
+                : "Every study raised has been acquired."
+            }
             action={
               <Link href="/radiology/reports" className={buttonVariants({ size: "md" })}>
                 See reported studies
@@ -255,7 +270,7 @@ export default async function RadiologyWorklistPage() {
                 <TH className="w-[150px]">Consultant</TH>
                 <TH className="w-[78px]">Ordered</TH>
                 <TH className="w-[88px]">Waiting</TH>
-                <TH className="w-[136px]" />
+                {performs && <TH className="w-[136px]" />}
               </TR>
             </THead>
             <TBody>
@@ -285,15 +300,17 @@ export default async function RadiologyWorklistPage() {
                   <TD className="tnum text-[12px] text-ink-2">
                     {waitedFor(r.order.orderedAt, now)}
                   </TD>
-                  <TD className="text-right">
-                    <form action={markStudyPerformed}>
-                      <input type="hidden" name="orderId" value={r.order.id} />
-                      <input type="hidden" name="returnTo" value="/radiology" />
-                      <SubmitButton variant="secondary" size="sm">
-                        Mark Performed
-                      </SubmitButton>
-                    </form>
-                  </TD>
+                  {performs && (
+                    <TD className="text-right">
+                      <form action={markStudyPerformed}>
+                        <input type="hidden" name="orderId" value={r.order.id} />
+                        <input type="hidden" name="returnTo" value="/radiology" />
+                        <SubmitButton variant="secondary" size="sm">
+                          Mark Performed
+                        </SubmitButton>
+                      </form>
+                    </TD>
+                  )}
                 </TR>
               ))}
             </TBody>

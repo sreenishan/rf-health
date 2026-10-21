@@ -3,6 +3,7 @@ import { FilePen } from "lucide-react";
 import { db, appUser, noteAddendum } from "@/lib/db";
 import { addNoteAddendum } from "@/app/actions/clinical";
 import { getCurrentUser } from "@/lib/auth";
+import { canAct } from "@/lib/action-roles";
 import { fmtDateTime } from "@/lib/utils";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
@@ -10,8 +11,7 @@ import { Textarea } from "@/components/ui/field";
 
 /**
  * The addenda beneath a signed note, oldest first, each signed and timed, and
- * for doctors (and the administrator) a form to add another. The note above
- * is never edited.
+ * for doctors a form to add another. The note above is never edited.
  */
 export async function NoteAddenda({ noteId, returnTo }: { noteId: number; returnTo: string }) {
   const rows = await db
@@ -21,7 +21,8 @@ export async function NoteAddenda({ noteId, returnTo }: { noteId: number; return
       .where(eq(noteAddendum.noteId, noteId))
       .orderBy(asc(noteAddendum.createdAt));
   const me = await getCurrentUser();
-  const canAdd = !!me && (me.role === "doctor" || me.role === "admin");
+  // A doctor's alone (the administrator reads them, D-09).
+  const canAdd = canAct(me?.role, "addNoteAddendum");
   if (rows.length === 0 && !canAdd) return null;
 
   return (

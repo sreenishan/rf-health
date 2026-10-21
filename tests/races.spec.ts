@@ -15,13 +15,15 @@ import {
   type Registered,
 } from "./support/journey";
 import { freshPassword } from "./support/passwords";
+import { secondLogin } from "./support/second-login";
 import { SHIFTS } from "../src/lib/constants";
 import type { Role } from "../src/lib/access";
 
 /**
  * Races and stale forms (verification of 16 Oct, packages contention and
  * duplicate-submit). Each check sends the same server action from two signed-in
- * sessions at the same moment, a few times over with the start of one side held
+ * sessions at the same moment (two doctors are two doctor logins: the
+ * administrator authors no clinical record, D-09), a few times over with the start of one side held
  * back by a few milliseconds, and asserts exactly one success, a clean refusal
  * (a redirect with its message, never an error page) and a consistent record:
  *
@@ -57,7 +59,8 @@ import type { Role } from "../src/lib/access";
  * WRITES DATA (about fifteen patients with OPD visits, admissions and
  * discharges, every bed it took given back vacant at the end; surgery cases on
  * days months ahead with nothing else booked, cancelled at the end; one
- * appointment; three logins, created disabled): run it against a disposable
+ * appointment; three logins, created disabled, and a second doctor login for
+ * each test that needs two doctors, disabled at its end): run it against a disposable
  * server.
  */
 
@@ -281,7 +284,9 @@ test("GAP-033: one patient's overlapping cases in two theatres: one scheduled, t
   await signInAs(page, "front_desk");
   const patient = await registerPatient(page, person());
   const doctor = await session(browser, "doctor");
-  const admin = await session(browser, "admin");
+  // The second doctor: the administrator schedules no surgery (D-09).
+  const colleague = await secondLogin(browser, "doctor", "Dr. Harish Venkataraman", "race.dr");
+  const peer = colleague.page;
   /** Every case this test plans: cancelled at the end, so a later run's days are free again. */
   const planned: string[] = [];
   let cancel = "";
@@ -365,7 +370,7 @@ test("GAP-033: one patient's overlapping cases in two theatres: one scheduled, t
           post(doctor, `/surgeries/${a}`, schedule, { surgeryId: a, scheduledAt: `${day}T09:00`, theatre: "OT 1", durationMinutes: 120 })
         ),
         after(i % 2 ? 0 : offset, () =>
-          post(admin, `/surgeries/${b}`, schedule, { surgeryId: b, scheduledAt: `${day}T09:30`, theatre: "OT 2", durationMinutes: 60 })
+          post(peer, `/surgeries/${b}`, schedule, { surgeryId: b, scheduledAt: `${day}T09:30`, theatre: "OT 2", durationMinutes: 60 })
         ),
       ]);
       expect([ra.status, rb.status], `iteration ${i}: both answered with a redirect`).toEqual([303, 303]);
@@ -381,7 +386,7 @@ test("GAP-033: one patient's overlapping cases in two theatres: one scheduled, t
       await expect(alert).toContainText(winnerProcedure);
       await expect(alert).toContainText("Not scheduled.");
       await expect(doctor.getByRole("button", { name: "Schedule Surgery" })).toBeVisible();
-      record(`schedule ${i}: the ${winner === a ? "OT 1 case (doctor)" : "OT 2 case (administrator)"} was scheduled, the other refused`);
+      record(`schedule ${i}: the ${winner === a ? "OT 1 case (doctor)" : "OT 2 case (second doctor)"} was scheduled, the other refused`);
       last = { day, winner, loser, winnerProcedure };
     }
 
@@ -426,7 +431,7 @@ test("GAP-033: one patient's overlapping cases in two theatres: one scheduled, t
       };
       const [r1, r2] = await Promise.all([
         post(doctor, `/surgeries/${last.loser}`, reschedule, fields),
-        post(admin, `/surgeries/${last.loser}`, reschedule, fields),
+        post(peer, `/surgeries/${last.loser}`, reschedule, fields),
       ]);
       expect([r1.status, r2.status]).toEqual([303, 303]);
       const moved = [r1, r2].filter((r) => /^Surgery moved to /.test(r.flash));
@@ -443,7 +448,8 @@ test("GAP-033: one patient's overlapping cases in two theatres: one scheduled, t
     for (const id of cancel ? planned : []) {
       await post(doctor, `/surgeries/${id}`, cancel, { surgeryId: id, reason: "Patient asked to postpone the surgery" });
     }
-    await closeAll([doctor, admin]);
+    await colleague.retire();
+    await closeAll([doctor, peer]);
   }
 });
 
@@ -481,12 +487,12 @@ test("GAP-126: two doctors discharge one stay at once: one discharge; the other 
   page,
   browser,
 }) => {
-  const names: Record<"doctor" | "admin", string> = {
-    doctor: await loginName(page, "doctor"),
-    admin: await loginName(page, "admin"),
-  };
+  const doctorName = await loginName(page, "doctor");
   const doctor = await session(browser, "doctor");
-  const admin = await session(browser, "admin");
+  // The second doctor: a doctor login of its own (the administrator discharges no one, D-09).
+  const colleague = await secondLogin(browser, "doctor", "Dr. Kavya Ramanathan", "race.dr");
+  const peer = colleague.page;
+  const names = { doctor: doctorName, colleague: colleague.name };
   const nurse = await session(browser, "nurse");
   const desk = await session(browser, "front_desk");
   try {
@@ -496,21 +502,21 @@ test("GAP-126: two doctors discharge one stay at once: one discharge; the other 
         p.locator("form").filter({ has: p.locator('select[name="dischargeType"]') })
       );
       const tag = (who: string) => `(${who} ${RUN}-${i})`;
-      const [byDoctor, byAdmin] = await Promise.all([
+      const [byDoctor, byColleague] = await Promise.all([
         after(i % 2 ? offset : 0, () => post(doctor, chart, discharge, dischargeForm(admissionId, tag("first")))),
-        after(i % 2 ? 0 : offset, () => post(admin, chart, discharge, dischargeForm(admissionId, tag("second")))),
+        after(i % 2 ? 0 : offset, () => post(peer, chart, discharge, dischargeForm(admissionId, tag("second")))),
       ]);
-      expect([byDoctor.status, byAdmin.status], `iteration ${i}: both answered with a redirect, never an error page`).toEqual([303, 303]);
+      expect([byDoctor.status, byColleague.status], `iteration ${i}: both answered with a redirect, never an error page`).toEqual([303, 303]);
 
       // One discharge; the other doctor is told who discharged and when, on the chart.
-      const discharged = [byDoctor, byAdmin].filter((r) => r.flash.startsWith("Patient discharged"));
-      expect(discharged, `iteration ${i}: exactly one discharge (${seen(byDoctor)} | ${seen(byAdmin)})`).toHaveLength(1);
+      const discharged = [byDoctor, byColleague].filter((r) => r.flash.startsWith("Patient discharged"));
+      expect(discharged, `iteration ${i}: exactly one discharge (${seen(byDoctor)} | ${seen(byColleague)})`).toHaveLength(1);
       const doctorWon = discharged[0] === byDoctor;
-      const lost = doctorWon ? byAdmin : byDoctor;
+      const lost = doctorWon ? byColleague : byDoctor;
       const at = await dischargedAtOn(doctor, chart);
       const when = await doctor.locator('xpath=//div[div[normalize-space(.)="Discharged"]]//time').first().innerText();
       expect(lost.flash, "the second doctor is told who discharged the patient, and when").toBe(
-        `Not discharged. ${doctorWon ? names.doctor : names.admin} already discharged this patient on ${when}. ` +
+        `Not discharged. ${doctorWon ? names.doctor : names.colleague} already discharged this patient on ${when}. ` +
           "Their discharge summary is on record; nothing you entered was saved."
       );
       expect(when, "the discharge time, as the chart shows it").not.toBe("");
@@ -522,13 +528,13 @@ test("GAP-126: two doctors discharge one stay at once: one discharge; the other 
       await expect(doctor.getByText(tag(doctorWon ? "first" : "second"))).toHaveCount(1);
       await expect(doctor.getByText(tag(doctorWon ? "second" : "first")), "the second summary is not kept").toHaveCount(0);
       expect(at).toBeGreaterThan(0);
-      record(`discharge ${i}: discharged by the ${doctorWon ? "doctor" : "administrator"}, the other refused`);
+      record(`discharge ${i}: discharged by the ${doctorWon ? "doctor" : "second doctor"}, the other refused`);
 
       if (i === 2) {
         // Discharge forms drawn before the discharge and sent after it, by both
         // doctors: nothing written. The one who discharged is told so (info)
         // and taken to the summary they signed; the other is refused, as above.
-        const [winner, loser] = doctorWon ? [doctor, admin] : [admin, doctor];
+        const [winner, loser] = doctorWon ? [doctor, peer] : [peer, doctor];
         const own = await post(winner, chart, discharge, dischargeForm(admissionId, tag("stale, own")));
         expect(own.status).toBe(303);
         expect(own.flash, seen(own)).toBe(
@@ -539,7 +545,7 @@ test("GAP-126: two doctors discharge one stay at once: one discharge; the other 
         const other = await post(loser, chart, discharge, dischargeForm(admissionId, tag("stale, other")));
         expect(other.status).toBe(303);
         expect(other.flash, seen(other)).toBe(
-          `Not discharged. ${doctorWon ? names.doctor : names.admin} already discharged this patient on ${when}. ` +
+          `Not discharged. ${doctorWon ? names.doctor : names.colleague} already discharged this patient on ${when}. ` +
             "Their discharge summary is on record; nothing you entered was saved."
         );
         expect(other.tone).toBe("error");
@@ -552,7 +558,8 @@ test("GAP-126: two doctors discharge one stay at once: one discharge; the other 
       await turnRound(desk, bedId);
     }
   } finally {
-    await closeAll([doctor, admin, nurse, desk]);
+    await colleague.retire();
+    await closeAll([doctor, peer, nurse, desk]);
   }
 });
 
@@ -590,25 +597,26 @@ test("GAP-126: of two doctors discharging from the chart at once, the one refuse
   page,
   browser,
 }) => {
-  const adminName = await loginName(page, "admin");
   const doctor = await session(browser, "doctor");
-  const admin = await session(browser, "admin");
+  // The second doctor: a doctor login of its own (the administrator discharges no one, D-09).
+  const colleague = await secondLogin(browser, "doctor", "Dr. Kavya Ramanathan", "race.dr");
+  const peer = colleague.page;
   const nurse = await session(browser, "nurse");
   const desk = await session(browser, "front_desk");
   try {
     const { bedId, admissionId, encounterId, chart } = await admittedStay(page, desk, nurse);
-    const theirs = `Recovered well; reviewed by the administrator (${RUN}).`;
+    const theirs = `Recovered well; reviewed by the second doctor (${RUN}).`;
     const mine = `Afebrile for 48 hours; home on oral antibiotics (${RUN}).`;
     // Each tab holds its own typed summary as a draft.
-    const adminForm = await typeDischarge(admin, chart, admissionId, theirs);
+    const otherForm = await typeDischarge(peer, chart, admissionId, theirs);
     const doctorForm = await typeDischarge(doctor, chart, admissionId, mine);
 
-    // The administrator completes the discharge first: the summary to print.
-    await adminForm.getByRole("button", { name: /Complete Discharge/ }).click();
-    await admin.waitForURL(new RegExp(`/print/discharge-summary/${encounterId}$`));
+    // The second doctor completes the discharge first: the summary to print.
+    await otherForm.getByRole("button", { name: /Complete Discharge/ }).click();
+    await peer.waitForURL(new RegExp(`/print/discharge-summary/${encounterId}$`));
     // The doctor's form, drawn before it, is refused on the chart.
     await doctorForm.getByRole("button", { name: /Complete Discharge/ }).click();
-    await expect(doctor.getByText(`Not discharged. ${adminName} already discharged this patient on`).first()).toBeVisible();
+    await expect(doctor.getByText(`Not discharged. ${colleague.name} already discharged this patient on`).first()).toBeVisible();
     expect(new URL(doctor.url()).pathname).toBe(chart);
     await expect(doctor.getByRole("heading", { name: "Discharge Summary", exact: true })).toHaveCount(1);
     await expect(doctor.getByText(mine)).toHaveCount(0);
@@ -619,13 +627,14 @@ test("GAP-126: of two doctors discharging from the chart at once, the one refuse
     await expect(doctor.getByText(theirs).first()).toBeVisible();
     expect(Object.values(await dischargeDrafts(doctor, admissionId)).join(), "the refused doctor's summary is kept").toContain(mine);
     // ...and clears the discharger's, whose summary is on record.
-    await admin.goto(chart);
-    await pageShown(admin);
-    await expect(admin.getByText(theirs).first()).toBeVisible();
-    await expect.poll(async () => Object.keys(await dischargeDrafts(admin, admissionId)).length, { message: "the discharger's draft is spent" }).toBe(0);
+    await peer.goto(chart);
+    await pageShown(peer);
+    await expect(peer.getByText(theirs).first()).toBeVisible();
+    await expect.poll(async () => Object.keys(await dischargeDrafts(peer, admissionId)).length, { message: "the discharger's draft is spent" }).toBe(0);
     await turnRound(desk, bedId);
   } finally {
-    await closeAll([doctor, admin, nurse, desk]);
+    await colleague.retire();
+    await closeAll([doctor, peer, nurse, desk]);
   }
 });
 
