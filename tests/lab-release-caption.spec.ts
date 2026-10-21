@@ -10,6 +10,7 @@ import {
   signInAs,
   type Registered,
 } from "./support/journey";
+import { secondLogin, type SecondLogin } from "./support/second-login";
 import { ENTERED_BY, PATHOLOGIST_CAPTION, RELEASED_BY_CAPTION } from "../src/lib/lab-attribution";
 
 /**
@@ -18,10 +19,11 @@ import { ENTERED_BY, PATHOLOGIST_CAPTION, RELEASED_BY_CAPTION } from "../src/lib
  *
  *  1. The result screen names the login that entered the results ("Entered
  *     by"), before release (where the report is released) and after it.
- *  2. Entered by the lab login and released by another login (the
- *     administrator, who passes the lab's release): the print names the
- *     releaser under "Released by · Laboratory" and the lab login under
- *     "Entered by", and never says "Reporting Pathologist".
+ *  2. Entered by the lab login and released by another login (a second
+ *     laboratory login; the administrator may not release, owner decision
+ *     D-09): the print names the releaser under "Released by · Laboratory"
+ *     and the first lab login under "Entered by", and never says "Reporting
+ *     Pathologist".
  *  3. Entered and released by the same lab login: the same caption, and both
  *     lines name that login. Who may release is unchanged (D-03 C was not
  *     approved).
@@ -29,7 +31,7 @@ import { ENTERED_BY, PATHOLOGIST_CAPTION, RELEASED_BY_CAPTION } from "../src/lib
  * The wording and the rules are in tests/lab-attribution-rules.spec.ts.
  *
  * WRITES DATA (one patient, one OPD visit, two lab orders collected, entered
- * and released): run it against a disposable server, or reset the demo after.
+ * and released, and a second lab login added in Masters and then disabled): run it against a disposable server, or reset the demo after.
  */
 
 test.describe.configure({ mode: "serial" });
@@ -40,7 +42,7 @@ const GROUPING = "Blood Grouping & Rh Typing";
 
 let patient: Registered | undefined;
 let labName = "";
-let adminName = "";
+let releaserName = "";
 let rbsId = "";
 let groupingId = "";
 
@@ -68,8 +70,6 @@ async function expectPrintNames(page: Page, releaser: string, enterer: string) {
 
 test("a visit with a blood sugar and a blood grouping, both entered by the lab", async ({ page }) => {
   labName = await loginName(page, "lab");
-  adminName = await loginName(page, "admin");
-  expect(adminName).not.toBe(labName);
 
   await signInAs(page, "front_desk");
   patient = await registerPatient(page, {
@@ -128,23 +128,34 @@ test("before release, the result screen names the login that entered the results
 });
 
 test("released by another login: the print says Released by · Laboratory under the releaser, and Entered by the lab login", async ({
-  page,
+  browser,
 }) => {
-  await signInAs(page, "admin");
-  await openOrder(page, rbsId, RBS);
-  // The releaser sees who entered the values before releasing them.
-  await expect(panel(page, "Validation").locator("[data-entered-by]")).toContainText(labName);
-  await page.getByRole("button", { name: "Release Report" }).click();
-  await page.waitForURL(new RegExp(`/print/lab-report/${rbsId}$`));
-  await expectPrintNames(page, adminName, labName);
-  await expect(enteredBy(page)).not.toContainText(adminName);
-  await expect(releasedBy(page)).not.toContainText(labName);
+  // A second laboratory login releases (the administrator may not, D-09).
+  let colleague: SecondLogin | undefined;
+  try {
+    colleague = await secondLogin(browser, "lab", "Kavitha Murugan", "lrc.lab");
+    releaserName = colleague.name;
+    expect(releaserName).not.toBe(labName);
+    const page = colleague.page;
 
-  // After release the screen still names who entered the results, and who released them.
-  await openOrder(page, rbsId, RBS);
-  const validation = panel(page, "Validation");
-  await expect(validation.locator("[data-entered-by]")).toContainText(labName);
-  await expect(validation).toContainText(`by ${adminName}`);
+    await openOrder(page, rbsId, RBS);
+    // The releaser sees who entered the values before releasing them.
+    await expect(panel(page, "Validation").locator("[data-entered-by]")).toContainText(labName);
+    await page.getByRole("button", { name: "Release Report" }).click();
+    await page.waitForURL(new RegExp(`/print/lab-report/${rbsId}$`));
+    await expectPrintNames(page, releaserName, labName);
+    await expect(enteredBy(page)).not.toContainText(releaserName);
+    await expect(releasedBy(page)).not.toContainText(labName);
+
+    // After release the screen still names who entered the results, and who released them.
+    await openOrder(page, rbsId, RBS);
+    const validation = panel(page, "Validation");
+    await expect(validation.locator("[data-entered-by]")).toContainText(labName);
+    await expect(validation).toContainText(`by ${releaserName}`);
+  } finally {
+    await colleague?.page.context().close();
+    await colleague?.retire();
+  }
 });
 
 test("entered and released by the same lab login: the same caption, and both lines name it", async ({ page }) => {
@@ -156,5 +167,5 @@ test("entered and released by the same lab login: the same caption, and both lin
 
   // The other report, printed again later, still names its own releaser and enterer.
   await page.goto(`/print/lab-report/${rbsId}`);
-  await expectPrintNames(page, adminName, labName);
+  await expectPrintNames(page, releaserName, labName);
 });
