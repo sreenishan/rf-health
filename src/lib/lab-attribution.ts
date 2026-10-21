@@ -35,7 +35,9 @@ export const ENTERER_NOT_RECORDED = "Entered by: not recorded";
  * written at its first entry (the earliest `entered_at`), each once, in row
  * order. A row added later by a correction or an amendment (a value left blank
  * at entry, given then) is not part of the entry: the change that added it
- * names its author. Rows that record no login are left out.
+ * names its author on the result screen. The print lists only amendments
+ * after release, so a correction before release (and any row it adds) is not
+ * attributed there. Rows that record no login are left out.
  */
 export function enteredByIds(
   rows: readonly { id: number; enteredAt: Date; enteredBy: number | null }[]

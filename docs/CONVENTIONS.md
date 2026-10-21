@@ -181,9 +181,11 @@ workstreams produce one coherent application rather than seven dialects.
   be yet (`saveUser` links doctor logins only; D-03 B will link lab logins to
   a pathology consultant). The result screen and the print name the login that
   entered the results ("Entered by", the `entered_by` of the first entry; a
-  row a correction adds is named by its change). The caption wording is with
-  the owner's advisers and is written only in that module. Who may release is
-  unchanged (D-03 C not approved), and so is the print footer (D-40).
+  row a correction adds is named by its change on the result screen; the
+  print lists only amendments after release, so a correction before release
+  is not attributed there). The caption wording is with the owner's advisers
+  and is written only in that module. Who may release is unchanged (D-03 C
+  not approved), and so is the print footer (D-40).
 - **Security events are audited.** Sign-ins, sign-outs, user and role changes,
   passwords set or changed, demo mode, Reset Demo and every masters save write
   a `security_event` row via `recordSecurityEvent()` from `@/lib/security-log`,
