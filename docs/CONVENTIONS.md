@@ -174,6 +174,16 @@ workstreams produce one coherent application rather than seven dialects.
   - Both forms post `basis`, the count of changes (or addenda) they were
     drawn on: a double submission writes one row ("Already recorded"), and a
     form drawn before someone else's change saves nothing.
+- **A lab report is captioned by fact** (owner decision D-03, option A, 19 Oct
+  2026; `@/lib/lab-attribution`). The printed report names the releasing login
+  over "Released by · Laboratory"; "Reporting Pathologist" is printed only for
+  a releaser linked to a consultant, which no lab or administrator login can
+  be yet (`saveUser` links doctor logins only; D-03 B will link lab logins to
+  a pathology consultant). The result screen and the print name the login that
+  entered the results ("Entered by", the `entered_by` of the first entry; a
+  row a correction adds is named by its change). The caption wording is with
+  the owner's advisers and is written only in that module. Who may release is
+  unchanged (D-03 C not approved), and so is the print footer (D-40).
 - **Security events are audited.** Sign-ins, sign-outs, user and role changes,
   passwords set or changed, demo mode, Reset Demo and every masters save write
   a `security_event` row via `recordSecurityEvent()` from `@/lib/security-log`,

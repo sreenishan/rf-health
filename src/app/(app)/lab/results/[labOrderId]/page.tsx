@@ -35,6 +35,7 @@ import { labContext, type LabContext } from "../../_lib/queries";
 import { FlagMark, RailList, RailRow, StageBadge } from "../../_lib/ui";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
+import { ENTERED_BY, enterersName } from "@/lib/lab-attribution";
 
 export const dynamic = "force-dynamic";
 
@@ -457,6 +458,7 @@ export default async function LabOrderPage({
                     alerted.
                   </p>
                 )}
+                <EnteredBy names={ctx.enteredByNames} />
                 <Link
                   href={`/print/lab-report/${order.id}`}
                   className={cn(buttonVariants({ variant: "primary" }), "mt-3 w-full")}
@@ -472,6 +474,7 @@ export default async function LabOrderPage({
                   {ctx.enteredAt ? ` on ${fmtDateTime(ctx.enteredAt)}` : ""}. Nothing prints until
                   a pathologist releases the report.
                 </p>
+                <EnteredBy names={ctx.enteredByNames} />
                 {releases && (
                   <form action={releaseLabReport} className="mt-3">
                     <input type="hidden" name="labOrderId" value={order.id} />
@@ -524,6 +527,20 @@ export default async function LabOrderPage({
         </aside>
       </div>
     </>
+  );
+}
+
+/**
+ * Who entered the results (`lab_result.entered_by`; owner decision D-03,
+ * option A): shown where the report is released, and after it, as the
+ * printed report shows it. It blocks nothing: who may release is unchanged.
+ */
+function EnteredBy({ names }: { names: string[] }) {
+  const who = enterersName(names);
+  return (
+    <dl data-entered-by className="mt-2 border-y border-line">
+      <RailRow label={ENTERED_BY} value={who ?? "Not recorded"} tone={who ? "default" : "muted"} />
+    </dl>
   );
 }
 
