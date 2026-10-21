@@ -1,13 +1,25 @@
 import * as React from "react";
 import Link from "next/link";
-import { Panel } from "@/components/ui/panel";
+import {
+  AlertOctagon,
+  AlertTriangle,
+  BedDouble,
+  CalendarClock,
+  ChevronRight,
+  CircleCheck,
+  FlaskConical,
+  Inbox,
+  Receipt,
+  ScanLine,
+  Scissors,
+} from "lucide-react";
 import { inr } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { STALE_MINUTES, awaitingCollection, type LabRow } from "../../lab/_lib/queries";
 import { awaitingStudy, type RadiologyRow } from "../../radiology/_lib/queries";
 import type { BillableEncounter } from "@/lib/billing";
 import { age } from "../_lib/format";
-import { QuietLine, SectionTitle } from "./ui";
+import { CardHeader, CountBadge, DashCard, DashEmpty, SectionHeader, StatusPill, type DashTone } from "./ui";
 
 /**
  * Work queues: what is waiting now, by department, in a fixed order. Every
@@ -24,6 +36,8 @@ type QueueRow = {
   sub?: string;
   /** Fine print that is a warning ("12 waiting over 4 hours"). */
   warn?: string;
+  /** The row itself counts overdue items (Follow-ups, Overdue): marked when it is not zero. */
+  overdue?: boolean;
 };
 
 type QueueGroup = { name: string; rows: QueueRow[] };
@@ -110,7 +124,7 @@ export function workQueueGroups(input: QueueInput, now: Date): QueueGroup[] {
     {
       name: "Follow-ups",
       rows: [
-        { label: "Overdue", count: input.followUps.overdue, href: "/follow-ups?view=overdue" },
+        { label: "Overdue", count: input.followUps.overdue, href: "/follow-ups?view=overdue", overdue: true },
         { label: "Due today", count: input.followUps.dueToday, href: "/follow-ups?view=week" },
         { label: "Due this week", count: input.followUps.dueThisWeek, href: "/follow-ups?view=week" },
       ],
@@ -135,73 +149,181 @@ export function workQueueGroups(input: QueueInput, now: Date): QueueGroup[] {
   ];
 }
 
+/** A small icon per department, beside its card title. Unknown names get none. */
+const GROUP_ICON: Record<string, React.ReactNode> = {
+  Laboratory: <FlaskConical />,
+  Radiology: <ScanLine />,
+  Admissions: <BedDouble />,
+  Surgery: <Scissors />,
+  "Follow-ups": <CalendarClock />,
+  "Billing and records": <Receipt />,
+};
+
+/*
+ * Columns by how many departments have work, so a row of cards is never
+ * stretched across a wide screen nor left with one orphan: two across on a
+ * tablet, three from a laptop up (four sit two by two), and four in one row
+ * from a 1920 window when there are four. Five or six stay three across even
+ * on QHD and 4K: six across leaves a card too narrow for its title and
+ * status pill on one line. Literal class names, so Tailwind can see them.
+ */
+const COLS_2XL: Record<number, string> = { 4: "@dash-2xl/dash:grid-cols-4" };
+const COLS_3XL: Record<number, string> = {
+  4: "@dash-3xl/dash:grid-cols-4",
+  5: "@dash-3xl/dash:grid-cols-3",
+  6: "@dash-3xl/dash:grid-cols-3",
+};
+
+/**
+ * Fine print whose line may break only between its " · " parts, never inside
+ * one, so "oldest 21 d 3 h" or "₹41,360 value to post" stays whole.
+ */
+function NoBreakParts({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(" · ").map((part, i) => (
+        <React.Fragment key={i}>
+          {i > 0 && " · "}
+          <span className="whitespace-nowrap">{part}</span>
+        </React.Fragment>
+      ))}
+    </>
+  );
+}
+
+/** The state a row is in, which sets its count's tone and its marker. */
+function rowState(r: QueueRow): { tone: DashTone; flag?: "Overdue" | "Delayed" } {
+  if (r.count === 0) return { tone: "neutral" };
+  if (r.overdue) return { tone: "critical", flag: "Overdue" };
+  if (r.warn) return { tone: "warn", flag: "Delayed" };
+  return { tone: "info" };
+}
+
 export function WorkQueues({ groups }: { groups: QueueGroup[] }) {
   const busy = groups.filter((g) => g.rows.some((r) => r.count > 0));
   const idle = groups.filter((g) => !busy.includes(g));
+  const n = busy.length;
 
   return (
-    <Panel
-      className="mb-[20px]"
-      bodyClassName="p-0"
-      title={<SectionTitle title="Work queues" note="waiting now, by department" />}
-    >
-      {busy.length === 0 ? (
-        <QuietLine>Nothing waiting in any department.</QuietLine>
+    <section aria-labelledby="queues-title">
+      <SectionHeader id="queues-title" title="Work queues" note="waiting now, by department" />
+      {n === 0 ? (
+        <DashCard as="div">
+          <DashEmpty
+            icon={<Inbox />}
+            title="Nothing waiting in any department."
+            message="Each department's worklist is empty. Open one from the line below."
+          />
+        </DashCard>
       ) : (
-        // Groups flow down the columns rather than across rows, so a one-row group sits under
-        // a taller one instead of beside it with a gap. DOM order is still the reading order.
-        <div className="gap-x-[32px] px-[20px] py-[16px] md:columns-2 xl:columns-3">
-          {busy.map((g) => {
-            const id = `queue-${g.name.toLowerCase().replace(/[^a-z]+/g, "-")}`;
-            return (
-              <section key={g.name} aria-labelledby={id} className="mb-[16px] min-w-0 break-inside-avoid last:mb-0">
-                <h3 id={id} className="mb-[4px] text-[13px] font-semibold text-ink">
-                  {g.name}
-                </h3>
-                <ul>
-                  {g.rows.map((r) => (
-                    <li key={r.label}>
-                      <Link
-                        href={r.href}
-                        className="focus-inset -mx-[8px] flex min-h-[44px] items-center justify-between gap-[12px] rounded-[6px] px-[8px] py-[6px] hover:bg-surface-3 sm:min-h-[36px]"
-                      >
-                        <span className="min-w-0">
-                          <span className="block text-[13.5px] text-ink">{r.label}</span>
-                          {r.sub && <span className="block text-[12px] leading-[16px] text-ink-3">{r.sub}</span>}
-                          {r.warn && <span className="block text-[12px] font-medium leading-[16px] text-warn">{r.warn}</span>}
-                        </span>
-                        <span
-                          className={cn(
-                            "shrink-0 text-[12.5px] tnum",
-                            r.count > 0
-                              ? "min-w-[32px] rounded-[6px] border border-warn-border bg-warn-soft px-[8px] py-[1px] text-center font-semibold text-warn"
-                              : "text-ink-3"
-                          )}
-                        >
-                          {r.count}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            );
-          })}
+        <div
+          className={cn(
+            "grid grid-cols-1 items-start gap-stack",
+            n >= 2 && "@dash-sm/dash:grid-cols-2",
+            // Four departments sit two by two until there is room for four across.
+            n >= 3 && n !== 4 && "@dash-lg/dash:grid-cols-3",
+            COLS_2XL[n],
+            COLS_3XL[n]
+          )}
+        >
+          {busy.map((g) => (
+            <QueueCard key={g.name} group={g} />
+          ))}
         </div>
       )}
       {idle.length > 0 && (
-        <p className="border-t border-line px-[20px] py-[10px] text-[12.5px] text-ink-3">
-          Nothing waiting:{" "}
+        <p className="mt-[12px] flex flex-wrap items-center gap-x-[6px] gap-y-[4px] text-label text-ink-3">
+          <CircleCheck size={14} strokeWidth={2} aria-hidden className="shrink-0 text-ok" />
+          <span>Nothing waiting:</span>
           {idle.map((g, i) => (
             <React.Fragment key={g.name}>
-              {i > 0 && " · "}
-              <Link href={g.rows[0].href} className="font-medium text-accent hover:underline">
+              {i > 0 && <span aria-hidden>·</span>}
+              <Link href={g.rows[0].href} className="font-medium text-accent underline-offset-2 hover:underline">
                 {g.name}
               </Link>
             </React.Fragment>
           ))}
         </p>
       )}
-    </Panel>
+    </section>
+  );
+}
+
+/**
+ * One department: its name and an icon, a marker when anything in it is
+ * overdue or delayed, then one row per worklist with its count. Every row is a
+ * link to the screen that lists those items.
+ */
+function QueueCard({ group: g }: { group: QueueGroup }) {
+  const id = `queue-${g.name.toLowerCase().replace(/[^a-z]+/g, "-")}`;
+  const states = g.rows.map(rowState);
+  const overdue = states.some((s) => s.flag === "Overdue");
+  const delayed = states.some((s) => s.flag === "Delayed");
+  return (
+    <DashCard aria-labelledby={id}>
+      <CardHeader
+        id={id}
+        as="h3"
+        title={g.name}
+        leading={
+          GROUP_ICON[g.name] ? (
+            <span
+              aria-hidden
+              className="flex h-[28px] w-[28px] items-center justify-center rounded-control border border-line bg-surface-3 text-ink-2 [&_svg]:h-[15px] [&_svg]:w-[15px]"
+            >
+              {GROUP_ICON[g.name]}
+            </span>
+          ) : undefined
+        }
+        action={
+          overdue ? (
+            <StatusPill tone="critical" icon={<AlertOctagon />}>
+              Overdue
+            </StatusPill>
+          ) : delayed ? (
+            <StatusPill tone="warn" icon={<AlertTriangle />}>
+              Delayed
+            </StatusPill>
+          ) : undefined
+        }
+      />
+      <ul className="divide-y divide-line">
+        {g.rows.map((r, i) => {
+          const s = states[i];
+          return (
+            <li key={r.label}>
+              <Link
+                href={r.href}
+                className="focus-inset group flex min-h-[48px] items-center justify-between gap-[12px] px-gutter-sm py-[10px] motion-safe:transition-colors duration-150 hover:bg-surface-3 active:bg-surface-2 sm:min-h-[44px] sm:px-gutter"
+              >
+                <span className="min-w-0">
+                  <span className="block text-body text-ink">{r.label}</span>
+                  {r.sub && (
+                    <span className="mt-[1px] block text-label text-ink-3">
+                      <NoBreakParts text={r.sub} />
+                    </span>
+                  )}
+                  {r.warn && (
+                    <span className="mt-[2px] flex items-center gap-[4px] text-label font-medium text-warn">
+                      <AlertTriangle size={12} strokeWidth={2.25} aria-hidden className="shrink-0" />
+                      {r.warn}
+                    </span>
+                  )}
+                </span>
+                <span className="flex shrink-0 items-center gap-[6px]">
+                  <CountBadge count={r.count} tone={s.tone} />
+                  <ChevronRight
+                    size={14}
+                    strokeWidth={2}
+                    aria-hidden
+                    className="text-ink-3 motion-safe:transition-colors duration-150 group-hover:text-accent"
+                  />
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </DashCard>
   );
 }

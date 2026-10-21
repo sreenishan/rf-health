@@ -1,5 +1,36 @@
 import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
+
+/**
+ * twMerge taught the design tokens in globals.css. Without this it reads
+ * text-kpi, text-label and the other size tokens as text COLOURS, so
+ * cn("text-kpi", "text-ink") silently dropped the size.
+ */
+const twMerge = extendTailwindMerge({
+  extend: {
+    theme: {
+      spacing: ["gutter", "gutter-sm", "stack", "section"],
+      borderRadius: ["card", "control", "chip"],
+    },
+    classGroups: {
+      "font-size": [
+        {
+          text: [
+            "page-title",
+            "section-title",
+            "card-title",
+            "kpi",
+            "kpi-sm",
+            "body",
+            "label",
+            "micro",
+          ],
+        },
+      ],
+      shadow: [{ shadow: ["card", "pop", "card-hover"] }],
+    },
+  },
+});
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));

@@ -24,9 +24,8 @@ import {
 } from "../../lab/_lib/queries";
 import { addendumNotices, type AddendumNotice } from "../../radiology/_lib/queries";
 import { CORRECTION_ALERT_HOURS } from "@/lib/result-corrections";
-import { waitLabel } from "../../appointments/_lib/scheduling";
 import { casualtyBoard, type CasualtyRow } from "../../emergency/_lib/board";
-import { age, ago } from "./format";
+import { age, ago, duration } from "./format";
 
 /**
  * The dashboard's trend lines, appointment counts and alerts. Trends are
@@ -239,7 +238,7 @@ export function buildAlerts(
       key: `casualty-red-${r.id}`,
       severity: "critical",
       title: `Red casualty case waiting · ${r.patientName}`,
-      detail: `${r.uhid} · ${r.complaint} · ${waitLabel(r.minutes)} since arrival`,
+      detail: `${r.uhid} · ${r.complaint} · ${duration(r.minutes)} since arrival`,
       href: "/emergency",
       at: r.arrivedAt,
       brief: `Red casualty case waiting · ${r.uhid}`,
@@ -331,7 +330,7 @@ export function buildAlerts(
       key: `vitals-${p.admissionId}`,
       severity: "warn",
       title: `Vitals overdue · ${p.patientName}`,
-      detail: `${p.wardName} ${p.bedNumber} · ${p.lastVitals ? "last recorded" : "none since admission"} ${hoursAgo(now, p.since)}`,
+      detail: `${p.wardName} ${p.bedNumber} · ${p.lastVitals ? "last recorded" : "none since admission"} ${age(now, p.since)} ago`,
       href: `/doctor/inpatients/${p.admissionId}`,
       // Nurses record vitals on their own ward chart.
       hrefByRole: { nurse: `/nurse/inpatients/${p.admissionId}` },
@@ -423,11 +422,6 @@ export function alertHrefFor(alert: Alert, role: string): string {
   return canAccess(role, href.split("?")[0]) ? href : landingFor(role);
 }
 
-function hoursAgo(now: Date, then: Date) {
-  const h = Math.floor((now.getTime() - then.getTime()) / 3_600_000);
-  return h >= 48 ? `${Math.floor(h / 24)} days ago` : `${h} h ago`;
-}
-
 /* ── The dashboard's Needs Attention ─────────────────────────────────────── */
 
 export type AttentionRow = {
@@ -499,7 +493,7 @@ export function attentionRows(
       key: "casualty-red",
       severity: "critical",
       title: `${r} red ${plural(r, "case", "cases")} waiting in Casualty`,
-      detail: `longest ${waitLabel(casualty.longestRed)} since arrival`,
+      detail: `longest ${duration(casualty.longestRed)} since arrival`,
       href: "/emergency",
       verb: "Open casualty board",
     });
@@ -524,7 +518,7 @@ export function attentionRows(
       verb: "Open nurse worklist",
       at: overdue[0].since,
       more: overdue.slice(0, 5).map((p) => ({
-        label: `${p.wardName} ${p.bedNumber} · ${p.patientName} · ${p.lastVitals ? "last recorded" : "none since admission"} ${hoursAgo(now, p.since)}`,
+        label: `${p.wardName} ${p.bedNumber} · ${p.patientName} · ${p.lastVitals ? "last recorded" : "none since admission"} ${age(now, p.since)} ago`,
         href: `/doctor/inpatients/${p.admissionId}`,
       })),
     });

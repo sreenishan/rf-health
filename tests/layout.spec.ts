@@ -301,3 +301,39 @@ for (const vp of VIEWPORTS) {
     });
   });
 }
+
+/**
+ * D-37 (owner-approved D1-a): PageHeader lets its actions wrap under the
+ * title, so a wide toolbar never squeezes the title to nothing. Checked at the
+ * two laptop widths where the toolbar-heavy headers used to collide.
+ */
+const D1A_ROUTES = ["/appointments", "/appointments?view=week", "/appointments?view=list", "/reports"];
+
+for (const vp of [
+  { width: 1024, height: 768 },
+  { width: 1280, height: 800 },
+] as const) {
+  test.describe(`PageHeader title keeps its width @ ${vp.width}px (D1-a)`, () => {
+    test.use({ viewport: vp });
+
+    test.beforeEach(async ({ page }) => {
+      await signIn(page);
+    });
+
+    for (const route of D1A_ROUTES) {
+      test(route, async ({ page }) => {
+        const response = await page.goto(route);
+        expect(response?.status(), `${route} responds`).toBeLessThan(400);
+        const h1 = page.getByRole("heading", { level: 1 }).first();
+        await expect(h1).toBeVisible();
+        const box = await h1.boundingBox();
+        expect(box?.width ?? 0, `${route}: the title is at least 200px wide`).toBeGreaterThanOrEqual(200);
+        const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          clientWidth: document.documentElement.clientWidth,
+        }));
+        expect(scrollWidth, `${route} has no horizontal page overflow`).toBeLessThanOrEqual(clientWidth + 1);
+      });
+    }
+  });
+}
