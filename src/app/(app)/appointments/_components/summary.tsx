@@ -285,7 +285,7 @@ export function GridLegend({ className }: { className?: string }) {
         <li className="inline-flex items-center gap-[5px] text-[11px] font-semibold leading-none text-ink-2">
           <span
             aria-hidden
-            className="block h-[11px] w-[16px] shrink-0 rounded-[3px] border border-dashed border-line-2 bg-surface-3"
+            className="block h-[11px] w-[16px] shrink-0 rounded-[3px] border border-line-2 bg-surface"
           />
           Free
         </li>

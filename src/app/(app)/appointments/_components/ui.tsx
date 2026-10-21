@@ -34,45 +34,6 @@ export {
   type ProgressSegment,
 } from "../../dashboard/_components/ui";
 
-/* ── Day grid tile chrome (moved unchanged from page.tsx) ─────────────────── */
-
-export const SLOT_TILE =
-  "relative flex h-[34px] flex-col justify-center overflow-hidden rounded-[4px] border py-[3px] pl-[8px] pr-[4px]";
-
-export const STATUS_TILE: Record<AppointmentStatus, { shell: string; rail: string; reason: string }> = {
-  booked: {
-    shell: "border-line bg-white shadow-[var(--shadow-card)] hover:border-ink-3/40",
-    rail: "bg-ink-3",
-    reason: "text-ink-3",
-  },
-  arrived: {
-    shell: "border-info-border bg-info-soft shadow-[var(--shadow-card)] hover:border-info",
-    rail: "bg-info",
-    reason: "text-info",
-  },
-  seen: {
-    shell: "border-ok-border bg-ok-soft shadow-[var(--shadow-card)] hover:border-ok",
-    rail: "bg-ok",
-    reason: "text-ok",
-  },
-  confirmed: {
-    shell: "border-done-border bg-white shadow-[var(--shadow-card)] hover:border-done",
-    rail: "bg-done",
-    reason: "text-done",
-  },
-  no_show: {
-    shell: "border-warn-border bg-warn-soft/70 hover:border-warn",
-    rail: "bg-warn",
-    reason: "text-warn",
-  },
-  // Never drawn in the grid (the cell is free again); kept so every status has a style.
-  cancelled: {
-    shell: "border-critical-border bg-critical-soft",
-    rail: "bg-critical",
-    reason: "text-critical",
-  },
-};
-
 /* ── Status: tone, icon and word ──────────────────────────────────────────── */
 
 /**
