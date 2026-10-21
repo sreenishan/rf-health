@@ -1,16 +1,13 @@
 import Link from "next/link";
 import { ArrowRight, CalendarDays, CheckCircle2, CircleDashed, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ARRIVED, BOOKED, CANCELLED, CONFIRMED, NO_SHOW, SEEN, type AppointmentStatus } from "../_lib/scheduling";
 import { ApptStatus, Progress, TONE_TEXT, apptStatusMeta, type DashTone } from "./ui";
 
 /**
  * The figures above the Day and Week views, the Day view's key, and the
  * notice after a booking. Every figure is computed by page.tsx and passed in;
  * the only arithmetic here is a percentage of two of them.
- *
- * Note on class names: `cn` runs tailwind-merge, which reads a size token
- * (`text-label`, `text-micro`) as a colour and drops it when a colour class
- * follows. Inside `cn` the sizes are therefore written in px.
  */
 
 /* ── Figure cards ────────────────────────────────────────────────────────── */
@@ -22,14 +19,14 @@ type StackAt = 560 | 880;
  * (below it, one row: label left, number right). Whole literal class names,
  * so Tailwind finds them.
  */
-const STACK: Record<StackAt, { card: string; value: string }> = {
+const STACK: Record<StackAt, { card: string; note: string }> = {
   560: {
-    card: "@min-[560px]:flex-col @min-[560px]:items-start @min-[560px]:justify-between @min-[560px]:gap-[6px] @min-[560px]:px-[14px] @min-[560px]:py-[11px]",
-    value: "@min-[560px]:items-start",
+    card: "@min-[560px]:flex-col @min-[560px]:flex-nowrap @min-[560px]:items-start @min-[560px]:justify-between @min-[560px]:gap-[2px] @min-[560px]:px-[14px] @min-[560px]:py-[11px]",
+    note: "@min-[560px]:text-left",
   },
   880: {
-    card: "@min-[880px]:flex-col @min-[880px]:items-start @min-[880px]:justify-between @min-[880px]:gap-[6px] @min-[880px]:px-[14px] @min-[880px]:py-[11px]",
-    value: "@min-[880px]:items-start",
+    card: "@min-[880px]:flex-col @min-[880px]:flex-nowrap @min-[880px]:items-start @min-[880px]:justify-between @min-[880px]:gap-[2px] @min-[880px]:px-[14px] @min-[880px]:py-[11px]",
+    note: "@min-[880px]:text-left",
   },
 };
 
@@ -39,7 +36,9 @@ const CARD = "min-w-0 rounded-card border border-line bg-surface shadow-card";
 /**
  * One count as a compact card: the status icon (in its tone) and the word as
  * a small label, the number beside it. Narrow containers lay the card out as
- * one row (label left, number right); from `stackAt` up, label over number.
+ * one row (label left, number right) with the note on its own line under
+ * them, so the note never squeezes the label; from `stackAt` up, label over
+ * number over note.
  */
 function CountCard({
   label,
@@ -61,27 +60,23 @@ function CountCard({
     <li
       className={cn(
         CARD,
-        "flex items-center justify-between gap-[8px] px-[12px] py-[9px]",
+        "flex flex-wrap items-center justify-between gap-x-[8px] gap-y-[2px] px-[12px] py-[9px]",
         STACK[stackAt].card
       )}
     >
       <span className="flex min-w-0 items-center gap-[6px]">
         <Icon size={14} strokeWidth={2} aria-hidden className={cn("shrink-0", TONE_TEXT[tone])} />
-        <span className="microlabel truncate" title={label}>
-          {label}
-        </span>
+        <span className="microlabel min-w-0 break-words">{label}</span>
       </span>
-      <span className={cn("flex min-w-0 flex-col items-end gap-[2px]", STACK[stackAt].value)}>
-        <span
-          className={cn(
-            "tnum text-[20px] font-semibold leading-[24px] tracking-[-0.015em]",
-            value === 0 ? "text-ink-3" : tone === "warn" ? "text-warn" : "text-ink"
-          )}
-        >
-          {value.toLocaleString("en-IN")}
-        </span>
-        {note && <span className="truncate text-[11px] leading-[16px] text-ink-3">{note}</span>}
+      <span
+        className={cn(
+          "tnum text-[20px] font-semibold leading-[24px] tracking-[-0.015em]",
+          value === 0 ? "text-ink-3" : tone === "warn" ? "text-warn" : "text-ink"
+        )}
+      >
+        {value.toLocaleString("en-IN")}
       </span>
+      {note && <span className={cn("w-full text-right text-micro text-ink-3", STACK[stackAt].note)}>{note}</span>}
     </li>
   );
 }
@@ -105,7 +100,8 @@ function BookedCard({
   return (
     <li className={cn(CARD, "flex flex-col justify-between gap-[8px] px-[14px] py-[11px]", className)}>
       <span className="flex items-center gap-[6px]">
-        <CalendarDays size={14} strokeWidth={2} aria-hidden className="shrink-0 text-info" />
+        {/* The accent, not a status tone: info marks Arrived. */}
+        <CalendarDays size={14} strokeWidth={2} aria-hidden className="shrink-0 text-accent" />
         <span className="microlabel truncate" title={label}>
           {label}
         </span>
@@ -122,7 +118,7 @@ function BookedCard({
       <Progress
         size="sm"
         total={capacity}
-        segments={[{ value: booked, tone: "info", label: "booked" }]}
+        segments={[{ value: booked, tone: "neutral", label: "booked" }]}
         label={`${booked} of ${capacity} slots booked`}
       />
     </li>
@@ -163,18 +159,18 @@ export function DaySummary({
   cancelled: number;
 }) {
   const free = capacity - bookedCount;
-  const status = (key: string) => apptStatusMeta(key);
+  const status = (key: AppointmentStatus) => apptStatusMeta(key);
   const counts: { label: string; value: number; Icon: LucideIcon; tone: DashTone; note?: string }[] = [
     { label: "Free", value: free, Icon: CircleDashed, tone: "neutral", note: "slots open" },
-    { label: "Confirmed", value: confirmed, Icon: status("confirmed").Icon, tone: status("confirmed").tone },
-    { label: "Arrived", value: arrived, Icon: status("arrived").Icon, tone: status("arrived").tone },
-    { label: "Seen", value: seen, Icon: status("seen").Icon, tone: status("seen").tone },
-    { label: "No-show", value: noShow, Icon: status("no_show").Icon, tone: status("no_show").tone },
+    { label: "Confirmed", value: confirmed, Icon: status(CONFIRMED).Icon, tone: status(CONFIRMED).tone },
+    { label: "Arrived", value: arrived, Icon: status(ARRIVED).Icon, tone: status(ARRIVED).tone },
+    { label: "Seen", value: seen, Icon: status(SEEN).Icon, tone: status(SEEN).tone },
+    { label: "No-show", value: noShow, Icon: status(NO_SHOW).Icon, tone: status(NO_SHOW).tone },
     {
       label: "Cancelled",
       value: cancelled,
-      Icon: status("cancelled").Icon,
-      tone: status("cancelled").tone,
+      Icon: status(CANCELLED).Icon,
+      tone: status(CANCELLED).tone,
       note: cancelled > 0 ? "slots released" : undefined,
     },
   ];
@@ -202,7 +198,7 @@ export function WeekSummary({
   capacity: number;
   weekCancelled: number;
 }) {
-  const cancelled = apptStatusMeta("cancelled");
+  const cancelled = apptStatusMeta(CANCELLED);
   return (
     <section aria-label="Week summary" className="@container mb-[20px]">
       <ul className={WEEK_GRID}>
@@ -269,7 +265,7 @@ export function JustBookedNotice({
 /* ── Key ─────────────────────────────────────────────────────────────────── */
 
 /** The statuses a Day grid tile can show, in the order a visit moves through them. */
-const KEY_STATUSES = ["booked", "confirmed", "arrived", "seen", "no_show"] as const;
+const KEY_STATUSES = [BOOKED, CONFIRMED, ARRIVED, SEEN, NO_SHOW] as const;
 
 /**
  * The Day grid's key: a free slot, then each status as its icon and word (the
@@ -282,16 +278,17 @@ export function GridLegend({ className }: { className?: string }) {
     <div className={cn("flex flex-wrap items-center gap-x-[14px] gap-y-[6px]", className)}>
       <span className="microlabel">Key</span>
       <ul className="flex flex-wrap items-center gap-x-[14px] gap-y-[6px]">
-        <li className="inline-flex items-center gap-[5px] text-[11px] font-semibold leading-none text-ink-2">
+        <li className="inline-flex items-center gap-[5px] text-micro font-semibold leading-none text-ink-2">
+          {/* A free slot at rest is an empty cell: drawn as an empty outline. */}
           <span
             aria-hidden
-            className="block h-[11px] w-[16px] shrink-0 rounded-[3px] border border-line-2 bg-surface"
+            className="block h-[11px] w-[16px] shrink-0 rounded-[3px] border border-dashed border-line-2 bg-transparent"
           />
           Free
         </li>
         {KEY_STATUSES.map((s) => (
           <li key={s} className="inline-flex">
-            <ApptStatus status={s} variant="inline" className="text-[11px]" />
+            <ApptStatus status={s} variant="inline" className="text-micro leading-none" />
           </li>
         ))}
       </ul>

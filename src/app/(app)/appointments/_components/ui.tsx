@@ -1,4 +1,4 @@
-import { CalendarCheck, CalendarClock, CircleCheck, CircleSlash, CircleX, UserCheck, type LucideIcon } from "lucide-react";
+import { BadgeCheck, CalendarClock, CircleCheck, Clock, CircleSlash, CircleX, UserCheck, type LucideIcon } from "lucide-react";
 import { APPOINTMENT_STATUS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { StatusPill, TONE_FILL, TONE_SOFT, TONE_TEXT, type DashTone } from "../../dashboard/_components/ui";
@@ -11,8 +11,7 @@ import { APPOINTMENT_TONE, type AppointmentStatus } from "../_lib/scheduling";
  *
  * The dashboard's primitives (#20) are re-exported from here so every
  * Appointments file imports its look from one place and the dashboard file
- * stays untouched. Tokens: see src/app/globals.css and
- * .harness/appointments/DESIGN.md.
+ * stays untouched. Tokens: see src/app/globals.css.
  */
 
 export {
@@ -39,11 +38,13 @@ export {
 /**
  * Every appointment status as a tone, an icon and its word, so a status is
  * never shown by colour alone. Tones come from APPOINTMENT_TONE (the one
- * source); the words from APPOINTMENT_STATUS.
+ * source); the words from APPOINTMENT_STATUS. Booked and Confirmed share
+ * dark tones, so their glyphs differ in shape (an open clock, a filled-out
+ * check badge), readable at the grid tile size of 11px.
  */
 export const APPT_STATUS_ICON: Record<AppointmentStatus, LucideIcon> = {
-  booked: CalendarClock,
-  confirmed: CalendarCheck,
+  booked: Clock,
+  confirmed: BadgeCheck,
   arrived: UserCheck,
   seen: CircleCheck,
   no_show: CircleSlash,

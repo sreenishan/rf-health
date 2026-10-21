@@ -1,12 +1,13 @@
 import Link from "next/link";
-import { CalendarDays, CalendarPlus, ChevronRight, ListFilter, type LucideIcon } from "lucide-react";
+import { CalendarDays, ChevronRight, ListFilter, type LucideIcon } from "lucide-react";
 import { and, asc, count, desc, eq, gte, inArray, lt, type SQL } from "drizzle-orm";
 import { appointment, consultant, db, patient } from "@/lib/db";
 import { ageSex, cn, fmtDate, fmtTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
-import { EmptyState, PageHeader } from "@/components/ui/panel";
+import { EmptyState } from "@/components/ui/panel";
 import { QuickViewButton } from "@/components/patient-quick-view";
 import { APPT_STATUS_ICON, ApptStatus, DashCard, SegmentedNav } from "../_components/ui";
+import { AppointmentsHeader } from "../_components/toolbar";
 import { ARRIVED, AWAITING, CANCELLED, NO_SHOW, SEEN, addDays, isoDate, parseIsoDate, withParams } from "./scheduling";
 
 /** Which days the list covers. "next7" and "past7" both include today. */
@@ -42,9 +43,12 @@ const LIMIT = 300;
 /*
  * Layout. From 1024px the list is a table (time, patient, consultant, reason,
  * status, open). Below that the same rows lay out as cards: the time down the
- * left, the patient and status on the first line, the consultant, then the
- * reason with Open. One set of markup either way (a CSS grid per row), so
- * nothing is rendered twice. Class strings are built once, not per row.
+ * left, then the patient (with the UHID), the consultant and the reason, each
+ * on the full width, and last the status with Open. One set of markup either
+ * way (a CSS grid per row), so nothing is rendered twice. The table, its row
+ * groups, rows and cells carry their roles explicitly: below 1024px they are
+ * not laid out as a table, and some browsers then drop the implicit roles.
+ * Class strings are built once, not per row.
  */
 const ROW =
   "max-lg:grid max-lg:grid-cols-[60px_minmax(0,1fr)_auto] max-lg:gap-x-[12px] max-lg:gap-y-[4px] max-lg:px-gutter-sm max-lg:py-[12px] hover:bg-accent-soft/40 motion-safe:transition-colors";
@@ -137,21 +141,17 @@ export async function ListView({
 
   return (
     <>
-      <PageHeader
-        title="Appointments"
+      {/* The same header as the Day and Week views, without date navigation
+          (the List view never had it: its range and the date in the URL say
+          which days it covers). */}
+      <AppointmentsHeader
+        view="list"
         subtitle={`${span} · ${total} ${total === 1 ? "booking" : "bookings"}`}
-        actions={
-          <>
-            {toggle}
-            {canBook && (
-              <Link href={withParams("/appointments/new", { date: iso })} className={buttonVariants({ size: "md" })}>
-                <CalendarPlus size={14} strokeWidth={2} />
-                Book Appointment
-              </Link>
-            )}
-          </>
-        }
-      />
+        iso={iso}
+        canBook={canBook}
+      >
+        {toggle}
+      </AppointmentsHeader>
 
       <DashCard aria-label="Appointment list">
         {/* Filters: the range as a segmented control, the status as chips with
@@ -218,35 +218,36 @@ export async function ListView({
           />
         ) : (
           <div className="table-scroll relative lg:overflow-x-auto">
-            <table className="w-full border-separate border-spacing-0 text-body max-lg:block lg:min-w-[880px]">
-              <thead className="max-lg:sr-only">
-                <tr>
-                  <th scope="col" className={cn(HEAD, "w-[104px]")}>
+            <table role="table" aria-label="Appointments" className="w-full border-separate border-spacing-0 text-body max-lg:block lg:min-w-[880px]">
+              <thead role="rowgroup" className="max-lg:sr-only">
+                <tr role="row">
+                  <th scope="col" role="columnheader" className={cn(HEAD, "w-[104px]")}>
                     Time
                   </th>
-                  <th scope="col" className={HEAD}>
+                  <th scope="col" role="columnheader" className={HEAD}>
                     Patient
                   </th>
-                  <th scope="col" className={HEAD}>
+                  <th scope="col" role="columnheader" className={HEAD}>
                     Consultant
                   </th>
-                  <th scope="col" className={HEAD}>
+                  <th scope="col" role="columnheader" className={HEAD}>
                     Reason
                   </th>
-                  <th scope="col" className={cn(HEAD, "w-[140px]")}>
+                  <th scope="col" role="columnheader" className={cn(HEAD, "w-[140px]")}>
                     Status
                   </th>
-                  <th scope="col" className={cn(HEAD, "w-[88px]")}>
+                  <th scope="col" role="columnheader" className={cn(HEAD, "w-[88px]")}>
                     <span className="sr-only">Open</span>
                   </th>
                 </tr>
               </thead>
               {groups.map((g) => (
-                <tbody key={g.key} className="max-lg:block max-lg:divide-y max-lg:divide-line">
+                <tbody key={g.key} role="rowgroup" className="max-lg:block max-lg:divide-y max-lg:divide-line">
                   {range !== "today" && (
-                    <tr className="max-lg:block">
+                    <tr role="row" className="max-lg:block">
                       <th
                         scope="rowgroup"
+                        role="rowheader"
                         colSpan={6}
                         className="border-b border-line bg-surface-2 px-gutter-sm py-[7px] text-left font-normal max-lg:block sm:px-gutter"
                       >
@@ -265,16 +266,17 @@ export async function ListView({
                     </tr>
                   )}
                   {g.items.map((r, i) => (
-                    <tr key={r.id} className={cn(ROW, i % 2 === 1 && "lg:bg-surface-3/50")}>
+                    <tr key={r.id} role="row" className={cn(ROW, i % 2 === 1 && "lg:bg-surface-3/50")}>
                       <td
+                        role="cell"
                         className={cn(
                           CELL,
-                          "whitespace-nowrap font-semibold text-ink tnum max-lg:col-start-1 max-lg:row-span-3 max-lg:row-start-1 max-lg:pt-[1px] max-lg:text-label"
+                          "whitespace-nowrap font-semibold text-ink tnum max-lg:col-start-1 max-lg:row-span-4 max-lg:row-start-1 max-lg:pt-[1px] max-lg:text-label"
                         )}
                       >
                         {fmtTime(r.slotAt)}
                       </td>
-                      <td className={cn(CELL, "max-lg:col-start-2 max-lg:row-start-1 max-lg:min-w-0")}>
+                      <td role="cell" className={cn(CELL, "max-lg:col-span-2 max-lg:col-start-2 max-lg:row-start-1 max-lg:min-w-0")}>
                         <span className="flex items-center gap-[6px]">
                           <span className="min-w-0">
                             <Link
@@ -291,25 +293,26 @@ export async function ListView({
                           <QuickViewButton patientId={r.patientId} name={r.patientName} />
                         </span>
                       </td>
-                      <td className={cn(CELL, "text-ink-2 max-lg:col-span-2 max-lg:col-start-2 max-lg:row-start-2 max-lg:min-w-0")}>
+                      <td role="cell" className={cn(CELL, "text-ink-2 max-lg:col-span-2 max-lg:col-start-2 max-lg:row-start-2 max-lg:min-w-0")}>
                         <span className="block truncate lg:whitespace-nowrap" title={`${r.consultantName} · ${r.department}`}>
                           <span className="text-ink-2">{r.consultantName}</span>
                           <span className="text-label text-ink-3 lg:block max-lg:before:content-['_·_']">{r.department}</span>
                         </span>
                       </td>
                       <td
+                        role="cell"
                         className={cn(
                           CELL,
-                          "truncate text-label text-ink-2 max-lg:col-start-2 max-lg:row-start-3 max-lg:min-w-0 max-lg:self-center lg:max-w-[260px] xl:max-w-[360px] 2xl:max-w-[480px]"
+                          "truncate text-label text-ink-2 max-lg:col-span-2 max-lg:col-start-2 max-lg:row-start-3 max-lg:min-w-0 lg:max-w-[260px] xl:max-w-[360px] 2xl:max-w-[480px]"
                         )}
                         title={r.reason ?? undefined}
                       >
                         {r.reason ?? "–"}
                       </td>
-                      <td className={cn(CELL, "whitespace-nowrap max-lg:col-start-3 max-lg:row-start-1 max-lg:justify-self-end")}>
+                      <td role="cell" className={cn(CELL, "whitespace-nowrap max-lg:col-start-2 max-lg:row-start-4 max-lg:self-center max-lg:justify-self-start")}>
                         <ApptStatus status={r.status} />
                       </td>
-                      <td className={cn(CELL, "text-right max-lg:col-start-3 max-lg:row-start-3 max-lg:justify-self-end")}>
+                      <td role="cell" className={cn(CELL, "text-right max-lg:col-start-3 max-lg:row-start-4 max-lg:self-center max-lg:justify-self-end")}>
                         <Link
                           href={`/appointments/${r.id}`}
                           className="inline-flex min-h-[32px] items-center gap-[2px] whitespace-nowrap rounded-control px-[8px] text-label font-medium text-accent hover:bg-accent-soft active:bg-accent-soft/70 pointer-coarse:min-h-[40px] max-lg:-mr-[8px]"

@@ -1,27 +1,31 @@
 import Link from "next/link";
-import { ChevronDown, Plus } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import type { Consultant } from "@/lib/db";
 import { SLOT_TIMES } from "@/lib/constants";
 import { cn } from "@/lib/utils";
-import { slotLabel, withParams } from "../../_lib/scheduling";
+import { SESSIONS, slotLabel, withParams } from "../../_lib/scheduling";
 import { TONE_TEXT, apptStatusMeta } from "../ui";
 import type { Booking } from "../day-grid";
 
 /**
  * The day on a phone or a tablet (below 1024px): one row per consultant,
  * grouped under their department, that opens to the consultant's bookings in
- * time order and a link to their first free slot. The timetable is still
- * drawn under it (the front desk can scroll it sideways); this is the
- * practical way in on a narrow screen, where a dozen columns cannot be read
- * side by side.
+ * time order and, for the roles that book, every free slot as a time chip,
+ * by clinic session. This is the day on a narrow screen, where a dozen
+ * columns cannot be read side by side: on a phone the timetable is not drawn
+ * at all, on a tablet it follows at its readable column width.
  *
  * Server-rendered and cheap: one pass over the day's bookings (the same cell
  * lookup the grid reads) to sort them by consultant, and, for a consultant
- * who takes bookings, a walk down the slot times to the first free one. The
+ * who takes bookings, one walk down the slot times for the free ones. The
  * rows are native <details>, so they open with the keyboard and need no
  * script. Every link is one the grid already offers: a booking's detail page,
  * and a free slot's booking form with the same date, consultant and slot.
  */
+/** A free slot's time chip: a real link, 36px tall (40px on a touch screen). */
+const CHIP =
+  "tnum inline-flex h-[36px] min-w-[76px] items-center justify-center rounded-control border border-accent-border bg-surface px-[10px] text-label font-medium text-accent hover:bg-accent-soft active:bg-accent-soft/70 motion-safe:transition-colors motion-safe:duration-150 pointer-coarse:h-[40px]";
+
 export function DayAgenda({
   iso,
   doctors,
@@ -78,8 +82,13 @@ export function DayAgenda({
               const list = byDoctor.get(c.id) ?? [];
               const n = perConsultant.get(c.id) ?? 0;
               const bookable = canBook && offered.has(c.department);
-              let free: string | undefined;
-              if (bookable) free = SLOT_TIMES.find((slot) => !cells.has(`${c.id}|${slot}`));
+              // Free slots by session, from one walk down the slot times.
+              const free = bookable
+                ? SESSIONS.map((session) => ({
+                    name: session.name,
+                    slots: session.slots.filter((slot) => !cells.has(`${c.id}|${slot}`)),
+                  })).filter((g) => g.slots.length > 0)
+                : [];
               return (
                 <li key={c.id}>
                   <details className="group/doc">
@@ -141,15 +150,32 @@ export function DayAgenda({
                           })}
                         </ol>
                       )}
-                      {free && (
-                        <div className="px-gutter-sm pt-[6px] sm:px-gutter">
-                          <Link
-                            href={withParams("/appointments/new", { date: iso, consultantId: c.id, slot: free })}
-                            className="inline-flex min-h-[36px] items-center gap-[6px] rounded-control border border-accent-border bg-surface px-[12px] text-label font-medium text-accent hover:bg-accent-soft active:bg-accent-soft/70"
-                          >
-                            <Plus aria-hidden size={14} strokeWidth={2.25} />
-                            Book {slotLabel(free)}, the first free slot
-                          </Link>
+                      {free.length > 0 && (
+                        <div className="flex flex-col gap-[8px] px-gutter-sm pt-[8px] sm:px-gutter">
+                          <p className="microlabel">Book a free slot</p>
+                          {free.map((g) => (
+                            <div key={g.name}>
+                              <p className="mb-[4px] text-micro font-semibold text-ink-2">{g.name}</p>
+                              <ul className="flex flex-wrap gap-[6px]">
+                                {g.slots.map((slot) => {
+                                  const time = slotLabel(slot);
+                                  return (
+                                    <li key={slot}>
+                                      <Link
+                                        href={withParams("/appointments/new", { date: iso, consultantId: c.id, slot })}
+                                        title={`Book ${time} with ${c.name}`}
+                                        className={CHIP}
+                                      >
+                                        <span className="sr-only">Book </span>
+                                        {time}
+                                        <span className="sr-only"> with {c.name}</span>
+                                      </Link>
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            </div>
+                          ))}
                         </div>
                       )}
                     </div>

@@ -108,6 +108,61 @@ test("List view keeps its range and status links", async ({ page }) => {
     `/appointments?view=list&date=${QUIET}&status=arrived`
   );
   expect(await hrefOf(page.getByRole("link", { name: "Book Appointment" }))).toBe(`/appointments/new?date=${QUIET}`);
+  // The same header as Day and Week: a page breadcrumb ending at the view.
+  const crumb = page.getByRole("navigation", { name: "Page breadcrumb" });
+  await expect(crumb.getByText("List view")).toHaveAttribute("aria-current", "page");
+});
+
+const STATUS_WORD = /^(Booked|Confirmed|Arrived|Seen|No-show|Cancelled)$/;
+const RECORD = /^\/appointments\/\d+$/;
+
+test("List rows say their status in words and open their appointment", async ({ page }) => {
+  await signInAs(page, "front_desk");
+  let rows = page.locator("table tbody tr").filter({ has: page.getByRole("link", { name: "Open" }) });
+  for (const range of ["next7", "past7"]) {
+    await open(page, `/appointments?view=list&range=${range}`);
+    if ((await rows.count()) > 0) break;
+  }
+  test.skip((await rows.count()) === 0, "no bookings within a week of today in this copy");
+  const row = rows.first();
+  expect(await hrefOf(row.getByRole("link", { name: "Open" }))).toMatch(RECORD);
+  const status = row.locator("td").nth(4);
+  expect((await status.innerText()).trim()).toMatch(STATUS_WORD);
+  await expect(status.locator("svg"), "an icon beside the word").toHaveCount(1);
+});
+
+test("the Cancelled panel and the just-booked notice link to their appointments", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signInAs(page, "front_desk");
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // A day with a cancellation, within a week of today (read only).
+  const heading = page.getByRole("heading", { name: /^Cancelled · \d+$/ });
+  let cancelledDay = "";
+  for (const n of [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, 6, -7, 7]) {
+    const iso = isoDay(daysFromNow(n));
+    await page.goto(`/appointments?date=${iso}`);
+    if ((await heading.count()) > 0) {
+      cancelledDay = iso;
+      break;
+    }
+  }
+  if (cancelledDay) {
+    const links = page.locator("section", { has: heading }).locator("tbody a");
+    expect(await links.count()).toBeGreaterThan(0);
+    expect(await hrefOf(links.first())).toMatch(RECORD);
+  }
+
+  // ?booked=<an appointment on the shown day> shows the notice with its link.
+  const iso = await dayWithBookings(page);
+  test.skip(!iso && !cancelledDay, "no bookings within a week of today in this copy");
+  if (!iso) return;
+  const card = page.locator('[data-day-grid] a[href^="/appointments/"]:not([href^="/appointments/new"])').first();
+  const href = (await hrefOf(card))!;
+  await page.goto(`/appointments?date=${iso}&booked=${href.split("/").pop()}`);
+  const notice = page.getByRole("status").filter({ hasText: "booked with" });
+  await expect(notice).toBeVisible();
+  expect(await hrefOf(notice.getByRole("link", { name: "Open appointment" }))).toBe(href);
 });
 
 test("a free slot is one keyboard-reachable link to the same booking URL", async ({ page }) => {
@@ -140,6 +195,10 @@ test("a free slot is one keyboard-reachable link to the same booking URL", async
   await page.keyboard.press("Tab");
   const focused = await page.evaluate(() => document.activeElement?.closest("tr")?.getAttribute("data-slot"));
   expect(focused).toBe("09:00");
+
+  // A skip link before the grid jumps past its many tab stops.
+  expect(await hrefOf(page.getByRole("link", { name: "Skip timetable" }))).toBe("#day-grid-end");
+  await expect(page.locator("#day-grid-end")).toBeAttached();
 
   // Followed, it opens the booking form with the same consultant, day and slot.
   const target = (await hrefOf(first))!;
@@ -230,21 +289,51 @@ test("the page never scrolls sideways, at any width, in any view", async ({ page
   }
 });
 
-test("phone: the day reads by consultant, the grid is still there", async ({ page }) => {
+test("phone and tablet: the day reads by consultant, every free slot books; no timetable on a phone", async ({ page }) => {
   await signInAs(page, "front_desk");
-  await open(page, `/appointments?date=${QUIET}`, 390, 844);
   const agenda = page.getByRole("region", { name: "By consultant" });
-  await expect(agenda).toBeVisible();
-  const first = agenda.locator("details").first();
-  await first.locator("summary").click();
-  const book = first.getByRole("link", { name: /^Book .+, the first free slot$/ });
-  await expect(book).toBeVisible();
-  expect(await hrefOf(book)).toMatch(new RegExp(`^/appointments/new\\?date=${QUIET}&consultantId=\\d+&slot=\\d{2}%3A\\d{2}$`));
-  await expect(page.locator("[data-day-grid]")).toBeVisible();
+  const target = new RegExp(`^/appointments/new\\?date=${QUIET}&consultantId=\\d+&slot=\\d{2}%3A\\d{2}$`);
+  for (const [width, height] of [
+    [390, 844],
+    [768, 1024],
+  ] as const) {
+    await open(page, `/appointments?date=${QUIET}`, width, height);
+    await expect(agenda).toBeVisible();
+    const first = agenda.locator("details").first();
+    await first.locator("summary").click();
+    // A quiet day: each free slot of a bookable consultant is a time chip to the same booking URL.
+    const chips = first.getByRole("link", { name: /^Book \d{1,2}:\d{2}\s?[ap]m with .+$/ });
+    expect(await chips.count()).toBeGreaterThan(1);
+    for (const chip of [chips.first(), chips.last()]) {
+      await expect(chip).toBeVisible();
+      expect(await hrefOf(chip)).toMatch(target);
+    }
+    // A phone gets no timetable (two columns in a 390px box); a tablet keeps it, at readable columns.
+    if (width < 768) await expect(page.locator("[data-day-grid]"), "no squeezed timetable on a phone").toBeHidden();
+    else await expect(page.locator("[data-day-grid]")).toBeVisible();
+  }
 
   // On a desktop the agenda gives way to the timetable.
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(agenda).toBeHidden();
+  await expect(page.locator("[data-day-grid]")).toBeVisible();
+});
+
+test("keyboard focus in the grid brings the pinned header rows under the app header", async ({ page }) => {
+  await signInAs(page, "front_desk");
+  await open(page, `/appointments?date=${QUIET}`, 1440, 900);
+  const grid = page.locator("[data-day-grid]");
+  await expect(grid).toBeVisible();
+  // Scroll the page so the grid's top is under the app header, then Tab into a slot.
+  await grid.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top + 200));
+  await page.keyboard.press("Tab");
+  const slot = grid.locator('tbody tr[data-slot="11:00"] td a').first();
+  await slot.focus();
+  await expect(slot).toBeFocused();
+  const headerBottom = await page.locator("[data-app-header]").evaluate((h) => h.getBoundingClientRect().bottom);
+  await expect
+    .poll(() => grid.locator('thead th[scope="col"]').first().evaluate((th) => th.getBoundingClientRect().top))
+    .toBeGreaterThanOrEqual(headerBottom - 1);
 });
 
 test("administrator: books like the front desk (canAct allows it)", async ({ page }) => {

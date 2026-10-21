@@ -14,17 +14,17 @@ import { Input } from "@/components/ui/field";
 import { addDays, isSameDay, isoDate, withParams } from "../_lib/scheduling";
 
 /**
- * The page header shared by the Day and Week views.
+ * The page header shared by the Day, Week and List views.
  *
- * Row 1: the title, the date (or the week) and the day's summary line that
- * page.tsx passes in as `subtitle` ("Tuesday, 21 Oct 2026 · 12 consultants ·
- * 192 slots in the day"), and, for the roles that book, Book Appointment as
- * the one primary action. Row 2, the toolbar: the Day / Week / List switch on
- * the left, date navigation on the right (Today, previous and next, a date to
- * jump to with Go). Both rows wrap: on a phone each control takes the full
- * width instead of squeezing the title (D1-a: the h1 keeps its width).
- *
- * The List view renders its own header and takes only the ViewToggle.
+ * A breadcrumb row (Home, Appointments, the view), then row 1: the title, the
+ * date (or the week, or the list's range) and the summary line that the view
+ * passes in as `subtitle` ("Tuesday, 21 Oct 2026 · 12 consultants · 192 slots
+ * in the day"), and, for the roles that book, Book Appointment as the one
+ * primary action. Row 2, the toolbar: the Day / Week / List switch on the left
+ * and, in the Day and Week views, date navigation on the right (Today,
+ * previous and next, a date to jump to with Go). Both rows wrap: on a phone
+ * each control takes the full width instead of squeezing the title (D1-a: the
+ * h1 keeps its width).
  */
 export function AppointmentsToolbar({
   view,
@@ -41,55 +41,119 @@ export function AppointmentsToolbar({
   canBook: boolean;
 }) {
   const iso = isoDate(day);
+  return (
+    <AppointmentsHeader
+      view={view}
+      subtitle={subtitle}
+      iso={iso}
+      onToday={view === "day" && isSameDay(day, today)}
+      canBook={canBook}
+    >
+      <ViewToggle view={view} iso={iso} />
+      <DayNav day={day} today={today} week={view === "week"} />
+    </AppointmentsHeader>
+  );
+}
+
+const VIEW_NAME = { day: "Day view", week: "Week view", list: "List view" } as const;
+
+const CRUMB = "rounded-[4px] underline-offset-2 hover:text-accent hover:underline motion-safe:transition-colors";
+
+/**
+ * The header's layout, shared by all three views: breadcrumb, title with the
+ * date and facts, Book Appointment, then the toolbar row (`children`).
+ */
+export function AppointmentsHeader({
+  view,
+  subtitle,
+  iso,
+  onToday = false,
+  canBook,
+  children,
+}: {
+  view: "day" | "week" | "list";
+  subtitle: string;
+  /** The shown day, as Book Appointment carries it. */
+  iso: string;
+  onToday?: boolean;
+  canBook: boolean;
+  children: React.ReactNode;
+}) {
   // The subtitle is one line of facts joined by " · ": the first is the date
-  // (or the week's range), the rest the day's summary. Split only to lay them
-  // out; every word is page.tsx's own.
+  // (or the week's range), the rest the summary. Split only to lay them out;
+  // every word is the view's own.
   const [when, ...facts] = subtitle.split(" · ");
-  const DateIcon = view === "week" ? CalendarRange : CalendarDays;
-  const onToday = view === "day" && isSameDay(day, today);
+  const DateIcon = view === "week" ? CalendarRange : view === "list" ? ListIcon : CalendarDays;
 
   return (
     <header className="mb-[20px] flex flex-col gap-[16px]">
-      <div className="flex flex-col gap-[12px] sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
-        <div className="min-w-0 sm:min-w-[260px] sm:flex-1">
-          <h1 className="text-page-title font-semibold text-ink">Appointments</h1>
-          <ul className="mt-[6px] flex flex-wrap items-center gap-x-[10px] gap-y-[4px] text-label text-ink-3">
-            <li className="inline-flex min-w-0 items-center gap-[6px] font-medium text-ink-2">
-              <DateIcon size={14} strokeWidth={2} aria-hidden className="shrink-0 text-ink-3" />
-              <span className="tnum">{when}</span>
-              {onToday && (
-                <span className="inline-flex items-center rounded-chip border border-accent-border bg-accent-soft px-[6px] text-micro font-semibold text-accent">
-                  Today
-                </span>
-              )}
+      <div>
+        {/* Named apart from the app header's own "Breadcrumb" landmark. */}
+        <nav aria-label="Page breadcrumb" className="mb-[8px]">
+          <ol className="flex flex-wrap items-center gap-x-[6px] text-label text-ink-3">
+            <li>
+              <Link href="/" className={CRUMB}>
+                Home
+              </Link>
             </li>
-            {facts.map((fact) => (
-              <li key={fact} className="inline-flex items-center gap-[10px] whitespace-nowrap tnum">
-                <span aria-hidden className="text-line-2">
-                  ·
-                </span>
-                {fact}
+            <li aria-hidden className="inline-flex">
+              <ChevronRight size={12} strokeWidth={2} />
+            </li>
+            <li>
+              <Link href="/appointments" className={CRUMB}>
+                Appointments
+              </Link>
+            </li>
+            <li aria-hidden className="inline-flex">
+              <ChevronRight size={12} strokeWidth={2} />
+            </li>
+            <li aria-current="page" className="font-medium text-ink-2">
+              {VIEW_NAME[view]}
+            </li>
+          </ol>
+        </nav>
+        <div className="flex flex-col gap-[12px] sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+          <div className="min-w-0 sm:min-w-[260px] sm:flex-1">
+            <h1 className="text-page-title font-semibold text-ink">Appointments</h1>
+            <ul className="mt-[6px] flex flex-wrap items-center gap-x-[10px] gap-y-[4px] text-label text-ink-3">
+              <li className="inline-flex min-w-0 items-center gap-[6px] font-medium text-ink-2">
+                <DateIcon size={14} strokeWidth={2} aria-hidden className="shrink-0 text-ink-3" />
+                <span className="tnum">{when}</span>
+                {onToday && (
+                  <span className="inline-flex items-center rounded-chip border border-accent-border bg-accent-soft px-[6px] text-micro font-semibold text-accent">
+                    Today
+                  </span>
+                )}
               </li>
-            ))}
-          </ul>
+              {facts.map((fact) => (
+                <li key={fact} className="inline-flex items-center gap-[10px] whitespace-nowrap tnum">
+                  {/* Between items on one line only: on a phone the facts wrap,
+                      and a wrapped line never starts with a separator. */}
+                  <span aria-hidden className="hidden text-line-2 sm:inline">
+                    ·
+                  </span>
+                  {fact}
+                </li>
+              ))}
+            </ul>
+          </div>
+          {canBook && (
+            <Link
+              href={withParams("/appointments/new", { date: iso })}
+              className={cn(
+                buttonVariants({ size: "md" }),
+                "w-full motion-safe:transition-colors active:bg-accent-hover sm:w-auto"
+              )}
+            >
+              <CalendarPlus size={15} strokeWidth={2} aria-hidden />
+              Book Appointment
+            </Link>
+          )}
         </div>
-        {canBook && (
-          <Link
-            href={withParams("/appointments/new", { date: iso })}
-            className={cn(
-              buttonVariants({ size: "md" }),
-              "w-full motion-safe:transition-colors active:bg-accent-hover sm:w-auto"
-            )}
-          >
-            <CalendarPlus size={15} strokeWidth={2} aria-hidden />
-            Book Appointment
-          </Link>
-        )}
       </div>
 
       <div className="flex flex-col gap-[10px] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <ViewToggle view={view} iso={iso} />
-        <DayNav day={day} today={today} week={view === "week"} />
+        {children}
       </div>
     </header>
   );
