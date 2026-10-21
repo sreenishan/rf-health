@@ -2,30 +2,34 @@ import { Fragment } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import type { Consultant } from "@/lib/db";
-import { APPOINTMENT_STATUS, SLOT_TIMES } from "@/lib/constants";
+import { SLOT_TIMES } from "@/lib/constants";
 import { cn, fmtDate, fmtTime } from "@/lib/utils";
-import { Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { FocusClearOfPinned } from "@/components/focus-clear-of-pinned";
 import { PinnedRowOffset } from "@/components/pinned-row-offset";
 import { SESSIONS, slotLabel, withParams, type AppointmentStatus } from "../_lib/scheduling";
-import { AppointmentBadge } from "../_lib/scheduling-ui";
-import { SLOT_TILE, STATUS_TILE } from "./ui";
+import { ApptStatus, CardHeader, DashCard, TONE_FILL, TONE_TEXT, apptStatusMeta } from "./ui";
+import { DayAgenda } from "./day/agenda";
 
 /**
  * The day's consulting schedule (§5.2), as a clinic actually reads it:
- * consultants across, slot times down, one rectangle per bookable quarter hour.
+ * consultants across under their departments, slot times down, one cell per
+ * bookable quarter hour, in the morning and evening clinic sessions.
  *
- * It is deliberately the bed board's sibling. A free slot is flush with the
- * board and recedes; a booked slot is a white tile that lifts off it and
- * carries a semantic rail: booked grey, confirmed graphite, arrived navy, seen
- * green, no-show amber. A cancelled booking gives its cell back to the grid and
- * is listed under it instead. Scanning a column tells you a consultant's day;
- * scanning a row tells you who is free at half past ten.
+ * The board stays quiet so the bookings read: a free slot is empty white (or
+ * the hour's light grey band) and shows "Book" only under the pointer or the
+ * keyboard's focus; a booking is a compact white card with a rail and an icon
+ * in its status's tone, the patient's name and the reason. The status is
+ * always said in words as well (the card's title, its accessible text and, in
+ * a wide column, beside the reason), never by colour alone. A cancelled
+ * booking gives its cell back to the grid and is listed under it instead.
+ * Scanning a column tells you a consultant's day; scanning a row tells you
+ * who is free at half past ten.
  *
- * Server-rendered: everything here is computed once by page.tsx (the cell
- * lookup, per-consultant counts and department groups), so a cell is a
- * straight Map read, never a scan of the day's bookings.
+ * Server-rendered and cheap: page.tsx computes the cell lookup, per-consultant
+ * counts and department groups once, so a cell is a straight Map read; every
+ * class string here is worked out once per column, row or status, never per
+ * cell; and there is no client component per cell.
  */
 
 export type Booking = {
@@ -45,6 +49,63 @@ export type CancelledRow = {
   cancelReason: string | null;
   patientName: string;
 };
+
+/* ── Measures (CSS px) ──────────────────────────────────────────────────── */
+
+/** The slot-time column. scroll-pl below is this plus the focus ring and 1px. */
+const TIME_COL = 62;
+/** A doctor's column at its narrowest: a name and a reason still read. Below this the grid scrolls sideways. */
+const COL_MIN = 100;
+/** And at its widest, so a day with few doctors does not stretch a card across a 4K screen. */
+const COL_MAX = 300;
+/** The table never narrower than this, so it scrolls sideways at 1024 and below (UI-02). */
+const TABLE_MIN = 940;
+
+/* ── Class strings, worked out once ─────────────────────────────────────── */
+
+/** Where each slot falls in its session: the session's index, and the hour band's parity. */
+const SESSION_OF = new Map<string, number>();
+SESSIONS.forEach((s, i) => s.slots.forEach((slot) => SESSION_OF.set(slot, i)));
+
+const TILE = "relative flex h-[34px] w-full min-w-0 rounded-[5px] border";
+
+const FREE_LINK = cn(
+  TILE,
+  "group/slot items-center justify-center overflow-hidden border-transparent text-micro font-semibold text-accent",
+  "hover:border-accent-border hover:bg-accent-soft focus-visible:border-accent-border focus-visible:bg-accent-soft active:bg-accent-soft/70",
+  "motion-safe:transition-colors motion-safe:duration-100"
+);
+const FREE_HINT =
+  "pointer-events-none inline-flex items-center gap-[3px] whitespace-nowrap opacity-0 group-hover/slot:opacity-100 group-focus-visible/slot:opacity-100 motion-safe:transition-opacity motion-safe:duration-100";
+const FREE_SPAN = cn(TILE, "border-transparent");
+
+/** A booked card per status: its ground, border, rail and icon colour. */
+const CARD: Record<AppointmentStatus, { shell: string; rail: string; icon: string }> = (() => {
+  const ground: Record<AppointmentStatus, string> = {
+    booked: "border-line-2 bg-surface hover:border-ink-3/60",
+    confirmed: "border-done-border bg-surface hover:border-done",
+    arrived: "border-info-border bg-info-soft hover:border-info",
+    seen: "border-ok-border bg-ok-soft hover:border-ok",
+    no_show: "border-warn-border bg-warn-soft hover:border-warn",
+    // Never drawn in the grid (the cell is free again); kept so every status has a style.
+    cancelled: "border-critical-border bg-critical-soft hover:border-critical",
+  };
+  const out = {} as Record<AppointmentStatus, { shell: string; rail: string; icon: string }>;
+  for (const key of Object.keys(ground) as AppointmentStatus[]) {
+    const tone = apptStatusMeta(key).tone;
+    out[key] = {
+      shell: cn(
+        TILE,
+        "@container flex-col justify-center overflow-hidden py-[2px] pl-[9px] pr-[6px] shadow-card hover:shadow-card-hover active:shadow-none",
+        "motion-safe:transition-[box-shadow,border-color] motion-safe:duration-100",
+        ground[key]
+      ),
+      rail: cn("absolute inset-y-0 left-0 w-[3px]", TONE_FILL[tone]),
+      icon: TONE_TEXT[tone],
+    };
+  }
+  return out;
+})();
 
 export function DayGrid({
   day,
@@ -75,167 +136,242 @@ export function DayGrid({
   capacity: number;
   awaiting: number;
 }) {
+  const last = doctors.length - 1;
+
+  // Per column, once: whether its free slots book, and its cell's side rules.
+  // A department starts with a darker hairline than the one between its doctors.
+  const firstOfGroup = new Set<number>();
+  {
+    let at = 0;
+    for (const g of groups) {
+      firstOfGroup.add(at);
+      at += g.span;
+    }
+  }
+  const columns = doctors.map((c, j) => ({
+    c,
+    bookable: canBook && offered.has(c.department),
+    cell: cn(
+      "px-[3px] py-[2px] align-middle",
+      j > 0 && (firstOfGroup.has(j) ? "border-l border-line-2" : "border-l border-line/70"),
+      j === 0 && "pl-[4px]",
+      j === last && "pr-[4px]"
+    ),
+    head: j > 0 && firstOfGroup.has(j) ? "border-l border-l-line-2" : "border-l border-l-line/70",
+  }));
+
+  // Booked slots per session, from the one lookup: a pass over the day's bookings.
+  const perSession = SESSIONS.map(() => 0);
+  for (const key of cells.keys()) {
+    const s = SESSION_OF.get(key.slice(key.indexOf("|") + 1));
+    if (s !== undefined) perSession[s] += 1;
+  }
+
+  const tableStyle = {
+    minWidth: Math.max(TABLE_MIN, TIME_COL + doctors.length * COL_MIN),
+    maxWidth: Math.max(TABLE_MIN, TIME_COL + doctors.length * COL_MAX),
+  };
+
   return (
-    <Panel
-      bodyClassName="p-0"
-      title={`Consulting Day · ${fmtDate(day)}`}
-      actions={
-        <span className="tnum text-[11px] text-ink-3">
-          {bookedCount} of {capacity} slots taken · {awaiting} still to arrive
-        </span>
-      }
-    >
+    <DashCard>
+      <CardHeader
+        title="Consulting Day"
+        note={fmtDate(day)}
+        action={
+          <span className="tnum text-label text-ink-3">
+            {bookedCount} of {capacity} slots taken · {awaiting} still to arrive
+          </span>
+        }
+      />
+
+      <DayAgenda
+        iso={iso}
+        doctors={doctors}
+        groups={groups}
+        cells={cells}
+        perConsultant={perConsultant}
+        offered={offered}
+        canBook={canBook}
+        justBookedId={justBookedId}
+      />
+      <p className="microlabel px-gutter-sm pb-[6px] pt-[12px] sm:px-gutter lg:hidden">Timetable</p>
+
       {/* The grid box is its own scroller (UI-02): the two header rows stick
           to its top and the slot times to its left edge, so the day reads
           from the first session band and 9:00 am, a column never loses its
-          doctor, and below eight columns' width the grid scrolls sideways
-          with the times still in view. Separate borders, so the pinned
-          cells keep theirs while the grid scrolls under them. A slot that
-          takes keyboard focus ends clear of the pinned parts and the grid's
-          edges, its 3px focus ring included: the scroll padding (the header
-          rows and the slot column, plus the ring) guides the browser's own
-          scroll, and FocusClearOfPinned finishes it where the browser
-          leaves a partly visible slot under them, however many doctors
-          there are and however tall the header rows wrap. The outermost
-          slots keep 4px to the slot column, the right edge and the bottom,
-          room for the ring where the grid can scroll no further.
+          doctor, and below its columns' narrowest width the grid scrolls
+          sideways (never the page) with the times still in view. Separate
+          borders, so the pinned cells keep theirs while the grid scrolls
+          under them. A slot that takes keyboard focus ends clear of the
+          pinned parts and the grid's edges, its 3px focus ring included: the
+          scroll padding (the header rows, 22px and 44px, and the slot column,
+          plus the ring) guides the browser's own scroll, and
+          FocusClearOfPinned finishes it where the browser leaves a partly
+          visible slot under them. The outermost slots keep 4px to the slot
+          column, the right edge and the bottom, room for the ring where the
+          grid can scroll no further.
           A department's name stays on one line, cut short with an ellipsis
           where its columns are too narrow (its full name in the cell's text
           and title), so the department row stays one line (22px) high and
-          never reaches past the table (a doctor's cell clips what it cannot
-          fit, too, however many doctors there are); the doctors' row sticks
-          where it ends (--pinned-row-1, set by PinnedRowOffset, which
-          follows that one line when a larger text size makes it taller). */}
+          never reaches past the table; the doctors' row sticks where it ends
+          (--pinned-row-1, set by PinnedRowOffset, which follows that one
+          line when a larger text size makes it taller). */}
       <div
         data-day-grid
-        className="table-scroll relative max-h-[max(360px,calc(100vh-260px))] scroll-pt-[calc(var(--pinned-row-1,22px)+48px)] scroll-pl-[66px] overflow-auto"
+        className="table-scroll relative max-h-[max(360px,calc(100vh-260px))] scroll-pt-[calc(var(--pinned-row-1,22px)+54px)] scroll-pl-[66px] overflow-auto overscroll-x-contain"
       >
-      <FocusClearOfPinned />
-      <PinnedRowOffset />
-      <table className="w-full min-w-[940px] table-fixed border-separate border-spacing-0">
-        <colgroup>
-          <col className="w-[62px]" />
-          {doctors.map((c) => (
-            <col key={c.id} />
-          ))}
-        </colgroup>
-
-        <thead>
-          <tr>
-            <th className="sticky left-0 top-0 z-30 h-[22px] border-b border-line bg-surface-3" />
-            {groups.map((g) => (
-              <th
-                key={g.department}
-                colSpan={g.span}
-                scope="colgroup"
-                title={g.department}
-                className="microlabel sticky top-0 z-20 h-[22px] border-b border-l border-line bg-surface-3 px-2 text-left"
-              >
-                <span className="block truncate">{g.department}</span>
-              </th>
+        <FocusClearOfPinned />
+        <PinnedRowOffset />
+        <table className="w-full table-fixed border-separate border-spacing-0" style={tableStyle}>
+          <colgroup>
+            <col style={{ width: TIME_COL }} />
+            {doctors.map((c) => (
+              <col key={c.id} />
             ))}
-          </tr>
-          <tr>
-            <th className="microlabel sticky left-0 top-[var(--pinned-row-1,22px)] z-30 h-[38px] border-b border-line-2 bg-white px-2 text-left align-middle">
-              Slot
-            </th>
-            {doctors.map((c) => {
-              const n = perConsultant.get(c.id) ?? 0;
-              return (
-                <th
-                  key={c.id}
-                  scope="col"
-                  className="sticky top-[var(--pinned-row-1,22px)] z-20 h-[38px] overflow-hidden border-b border-line-2 border-l border-l-line bg-white px-2 text-left align-middle"
-                >
-                  <span className="block truncate text-[12px] font-semibold leading-tight tracking-[-0.01em] text-ink">
-                    {c.name}
-                  </span>
-                  <span className="tnum block text-[10.5px] leading-tight text-ink-3">
-                    {n} booked · {SLOT_TIMES.length - n} free
-                  </span>
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
+          </colgroup>
 
-        <tbody>
-          {SESSIONS.map((session) => (
-            <Fragment key={session.name}>
-              <tr data-session={session.name}>
-                <td
-                  colSpan={doctors.length + 1}
-                  className="border-y border-line bg-surface-3 px-2 py-[3px]"
+          <thead>
+            <tr>
+              <th className="sticky left-0 top-0 z-30 h-[22px] border-b border-r border-line bg-surface-3" />
+              {groups.map((g, i) => (
+                <th
+                  key={g.department}
+                  colSpan={g.span}
+                  scope="colgroup"
+                  title={g.department}
+                  className={cn(
+                    "microlabel sticky top-0 z-20 h-[22px] border-b border-line bg-surface-3 px-[10px] text-left text-ink-2",
+                    i > 0 && "border-l border-l-line-2"
+                  )}
                 >
-                  <span className="microlabel sticky left-2 inline-block">
-                    {session.name} · {slotLabel(session.slots[0])} –{" "}
-                    {slotLabel(session.slots[session.slots.length - 1])}
-                  </span>
-                </td>
-              </tr>
-              {session.slots.map((slot, i) => {
-                const onTheHour = slot.endsWith(":00");
-                // The hour rule sits on the cells (separate borders); the
-                // session band above the first slot already draws one.
-                const rule = onTheHour && i > 0 && "border-t border-line";
-                const lastOfDay =
-                  session === SESSIONS[SESSIONS.length - 1] && i === session.slots.length - 1;
+                  <span className="block truncate">{g.department}</span>
+                </th>
+              ))}
+            </tr>
+            <tr>
+              <th className="microlabel sticky left-0 top-[var(--pinned-row-1,22px)] z-30 h-[44px] border-b border-r border-line-2 border-r-line bg-surface px-[8px] text-right align-middle">
+                Time
+              </th>
+              {columns.map(({ c, bookable, head }) => {
+                const n = perConsultant.get(c.id) ?? 0;
+                const pct = Math.min(100, Math.round((n / SLOT_TIMES.length) * 100));
                 return (
-                  <tr key={slot} data-slot={slot}>
-                    <th
-                      scope="row"
-                      className={cn(
-                        "tnum sticky left-0 z-10 h-[38px] border-r border-line bg-white px-2 text-right align-middle text-[11px] font-medium",
-                        onTheHour ? "text-ink-2" : "text-ink-3",
-                        rule
-                      )}
-                    >
-                      {onTheHour ? slotLabel(slot) : slot.slice(2)}
-                    </th>
-                    {doctors.map((c, j) => (
-                      <td
-                        key={c.id}
-                        className={cn(
-                          "p-[2px] align-middle",
-                          j === 0 && "pl-[4px]",
-                          j === doctors.length - 1 && "pr-[4px]",
-                          lastOfDay && "pb-[4px]",
-                          rule
-                        )}
-                      >
-                        <SlotCell
-                          booking={cells.get(`${c.id}|${slot}`)}
-                          consultantId={c.id}
-                          consultantName={c.name}
-                          slot={slot}
-                          iso={iso}
-                          canBook={canBook && offered.has(c.department)}
-                          highlight={cells.get(`${c.id}|${slot}`)?.id === justBookedId}
-                        />
-                      </td>
-                    ))}
-                  </tr>
+                  <th
+                    key={c.id}
+                    scope="col"
+                    title={`${c.name} · ${c.department}${canBook && !bookable ? " · Not taking new bookings" : ""}`}
+                    className={cn(
+                      "sticky top-[var(--pinned-row-1,22px)] z-20 h-[44px] overflow-hidden border-b border-line-2 bg-surface px-[10px] text-left align-middle",
+                      head
+                    )}
+                  >
+                    <span className="block truncate text-[12.5px] font-semibold leading-[16px] tracking-[-0.01em] text-ink">
+                      {c.name}
+                    </span>
+                    <span className="tnum block truncate text-[11px] leading-[15px] text-ink-3">
+                      {n} booked · {SLOT_TIMES.length - n} free
+                    </span>
+                    {/* The day's fill, as a hairline under the name (the words above say it). */}
+                    <span aria-hidden className="absolute inset-x-0 bottom-0 h-[2px]">
+                      <span className="block h-full bg-accent/50" style={{ width: `${pct}%` }} />
+                    </span>
+                  </th>
                 );
               })}
-            </Fragment>
-          ))}
-        </tbody>
-      </table>
+            </tr>
+          </thead>
+
+          <tbody>
+            {SESSIONS.map((session, s) => {
+              const first = session.slots[0];
+              const end = session.slots[session.slots.length - 1];
+              const lastSession = s === SESSIONS.length - 1;
+              const firstHour = Number(first.slice(0, 2));
+              return (
+                <Fragment key={session.name}>
+                  <tr data-session={session.name}>
+                    <td
+                      colSpan={doctors.length + 1}
+                      className={cn("h-[30px] border-b border-line bg-surface-2 p-0 align-middle", s > 0 && "border-t")}
+                    >
+                      <span className="sticky left-0 inline-flex items-baseline gap-x-[10px] whitespace-nowrap px-[10px]">
+                        <span className="text-label font-semibold text-ink">{session.name}</span>
+                        <span className="tnum text-label text-ink-2">
+                          {slotLabel(first)} to {slotLabel(end)}
+                        </span>
+                        <span className="tnum text-micro text-ink-3">
+                          {perSession[s]} of {session.slots.length * doctors.length} booked
+                        </span>
+                      </span>
+                    </td>
+                  </tr>
+                  {session.slots.map((slot, i) => {
+                    const onTheHour = slot.endsWith(":00");
+                    // Every other hour on a light grey band; a rule between
+                    // the hours and a fainter one between the quarters (the
+                    // session band above the first slot draws its own).
+                    const band = (Number(slot.slice(0, 2)) - firstHour) % 2 === 1;
+                    const rule = i === 0 ? "" : onTheHour ? "border-t border-t-line" : "border-t border-t-line/60";
+                    const lastOfDay = lastSession && i === session.slots.length - 1;
+                    const row = cn(band && "bg-surface-3", rule, lastOfDay && "pb-[4px]");
+                    const time = slotLabel(slot);
+                    return (
+                      <tr key={slot} data-slot={slot} className="group/row">
+                        <th
+                          scope="row"
+                          className={cn(
+                            "tnum sticky left-0 z-10 h-[39px] whitespace-nowrap border-r border-line px-[8px] text-right align-middle text-[11px]",
+                            "group-hover/row:text-accent",
+                            band ? "bg-surface-3" : "bg-surface",
+                            onTheHour ? "font-semibold text-ink-2" : "font-medium text-ink-3",
+                            rule
+                          )}
+                        >
+                          {onTheHour ? time : slot.slice(2)}
+                        </th>
+                        {columns.map(({ c, bookable, cell }) => {
+                          const booking = cells.get(`${c.id}|${slot}`);
+                          return (
+                            <td key={c.id} className={cn(cell, row)}>
+                              <SlotCell
+                                booking={booking}
+                                consultantId={c.id}
+                                consultantName={c.name}
+                                slot={slot}
+                                time={time}
+                                iso={iso}
+                                canBook={bookable}
+                                highlight={booking !== undefined && booking.id === justBookedId}
+                              />
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
-    </Panel>
+    </DashCard>
   );
 }
 
 /**
- * A cell is either an open slot or a booked one. Both are links — an open slot
- * carries the consultant, the day and the time straight into the booking form,
- * so the clerk only has to name the patient.
+ * A cell is an open slot or a booked one. An open slot the role can book is a
+ * link that carries the consultant, the day and the time straight into the
+ * booking form, so the clerk only has to name the patient; it is empty until
+ * the pointer or the keyboard reaches it, then says "Book". A booked slot
+ * links to its appointment.
  */
 export function SlotCell({
   booking,
   consultantId,
   consultantName,
   slot,
+  time = slotLabel(slot),
   iso,
   canBook,
   highlight,
@@ -244,6 +380,8 @@ export function SlotCell({
   consultantId: number;
   consultantName: string;
   slot: string;
+  /** The slot's label ("9:15 am"), when the caller already has it. */
+  time?: string;
   iso: string;
   /** Roles that cannot book see a free slot as free, not as a booking link. */
   canBook: boolean;
@@ -251,15 +389,9 @@ export function SlotCell({
 }) {
   if (!booking && !canBook) {
     return (
-      <span
-        title={`${slotLabel(slot)} with ${consultantName} is free`}
-        className={cn(
-          SLOT_TILE,
-          "items-center justify-center border-transparent bg-surface-2 shadow-[inset_0_1px_2px_rgb(12_40_38/0.04)]"
-        )}
-      >
+      <span title={`${time} with ${consultantName} is free`} className={FREE_SPAN}>
         <span className="sr-only">
-          {slotLabel(slot)} with {consultantName} is free
+          {time} with {consultantName} is free
         </span>
       </span>
     );
@@ -268,48 +400,44 @@ export function SlotCell({
     return (
       <Link
         href={withParams("/appointments/new", { date: iso, consultantId, slot })}
-        title={`Book ${slotLabel(slot)} with ${consultantName}`}
-        className={cn(
-          SLOT_TILE,
-          "group items-center justify-center border-transparent bg-surface-2 shadow-[inset_0_1px_2px_rgb(12_40_38/0.04)]",
-          "hover:border-accent-border hover:bg-accent-soft"
-        )}
+        title={`Book ${time} with ${consultantName}`}
+        className={FREE_LINK}
       >
-        <Plus
-          size={12}
-          strokeWidth={2.5}
-          aria-hidden
-          className="text-ink-3/30 group-hover:text-accent"
-        />
+        <span aria-hidden className={FREE_HINT}>
+          <Plus size={12} strokeWidth={2.5} />
+          Book
+        </span>
         <span className="sr-only">
-          Book {slotLabel(slot)} with {consultantName}
+          Book {time} with {consultantName}
         </span>
       </Link>
     );
   }
 
-  const tile = STATUS_TILE[booking.status as AppointmentStatus] ?? STATUS_TILE.booked;
-  const statusLabel = APPOINTMENT_STATUS[booking.status as AppointmentStatus] ?? booking.status;
+  const key = (booking.status in CARD ? booking.status : "booked") as AppointmentStatus;
+  const card = CARD[key];
+  const { label, Icon } = apptStatusMeta(booking.status);
   return (
     <Link
       href={`/appointments/${booking.id}`}
-      title={`${booking.patientName} (${booking.uhid}) · ${slotLabel(slot)} · ${statusLabel} · ${booking.reason ?? "No reason recorded"}`}
-      className={cn(
-        SLOT_TILE,
-        tile.shell,
-        highlight && "outline outline-2 outline-offset-1 outline-accent"
-      )}
+      title={`${booking.patientName} (${booking.uhid}) · ${time} · ${label} · ${booking.reason ?? "No reason recorded"}`}
+      className={cn(card.shell, highlight && "outline outline-2 outline-offset-1 outline-accent")}
     >
-      <span aria-hidden className={cn("absolute inset-y-0 left-0 w-[3px]", tile.rail)} />
-      <span className="truncate text-[11.5px] font-medium leading-[14px] tracking-[-0.01em] text-ink">
+      <span aria-hidden className={card.rail} />
+      <span className="truncate text-[11.5px] font-semibold leading-[14px] tracking-[-0.01em] text-ink">
         {booking.patientName}
         <span className="sr-only">
           {", "}
-          {slotLabel(slot)}, {statusLabel}
+          {time}, {label}
+          {". "}
         </span>
       </span>
-      <span className={cn("truncate text-[10px] leading-[12px]", tile.reason)}>
-        {booking.reason ?? "Reason not recorded"}
+      <span className="flex min-w-0 items-center gap-[4px] text-[10.5px] leading-[13px] text-ink-2">
+        <Icon aria-hidden size={11} strokeWidth={2.25} className={cn("shrink-0", card.icon)} />
+        <span aria-hidden className={cn("hidden shrink-0 font-semibold @[150px]:inline", card.icon)}>
+          {label} ·
+        </span>
+        <span className="truncate">{booking.reason ?? "Reason not recorded"}</span>
       </span>
     </Link>
   );
@@ -317,41 +445,44 @@ export function SlotCell({
 
 /** The day's cancelled bookings, under the grid: their slots are free again. */
 export function CancelledPanel({ cancelled, doctors }: { cancelled: CancelledRow[]; doctors: Consultant[] }) {
+  const names = new Map(doctors.map((c) => [c.id, c.name]));
   return (
-    <Panel
-      className="mt-[20px]"
-      bodyClassName="p-0"
-      title={`Cancelled · ${cancelled.length}`}
-      actions={<span className="text-[12px] text-ink-3">These slots are free to book again</span>}
-    >
+    <DashCard className="mt-[20px]">
+      <CardHeader
+        title={`Cancelled · ${cancelled.length}`}
+        note="These slots are free to book again"
+      />
       <Table density="compact">
-        <THead>
-          <tr>
-            <TH className="w-[90px]">Slot</TH>
-            <TH>Patient</TH>
-            <TH>Consultant</TH>
-            <TH>Reason</TH>
-            <TH className="w-[110px]">Status</TH>
-          </tr>
-        </THead>
-        <TBody>
-          {cancelled.map((r) => (
-            <TR key={r.id}>
-              <TD className="tnum whitespace-nowrap text-ink-2">{fmtTime(r.slotAt)}</TD>
-              <TD>
-                <Link href={`/appointments/${r.id}`} className="font-medium text-ink hover:text-accent">
-                  {r.patientName}
-                </Link>
-              </TD>
-              <TD className="text-ink-2">{doctors.find((c) => c.id === r.consultantId)?.name}</TD>
-              <TD className="text-ink-3">{r.cancelReason ?? "Not recorded"}</TD>
-              <TD>
-                <AppointmentBadge status={r.status} />
-              </TD>
-            </TR>
-          ))}
-        </TBody>
-      </Table>
-    </Panel>
+          <THead>
+            <tr>
+              <TH className="w-[90px]">Slot</TH>
+              <TH>Patient</TH>
+              <TH>Consultant</TH>
+              <TH>Reason</TH>
+              <TH className="w-[130px]">Status</TH>
+            </tr>
+          </THead>
+          <TBody>
+            {cancelled.map((r) => (
+              <TR key={r.id}>
+                <TD className="tnum whitespace-nowrap text-ink-2">{fmtTime(r.slotAt)}</TD>
+                <TD>
+                  <Link
+                    href={`/appointments/${r.id}`}
+                    className="font-medium text-ink underline-offset-2 hover:text-accent hover:underline"
+                  >
+                    {r.patientName}
+                  </Link>
+                </TD>
+                <TD className="text-ink-2">{names.get(r.consultantId)}</TD>
+                <TD className="text-ink-3">{r.cancelReason ?? "Not recorded"}</TD>
+                <TD>
+                  <ApptStatus status={r.status} />
+                </TD>
+              </TR>
+            ))}
+          </TBody>
+        </Table>
+    </DashCard>
   );
 }
