@@ -23,7 +23,8 @@ import { pageShown } from "./support/ui";
  * - GAP-154: ids beyond the integer range answer "not found", never HTTP 500,
  *   on every id route (pages, printed documents, the summary API).
  * - GAP-066: an unbilled visit prints a PROVISIONAL BILL with no bill number;
- *   a billed one still prints its FINAL BILL.
+ *   a billed one still prints its FINAL BILL. Either prints for billing and
+ *   insurance (and the administrator) only (D-10): a nurse is refused it.
  *
  * WRITES DATA (run on a disposable copy): security events, and one
  * appointment booked for the quick-view check. Two runs less than a minute
@@ -345,7 +346,8 @@ test("GAP-154: an id beyond the integer range is not found on every id route, ne
       for (const path of [...pages, ...prints]) {
         const r = await get(ctx, path);
         expect(r.status, `${role} ${path}`).not.toBe(500);
-        expect(r.v, `${role} ${path}`).toBe("not-found");
+        // A role that may not print a bill is refused before any id is read (D-10).
+        expect(r.v, `${role} ${path}`).toBe(canAccess(role, path) ? "not-found" : "refused");
       }
       for (const id of [big, justOver]) {
         const res = await ctx.request.get(`/api/patients/${id}/summary`, { failOnStatusCode: false });
@@ -377,6 +379,7 @@ test("GAP-154: an id beyond the integer range is not found on every id route, ne
 
 test("GAP-066: an unbilled visit prints a PROVISIONAL BILL with no bill number; a billed one its FINAL BILL", async ({ browser }) => {
   const billing = await signedIn(browser, "billing");
+  const insurance = await signedIn(browser, "insurance");
   const nurse = await signedIn(browser, "nurse");
   try {
     await billing.page.goto("/billing");
@@ -386,8 +389,9 @@ test("GAP-066: an unbilled visit prints a PROVISIONAL BILL with no bill number; 
     );
     expect(open, "a visit not billed yet").toBeTruthy();
     const unbilled = open!.replace("/billing/", "/print/bill/");
-    // Printing is not narrowed (owner decision P0-16 pending): billing and a nurse alike.
-    for (const ctx of [billing.ctx, nurse.ctx]) {
+    // A bill prints for billing and insurance (and the administrator) only
+    // (owner decision D-10): a nurse is refused it, with no bill on the page.
+    for (const ctx of [billing.ctx, insurance.ctx]) {
       const r = await get(ctx, unbilled);
       expect(r.v).toBe("allowed");
       expect(r.body).toContain("PROVISIONAL BILL");
@@ -395,6 +399,10 @@ test("GAP-066: an unbilled visit prints a PROVISIONAL BILL with no bill number; 
       expect(r.body).not.toMatch(/RFH\/B\/\d{4}\/\d{5}/);
       expect(r.body).toContain("data-provisional-bill");
     }
+    const refused = await get(nurse.ctx, unbilled);
+    expect(refused.v, "a nurse is refused the bill").toBe("refused");
+    expect(refused.body).not.toContain("PROVISIONAL BILL");
+    expect(refused.body).not.toContain("data-provisional-bill");
 
     // The claim screen of an insured visit not billed yet names no bill number
     // either, and opens the provisional bill as such.
@@ -433,6 +441,7 @@ test("GAP-066: an unbilled visit prints a PROVISIONAL BILL with no bill number; 
     expect(r.body).not.toContain("data-provisional-bill");
   } finally {
     await billing.ctx.close();
+    await insurance.ctx.close();
     await nurse.ctx.close();
   }
 });

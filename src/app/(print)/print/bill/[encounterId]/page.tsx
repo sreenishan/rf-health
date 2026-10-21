@@ -14,7 +14,7 @@ import {
 } from "@/lib/billing";
 import { inr } from "@/lib/money";
 import { ageSex, fmtDate } from "@/lib/utils";
-import { requireSignedIn } from "@/lib/auth";
+import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
 import { billTitle } from "@/lib/document-titles";
 
@@ -45,14 +45,17 @@ const PAYER_TYPE_LABEL: Record<string, string> = {
  * generated, and while a voided bill awaits its revision, the same address
  * prints a PROVISIONAL BILL: the charges posted so far, with no bill number
  * (one is given only to a final bill) and a note that more may be added.
- * Who may print it is unchanged.
+ *
+ * Printed by the billing desk, the insurance desk and the administrator only
+ * (owner decision D-10, BILL_PRINT_ROLES in @/lib/access): any other role is
+ * shown No access, and the refusal is recorded (GAP-090).
  */
 export default async function FinalBillPage({
   params,
 }: {
   params: Promise<{ encounterId: string }>;
 }) {
-  await requireSignedIn();
+  await requirePageAccess();
   const { encounterId: raw } = await params;
   const encounterId = parseId(raw);
   if (!encounterId) notFound();

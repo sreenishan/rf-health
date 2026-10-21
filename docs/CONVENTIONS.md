@@ -47,6 +47,26 @@ workstreams produce one coherent application rather than seven dialects.
   reports, and every other operational and financial action. No break-glass: a
   clinician who also administers has two logins. The one-click Administrator
   card stays (demo mode); its clinical screens are read-only.
+- **Need-to-know, stage 1** (owner decision D-10, option B, P0-16; 19 and 21
+  Oct 2026). Three role lists in `@/lib/access`, used by the server and the
+  screens alike:
+  - Patient search (Ctrl+K, `/api/search`, which matches names, UHIDs and
+    phone numbers) answers only `PATIENT_SEARCH_ROLES`: the front desk, doctor,
+    billing and the administrator (the patient register's roles). Any other
+    signed-in role gets 403 and nothing else, and the shell offers it no search
+    box, no Ctrl+K and no Help entry for it (`canSearchPatients`). No rate
+    limit (owner: not now).
+  - A bill (`/print/bill/*`, provisional or final) prints for
+    `BILL_PRINT_ROLES` only: billing, insurance and the administrator, not the
+    front desk. The page starts with `requirePageAccess()` and `canAccess`
+    decides, so any other role gets the No access screen and a refusal event
+    (GAP-090), and a link to a bill is shown only where `canAccess` allows it
+    (the patient record's Documents tab lists bills only to those roles).
+    Every other document (prescription, discharge summary, lab and radiology
+    reports) still prints for any signed-in role: per-document lists are
+    stage 2, not decided yet.
+  - The follow-up list shows a patient's mobile number under the name only to
+    `FOLLOW_UP_PHONE_ROLES`: the front desk and the administrator (UI-36).
 - **Corrections are audited.** A change to an existing record writes an
   `audit_log` row via `recordAudit()` from `@/lib/audit`: who, when, each field's
   old and new value, and a required reason. Clinical notes are never edited
@@ -194,7 +214,12 @@ workstreams produce one coherent application rather than seven dialects.
   no placeholder copy, no screen that renders nothing on the happy path.
 - **Do not build:** audit logs, permission checks, duplicate detection, locking,
   CSV import, dashboards, settings screens, validation beyond `required`. If the journey seems to need one,
-  stop and report rather than building it.
+  stop and report rather than building it. Owner exception (19 and 21 Oct
+  2026): the permission checks of D-09 (`ADMIN_REFUSED` in
+  `@/lib/action-roles`) and of D-10 stage 1 (`PATIENT_SEARCH_ROLES`,
+  `BILL_PRINT_ROLES`, `FOLLOW_UP_PHONE_ROLES` in `@/lib/access`) are approved
+  and kept as code-level lists; anything further (per-document print lists, a
+  view and print log, a permissions screen) still needs the owner first.
 - **Never invent data.** Realistic Indian names, plausible rates. No "Test
   Patient 1", no lorem ipsum.
 

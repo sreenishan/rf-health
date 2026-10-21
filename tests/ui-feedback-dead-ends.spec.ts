@@ -37,10 +37,10 @@ import { pageShown } from "./support/ui";
 
 test.describe.configure({ mode: "serial" });
 
-/** In-app links on the page, as paths (no query), prints left out (any signed-in login prints). */
+/** In-app links on the page, as paths (no query), printed documents included (a bill prints for some roles only, D-10). */
 async function screenLinks(page: Page): Promise<string[]> {
   const hrefs = await page.locator("a[href^='/']").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
-  return [...new Set(hrefs.map((h) => h.split(/[?#]/)[0]))].filter((h) => !h.startsWith("/print/") && h !== "/");
+  return [...new Set(hrefs.map((h) => h.split(/[?#]/)[0]))].filter((h) => h !== "/");
 }
 
 async function expectEveryLinkOpens(page: Page, role: Role) {
@@ -420,15 +420,16 @@ test("UI-12: a raised bill's screen opens from Bill History and the record; prin
   expect(printEdges.length, "the bill and at least one other document").toBeGreaterThan(1);
   expect(new Set(printEdges).size, `Print at one edge on every row (${printEdges.join(", ")})`).toBe(1);
 
-  // A role that cannot open billing sees the print only.
-  await signInAs(page, "doctor");
+  // A role that cannot open billing but prints bills (the insurance desk, D-10) sees the print only.
+  await signInAs(page, "insurance");
   await page.goto(`${patientHref}?tab=documents`);
+  await expect(page.locator(`[data-document="bill-${encounterId}"]`)).toHaveCount(1);
   await expect(page.locator(`[data-document="bill-${encounterId}"]`).getByRole("link", { name: /^Open bill/ })).toHaveCount(0);
   await expect(page.locator("[data-open-bill-spacer]"), "no space kept for a button this role never gets").toHaveCount(0);
-  await expectEveryLinkOpens(page, "doctor");
+  await expectEveryLinkOpens(page, "insurance");
 
-  // This tab still notes the Bill History, noted for billing; the doctor
-  // cannot open it, so the print's way back is "/", never No access.
+  // This tab still notes the Bill History, noted for billing; the insurance
+  // desk cannot open it, so the print's way back is "/", never No access.
   expect(await page.evaluate(() => sessionStorage.getItem("rf:print-return"))).toBe("/billing/history");
   await page.goto(`/print/bill/${encounterId}`);
   await expect(back).toHaveAttribute("data-print-back", "/");

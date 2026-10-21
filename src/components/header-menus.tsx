@@ -143,8 +143,10 @@ export function NotificationsMenu() {
 /**
  * Shortcuts and account help, in one small menu. `triggerClassName` can hide
  * the header button (phones); the menu still opens on OPEN_HELP_EVENT.
+ * `search`: the patient search (Ctrl+K) is offered, for the roles that may
+ * search (canSearchPatients, D-10); otherwise the menu does not mention it.
  */
-export function HelpMenu({ triggerClassName }: { triggerClassName?: string } = {}) {
+export function HelpMenu({ triggerClassName, search = true }: { triggerClassName?: string; search?: boolean } = {}) {
   const { open, setOpen, ref } = usePopover();
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -167,20 +169,22 @@ export function HelpMenu({ triggerClassName }: { triggerClassName?: string } = {
         <div ref={panelRef} role="dialog" aria-label="Help" className={cn(POPOVER, "w-[300px]")}>
           <p className="border-b border-line px-[16px] py-[12px] text-[14px] font-semibold text-ink">Help</p>
           <ul className="py-[6px] text-[13px]">
-            <li>
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  window.dispatchEvent(new Event(OPEN_PALETTE_EVENT));
-                }}
-                className="flex w-full items-center gap-[10px] px-[16px] py-[9px] text-left text-ink hover:bg-surface-3"
-              >
-                <Search size={15} strokeWidth={1.75} className="text-ink-3" aria-hidden />
-                <span className="flex-1">Search patients and screens</span>
-                <kbd className="rounded-[4px] border border-line bg-surface-3 px-[5px] text-[11px] text-ink-3">Ctrl K</kbd>
-              </button>
-            </li>
+            {search && (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    window.dispatchEvent(new Event(OPEN_PALETTE_EVENT));
+                  }}
+                  className="flex w-full items-center gap-[10px] px-[16px] py-[9px] text-left text-ink hover:bg-surface-3"
+                >
+                  <Search size={15} strokeWidth={1.75} className="text-ink-3" aria-hidden />
+                  <span className="flex-1">Search patients and screens</span>
+                  <kbd className="rounded-[4px] border border-line bg-surface-3 px-[5px] text-[11px] text-ink-3">Ctrl K</kbd>
+                </button>
+              </li>
+            )}
             <li className="flex items-center gap-[10px] px-[16px] py-[9px] text-ink">
               <Printer size={15} strokeWidth={1.75} className="text-ink-3" aria-hidden />
               <span className="flex-1">Print a document</span>

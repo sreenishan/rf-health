@@ -1,20 +1,25 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { desc, ilike, or } from "drizzle-orm";
 import { db, patient } from "@/lib/db";
-import { canAccess, getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
+import { canSearchPatients } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Patient lookup for the command palette (Ctrl+K). Signed-in staff only, and
- * only roles that may open a patient record. Matches name, UHID or phone.
+ * only the roles of the patient register (PATIENT_SEARCH_ROLES: front desk,
+ * doctor, billing and the administrator; owner decision D-10). Any other role
+ * is refused before anything is read: no results, no phone numbers. Matches
+ * name, UHID or phone.
  */
 export async function GET(request: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  if (!canSearchPatients(user.role)) return NextResponse.json({ error: "Not available" }, { status: 403 });
 
   const q = (request.nextUrl.searchParams.get("q") ?? "").trim().slice(0, 60);
-  if (q.length < 2 || !canAccess(user.role, "/patients/0")) return NextResponse.json({ patients: [] });
+  if (q.length < 2) return NextResponse.json({ patients: [] });
 
   const like = `%${q.replace(/[%_\\]/g, "\\$&")}%`;
   const patients = await db

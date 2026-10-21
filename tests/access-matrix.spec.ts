@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { expect, test, type APIRequestContext, type APIResponse, type Browser, type BrowserContext } from "@playwright/test";
-import { ACTION_SCREENS, NAV_BY_ROLE, canAccess, landingFor, type Role } from "../src/lib/access";
+import { ACTION_SCREENS, NAV_BY_ROLE, canAccess, canSearchPatients, landingFor, type Role } from "../src/lib/access";
 import { ACTION_ROLES, ADMIN_REFUSED, canAct, type ActionName } from "../src/lib/action-roles";
 import { MAX_ROW_ID } from "../src/lib/ids";
 import { REFUSAL_REPEAT_MS } from "../src/lib/security-events";
@@ -35,9 +35,13 @@ import { RUN, registerPatient, signInAs } from "./support/journey";
  *  3. Every page route x every role and signed out: a screen the role may
  *     open renders; any other shows No access (signed out: sign-in), and a
  *     refused response carries no patient's UHID.
- *  4. Every API route x every role and signed out, every method.
- *  5. Every printed document x every role and signed out: any signed-in
- *     login prints (the print layout's requireSignedIn); signed out, sign-in.
+ *  4. Every API route x every role and signed out, every method. Patient
+ *     search answers only PATIENT_SEARCH_ROLES (owner decision D-10); any
+ *     other signed-in role is refused with nothing (no results, no phone).
+ *  5. Every printed document x every role and signed out, as canAccess says:
+ *     a bill prints for BILL_PRINT_ROLES only (D-10; any other role is shown
+ *     No access, with no patient data); every other document for any
+ *     signed-in login (the print layout's requireSignedIn); signed out, sign-in.
  *
  * Ids for the dynamic routes are read off the administrator's own screens
  * (the links they show, and the links on the records they lead to); a route
@@ -594,12 +598,18 @@ test("every API route x every role and signed out, every method", async ({ brows
     const list = alerts.body.alerts;
     check(`${s} GET /api/alerts`, alerts.status === 200 && Array.isArray(list) && (signedIn || (list as unknown[]).length === 0), `${alerts.status} ${JSON.stringify(list)?.slice(0, 80)}`);
 
-    // Patient search: only roles that open a patient record get results.
+    // Patient search: the patient register's roles get results (D-10); any
+    // other signed-in role is refused before anything is read.
     const opens = signedIn && canAccess(s, `/patients/${patientId}`);
+    const searches = signedIn && canSearchPatients(s);
     for (const q of ["RFH", "x"]) {
       const res = await json(`/api/search?q=${q}`);
       const n = Array.isArray(res.body.patients) ? (res.body.patients as unknown[]).length : -1;
-      const ok = !signedIn ? res.status === 401 : res.status === 200 && (q === "RFH" && opens ? n > 0 : n === 0);
+      const ok = !signedIn
+        ? res.status === 401
+        : searches
+          ? res.status === 200 && (q === "RFH" ? n > 0 : n === 0)
+          : res.status === 403 && n === -1 && !/RFH\/|\d{10}/.test(JSON.stringify(res.body));
       check(`${s} GET /api/search?q=${q}`, ok, `${res.status} patients=${n}`);
     }
 
@@ -624,7 +634,12 @@ test("every API route x every role and signed out, every method", async ({ brows
         await res.dispose();
       }
       const head = await send(r, url, { method: "HEAD" });
-      const headWant = !signedIn && url !== "/api/alerts" ? 401 : url.includes("summary") && !opens ? 403 : 200;
+      const headWant =
+        !signedIn && url !== "/api/alerts"
+          ? 401
+          : (url.includes("summary") && !opens) || (url.includes("/api/search") && !searches)
+            ? 403
+            : 200;
       check(`${s} HEAD ${url}`, head.status() === headWant, `${head.status()}, expected ${headWant}`);
       await head.dispose();
       const options = await send(r, url, { method: "OPTIONS" });
@@ -638,7 +653,7 @@ test("every API route x every role and signed out, every method", async ({ brows
 
 /* ── 5 · Every printed document x every role ─────────────────────────────── */
 
-test("every printed document x every role and signed out: any signed-in login prints it; signed out, sign-in", async ({ browser }) => {
+test("every printed document x every role and signed out: what canAccess allows prints (a bill: billing, insurance, administrator), anything else No access; signed out, sign-in", async ({ browser }) => {
   await discoverIds(browser);
   const { prints } = pageRoutes();
   expect(prints.length).toBeGreaterThanOrEqual(5);
@@ -646,9 +661,9 @@ test("every printed document x every role and signed out: any signed-in login pr
   const seen = await pool(pairs, ({ s, route }) => getPage(req(s), concrete(route)));
   const wrong: string[] = [];
   pairs.forEach(({ s, route }, i) => {
-    const want = s === SIGNED_OUT ? "login" : realRow(route) ? "allowed" : "not-found";
+    const want = s === SIGNED_OUT ? "login" : !canAccess(s, concrete(route)) ? "no-access" : realRow(route) ? "allowed" : "not-found";
     const got = seen[i];
-    const leak = got.verdict === "login" && got.uhids > 0;
+    const leak = (got.verdict === "login" || got.verdict === "no-access") && got.uhids > 0;
     if (got.verdict !== want || leak) wrong.push(`${s} ${concrete(route)}: expected ${want}, got ${got.verdict} [${got.status}]${leak ? " with UHIDs" : ""}`);
   });
   expect(wrong, `${pairs.length} document requests`).toEqual([]);

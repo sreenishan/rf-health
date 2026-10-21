@@ -136,7 +136,9 @@ export async function endSession(): Promise<void> {
  * but Next renders a page segment independently of its layout (and serializes
  * its data into the response), so a layout-only check hides a page without
  * withholding it. Signed out → /login; a password to change first → /account;
- * outside the role's screens → /no-access.
+ * outside the role's screens → /no-access. Also the first statement of a
+ * printed document narrower than every signed-in role: the bill, which only
+ * BILL_PRINT_ROLES print (D-10; canAccess decides, as for a screen).
  */
 export async function requirePageAccess(): Promise<AppUser> {
   const signedIn = await getSignedIn();
@@ -154,7 +156,7 @@ export async function requirePageAccess(): Promise<AppUser> {
   return signedIn.user;
 }
 
-/** First statement of every printable document: any signed-in user may print. */
+/** First statement of every other printable document: any signed-in user may print it (D-10 stage 2 to come). */
 export async function requireSignedIn(): Promise<AppUser> {
   const signedIn = await getSignedIn();
   if (!signedIn) redirect("/login");

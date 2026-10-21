@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { admission, db, encounter, first, labOrder, labResult, labSample, radiologyOrder, radiologyReport } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { canAccess } from "@/lib/access";
 import { billNo, STATUS_BILLED } from "@/lib/billing";
 import { parseId } from "@/lib/ids";
 import { fmtDate } from "@/lib/utils";
@@ -11,11 +12,14 @@ import { ipNo, opNo } from "@/app/(app)/doctor/_lib/notes";
  * Browser tab titles for the printed documents (UI-12), and so the name a
  * "Save as PDF" offers: the document and its number ("Final Bill
  * RFH/B/2026/00048 | RF Health"), never the patient's name. Only for a
- * signed-in user (the print layout sends anyone else to sign in); a document
+ * signed-in user (the print layout sends anyone else to sign in), and only for
+ * a role that may print the document (`printPath`: the bill, D-10); a document
  * that does not exist keeps the default title.
  */
-async function titled(make: () => Promise<string | null>): Promise<Metadata> {
-  if (!(await getCurrentUser())) return {};
+async function titled(make: () => Promise<string | null>, printPath?: string): Promise<Metadata> {
+  const user = await getCurrentUser();
+  if (!user) return {};
+  if (printPath && !canAccess(user.role, printPath)) return {};
   const title = await make();
   return title ? { title } : {};
 }
@@ -28,7 +32,7 @@ export function billTitle(raw: string): Promise<Metadata> {
     if (!enc) return null;
     // A bill number belongs to a final bill only (GAP-066).
     return enc.status === STATUS_BILLED ? `Final Bill ${await billNo(id)}` : `Provisional Bill · Encounter #${id}`;
-  });
+  }, `/print/bill/${raw}`);
 }
 
 export function prescriptionTitle(raw: string): Promise<Metadata> {

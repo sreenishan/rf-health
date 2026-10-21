@@ -145,14 +145,45 @@ const NARROWER: { pattern: RegExp; roles: readonly string[] }[] = [
   { pattern: /^\/patients\/new$/, roles: ["front_desk"] },
 ];
 
+/* ── Need-to-know, stage 1 (owner decision D-10, option B; 19 and 21 Oct 2026; P0-16) ── */
+
+/**
+ * Who may search patients by name, UHID or phone number from Ctrl+K
+ * (/api/search): the roles of the patient register. Anyone else is refused the
+ * search and is not offered the search box or its shortcut.
+ */
+export const PATIENT_SEARCH_ROLES: readonly Role[] = ["front_desk", "doctor", "billing", "admin"];
+
+/** Who may print a bill, provisional or final (/print/bill/*). Not the front desk (owner, 21 Oct 2026). */
+export const BILL_PRINT_ROLES: readonly Role[] = ["billing", "insurance", "admin"];
+
+/** Who is shown a patient's phone number on the follow-up list (UI-36): the desk that calls them. */
+export const FOLLOW_UP_PHONE_ROLES: readonly Role[] = ["front_desk", "admin"];
+
+export function canSearchPatients(role: string | null | undefined): boolean {
+  return !!role && (PATIENT_SEARCH_ROLES as readonly string[]).includes(role);
+}
+
+export function canSeeFollowUpPhones(role: string | null | undefined): boolean {
+  return !!role && (FOLLOW_UP_PHONE_ROLES as readonly string[]).includes(role);
+}
+
+/** A bill as printed: final, or provisional before the final bill (GAP-066). */
+const BILL_PRINT = /^\/print\/bill\/[^/]+$/;
+/** Every other printed document: any signed-in role prints it (until D-10 stage 2). */
+const PRINTED = /^\/print\//;
+
 /**
  * May this role open this path? The administrator opens everything but a
  * screen that only runs an action it is refused (ACTION_SCREENS: Plan Surgery
  * and the casualty intake, D-09). Anyone else opens what sits under an entry
  * in their own menu, plus a patient's record (every role reaches it from
- * somewhere).
+ * somewhere). A printed document: a bill for BILL_PRINT_ROLES only (D-10), any
+ * other for every signed-in role.
  */
 export function canAccess(role: string, pathname: string): boolean {
+  if (BILL_PRINT.test(pathname)) return (BILL_PRINT_ROLES as readonly string[]).includes(role);
+  if (PRINTED.test(pathname)) return true;
   const actionScreen = ACTION_SCREENS.find((s) => s.pattern.test(pathname));
   if (actionScreen) return canAct(role, actionScreen.action);
   if (role === "admin") return true;

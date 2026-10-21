@@ -217,7 +217,9 @@ export default async function PatientProfilePage({
   // title names the visit, never a consultant: each document names its own,
   // as of its own time (the prescription as of its note, GAP-005).
   // Each row shows its time and its document number (UI-12), and a final bill
-  // also opens the bill's own screen for a role that may open billing.
+  // also opens the bill's own screen for a role that may open billing. A bill
+  // is listed only to a role that may print it (D-10: billing, insurance, the
+  // administrator).
   type Doc = {
     key: string;
     kind: string;
@@ -229,12 +231,15 @@ export default async function PatientProfilePage({
     openHref?: string;
   };
   const docs: Doc[] = [];
+  const printsBills = canAccess(me.role, "/print/bill/0");
   const billNumbers =
-    tab === "documents" ? await billNos(encounters.filter((e) => e.status === "billed").map((e) => e.id)) : new Map<number, string>();
+    tab === "documents" && printsBills
+      ? await billNos(encounters.filter((e) => e.status === "billed").map((e) => e.id))
+      : new Map<number, string>();
   for (const e of encounters) {
     const stay = stayByEnc.get(e.id);
     const visit = `${e.department} · ${e.type.toUpperCase()}`;
-    if (e.status === "billed") {
+    if (e.status === "billed" && printsBills) {
       docs.push({
         key: `bill-${e.id}`,
         kind: "Final Bill",
@@ -691,7 +696,11 @@ export default async function PatientProfilePage({
             <EmptyState
               icon={<FileText strokeWidth={1.5} />}
               title="No documents yet"
-              message="Prescriptions, lab and imaging reports, discharge summaries and final bills appear here once they exist."
+              message={
+                printsBills
+                  ? "Prescriptions, lab and imaging reports, discharge summaries and final bills appear here once they exist."
+                  : "Prescriptions, lab and imaging reports and discharge summaries appear here once they exist."
+              }
               action={emptyAction}
             />
           ) : (

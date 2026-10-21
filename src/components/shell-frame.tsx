@@ -15,6 +15,7 @@ import { HelpMenu, NotificationsMenu } from "@/components/header-menus";
 import { PatientQuickView } from "@/components/patient-quick-view";
 import { RememberPrintReturn } from "@/components/print-return";
 import { useFocusTrap } from "@/components/ui/use-focus-trap";
+import { canSearchPatients } from "@/lib/access";
 import type { Flash } from "@/lib/flash";
 
 type U = { id: number; name: string; role: string };
@@ -55,6 +56,8 @@ export function ShellFrame({
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const pathname = usePathname();
+  // Patient search (Ctrl+K and the header search box) is the register roles' (D-10).
+  const search = canSearchPatients(role);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
@@ -196,30 +199,35 @@ export function ShellFrame({
 
             {/* Global search: opens the command palette (also Ctrl+K anywhere).
                 Full field from 1280px; below that (and beside the 280px sidebar
-                on small laptops) it is the icon button in the action group. */}
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
-              className="mx-auto hidden h-[38px] w-full max-w-[420px] items-center gap-[10px] rounded-[8px] border border-line bg-surface-3 px-[12px] text-left text-[13px] text-ink-3 hover:border-line-2 hover:bg-white xl:flex"
-            >
-              <Search size={16} strokeWidth={2} aria-hidden />
-              <span className="min-w-0 flex-1 truncate">Search patients, UHID or phone</span>
-              <kbd className="rounded-[5px] border border-line bg-white px-[6px] py-[1px] font-sans text-[11px] text-ink-3">Ctrl K</kbd>
-            </button>
-
-            <div className="ml-auto flex shrink-0 items-center gap-[8px] xl:ml-0">
+                on small laptops) it is the icon button in the action group.
+                Only for the roles that may search patients (D-10). */}
+            {search && (
               <button
                 type="button"
                 onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
-                aria-label="Search patients and screens"
-                className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-ink-2 hover:bg-surface-2 hover:text-ink xl:hidden"
+                className="mx-auto hidden h-[38px] w-full max-w-[420px] items-center gap-[10px] rounded-[8px] border border-line bg-surface-3 px-[12px] text-left text-[13px] text-ink-3 hover:border-line-2 hover:bg-white xl:flex"
               >
-                <Search size={18} strokeWidth={1.75} />
+                <Search size={16} strokeWidth={2} aria-hidden />
+                <span className="min-w-0 flex-1 truncate">Search patients, UHID or phone</span>
+                <kbd className="rounded-[5px] border border-line bg-white px-[6px] py-[1px] font-sans text-[11px] text-ink-3">Ctrl K</kbd>
               </button>
+            )}
+
+            <div className={cn("ml-auto flex shrink-0 items-center gap-[8px]", search && "xl:ml-0")}>
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
+                  aria-label="Search patients and screens"
+                  className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-ink-2 hover:bg-surface-2 hover:text-ink xl:hidden"
+                >
+                  <Search size={18} strokeWidth={1.75} />
+                </button>
+              )}
               <NotificationsMenu />
               {/* Below 640px the Help button gives its room to the page title;
                   the same menu opens from "Help" in the account menu. */}
-              <HelpMenu triggerClassName="max-sm:hidden" />
+              <HelpMenu triggerClassName="max-sm:hidden" search={search} />
               {role === "admin" && canReset && <ResetButton />}
               <RoleSwitcher users={users} current={user} demoMode={demoMode} />
             </div>
@@ -236,7 +244,7 @@ export function ShellFrame({
       </div>
 
       <Toaster flash={flash} />
-      <CommandPalette nav={nav} />
+      {search && <CommandPalette nav={nav} />}
       <PatientQuickView role={role} />
       <RememberPrintReturn />
     </div>
