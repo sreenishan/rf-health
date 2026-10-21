@@ -33,14 +33,25 @@ export function istYear(at: Date): number {
   return new Date(t + IST_OFFSET_MS).getUTCFullYear();
 }
 
+/**
+ * The serial part of every number is at least this many digits, zero padded,
+ * and never cut: serial 123456 is "123456".
+ */
+export const SERIAL_DIGITS = 5;
+
 /** The serial part of every number: at least five digits, zero padded. */
 function serial5(n: number): string {
-  return String(n).padStart(5, "0");
+  return String(n).padStart(SERIAL_DIGITS, "0");
+}
+
+/** "RFH/2026/": every UHID registered at `registeredAt` starts with this. */
+export function uhidPrefix(registeredAt: Date): string {
+  return `${UHID_PREFIX}/${istYear(registeredAt)}/`;
 }
 
 /** RFH/2026/00042: the UHID for this serial, registered at `registeredAt`. */
 export function formatUhid(serial: number, registeredAt: Date): string {
-  return `${UHID_PREFIX}/${istYear(registeredAt)}/${serial5(serial)}`;
+  return `${uhidPrefix(registeredAt)}${serial5(serial)}`;
 }
 
 /**

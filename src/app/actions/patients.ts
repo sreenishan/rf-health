@@ -2,10 +2,11 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, desc, eq, getTableName, sql } from "drizzle-orm";
+import { and, desc, eq, getTableName, or, sql } from "drizzle-orm";
 import { db, auditLog, formSubmission, patient, patientConsent, encounter, encounterPayer, type Patient, first, one } from "@/lib/db";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { formatUhid } from "@/lib/numbering";
+import { retryOnUhidClash } from "@/lib/uhid-allocation";
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
 import { diffFields } from "@/lib/audit";
@@ -129,16 +130,21 @@ export async function registerPatient(formData: FormData) {
     }
   }
 
-  const id = await sentOnce(registeredBefore, () => db.transaction(async (tx) => {
+  // A clash on the patient's id or UHID (a row written outside the sequence
+  // at the same moment) rolls the transaction back, token claim included, and
+  // it is tried again with a new serial (retryOnUhidClash).
+  const id = await sentOnce(registeredBefore, () => retryOnUhidClash(() => db.transaction(async (tx) => {
       // Claimed first: nothing below can refuse, and a second submission of
       // this form waits here for the first and then writes nothing.
       await claimSubmission(tx, sent);
       // The registration time: the record's created_at and its UHID's year.
       const now = new Date();
       // A sequence value is never handed out twice, so no other registration
-      // can be given this serial. The UHID check passes over a number whose
-      // UHID some earlier row already carries (a seed or import that numbered
-      // UHIDs on another basis); a skipped sequence value is harmless.
+      // can be given this serial. The check passes over a serial some earlier
+      // row already holds, as its id or as its UHID (a seed, import or restore
+      // that wrote rows outside the sequence), in one round trip; a skipped
+      // sequence value is harmless. Register Patient's expected number passes
+      // over the same serials (@/lib/uhid-allocation).
       let serial: number;
       for (;;) {
         const { rows } = await tx.execute<{ n: number }>(
@@ -149,7 +155,9 @@ export async function registerPatient(formData: FormData) {
         const taken = await tx
               .select({ id: patient.id })
               .from(patient)
-              .where(eq(patient.uhid, formatUhid(serial, now))).then(first);
+              .where(or(eq(patient.uhid, formatUhid(serial, now)), eq(patient.id, serial)))
+              .limit(1)
+              .then(first);
         if (!taken) break;
       }
 
@@ -182,7 +190,7 @@ export async function registerPatient(formData: FormData) {
       });
 
       return created.id;
-    }));
+    })));
 
   await clearRegistrationDraft();
   revalidatePath("/patients");

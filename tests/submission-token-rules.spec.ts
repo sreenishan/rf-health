@@ -117,6 +117,24 @@ test.describe("submission tokens", () => {
       .filter(Boolean);
     expect(statements).toEqual(['DROP TABLE IF EXISTS "form_submission"']);
   });
+
+  test("the prescription pad carries a token and addPrescription claims it, as the other covered forms (DG-07)", () => {
+    const pad = read("src/app/(app)/doctor/_lib/order-pad.tsx");
+    const rxForm = pad.slice(pad.indexOf("action={addPrescription}"));
+    expect(rxForm.slice(0, rxForm.indexOf("</form>"))).toContain("<SubmissionToken />");
+
+    const clinical = read("src/app/actions/clinical.ts");
+    const action = clinical.slice(clinical.indexOf("export async function addPrescription("));
+    const body = action.slice(0, action.indexOf("\nexport async function"));
+    expect(body).toMatch(/const user = await authorize\(\["doctor"\]\);/);
+    expect(body).toContain('submissionOf(fd, "addPrescription", user.id)');
+    expect(body).toContain("sentOnce(to, () => db.transaction(");
+    // Claimed after every refusal, just before the line is written.
+    expect(body.indexOf("await claimSubmission(tx, sent);")).toBeGreaterThan(body.indexOf('kind: "duplicate"'));
+    expect(body.indexOf("await claimSubmission(tx, sent);")).toBeLessThan(body.indexOf("tx.insert(prescription)"));
+    // Sent again without "Add it again", the line this form added is "Already recorded", not a duplicate warning.
+    expect(body).toMatch(/if \(outcome\.kind === "duplicate"\) \{\s*\/\/[^\n]*\n\s*if \(await alreadySubmitted\(sent\)\) await alreadySent\(to\);/);
+  });
 });
 
 test.describe("one open casualty arrival per patient", () => {

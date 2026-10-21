@@ -42,7 +42,7 @@ import {
  *
  * Covered actions: registerPatient (both the plain and the confirmed "register
  * as a new patient" path), registerCasualtyArrival, recordOpdVitals,
- * saveConsultationNote, adviseAdmission, addLabOrder, addNoteAddendum,
+ * saveConsultationNote, adviseAdmission, addLabOrder, addPrescription, addNoteAddendum,
  * saveRoundNote, dischargePatient, raiseRadiologyOrder, dispenseLine,
  * postCharge, postAllCharges, addManualLine, raisePreauth, decidePreauth,
  * submitClaim, recordClaimOutcome, addNursingNote, addWardVitals, planSurgery,

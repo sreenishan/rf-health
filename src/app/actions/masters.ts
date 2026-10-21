@@ -27,6 +27,7 @@ import { flash } from "@/lib/flash";
 import { authorize, SESSION_COOKIE } from "@/lib/auth";
 import { hashPassword, passwordProblem, passwordsRequiredProblem } from "@/lib/passwords";
 import { ROLE_LABEL } from "@/lib/constants";
+import { isDrugForm } from "@/lib/drug-identity";
 import { recordSecurityEvent, requestSource, type RequestSource } from "@/lib/security-log";
 import { changedFields, loginSaveEvents, specialtyFieldEvent, type Change } from "@/lib/security-events";
 import { clearFailuresIn, lockUsername, recentFailureCount } from "@/lib/sign-in-throttle";
@@ -722,6 +723,10 @@ export async function moveSpecialtyField(formData: FormData): Promise<void> {
  * UPDATE; prescribing and choosing a stock item read the row FOR SHARE in
  * theirs, so a line cannot be written against the old identity while it is
  * being changed.
+ *
+ * The form is one of DRUG_FORMS, the list the screen offers (DG-06): any other
+ * value, which only a crafted post can send, is refused like a missing one and
+ * nothing is written.
  */
 export async function saveDrug(formData: FormData): Promise<void> {
   const me = await authorize(["admin"]);
@@ -734,7 +739,7 @@ export async function saveDrug(formData: FormData): Promise<void> {
     reorderLevel: int(formData, "reorderLevel"),
     scheduleClass: nullable(formData, "scheduleClass"),
   };
-  if (!values.name || !values.form) done("/masters/drugs", null);
+  if (!values.name || !isDrugForm(values.form)) done("/masters/drugs", null);
   const terms = { unitRate: values.unitRate, reorderLevel: values.reorderLevel, scheduleClass: values.scheduleClass };
   const source = await requestSource();
 

@@ -1,3 +1,7 @@
+import { DRUG_FORMS } from "./constants";
+
+type DrugForm = (typeof DRUG_FORMS)[number];
+
 /**
  * Drug identity: is a prescription line exactly this drug-master item?
  *
@@ -34,6 +38,17 @@
  */
 
 export type DrugLike = { id: number; name: string; form: string; strength: string | null };
+
+/* ── Forms ───────────────────────────────────────────────────────────────── */
+
+/**
+ * A drug-master form: exactly one of DRUG_FORMS, the fixed list the formulary
+ * screen offers (DG-06). saveDrug refuses anything else, so an item never
+ * carries a form the pad, the counter and the quantity ceilings do not know.
+ */
+export function isDrugForm(form: string): form is DrugForm {
+  return (DRUG_FORMS as readonly string[]).includes(form);
+}
 
 /* ── Units ───────────────────────────────────────────────────────────────── */
 

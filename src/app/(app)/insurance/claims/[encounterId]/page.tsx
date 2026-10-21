@@ -203,34 +203,42 @@ export default async function ClaimRecordPage({
                   <SubmissionToken />
                   <input type="hidden" name="encounterId" value={encounterId} />
 
+                  {/* Both amounts start empty (GAP-071, owner decision D-17 A):
+                      a settlement is recorded once and is final, so it is never
+                      one click on the full claim. Both are required for the one
+                      outcome that uses them; a query or a rejection skips the
+                      check and needs neither. */}
                   <div className="grid grid-cols-1 md:grid-cols-[150px_150px_minmax(0,1fr)] items-start gap-3 px-3 py-3">
                     <div>
-                      <Cap>Settled amount ₹</Cap>
+                      <Cap htmlFor="claim-settled">Settled amount ₹</Cap>
                       <Input
+                        id="claim-settled"
                         name="settledAmount"
                         type="number"
                         min={0}
                         max={cl.claimedAmount}
                         step={1}
-                        defaultValue={cl.claimedAmount}
+                        required
                         className="tnum text-right"
                       />
                     </div>
                     <div>
-                      <Cap>Disallowed ₹</Cap>
+                      <Cap htmlFor="claim-disallowed">Disallowed ₹</Cap>
                       <Input
+                        id="claim-disallowed"
                         name="disallowedAmount"
                         type="number"
                         min={0}
                         max={cl.claimedAmount}
                         step={1}
-                        defaultValue={0}
+                        required
                         className="tnum text-right"
                       />
                     </div>
                     <div className="min-w-0">
-                      <Cap>Payer remarks</Cap>
+                      <Cap htmlFor="claim-remarks">Payer remarks</Cap>
                       <Textarea
+                        id="claim-remarks"
                         name="remarks"
                         placeholder="The payer's reasons, as written on their letter"
                         className={`min-h-[56px] ${PROMPT_PLACEHOLDER}`}
@@ -240,7 +248,8 @@ export default async function ClaimRecordPage({
 
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-[20px] py-2.5">
                     <p className="text-[11.5px] leading-snug text-ink-3">
-                      Anything neither settled nor disallowed stays outstanding against the claim
+                      A settlement needs both amounts (0 where nothing was disallowed). Anything
+                      neither settled nor disallowed stays outstanding against the claim
                       of <span className="tnum font-medium text-ink-2">{inr(cl.claimedAmount)}</span>.
                     </p>
                     <div className="flex items-center gap-2">
@@ -248,7 +257,7 @@ export default async function ClaimRecordPage({
                         Record Settlement
                       </SubmitButton>
                       {cl.status === "submitted" && (
-                        <SubmitButton name="outcome" value="queried" variant="secondary">
+                        <SubmitButton name="outcome" value="queried" variant="secondary" formNoValidate>
                           Payer Raised Query
                         </SubmitButton>
                       )}
@@ -256,6 +265,7 @@ export default async function ClaimRecordPage({
                         name="outcome"
                         value="rejected"
                         variant="secondary"
+                        formNoValidate
                         className="text-critical hover:border-critical-border hover:bg-critical-soft hover:text-critical"
                       >
                         Record Rejection

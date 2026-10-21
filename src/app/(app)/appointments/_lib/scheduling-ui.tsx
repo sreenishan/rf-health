@@ -147,10 +147,19 @@ export async function searchPatients(q: string): Promise<Patient[]> {
       .limit(RESULT_LIMIT);
 }
 
+/** In place of "Register Patient" for a role that cannot open it (CD-1; GAP-024 is the owner's). */
+export const ASK_FRONT_DESK = "Ask the front desk to register the patient.";
+
 /**
  * Step 1 on both scheduling forms. Once a patient is chosen the search
  * collapses to the standard identity strip, so the rest of the form is filled
  * in with the patient's allergies and blood group already on screen.
+ *
+ * A search that finds nobody offers "Register Patient" only to a role that may
+ * open /patients/new (`canRegister`: canAccess for the signed-in role, as every
+ * link to another module's screen is checked); any other role (a nurse at the
+ * casualty intake) is told to ask the front desk instead of being sent to No
+ * access (CD-1).
  */
 export async function PatientPicker({
   step,
@@ -159,6 +168,7 @@ export async function PatientPicker({
   q,
   selected,
   note,
+  canRegister,
 }: {
   step: number;
   /** The form's own route — the search posts back to it as a GET. */
@@ -168,6 +178,8 @@ export async function PatientPicker({
   q: string;
   selected?: Patient;
   note?: string;
+  /** The signed-in role may open /patients/new. */
+  canRegister: boolean;
 }) {
   if (selected) {
     return (
@@ -235,12 +247,22 @@ export async function PatientPicker({
         <EmptyState
           icon={<UserRoundSearch size={26} strokeWidth={1.5} />}
           title={`No patient matches “${q}”`}
-          message="Search by any part of the name, the UHID as printed on the file, or the phone number on record. If this is a first visit, register the patient and come straight back to this form."
+          message={
+            canRegister
+              ? "Search by any part of the name, the UHID as printed on the file, or the phone number on record. If this is a first visit, register the patient and come straight back to this form."
+              : "Search by any part of the name, the UHID as printed on the file, or the phone number on record."
+          }
           action={
-            <Link href="/patients/new" className={buttonVariants({ size: "md" })}>
-              <UserPlus size={14} strokeWidth={2} />
-              Register Patient
-            </Link>
+            canRegister ? (
+              <Link href="/patients/new" className={buttonVariants({ size: "md" })}>
+                <UserPlus size={14} strokeWidth={2} />
+                Register Patient
+              </Link>
+            ) : (
+              <p data-register-hint className="text-[13px] font-medium leading-[20px] text-ink-2">
+                {ASK_FRONT_DESK}
+              </p>
+            )
           }
         />
       ) : (

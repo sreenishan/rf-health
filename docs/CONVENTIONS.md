@@ -32,7 +32,24 @@ workstreams produce one coherent application rather than seven dialects.
   only and both audited in the same transaction as the change:
   - **Void** (`voidBill`): a final bill is voided with a reason from
     `VOID_REASONS`; it stays on record (`bill_void`), the visit reopens for
-    billing and the next final bill is a revision (`…-R1`).
+    billing and the next final bill is a revision (`…-R1`). It reopens **for
+    billing only** (owner decision D-06, 19 Oct 2026; `@/lib/void-reopen`): a
+    void corrects money, it does not reopen care. The visit keeps the
+    `ended_at` its final bill stamped. Derived charges, manual lines,
+    reversals and the revised bill go on, and the pharmacy may still issue
+    the prescribed quantities (charged to the revised bill). Orders, imaging,
+    prescriptions and follow-ups stay refused; Advise Admission is neither
+    offered nor accepted on a visit that has ended (`canAdviseAdmission`), and
+    `admitPatient` refuses an ended encounter ("This visit has ended (billed
+    or voided); advise admission on a new visit."). OPD vitals are refused on
+    an ended or billed visit too (owner decision 20 Oct 2026;
+    `canRecordOpdVitals`): the nurse's queue and vitals screen offer no Record
+    Vitals or Repeat Reading on it, and `recordOpdVitals` refuses it under the
+    encounter row lock ("Not recorded. This visit has ended (billed or
+    voided); record vitals on a new visit."). Ward vitals on a stay are
+    unchanged (refused once the stay is discharged). The doctor's screens and
+    the nurse's vitals screen say "This visit's bill was voided for
+    correction; clinical work goes on a new visit."
   - **Reversal entry** (`reverseBillLine`, GAP-010): while a bill is voided
     (the visit not billed and at least one `bill_void` row on it), a wrong
     charge line is reversed with a reason from `REVERSAL_REASONS` and an
@@ -181,6 +198,12 @@ workstreams produce one coherent application rather than seven dialects.
   role, a category, a payer's terms), a select opens on a disabled "Choose…"
   option and stays `required`; nothing is chosen for them (UI-14).
   Not yet converted (UI Batch 2): Appointment Arrival 'Billed to' (Cash pre-selected), bed maintenance reason, admission type ('Planned'), the consultation note templates' example placeholders, and the registration allergy example.
+  **Amounts start empty too** (owner decision D-17, GAP-071): the insurance
+  Estimate, Amount approved, Settled and Disallowed carry no value; each is
+  `required`, and a button whose outcome uses none of them is `formNoValidate`
+  (Approve in Full, Payer Raised Query, Record Rejection). A suggested figure
+  is offered beside the field with a one-click "Use", never filled in. Not
+  yet decided: the admission advance (GAP-073).
 - **Prints go back where they came from.** The print toolbar's back link
   returns to the screen that opened the document (noted by the shell in the
   tab's sessionStorage and checked by `inAppReturnPath` from
@@ -207,8 +230,9 @@ workstreams produce one coherent application rather than seven dialects.
   after 30 days by the claims themselves.
 - **Enter never submits a consequential form** (owner decision, 20 Oct 2026).
   Enter in a one-line field presses the form's first submit button. A form
-  whose buttons decide something (sign, approve, settle, admit, correct,
-  close, reverse, issue, cancel, move) opens on `<NoImplicitSubmit />` from
+  whose buttons decide something (sign, approve, settle, admit, discharge,
+  correct, close, reverse, issue, receive, charge, book, cancel, move) opens
+  on `<NoImplicitSubmit />` from
   `@/components/no-implicit-submit`, FIRST among its submit buttons, so Enter
   sends nothing and only a click submits. It is two things: a disabled default
   button, which stops Enter in text-type fields (text, number, tel and the
@@ -225,9 +249,13 @@ workstreams produce one coherent application rather than seven dialects.
   `CONSEQUENTIAL`, and a new action posted from such a form fails until it is
   listed there or in `ENTER_SUBMITS`. `tests/enter-guard.spec.ts` presses
   Enter in each guarded form, date fields and radio buttons included.
-  Open for the owner: Schedule Surgery (`scheduleSurgery`, Enter in Start or
-  Duration books the slot) was first seen by the rule after the 20 Oct list
-  and is in `ENTER_SUBMITS`, unguarded, until decided.
+  Guarded (`GUARDED` in the spec, 19 forms): the 13 of the first 20 Oct
+  list (pre-authorisation decision, claim outcome, admission, bed move,
+  change of consultant, lab correction and amendment, close visit, reverse
+  charge, dispense, ward indent issue, cancel follow-up, surgery decision,
+  reschedule surgery), the consultation note, and the five the owner added
+  later that day: Complete Discharge, the signed ward round note, Schedule
+  Surgery, Receive Batch and Add Charge.
 - **One open casualty arrival per patient** (GAP-023): under the patient's row
   lock, `registerCasualtyArrival` refuses a new arrival while the patient has
   one still to be seen and not closed (`openCasualtyArrival` in

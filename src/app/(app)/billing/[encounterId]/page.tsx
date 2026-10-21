@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Ban, CheckCircle2, Plus, Undo2 } from "lucide-react";
+import { Ban, CheckCircle2, Undo2 } from "lucide-react";
 import { desc, eq } from "drizzle-orm";
 import { appUser, billVoid, claim, db, first, type BillLine } from "@/lib/db";
 import { auditEntries } from "@/lib/audit";
@@ -19,7 +19,6 @@ import {
   reversalsByLine,
   roomDifferentialPerDay,
   wardLabel,
-  PHARMACY_QUICK_ADD,
   STATUS_BILLED,
   type LineReversal,
   type UnbilledItem,
@@ -348,13 +347,15 @@ export default async function PostChargesPage({
                   data-add-charge
                   className="grid grid-cols-2 items-end gap-2 px-3 py-2.5 @min-[680px]:grid-cols-[minmax(0,1fr)_140px_58px_104px_auto]"
                 >
+                  <NoImplicitSubmit />
                   <SubmissionToken />
                   <input type="hidden" name="encounterId" value={encounterId} />
                   {/* Caption above control, as siblings — the same shape every
                       form in this app uses, at the density of a toolbar. */}
                   <div className="col-span-2 min-w-0 @min-[680px]:col-span-1">
-                    <Cap>Description</Cap>
+                    <Cap htmlFor="add-charge-description">Description</Cap>
                     <Input
+                      id="add-charge-description"
                       name="description"
                       required
                       autoComplete="off"
@@ -363,9 +364,9 @@ export default async function PostChargesPage({
                     />
                   </div>
                   <div>
-                    <Cap>Category</Cap>
+                    <Cap htmlFor="add-charge-category">Category</Cap>
                     {/* No category chosen for the clerk (UI-14). */}
-                    <Select name="category" defaultValue="" required>
+                    <Select id="add-charge-category" name="category" defaultValue="" required>
                       <option value="" disabled>
                         Choose…
                       </option>
@@ -377,8 +378,9 @@ export default async function PostChargesPage({
                     </Select>
                   </div>
                   <div>
-                    <Cap>Qty</Cap>
+                    <Cap htmlFor="add-charge-qty">Qty</Cap>
                     <Input
+                      id="add-charge-qty"
                       name="qty"
                       type="number"
                       min={1}
@@ -389,8 +391,9 @@ export default async function PostChargesPage({
                     />
                   </div>
                   <div>
-                    <Cap>Rate ₹</Cap>
+                    <Cap htmlFor="add-charge-rate">Rate ₹</Cap>
                     <Input
+                      id="add-charge-rate"
                       name="rate"
                       type="number"
                       min={0}
@@ -402,27 +405,10 @@ export default async function PostChargesPage({
                   <SubmitButton>Add Charge</SubmitButton>
                 </form>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-1.5 border-t border-line bg-surface-3 px-[20px] py-2">
-                  <span className="microlabel mr-1">Quick issue</span>
-                  {PHARMACY_QUICK_ADD.map((q) => (
-                    <form key={q.description} action={addManualLine}>
-                      <SubmissionToken />
-                      <input type="hidden" name="encounterId" value={encounterId} />
-                      <input type="hidden" name="description" value={q.description} />
-                      <input type="hidden" name="category" value={q.category} />
-                      <input type="hidden" name="qty" value={q.qty} />
-                      <input type="hidden" name="rate" value={q.rate} />
-                      <SubmitButton variant="secondary" size="sm">
-                        <Plus size={11} strokeWidth={2.5} className="text-ink-3" />
-                        {q.description}
-                        <span className="tnum text-ink-3">
-                          {q.qty} × {inr(q.rate)}
-                        </span>
-                      </SubmitButton>
-                    </form>
-                  ))}
-                </div>
+                {/* No quick-issue chips (GAP-063, owner decision D-16 A): they
+                    posted fixed prices that differed from the drug master and
+                    moved no stock. A pharmacy charge is typed here or comes
+                    from dispensing. */}
               </Panel>
             </>
           )}
@@ -880,8 +866,14 @@ function PostedLineDescription({
             <input type="hidden" name="encounterId" value={line.encounterId} />
             <input type="hidden" name="lineId" value={line.id} />
             <div className="min-w-[200px] flex-1">
-              <Cap>Reason</Cap>
-              <Select name="reason" required defaultValue="" className="h-[30px] text-[12.5px]">
+              <Cap htmlFor={`reverse-${line.id}-reason`}>Reason</Cap>
+              <Select
+                id={`reverse-${line.id}-reason`}
+                name="reason"
+                required
+                defaultValue=""
+                className="h-[30px] text-[12.5px]"
+              >
                 <option value="" disabled>
                   Select a reason
                 </option>
@@ -893,8 +885,14 @@ function PostedLineDescription({
               </Select>
             </div>
             <div className="min-w-[160px] flex-1">
-              <Cap>Note (optional)</Cap>
-              <Input name="note" maxLength={300} autoComplete="off" className="h-[30px] text-[12.5px]" />
+              <Cap htmlFor={`reverse-${line.id}-note`}>Note (optional)</Cap>
+              <Input
+                id={`reverse-${line.id}-note`}
+                name="note"
+                maxLength={300}
+                autoComplete="off"
+                className="h-[30px] text-[12.5px]"
+              />
             </div>
             <SubmitButton variant="danger" size="sm">
               Reverse Charge

@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { landingFor, type Role } from "../../src/lib/access";
 import { ROLE_LABEL } from "../../src/lib/constants";
-import { panel, rx } from "./ui";
+import { pageShown, panel, rx } from "./ui";
 
 /**
  * Steps of the out-patient journey, shared by specs that walk it for more than
@@ -169,6 +169,8 @@ export async function bookLatestFreeSlot(
   reason: string
 ): Promise<string> {
   await page.goto(`/appointments/new?date=${date}&consultantId=${consultantId}&patientId=${patientId}`);
+  // The slots, not the loading skeleton: a count read on the skeleton is 0.
+  await pageShown(page);
   const free = page.locator('input[name="slot"]:not([disabled])');
   if ((await free.count()) === 0) return "";
   await free.last().locator("xpath=..").click();

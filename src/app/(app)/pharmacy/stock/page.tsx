@@ -8,6 +8,7 @@ import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { SubmissionToken } from "@/components/submission-token";
 import { Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
@@ -274,13 +275,14 @@ export default async function StockPage() {
               </p>
             ) : (
               <form action={receiveBatch} className="space-y-2.5">
+                <NoImplicitSubmit />
                 <SubmissionToken />
                 {/* Nothing is chosen or dated for the storekeeper: the drug and
                     the expiry are read off the pack, and the server refuses a
                     batch without them or one that is not good beyond today. */}
                 <div>
-                  <Cap>Drug</Cap>
-                  <Select name="drugId" required defaultValue="">
+                  <Cap htmlFor="receive-drug">Drug</Cap>
+                  <Select id="receive-drug" name="drugId" required defaultValue="">
                     <option value="" disabled>
                       Choose a drug…
                     </option>
@@ -294,8 +296,9 @@ export default async function StockPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <Cap>Batch No.</Cap>
+                    <Cap htmlFor="receive-batch-no">Batch No.</Cap>
                     <Input
+                      id="receive-batch-no"
                       name="batchNo"
                       required
                       autoComplete="off"
@@ -304,8 +307,9 @@ export default async function StockPage() {
                     />
                   </div>
                   <div>
-                    <Cap>Quantity</Cap>
+                    <Cap htmlFor="receive-quantity">Quantity</Cap>
                     <Input
+                      id="receive-quantity"
                       name="qty"
                       type="number"
                       min={1}
@@ -317,8 +321,9 @@ export default async function StockPage() {
                   </div>
                 </div>
                 <div>
-                  <Cap>Expiry</Cap>
+                  <Cap htmlFor="receive-expiry">Expiry</Cap>
                   <Input
+                    id="receive-expiry"
                     name="expiryAt"
                     type="date"
                     required

@@ -67,25 +67,38 @@ const CONSEQUENTIAL: Record<string, string> = {
   rescheduleSurgery: "reschedules the surgery (Reschedule Surgery)",
   dispenseLine: "issues stock to the patient (Issue)",
   issueIndent: "issues stock to the ward (Issue)",
+  // Owner decision, 20 Oct 2026 (the second list): moved here from ENTER_SUBMITS.
+  dischargePatient: "discharges the patient, releases the bed and closes the encounter (Complete Discharge & Print Summary)",
+  saveRoundNote: "signs a ward round note, which cannot be edited once signed (Save Round Note)",
+  scheduleSurgery: "books the theatre slot (Schedule Surgery); Start and Duration come from slotFields()",
+  receiveBatch: "adds a batch to pharmacy stock (Receive Into Store)",
+  addManualLine: "adds a charge to the bill (Add Charge)",
 };
 
 /**
  * Every form guarded today: `<file> › <its consequential actions>`. The 13
- * forms of the 20 Oct decision and the consultation note. (The lab's
- * correction and amendment are one form, drawn with one action or the other.)
+ * forms of the 20 Oct decision, the consultation note, and the five the owner
+ * added later that day (discharge, round note, Schedule Surgery, Receive
+ * Batch, Add Charge). (The lab's correction and amendment are one form, drawn
+ * with one action or the other.)
  */
 const GUARDED = [
   "src/app/(app)/admissions/[encounterId]/admit/page.tsx › admitPatient",
+  "src/app/(app)/billing/[encounterId]/page.tsx › addManualLine",
   "src/app/(app)/billing/[encounterId]/page.tsx › reverseBillLine",
   "src/app/(app)/doctor/consult/[encounterId]/page.tsx › saveConsultationNote",
+  "src/app/(app)/doctor/inpatients/[admissionId]/page.tsx › dischargePatient",
+  "src/app/(app)/doctor/inpatients/[admissionId]/page.tsx › saveRoundNote",
   "src/app/(app)/follow-ups/_lib/follow-up-ui.tsx › cancelFollowUp",
   "src/app/(app)/insurance/[encounterId]/page.tsx › decidePreauth",
   "src/app/(app)/insurance/claims/[encounterId]/page.tsx › recordClaimOutcome",
   "src/app/(app)/lab/results/[labOrderId]/page.tsx › amendLabResult | correctLabResult",
   "src/app/(app)/pharmacy/[encounterId]/page.tsx › dispenseLine",
   "src/app/(app)/pharmacy/indents/page.tsx › issueIndent",
+  "src/app/(app)/pharmacy/stock/page.tsx › receiveBatch",
   "src/app/(app)/surgeries/[id]/page.tsx › recordSurgeryDecision",
   "src/app/(app)/surgeries/[id]/page.tsx › rescheduleSurgery",
+  "src/app/(app)/surgeries/[id]/page.tsx › scheduleSurgery",
   "src/components/stay-transfers.tsx › changeConsultant",
   "src/components/stay-transfers.tsx › transferBed",
   "src/components/visit-closure.tsx › closeVisit",
@@ -93,8 +106,10 @@ const GUARDED = [
 
 /**
  * Every other server action posted from a form with a one-line field: Enter
- * submits these, as it always has (not part of the 20 Oct decision). Moving
- * one to CONSEQUENTIAL means guarding its form.
+ * submits these, as it always has (not part of the 20 Oct decisions). Moving
+ * one to CONSEQUENTIAL means guarding its form. Discharge, the round note,
+ * Schedule Surgery, Receive Batch and Add Charge were here until the owner
+ * moved them on 20 Oct 2026.
  */
 const ENTER_SUBMITS = [
   // Sign-in and the user's own password.
@@ -106,27 +121,18 @@ const ENTER_SUBMITS = [
   "bookAppointment",
   "rescheduleAppointment",
   "registerCasualtyArrival",
-  // Clinical entries: vitals, orders, prescriptions, follow-ups, notes, discharge, results.
+  // Clinical entries: vitals, orders, prescriptions, follow-ups, results.
   "recordOpdVitals",
   "addWardVitals",
   "addPrescription",
   "recommendFollowUp",
-  "saveRoundNote",
-  "dischargePatient",
   "raiseRadiologyOrder",
   "enterResults",
   "planSurgery",
-  // Books the theatre slot (Schedule Surgery): Enter in Start or Duration
-  // presses it. First seen by this rule on 20 Oct 2026, once the scan read the
-  // fields slotFields() renders; not on the owner's list of 20 Oct, so it
-  // stays here until the owner decides (CONSEQUENTIAL would mean guarding it).
-  "scheduleSurgery",
   // Billing, insurance and pharmacy entries.
-  "addManualLine",
   "raisePreauth",
   "mapPrescriptionDrug",
   "raiseIndent",
-  "receiveBatch",
   // Masters.
   "saveHospitalProfile",
   "saveBed",
@@ -267,7 +273,7 @@ test("every consequential form with a one-line field opens on NoImplicitSubmit",
 test("the guarded forms are exactly the ones listed (a new one is a deliberate decision)", () => {
   const { needsGuard } = check(forms());
   expect(needsGuard.map(key).sort(), "GUARDED, in this spec").toEqual([...GUARDED].sort());
-  expect(GUARDED).toHaveLength(14);
+  expect(GUARDED).toHaveLength(19);
   // Every consequential action is still posted by a form somewhere.
   const posted = new Set(forms().flatMap(enterActions));
   expect(Object.keys(CONSEQUENTIAL).filter((a) => !posted.has(a)), "CONSEQUENTIAL actions no form posts").toEqual([]);

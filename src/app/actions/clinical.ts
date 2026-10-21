@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, type SQL } from "drizzle-orm";
 import {
   db,
   admission,
@@ -33,6 +33,7 @@ import { drugLabel, exactStockMatch, samePrescribedDrug } from "@/lib/drug-ident
 import { DRUG_NAME_MAX, NOT_STOCKED, prescriptionLineError } from "@/lib/prescribing";
 import { lockUnbilledEncounter } from "@/lib/billing";
 import { isClosedVisit } from "@/lib/visit-closure";
+import { ENDED_VISIT_NO_ADMISSION, visitEnded } from "@/lib/void-reopen";
 import {
   alreadySent,
   alreadySubmitted,
@@ -96,13 +97,15 @@ async function lockOpenEncounter(tx: Tx, encounterId: number): Promise<boolean> 
 async function setStatus(
   exec: Pick<typeof db, "update">,
   encounterId: number,
-  to: EncounterStatus
+  to: EncounterStatus,
+  /** A further condition the row must meet at the moment of the write. */
+  also?: SQL
 ): Promise<void> {
   const behind = ENCOUNTER_STATUS_ORDER.slice(0, ENCOUNTER_STATUS_ORDER.indexOf(to));
   if (behind.length === 0) return;
   await exec.update(encounter)
           .set({ status: to })
-          .where(and(eq(encounter.id, encounterId), inArray(encounter.status, behind)));
+          .where(and(eq(encounter.id, encounterId), inArray(encounter.status, behind), also));
 }
 
 /**
@@ -180,14 +183,17 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent:
   // run, so of a double click or two tabs signing at once, one writes the note
   // and the other then finds it signed and only advances the status. A visit
   // closed without a consultation (read under the same lock closeVisit takes)
-  // takes no note.
+  // takes no note. Admission is not advised on a visit that has ended (billed,
+  // or its bill voided: reopened for billing only, D-06), read under the same
+  // lock the final bill and the void take.
   const outcome = await sentOnce(done, () => db.transaction(async (tx) => {
-        const locked = await tx.select({ status: encounter.status })
+        const locked = await tx.select({ status: encounter.status, endedAt: encounter.endedAt })
                 .from(encounter)
                 .where(eq(encounter.id, encounterId))
                 .for("update")
                 .then(first);
         if (locked && isClosedVisit(locked.status)) return "closed" as const;
+        if (intent === "advise" && locked && visitEnded(locked)) return "ended" as const;
         // Any consultation or round note on the visit (everything but a discharge summary).
         const signed = await tx
               .select({ id: clinicalNote.id })
@@ -224,12 +230,23 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent:
     await flash("Not signed. This visit has been closed, so no note can be added to it.", "error");
     redirect(`/doctor/consult/${encounterId}`);
   }
+  if (outcome === "ended") {
+    await flash(ENDED_VISIT_NO_ADMISSION, "error");
+    redirect(`/doctor/consult/${encounterId}`);
+  }
   if (outcome === "refused" && !note.ok) {
     await flash(note.error, "error");
     redirect(`/doctor/consult/${encounterId}`);
   }
 
-  await setStatus(db, encounterId, intent === "advise" ? "admission_advised" : "consulted");
+  // Admission advised only while the visit has not ended (a bill raised and
+  // voided after the check above would otherwise reopen it into admission).
+  await setStatus(
+    db,
+    encounterId,
+    intent === "advise" ? "admission_advised" : "consulted",
+    intent === "advise" ? isNull(encounter.endedAt) : undefined
+  );
 
   revalidatePath("/", "layout");
   await flash(
@@ -331,13 +348,20 @@ export async function addLabOrder(fd: FormData) {
  * closed visit by a stale tab. The duplicate check reads the lines under that
  * lock too.
  *
+ * The same prescription form sent twice (back to back or at the same moment)
+ * adds one line, "Add it again" ticked or not: its one-time token is claimed
+ * under the encounter lock, after the refusals and just before the insert,
+ * and the second submission is told "Already recorded" (@/lib/submission).
+ * The pad shows a new form (a new token) for the next drug.
+ *
  * The prescription row has no prescriber column, so nothing here records who
  * added the drug (deferred schema change).
  */
 export async function addPrescription(fd: FormData) {
-  await authorize(["doctor"]);
+  const user = await authorize(["doctor"]);
   const encounterId = num(fd, "encounterId");
   const to = backTo(fd, `/doctor/consult/${encounterId}`);
+  const sent = submissionOf(fd, "addPrescription", user.id);
   const choice = str(fd, "drugId");
   const dose = str(fd, "dose");
   const frequency = str(fd, "frequency");
@@ -379,7 +403,7 @@ export async function addPrescription(fd: FormData) {
   }
 
   const drugsById = new Map(drugs.map((d) => [d.id, d]));
-  const outcome = await db.transaction(async (tx) => {
+  const outcome = await sentOnce(to, () => db.transaction(async (tx) => {
     if (!(await lockOpenEncounter(tx, encounterId))) return { kind: "closed" as const };
     if (chosen) {
       // The item as it stands now, held against a master edit until this line
@@ -400,6 +424,8 @@ export async function addPrescription(fd: FormData) {
       );
       if (same) return { kind: "duplicate" as const, name: same.drugName };
     }
+    // Claimed under the encounter lock, after every refusal, just before the write.
+    await claimSubmission(tx, sent);
     await tx.insert(prescription).values({
       encounterId,
       drugId: chosen?.id ?? null,
@@ -411,7 +437,7 @@ export async function addPrescription(fd: FormData) {
       orderedAt: new Date(),
     });
     return { kind: "placed" as const };
-  });
+  }));
   if (outcome.kind === "closed") {
     await flash("This visit is closed. Nothing more can be prescribed on it.", "error");
     redirect(to);
@@ -421,6 +447,8 @@ export async function addPrescription(fd: FormData) {
     redirect(to);
   }
   if (outcome.kind === "duplicate") {
+    // This very form added that line already (sent twice without "Add it again").
+    if (await alreadySubmitted(sent)) await alreadySent(to);
     await flash(
       `${outcome.name} is already on this prescription. To add a second line of it, tick "Add it again" and add it once more.`,
       "error"

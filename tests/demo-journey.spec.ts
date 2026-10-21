@@ -328,7 +328,10 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     expect(Number(await advanceField.inputValue()), "standard admission advance").toBe(ADVANCE);
 
     /* Another workstream is adding an "Admitted On" datetime to this form.
-       Set it when it is there; carry on unchanged when it is not. */
+       Set it when it is there; carry on unchanged when it is not. Its max is
+       the server's "now" as it rendered the form, so the helper types now but
+       never later than that max (a minute passing in between cannot block
+       the submit). */
     const admittedOnPresent = await setOptionalDateTime(
       form,
       /admitted\s*(on|at)|admission\s*(date|time)/i,
@@ -542,8 +545,12 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     }
     await expect(posted, "the Private bed-day is on the bill").toContainText("Room Rent");
 
-    // Two pharmacy issues, keyed in by hand rather than off the quick-add chips.
+    // Two pharmacy issues, keyed in by hand on the Add Charge form. There are no
+    // quick-issue chips (GAP-063, owner decision D-16 A): they posted fixed prices
+    // that differed from the drug master and moved no stock.
     const addCharge = panel(page, /^Add Charge$/);
+    await expect(addCharge.getByText("Quick issue", { exact: true })).toHaveCount(0);
+    await expect(addCharge.locator("form")).toHaveCount(1);
     for (const line of PHARMACY_LINES) {
       await fillField(addCharge, /^Description/, line.description);
       await selectField(addCharge, /^Category/, "Pharmacy");

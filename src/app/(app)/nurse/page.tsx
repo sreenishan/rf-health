@@ -22,6 +22,7 @@ import { VitalsInline } from "../doctor/_lib/vitals";
 import { Figure } from "../doctor/_lib/clinical-ui";
 import { requirePageAccess } from "@/lib/auth";
 import { closuresFor, closuresOffered } from "@/lib/visit-closure";
+import { canRecordOpdVitals } from "@/lib/void-reopen";
 import { recordedOnVisits } from "@/lib/visit-records";
 import { CloseVisitControl } from "@/components/visit-closure";
 
@@ -53,6 +54,7 @@ export default async function NurseQueuePage() {
       .select({
         encounterId: encounter.id,
         status: encounter.status,
+        endedAt: encounter.endedAt,
         department: encounter.department,
         startedAt: encounter.startedAt,
         patientId: patient.id,
@@ -192,6 +194,9 @@ export default async function NurseQueuePage() {
                 const stillInClinic =
                   ENCOUNTER_STATUS_ORDER.indexOf(r.status as EncounterStatus) <
                   ENCOUNTER_STATUS_ORDER.indexOf("consulted");
+                // Never on a visit that has ended (billed, or its bill voided:
+                // reopened for billing only, D-06); recordOpdVitals refuses it too.
+                const takesVitals = canRecordOpdVitals(r);
                 return (
                   <TR key={r.encounterId}>
                     <TD className="tnum whitespace-nowrap text-ink-2">
@@ -222,7 +227,7 @@ export default async function NurseQueuePage() {
                       <VitalsInline v={reading} />
                     </TD>
                     <TD>
-                      {r.status === WAITING ? (
+                      {!takesVitals ? null : r.status === WAITING ? (
                         <Link
                           href={`/nurse/vitals/${r.encounterId}`}
                           className={buttonVariants({ size: "sm", className: "w-full" })}

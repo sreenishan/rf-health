@@ -553,13 +553,13 @@ function StockItemForm({
       </Select>
       {change && (
         <div>
-          <Cap>Reason for the change</Cap>
+          <Cap htmlFor={`stock-item-reason-${line.rx.id}`}>Reason for the change</Cap>
           <Input
+            id={`stock-item-reason-${line.rx.id}`}
             name="reason"
             required
             maxLength={200}
             autoComplete="off"
-            aria-label="Reason for the change"
             className="text-[12px]"
           />
         </div>

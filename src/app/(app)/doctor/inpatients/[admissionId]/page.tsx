@@ -30,6 +30,7 @@ import { NoteAddenda } from "@/components/note-addenda";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Select } from "@/components/ui/field";
 import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
@@ -57,6 +58,8 @@ import {
 import { encounterInvestigations } from "../../_lib/investigations";
 import { InvestigationsPanel, PrescriptionPanel, investigationsTotal } from "../../_lib/order-pad";
 import { requirePageAccess } from "@/lib/auth";
+import { voidCount } from "@/lib/billing";
+import { VOIDED_VISIT_NOTE, reopenedForBilling } from "@/lib/void-reopen";
 import { handoverConsultants, stayMovements } from "@/lib/stay-movements";
 import { ChangeConsultantForm, StayMovementsList } from "@/components/stay-transfers";
 import { parseId } from "@/lib/ids";
@@ -140,7 +143,11 @@ export default async function InpatientChartPage({
   // Orders and prescriptions are taken until the stay ends; the server refuses
   // them on a billed or ended encounter in any case.
   const chartOpen = !discharged && enc.status !== "billed" && !enc.endedAt;
-  const closedNote = "This stay has ended, so nothing more can be added to it.";
+  // A stay whose final bill was voided is reopened for billing only (D-06).
+  const voids = !chartOpen && enc.status !== "billed" ? await voidCount(enc.id) : 0;
+  const closedNote = reopenedForBilling(enc, voids)
+    ? VOIDED_VISIT_NOTE
+    : "This stay has ended, so nothing more can be added to it.";
   const stay = dayOfStay(adm.admittedAt, adm.dischargedAt ?? new Date());
   const labTotal = investigationsTotal(investigations);
 
@@ -350,6 +357,7 @@ export default async function InpatientChartPage({
                 bodyClassName="p-0"
               >
                 <form action={saveRoundNote}>
+                  <NoImplicitSubmit />
                   <SubmissionToken />
                   <input type="hidden" name="admissionId" value={adm.id} />
                   <input type="hidden" name="templateKey" value={template.key} />
@@ -382,6 +390,7 @@ export default async function InpatientChartPage({
                 bodyClassName="p-0"
               >
                 <form action={dischargePatient}>
+                  <NoImplicitSubmit />
                   <SubmissionToken />
                   <input type="hidden" name="admissionId" value={adm.id} />
                   {/* Keeps the summary through an order raised meanwhile or a refused discharge. */}

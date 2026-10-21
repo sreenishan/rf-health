@@ -25,13 +25,18 @@ import { PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { coverage, getPreauth, noteDiagnosis, preauthNo } from "../_lib/data";
 import { Cap, CoverageBar, Fact, Figure, LedgerRow, PreauthBadge, RailList, RailRow } from "../_lib/ui";
+import { UseSuggested } from "../_lib/use-suggested";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
 export const dynamic = "force-dynamic";
 
-/** A pre-auth estimate is a round figure — the next ₹5,000 above the running bill. */
+/**
+ * The suggested pre-auth estimate, a round figure: the next ₹5,000 above the
+ * running bill. Offered beside the empty Estimate as a one-click "Use", never
+ * filled in (GAP-071, owner decision D-17 A).
+ */
 function suggestEstimate(billSoFar: number): number {
   return Math.max(25_000, Math.ceil(billSoFar / 5_000) * 5_000);
 }
@@ -142,15 +147,20 @@ export default async function PreauthRecordPage({
 
                 <div className="grid grid-cols-1 md:grid-cols-[150px_minmax(0,1fr)_150px] items-start gap-3 border-b border-line px-[20px] py-3">
                   <div>
-                    <Cap>Request No.</Cap>
-                    <p className="tnum flex h-8 items-center rounded-[5px] border border-line bg-surface-3 px-2.5 text-[12.5px] text-ink-2">
+                    <Cap htmlFor="preauth-request-no">Request No.</Cap>
+                    {/* An <output> (not a field: nothing is sent) so the caption can name it. */}
+                    <output
+                      id="preauth-request-no"
+                      className="tnum flex h-8 items-center rounded-[5px] border border-line bg-surface-3 px-2.5 text-[12.5px] text-ink-2"
+                    >
                       {/* The number it gets if raised now (its year is the request's own). */}
                       {preauthNo(encounterId, new Date())}
-                    </p>
+                    </output>
                   </div>
                   <div className="min-w-0">
-                    <Cap>Working diagnosis</Cap>
+                    <Cap htmlFor="preauth-diagnosis">Working diagnosis</Cap>
                     <Textarea
+                      id="preauth-diagnosis"
                       name="diagnosis"
                       required
                       defaultValue={diagnosis}
@@ -159,18 +169,22 @@ export default async function PreauthRecordPage({
                     />
                   </div>
                   <div>
-                    <Cap>Estimated amount ₹</Cap>
+                    <Cap htmlFor="preauth-estimate">Estimated amount ₹</Cap>
+                    {/* Starts empty (GAP-071, owner decision D-17 A): the
+                        suggestion is offered, never filled in. */}
                     <Input
+                      id="preauth-estimate"
                       name="estimatedAmount"
                       type="number"
                       min={0}
                       step={1}
                       required
-                      defaultValue={suggestEstimate(billSoFar)}
                       className="tnum text-right"
                     />
                     <p className="mt-1 text-[11px] leading-snug text-ink-3">
                       Bill so far {inr(billSoFar)}
+                      <br />
+                      <UseSuggested target="preauth-estimate" value={suggestEstimate(billSoFar)} what="estimate" />
                     </p>
                   </div>
                 </div>
@@ -250,23 +264,28 @@ export default async function PreauthRecordPage({
 
                   <div className="grid grid-cols-1 md:grid-cols-[170px_minmax(0,1fr)] items-start gap-3 px-3 py-3">
                     <div>
-                      <Cap>Amount approved ₹</Cap>
+                      <Cap htmlFor="preauth-approved">Amount approved ₹</Cap>
+                      {/* Starts empty (GAP-071, owner decision D-17 A), and is
+                          required for the one outcome that uses it: Approve in
+                          Full and Record Rejection skip the check. */}
                       <Input
+                        id="preauth-approved"
                         name="approvedAmount"
                         type="number"
                         min={0}
                         max={pa.estimatedAmount}
                         step={1}
-                        defaultValue={pa.estimatedAmount}
+                        required
                         className="tnum text-right"
                       />
                       <p className="mt-1 text-[11px] leading-snug text-ink-3">
-                        Used by a partial approval only
+                        Needed for a partial approval only
                       </p>
                     </div>
                     <div className="min-w-0">
-                      <Cap>Payer remarks</Cap>
+                      <Cap htmlFor="preauth-remarks">Payer remarks</Cap>
                       <Textarea
+                        id="preauth-remarks"
                         name="remarks"
                         placeholder="The payer's conditions, as written on their letter"
                         className={`min-h-[56px] ${PROMPT_PLACEHOLDER}`}
@@ -280,7 +299,7 @@ export default async function PreauthRecordPage({
                       <span className="tnum font-medium text-ink-2">{inr(pa.estimatedAmount)}</span>.
                     </p>
                     <div className="flex items-center gap-2">
-                      <SubmitButton name="decision" value="approved">
+                      <SubmitButton name="decision" value="approved" formNoValidate>
                         Approve in Full
                       </SubmitButton>
                       <SubmitButton name="decision" value="partially_approved" variant="secondary">
@@ -290,6 +309,7 @@ export default async function PreauthRecordPage({
                         name="decision"
                         value="rejected"
                         variant="secondary"
+                        formNoValidate
                         className="text-critical hover:border-critical-border hover:bg-critical-soft hover:text-critical"
                       >
                         Record Rejection

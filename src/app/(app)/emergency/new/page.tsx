@@ -20,7 +20,8 @@ import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { InpatientNotice } from "@/components/inpatient-notice";
 import { withParams } from "../../appointments/_lib/scheduling";
 import { PatientPicker, StepTitle } from "../../appointments/_lib/scheduling-ui";
-import { requirePageAccess } from "@/lib/auth";
+import { canAccess, requirePageAccess } from "@/lib/auth";
+import { readCasualtyComplaint } from "@/lib/casualty-draft";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
@@ -78,16 +79,21 @@ export default async function CasualtyIntakePage({
     consultantId?: string;
     department?: string;
     level?: string;
-    complaint?: string;
+    refused?: string;
   }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   await ensureSeeded();
   const sp = await searchParams;
+  // Nurses open the intake but not registration: the picker offers "Register
+  // Patient" only where it opens, and tells anyone else to ask the front desk (CD-1).
+  const canRegister = canAccess(user.role, "/patients/new");
 
   const now = new Date();
   const q = (sp.q ?? "").trim();
-  const complaint = (sp.complaint ?? "").trim();
+  // Back from a refused arrival: the complaint typed comes from a short-lived
+  // cookie, never the URL (HMIS-106, D-21), and only for the same patient.
+  const complaint = (sp.refused ? await readCasualtyComplaint(parseId(sp.patientId) ?? 0) : "").trim();
 
   const doctors = await db.select().from(consultant).orderBy(asc(consultant.name));
   // Active specialties that have someone to receive the patient.
@@ -132,7 +138,10 @@ export default async function CasualtyIntakePage({
   const carry = {
     consultantId: chosen.id,
     level,
-    complaint,
+    // Never the complaint itself. Back from a refusal with a complaint kept,
+    // the links say so, and the page reads it again from the cookie (a
+    // department or consultant chosen after the refusal keeps it, as before).
+    refused: complaint ? 1 : undefined,
     patientId: selectedPatient?.id,
   };
 
@@ -167,6 +176,7 @@ export default async function CasualtyIntakePage({
           carry={carry}
           q={q}
           note="· identify the arrival before triaging"
+          canRegister={canRegister}
         />
       ) : (
         <form action={registerCasualtyArrival}>
@@ -179,6 +189,7 @@ export default async function CasualtyIntakePage({
             carry={carry}
             q={q}
             selected={selectedPatient}
+            canRegister={canRegister}
           />
 
           {/* An inpatient right now: warned, not refused (owner roadmap P0-13). */}
@@ -334,7 +345,9 @@ export default async function CasualtyIntakePage({
                 label="Billed to"
                 required
                 span={6}
-                hint="Casualty charges split against this payer from the first minute. A cash arrival can be reconciled with a TPA later at the billing counter."
+                // Promises no payer change: none exists yet (GAP-011, owner
+                // decision D-15; the change itself is a later migration batch).
+                hint="Casualty charges split against this payer from the first minute. The payer cannot be changed after arrival."
               >
                 <Select name="payerId" required defaultValue={String(defaultPayer.id)}>
                   {payers.map((p) => (
