@@ -66,16 +66,16 @@ export function RoleSwitcher({
         aria-expanded={open}
         aria-controls={open && demoMode ? listId : undefined}
         aria-label={`${current.name}, ${ROLE_LABEL[current.role]}. Account menu`}
-        className="flex h-[44px] items-center gap-[10px] rounded-[10px] py-[4px] pl-[4px] pr-[8px] text-left hover:bg-surface-2 disabled:opacity-60 sm:pr-[10px]"
+        className="flex h-[44px] items-center gap-[10px] rounded-control py-[4px] pl-[4px] pr-[6px] text-left transition-colors duration-150 hover:bg-surface-2 active:bg-line focus-visible:rounded-control aria-expanded:bg-surface-2 disabled:pointer-events-none disabled:opacity-50 sm:pr-[8px]"
       >
-        <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-ink text-[13px] font-semibold text-white">
+        <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-full bg-ink text-[13px] font-semibold text-white">
           {initial(current.name)}
         </span>
-        <span className="hidden leading-none sm:block">
-          <span className="block max-w-[160px] truncate text-[13px] font-semibold text-ink">
+        <span className="hidden min-w-0 sm:block">
+          <span className="block max-w-[160px] truncate text-label font-semibold text-ink">
             {current.name}
           </span>
-          <span className="mt-[4px] block text-[11.5px] text-ink-3">{ROLE_LABEL[current.role]}</span>
+          <span className="block max-w-[160px] truncate text-micro text-ink-3">{ROLE_LABEL[current.role]}</span>
         </span>
         <ChevronDown
           size={15}
@@ -86,10 +86,15 @@ export function RoleSwitcher({
       </button>
 
       {open && (
-        <div className="absolute right-0 z-30 mt-[6px] w-[280px] overflow-hidden rounded-[12px] border border-line bg-white shadow-[var(--shadow-pop)]">
-          <div className="border-b border-line px-[14px] py-[12px]">
-            <p className="text-[13px] font-semibold text-ink">{current.name}</p>
-            <p className="mt-[2px] text-[12px] text-ink-3">{ROLE_LABEL[current.role]}</p>
+        <div className="absolute right-0 top-[calc(100%+8px)] z-40 w-[288px] max-w-[calc(100vw-32px)] overflow-hidden rounded-card border border-line bg-white shadow-[var(--shadow-pop)]">
+          <div className="flex items-center gap-[10px] border-b border-line px-[14px] py-[12px]">
+            <span aria-hidden className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-full bg-ink text-[13px] font-semibold text-white">
+              {initial(current.name)}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-body font-semibold text-ink">{current.name}</p>
+              <p className="truncate text-label text-ink-3">{ROLE_LABEL[current.role]}</p>
+            </div>
           </div>
           {demoMode && (
           <p id={`${listId}-label`} className="microlabel px-[14px] pb-[4px] pt-[10px]">
@@ -135,7 +140,7 @@ export function RoleSwitcher({
                       });
                     }}
                     className={cn(
-                      "flex w-full items-center gap-[10px] rounded-[8px] px-[8px] py-[7px] text-left hover:bg-surface-2",
+                      "flex w-full items-center gap-[10px] rounded-control px-[8px] py-[7px] text-left transition-colors duration-150 hover:bg-surface-2 active:bg-line focus-visible:rounded-control",
                       selected && "bg-accent-soft hover:bg-accent-soft"
                     )}
                   >
@@ -161,7 +166,7 @@ export function RoleSwitcher({
                 setOpen(false);
                 window.dispatchEvent(new Event(OPEN_HELP_EVENT));
               }}
-              className="flex w-full items-center gap-[10px] rounded-[8px] px-[10px] py-[9px] text-left text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink sm:hidden"
+              className="flex w-full items-center gap-[10px] rounded-control px-[10px] py-[9px] text-left text-body text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink active:bg-line focus-visible:rounded-control sm:hidden"
             >
               <CircleHelp size={15} strokeWidth={1.75} aria-hidden />
               Help
@@ -169,7 +174,7 @@ export function RoleSwitcher({
             <Link
               href="/account"
               onClick={() => setOpen(false)}
-              className="flex w-full items-center gap-[10px] rounded-[8px] px-[10px] py-[9px] text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink"
+              className="flex w-full items-center gap-[10px] rounded-control px-[10px] py-[9px] text-body text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink active:bg-line focus-visible:rounded-control"
             >
               <KeyRound size={15} strokeWidth={1.75} aria-hidden />
               Change password
@@ -187,7 +192,7 @@ export function RoleSwitcher({
           >
             <SubmitButton
               unstyled
-              className="flex w-full items-center gap-[10px] rounded-[8px] px-[10px] py-[9px] text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink"
+              className="flex w-full items-center gap-[10px] rounded-control px-[10px] py-[9px] text-body text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink active:bg-line focus-visible:rounded-control"
             >
               <LogOut size={15} strokeWidth={1.75} aria-hidden />
               Sign out
