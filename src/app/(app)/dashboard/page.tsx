@@ -250,7 +250,8 @@ export default async function DashboardPage({
           OPD today alone is about as tall as the four panels beside it. Activity by specialty
           heads the right stack, so on a wide screen the other period figure sits just under
           Activity; on a phone the order is the same, OPD today first. On the widest columns
-          (QHD, 4K) the right stack opens into two: Activity by specialty, then the rest. */}
+          (QHD, 4K) the right stack opens into two balanced columns: Activity by specialty
+          over Critical results, and Bed availability over Theatre today. */}
       <div className="grid grid-cols-1 items-start gap-stack @dash-lg/dash:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] @dash-3xl/dash:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]">
         <div className="flex min-w-0 flex-col gap-stack">
           <OpdToday visits={opdVisits} upcoming={upcoming} now={now} tomorrowStart={tomorrow} />
@@ -269,9 +270,9 @@ export default async function DashboardPage({
               dates={datesText(range)}
               reports={reportsHref(range)}
             />
+            <CriticalPanel orders={facts.critical} now={now} />
           </div>
           <div className="flex min-w-0 flex-col gap-stack">
-            <CriticalPanel orders={facts.critical} now={now} />
             <BedsPanel wards={board} totals={totals} />
             {showTheatre && (
               <TheatrePanel
@@ -295,6 +296,11 @@ export default async function DashboardPage({
  * and the minute these figures were read), and the two actions an
  * administrator starts from. The actions sit on the title row while it has
  * room and drop under it, side by side at equal width, on a phone.
+ *
+ * A deliberate dashboard-only exception to the shared PageHeader: it keeps
+ * PageHeader's D-37 wrapping classes, but adds the icon meta line, the 2-up
+ * phone button grid and the page-title size token, none of which PageHeader
+ * (frozen) offers. Listed in the frozen-change notes (.harness/dashboard/DESIGN.md).
  */
 function WelcomeHeader({
   title,

@@ -30,8 +30,9 @@ export function TheatrePanel({
 }) {
   const more = scheduled + completed - rows.length;
   return (
-    <DashCard>
+    <DashCard aria-labelledby="theatre-panel-title">
       <CardHeader
+        id="theatre-panel-title"
         title="Theatre today"
         note={`${scheduled} scheduled · ${completed} completed`}
         action={<PanelLink href={href}>Theatre list</PanelLink>}
@@ -54,7 +55,7 @@ export function TheatrePanel({
             <li key={s.id}>
               <Link
                 href={`/surgeries/${s.id}`}
-                className="focus-inset grid grid-cols-[64px_minmax(0,1fr)] gap-x-[12px] gap-y-[6px] px-gutter-sm py-[12px] transition-colors duration-150 hover:bg-surface-3 active:bg-surface-2 sm:grid-cols-[64px_minmax(0,1fr)_auto] sm:px-gutter"
+                className="focus-inset grid grid-cols-[64px_minmax(0,1fr)] gap-x-[12px] gap-y-[6px] px-gutter-sm py-[12px] motion-safe:transition-colors duration-150 hover:bg-surface-3 active:bg-surface-2 sm:grid-cols-[64px_minmax(0,1fr)_auto] sm:px-gutter"
               >
                 <span>
                   <span className="block whitespace-nowrap text-body font-semibold text-ink tnum">{fmtTime(s.scheduledAt)}</span>

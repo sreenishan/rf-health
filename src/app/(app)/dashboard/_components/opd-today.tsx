@@ -98,7 +98,7 @@ export function OpdToday({
 
       {booked === 0 ? (
         <DashEmpty
-          icon={<Users aria-hidden />}
+          icon={<Users />}
           title="Nobody has been booked into OPD today."
           action={<TextLink href="/patients/new">Register Patient</TextLink>}
         />
@@ -149,7 +149,7 @@ export function OpdToday({
 
           <SubHead title="In the queue" count={open.length} />
           {open.length === 0 ? (
-            <DashEmpty icon={<Users aria-hidden />} title="No one is waiting or in consultation right now." />
+            <DashEmpty icon={<Users />} title="No one is waiting or in consultation right now." />
           ) : (
             <ul className="divide-y divide-line">
               {open.slice(0, 6).map((q) => (
@@ -203,7 +203,7 @@ export function OpdToday({
       />
       {upcoming.length === 0 ? (
         <DashEmpty
-          icon={<CalendarCheck aria-hidden />}
+          icon={<CalendarCheck />}
           title="Nobody still to arrive"
           message="No booked appointment for the rest of today or tomorrow."
         />

@@ -330,7 +330,7 @@ export function buildAlerts(
       key: `vitals-${p.admissionId}`,
       severity: "warn",
       title: `Vitals overdue · ${p.patientName}`,
-      detail: `${p.wardName} ${p.bedNumber} · ${p.lastVitals ? "last recorded" : "none since admission"} ${hoursAgo(now, p.since)}`,
+      detail: `${p.wardName} ${p.bedNumber} · ${p.lastVitals ? "last recorded" : "none since admission"} ${age(now, p.since)} ago`,
       href: `/doctor/inpatients/${p.admissionId}`,
       // Nurses record vitals on their own ward chart.
       hrefByRole: { nurse: `/nurse/inpatients/${p.admissionId}` },
@@ -420,11 +420,6 @@ export async function getAlerts(
 export function alertHrefFor(alert: Alert, role: string): string {
   const href = alert.hrefByRole?.[role] ?? alert.href;
   return canAccess(role, href.split("?")[0]) ? href : landingFor(role);
-}
-
-function hoursAgo(now: Date, then: Date) {
-  const h = Math.floor((now.getTime() - then.getTime()) / 3_600_000);
-  return h >= 48 ? `${Math.floor(h / 24)} days ago` : `${h} h ago`;
 }
 
 /* ── The dashboard's Needs Attention ─────────────────────────────────────── */
@@ -523,7 +518,7 @@ export function attentionRows(
       verb: "Open nurse worklist",
       at: overdue[0].since,
       more: overdue.slice(0, 5).map((p) => ({
-        label: `${p.wardName} ${p.bedNumber} · ${p.patientName} · ${p.lastVitals ? "last recorded" : "none since admission"} ${hoursAgo(now, p.since)}`,
+        label: `${p.wardName} ${p.bedNumber} · ${p.patientName} · ${p.lastVitals ? "last recorded" : "none since admission"} ${age(now, p.since)} ago`,
         href: `/doctor/inpatients/${p.admissionId}`,
       })),
     });

@@ -2,6 +2,7 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Minus } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { LinkPending } from "./period-pending";
 
 /**
  * The dashboard's shared pieces. Every panel on the dashboard is built from
@@ -265,7 +266,10 @@ export function DashEmpty({
   return (
     <div className={cn("flex items-start gap-[12px] px-gutter-sm py-[16px] sm:px-gutter", className)}>
       {icon && (
-        <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-control border border-line bg-surface-3 text-ink-3 [&_svg]:h-[16px] [&_svg]:w-[16px]">
+        <span
+          aria-hidden
+          className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-control border border-line bg-surface-3 text-ink-3 [&_svg]:h-[16px] [&_svg]:w-[16px]"
+        >
           {icon}
         </span>
       )}
@@ -326,7 +330,7 @@ export function StatValue({
       <div className="mt-[6px] flex flex-wrap items-center gap-x-[10px] gap-y-[4px]">
         <span
           className={cn(
-            "tnum font-semibold",
+            "break-words tnum font-semibold",
             size === "lg" ? "text-kpi" : "text-kpi-sm",
             tone === "default" && "text-ink",
             tone === "muted" && "text-ink-2",
@@ -415,7 +419,9 @@ export function StatusPill({
 
 /**
  * A count at the end of a queue row. Tabular, at least 28px wide so a column
- * of them aligns. `label` is what a screen reader hears ("3 overdue").
+ * of them aligns. `label`, when given, is what a screen reader hears instead
+ * of the bare number ("3 overdue"): a generic span cannot carry an
+ * aria-label, so it is read from visually hidden text.
  */
 export function CountBadge({
   count,
@@ -430,14 +436,14 @@ export function CountBadge({
 }) {
   return (
     <span
-      aria-label={label}
       className={cn(
         "inline-flex h-[24px] min-w-[28px] items-center justify-center rounded-chip border px-[7px] text-label font-semibold tnum",
         count === 0 ? "border-line bg-surface-3 text-ink-3" : TONE_SOFT[tone],
         className
       )}
     >
-      {count.toLocaleString("en-IN")}
+      {label && <span className="sr-only">{label}</span>}
+      <span aria-hidden={label ? true : undefined}>{count.toLocaleString("en-IN")}</span>
     </span>
   );
 }
@@ -497,15 +503,18 @@ export function Progress({
  * A row of links that pick one of a few views (Today, Yesterday, 7 days,
  * 30 days). A <nav> with its own name; the current one carries
  * aria-current="page" and a raised white ground, so it is not shown by
- * colour alone.
+ * colour alone. `pendingIndicator`: the pressed link shows a small spinner
+ * while its page loads (and tells an enclosing ActivityRegion it is busy).
  */
 export function SegmentedNav({
   label,
   items,
+  pendingIndicator = false,
   className,
 }: {
   label: string;
   items: { href: string; label: string; current?: boolean }[];
+  pendingIndicator?: boolean;
   className?: string;
 }) {
   return (
@@ -524,6 +533,7 @@ export function SegmentedNav({
               )}
             >
               {it.label}
+              {pendingIndicator && <LinkPending id={it.href} />}
             </Link>
           </li>
         ))}

@@ -20,7 +20,8 @@ import { oneDp, SplitBar } from "../../reports/_lib/report-ui";
 import type { AppointmentCounts, Trends } from "../_lib/insights";
 import { datesText, periodName, reportsHref, type DashboardPreset } from "../_lib/period";
 import { PeriodControl } from "./period-control";
-import { CardHeader, DashCard, DashEmpty, TextLink, Trend } from "./ui";
+import { ActivityRegion } from "./period-pending";
+import { CardHeader, DashCard, DashEmpty, StatValue, TextLink, Trend } from "./ui";
 
 /**
  * Activity: what happened in the chosen period, each figure beside the same
@@ -170,7 +171,7 @@ export function ActivitySection(d: ActivityData) {
   const longer = `/reports?from=${shiftKey(today.to, -89)}&to=${today.to}`;
 
   return (
-    <section id="activity" aria-labelledby="activity-title" className="min-w-0 scroll-mt-[80px]">
+    <ActivityRegion id="activity" aria-labelledby="activity-title" className="min-w-0 scroll-mt-[80px]">
       {/* Heading on the left, period control on the right; the control drops under the
           heading when the column is narrow. The period line stays the section's first <p>. */}
       <div className="mb-[14px] flex flex-wrap items-end justify-between gap-x-[24px] gap-y-[12px]">
@@ -209,7 +210,7 @@ export function ActivitySection(d: ActivityData) {
 
       {/* Two across on a phone, three on a tablet or a laptop, all six in one row from
           about 1280px of content (a 1920 screen and up), so no row is ever left ragged. */}
-      <div className="grid grid-cols-2 gap-[12px] @dash-md/dash:grid-cols-3 @dash-md/dash:gap-stack @dash-xl/dash:grid-cols-6">
+      <div className="grid grid-cols-2 gap-[12px] group-aria-busy/activity:opacity-60 motion-safe:transition-opacity @dash-md/dash:grid-cols-3 @dash-md/dash:gap-stack @dash-xl/dash:grid-cols-6">
         {tiles.map((t) => (
           <ActivityTile
             key={t.figure}
@@ -217,12 +218,13 @@ export function ActivitySection(d: ActivityData) {
             prevLabel={prevLabel}
             trendLabel={trendLabel(t.label)}
             trendWords={t.trend && seriesWords(t.label, t.trend)}
+            zeroText={range.isToday || range.days === 1 ? "none in 7 days" : "none on any day"}
           />
         ))}
       </div>
 
       <BilledCharges revenue={d.revenue} dates={dates} reports={reports} />
-    </section>
+    </ActivityRegion>
   );
 }
 
@@ -244,12 +246,15 @@ function ActivityTile({
   prevLabel,
   trendLabel,
   trendWords,
+  zeroText,
 }: {
   tile: TileData;
   prevLabel: string;
   trendLabel: string;
   /** Set for a long series: the sparkline is hidden from screen readers and this is read instead. */
   trendWords?: string;
+  /** Shown in the sparkline's place when every value in the series is 0. */
+  zeroText: string;
 }) {
   const Icon = t.icon;
   // As before: no change line when there is nothing in either period.
@@ -258,7 +263,7 @@ function ActivityTile({
   const shell = cn(
     "flex h-full min-h-[148px] min-w-0 flex-col rounded-card border border-line bg-surface px-[14px] pb-[12px] pt-[14px] shadow-card sm:px-gutter-sm",
     t.href &&
-      "group transition-[border-color,box-shadow] duration-150 hover:border-line-2 hover:shadow-card-hover active:bg-surface-3/50"
+      "group motion-safe:transition-[border-color,box-shadow] duration-150 hover:border-line-2 hover:shadow-card-hover active:bg-surface-3/50"
   );
   const body = (
     <>
@@ -268,7 +273,7 @@ function ActivityTile({
           aria-hidden
           className={cn(
             "hidden h-[28px] w-[28px] shrink-0 items-center justify-center rounded-control border border-line bg-surface-2 text-ink-3 sm:flex",
-            t.href && "transition-colors duration-150 group-hover:border-accent-border group-hover:bg-accent-soft group-hover:text-accent"
+            t.href && "motion-safe:transition-colors duration-150 group-hover:border-accent-border group-hover:bg-accent-soft group-hover:text-accent"
           )}
         >
           <Icon size={15} strokeWidth={1.75} />
@@ -276,15 +281,28 @@ function ActivityTile({
       </div>
 
       <div className="mt-[8px] flex items-end justify-between gap-[10px]">
-        <span
-          data-value
-          // A template string, not cn(): tailwind-merge reads the text-kpi tokens as colours
-          // and would drop them beside text-ink.
-          className={`text-kpi-sm font-semibold tnum sm:text-kpi ${t.value === 0 ? "text-ink-3" : "text-ink"}`}
-        >
+        <span data-value className={cn("text-kpi-sm font-semibold tnum sm:text-kpi", t.value === 0 ? "text-ink-3" : "text-ink")}>
           {t.value}
         </span>
-        {t.trend && (
+        {t.trend && !t.trend.some((v) => v > 0) ? (
+          // An all-zero series says so in words rather than drawing a flat line. The
+          // line's values stay available to screen readers (and to a long series' words).
+          <span className="mb-[2px] flex h-[28px] shrink-0 items-end whitespace-nowrap text-micro text-ink-3">
+            {trendWords ? (
+              <>
+                <span aria-hidden className="sr-only">
+                  <Sparkline values={t.trend} label={trendLabel} />
+                </span>
+                <span className="sr-only">{trendWords}</span>
+              </>
+            ) : (
+              <span className="sr-only">
+                <Sparkline values={t.trend} label={trendLabel} />
+              </span>
+            )}
+            <span aria-hidden>{zeroText}</span>
+          </span>
+        ) : t.trend ? (
           <span className="mb-[2px] h-[28px] w-[56px] shrink-0 text-ink-3 group-hover:text-ink-2 sm:w-[72px]">
             {trendWords ? (
               <>
@@ -297,7 +315,7 @@ function ActivityTile({
               <Sparkline values={t.trend} label={trendLabel} />
             )}
           </span>
-        )}
+        ) : null}
       </div>
 
       {t.context && <p className="mt-[6px] text-[12px] leading-[17px] text-ink-2">{t.context}</p>}
@@ -341,7 +359,7 @@ function BilledCharges({ revenue, dates, reports }: { revenue: Revenue; dates: s
   const cell = "min-w-0 @dash-lg/dash:border-l @dash-lg/dash:border-line @dash-lg/dash:pl-[20px]";
 
   return (
-    <DashCard as="div" className="mt-stack">
+    <DashCard as="div" className="mt-stack group-aria-busy/activity:opacity-60 motion-safe:transition-opacity">
       <CardHeader
         as="h3"
         title="Billed charges"
@@ -357,21 +375,21 @@ function BilledCharges({ revenue, dates, reports }: { revenue: Revenue; dates: s
         action={detail}
       />
       {revenue.lineCount === 0 ? (
-        <DashEmpty icon={<ReceiptText aria-hidden />} title="No charge was posted to any bill in this period." />
+        <DashEmpty icon={<ReceiptText />} title="No charge was posted to any bill in this period." />
       ) : (
         <div className="grid grid-cols-2 gap-x-[16px] gap-y-[18px] px-gutter-sm py-[16px] sm:px-gutter @dash-md/dash:grid-cols-3 @dash-lg/dash:grid-cols-[minmax(0,1.25fr)_repeat(5,minmax(0,1fr))] @dash-lg/dash:gap-x-[20px]">
           <div data-figure="billed-gross" className="col-span-2 min-w-0 @dash-md/dash:col-span-1">
-            <BillFigure
+            <StatValue
               label="Billed Gross"
               value={inr(gross)}
               note={`${revenue.lineCount} lines · ${revenue.encounters} ${plural(revenue.encounters, "encounter", "encounters")}`}
             />
           </div>
           <div data-figure="payer-share" className={cell}>
-            <BillFigure label="Payer Share" value={inr(payerShare)} size="md" tone="muted" note={`${share(payerShare)}% of gross`} />
+            <StatValue label="Payer Share" value={inr(payerShare)} size="md" tone="muted" note={`${share(payerShare)}% of gross`} />
           </div>
           <div data-figure="patient-share" className={cell}>
-            <BillFigure label="Patient Share" value={inr(patientShare)} size="md" note={`${share(patientShare)}% of gross`} />
+            <StatValue label="Patient Share" value={inr(patientShare)} size="md" note={`${share(patientShare)}% of gross`} />
           </div>
           <div className={cn("col-span-2 flex min-w-0 flex-col justify-center @dash-md/dash:col-span-1", cell)}>
             <span className="microlabel">Who pays</span>
@@ -388,10 +406,10 @@ function BilledCharges({ revenue, dates, reports }: { revenue: Revenue; dates: s
             </div>
           </div>
           <div data-figure="advances-held" className={cell}>
-            <BillFigure label="Advances Held" value={inr(revenue.advances)} size="md" tone="muted" note="collected at admission" />
+            <StatValue label="Advances Held" value={inr(revenue.advances)} size="md" tone="muted" note="collected at admission" />
           </div>
           <div data-figure="balance-outstanding" className={cell}>
-            <BillFigure
+            <StatValue
               label="Balance Outstanding"
               value={inr(revenue.outstanding)}
               size="md"
@@ -405,34 +423,3 @@ function BilledCharges({ revenue, dates, reports }: { revenue: Revenue; dates: s
   );
 }
 
-/**
- * One billed figure: micro-label, the amount, one line of note. Local rather
- * than the shared StatValue because StatValue passes its text-kpi size and its
- * colour through cn(), and tailwind-merge (not taught the new size tokens)
- * keeps only the colour. Same look as StatValue otherwise.
- */
-function BillFigure({
-  label,
-  value,
-  note,
-  size = "lg",
-  tone = "default",
-}: {
-  label: string;
-  value: string;
-  note?: string;
-  size?: "lg" | "md";
-  tone?: "default" | "muted" | "ok" | "critical";
-}) {
-  const colour =
-    tone === "muted" ? "text-ink-2" : tone === "ok" ? "text-ok" : tone === "critical" ? "text-critical" : "text-ink";
-  return (
-    <div className="flex min-w-0 flex-col">
-      <span className="microlabel">{label}</span>
-      <span className={`mt-[6px] break-words font-semibold tnum ${size === "lg" ? "text-kpi" : "text-kpi-sm"} ${colour}`}>
-        {value}
-      </span>
-      {note && <span className="mt-[4px] text-label text-ink-3">{note}</span>}
-    </div>
-  );
-}

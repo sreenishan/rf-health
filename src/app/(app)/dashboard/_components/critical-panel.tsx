@@ -21,8 +21,9 @@ const LIST = "/lab/results?flag=critical";
 export function CriticalPanel({ orders, now }: { orders: CriticalOrder[]; now: Date }) {
   const unreleased = orders.filter((o) => !o.released).length;
   return (
-    <DashCard>
+    <DashCard aria-labelledby="critical-panel-title">
       <CardHeader
+        id="critical-panel-title"
         title="Critical results"
         note={`last ${CRITICAL_WINDOW_HOURS} hours · ${orders.length} ${orders.length === 1 ? "order" : "orders"} · ${unreleased} not yet released`}
         action={<PanelLink href={LIST}>All critical results</PanelLink>}
@@ -35,7 +36,7 @@ export function CriticalPanel({ orders, now }: { orders: CriticalOrder[]; now: D
             <li key={o.orderId}>
               <Link
                 href={`/lab/results/${o.orderId}`}
-                className="focus-inset grid grid-cols-[16px_minmax(0,1fr)_auto] items-start gap-x-[10px] px-gutter-sm py-[12px] transition-colors duration-150 hover:bg-surface-3 active:bg-surface-2 sm:px-gutter"
+                className="focus-inset grid grid-cols-[16px_minmax(0,1fr)_auto] items-start gap-x-[10px] px-gutter-sm py-[12px] motion-safe:transition-colors duration-150 hover:bg-surface-3 active:bg-surface-2 sm:px-gutter"
               >
                 <AlertOctagon size={15} strokeWidth={2} aria-hidden className="mt-[2px] text-critical" />
                 <span className="min-w-0">

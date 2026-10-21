@@ -23,8 +23,9 @@ export function BedsPanel({
   totals: { total: number; occupied: number; percent: number };
 }) {
   return (
-    <DashCard>
+    <DashCard aria-labelledby="beds-panel-title">
       <CardHeader
+        id="beds-panel-title"
         title="Bed availability"
         note={`${totals.occupied} of ${totals.total} occupied · ${totals.percent}%`}
         action={<PanelLink href="/beds">Bed board</PanelLink>}

@@ -162,16 +162,34 @@ const GROUP_ICON: Record<string, React.ReactNode> = {
 /*
  * Columns by how many departments have work, so a row of cards is never
  * stretched across a wide screen nor left with one orphan: two across on a
- * tablet, three from a laptop up (four sit two by two), four on a 1920 window
- * when there are four, and up to six in one row on QHD and 4K. Literal class
- * names, so Tailwind can see them.
+ * tablet, three from a laptop up (four sit two by two), and four in one row
+ * from a 1920 window when there are four. Five or six stay three across even
+ * on QHD and 4K: six across leaves a card too narrow for its title and
+ * status pill on one line. Literal class names, so Tailwind can see them.
  */
 const COLS_2XL: Record<number, string> = { 4: "@dash-2xl/dash:grid-cols-4" };
 const COLS_3XL: Record<number, string> = {
   4: "@dash-3xl/dash:grid-cols-4",
-  5: "@dash-3xl/dash:grid-cols-5",
-  6: "@dash-3xl/dash:grid-cols-6",
+  5: "@dash-3xl/dash:grid-cols-3",
+  6: "@dash-3xl/dash:grid-cols-3",
 };
+
+/**
+ * Fine print whose line may break only between its " · " parts, never inside
+ * one, so "oldest 21 d 3 h" or "₹41,360 value to post" stays whole.
+ */
+function NoBreakParts({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(" · ").map((part, i) => (
+        <React.Fragment key={i}>
+          {i > 0 && " · "}
+          <span className="whitespace-nowrap">{part}</span>
+        </React.Fragment>
+      ))}
+    </>
+  );
+}
 
 /** The state a row is in, which sets its count's tone and its marker. */
 function rowState(r: QueueRow): { tone: DashTone; flag?: "Overdue" | "Delayed" } {
@@ -276,11 +294,15 @@ function QueueCard({ group: g }: { group: QueueGroup }) {
             <li key={r.label}>
               <Link
                 href={r.href}
-                className="focus-inset group flex min-h-[48px] items-center justify-between gap-[12px] px-gutter-sm py-[10px] transition-colors duration-150 hover:bg-surface-3 active:bg-surface-2 sm:min-h-[44px] sm:px-gutter"
+                className="focus-inset group flex min-h-[48px] items-center justify-between gap-[12px] px-gutter-sm py-[10px] motion-safe:transition-colors duration-150 hover:bg-surface-3 active:bg-surface-2 sm:min-h-[44px] sm:px-gutter"
               >
                 <span className="min-w-0">
                   <span className="block text-body text-ink">{r.label}</span>
-                  {r.sub && <span className="mt-[1px] block text-label text-ink-3">{r.sub}</span>}
+                  {r.sub && (
+                    <span className="mt-[1px] block text-label text-ink-3">
+                      <NoBreakParts text={r.sub} />
+                    </span>
+                  )}
                   {r.warn && (
                     <span className="mt-[2px] flex items-center gap-[4px] text-label font-medium text-warn">
                       <AlertTriangle size={12} strokeWidth={2.25} aria-hidden className="shrink-0" />
@@ -294,7 +316,7 @@ function QueueCard({ group: g }: { group: QueueGroup }) {
                     size={14}
                     strokeWidth={2}
                     aria-hidden
-                    className="text-ink-3 transition-colors duration-150 group-hover:text-accent"
+                    className="text-ink-3 motion-safe:transition-colors duration-150 group-hover:text-accent"
                   />
                 </span>
               </Link>

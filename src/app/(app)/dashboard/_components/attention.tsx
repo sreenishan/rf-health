@@ -110,7 +110,7 @@ function AttentionItem({ row: r }: { row: AttentionRow }) {
       />
       <Link
         href={r.href}
-        className="focus-inset group grid grid-cols-[28px_minmax(0,1fr)] items-start gap-x-[12px] px-gutter-sm py-[12px] transition-colors duration-150 hover:bg-surface-3 active:bg-surface-2 sm:grid-cols-[28px_minmax(0,1fr)_auto] sm:px-gutter"
+        className="focus-inset group grid grid-cols-[28px_minmax(0,1fr)] items-start gap-x-[12px] px-gutter-sm py-[12px] motion-safe:transition-colors duration-150 hover:bg-surface-3 active:bg-surface-2 sm:grid-cols-[28px_minmax(0,1fr)_auto] sm:px-gutter"
       >
         <span
           className={cn(
@@ -136,7 +136,7 @@ function AttentionItem({ row: r }: { row: AttentionRow }) {
         </span>
         <span className="hidden min-h-[28px] items-center gap-[4px] justify-self-end whitespace-nowrap text-label font-medium text-accent group-hover:underline sm:inline-flex">
           {r.verb}
-          <ArrowRight size={13} strokeWidth={2} aria-hidden className="transition-transform duration-150 group-hover:translate-x-[2px]" />
+          <ArrowRight size={13} strokeWidth={2} aria-hidden className="motion-safe:transition-transform duration-150 group-hover:translate-x-[2px]" />
         </span>
       </Link>
       {r.more && r.more.length > 0 && <MoreList items={r.more} />}
@@ -159,7 +159,7 @@ function MoreList({ items }: { items: { label: string; href: string }[] }) {
           size={14}
           strokeWidth={2}
           aria-hidden
-          className="transition-transform duration-150 group-open/more:rotate-90"
+          className="motion-safe:transition-transform duration-150 group-open/more:rotate-90"
         />
         <span className="group-open/more:hidden">{one ? "Show who" : `Show the ${items.length} longest`}</span>
         <span className="hidden group-open/more:inline">{one ? "Hide who" : `Hide the ${items.length} longest`}</span>
@@ -169,7 +169,7 @@ function MoreList({ items }: { items: { label: string; href: string }[] }) {
           <li key={m.href}>
             <Link
               href={m.href}
-              className="focus-inset group/item flex min-h-[44px] items-center justify-between gap-[12px] px-[12px] py-[8px] text-label text-ink-2 transition-colors duration-150 hover:bg-surface-3 hover:text-ink sm:min-h-[36px]"
+              className="focus-inset group/item flex min-h-[44px] items-center justify-between gap-[12px] px-[12px] py-[8px] text-label text-ink-2 motion-safe:transition-colors duration-150 hover:bg-surface-3 hover:text-ink sm:min-h-[36px]"
             >
               <span className="min-w-0 break-words tnum">{m.label}</span>
               <ChevronRight
