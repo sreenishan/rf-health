@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Check, ChevronsUpDown, Menu, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react";
+import { Check, ChevronRight, ChevronsUpDown, Menu, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react";
 import { SidebarNav, type NavItem, activeItem, useRailTooltip } from "@/components/sidebar-nav";
 import { RoleSwitcher } from "@/components/role-switcher";
 import { ResetButton } from "@/components/reset-button";
@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { SIDEBAR_COOKIE } from "@/lib/shell";
 import { Toaster } from "@/components/toaster";
 import { CommandPalette, OPEN_PALETTE_EVENT } from "@/components/command-palette";
-import { HelpMenu, NotificationsMenu } from "@/components/header-menus";
+import { HEADER_ICON_BUTTON, HelpMenu, NotificationsMenu } from "@/components/header-menus";
 import { PatientQuickView } from "@/components/patient-quick-view";
 import { RememberPrintReturn } from "@/components/print-return";
 import { useFocusTrap } from "@/components/ui/use-focus-trap";
@@ -167,29 +167,32 @@ export function ShellFrame({
           data-app-header
           className="sticky top-0 z-20 border-b border-line bg-white"
         >
-          <div className="mx-auto flex h-[60px] w-full max-w-[1680px] items-center gap-[12px] min-[2400px]:max-w-[2000px] px-[16px] sm:px-[24px] xl:px-[32px]">
+          {/* One 60px row (pages pin sticky panels at 68px, so the height is
+              fixed): navigation and breadcrumb at the left, the search field
+              centred in the free space, then the utilities and the account. */}
+          <div className="mx-auto flex h-[60px] w-full max-w-[1680px] items-center gap-[8px] min-[2400px]:max-w-[2000px] px-[16px] sm:gap-[12px] sm:px-[24px] xl:px-[32px]">
             <button
               ref={menuButtonRef}
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open navigation"
               aria-expanded={drawerOpen}
-              className="-ml-[6px] flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-[8px] text-ink-2 hover:bg-surface-2 hover:text-ink lg:hidden"
+              className={cn(HEADER_ICON_BUTTON, "-ml-[6px] shrink-0 lg:hidden")}
             >
-              <Menu size={20} strokeWidth={1.75} />
+              <Menu size={20} strokeWidth={1.75} aria-hidden />
             </button>
 
             {/* Where am I: role, then section. The page title itself lives in
                 the page header below, so it is never said twice at the same size. */}
             <nav aria-label="Breadcrumb" className="min-w-0 flex-1 xl:flex-none">
-              <ol className="flex min-w-0 items-center gap-[6px] text-[13px]">
+              <ol className="flex min-w-0 items-center gap-[4px] text-label">
                 <li className="hidden shrink-0 text-ink-3 sm:block">{roleLabel}</li>
                 {current && (
                   <>
-                    <li aria-hidden className="hidden text-line-2 sm:block">
-                      /
+                    <li aria-hidden className="hidden shrink-0 text-line-2 sm:block">
+                      <ChevronRight size={14} strokeWidth={2} />
                     </li>
-                    <li className="truncate font-semibold text-ink" aria-current="page">
+                    <li className="min-w-0 truncate text-body font-semibold text-ink" aria-current="page">
                       {current.label}
                     </li>
                   </>
@@ -205,30 +208,36 @@ export function ShellFrame({
               <button
                 type="button"
                 onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
-                className="mx-auto hidden h-[38px] w-full max-w-[420px] items-center gap-[10px] rounded-[8px] border border-line bg-surface-3 px-[12px] text-left text-[13px] text-ink-3 hover:border-line-2 hover:bg-white xl:flex"
+                className="group mx-auto hidden h-[38px] w-full min-w-0 max-w-[440px] items-center gap-[10px] rounded-control border border-line bg-surface-3 pl-[12px] pr-[6px] text-left text-body text-ink-3 shadow-[var(--shadow-card)] transition-colors duration-150 hover:border-line-2 hover:bg-white hover:text-ink-2 active:bg-surface-2 focus-visible:rounded-control focus-visible:outline-offset-2 xl:flex"
               >
-                <Search size={16} strokeWidth={2} aria-hidden />
+                <Search size={16} strokeWidth={2} aria-hidden className="shrink-0 text-ink-3 group-hover:text-ink-2" />
                 <span className="min-w-0 flex-1 truncate">Search patients, UHID or phone</span>
-                <kbd className="rounded-[5px] border border-line bg-white px-[6px] py-[1px] font-sans text-[11px] text-ink-3">Ctrl K</kbd>
+                <kbd className="shrink-0 rounded-chip border border-line bg-white px-[6px] py-[2px] font-sans text-micro font-medium text-ink-3">Ctrl K</kbd>
               </button>
             )}
 
-            <div className={cn("ml-auto flex shrink-0 items-center gap-[8px]", search && "xl:ml-0")}>
+            <div className={cn("ml-auto flex shrink-0 items-center gap-[4px] sm:gap-[6px]", search && "xl:ml-0")}>
               {search && (
                 <button
                   type="button"
                   onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
                   aria-label="Search patients and screens"
-                  className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-ink-2 hover:bg-surface-2 hover:text-ink xl:hidden"
+                  className={cn(HEADER_ICON_BUTTON, "xl:hidden")}
                 >
-                  <Search size={18} strokeWidth={1.75} />
+                  <Search size={18} strokeWidth={1.75} aria-hidden />
                 </button>
               )}
               <NotificationsMenu />
               {/* Below 640px the Help button gives its room to the page title;
                   the same menu opens from "Help" in the account menu. */}
               <HelpMenu triggerClassName="max-sm:hidden" search={search} />
-              {role === "admin" && canReset && <ResetButton />}
+              {role === "admin" && canReset && (
+                <span className="flex items-center pl-[2px] sm:pl-[4px]">
+                  <ResetButton />
+                </span>
+              )}
+              {/* A hairline sets the account apart from the utilities. */}
+              <span aria-hidden className="mx-[4px] hidden h-[24px] w-px shrink-0 bg-line sm:block" />
               <RoleSwitcher users={users} current={user} demoMode={demoMode} />
             </div>
           </div>

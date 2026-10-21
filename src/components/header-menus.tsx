@@ -32,13 +32,25 @@ function usePopover() {
   return { open, setOpen, ref };
 }
 
-const ICON_BUTTON =
-  "relative flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink aria-expanded:bg-surface-2 aria-expanded:text-ink";
+/**
+ * The header's square icon control (menu, search, notifications, help): 40px
+ * so it is a comfortable tap target, quiet until hovered, a step darker while
+ * pressed, and held in the hover state while its menu is open.
+ */
+export const HEADER_ICON_BUTTON =
+  "relative flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-control text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink active:bg-line focus-visible:rounded-control aria-expanded:bg-surface-2 aria-expanded:text-ink disabled:pointer-events-none disabled:opacity-50";
+const ICON_BUTTON = HEADER_ICON_BUTTON;
 // Anchored under its button from 640px; on phones the button sits mid-header,
 // so the popover is pinned full width (16px insets) just below the 60px header
 // instead of running off the left edge.
 const POPOVER =
-  "absolute right-0 top-[calc(100%+8px)] z-40 w-[340px] max-w-[calc(100vw-32px)] overflow-hidden rounded-[12px] border border-line bg-white shadow-[0_16px_40px_-12px_rgb(15_29_43/0.25)] max-sm:fixed max-sm:inset-x-[16px] max-sm:top-[68px] max-sm:w-auto max-sm:max-w-none";
+  "absolute right-0 top-[calc(100%+8px)] z-40 w-[360px] max-w-[calc(100vw-32px)] overflow-hidden rounded-card border border-line bg-white shadow-[var(--shadow-pop)] max-sm:fixed max-sm:inset-x-[16px] max-sm:top-[68px] max-sm:w-auto max-sm:max-w-none";
+/** A popover's title row: the name at the left, a short status at the right. */
+const POPOVER_HEAD = "flex min-h-[48px] items-center justify-between gap-[12px] border-b border-line px-[16px] py-[12px]";
+/** A full-width row inside a popover: inset focus ring so the clip cannot cut it. */
+const POPOVER_ROW =
+  "focus-inset flex w-full items-center gap-[10px] px-[16px] py-[10px] text-left text-body text-ink transition-colors duration-150 hover:bg-surface-3 active:bg-surface-2";
+const KBD = "shrink-0 rounded-chip border border-line bg-surface-3 px-[6px] py-[1px] font-sans text-micro font-medium text-ink-3";
 
 /**
  * What needs this role's attention, from /api/alerts. Refreshed when opened
@@ -72,15 +84,21 @@ export function NotificationsMenu() {
   }, []);
 
   const count = notes?.length ?? 0;
-  const critical = notes?.some((n) => n.severity === "critical") ?? false;
+  const criticalCount = notes?.filter((n) => n.severity === "critical").length ?? 0;
+  const critical = criticalCount > 0;
 
   return (
     <div ref={ref} className="relative">
       <button
         type="button"
-        aria-label={count ? `Notifications, ${count} need attention` : "Notifications"}
+        // Starts with "Notifications" (tests find it by that prefix); a critical
+        // item is said in words, not left to the badge's red.
+        aria-label={
+          count ? `Notifications, ${count} need attention${critical ? `, ${criticalCount} critical` : ""}` : "Notifications"
+        }
         aria-expanded={open}
         aria-haspopup="dialog"
+        title={count ? `${count} to review${critical ? `, ${criticalCount} critical` : ""}` : "Notifications"}
         onClick={() => {
           setOpen(!open);
           if (!open) load();
@@ -92,8 +110,8 @@ export function NotificationsMenu() {
           <span
             aria-hidden
             className={cn(
-              "absolute right-[5px] top-[5px] flex h-[16px] min-w-[16px] items-center justify-center rounded-full px-[4px] text-[10px] font-semibold leading-none text-white ring-2 ring-white tnum",
-              critical ? "bg-critical" : "bg-warn"
+              "absolute right-[4px] top-[4px] flex h-[16px] min-w-[16px] items-center justify-center rounded-full px-[4px] text-[10px] font-semibold leading-none ring-2 ring-white tnum",
+              critical ? "bg-critical text-white" : "bg-warn text-white"
             )}
           >
             {count > 9 ? "9+" : count}
@@ -102,32 +120,63 @@ export function NotificationsMenu() {
       </button>
       {open && (
         <div role="dialog" aria-label="Notifications" className={POPOVER}>
-          <div className="flex items-center justify-between border-b border-line px-[16px] py-[12px]">
-            <p className="text-[14px] font-semibold text-ink">Notifications</p>
-            <span className="text-[12px] text-ink-3">{count ? `${count} to review` : "Up to date"}</span>
+          <div className={POPOVER_HEAD}>
+            <p className="text-card-title font-semibold text-ink">Notifications</p>
+            <span className="flex items-center gap-[6px] text-label text-ink-3 tnum">
+              {critical && (
+                <span className="inline-flex items-center gap-[4px] rounded-chip bg-critical-soft px-[6px] py-[1px] text-micro font-semibold text-critical">
+                  <AlertOctagon size={12} strokeWidth={2.25} aria-hidden />
+                  {criticalCount} critical
+                </span>
+              )}
+              {count ? `${count} to review` : "Up to date"}
+            </span>
           </div>
           {notes === null ? (
-            <p className="px-[16px] py-[20px] text-[13px] text-ink-3">Loading…</p>
+            // Static placeholder rows (no shimmer) while the first load runs.
+            <div aria-busy="true" className="px-[16px] py-[14px]">
+              <p className="sr-only">Loading…</p>
+              <div aria-hidden className="space-y-[12px]">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="flex items-start gap-[10px]">
+                    <span className="h-[28px] w-[28px] shrink-0 rounded-chip bg-surface-2" />
+                    <span className="flex-1 space-y-[6px] pt-[2px]">
+                      <span className="block h-[10px] w-[85%] rounded-full bg-surface-2" />
+                      <span className="block h-[10px] w-[55%] rounded-full bg-surface-2" />
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
           ) : count === 0 ? (
-            <p className="flex items-center gap-[8px] px-[16px] py-[20px] text-[13px] text-ink-2">
-              <CheckCircle2 size={16} strokeWidth={2} className="text-ok" aria-hidden />
+            <p className="flex items-center gap-[10px] px-[16px] py-[18px] text-body text-ink-2">
+              <span className="flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-chip bg-ok-soft text-ok">
+                <CheckCircle2 size={16} strokeWidth={2} aria-hidden />
+              </span>
               Nothing needs your attention right now.
             </p>
           ) : (
-            <ul className="max-h-[360px] divide-y divide-line overflow-y-auto">
+            // Short list, capped so the popover never outgrows the window.
+            <ul className="max-h-[min(400px,calc(100dvh-140px))] divide-y divide-line overflow-y-auto overscroll-contain">
               {notes.map((n) => {
-                const Icon = n.severity === "critical" ? AlertOctagon : AlertTriangle;
+                const crit = n.severity === "critical";
+                const Icon = crit ? AlertOctagon : AlertTriangle;
                 return (
                   <li key={n.key}>
-                    <Link href={n.href} className="flex items-start gap-[10px] px-[16px] py-[11px] hover:bg-surface-3">
-                      <Icon
-                        size={16}
-                        strokeWidth={2}
-                        aria-label={n.severity === "critical" ? "Critical" : "Follow up"}
-                        className={cn("mt-[1px] shrink-0", n.severity === "critical" ? "text-critical" : "text-warn")}
-                      />
-                      <span className="min-w-0 flex-1 text-[13px] leading-[18px] text-ink">{n.text}</span>
-                      {n.at && <span className="shrink-0 text-[11.5px] text-ink-3 tnum">{ago(n.at)}</span>}
+                    <Link
+                      href={n.href}
+                      className="focus-inset flex items-start gap-[10px] px-[16px] py-[11px] transition-colors duration-150 hover:bg-surface-3 active:bg-surface-2"
+                    >
+                      <span
+                        className={cn(
+                          "flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-chip",
+                          crit ? "bg-critical-soft text-critical" : "bg-warn-soft text-warn"
+                        )}
+                      >
+                        <Icon size={15} strokeWidth={2} aria-label={crit ? "Critical" : "Follow up"} />
+                      </span>
+                      <span className="min-w-0 flex-1 pt-[4px] text-body text-ink">{n.text}</span>
+                      {n.at && <span className="shrink-0 pt-[5px] text-micro text-ink-3 tnum">{ago(n.at)}</span>}
                     </Link>
                   </li>
                 );
@@ -167,8 +216,8 @@ export function HelpMenu({ triggerClassName, search = true }: { triggerClassName
       </button>
       {open && (
         <div ref={panelRef} role="dialog" aria-label="Help" className={cn(POPOVER, "w-[300px]")}>
-          <p className="border-b border-line px-[16px] py-[12px] text-[14px] font-semibold text-ink">Help</p>
-          <ul className="py-[6px] text-[13px]">
+          <p className={cn(POPOVER_HEAD, "text-card-title font-semibold text-ink")}>Help</p>
+          <ul className="py-[6px]">
             {search && (
               <li>
                 <button
@@ -177,27 +226,27 @@ export function HelpMenu({ triggerClassName, search = true }: { triggerClassName
                     setOpen(false);
                     window.dispatchEvent(new Event(OPEN_PALETTE_EVENT));
                   }}
-                  className="flex w-full items-center gap-[10px] px-[16px] py-[9px] text-left text-ink hover:bg-surface-3"
+                  className={POPOVER_ROW}
                 >
-                  <Search size={15} strokeWidth={1.75} className="text-ink-3" aria-hidden />
+                  <Search size={15} strokeWidth={1.75} className="shrink-0 text-ink-3" aria-hidden />
                   <span className="flex-1">Search patients and screens</span>
-                  <kbd className="rounded-[4px] border border-line bg-surface-3 px-[5px] text-[11px] text-ink-3">Ctrl K</kbd>
+                  <kbd className={KBD}>Ctrl K</kbd>
                 </button>
               </li>
             )}
-            <li className="flex items-center gap-[10px] px-[16px] py-[9px] text-ink">
-              <Printer size={15} strokeWidth={1.75} className="text-ink-3" aria-hidden />
+            <li className="flex items-center gap-[10px] px-[16px] py-[10px] text-body text-ink">
+              <Printer size={15} strokeWidth={1.75} className="shrink-0 text-ink-3" aria-hidden />
               <span className="flex-1">Print a document</span>
-              <kbd className="rounded-[4px] border border-line bg-surface-3 px-[5px] text-[11px] text-ink-3">Ctrl P</kbd>
+              <kbd className={KBD}>Ctrl P</kbd>
             </li>
             <li>
-              <Link href="/account" className="flex items-center gap-[10px] px-[16px] py-[9px] text-ink hover:bg-surface-3">
-                <KeyRound size={15} strokeWidth={1.75} className="text-ink-3" aria-hidden />
+              <Link href="/account" className={POPOVER_ROW}>
+                <KeyRound size={15} strokeWidth={1.75} className="shrink-0 text-ink-3" aria-hidden />
                 Change your password
               </Link>
             </li>
           </ul>
-          <p className="border-t border-line bg-surface-3 px-[16px] py-[10px] text-[11.5px] text-ink-3">
+          <p className="border-t border-line bg-surface-3 px-[16px] py-[10px] text-micro text-ink-3">
             RF Health · Powered by RAPDFLY
           </p>
         </div>
