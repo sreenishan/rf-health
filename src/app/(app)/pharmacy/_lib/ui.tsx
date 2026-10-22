@@ -106,6 +106,9 @@ const ICON_TONE: Partial<Record<FigureTone, string>> = {
  */
 export function PharmacySummary({ label, figures }: { label: string; figures: PharmacyFigure[] }) {
   const n = figures.length;
+  // Six in a row leave a label about 17 capitals: when one is longer it wraps, so
+  // every label of that row keeps two lines and the numbers stay level.
+  const twoLineLabels = n === 6 && figures.some((f) => f.label.length > 16);
   return (
     <section aria-label={label} className="@container mb-[20px]">
       <Card as="div">
@@ -119,7 +122,10 @@ export function PharmacySummary({ label, figures }: { label: string; figures: Ph
                 label={f.label}
                 icon={<Icon strokeWidth={2} />}
                 iconClassName={ICON_TONE[tone]}
-                className={i === n - 1 ? LAST_SPAN[n] : undefined}
+                className={cn(
+                  i === n - 1 && LAST_SPAN[n],
+                  twoLineLabels && "@min-[1024px]:[&>.microlabel]:min-h-[32px]"
+                )}
               >
                 <FigureValue
                   value={typeof f.value === "number" ? f.value.toLocaleString("en-IN") : f.value}
