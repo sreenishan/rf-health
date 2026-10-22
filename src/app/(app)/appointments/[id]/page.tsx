@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  AlertTriangle,
+  ArrowLeft,
   ArrowRight,
+  Building2,
   CalendarClock,
   CalendarPlus,
   CheckCircle2,
@@ -40,14 +41,16 @@ import {
   RESCHEDULE_REASONS,
   SLOT_TIMES,
 } from "@/lib/constants";
-import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
+import { cn, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { InpatientNotice } from "@/components/inpatient-notice";
 import { StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { Card, CardLink } from "@/components/ui/card";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
-import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
+import { PageHeader, Panel } from "@/components/ui/panel";
+import { StatCell } from "@/components/ui/stat";
 import {
   ARRIVED,
   AWAITING,
@@ -62,7 +65,7 @@ import {
   withParams,
   type AppointmentStatus,
 } from "../_lib/scheduling";
-import { AppointmentBadge, StepTitle } from "../_lib/scheduling-ui";
+import { AppointmentBadge, Notice } from "../_lib/scheduling-ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { followUpBookHref, followUpFlags, followUpForAppointment } from "@/lib/follow-up";
@@ -84,11 +87,15 @@ export const dynamic = "force-dynamic";
  * Arrival is the hinge of the whole module. It is what opens the OPD encounter
  * the queue, the consulting room and the billing counter all work from, so the
  * payer is asked here, once, and written with the encounter in one transaction.
+ *
+ * Layout: the page header (no page breadcrumb: the app header carries the one
+ * breadcrumb; Back to day grid returns to the slot's day), the patient strip,
+ * the booking's facts as one card, then a panel per thing that can still
+ * happen, and the history last.
  */
 
-/** Cancel Appointment as an outline danger button (UI-14): final, but not the loudest control on the screen. */
-const DANGER_OUTLINE =
-  "border-critical-border text-critical hover:border-critical hover:bg-critical-soft";
+/** A fact's value in the summary cards: one step under the micro-label, semibold, wrapping when long. */
+const FACT = "mt-[6px] break-words text-body font-semibold text-ink tnum";
 
 const PAYER_TYPE_LABEL: Record<string, string> = {
   cash: "Self-paying",
@@ -207,27 +214,12 @@ export default async function AppointmentPage({
       <PageHeader
         title="Appointment"
         subtitle={`${row.consultant.name} · ${appt.department} · ${fmtDate(appt.slotAt)} at ${fmtTime(appt.slotAt)}`}
-        breadcrumb={
-          <>
-            <Link href="/appointments" className="hover:text-accent hover:underline">
-              Appointments
-            </Link>
-            <span className="mx-1.5">/</span>
-            <Link
-              href={withParams("/appointments", { date: iso })}
-              className="hover:text-accent hover:underline"
-            >
-              {fmtDate(appt.slotAt)}
-            </Link>
-            <span className="mx-1.5">/</span>
-            <span>{slotLabel(slotKey(appt.slotAt))}</span>
-          </>
-        }
         actions={
           <Link
             href={withParams("/appointments", { date: iso })}
             className={buttonVariants({ variant: "secondary", size: "md" })}
           >
+            <ArrowLeft size={14} strokeWidth={2} aria-hidden />
             Back to day grid
           </Link>
         }
@@ -235,33 +227,53 @@ export default async function AppointmentPage({
 
       <PatientHeader patient={row.patient} />
 
-      <StatStrip className="py-2.5">
-        <Stat label="Slot" value={`${fmtDate(appt.slotAt)} · ${fmtTime(appt.slotAt)}`} />
-        <Stat label="Consultant" value={row.consultant.name} />
-        <Stat label="Department" value={appt.department} />
-        <Stat label="Reason" value={appt.reason ?? "Not recorded"} />
-        <Stat label="Booked" value={fmtDateTime(appt.createdAt)} />
-        <span className="ml-auto flex items-center gap-2">
-          <span className="microlabel">Status</span>
-          <AppointmentBadge status={appt.status} />
-        </span>
-      </StatStrip>
+      {/* The booking at a glance: one card of facts with hairline separators
+          (the OPD Queue's figure card). Test hook: the "Status" micro-label's
+          parent holds the appointment's status pill. */}
+      <Card as="div" className="mb-[20px]">
+        <ul className="grid grid-cols-2 gap-px bg-line md:grid-cols-3 xl:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.5fr)_repeat(2,minmax(0,1fr))]">
+          <StatCell label="Slot" icon={<CalendarClock />}>
+            <span className={FACT}>{`${fmtDate(appt.slotAt)} · ${fmtTime(appt.slotAt)}`}</span>
+          </StatCell>
+          <StatCell label="Consultant" icon={<Stethoscope />}>
+            <span className={FACT}>{row.consultant.name}</span>
+          </StatCell>
+          <StatCell label="Department" icon={<Building2 />}>
+            <span className={FACT}>{appt.department}</span>
+          </StatCell>
+          <StatCell label="Reason" icon={<ClipboardList />}>
+            <span className={cn(FACT, !appt.reason && "font-medium text-ink-3")}>{appt.reason ?? "Not recorded"}</span>
+          </StatCell>
+          <StatCell label="Booked" icon={<CalendarPlus />}>
+            <span className={FACT}>{fmtDateTime(appt.createdAt)}</span>
+          </StatCell>
+          <StatCell label="Status">
+            <span className="mt-[8px] flex">
+              <AppointmentBadge status={appt.status} />
+            </span>
+          </StatCell>
+        </ul>
+      </Card>
 
       {linkedFollowUp && (
-        <Panel className="mb-4" bodyClassName="px-[20px] py-[14px]" title="Follow-up">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-[13px] text-ink-2">
+        <Panel
+          className="mb-[20px]"
+          bodyClassName="px-gutter py-[14px]"
+          title="Follow-up"
+          actions={
+            canAccess(role, `/follow-ups/${linkedFollowUp.id}`) ? (
+              <CardLink href={`/follow-ups/${linkedFollowUp.id}`}>Open follow-up</CardLink>
+            ) : undefined
+          }
+        >
+          <div className="flex flex-wrap items-center justify-between gap-x-[16px] gap-y-[8px]">
+            <p className="text-[13px] leading-[19px] text-ink-2">
               Booked for the follow-up {linkedFollowUp.consultantName} recommended on{" "}
               {fmtDate(linkedFollowUp.createdAt)}, due{" "}
               <span className="font-semibold text-ink">{fmtDate(linkedFollowUp.dueOn)}</span>.
             </p>
-            <span className="flex flex-wrap items-center gap-3">
+            <span className="flex flex-wrap items-center gap-[8px]">
               <FollowUpBadges f={linkedFollowUp} />
-              {canAccess(role, `/follow-ups/${linkedFollowUp.id}`) && (
-                <Link href={`/follow-ups/${linkedFollowUp.id}`} className="text-[12.5px] font-medium text-accent hover:underline">
-                  Open follow-up
-                </Link>
-              )}
             </span>
           </div>
         </Panel>
@@ -272,44 +284,42 @@ export default async function AppointmentPage({
           other desk in the hospital now works from. */}
       {visit && (
         <Panel
-          className="mb-4"
-          bodyClassName="px-[20px] py-[16px]"
+          className="mb-[20px]"
+          bodyClassName="p-0"
           title="OPD Encounter"
-          actions={
-            queue ? (
-              <Link href={queue.href} className="text-[11px] font-medium text-accent hover:underline">
-                {queue.open}
-              </Link>
-            ) : undefined
-          }
+          actions={queue ? <CardLink href={queue.href}>{queue.open}</CardLink> : undefined}
         >
-          <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
-            <Stat label="Encounter" value={`#${visit.encounter.id}`} />
-            <Stat label="Opened" value={fmtDateTime(visit.encounter.startedAt)} />
-            <Stat
-              label="Billed to"
-              value={
-                visit.payerName
+          <ul className="grid grid-cols-2 gap-px bg-line lg:grid-cols-4">
+            <StatCell label="Encounter">
+              <span className={FACT}>{`#${visit.encounter.id}`}</span>
+            </StatCell>
+            <StatCell label="Opened">
+              <span className={FACT}>{fmtDateTime(visit.encounter.startedAt)}</span>
+            </StatCell>
+            <StatCell label="Billed to">
+              <span className={FACT}>
+                {visit.payerName
                   ? `${visit.payerName}${
                       visit.payerType && visit.payerType !== "cash"
                         ? ` · ${visit.copayPercent}% co-pay`
                         : ""
                     }`
-                  : "–"
-              }
-            />
-            <span className="flex items-center gap-2">
-              <span className="microlabel">Stage</span>
-              <StatusBadge status={visit.encounter.status} />
-            </span>
-          </div>
+                  : "–"}
+              </span>
+            </StatCell>
+            <StatCell label="Stage">
+              <span className="mt-[8px] flex">
+                <StatusBadge status={visit.encounter.status} />
+              </span>
+            </StatCell>
+          </ul>
         </Panel>
       )}
 
       {/* ── Forward actions ─────────────────────────────────────────────── */}
       {awaiting && !canArrive && !canBeforeVisit && !canCancel && !canReschedule && (
-        <Panel className="mb-[20px]" bodyClassName="px-[20px] py-[16px]" title="Front Desk">
-          <p className="text-[12.5px] leading-[18px] text-ink-3">
+        <Panel className="mb-[20px]" bodyClassName="px-gutter py-[16px]" title="Front Desk">
+          <p className="text-[13px] leading-[19px] text-ink-2">
             The front desk records arrival, confirms, cancels or reschedules this appointment.
             Once {row.patient.name} arrives, the visit joins today&rsquo;s OPD queue.
           </p>
@@ -319,10 +329,11 @@ export default async function AppointmentPage({
       {awaiting && canArrive && (
         <Panel
           className="mb-[20px]"
-          bodyClassName="px-[20px] py-[16px]"
-          title={<StepTitle n={1} label="Arrival" note="· patient reports to the desk" />}
+          bodyClassName="px-gutter py-[16px]"
+          title="Arrival"
+          note="patient reports to the desk"
           actions={
-            <span className="text-[11px] text-ink-3">
+            <span className="text-label text-ink-3 tnum">
               Slot {slotLabel(slotKey(appt.slotAt))} · {fmtDate(appt.slotAt)}
             </span>
           }
@@ -337,7 +348,7 @@ export default async function AppointmentPage({
             // Another day's appointment while a visit with this consultant is
             // open today: not marked arrived here (markArrived refuses it), so
             // its follow-up is not closed by an unrelated visit.
-            <p className="text-[12.5px] leading-[18px] text-ink-2">
+            <p className="text-[13px] leading-[19px] text-ink-2">
               <span className="font-semibold text-ink">{row.patient.name}</span> already has an open visit with{" "}
               <span className="font-semibold text-ink">{row.consultant.name}</span> today ({describeVisit(sameOpen)}).
               This appointment is for {fmtDate(appt.slotAt)}, so it is not marked arrived or linked to that visit. If
@@ -354,36 +365,32 @@ export default async function AppointmentPage({
               </SubmitButton>
               <input type="hidden" name="appointmentId" value={appt.id} />
               {othersOpen.length > 0 && (
-                <div
+                <Notice
+                  tone="warn"
                   role="alert"
-                  className="mb-[16px] flex flex-col gap-[12px] rounded-[12px] border border-warn-border bg-warn-soft px-[16px] py-[14px] sm:flex-row sm:items-center sm:justify-between"
+                  className="mb-[16px]"
+                  title={<>{row.patient.name} already has an open visit today</>}
+                  actions={
+                    <>
+                      {/* The visits this warning named: the confirmation holds only
+                          while they are still the only ones open. */}
+                      <input type="hidden" name="acknowledgedVisits" value={othersOpen.map((v) => v.id).join(",")} />
+                      <SubmitButton name="confirmSecondVisit" value="1">
+                        Mark arrived as a second visit
+                      </SubmitButton>
+                    </>
+                  }
                 >
-                  <div className="flex min-w-0 items-start gap-[10px]">
-                    <AlertTriangle size={18} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0 text-warn" />
-                    <div className="min-w-0">
-                      <p className="text-[13.5px] font-semibold text-ink">
-                        {row.patient.name} already has an open visit today
-                      </p>
-                      <ul className="mt-[2px] text-[13px] leading-[19px] text-ink-2">
-                        {othersOpen.map((v) => (
-                          <li key={v.id}>{describeVisit(v)}</li>
-                        ))}
-                      </ul>
-                      <p className="mt-[4px] text-[13px] leading-[19px] text-ink-2">
-                        Arrival has not been recorded yet. Mark arrived as a second visit with{" "}
-                        {row.consultant.name} only if the patient is to be seen in both clinics today.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 flex-wrap gap-[8px]">
-                    {/* The visits this warning named: the confirmation holds only
-                        while they are still the only ones open. */}
-                    <input type="hidden" name="acknowledgedVisits" value={othersOpen.map((v) => v.id).join(",")} />
-                    <SubmitButton name="confirmSecondVisit" value="1">
-                      Mark arrived as a second visit
-                    </SubmitButton>
-                  </div>
-                </div>
+                  <ul className="mt-[2px]">
+                    {othersOpen.map((v) => (
+                      <li key={v.id}>{describeVisit(v)}</li>
+                    ))}
+                  </ul>
+                  <p className="mt-[4px]">
+                    Arrival has not been recorded yet. Mark arrived as a second visit with{" "}
+                    {row.consultant.name} only if the patient is to be seen in both clinics today.
+                  </p>
+                </Notice>
               )}
               <FieldGrid>
                 <Field
@@ -407,7 +414,7 @@ export default async function AppointmentPage({
                     ))}
                   </Select>
                 </Field>
-                <div className="col-span-12 md:col-span-6 flex items-end justify-end">
+                <div className="col-span-12 flex items-end md:col-span-6 md:justify-end [&>*]:w-full md:[&>*]:w-auto">
                   <SubmitButton size="lg">
                     <LogIn size={15} strokeWidth={2} />
                     Mark Arrived
@@ -415,14 +422,14 @@ export default async function AppointmentPage({
                 </div>
               </FieldGrid>
               {sameOpen ? (
-                <p className="mt-3 border-t border-line pt-2.5 text-[11.5px] text-ink-3">
+                <p className="mt-[16px] border-t border-line pt-[12px] text-label text-ink-3">
                   <span className="font-semibold text-ink">{row.patient.name}</span> already has an open visit
                   with <span className="font-semibold text-ink">{row.consultant.name}</span> today (
                   {describeVisit(sameOpen)}). Marking arrival links this appointment to that visit; no second
                   visit is opened.
                 </p>
               ) : (
-                <p className="mt-3 border-t border-line pt-2.5 text-[11.5px] text-ink-3">
+                <p className="mt-[16px] border-t border-line pt-[12px] text-label text-ink-3">
                   Marking arrival opens the OPD encounter for{" "}
                   <span className="font-semibold text-ink">{row.patient.name}</span> under{" "}
                   <span className="font-semibold text-ink">{row.consultant.name}</span> at{" "}
@@ -438,12 +445,12 @@ export default async function AppointmentPage({
       )}
 
       {awaiting && (canBeforeVisit || canCancel) && (
-        <Panel bodyClassName="px-[20px] py-[16px]" title="Before the Visit">
+        <Panel className="mb-[20px]" bodyClassName="px-gutter py-[16px]" title="Before the Visit">
           <div className="grid gap-[20px] lg:grid-cols-2">
             {canBeforeVisit && (
               <div>
-                <h3 className="text-[13.5px] font-semibold text-ink">Confirm or record a no-show</h3>
-                <p className="mt-[4px] text-[12.5px] leading-[18px] text-ink-3">
+                <h3 className="text-body font-semibold text-ink">Confirm or record a no-show</h3>
+                <p className="mt-[4px] text-label text-ink-3">
                   {status === BOOKED
                     ? "Confirm once the patient has said they will come, usually after a reminder call."
                     : "The patient has confirmed this appointment."}{" "}
@@ -468,7 +475,7 @@ export default async function AppointmentPage({
                         <UserX size={15} strokeWidth={2} />
                         Mark No-show
                       </SubmitButton>
-                      <p id={`noshow-final-${appt.id}`} className="text-[12px] text-ink-3">
+                      <p id={`noshow-final-${appt.id}`} className="text-caption text-ink-3">
                         Final: the slot is released.
                       </p>
                     </form>
@@ -486,14 +493,14 @@ export default async function AppointmentPage({
                 }
               >
                 <input type="hidden" name="appointmentId" value={appt.id} />
-                <h3 className="text-[13.5px] font-semibold text-ink">Cancel appointment</h3>
-                <p className="mt-[4px] text-[12.5px] leading-[18px] text-ink-3">
+                <h3 className="text-body font-semibold text-ink">Cancel appointment</h3>
+                <p className="mt-[4px] text-label text-ink-3">
                   The slot becomes free for another booking. The appointment and its reason stay on
                   record.
                 </p>
                 <div className="mt-[12px] flex flex-wrap items-end gap-[8px]">
                   <label className="min-w-[220px] flex-1">
-                    <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Reason</span>
+                    <span className="mb-[6px] block text-label font-medium text-ink-2">Reason</span>
                     {/* Nothing chosen for the clerk (UI-14): the audited
                         reason is one they pick. */}
                     <Select name="cancelReason" required defaultValue="">
@@ -507,16 +514,13 @@ export default async function AppointmentPage({
                       ))}
                     </Select>
                   </label>
-                  <SubmitButton
-                    variant="secondary"
-                    className={DANGER_OUTLINE}
-                    aria-describedby={`cancel-final-${appt.id}`}
-                  >
+                  {/* An outline danger button (UI-14): final, but not the loudest control on the screen. */}
+                  <SubmitButton variant="danger-outline" aria-describedby={`cancel-final-${appt.id}`}>
                     <XCircle size={15} strokeWidth={2} />
                     Cancel Appointment
                   </SubmitButton>
                 </div>
-                <p id={`cancel-final-${appt.id}`} className="mt-[8px] text-[12px] text-ink-3">
+                <p id={`cancel-final-${appt.id}`} className="mt-[8px] text-caption text-ink-3">
                   Final: the slot is released.
                 </p>
               </form>
@@ -526,15 +530,7 @@ export default async function AppointmentPage({
       )}
 
       {awaiting && canReschedule && (
-        <Panel
-          className="mt-[20px]"
-          title={
-            <span className="flex items-center gap-[8px] text-[14px] font-semibold text-ink">
-              <CalendarClock size={16} strokeWidth={1.75} className="text-ink-3" />
-              Reschedule
-            </span>
-          }
-        >
+        <Panel className="mb-[20px]" title="Reschedule">
           <form action={rescheduleAppointment}>
             <input type="hidden" name="appointmentId" value={appt.id} />
             <FieldGrid>
@@ -572,12 +568,12 @@ export default async function AppointmentPage({
                 </Select>
               </Field>
             </FieldGrid>
-            <div className="mt-[16px] flex flex-wrap items-center justify-between gap-[12px] border-t border-line pt-[14px]">
-              <p className="text-[12.5px] text-ink-3">
+            <div className="mt-[16px] flex flex-col gap-[12px] border-t border-line pt-[14px] sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-label text-ink-3">
                 The new slot must be free. A confirmed appointment returns to Booked until the
                 patient confirms the new time.
               </p>
-              <SubmitButton variant="secondary">
+              <SubmitButton variant="secondary" className="shrink-0">
                 <CalendarClock size={15} strokeWidth={2} />
                 Move Appointment
               </SubmitButton>
@@ -588,28 +584,28 @@ export default async function AppointmentPage({
 
       {(status === CANCELLED || status === NO_SHOW) && (
         <Panel
-          bodyClassName="px-[20px] py-[16px]"
+          className="mb-[20px]"
+          bodyClassName="px-gutter py-[16px]"
           title={status === CANCELLED ? "Appointment Cancelled" : "Patient Did Not Attend"}
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-col gap-[12px] sm:flex-row sm:items-center sm:justify-between">
             <p
-              className={
-                status === CANCELLED
-                  ? "inline-flex items-center gap-[8px] text-[13px] font-medium text-critical"
-                  : "inline-flex items-center gap-[8px] text-[13px] font-medium text-warn"
-              }
+              className={cn(
+                "inline-flex items-start gap-[8px] text-[13px] font-medium leading-[19px]",
+                status === CANCELLED ? "text-critical" : "text-warn"
+              )}
             >
               {status === CANCELLED ? (
-                <XCircle size={15} strokeWidth={2} />
+                <XCircle size={15} strokeWidth={2} aria-hidden className="mt-[2px] shrink-0" />
               ) : (
-                <UserX size={15} strokeWidth={2} />
+                <UserX size={15} strokeWidth={2} aria-hidden className="mt-[2px] shrink-0" />
               )}
               {status === CANCELLED
                 ? `Cancelled${appt.statusAt ? ` on ${fmtDateTime(appt.statusAt)}` : ""}: ${appt.cancelReason ?? "no reason recorded"}.`
                 : `${row.patient.name} did not report for the ${slotLabel(slotKey(appt.slotAt))} slot.`}
             </p>
             {canBook && (
-              <Link href={bookAgain} className={buttonVariants({ variant: "secondary", size: "md" })}>
+              <Link href={bookAgain} className={cn(buttonVariants({ variant: "secondary", size: "md" }), "shrink-0")}>
                 <CalendarPlus size={14} strokeWidth={2} />
                 Book Again
               </Link>
@@ -624,16 +620,18 @@ export default async function AppointmentPage({
 
       {appt.status === ARRIVED && !visitClosed && (
         <Panel
-          bodyClassName="px-[20px] py-[16px]"
-          title={<StepTitle n={2} label="Consultation" note="· close the slot once seen" />}
+          className="mb-[20px]"
+          bodyClassName="px-gutter py-[16px]"
+          title="Consultation"
+          note="close the slot once seen"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-[11.5px] text-ink-3">
+          <div className="flex flex-col gap-[12px] sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-label text-ink-3">
               {row.patient.name} is on today&rsquo;s OPD queue. Mark the slot seen once{" "}
               {row.consultant.name} has finished. The clinical record itself stays on the
               encounter.
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-[8px]">
               {queue && (
                 <Link
                   href={queue.href}
@@ -658,16 +656,18 @@ export default async function AppointmentPage({
       )}
 
       {appt.status === SEEN && (
-        <Panel bodyClassName="px-[20px] py-[16px]" title="Slot Closed">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="inline-flex items-center gap-1.5 text-[12px] font-medium text-ok">
-              <CheckCircle2 size={14} strokeWidth={2.5} />
-              {row.patient.name} was seen by {row.consultant.name} in the{" "}
-              {slotLabel(slotKey(appt.slotAt))} slot.
+        <Panel className="mb-[20px]" bodyClassName="px-gutter py-[16px]" title="Slot Closed">
+          <div className="flex flex-col gap-[12px] sm:flex-row sm:items-center sm:justify-between">
+            <p className="inline-flex items-start gap-[8px] text-[13px] font-medium leading-[19px] text-ok">
+              <CheckCircle2 size={15} strokeWidth={2} aria-hidden className="mt-[2px] shrink-0" />
+              <span>
+                {row.patient.name} was seen by {row.consultant.name} in the{" "}
+                {slotLabel(slotKey(appt.slotAt))} slot.
+              </span>
             </p>
             <Link
               href={`/patients/${row.patient.id}`}
-              className={buttonVariants({ variant: "secondary", size: "md" })}
+              className={cn(buttonVariants({ variant: "secondary", size: "md" }), "shrink-0")}
             >
               Patient record
               <ArrowRight size={14} strokeWidth={2} />
@@ -676,7 +676,7 @@ export default async function AppointmentPage({
         </Panel>
       )}
 
-      <Panel className="mt-[20px]" title="History" bodyClassName="p-0">
+      <Panel title="History" bodyClassName="p-0">
         <AuditTrail entries={history} showEntity={false} empty="This appointment has not been changed since it was booked." />
       </Panel>
     </>
