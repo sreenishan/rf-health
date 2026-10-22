@@ -58,7 +58,7 @@ export default async function NewPatientPage({
   const draft = match || consentRefused ? await readRegistrationDraft() : null;
   // The box is never ticked for the clerk. The one exception is their own tick
   // on the submission the duplicate warning held back, which is put back so
-  // "Register as a new patient" sends what they confirmed.
+  // "Register as a New Patient" sends what they confirmed.
   const consentTicked = !!match && draft?.consent === true;
 
   return (
@@ -71,7 +71,7 @@ export default async function NewPatientPage({
         <SubmissionToken />
         {/* Pressing Enter submits the form's first submit button. Keep that the
             plain save (which asks again about a likely duplicate), never the
-            "Register as a new patient" confirmation in the warning below. */}
+            "Register as a New Patient" confirmation in the warning below. */}
         <SubmitButton unstyled tabIndex={-1} aria-hidden="true" className="sr-only">
           Register Patient
         </SubmitButton>
@@ -100,7 +100,7 @@ export default async function NewPatientPage({
                 Open {match.uhid}
               </Link>
               <SubmitButton name="confirmDuplicate" value="1">
-                Register as a new patient
+                Register as a New Patient
               </SubmitButton>
             </div>
           </div>

@@ -287,13 +287,17 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
                     </>
                   )}
                 </span>
-                <Link
-                  href="/patients"
-                  className="inline-flex min-h-[32px] items-center gap-[4px] rounded-control px-[8px] font-medium text-accent hover:bg-accent-soft active:bg-accent-soft/70 pointer-coarse:min-h-[40px]"
-                >
-                  <X size={13} strokeWidth={2.25} aria-hidden />
-                  Clear filters
-                </Link>
+                {/* D-50 (UI-49): Title Case, and one Clear Filters at a time: when
+                    nothing matches, the empty state below carries it. */}
+                {rows.length > 0 && (
+                  <Link
+                    href="/patients"
+                    className="inline-flex min-h-[32px] items-center gap-[4px] rounded-control px-[8px] font-medium text-accent hover:bg-accent-soft active:bg-accent-soft/70 pointer-coarse:min-h-[40px]"
+                  >
+                    <X size={13} strokeWidth={2.25} aria-hidden />
+                    Clear Filters
+                  </Link>
+                )}
               </>
             ) : (
               <span>
