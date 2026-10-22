@@ -41,7 +41,7 @@ export const dynamic = "force-dynamic";
  */
 
 /** Cell text one step under the body size, for the facts beside the identity and the study. */
-const FACT = "text-[12.5px] text-ink-2";
+const FACT = "text-label text-ink-2";
 
 export default async function RadiologyWorklistPage() {
   const user = await requirePageAccess();

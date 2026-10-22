@@ -266,7 +266,7 @@ export default async function RadiologyReportPage({
                 {report.technique && (
                   <div>
                     <dt className="microlabel mb-[4px]">Technique</dt>
-                    <dd className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink-2">
+                    <dd className="whitespace-pre-wrap text-body-sm leading-relaxed text-ink-2">
                       {report.technique}
                     </dd>
                   </div>

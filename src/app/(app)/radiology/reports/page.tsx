@@ -129,12 +129,12 @@ export default async function ReportedStudiesPage() {
                         )}
                       </StudyCell>
                     </TD>
-                    <TD className="py-[10px] text-[12.5px] text-ink">
+                    <TD className="py-[10px] text-label text-ink">
                       <ClampedText text={r.report?.impression} />
                     </TD>
                     <TD className="py-[10px]">
-                      <div className="tnum text-[12.5px] text-ink-2">{fmtDateTime(r.report?.reportedAt)}</div>
-                      <div className="mt-[2px] text-[12px] leading-[16px] text-ink-3">
+                      <div className="tnum text-label text-ink-2">{fmtDateTime(r.report?.reportedAt)}</div>
+                      <div className="mt-[2px] text-caption text-ink-3">
                         {r.reportedBy?.name ?? "–"}
                       </div>
                     </TD>

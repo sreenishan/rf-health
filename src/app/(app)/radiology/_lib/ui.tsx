@@ -49,7 +49,7 @@ export function StudyCell({
   return (
     <div className="min-w-0">
       <div className="font-medium text-ink">{name}</div>
-      <div className="mt-[4px] flex min-w-0 flex-wrap items-center gap-x-[8px] gap-y-[4px] text-[12px] leading-[16px] text-ink-3">
+      <div className="mt-[4px] flex min-w-0 flex-wrap items-center gap-x-[8px] gap-y-[4px] text-caption text-ink-3">
         <ModalityTag modality={modality} />
         {children}
       </div>
