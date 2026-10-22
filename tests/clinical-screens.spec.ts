@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { FEVER, LOW_SPO2, spo2Flag, tempFlag } from "../src/app/(app)/doctor/_lib/vitals-flags";
+import { LAB_ORDER_STATUS } from "../src/lib/constants";
 import { signInAs } from "./support/journey";
 import { control, pageShown, panel } from "./support/ui";
 
@@ -20,6 +21,8 @@ import { control, pageShown, panel } from "./support/ui";
  *         says "Fever" and a saturation below 94 % says "Low SpO₂", in words;
  *         nothing else is flagged (checked on every history row the first
  *         stay has).
+ *  UI-22  Every laboratory test on the chart's order pad shows its stage;
+ *         tests with a released critical value ("Critical: …") come first.
  */
 
 /** Open the first stay on My Inpatients, as the doctor. Returns the chart's path. */
@@ -95,6 +98,29 @@ test("D-45: the chart's vitals history says Fever and Low SpO₂ in words, exact
     const spo2Reading = spo2.replace(new RegExp(`\\s*${LOW_SPO2}$`), "");
     expect(temp.endsWith(FEVER), `temperature ${JSON.stringify(temp)}`).toBe(tempFlag(tempReading) === FEVER);
     expect(spo2.endsWith(LOW_SPO2), `saturation ${JSON.stringify(spo2)}`).toBe(spo2Flag(spo2Reading) === LOW_SPO2);
+  }
+});
+
+test("UI-22: every laboratory test on the chart's order pad says where it stands; critical ones lead, in words", async ({
+  page,
+}) => {
+  await firstChart(page);
+  const lines = panel(page, /^Investigations$/).locator("ul").first().locator(":scope > li");
+  const stages = Object.values(LAB_ORDER_STATUS);
+  let seenOther = false;
+  for (const line of await lines.all()) {
+    const text = await line.innerText();
+    const critical = /Critical: /.test(text);
+    // A test holding a released critical value is never listed after one that does not.
+    if (!critical) seenOther = true;
+    else expect(seenOther, `critical line after a non-critical one: ${JSON.stringify(text)}`).toBe(false);
+    if (!text.includes("Laboratory")) continue;
+    // The stage follows "Laboratory" directly ("Ordered <time>" comes later on the line).
+    const after = text.slice(text.indexOf("Laboratory") + "Laboratory".length).trimStart();
+    expect(
+      stages.some((s) => after.startsWith(s)),
+      `a lab line shows its stage: ${JSON.stringify(text)}`
+    ).toBe(true);
   }
 });
 

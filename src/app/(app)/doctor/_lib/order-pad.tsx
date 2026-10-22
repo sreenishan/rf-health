@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { asc } from "drizzle-orm";
+import { AlertTriangle } from "lucide-react";
 import { db, drug, type Prescription } from "@/lib/db";
 import { DRUG_FORMS } from "@/lib/constants";
 import { drugLabel, unitNoun } from "@/lib/drug-identity";
@@ -12,8 +13,10 @@ import { Field, FieldGrid, Select, Textarea } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
 import { addLabOrder, addPrescription } from "@/app/actions/clinical";
 import { ModalityTag, StageBadge } from "@/app/(app)/radiology/_lib/ui";
+import { StageBadge as LabStageBadge } from "@/app/(app)/lab/_lib/ui";
 import { AddendaList, AmendedBadge, OriginalValue } from "@/components/result-corrections";
 import { orderableInvestigations, type Investigation } from "./investigations";
+import { abnormalWords, criticalFirst, criticalWords, hasReleasedCritical } from "./lab-pad";
 import { PadEmpty, PadList, PadRow, RaiseBlock, SigToken } from "./clinical-ui";
 import { RxFields, type PadDrug } from "./rx-fields";
 
@@ -28,6 +31,12 @@ import { RxFields, type PadDrug } from "./rx-fields";
  * amended after release says "Amended", with each amended value and the value
  * first released; a signed imaging report shows its impression with any
  * addenda beneath it (GAP-008).
+ *
+ * UI-22: each laboratory test also shows where it stands at the laboratory
+ * (Ordered, Sample Collected, Result Entered, released) and, once released, its
+ * critical values in words ("Critical: Potassium 6.9 mmol/L") and how many
+ * other values are out of range ("Abnormal 2"); a test holding a critical value
+ * leads the pad, tinted, with a red edge. Display only.
  */
 
 type RaisedFormat = "time" | "date" | "datetime";
@@ -78,8 +87,17 @@ export async function InvestigationsPanel({
     >
       {rows.length > 0 ? (
         <PadList>
-          {rows.map((r, i) => (
-            <PadRow key={r.key} index={i + 1}>
+          {/* UI-22: a test holding a released critical value leads the pad. */}
+          {criticalFirst(rows).map((r, i) => (
+            <PadRow
+              key={r.key}
+              index={i + 1}
+              className={
+                hasReleasedCritical(r)
+                  ? "bg-critical-soft/60 shadow-[inset_3px_0_0_var(--color-critical)]"
+                  : undefined
+              }
+            >
               <div className="flex items-baseline justify-between gap-[8px]">
                 <span className="text-body-sm font-medium text-ink">{r.name}</span>
                 <span className="tnum shrink-0 text-body-sm text-ink-2">{inr(r.rate)}</span>
@@ -95,7 +113,23 @@ export async function InvestigationsPanel({
                     )}
                   </>
                 ) : (
-                  <span className="font-medium text-ink-2">Laboratory</span>
+                  <>
+                    {/* UI-22: a released critical value first, in words; then where the
+                        test stands at the laboratory; then how many other released
+                        values are out of range. */}
+                    {r.releasedFlags?.critical.map((v, k) => (
+                      <Badge key={k} tone="critical" icon={<AlertTriangle strokeWidth={2.25} />}>
+                        {criticalWords(v)}
+                      </Badge>
+                    ))}
+                    <span className="font-medium text-ink-2">Laboratory</span>
+                    {r.labStage && <LabStageBadge stage={r.labStage} />}
+                    {r.releasedFlags && r.releasedFlags.abnormal > 0 && (
+                      <Badge tone="warn" dot>
+                        {abnormalWords(r.releasedFlags.abnormal)}
+                      </Badge>
+                    )}
+                  </>
                 )}
                 {r.amendedAt && <AmendedBadge />}
                 <span>Ordered {fmtRaised(r.orderedAt, raised)}</span>

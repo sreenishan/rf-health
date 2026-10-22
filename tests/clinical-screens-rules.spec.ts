@@ -12,6 +12,15 @@ import {
   spo2Flag,
   tempFlag,
 } from "../src/app/(app)/doctor/_lib/vitals-flags";
+import {
+  abnormalWords,
+  criticalFirst,
+  criticalWords,
+  hasReleasedCritical,
+  labStageFrom,
+  releasedFlagsOf,
+} from "../src/app/(app)/doctor/_lib/lab-pad";
+import { LAB_ORDER_STATUS } from "../src/lib/constants";
 
 /**
  * Wave 3 (track T3): the doctor's consultation, My Inpatients and the inpatient
@@ -26,6 +35,10 @@ import {
  *  D-45   (owner's clinical confirmation, 22 Oct 2026) Vitals history tables
  *         show "Fever" (temperature at or above 100.4 °F) and "Low SpO₂"
  *         (saturation below 94 %) as words, from the one rule the gauge uses.
+ *  UI-22  The order pad shows each lab test's stage (the lab worklist's own
+ *         rule) and, once released, its critical values in words first
+ *         ("Critical: …") and how many others are out of range ("Abnormal n");
+ *         a test with a released critical value leads the pad.
  */
 
 const REPO = path.resolve(__dirname, "..");
@@ -79,6 +92,58 @@ test("D-45: Fever at or above 100.4 °F and Low SpO₂ below 94 %, as words", ()
   expect(leadingNumber(" 99.1 F ")).toBe(99.1);
   expect(leadingNumber("148/92")).toBeNull();
   expect(leadingNumber("left arm")).toBeNull();
+});
+
+test("UI-22: a lab test's stage on the pad follows the lab worklist's rule", () => {
+  expect(labStageFrom({ sampled: false, results: 0, released: 0 })).toBe("ordered");
+  expect(labStageFrom({ sampled: true, results: 0, released: 0 })).toBe("collected");
+  expect(labStageFrom({ sampled: true, results: 3, released: 0 })).toBe("resulted");
+  expect(labStageFrom({ sampled: true, results: 3, released: 3 })).toBe("validated");
+  // Its words are the lab's own (LAB_ORDER_STATUS, through the lab's StageBadge).
+  for (const stage of ["ordered", "collected", "resulted", "validated"] as const) expect(LAB_ORDER_STATUS[stage]).toBeTruthy();
+  // The same rule as the laboratory worklist's stageOf.
+  const queries = read("src/app/(app)/lab/_lib/queries.ts");
+  expect(queries).toContain('if (!sample) return "ordered";');
+  expect(queries).toContain('if (!agg || agg.n === 0) return "collected";');
+  expect(queries).toContain('return agg.validated > 0 ? "validated" : "resulted";');
+});
+
+test("UI-22: released critical values come first, in words; the rest as Abnormal n; critical tests lead the pad", () => {
+  const flags = releasedFlagsOf([
+    { analyte: "Sodium", value: "128", unit: "mmol/L", flag: "low" },
+    { analyte: "Potassium", value: "6.9", unit: "mmol/L", flag: "critical" },
+    { analyte: "Chloride", value: "101", unit: "mmol/L", flag: "normal" },
+    { analyte: "Urine colour", value: "Red", unit: null, flag: "high" },
+  ]);
+  expect(flags.critical).toEqual([{ analyte: "Potassium", value: "6.9", unit: "mmol/L" }]);
+  expect(flags.abnormal).toBe(2);
+  expect(criticalWords(flags.critical[0])).toBe("Critical: Potassium 6.9 mmol/L");
+  expect(criticalWords({ analyte: "Blood culture", value: "Growth", unit: null })).toBe("Critical: Blood culture Growth");
+  expect(abnormalWords(2)).toBe("Abnormal 2");
+  expect(releasedFlagsOf([])).toEqual({ critical: [], abnormal: 0 });
+
+  const a = { key: "a", releasedFlags: null };
+  const b = { key: "b", releasedFlags: { critical: [], abnormal: 1 } };
+  const c = { key: "c", releasedFlags: flags };
+  const d = { key: "d", releasedFlags: { critical: [{ analyte: "Glucose", value: "450", unit: "mg/dL" }], abnormal: 0 } };
+  expect(hasReleasedCritical(c)).toBe(true);
+  expect(hasReleasedCritical(b)).toBe(false);
+  expect(criticalFirst([a, b, c, d]).map((r) => r.key)).toEqual(["c", "d", "a", "b"]);
+
+  // On the pad: the critical words lead the lab line, before "Laboratory" and the stage.
+  const pad = read("src/app/(app)/doctor/_lib/order-pad.tsx");
+  expect(pad).toContain("{criticalFirst(rows).map((r, i) => (");
+  const lab = pad.slice(pad.indexOf("criticalWords(v)"));
+  expect(lab.indexOf("criticalWords(v)")).toBeLessThan(lab.indexOf("Laboratory"));
+  expect(lab.indexOf("Laboratory")).toBeLessThan(lab.indexOf("<LabStageBadge stage={r.labStage} />"));
+  expect(lab.indexOf("<LabStageBadge stage={r.labStage} />")).toBeLessThan(lab.indexOf("abnormalWords("));
+  // Only released values are counted, and the prints' order of investigations is unchanged.
+  const investigations = read("src/app/(app)/doctor/_lib/investigations.ts");
+  expect(investigations).toContain('r.releasedFlags = r.labStage === "validated" ? releasedFlagsOf(');
+  expect(investigations).toContain("isNotNull(labResult.validatedAt)");
+  expect(investigations).toContain(
+    "return out.sort((a, b) => a.orderedAt.getTime() - b.orderedAt.getTime() || a.key.localeCompare(b.key));"
+  );
 });
 
 test("D-45: the gauge and the doctor's vitals history use the one rule", () => {
