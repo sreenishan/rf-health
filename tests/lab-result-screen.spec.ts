@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Request } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import { panel, rx } from "./support/ui";
 import {
   RUN,
@@ -22,6 +22,11 @@ import { releaseForm, releaseStep } from "./support/lab-release";
  *     mouse or by keyboard, posts nothing and leaves the page as it was;
  *     focus goes to Back. Back, and Escape inside the question, put the
  *     button back with focus on it. Confirm releases: the printed report.
+ *  2. UI-30: the rare action recedes. The correction form (and, once
+ *     released, the amendment form) sits behind a closed disclosure, "Correct
+ *     a value before release…" ("Amend a released result…"); one press opens
+ *     it, with its guard still first. Below 1280px the release panel comes
+ *     straight after the results, before the correction.
  *
  * WRITES DATA (one patient, one OPD visit, one blood sugar collected, entered
  * past the panic limit and released): run it against a disposable server, or
@@ -95,6 +100,55 @@ test("a blood sugar past the panic limit, collected and entered by the lab", asy
   await expect(page.getByText("Results saved. The report now awaits pathologist release.")).toBeVisible();
 });
 
+test("UI-30: the correction form is closed until asked for; below 1280px the release comes straight after the results", async ({
+  page,
+}) => {
+  await signInAs(page, "lab");
+  await openOrder(page, rbsId);
+  const form = page.locator('form[data-revision-form="before_release"]');
+  const disclosure = form.locator("details[data-revision-disclosure]");
+  const box = form.getByLabel(`New value for ${GLUCOSE}`);
+
+  // Closed on arrival: the panel and its summary show, the fields and the button do not.
+  await expect(panel(page, "Correct a Value")).toBeVisible();
+  await expect(disclosure).toHaveJSProperty("open", false);
+  await expect(disclosure.locator("summary")).toHaveText("Correct a value before release…");
+  await expect(box).toBeHidden();
+  await expect(form.getByRole("button", { name: "Save Correction" })).toBeHidden();
+  // One press on the summary opens it; the guard is still the form's first submit button.
+  await disclosure.locator("summary").click();
+  await expect(disclosure).toHaveJSProperty("open", true);
+  await expect(box).toBeVisible();
+  await expect(box).toHaveValue("");
+  await expect(form.locator('select[name="reason"]')).toHaveValue("");
+  const firstSubmit = await form.evaluate((f) => {
+    const b = [...(f as HTMLFormElement).elements].find(
+      (el): el is HTMLButtonElement => el instanceof HTMLButtonElement && el.type === "submit"
+    );
+    return b ? { disabled: b.disabled, text: (b.textContent ?? "").trim() } : null;
+  });
+  expect(firstSubmit, "the NoImplicitSubmit guard comes first").toEqual({ disabled: true, text: "" });
+
+  const results = panel(page, /^Results$/);
+  const release = panel(page, /^Release$/);
+  const correct = panel(page, "Correct a Value");
+  const rect = async (l: Locator) => (await l.boundingBox())!;
+  // From 1280px (the default 1440 here): the release panel heads the rail, beside the results.
+  expect((await rect(release)).x, "the release panel is in the rail").toBeGreaterThan((await rect(results)).x);
+  // Below 1280px, one column: the results, then the release, then the correction.
+  for (const [width, height] of [
+    [1024, 900],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(async () => {
+      const [r, rel, c] = [await rect(results), await rect(release), await rect(correct)];
+      expect(rel.y, `at ${width}px the release follows the results`).toBeGreaterThan(r.y);
+      expect(rel.y, `at ${width}px it comes before the correction`).toBeLessThan(c.y);
+    }).toPass();
+  }
+});
+
 test("D-43: Release Report asks once, inline, with what it releases; Back and Escape return; Confirm releases", async ({
   page,
 }) => {
@@ -152,4 +206,8 @@ test("D-43: Release Report asks once, inline, with what it releases; Back and Es
   await openOrder(page, rbsId);
   await expect(panel(page, /^Release$/)).toContainText(`by ${labName}`);
   await expect(releaseForm(page)).toHaveCount(0);
+  // The amendment recedes the same way (UI-30): closed until asked for.
+  const amend = page.locator('form[data-revision-form="after_release"] details[data-revision-disclosure]');
+  await expect(amend).toHaveJSProperty("open", false);
+  await expect(amend.locator("summary")).toHaveText("Amend a released result…");
 });

@@ -33,3 +33,17 @@ export async function releaseReport(page: Page): Promise<void> {
   await expect(step, "the release asks first").toHaveAttribute("data-confirm-submit", "confirming");
   await releaseForm(page).getByRole("button", { name: "Confirm", exact: true }).click();
 }
+
+/**
+ * UI-30: the correction form (before release) and the amendment form (after
+ * it) sit behind a closed disclosure, "Correct a value before release…" or
+ * "Amend a released result…" (`details[data-revision-disclosure]`), so the
+ * release stays the screen's strong action. Opens it before the form is
+ * filled; does nothing when it is already open. Native: no script needed.
+ */
+export async function openRevisionForm(form: Locator): Promise<void> {
+  const disclosure = form.locator("details[data-revision-disclosure]");
+  await expect(disclosure, "the form sits behind its disclosure").toHaveCount(1);
+  if (!(await disclosure.evaluate((d) => (d as HTMLDetailsElement).open))) await disclosure.locator("summary").click();
+  await expect(disclosure, "the form is open").toHaveJSProperty("open", true);
+}

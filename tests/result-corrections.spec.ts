@@ -12,7 +12,7 @@ import {
   type Registered,
 } from "./support/journey";
 import { secondLogin, type SecondLogin } from "./support/second-login";
-import { releaseForm, releaseReport } from "./support/lab-release";
+import { openRevisionForm, releaseForm, releaseReport } from "./support/lab-release";
 
 /**
  * GAP-008, owner decision of 15 Oct 2026: results are corrected, never
@@ -253,6 +253,8 @@ test("before release, a value is corrected with a reason, its history is kept, a
   // Released only later: no amendment form yet.
   await expect(page.locator('form[data-revision-form="after_release"]')).toHaveCount(0);
 
+  // The form sits behind "Correct a value before release…" (UI-30).
+  await openRevisionForm(form);
   await form.getByLabel(`New value for ${GLUCOSE}`).fill("162");
   await form.locator('select[name="reason"]').selectOption("Transcription error");
   await form.locator('input[name="note"]').fill("Read off the analyser printout again");
@@ -370,6 +372,8 @@ test("after release, a value is amended with a reason: Amended, with the value f
   await expect(form.locator('select[name="reason"]')).toHaveValue("");
   amendField = await actionFieldOf(form, "the amendment form's action field");
 
+  // The form sits behind "Amend a released result…" (UI-30).
+  await openRevisionForm(form);
   await form.getByLabel(`New value for ${GLUCOSE}`).fill("300");
   await form.locator('select[name="reason"]').selectOption("Wrong sample tested");
   await form.locator('input[name="note"]').fill("Repeat on the correctly labelled tube");
@@ -509,6 +513,7 @@ test("a release from a page opened before a correction releases nothing; reloade
     await signInAs(other, "lab");
     await openOrder(other, groupingId, GROUPING);
     const form = other.locator('form[data-revision-form="before_release"]');
+    await openRevisionForm(form);
     await form.getByLabel("New value for ABO Blood Group").selectOption("AB");
     await form.locator('select[name="reason"]').selectOption("Transcription error");
     await form.getByRole("button", { name: "Save Correction" }).click();
@@ -840,6 +845,7 @@ test("another consultant's visit: its amendment and addendum do not reach a doct
     // Amended to a growth: the organism and sensitivity, blank at entry, are added.
     await openOrder(amending, cultureId, CULTURE);
     const form = amending.locator('form[data-revision-form="after_release"]');
+    await openRevisionForm(form);
     await form.getByLabel(`New value for ${CULTURE_RESULT}`).selectOption("Growth seen");
     await form.getByLabel("New value for Organism Isolated").fill(ORGANISM);
     await form.getByLabel("New value for Antibiotic Sensitivity").fill(SENSITIVITY);

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import { CLAIM_STATUS, PREAUTH_STATUS } from "../src/lib/constants";
 import { inr } from "../src/lib/money";
-import { releaseReport } from "./support/lab-release";
+import { openRevisionForm, releaseReport } from "./support/lab-release";
 import {
   RUN,
   bookWalkIn,
@@ -721,6 +721,8 @@ test("lab correction before release: Enter in the new value or the note saves no
   const box = form.getByLabel(`New value for ${GLUCOSE}`);
   const reason = form.locator('select[name="reason"]');
   const note = form.locator('input[name="note"]');
+  // The form sits behind "Correct a value before release…" (UI-30).
+  await openRevisionForm(form);
   await box.fill("162");
   await reason.selectOption("Transcription error");
   await enterSendsNothing(page, box, "the new value");
@@ -734,6 +736,7 @@ test("lab correction before release: Enter in the new value or the note saves no
   await expect(revisions(page)).toHaveCount(0);
 
   // Save Correction, clicked, saves it as before.
+  await openRevisionForm(form);
   await box.fill("162");
   await reason.selectOption("Transcription error");
   await note.fill("Read off the analyser printout again");
@@ -755,6 +758,8 @@ test("lab amendment after release: Enter in the new value or the note amends not
   const box = form.getByLabel(`New value for ${GLUCOSE}`);
   const reason = form.locator('select[name="reason"]');
   const note = form.locator('input[name="note"]');
+  // The form sits behind "Amend a released result…" (UI-30).
+  await openRevisionForm(form);
   await box.fill("300");
   await reason.selectOption("Wrong sample tested");
   await enterSendsNothing(page, box, "the new value");
@@ -768,6 +773,7 @@ test("lab amendment after release: Enter in the new value or the note amends not
   await expect(revisions(page)).toHaveCount(0);
 
   // Amend Result, clicked, amends it as before.
+  await openRevisionForm(form);
   await box.fill("300");
   await reason.selectOption("Wrong sample tested");
   await note.fill("Repeat on the correctly labelled tube");

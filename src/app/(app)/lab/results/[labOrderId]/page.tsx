@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Printer, ShieldCheck } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronDown, PencilLine, Printer, ShieldCheck } from "lucide-react";
 import {
   amendLabResult,
   collectSample,
@@ -572,91 +572,114 @@ function RevisionForm({ ctx, test, stage }: { ctx: LabContext; test: LabTest; st
         }
         bodyClassName="p-0"
       >
-        <Table density="compact">
-          <THead>
-            <TR>
-              <TH>Investigation</TH>
-              <TH numeric className="w-[150px]">
-                On Record
-              </TH>
-              <TH className="w-[210px]">{amending ? "Amended Value" : "Corrected Value"}</TH>
-              <TH className="w-[110px]">Unit</TH>
-            </TR>
-          </THead>
-          <TBody>
-            {test.analytes.map((a, i) => {
-              const id = `c_${i}`;
-              return (
-                <TR key={a.name}>
-                  <TD className="text-ink">{a.name}</TD>
-                  <TD numeric className="text-ink-2">
-                    {onRecord.get(a.name)?.value ?? "–"}
-                  </TD>
-                  <TD>
-                    <label className="sr-only" htmlFor={id}>
-                      {`New value for ${a.name}`}
-                    </label>
-                    {a.kind === "choice" ? (
-                      <Select
-                        id={id}
-                        name={id}
-                        defaultValue=""
-                        className={cn(CELL_CONTROL, "w-[194px] text-caption")}
-                      >
-                        <option value="">Unchanged</option>
-                        {a.options.map((o) => (
-                          <option key={o} value={o}>
-                            {o}
-                          </option>
-                        ))}
-                      </Select>
-                    ) : (
-                      <Input
-                        id={id}
-                        name={id}
-                        type={a.kind === "numeric" ? "number" : "text"}
-                        step={a.kind === "numeric" ? "any" : undefined}
-                        autoComplete="off"
-                        className={cn(
-                          CELL_CONTROL,
-                          a.kind === "numeric" ? "w-[124px] text-right tnum" : "w-[194px] text-caption"
-                        )}
-                      />
-                    )}
-                  </TD>
-                  <TD className="text-label text-ink-2">{a.kind === "numeric" ? (a.unit ?? "–") : "–"}</TD>
+        {/* UI-30: the rare action recedes. Closed on arrival, so Release (or,
+            once released, Open Report) is the screen's one strong action; a
+            native disclosure, opened by its summary with or without script.
+            The form around it (guard, hidden fields, button) is unchanged. */}
+        <details data-revision-disclosure className="group/revise">
+          <summary
+            className={cn(
+              buttonVariants({ variant: "secondary" }),
+              "mx-gutter-sm my-[14px] cursor-pointer list-none sm:mx-gutter [&::-webkit-details-marker]:hidden"
+            )}
+          >
+            <PencilLine size={15} strokeWidth={2} aria-hidden />
+            {amending ? "Amend a released result…" : "Correct a value before release…"}
+            <ChevronDown
+              size={15}
+              strokeWidth={2}
+              aria-hidden
+              className="transition-transform duration-150 group-open/revise:rotate-180 motion-reduce:transition-none"
+            />
+          </summary>
+          <div className="border-t border-line">
+            <Table density="compact">
+              <THead>
+                <TR>
+                  <TH>Investigation</TH>
+                  <TH numeric className="w-[150px]">
+                    On Record
+                  </TH>
+                  <TH className="w-[210px]">{amending ? "Amended Value" : "Corrected Value"}</TH>
+                  <TH className="w-[110px]">Unit</TH>
                 </TR>
-              );
-            })}
-          </TBody>
-        </Table>
-        <div className="grid gap-[12px] border-t border-line bg-surface-3/60 px-gutter-sm py-[14px] sm:px-gutter md:grid-cols-[260px_minmax(0,1fr)_auto] md:items-end">
-          <div>
-            <Label htmlFor={`${stage}-reason`} required>
-              Reason
-            </Label>
-            <Select id={`${stage}-reason`} name="reason" required defaultValue="">
-              <option value="" disabled>
-                Select…
-              </option>
-              {LAB_CORRECTION_REASONS.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </Select>
+              </THead>
+              <TBody>
+                {test.analytes.map((a, i) => {
+                  const id = `c_${i}`;
+                  return (
+                    <TR key={a.name}>
+                      <TD className="text-ink">{a.name}</TD>
+                      <TD numeric className="text-ink-2">
+                        {onRecord.get(a.name)?.value ?? "–"}
+                      </TD>
+                      <TD>
+                        <label className="sr-only" htmlFor={id}>
+                          {`New value for ${a.name}`}
+                        </label>
+                        {a.kind === "choice" ? (
+                          <Select
+                            id={id}
+                            name={id}
+                            defaultValue=""
+                            className={cn(CELL_CONTROL, "w-[194px] text-caption")}
+                          >
+                            <option value="">Unchanged</option>
+                            {a.options.map((o) => (
+                              <option key={o} value={o}>
+                                {o}
+                              </option>
+                            ))}
+                          </Select>
+                        ) : (
+                          <Input
+                            id={id}
+                            name={id}
+                            type={a.kind === "numeric" ? "number" : "text"}
+                            step={a.kind === "numeric" ? "any" : undefined}
+                            autoComplete="off"
+                            className={cn(
+                              CELL_CONTROL,
+                              a.kind === "numeric" ? "w-[124px] text-right tnum" : "w-[194px] text-caption"
+                            )}
+                          />
+                        )}
+                      </TD>
+                      <TD className="text-label text-ink-2">{a.kind === "numeric" ? (a.unit ?? "–") : "–"}</TD>
+                    </TR>
+                  );
+                })}
+              </TBody>
+            </Table>
+            <div className="grid gap-[12px] border-t border-line bg-surface-3/60 px-gutter-sm py-[14px] sm:px-gutter md:grid-cols-[260px_minmax(0,1fr)_auto] md:items-end">
+              <div>
+                <Label htmlFor={`${stage}-reason`} required>
+                  Reason
+                </Label>
+                <Select id={`${stage}-reason`} name="reason" required defaultValue="">
+                  <option value="" disabled>
+                    Select…
+                  </option>
+                  {LAB_CORRECTION_REASONS.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor={`${stage}-note`}>Note (optional)</Label>
+                <Input id={`${stage}-note`} name="note" maxLength={CORRECTION_NOTE_MAX} autoComplete="off" />
+              </div>
+              <SubmitButton>{amending ? "Amend Result" : "Save Correction"}</SubmitButton>
+            </div>
+            <p className="border-t border-line px-gutter-sm py-[10px] text-caption text-ink-3 sm:px-gutter">
+              Enter only the values that change; a blank box keeps the value on record. Nothing is
+              deleted: {amending ? "the value first released" : "the value first entered"} and every change
+              stay on record with who made it, when and why.
+            </p>
           </div>
-          <div>
-            <Label htmlFor={`${stage}-note`}>Note (optional)</Label>
-            <Input id={`${stage}-note`} name="note" maxLength={CORRECTION_NOTE_MAX} autoComplete="off" />
-          </div>
-          <SubmitButton>{amending ? "Amend Result" : "Save Correction"}</SubmitButton>
-        </div>
-        <p className="border-t border-line px-gutter-sm py-[10px] text-caption text-ink-3 sm:px-gutter">
-          Enter only the values that change; a blank box keeps the value on record. Nothing is
-          deleted: {amending ? "the value first released" : "the value first entered"} and every change
-          stay on record with who made it, when and why.
-        </p>
+        </details>
       </Panel>
     </form>
   );

@@ -17,6 +17,9 @@ import { releasePrompt } from "../src/app/(app)/lab/_lib/release-prompt";
  *    on the first press with the figures being released, and sends the form
  *    only on Confirm. The release form itself (action, hidden labOrderId and
  *    basis) is unchanged.
+ *  - UI-30: the correction and amendment form sits behind a closed native
+ *    disclosure (its guard, fields and button unchanged), and below 1280px
+ *    the release panel is ordered straight after the results.
  */
 
 const REPO = path.resolve(__dirname, "..");
@@ -93,4 +96,37 @@ test("D-43: the confirm control asks on the first press and sends only on Confir
   expect(body).toContain('data-confirm-submit={confirming ? "confirming" : ready ? "ready" : "idle"}');
   // No em dash in what it says.
   expect(src.includes(String.fromCharCode(0x2014)), "no em dash").toBe(false);
+});
+
+test("UI-30: the correction and amendment form sits behind a closed disclosure; its guard and fields are unchanged", () => {
+  const page = code(PAGE);
+  // A native disclosure, closed on arrival (no `open`), its summary saying what it opens.
+  expect(page).toMatch(/<details data-revision-disclosure className="group\/revise">/);
+  expect(page).not.toMatch(/<details[^>]*\bopen\b/);
+  expect(page).toContain('{amending ? "Amend a released result…" : "Correct a value before release…"}');
+  // The form around it: same action, hook and hidden fields; NoImplicitSubmit first, one button.
+  expect(page).toMatch(
+    /<form action=\{amending \? amendLabResult : correctLabResult\} data-revision-form=\{stage\}[^>]*>\s*<NoImplicitSubmit \/>\s*<input type="hidden" name="labOrderId" value=\{ctx\.order\.id\} \/>\s*<input type="hidden" name="basis" value=\{ctx\.revisions\.length\} \/>/
+  );
+  const forms = scanFiles(new Project(REPO), [path.join(REPO, PAGE)]).filter(
+    (f) => f.actions.includes("correctLabResult") || f.actions.includes("amendLabResult")
+  );
+  expect(forms).toHaveLength(1);
+  const [revise] = forms;
+  expect(revise.controls[0]?.kind, "the guard is the first submit control").toBe("guard");
+  expect(revise.controls.filter((c) => c.kind === "submit"), "one real button (Save Correction or Amend Result)").toHaveLength(1);
+  // The one-line fields are still the new value (per analyte) and the note.
+  expect(oneLineFields(revise).map((o) => o.label).sort()).toEqual(["Input note", "Input {id}"].sort());
+});
+
+test("UI-30: below 1280px the release panel is ordered straight after the results", () => {
+  const page = code(PAGE);
+  // Each column's wrapper steps aside below xl, so the panels' order decides the reading order.
+  expect(page.match(/className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-stack"/g)).toHaveLength(2);
+  expect(page).toMatch(/<Panel\s+title="Results"[\s\S]*?className="order-1"/);
+  expect(page).toMatch(/<Panel title="Release" className="order-2"/);
+  expect(page).toMatch(/data-revision-form=\{stage\} className="order-3 min-w-0"/);
+  expect(page).toMatch(/title="Changes to These Results"[\s\S]*?className="order-4"/);
+  expect(page).toMatch(/<Panel title="Investigation" className="order-5"/);
+  expect(page).toMatch(/<Panel title="Specimen" className="order-5"/);
 });
