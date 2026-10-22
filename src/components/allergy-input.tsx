@@ -75,7 +75,7 @@ export function AllergyInput({
         aria-disabled={names || undefined}
         aria-describedby={names ? reasonId : undefined}
         title={names ? CLEAR_FIRST : undefined}
-        className="mt-[8px] w-full align-middle aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:border-control-border aria-disabled:hover:bg-white sm:mt-0 sm:ml-[8px] sm:w-[184px]"
+        className="mt-[8px] w-full align-middle aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:border-control-border aria-disabled:hover:bg-surface aria-disabled:active:bg-surface sm:mt-0 sm:ml-[8px] sm:w-[184px]"
         onClick={() => {
           const el = ref.current;
           if (!el || hasRecordedAllergy(el.value)) return;

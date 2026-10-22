@@ -1,13 +1,31 @@
 import Link from "next/link";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Search, UserPlus, Users, X } from "lucide-react";
+import {
+  Activity,
+  ArrowDown,
+  ArrowUp,
+  CalendarCheck,
+  ChevronLeft,
+  ChevronRight,
+  Search,
+  UserPlus,
+  Users,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { and, asc, desc, eq, gte, ilike, isNotNull, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { db, patient, encounter } from "@/lib/db";
 import { CLOSED_VISIT_STATUSES } from "@/lib/visit-closure";
 import { ensureSeeded } from "@/lib/db/bootstrap";
-import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
+import { EmptyState, PageHeader } from "@/components/ui/panel";
+import { Card } from "@/components/ui/card";
+import { FigureValue, StatCell } from "@/components/ui/stat";
+import { SegmentedNav } from "@/components/ui/segmented-nav";
+import { Input } from "@/components/ui/field";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { buttonVariants } from "@/components/ui/button";
-import { ageSex, cn, fmtDate } from "@/lib/utils";
+import { cn, fmtDate } from "@/lib/utils";
+import { PatientCell } from "@/components/patient-cell";
+import { BloodGroupChip } from "@/components/allergy-status";
 import { QuickViewButton } from "@/components/patient-quick-view";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 
@@ -24,6 +42,14 @@ const FILTERS = {
   visits: { label: "With Visits", hint: "At least one recorded visit" },
 } as const;
 type FilterKey = keyof typeof FILTERS;
+
+/** The decorative icon on each filter's summary figure (the label and the note say it in words). */
+const FILTER_ICON: Record<FilterKey, LucideIcon> = {
+  all: Users,
+  recent: UserPlus,
+  active: Activity,
+  visits: CalendarCheck,
+};
 
 const SORTS = {
   newest: "Newest first",
@@ -145,13 +171,17 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
         <Link
           href={href({ sort: k, dir: nextDir, page: "1" })}
           className={cn(
-            "inline-flex items-center gap-[4px] rounded-[4px] hover:text-ink",
+            "inline-flex items-center gap-[4px] rounded-chip hover:text-ink",
             activeSort && "text-ink"
           )}
         >
           {label}
           {activeSort &&
-            (dir === "asc" ? <ArrowUp size={12} strokeWidth={2.25} /> : <ArrowDown size={12} strokeWidth={2.25} />)}
+            (dir === "asc" ? (
+              <ArrowUp size={12} strokeWidth={2.25} aria-hidden />
+            ) : (
+              <ArrowDown size={12} strokeWidth={2.25} aria-hidden />
+            ))}
         </Link>
       </TH>
     );
@@ -159,7 +189,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
 
   const registerAction = canRegister ? (
     <Link href="/patients/new" className={buttonVariants({ size: "lg" })}>
-      <UserPlus size={16} strokeWidth={2} />
+      <UserPlus size={16} strokeWidth={2} aria-hidden />
       Register Patient
     </Link>
   ) : undefined;
@@ -176,10 +206,35 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
         actions={registerAction}
       />
 
-      <Panel bodyClassName="p-0">
+      {/* ── The register at a glance ─────────────────────────────────────
+          One figure per quick filter, with the filter's own rule as its note.
+          Without a search the counts are the whole register's; with one they
+          would count the matches, so the summary steps aside and the result
+          line under the toolbar says how many matched. The separators are the
+          card's hairline showing through a 1px grid gap (the OPD Queue's
+          summary). */}
+      {query === "" && total > 0 && (
+        <section aria-label="Register summary" className="@container mb-[20px]">
+          <Card as="div">
+            <ul className="grid grid-cols-2 gap-px bg-line @min-[640px]:grid-cols-4">
+              {(Object.keys(FILTERS) as FilterKey[]).map((k) => {
+                const Icon = FILTER_ICON[k];
+                return (
+                  <StatCell key={k} label={FILTERS[k].label} icon={<Icon strokeWidth={2} />}>
+                    <FigureValue value={counts[k].toLocaleString("en-IN")} size="lg" className="mt-[6px]" />
+                    <span className="mt-[2px] text-label text-ink-3">{FILTERS[k].hint}</span>
+                  </StatCell>
+                );
+              })}
+            </ul>
+          </Card>
+        </section>
+      )}
+
+      <Card aria-label="Patient register">
         {/* ── Toolbar: search, quick filters, result count ───────────────── */}
-        <div className="flex flex-col gap-[12px] border-b border-line px-[20px] py-[16px] xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex flex-col gap-[12px] md:flex-row md:items-center">
+        <div className="flex flex-col gap-[12px] border-b border-line px-gutter-sm py-[14px] sm:px-gutter xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex min-w-0 flex-col gap-[12px] md:flex-row md:items-center">
             <form method="get" role="search" className="w-full md:w-[340px]">
               {filter !== "all" && <input type="hidden" name="filter" value={filter} />}
               {sort !== "newest" && <input type="hidden" name="sort" value={sort} />}
@@ -192,48 +247,34 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
                   aria-hidden
                   className="pointer-events-none absolute left-[12px] top-1/2 -translate-y-1/2 text-ink-3"
                 />
-                <input
+                {/* The shared field: its 3:1 edge, one focus indicator (teal edge and halo). */}
+                <Input
                   type="search"
                   name="q"
                   defaultValue={query}
                   placeholder="Search patient name, UHID or phone"
                   aria-label="Search the patient register"
                   autoComplete="off"
-                  className="h-[38px] w-full rounded-[8px] border border-line-2 bg-white pl-[38px] pr-[12px] text-[13.5px] text-ink placeholder:text-ink-3/80 hover:border-[#b7c2cf] focus:border-accent focus:outline-none focus:ring-[3px] focus:ring-accent/15"
+                  className="pl-[36px]"
                 />
               </label>
             </form>
 
-            <nav aria-label="Filter patients" className="-mx-[4px] overflow-x-auto px-[4px]">
-              <ul className="inline-flex rounded-[8px] border border-line bg-surface-3 p-[3px]">
-                {(Object.keys(FILTERS) as FilterKey[]).map((k) => {
-                  const on = filter === k;
-                  return (
-                    <li key={k}>
-                      <Link
-                        href={href({ filter: k, page: "1" })}
-                        aria-current={on ? "true" : undefined}
-                        title={FILTERS[k].hint}
-                        className={cn(
-                          "flex h-[32px] items-center gap-[6px] whitespace-nowrap rounded-[6px] px-[12px] text-[13px]",
-                          on
-                            ? "bg-white font-semibold text-ink shadow-[0_1px_2px_rgb(15_29_43/0.08)] ring-1 ring-line"
-                            : "text-ink-2 hover:text-ink"
-                        )}
-                      >
-                        {FILTERS[k].label}
-                        <span className={cn("tnum text-[12px]", on ? "text-accent" : "text-ink-3")}>
-                          {counts[k]}
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </nav>
+            {/* Plain links (GET): Back and a shared URL keep the filter. The
+                rule behind each one is the note under its figure above. */}
+            <SegmentedNav
+              label="Filter patients"
+              size="md"
+              pendingIndicator
+              items={(Object.keys(FILTERS) as FilterKey[]).map((k) => ({
+                href: href({ filter: k, page: "1" }),
+                label: FILTERS[k].label,
+                current: filter === k,
+              }))}
+            />
           </div>
 
-          <div className="flex flex-wrap items-center gap-[10px] text-[13px] text-ink-3">
+          <div className="flex min-h-[32px] flex-wrap items-center gap-x-[10px] gap-y-[4px] text-label text-ink-3">
             {narrowed ? (
               <>
                 <span>
@@ -248,9 +289,9 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
                 </span>
                 <Link
                   href="/patients"
-                  className="inline-flex h-[28px] items-center gap-[4px] rounded-[6px] px-[8px] font-medium text-accent hover:bg-accent-soft"
+                  className="inline-flex min-h-[32px] items-center gap-[4px] rounded-control px-[8px] font-medium text-accent hover:bg-accent-soft active:bg-accent-soft/70 pointer-coarse:min-h-[40px]"
                 >
-                  <X size={13} strokeWidth={2.25} />
+                  <X size={13} strokeWidth={2.25} aria-hidden />
                   Clear filters
                 </Link>
               </>
@@ -282,7 +323,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
                 )}
                 {canRegister && (
                   <Link href="/patients/new" className={buttonVariants()}>
-                    <UserPlus size={15} strokeWidth={2} />
+                    <UserPlus size={15} strokeWidth={2} aria-hidden />
                     Register Patient
                   </Link>
                 )}
@@ -291,18 +332,20 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
           />
         ) : (
           <>
-            <Table className="min-w-[980px]">
+            {/* One identity cell per patient (UI-06): the name, then UHID and
+                age / sex on one quiet line, so the register needs no separate
+                Age / Sex column and stays narrow enough for a laptop. */}
+            <Table className="min-w-[880px]">
               <THead>
                 <tr>
-                  {sortHeader("Patient", "name", "min-w-[230px]")}
-                  <TH className="w-[96px] whitespace-nowrap">Age / Sex</TH>
-                  <TH className="w-[128px]">Phone</TH>
-                  <TH className="w-[72px]">Blood</TH>
+                  {sortHeader("Patient", "name", "min-w-[240px]")}
+                  <TH className="w-[132px]">Phone</TH>
+                  <TH className="w-[76px]">Blood</TH>
                   {/* Two people in this register share a name; the locality is
                       what tells a clerk which one is at the counter. */}
                   <TH>Address</TH>
                   {sortHeader("Registered", "registered", "w-[128px]")}
-                  {sortHeader("Visits", "visits", "w-[96px]")}
+                  {sortHeader("Visits", "visits", "w-[104px]")}
                   {sortHeader("Last Visit", "last", "w-[128px]")}
                 </tr>
               </THead>
@@ -310,53 +353,39 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
                 {rows.map((p) => {
                   const v = visits.get(p.id);
                   return (
-                    // `relative` + the stretched link makes the whole row a
-                    // target without shipping a client component.
+                    // `relative` + the stretched name link makes the whole row a
+                    // target without shipping a client component; the quick
+                    // view button sits above it and opens the drawer instead.
                     <TR key={p.id} clickable className="relative">
                       <TD className="py-[8px]">
-                        <span className="flex items-center gap-[6px]">
-                          <span className="min-w-0">
-                            <Link
-                              href={`/patients/${p.id}`}
-                              className="block whitespace-nowrap font-semibold tracking-[-0.01em] text-ink after:absolute after:inset-0 hover:text-accent"
-                            >
-                              {p.name}
-                            </Link>
-                            <span className="mt-[2px] block font-mono text-[12px] text-ink-3 tnum">{p.uhid}</span>
-                          </span>
-                          {/* Above the stretched row link, so it opens the drawer instead. */}
-                          <span className="relative z-[1]">
-                            <QuickViewButton patientId={p.id} name={p.name} />
-                          </span>
-                        </span>
+                        <PatientCell
+                          name={p.name}
+                          href={`/patients/${p.id}`}
+                          uhid={p.uhid}
+                          age={p.age}
+                          sex={p.sex}
+                          stretch
+                          trailing={<QuickViewButton patientId={p.id} name={p.name} />}
+                        />
                       </TD>
-                      <TD className="tnum text-ink-2">{ageSex(p.age, p.sex)}</TD>
                       <TD className="whitespace-nowrap tnum text-ink-2">{p.phone}</TD>
-                      <TD>
-                        {p.bloodGroup ? (
-                          <span className="inline-flex min-w-[36px] justify-center rounded-[6px] border border-line bg-surface-3 px-[6px] py-[2px] text-[12px] font-semibold text-ink-2">
-                            {p.bloodGroup}
-                          </span>
-                        ) : (
-                          <span className="text-ink-3">–</span>
-                        )}
-                      </TD>
-                      <TD className="text-[13px] text-ink-3">
+                      <TD>{p.bloodGroup ? <BloodGroupChip group={p.bloodGroup} /> : <span className="text-ink-3">–</span>}</TD>
+                      <TD className="text-label text-ink-3">
                         <span className="block max-w-[240px] truncate 2xl:max-w-[360px]" title={p.address}>
                           {p.address}
                         </span>
                       </TD>
-                      <TD className="whitespace-nowrap text-[13px] tnum text-ink-2">{fmtDate(p.createdAt)}</TD>
+                      <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtDate(p.createdAt)}</TD>
                       <TD>
                         {v ? (
-                          <span className="inline-flex items-center gap-[6px] whitespace-nowrap rounded-[6px] border border-accent-border/70 bg-accent-soft px-[8px] py-[2px] text-[12px] font-medium text-accent tnum">
+                          <span className="inline-flex items-center whitespace-nowrap rounded-chip border border-line bg-surface-3 px-[7px] py-[1px] text-label font-medium text-ink-2 tnum">
                             {v.n} {v.n === 1 ? "visit" : "visits"}
                           </span>
                         ) : (
-                          <span className="text-[12.5px] text-ink-3">None</span>
+                          <span className="text-label text-ink-3">None</span>
                         )}
                       </TD>
-                      <TD className={cn("whitespace-nowrap text-[13px] tnum", v ? "text-ink-2" : "text-ink-3")}>
+                      <TD className={cn("whitespace-nowrap text-label tnum", v ? "text-ink-2" : "text-ink-3")}>
                         {v ? fmtDate(v.last) : "No visits yet"}
                       </TD>
                     </TR>
@@ -366,17 +395,17 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
             </Table>
 
             {/* ── Pagination ─────────────────────────────────────────────── */}
-            <div className="flex flex-col gap-[12px] border-t border-line px-[20px] py-[14px] sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-[13px] text-ink-3">
+            <div className="flex flex-col gap-[12px] border-t border-line px-gutter-sm py-[12px] sm:flex-row sm:items-center sm:justify-between sm:px-gutter">
+              <p className="text-label text-ink-3">
                 Showing <span className="font-medium text-ink tnum">{first}</span>–
                 <span className="font-medium text-ink tnum">{last}</span> of{" "}
                 <span className="font-medium text-ink tnum">{matchedCount}</span>
                 {sort !== "newest" && <> · sorted by {SORTS[sort].toLowerCase()}</>}
               </p>
               {pageCount > 1 && (
-                <nav aria-label="Pagination" className="flex items-center gap-[4px]">
+                <nav aria-label="Pagination" className="flex flex-wrap items-center gap-[4px]">
                   <PageLink href={page > 1 ? href({ page: String(page - 1) }) : undefined} label="Previous page">
-                    <ChevronLeft size={16} strokeWidth={2} />
+                    <ChevronLeft size={16} strokeWidth={2} aria-hidden />
                   </PageLink>
                   {Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => (
                     <PageLink key={n} href={href({ page: String(n) })} current={n === page} label={`Page ${n}`}>
@@ -384,18 +413,19 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
                     </PageLink>
                   ))}
                   <PageLink href={page < pageCount ? href({ page: String(page + 1) }) : undefined} label="Next page">
-                    <ChevronRight size={16} strokeWidth={2} />
+                    <ChevronRight size={16} strokeWidth={2} aria-hidden />
                   </PageLink>
                 </nav>
               )}
             </div>
           </>
         )}
-      </Panel>
+      </Card>
     </>
   );
 }
 
+/** One page button: 32px (40px on touch), the control radius; the current page in the accent, never by colour alone (aria-current). */
 function PageLink({
   href,
   current,
@@ -408,7 +438,7 @@ function PageLink({
   children: React.ReactNode;
 }) {
   const cls =
-    "flex h-[34px] min-w-[34px] items-center justify-center rounded-[8px] px-[8px] text-[13px] tnum";
+    "flex h-[32px] min-w-[32px] items-center justify-center rounded-control px-[8px] text-label tnum pointer-coarse:h-[40px] pointer-coarse:min-w-[40px]";
   if (!href) {
     return (
       <span aria-disabled="true" aria-label={label} className={cn(cls, "text-line-2")}>
@@ -424,8 +454,8 @@ function PageLink({
       className={cn(
         cls,
         current
-          ? "bg-accent font-semibold text-white"
-          : "border border-line bg-white text-ink-2 hover:border-line-2 hover:text-ink"
+          ? "bg-accent font-semibold text-white shadow-control"
+          : "border border-line bg-surface text-ink-2 shadow-card hover:border-line-2 hover:bg-surface-3 hover:text-ink active:bg-surface-2"
       )}
     >
       {children}

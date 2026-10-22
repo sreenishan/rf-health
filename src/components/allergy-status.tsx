@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 import { hasRecordedAllergy, isNoKnownAllergy } from "@/lib/allergy";
+import { TONE_SOFT } from "@/components/ui/tone";
 import { cn } from "@/lib/utils";
 
 /**
@@ -27,8 +28,11 @@ export function allergyState(text: string | null | undefined): AllergyState {
 export const NIL_KNOWN = "Nil known";
 export const NOT_RECORDED = "Allergies not recorded";
 
-/** The chip shape the banner and the quick view share (12px, 5px radius, 20px line). */
-const CHIP = "inline-flex items-center gap-[5px] rounded-[5px] border px-[7px] text-[12px] leading-[20px]";
+/**
+ * The chip shape the banner and the quick view share: 12px type on a 20px line, the chip radius, and the
+ * status tones' soft ground, hairline and text (ui/tone, the one set every status surface uses).
+ */
+const CHIP = "inline-flex items-center gap-[5px] rounded-chip border px-[7px] text-[12px] leading-[20px]";
 
 /**
  * The banner chip for the two states that have no red strip. Renders nothing
@@ -53,7 +57,7 @@ export function AllergyChip({
       <span
         data-allergy-status="none-known"
         title={allergies?.trim() || undefined}
-        className={cn(CHIP, "border-line bg-surface-3 font-medium text-ink-2", className)}
+        className={cn(CHIP, TONE_SOFT.neutral, "font-medium", className)}
       >
         {NIL_KNOWN}
       </span>
@@ -62,7 +66,7 @@ export function AllergyChip({
   return (
     <span
       data-allergy-status="not-recorded"
-      className={cn(CHIP, "border-warn-border bg-warn-soft font-semibold text-warn", className)}
+      className={cn(CHIP, TONE_SOFT.warn, "font-semibold", className)}
     >
       <AlertTriangle size={13} strokeWidth={2} aria-hidden className="shrink-0" />
       {NOT_RECORDED}
@@ -105,12 +109,15 @@ export function AllergyPrintLine({ allergies }: { allergies: string | null | und
   );
 }
 
-/** The blood group as a neutral bold chip: red is kept for allergies and critical values. */
+/**
+ * The blood group as a neutral bold chip: red is kept for allergies and critical values. The same 12px on a
+ * 20px line and chip radius as the allergy chips beside it, tabular so "AB+" and "O-" line up in a column.
+ */
 export function BloodGroupChip({ group }: { group: string }) {
   return (
     <span
       data-blood-group
-      className="rounded-[5px] border border-line-2 bg-surface-3 px-[6px] text-[12px] font-semibold text-ink"
+      className="inline-flex items-center rounded-chip border border-line-2 bg-surface-3 px-[6px] text-[12px] font-semibold leading-[20px] text-ink tnum"
     >
       {group}
     </span>
