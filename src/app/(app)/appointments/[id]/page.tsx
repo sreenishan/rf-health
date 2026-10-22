@@ -267,7 +267,7 @@ export default async function AppointmentPage({
           }
         >
           <div className="flex flex-wrap items-center justify-between gap-x-[16px] gap-y-[8px]">
-            <p className="text-[13px] leading-[19px] text-ink-2">
+            <p className="text-body-sm leading-[19px] text-ink-2">
               Booked for the follow-up {linkedFollowUp.consultantName} recommended on{" "}
               {fmtDate(linkedFollowUp.createdAt)}, due{" "}
               <span className="font-semibold text-ink">{fmtDate(linkedFollowUp.dueOn)}</span>.
@@ -319,7 +319,7 @@ export default async function AppointmentPage({
       {/* ── Forward actions ─────────────────────────────────────────────── */}
       {awaiting && !canArrive && !canBeforeVisit && !canCancel && !canReschedule && (
         <Panel className="mb-[20px]" bodyClassName="px-gutter py-[16px]" title="Front Desk">
-          <p className="text-[13px] leading-[19px] text-ink-2">
+          <p className="text-body-sm leading-[19px] text-ink-2">
             The front desk records arrival, confirms, cancels or reschedules this appointment.
             Once {row.patient.name} arrives, the visit joins today&rsquo;s OPD queue.
           </p>
@@ -348,7 +348,7 @@ export default async function AppointmentPage({
             // Another day's appointment while a visit with this consultant is
             // open today: not marked arrived here (markArrived refuses it), so
             // its follow-up is not closed by an unrelated visit.
-            <p className="text-[13px] leading-[19px] text-ink-2">
+            <p className="text-body-sm leading-[19px] text-ink-2">
               <span className="font-semibold text-ink">{row.patient.name}</span> already has an open visit with{" "}
               <span className="font-semibold text-ink">{row.consultant.name}</span> today ({describeVisit(sameOpen)}).
               This appointment is for {fmtDate(appt.slotAt)}, so it is not marked arrived or linked to that visit. If
@@ -589,11 +589,12 @@ export default async function AppointmentPage({
           title={status === CANCELLED ? "Appointment Cancelled" : "Patient Did Not Attend"}
         >
           <div className="flex flex-col gap-[12px] sm:flex-row sm:items-center sm:justify-between">
+            {/* A plain class string, not cn(): until Wave 1's cn() registration
+                merges, tailwind-merge would read text-body-sm as a colour. */}
             <p
-              className={cn(
-                "inline-flex items-start gap-[8px] text-[13px] font-medium leading-[19px]",
+              className={`inline-flex items-start gap-[8px] text-body-sm leading-[19px] font-medium ${
                 status === CANCELLED ? "text-critical" : "text-warn"
-              )}
+              }`}
             >
               {status === CANCELLED ? (
                 <XCircle size={15} strokeWidth={2} aria-hidden className="mt-[2px] shrink-0" />
@@ -658,7 +659,7 @@ export default async function AppointmentPage({
       {appt.status === SEEN && (
         <Panel className="mb-[20px]" bodyClassName="px-gutter py-[16px]" title="Slot Closed">
           <div className="flex flex-col gap-[12px] sm:flex-row sm:items-center sm:justify-between">
-            <p className="inline-flex items-start gap-[8px] text-[13px] font-medium leading-[19px] text-ok">
+            <p className="inline-flex items-start gap-[8px] text-body-sm leading-[19px] font-medium text-ok">
               <CheckCircle2 size={15} strokeWidth={2} aria-hidden className="mt-[2px] shrink-0" />
               <span>
                 {row.patient.name} was seen by {row.consultant.name} in the{" "}

@@ -374,7 +374,7 @@ export function Notice({
     >
       <div className="flex min-w-0 items-start gap-[10px]">
         <Icon size={18} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0" />
-        <div className="min-w-0 text-[13px] leading-[19px] text-ink-2">
+        <div className="min-w-0 text-body-sm leading-[19px] text-ink-2">
           {title && <p className="text-body font-semibold text-ink">{title}</p>}
           {children}
         </div>

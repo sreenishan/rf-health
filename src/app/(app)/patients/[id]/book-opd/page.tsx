@@ -498,7 +498,7 @@ export default async function BookOpdPage({
                             segments={[{ value: booked, tone: "neutral", label: "booked" }]}
                           />
                         </span>
-                        <span className="w-[20px] text-right text-[13px] font-medium tnum text-ink">{booked}</span>
+                        <span className="w-[20px] text-right text-body-sm font-medium tnum text-ink">{booked}</span>
                       </label>
                     </TD>
                   </TR>

@@ -440,10 +440,10 @@ export default async function BookAppointmentPage({
                                 "peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-accent"
                               )}
                             >
-                              <span className="tnum text-[13px] font-semibold leading-[16px]">{slotLabel(slot)}</span>
+                              <span className="tnum text-body-sm leading-[16px] font-semibold">{slotLabel(slot)}</span>
                               <span
                                 className={cn(
-                                  "w-full truncate text-center text-[11px] leading-[14px]",
+                                  "w-full truncate text-center text-micro leading-[14px]",
                                   holder ? "text-ink-2" : "text-ink-3"
                                 )}
                               >
