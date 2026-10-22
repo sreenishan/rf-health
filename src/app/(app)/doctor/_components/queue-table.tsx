@@ -2,13 +2,13 @@ import { ClipboardList } from "lucide-react";
 import Link from "next/link";
 import type { Vitals } from "@/lib/db";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus, type VisitClosure } from "@/lib/constants";
-import { ageSex, fmtDate, fmtTime } from "@/lib/utils";
+import { ageSex, cn, fmtDate, fmtTime } from "@/lib/utils";
 import { fromEarlierDay } from "@/lib/casualty";
 import { buttonVariants } from "@/components/ui/button";
-import { EmptyState, Panel } from "@/components/ui/panel";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { DashCard, DashEmpty } from "@/app/(app)/dashboard/_components/ui";
 import { VitalsInline } from "../_lib/vitals";
 import { QueueRowActions, QueueStatusBadge, QueueTriageBadge } from "./queue-badges";
+import { CELL, LABELLED, ROW, TABLE_MODE, TH } from "./table/layout";
 
 /** One visit on the queue, with what the page already read for it. */
 export type QueueRow = {
@@ -32,17 +32,24 @@ export type QueueRow = {
  * The queue itself, in the order the page sorted it, or the empty state.
  * Presentation only: rows arrive sorted and filtered.
  *
+ * One structure at every width (./table/layout.ts): a real table with a
+ * header pinned under the app header when the card is wide enough for the
+ * eight columns, and the same rows laid out as compact patient rows (name,
+ * priority and status first, the action always in reach) when it is not.
+ * The switch measures the card (`@container`), so it follows the sidebar.
+ *
  * Test hooks to keep: one `table tbody tr` (role row) per visit containing the
  * UHID, department and status text; the patient name is the row's FIRST link
  * and points at /doctor/consult/<id>; the triage `[data-acuity]` and
  * `[data-close-visit]` elements live inside the row.
  */
 export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Date; consults: boolean }) {
-  return (
-    <Panel bodyClassName="p-0">
-      {rows.length === 0 ? (
-        <EmptyState
-          icon={<ClipboardList size={30} strokeWidth={1.5} />}
+  if (rows.length === 0) {
+    return (
+      <DashCard>
+        <DashEmpty
+          className="py-[24px]"
+          icon={<ClipboardList strokeWidth={1.75} />}
           title="No OPD patients booked for today"
           message="Visits booked by the front desk land here the moment they are created, with the nurse's vitals alongside so you can read them before opening the note."
           action={
@@ -51,61 +58,138 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
             </Link>
           }
         />
-      ) : (
-        <Table>
-          <THead>
-            <TR>
-              <TH className="w-[60px]">Time</TH>
-              <TH className="w-[196px]">Patient</TH>
-              <TH className="w-[56px]">Age/Sex</TH>
-              <TH className="w-[146px]">Department</TH>
-              <TH className="w-[134px]">Consultant</TH>
-              <TH className="w-[264px]">Vitals</TH>
-              <TH className="w-[114px]">Status</TH>
-              <TH className="w-[128px]" />
-            </TR>
-          </THead>
-          <TBody>
-            {rows.map((r) => {
-              const done =
-                ENCOUNTER_STATUS_ORDER.indexOf(r.status as EncounterStatus) >=
-                ENCOUNTER_STATUS_ORDER.indexOf("consulted");
-              return (
-                <TR key={r.id}>
-                  <TD className="tnum whitespace-nowrap text-ink-2">
-                    {fmtTime(r.startedAt)}
-                    {fromEarlierDay(r.startedAt, now) && (
-                      <span className="block text-[11px] font-medium text-warn">{fmtDate(r.startedAt)}</span>
-                    )}
-                  </TD>
-                  <TD>
+      </DashCard>
+    );
+  }
+
+  return (
+    <DashCard className="@container">
+      <table
+        role="table"
+        aria-label="OPD queue"
+        className={cn("block w-full border-separate border-spacing-0 text-body", TABLE_MODE.table)}
+      >
+        <thead role="rowgroup" className={cn("hidden", TABLE_MODE.thead)}>
+          <tr role="row">
+            <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
+              Time
+            </th>
+            <th role="columnheader" scope="col" className={TH}>
+              Patient
+            </th>
+            <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
+              Age/Sex
+            </th>
+            <th role="columnheader" scope="col" className={TH}>
+              Department
+            </th>
+            <th role="columnheader" scope="col" className={TH}>
+              Consultant
+            </th>
+            <th role="columnheader" scope="col" className={TH}>
+              Vitals
+            </th>
+            <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
+              Status
+            </th>
+            <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup" className={cn("block divide-y divide-line", TABLE_MODE.tbody)}>
+          {rows.map((r) => {
+            const done =
+              ENCOUNTER_STATUS_ORDER.indexOf(r.status as EncounterStatus) >=
+              ENCOUNTER_STATUS_ORDER.indexOf("consulted");
+            const earlier = fromEarlierDay(r.startedAt, now);
+            return (
+              <tr key={r.id} role="row" className={ROW}>
+                {/* Time: the booked time, and the date when the visit was carried from an earlier day. */}
+                <td role="cell" data-label="Time" className={cn(CELL, LABELLED, "tnum whitespace-nowrap")}>
+                  <span className="block font-medium text-ink">{fmtTime(r.startedAt)}</span>
+                  {earlier && (
+                    <span className="mt-[2px] block text-[12px] font-medium leading-[16px] text-warn">
+                      {fmtDate(r.startedAt)}
+                    </span>
+                  )}
+                </td>
+
+                {/* Patient: name (the row's first link), UHID, then the casualty triage. */}
+                <td
+                  role="cell"
+                  className={cn(
+                    CELL,
+                    "order-first col-span-2 pr-[136px]",
+                    "@min-[640px]:col-span-3 @min-[640px]:row-start-1 @min-[640px]:pr-0"
+                  )}
+                >
+                  <div className="min-w-0 @min-[1120px]:min-w-[200px]">
                     <Link
                       href={`/doctor/consult/${r.id}`}
-                      className="font-medium text-ink hover:text-accent hover:underline"
+                      className="rounded-[4px] text-[15px] font-semibold leading-[20px] text-ink underline-offset-2 transition-colors hover:text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none @min-[1120px]:text-body"
                     >
                       {r.name}
                     </Link>
-                    <span className="ml-2 text-[11px] tnum text-ink-3">{r.uhid}</span>
+                    <span className="mt-[1px] block font-mono text-[12px] leading-[16px] tnum text-ink-3">
+                      {r.uhid}
+                    </span>
                     <QueueTriageBadge level={r.level} />
-                  </TD>
-                  <TD className="tnum whitespace-nowrap text-ink-2">{ageSex(r.age, r.sex)}</TD>
-                  <TD className="text-ink-2">{r.department}</TD>
-                  <TD className="text-ink-2">{r.consultantName}</TD>
-                  <TD className="py-1">
+                  </div>
+                </td>
+
+                <td role="cell" data-label="Age/Sex" className={cn(CELL, LABELLED, "tnum whitespace-nowrap text-ink-2")}>
+                  {ageSex(r.age, r.sex)}
+                </td>
+
+                <td role="cell" data-label="Department" className={cn(CELL, LABELLED, "text-ink-2")}>
+                  <span className="block break-words @min-[1120px]:min-w-[128px]">{r.department}</span>
+                </td>
+
+                <td role="cell" data-label="Consultant" className={cn(CELL, LABELLED, "text-ink-2")}>
+                  <span className="block break-words @min-[1120px]:min-w-[136px]">{r.consultantName}</span>
+                </td>
+
+                <td
+                  role="cell"
+                  data-label="Vitals"
+                  className={cn(CELL, LABELLED, "col-span-2 @min-[640px]:col-span-4")}
+                >
+                  <div className="@min-[1120px]:min-w-[150px]">
                     <VitalsInline v={r.vitals} />
-                  </TD>
-                  <TD>
-                    <QueueStatusBadge status={r.status} />
-                  </TD>
-                  <TD>
+                  </div>
+                </td>
+
+                {/* Status: top right of a compact row, its own column in the table. */}
+                <td
+                  role="cell"
+                  className={cn(
+                    CELL,
+                    "absolute right-[16px] top-[14px] whitespace-nowrap",
+                    "@min-[640px]:static @min-[640px]:col-start-4 @min-[640px]:row-start-1 @min-[640px]:justify-self-start @min-[640px]:self-start"
+                  )}
+                >
+                  <QueueStatusBadge status={r.status} />
+                </td>
+
+                {/* Actions: full width on a phone, a fixed column beside the details otherwise. */}
+                <td
+                  role="cell"
+                  className={cn(
+                    CELL,
+                    "col-span-2",
+                    "@min-[640px]:col-span-1 @min-[640px]:col-start-5 @min-[640px]:row-span-3 @min-[640px]:row-start-1 @min-[640px]:self-center"
+                  )}
+                >
+                  <div className="w-full @min-[1120px]:w-[176px]">
                     <QueueRowActions encounterId={r.id} done={done} consults={consults} offered={r.offered} />
-                  </TD>
-                </TR>
-              );
-            })}
-          </TBody>
-        </Table>
-      )}
-    </Panel>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </DashCard>
   );
 }
