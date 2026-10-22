@@ -20,40 +20,6 @@ export function StageBadge({ stage }: { stage: LabStage }) {
 }
 
 /**
- * Label/value line for the reference cards in the right rail — what was
- * ordered, what was drawn, who released it. Reads as a spec sheet: caption
- * left, fact right, hairline between.
- */
-export function RailRow({
-  label,
-  value,
-  tone = "default",
-}: {
-  label: string;
-  value: React.ReactNode;
-  tone?: "default" | "warn" | "muted";
-}) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 py-[6px] text-[12px] leading-snug">
-      <dt className="shrink-0 text-ink-3">{label}</dt>
-      <dd
-        className={cn(
-          "tnum min-w-0 text-right font-medium",
-          tone === "warn" ? "text-warn" : tone === "muted" ? "text-ink-3" : "text-ink"
-        )}
-      >
-        {value}
-      </dd>
-    </div>
-  );
-}
-
-/** The hairline-divided list the rail rows sit in. */
-export function RailList({ children }: { children: React.ReactNode }) {
-  return <dl className="divide-y divide-line">{children}</dl>;
-}
-
-/**
  * The abnormality marker.
  *
  * Colour alone would vanish on the laser printer in the ward, so the mark is a
