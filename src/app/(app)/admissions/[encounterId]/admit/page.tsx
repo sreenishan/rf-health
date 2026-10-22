@@ -379,12 +379,12 @@ export default async function AdmitPage({
 
             <FormSection title="Stay & Advance">
               <FieldGrid>
+                {/* UI-B2-PREFILL: the type starts empty and is required, so the
+                    clerk chooses it every time (docs/CONVENTIONS.md, Choices
+                    start empty); "Planned" is no longer chosen for them.
+                    Reserve Selected Bed stays formNoValidate, so a bed can
+                    still be held before the type is known. */}
                 <Field label="Admission Type" required span={4}>
-                  {/* UI-B2-PREFILL: the type starts empty and is required, so
-                      the clerk chooses it every time (docs/CONVENTIONS.md,
-                      Choices start empty); "Planned" is no longer chosen for
-                      them. Reserve Selected Bed stays formNoValidate, so a bed
-                      can still be held before the type is known. */}
                   <Select name="admissionType" defaultValue="" required>
                     <option value="" disabled>
                       Choose…
