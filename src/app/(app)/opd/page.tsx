@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { CalendarDays, ClipboardList, UserPlus } from "lucide-react";
+import { CalendarCheck2, CalendarClock, CalendarDays, ClipboardList, UserPlus } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
-import { Card } from "@/components/ui/card";
+import { Card, CardLink } from "@/components/ui/card";
 import { FigureValue, StatCell } from "@/components/ui/stat";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { ENCOUNTER_STATUS_ICON, StatusBadge } from "@/components/ui/badge";
@@ -18,10 +18,11 @@ import {
 import { fmtDate, fmtTime } from "@/lib/utils";
 import { QuickViewButton } from "@/components/patient-quick-view";
 import { CloseVisitControl } from "@/components/visit-closure";
-import { requirePageAccess } from "@/lib/auth";
+import { canAccess, requirePageAccess } from "@/lib/auth";
 import { closuresFor, closuresOffered } from "@/lib/visit-closure";
 import { recordedOnVisits } from "@/lib/visit-records";
 import { todaysOpdVisits } from "./_lib/queue";
+import { TO_ARRIVE_HREF, appointmentsToArriveToday } from "./_lib/expected";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,11 @@ export const dynamic = "force-dynamic";
  * age/sex and department on a second line, so the consultant, the booking time
  * and the status stay in view at 1024px.
  *
+ * Appointment patients join the queue only when marked Arrived, so the line
+ * above it says how many of today's appointments are still to arrive and
+ * links to that list (UI-28); with nobody here yet, the empty state offers
+ * checking them in first.
+ *
  * A visit booked in error, or one whose patient left without being seen, is
  * closed from its row ("Close visit") and leaves the queue; its token is not
  * reissued.
@@ -50,6 +56,10 @@ export default async function OpdQueuePage() {
   // The token is the serial the patient was handed at the counter, so it is
   // fixed by booking order — not by wherever the row ends up in the sort below.
   const queue = await todaysOpdVisits(now);
+
+  // UI-28: today's appointments still to arrive, for a role that opens the appointment list.
+  const seesAppointments = canAccess(user.role, "/appointments");
+  const expected = seesAppointments ? await appointmentsToArriveToday(now) : 0;
 
   // Close visit, per row: only the closures this role may record on that visit as it stands.
   const closes = closuresFor(user.role).length > 0;
@@ -87,6 +97,24 @@ export default async function OpdQueuePage() {
         subtitle={`Out-patient department · ${fmtDate(now)}`}
         actions={registerAction}
       />
+
+      {expected > 0 && (
+        <Card as="section" aria-label="Expected by appointment today" className="mb-[16px]">
+          <div className="flex flex-wrap items-center gap-x-[12px] gap-y-[8px] px-gutter-sm py-[10px] sm:px-gutter">
+            <span
+              aria-hidden
+              className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-control border border-info-border bg-info-soft text-info"
+            >
+              <CalendarClock size={16} strokeWidth={2} />
+            </span>
+            <p data-expected-today={expected} className="min-w-0 flex-1 text-body text-ink-2">
+              Expected by appointment today:{" "}
+              <span className="font-semibold text-ink tnum">{expected.toLocaleString("en-IN")}</span> still to arrive
+            </p>
+            <CardLink href={TO_ARRIVE_HREF}>Check in appointments</CardLink>
+          </div>
+        </Card>
+      )}
 
       {queue.length > 0 && (
         <section aria-label="Queue summary" className="mb-[20px]">
@@ -129,17 +157,31 @@ export default async function OpdQueuePage() {
         {ordered.length === 0 ? (
           <EmptyState
             icon={<ClipboardList strokeWidth={1.5} />}
-            title="No OPD visits booked today"
+            title="No one has arrived for OPD yet today"
             message="Nobody has been booked into out-patients yet. Register a walk-in, or open an existing patient's record and book their visit from there."
             action={
               <>
+                {/* UI-28: with appointments still to arrive, checking them in comes first. */}
+                {expected > 0 && (
+                  <Link href={TO_ARRIVE_HREF} className={buttonVariants({ size: "md" })}>
+                    <CalendarCheck2 size={14} strokeWidth={2} />
+                    Check In Appointments ({expected.toLocaleString("en-IN")})
+                  </Link>
+                )}
                 <Link
                   href="/patients"
                   className={buttonVariants({ variant: "secondary", size: "md" })}
                 >
                   Find existing patient
                 </Link>
-                {registerAction}
+                {expected > 0 ? (
+                  <Link href="/patients/new" className={buttonVariants({ variant: "secondary", size: "md" })}>
+                    <UserPlus size={14} strokeWidth={2} />
+                    Register Patient
+                  </Link>
+                ) : (
+                  registerAction
+                )}
               </>
             }
           />
