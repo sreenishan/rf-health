@@ -1,7 +1,8 @@
 import { BadgeCheck, CalendarClock, CircleCheck, Clock, CircleSlash, CircleX, UserCheck, type LucideIcon } from "lucide-react";
 import { APPOINTMENT_STATUS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
-import { StatusPill, TONE_FILL, TONE_SOFT, TONE_TEXT, type DashTone } from "../../dashboard/_components/ui";
+import { Badge } from "@/components/ui/badge";
+import { TONE_FILL, TONE_SOFT, TONE_TEXT, type StatusTone } from "@/components/ui/tone";
 import { APPOINTMENT_TONE, type AppointmentStatus } from "../_lib/scheduling";
 
 /**
@@ -9,29 +10,18 @@ import { APPOINTMENT_TONE, type AppointmentStatus } from "../_lib/scheduling";
  * nothing here reads data, decides a rule or builds a link target; the page
  * and its views pass in what they already computed.
  *
- * The dashboard's primitives (#20) are re-exported from here so every
- * Appointments file imports its look from one place and the dashboard file
- * stays untouched. Tokens: see src/app/globals.css.
+ * The shared design-system blocks (src/components/ui, promoted from the
+ * dashboard in Wave 1) are re-exported here under the names the Appointments
+ * files already use, so every Appointments file imports its look from one
+ * place. Tokens: see src/app/globals.css.
  */
 
-export {
-  CardGrid,
-  CardHeader,
-  CountBadge,
-  DashCard,
-  DashEmpty,
-  Progress,
-  SectionHeader,
-  SectionTitle,
-  SegmentedNav,
-  StatValue,
-  StatusPill,
-  TONE_FILL,
-  TONE_SOFT,
-  TONE_TEXT,
-  type DashTone,
-  type ProgressSegment,
-} from "../../dashboard/_components/ui";
+export { TONE_FILL, TONE_SOFT, TONE_TEXT, type StatusTone as DashTone } from "@/components/ui/tone";
+export { Card as DashCard, CardGrid, CardHeader, CardTitle as SectionTitle, SectionHeader } from "@/components/ui/card";
+export { StatValue } from "@/components/ui/stat";
+export { CountBadge, StatusPill } from "@/components/ui/badge";
+export { Progress, type ProgressSegment } from "@/components/ui/progress";
+export { SegmentedNav } from "@/components/ui/segmented-nav";
 
 /* ── Status: tone, icon and word ──────────────────────────────────────────── */
 
@@ -51,7 +41,7 @@ export const APPT_STATUS_ICON: Record<AppointmentStatus, LucideIcon> = {
   cancelled: CircleX,
 };
 
-export function apptStatusMeta(status: string): { tone: DashTone; label: string; Icon: LucideIcon } {
+export function apptStatusMeta(status: string): { tone: StatusTone; label: string; Icon: LucideIcon } {
   const key = status as AppointmentStatus;
   return {
     tone: APPOINTMENT_TONE[key] ?? "neutral",
@@ -61,8 +51,8 @@ export function apptStatusMeta(status: string): { tone: DashTone; label: string;
 }
 
 /**
- * A status as icon and word. `variant="pill"`: the dashboard's StatusPill
- * (soft ground). `variant="inline"`: icon and word in the tone's text colour,
+ * A status as icon and word. `variant="pill"`: the shared status pill (Badge,
+ * soft ground). `variant="inline"`: icon and word in the tone's text colour,
  * no ground, for dense places such as a grid tile. `iconOnly`: the icon with
  * the word kept for screen readers and as the title, for a tile too narrow for
  * the word (only where the word is also given elsewhere, e.g. the tile title).
@@ -81,9 +71,9 @@ export function ApptStatus({
   const { tone, label, Icon } = apptStatusMeta(status);
   if (variant === "pill" && !iconOnly) {
     return (
-      <StatusPill tone={tone} icon={<Icon />} className={className}>
+      <Badge tone={tone} icon={<Icon />} className={className}>
         {label}
-      </StatusPill>
+      </Badge>
     );
   }
   return (

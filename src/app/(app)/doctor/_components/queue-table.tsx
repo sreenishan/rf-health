@@ -5,7 +5,8 @@ import { ENCOUNTER_STATUS_ORDER, type EncounterStatus, type VisitClosure } from 
 import { ageSex, cn, fmtDate, fmtTime } from "@/lib/utils";
 import { fromEarlierDay } from "@/lib/casualty";
 import { buttonVariants } from "@/components/ui/button";
-import { DashCard, DashEmpty } from "@/app/(app)/dashboard/_components/ui";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { VitalsInline } from "../_lib/vitals";
 import { QueueRowActions, QueueStatusBadge, QueueTriageBadge } from "./queue-badges";
 import { CELL, LABELLED, ROW, TABLE_MODE, TH } from "./queue-table-classes";
@@ -46,8 +47,9 @@ export type QueueRow = {
 export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Date; consults: boolean }) {
   if (rows.length === 0) {
     return (
-      <DashCard>
-        <DashEmpty
+      <Card>
+        <EmptyState
+          variant="compact"
           className="py-[24px]"
           icon={<ClipboardList strokeWidth={1.75} />}
           title="No OPD patients booked for today"
@@ -58,12 +60,12 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
             </Link>
           }
         />
-      </DashCard>
+      </Card>
     );
   }
 
   return (
-    <DashCard className="@container">
+    <Card className="@container">
       <table
         role="table"
         aria-label="OPD queue"
@@ -195,6 +197,6 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
           })}
         </tbody>
       </table>
-    </DashCard>
+    </Card>
   );
 }

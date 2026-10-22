@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ArrowRight, CalendarDays, CheckCircle2, CircleDashed, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Card } from "@/components/ui/card";
+import { FigureValue } from "@/components/ui/stat";
 import { ARRIVED, BOOKED, CANCELLED, CONFIRMED, NO_SHOW, SEEN, type AppointmentStatus } from "../_lib/scheduling";
 import { ApptStatus, Progress, TONE_TEXT, apptStatusMeta, type DashTone } from "./ui";
 
@@ -30,9 +32,6 @@ const STACK: Record<StackAt, { card: string; note: string }> = {
   },
 };
 
-/** The card surface every figure shares: white, hairline, faint shadow. */
-const CARD = "min-w-0 rounded-card border border-line bg-surface shadow-card";
-
 /**
  * One count as a compact card: the status icon (in its tone) and the word as
  * a small label, the number beside it. Narrow containers lay the card out as
@@ -57,27 +56,21 @@ function CountCard({
   stackAt: StackAt;
 }) {
   return (
-    <li
-      className={cn(
-        CARD,
-        "flex flex-wrap items-center justify-between gap-x-[8px] gap-y-[2px] px-[12px] py-[9px]",
-        STACK[stackAt].card
-      )}
+    <Card
+      as="li"
+      className={cn("flex flex-wrap items-center justify-between gap-x-[8px] gap-y-[2px] px-[12px] py-[9px]", STACK[stackAt].card)}
     >
       <span className="flex min-w-0 items-center gap-[6px]">
         <Icon size={14} strokeWidth={2} aria-hidden className={cn("shrink-0", TONE_TEXT[tone])} />
         <span className="microlabel min-w-0 break-words">{label}</span>
       </span>
-      <span
-        className={cn(
-          "tnum text-[20px] font-semibold leading-[24px] tracking-[-0.015em]",
-          value === 0 ? "text-ink-3" : tone === "warn" ? "text-warn" : "text-ink"
-        )}
-      >
-        {value.toLocaleString("en-IN")}
-      </span>
+      <FigureValue
+        value={value.toLocaleString("en-IN")}
+        size="sm"
+        tone={value === 0 ? "quiet" : tone === "warn" ? "warn" : "default"}
+      />
       {note && <span className={cn("w-full text-right text-micro text-ink-3", STACK[stackAt].note)}>{note}</span>}
-    </li>
+    </Card>
   );
 }
 
@@ -98,7 +91,7 @@ function BookedCard({
 }) {
   const pct = capacity > 0 ? Math.round((booked / capacity) * 100) : 0;
   return (
-    <li className={cn(CARD, "flex flex-col justify-between gap-[8px] px-[14px] py-[11px]", className)}>
+    <Card as="li" className={cn("flex flex-col justify-between gap-[8px] px-[14px] py-[11px]", className)}>
       <span className="flex items-center gap-[6px]">
         {/* The accent, not a status tone: info marks Arrived. */}
         <CalendarDays size={14} strokeWidth={2} aria-hidden className="shrink-0 text-accent" />
@@ -107,12 +100,17 @@ function BookedCard({
         </span>
       </span>
       <span className="flex flex-wrap items-baseline justify-between gap-x-[10px] gap-y-[2px]">
-        <span className="tnum text-[22px] font-semibold leading-[28px] tracking-[-0.015em] text-ink">
-          {booked.toLocaleString("en-IN")}
-          <span className="ml-[4px] text-[12.5px] font-medium tracking-normal text-ink-3">
-            of {capacity.toLocaleString("en-IN")}
-          </span>
-        </span>
+        <FigureValue
+          size="md"
+          value={
+            <>
+              {booked.toLocaleString("en-IN")}
+              <span className="ml-[4px] text-[12.5px] font-medium tracking-normal text-ink-3">
+                of {capacity.toLocaleString("en-IN")}
+              </span>
+            </>
+          }
+        />
         <span className="tnum text-[12.5px] font-medium text-ink-2">{pct}% full</span>
       </span>
       <Progress
@@ -121,7 +119,7 @@ function BookedCard({
         segments={[{ value: booked, tone: "neutral", label: "booked" }]}
         label={`${booked} of ${capacity} slots booked`}
       />
-    </li>
+    </Card>
   );
 }
 

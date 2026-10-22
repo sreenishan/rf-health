@@ -9,7 +9,10 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { acuityLabel, cueTime } from "@/lib/casualty";
-import { DashCard, StatusPill, type DashTone } from "@/app/(app)/dashboard/_components/ui";
+import { Card } from "@/components/ui/card";
+import { StatusPill } from "@/components/ui/badge";
+import { FigureValue, StatCell } from "@/components/ui/stat";
+import type { StatusTone } from "@/components/ui/tone";
 
 /** The patient "Next up" names, as the page picked it (nextToCallIn). */
 export type NextUp = {
@@ -20,13 +23,13 @@ export type NextUp = {
 };
 
 /** The pill tone for a triage level; the pill also carries the words. */
-const LEVEL_TONE: Record<string, DashTone> = { red: "critical", amber: "warn", green: "ok" };
+const LEVEL_TONE: Record<string, StatusTone> = { red: "critical", amber: "warn", green: "ok" };
 
 /**
- * One figure cell. Test hook: the `.microlabel` holds exactly the label and
- * its PARENT (this cell) holds the value and the hint too
- * (tests/casualty-acuity.spec.ts `figure()`), so label, value and note are
- * all direct children of one element.
+ * One figure cell (the shared StatCell). Test hook: the `.microlabel` holds
+ * exactly the label and its PARENT (this cell) holds the value and the hint
+ * too (tests/casualty-acuity.spec.ts `figure()`), so label, value and note
+ * are all direct children of one element.
  */
 function Metric({
   label,
@@ -43,17 +46,13 @@ function Metric({
   children: React.ReactNode;
 }) {
   return (
-    <li className={cn("relative flex min-w-0 flex-col bg-surface px-[16px] py-[14px] sm:px-[18px]", className)}>
-      <span aria-hidden className={cn("absolute right-[14px] top-[14px] text-ink-3 sm:right-[16px]", iconTone)}>
-        <Icon size={15} strokeWidth={2} />
-      </span>
-      <span className="microlabel min-w-0 pr-[22px]">{label}</span>
+    <StatCell label={label} icon={<Icon size={15} strokeWidth={2} />} iconClassName={iconTone} className={className}>
       {children}
-    </li>
+    </StatCell>
   );
 }
 
-/** A count: large tabular number, then one line of support. */
+/** A count: large tabular number (the shared figure scale), then one line of support. */
 function Count({
   value,
   tone,
@@ -65,14 +64,7 @@ function Count({
 }) {
   return (
     <>
-      <span
-        className={cn(
-          "mt-[6px] tnum text-kpi font-semibold",
-          tone === "info" ? "text-info" : tone === "ok" ? "text-ok" : "text-ink"
-        )}
-      >
-        {value}
-      </span>
+      <FigureValue value={value} size="lg" tone={tone ?? "default"} className="mt-[6px]" />
       {note && <span className="mt-[2px] text-label text-ink-3">{note}</span>}
     </>
   );
@@ -112,7 +104,7 @@ export function QueueSummary({
   const critical = next?.level === "red";
   return (
     <section aria-label="Queue summary" className="@container mb-[20px]">
-      <DashCard as="div">
+      <Card as="div">
         <ul
           className={cn(
             "grid grid-cols-2 gap-px bg-line @min-[560px]:grid-cols-4",
@@ -162,7 +154,7 @@ export function QueueSummary({
             </Metric>
           )}
         </ul>
-      </DashCard>
+      </Card>
     </section>
   );
 }
