@@ -5,7 +5,7 @@ import { cn, fmtDate, fmtTime } from "@/lib/utils";
 import { StatusBadge, StatusPill } from "@/components/ui/badge";
 import { Card, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { FigureValue, StatCell } from "@/components/ui/stat";
+import { FIGURE_SIZE, FIGURE_TONE, FigureValue, StatCell } from "@/components/ui/stat";
 import { TONE_FILL } from "@/components/ui/tone";
 import { PatientCell } from "@/components/patient-cell";
 import { CloseVisitControl } from "@/components/visit-closure";
@@ -205,7 +205,7 @@ const PILL = "h-[22px] px-[8px] py-0 leading-none";
 
 /** The Close visit trigger as a quiet text chip that tints on hover (the OPD Queue's row action). */
 const CLOSE_TRIGGER = cn(
-  "[&>summary]:h-[24px] [&>summary]:rounded-control [&>summary]:px-[8px] [&>summary]:text-[12px]",
+  "[&>summary]:h-[24px] [&>summary]:rounded-control [&>summary]:px-[8px] [&>summary]:text-caption",
   "[&>summary]:transition-colors [&>summary]:motion-reduce:transition-none",
   "[&>summary]:hover:bg-critical-soft [&>summary]:hover:text-critical",
   "[&>summary]:focus-visible:outline-2 [&>summary]:focus-visible:outline-offset-2 [&>summary]:focus-visible:outline-accent",
@@ -351,7 +351,8 @@ function BoardRow({ r, justArrived, offered }: { r: CasualtyRow; justArrived: bo
             <span
               className={cn(
                 "block font-semibold tnum",
-                critical ? "text-[15px] leading-[20px] text-critical" : "text-ink"
+                // A red case still waiting: one step up the figure scale, in the critical tone.
+                critical ? cn(FIGURE_SIZE.xs, FIGURE_TONE.critical) : FIGURE_TONE.default
               )}
             >
               {waitLabel(r.minutes)}
@@ -386,18 +387,17 @@ function BoardRow({ r, justArrived, offered }: { r: CasualtyRow; justArrived: bo
       <td
         role="cell"
         data-label="Presenting Complaint"
+        title={r.complaint}
         className={cn(
           CELL,
           LABELLED,
           "col-span-2 row-start-3",
           "@min-[640px]:col-span-3 @min-[640px]:col-start-1 @min-[640px]:row-start-3",
-          // In the table it takes the room left over, one line, the whole of it in a tooltip.
-          "@min-[1080px]:max-w-0"
+          // In the table it takes the room left over, on one line, the whole of it in the tooltip.
+          "@min-[1080px]:max-w-0 @min-[1080px]:truncate"
         )}
       >
-        <span title={r.complaint} className="block break-words text-ink-2 @min-[1080px]:truncate">
-          {r.complaint}
-        </span>
+        <span className="block break-words text-ink-2 @min-[1080px]:inline">{r.complaint}</span>
       </td>
 
       <td
