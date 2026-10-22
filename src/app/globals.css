@@ -377,6 +377,67 @@ table {
   border-radius: 12px;
 }
 
+/* Sign-in on QHD and 4K: the html zoom above also scales 100dvh and leaves
+   the height steps (h-860 ...) reading the real window, so the page would
+   overflow by the zoom factor. The sign-in page keeps the zoom only where the
+   window is tall enough for the full layout (1080 zoomed px), and sizes its
+   viewport box by the zoom it actually has. */
+@media (min-width: 64rem) {
+  .login-viewport {
+    --login-zoom: 1;
+    height: calc(100dvh / var(--login-zoom));
+    min-height: 0;
+  }
+}
+@media (min-width: 2400px) and (min-height: 1296px) {
+  .login-viewport {
+    --login-zoom: 1.2;
+  }
+}
+@media (min-width: 2400px) and (max-height: 1295px) {
+  html:has(.login-viewport) {
+    zoom: 1;
+  }
+}
+@media (min-width: 3200px) and (min-height: 1296px) and (max-height: 1727px) {
+  html:has(.login-viewport) {
+    zoom: 1.2;
+  }
+}
+@media (min-width: 3200px) and (min-height: 1728px) {
+  .login-viewport {
+    --login-zoom: 1.6;
+  }
+}
+
+/* Sign-in brand panel: the navy ground with a faint lift toward teal at the
+   foot, and a fine-line grid that fades out from the top corner. Both stay
+   far below the text in contrast (white lines at 3.5%), so nothing competes
+   with the copy. Static: no motion to reduce. */
+.login-brand-panel {
+  background-color: var(--color-brand-navy);
+  background-image:
+    radial-gradient(120% 70% at 100% 100%, rgb(13 148 136 / 0.16), transparent 62%),
+    linear-gradient(165deg, var(--color-brand-navy) 0%, #072a36 100%);
+}
+.login-brand-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.035) 1px, transparent 1px);
+  background-size: 28px 28px;
+  -webkit-mask-image: radial-gradient(90% 60% at 100% 0%, #000 0%, transparent 75%);
+  mask-image: radial-gradient(90% 60% at 100% 0%, #000 0%, transparent 75%);
+}
+@media (forced-colors: active) {
+  .login-brand-panel::before {
+    display: none;
+  }
+}
+
 /* Full-bleed rows inside a clipped panel (dashboard lists): the ring is drawn
    inside the row so the panel's rounded clip cannot cut it off. */
 .focus-inset:focus-visible {
