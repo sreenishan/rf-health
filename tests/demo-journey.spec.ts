@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { generateFinalBill } from "./support/final-bill";
 import {
   control,
   fillField,
@@ -565,7 +566,7 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
       ).toBeVisible();
     }
 
-    await page.getByRole("button", { name: "Generate Final Bill" }).first().click();
+    await generateFinalBill(page);
     await page.waitForURL(new RegExp(`/print/bill/${encounterId}$`));
   });
 

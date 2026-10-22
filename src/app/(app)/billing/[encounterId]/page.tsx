@@ -48,6 +48,8 @@ import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { RailList, RailRow } from "@/components/ui/rail-list";
 import { FIGURE_SIZE, FigureValue, StatValue } from "@/components/ui/stat";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { ConfirmSubmit } from "@/components/confirm-submit";
+import { finalBillPrompt, voidBillPrompt } from "../_lib/confirm-prompts";
 import { PayerPatientSplit } from "../_lib/figures";
 import { requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
@@ -77,6 +79,12 @@ export const dynamic = "force-dynamic";
  * the shared figure, payer split (Progress), settlement stack (LedgerRow) and
  * rail lists; the type is on the tokens. On a raised bill the ledger comes
  * first and the rare, one-way Void sits under it.
+ *
+ * The two one-way commits, Generate Final Bill and Void Bill, ask once,
+ * inline, before they act (owner decision D-43 A, ConfirmSubmit): the first
+ * press shows the question with the figures on the screen, Confirm sends the
+ * same form as before. Without script the button sends at once (a
+ * convenience, not a guard); the server's own checks stand either way.
  */
 
 /** A panel whose body is one short statement, or a statement and its one form. */
@@ -545,7 +553,7 @@ export default async function PostChargesPage({
           </Panel>
 
           {/* ── The one-way correction, under the ledger it would reopen ───── */}
-          {isBilled && (
+          {isBilled && billNumber && (
             <Panel title="Void This Bill" bodyClassName={NOTE_BODY}>
               {claimFiled ? (
                 <p className="text-body-sm text-ink-3">
@@ -558,14 +566,16 @@ export default async function PostChargesPage({
                   reopens for billing and the next final bill is issued as a revision.
                 </p>
               ) : (
-                <form action={voidBill}>
+                <form action={voidBill} data-void-bill-form>
                   <input type="hidden" name="encounterId" value={enc.id} />
                   <p className="text-body-sm text-ink-3">
                     Voiding keeps this bill on record, reopens the visit so charges can be
                     corrected, and the next final bill is issued as a revision of this number.
                   </p>
-                  <div className="mt-[14px] flex flex-wrap items-end gap-[10px]">
-                    <label className="min-w-[240px] flex-1 sm:max-w-[360px]">
+                  {/* The reason, then the button under it: the question that
+                      the first press opens (D-43 A) has the row to itself. */}
+                  <div className="mt-[14px] grid max-w-[420px] gap-[12px]">
+                    <label className="min-w-0">
                       <span className="mb-[6px] block text-label font-medium text-ink-2">Reason</span>
                       <Select name="reason" required defaultValue="">
                         <option value="" disabled>
@@ -578,10 +588,13 @@ export default async function PostChargesPage({
                         ))}
                       </Select>
                     </label>
-                    <SubmitButton variant="danger">
+                    <ConfirmSubmit
+                      variant="danger"
+                      prompt={voidBillPrompt({ billNo: billNumber, gross: summary.gross })}
+                    >
                       <Ban size={15} strokeWidth={2} />
                       Void Bill
-                    </SubmitButton>
+                    </ConfirmSubmit>
                   </div>
                 </form>
               )}
@@ -724,11 +737,21 @@ export default async function PostChargesPage({
                   Open Final Bill
                 </Link>
               ) : finalRefusal === null ? (
-                <form action={generateFinalBill}>
+                // D-43 A: the first press asks, inline, with the figures above
+                // ("Confirm" raises the bill); without script it raises at once.
+                <form action={generateFinalBill} data-final-bill-form>
                   <input type="hidden" name="encounterId" value={encounterId} />
-                  <SubmitButton className="w-full">
+                  <ConfirmSubmit
+                    prompt={finalBillPrompt({
+                      gross: summary.gross,
+                      lines: summary.lines.length,
+                      balance,
+                      excess: isExcess,
+                    })}
+                    buttonClassName="w-full"
+                  >
                     Generate Final Bill
-                  </SubmitButton>
+                  </ConfirmSubmit>
                 </form>
               ) : (
                 <p className="text-caption text-ink-3">{finalRefusal}</p>

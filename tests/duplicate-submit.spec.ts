@@ -1,4 +1,5 @@
 import { expect, test, type APIResponse, type Locator, type Page } from "@playwright/test";
+import { generateFinalBill } from "./support/final-bill";
 import { ALREADY_SENT, SUBMISSION_FIELD } from "../src/lib/submission-token";
 import { fillRemainingRequired, pageShown, panel, rowFor, rx } from "./support/ui";
 import { assertPasswordWritesAllowed, freshPassword } from "./support/passwords";
@@ -516,7 +517,7 @@ test("an OPD visit: pre-auth, note, orders, addendum, radiology desk, part dispe
       await open(page, bill);
       await expect(postedLines(page, "X-Ray Chest PA View")).toHaveCount(1);
       await expect(postedLines(page, "X-Ray Limb / Joint")).toHaveCount(1);
-      await page.getByRole("button", { name: "Generate Final Bill" }).click();
+      await generateFinalBill(page);
       await page.waitForURL(new RegExp(`/print/bill/${v.encounterId}$`));
     });
   }

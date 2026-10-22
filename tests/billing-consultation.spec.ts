@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { generateFinalBill } from "./support/final-bill";
 import { control, fillField, fillRemainingRequired, panel, selectField } from "./support/ui";
 import { RUN, bookWalkIn, noteForm, openConsultation, registerPatient, signInAs, type NewPatient } from "./support/journey";
 
@@ -116,7 +117,7 @@ test("a visit with no manual Consultation line: the consultation is outstanding,
   await expect(postedPanel(page).getByRole("cell", { name: TARIFF, exact: true })).toHaveCount(1);
   await expect(page.getByText("Everything is posted")).toBeVisible();
 
-  await generate(page).first().click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${encounterId}$`));
   await expect(page.getByRole("cell", { name: TARIFF, exact: true })).toHaveCount(1);
 });
@@ -154,7 +155,7 @@ test("a manual Consultation line flags the derived consultation; posting it unco
   await expect(flagged(page)).toHaveCount(1);
 
   // The final bill is not held up by it.
-  await generate(page).first().click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${encounterId}$`));
   await expect(page.getByRole("cell", { name: MANUAL.description, exact: true })).toHaveCount(1);
   await expect(page.getByRole("cell", { name: TARIFF, exact: true }), "the visit consultation is charged once").toHaveCount(0);

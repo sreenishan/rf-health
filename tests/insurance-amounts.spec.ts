@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
+import { generateFinalBill } from "./support/final-bill";
 import { CLAIM_STATUS, PREAUTH_STATUS } from "../src/lib/constants";
 import { inr } from "../src/lib/money";
 import {
@@ -183,7 +184,7 @@ test("claim: Settled and Disallowed start empty; Query and Reject need no amount
   await open(page, `/billing/${encounterId}`);
   await page.getByRole("button", { name: /^Post All/ }).click();
   await toast(page, "All pending charges posted to the bill.");
-  await page.getByRole("button", { name: "Generate Final Bill" }).first().click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${encounterId}$`));
 
   await signInAs(page, "insurance");
