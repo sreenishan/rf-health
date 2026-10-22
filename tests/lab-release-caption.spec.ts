@@ -48,6 +48,12 @@ let groupingId = "";
 
 const enteredBy = (page: Page) => page.locator("[data-entered-by]");
 const releasedBy = (page: Page) => page.locator("[data-released-by]");
+/**
+ * The result screen's release panel. Named "Release" since owner decision D-39
+ * A ("Validated" becomes "Released" on screen; it was "Validation"). Exact, so
+ * the "Amend Released Result" panel above it never matches.
+ */
+const releasePanel = (page: Page) => panel(page, /^Release$/);
 
 async function openOrder(page: Page, id: string, title: string) {
   await page.goto(`/lab/results/${id}`);
@@ -121,7 +127,7 @@ test("before release, the result screen names the login that entered the results
   await signInAs(page, "lab");
   await openOrder(page, rbsId, RBS);
   await expect(page.getByRole("button", { name: "Release Report" })).toBeVisible();
-  const line = panel(page, "Validation").locator("[data-entered-by]");
+  const line = releasePanel(page).locator("[data-entered-by]");
   await expect(line).toHaveCount(1);
   await expect(line).toContainText(ENTERED_BY);
   await expect(line).toContainText(labName);
@@ -140,7 +146,7 @@ test("released by another login: the print says Released by · Laboratory under 
 
     await openOrder(page, rbsId, RBS);
     // The releaser sees who entered the values before releasing them.
-    await expect(panel(page, "Validation").locator("[data-entered-by]")).toContainText(labName);
+    await expect(releasePanel(page).locator("[data-entered-by]")).toContainText(labName);
     await page.getByRole("button", { name: "Release Report" }).click();
     await page.waitForURL(new RegExp(`/print/lab-report/${rbsId}$`));
     await expectPrintNames(page, releaserName, labName);
@@ -149,9 +155,9 @@ test("released by another login: the print says Released by · Laboratory under 
 
     // After release the screen still names who entered the results, and who released them.
     await openOrder(page, rbsId, RBS);
-    const validation = panel(page, "Validation");
-    await expect(validation.locator("[data-entered-by]")).toContainText(labName);
-    await expect(validation).toContainText(`by ${releaserName}`);
+    const release = releasePanel(page);
+    await expect(release.locator("[data-entered-by]")).toContainText(labName);
+    await expect(release).toContainText(`by ${releaserName}`);
   } finally {
     await colleague?.page.context().close();
     await colleague?.retire();

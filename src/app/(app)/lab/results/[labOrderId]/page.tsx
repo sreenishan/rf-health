@@ -45,8 +45,8 @@ export const dynamic = "force-dynamic";
  * One order, from tube to signature.
  *
  * The screen has exactly three states and shows one of them: a sample not yet
- * drawn, an empty analyte grid waiting for numbers, or numbers waiting for a
- * pathologist. The rail carries the facts that never change (what was ordered,
+ * drawn, an empty analyte grid waiting for numbers, or numbers waiting to be
+ * released. The rail carries the facts that never change (what was ordered,
  * what was drawn, and who released it), so the work surface only ever holds the
  * one thing that is actually to be done.
  *
@@ -191,8 +191,8 @@ export default async function LabOrderPage({
           {stage === "collected" && !enters && (
             <Panel title="Awaiting Results" className="order-1" bodyClassName={NOTE_BODY}>
               <p className="text-body-sm text-ink-2">
-                The sample is on the bench. The laboratory enters the analyte values here, and a
-                pathologist then releases the report.
+                The sample is on the bench. The laboratory enters the analyte values here, and the
+                laboratory then releases the report.
               </p>
             </Panel>
           )}
@@ -287,7 +287,7 @@ export default async function LabOrderPage({
                   </TBody>
                 </Table>
                 <FormFooter
-                  note="Nothing is pre-selected: choose or type each result yourself. Once saved, a value is changed only by a correction with a reason, and every change is kept. Results stay inside the laboratory until a pathologist releases them."
+                  note="Nothing is pre-selected: choose or type each result yourself. Once saved, a value is changed only by a correction with a reason, and every change is kept. Results stay inside the laboratory until the laboratory releases them."
                 >
                   <SubmitButton>Save Results</SubmitButton>
                 </FormFooter>
@@ -427,7 +427,7 @@ export default async function LabOrderPage({
 
         {/* ── The rail ─────────────────────────────────────────────────────── */}
         <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-stack">
-          <Panel title="Validation" className="order-2" bodyClassName={NOTE_BODY}>
+          <Panel title="Release" className="order-2" bodyClassName={NOTE_BODY}>
             {stage === "validated" ? (
               <>
                 <p className="flex items-start gap-[8px] text-body-sm text-ink-2">
@@ -460,7 +460,7 @@ export default async function LabOrderPage({
                 <p className="text-body-sm text-ink-2">
                   {results.length} analyte{results.length === 1 ? "" : "s"} entered
                   {ctx.enteredAt ? ` on ${fmtDateTime(ctx.enteredAt)}` : ""}. Nothing prints until
-                  a pathologist releases the report.
+                  the laboratory releases the report.
                 </p>
                 <EnteredBy names={ctx.enteredByNames} />
                 {releases && (
@@ -482,8 +482,8 @@ export default async function LabOrderPage({
             ) : (
               <p className="text-body-sm text-ink-3">
                 {stage === "ordered"
-                  ? "Collect the specimen, enter the analyte values, and a pathologist releases the report."
-                  : "Enter the analyte values on the left. A pathologist then releases the report. Until then it cannot be printed."}
+                  ? "Collect the specimen, enter the analyte values, and the laboratory releases the report."
+                  : "Enter the analyte values on the left. The laboratory then releases the report. Until then it cannot be printed."}
               </p>
             )}
           </Panel>
