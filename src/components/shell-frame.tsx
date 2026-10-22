@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Check, ChevronRight, ChevronsUpDown, Menu, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react";
-import { SidebarNav, type NavItem, activeItem, useRailTooltip } from "@/components/sidebar-nav";
+import { ChevronRight, Menu, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react";
+import { SidebarNav, type NavItem, type RailMode, activeItem, useRailTooltip } from "@/components/sidebar-nav";
 import { RoleSwitcher } from "@/components/role-switcher";
 import { ResetButton } from "@/components/reset-button";
 import { cn } from "@/lib/utils";
@@ -19,11 +19,73 @@ import { canSearchPatients } from "@/lib/access";
 import type { Flash } from "@/lib/flash";
 
 type U = { id: number; name: string; role: string };
+type Hospital = { name: string; tagline: string; logoUrl: string };
 
 /**
- * Client half of the shell: sidebar collapse (desktop, remembered in a
- * cookie), the mobile navigation drawer, and the header. Everything below
- * 1024px navigates through the drawer.
+ * The saved rail choice (SIDEBAR_COOKIE, read on the server) as a rail mode:
+ * true ("1") collapsed, false ("0") expanded, null (no saved choice) auto,
+ * which is icons from 1024 to 1279px and labels from 1280px (D-38).
+ */
+function railModeFrom(initialCollapsed: boolean | null | undefined): RailMode {
+  return initialCollapsed === true ? "collapsed" : initialCollapsed === false ? "expanded" : "auto";
+}
+
+/*
+ * Class sets per rail mode, written out in full so Tailwind sees every class
+ * in source. "auto" is the icon rail below xl and the labelled rail from xl.
+ */
+
+/** Desktop rail width. */
+const RAIL_WIDTH: Record<RailMode, string> = {
+  expanded: "w-[280px]",
+  collapsed: "w-[76px]",
+  auto: "w-[76px] xl:w-[280px]",
+};
+
+/** Content column offset: the rail is fixed, so the column makes room for it. */
+const CONTENT_OFFSET: Record<RailMode, string> = {
+  expanded: "lg:pl-[280px]",
+  collapsed: "lg:pl-[76px]",
+  auto: "lg:pl-[76px] xl:pl-[280px]",
+};
+
+const BRAND_ROW: Record<RailMode, string> = {
+  expanded: "px-[20px]",
+  collapsed: "justify-center px-0",
+  auto: "justify-center px-0 xl:justify-start xl:px-[20px]",
+};
+
+/** "RF HEALTH" and the hospital name beside the mark. Not rendered when collapsed. */
+const BRAND_WORDS: Record<Exclude<RailMode, "collapsed">, string> = {
+  expanded: "min-w-0",
+  auto: "hidden min-w-0 xl:block",
+};
+
+const FOOTER: Record<RailMode, string> = {
+  expanded: "px-[16px]",
+  collapsed: "flex flex-col items-center gap-[6px]",
+  auto: "flex flex-col items-center gap-[6px] xl:block xl:px-[16px]",
+};
+
+/** "Powered by RAPDFLY" with the environment line. Not rendered when collapsed. */
+const POWERED_FULL: Record<Exclude<RailMode, "collapsed">, string> = {
+  expanded: "mb-[6px] flex items-center gap-[10px] px-[12px] py-[6px]",
+  auto: "mb-[6px] hidden items-center gap-[10px] px-[12px] py-[6px] xl:flex",
+};
+
+/** The RAPDFLY logo alone, for the icon rail. Not rendered when expanded. */
+const POWERED_LOGO: Record<Exclude<RailMode, "expanded">, string> = {
+  collapsed: "flex h-[40px] w-[40px] items-center justify-center",
+  auto: "flex h-[40px] w-[40px] items-center justify-center xl:hidden",
+};
+
+/** Hover and press grounds shared by the rail's own buttons. */
+const RAIL_BUTTON_STATES = "text-rail-ink-2 hover:bg-white/[0.06] hover:text-white active:bg-white/[0.09]";
+
+/**
+ * Client half of the shell: the desktop rail (expanded, collapsed or auto,
+ * D-38; a choice is remembered in a cookie), the mobile navigation drawer, and
+ * the header. Everything below 1024px navigates through the drawer.
  */
 export function ShellFrame({
   nav,
@@ -45,15 +107,20 @@ export function ShellFrame({
   roleLabel: string;
   user: U;
   users: U[];
-  hospital: { name: string; tagline: string; logoUrl: string };
-  initialCollapsed: boolean;
+  hospital: Hospital;
+  /**
+   * The saved rail choice: true (collapsed), false (expanded), or null when
+   * there is none, so the rail follows the window (icons from 1024 to 1279px,
+   * labels from 1280px).
+   */
+  initialCollapsed: boolean | null;
   flash: Flash | null;
   demoMode: boolean;
   /** False on the live site: Reset Demo would wipe production. */
   canReset: boolean;
   children: React.ReactNode;
 }) {
-  const [collapsed, setCollapsed] = useState(initialCollapsed);
+  const [mode, setMode] = useState<RailMode>(() => railModeFrom(initialCollapsed));
   const [drawerOpen, setDrawerOpen] = useState(false);
   const pathname = usePathname();
   // Patient search (Ctrl+K and the header search box) is the register roles' (D-10).
@@ -80,10 +147,10 @@ export function ShellFrame({
     };
   }, [drawerOpen]);
 
-  const toggleCollapsed = () => {
-    const next = !collapsed;
-    setCollapsed(next);
-    document.cookie = `${SIDEBAR_COOKIE}=${next ? "1" : "0"}; path=/; max-age=31536000; samesite=lax`;
+  // An explicit choice replaces "auto" and is remembered (same cookie as before).
+  const chooseRail = (next: "expanded" | "collapsed") => {
+    setMode(next);
+    document.cookie = `${SIDEBAR_COOKIE}=${next === "collapsed" ? "1" : "0"}; path=/; max-age=31536000; samesite=lax`;
   };
 
   const current = activeItem(nav, pathname) ?? activeItem(allNav, pathname);
@@ -93,18 +160,20 @@ export function ShellFrame({
       {/* Keyboard users skip the sidebar and header straight to the page. */}
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-1/2 focus:top-[64px] focus:-translate-x-1/2 focus:z-[70] focus:rounded-[8px] focus:border focus:border-line focus:bg-white focus:px-[14px] focus:py-[10px] focus:text-[13px] focus:font-semibold focus:text-accent focus:shadow-[var(--shadow-pop)]"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-1/2 focus:top-[64px] focus:-translate-x-1/2 focus:z-[70] focus:rounded-control focus:border focus:border-line focus:bg-surface focus:px-[14px] focus:py-[10px] focus:text-body-sm focus:font-semibold focus:text-accent focus:shadow-pop"
       >
         Skip to content
       </a>
 
       {/* ── Desktop sidebar ──────────────────────────────────────────────── */}
       <aside
+        id="app-sidebar"
         data-app-sidebar
+        data-rail={mode}
         aria-label="Primary"
         className={cn(
-          "fixed inset-y-0 left-0 z-30 hidden flex-col bg-rail text-rail-ink transition-[width] duration-200 ease-out lg:flex",
-          collapsed ? "w-[76px]" : "w-[280px]"
+          "fixed inset-y-0 left-0 z-30 hidden flex-col bg-rail text-rail-ink transition-[width] duration-200 ease-emphasized motion-reduce:transition-none lg:flex",
+          RAIL_WIDTH[mode]
         )}
       >
         <SidebarBody
@@ -113,8 +182,8 @@ export function ShellFrame({
           role={role}
           roleLabel={roleLabel}
           hospital={hospital}
-          collapsed={collapsed}
-          footer={<CollapseButton collapsed={collapsed} onClick={toggleCollapsed} />}
+          mode={mode}
+          footer={<RailToggle mode={mode} onChoose={chooseRail} />}
         />
       </aside>
 
@@ -131,7 +200,7 @@ export function ShellFrame({
           />
           <aside
             data-app-sidebar
-            className="drawer-in absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col bg-rail text-rail-ink shadow-[0_8px_32px_rgb(0_0_0/0.28)]"
+            className="drawer-in absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col bg-rail text-rail-ink shadow-overlay"
           >
             <SidebarBody
               demoMode={demoMode}
@@ -139,16 +208,16 @@ export function ShellFrame({
               role={role}
               roleLabel={roleLabel}
               hospital={hospital}
-              collapsed={false}
+              mode="expanded"
               headerAction={
                 <button
                   ref={drawerCloseRef}
                   type="button"
                   onClick={() => setDrawerOpen(false)}
                   aria-label="Close navigation"
-                  className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-rail-ink-2 transition-colors duration-150 hover:bg-white/[0.06] hover:text-white"
+                  className="flex h-[40px] w-[40px] items-center justify-center rounded-control text-rail-ink-2 hover:bg-white/[0.06] hover:text-white"
                 >
-                  <X size={18} strokeWidth={1.75} />
+                  <X size={18} strokeWidth={1.75} aria-hidden />
                 </button>
               }
             />
@@ -159,8 +228,8 @@ export function ShellFrame({
       {/* ── Header + content ─────────────────────────────────────────────── */}
       <div
         className={cn(
-          "flex min-h-dvh min-w-0 flex-col transition-[padding] duration-200 ease-out",
-          collapsed ? "lg:pl-[76px]" : "lg:pl-[280px]"
+          "flex min-h-dvh min-w-0 flex-col transition-[padding] duration-200 ease-emphasized motion-reduce:transition-none",
+          CONTENT_OFFSET[mode]
         )}
       >
         <header
@@ -266,7 +335,7 @@ function SidebarBody({
   role,
   roleLabel,
   hospital,
-  collapsed,
+  mode,
   footer,
   headerAction,
 }: {
@@ -274,63 +343,73 @@ function SidebarBody({
   nav: NavItem[];
   role: string;
   roleLabel: string;
-  hospital: { name: string; tagline: string; logoUrl: string };
-  collapsed: boolean;
+  hospital: Hospital;
+  mode: RailMode;
   footer?: React.ReactNode;
   headerAction?: React.ReactNode;
 }) {
+  const tip = useRailTooltip(mode);
+  const hospitalId = useId();
+
   return (
     <>
-      {/* Platform brand */}
-      <div
-        className={cn(
-          "flex h-[68px] shrink-0 items-center gap-[12px] border-b border-rail-line/80",
-          collapsed ? "justify-center px-0" : "px-[20px]"
-        )}
-      >
-        <Link href="/" aria-label="RF Health home" className="flex min-w-0 items-center gap-[12px] rounded-[8px]">
+      {/* Brand row, with the hospital this deployment serves (D-38: it replaces
+          the Workspace card). 61px, so its hairline meets the header's. A div,
+          never a <header>: the app header must stay the first <header>. */}
+      <div className={cn("flex h-[61px] shrink-0 items-center gap-[12px] border-b border-rail-line/80", BRAND_ROW[mode])}>
+        <Link
+          href="/"
+          aria-label="RF Health home"
+          aria-describedby={mode !== "collapsed" ? hospitalId : undefined}
+          {...tip.props(`RF Health home, ${hospital.name}`)}
+          className="flex min-w-0 items-center gap-[12px] rounded-control"
+        >
           {/* The RF Health logo is dark green; the white tile keeps it legible
               on the navy rail without recolouring the mark. */}
-          <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center overflow-hidden rounded-[8px] bg-white">
+          <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center overflow-hidden rounded-control bg-white">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/rf-health-mark.png" alt="" width={34} height={34} className="h-[34px] w-[34px]" />
+            <img src="/brand/rf-health-mark.png" alt="" width={32} height={32} className="h-[32px] w-[32px]" />
           </span>
-          {!collapsed && (
-            <span className="min-w-0">
-              <span className="block text-[17px] font-semibold leading-[20px] tracking-[0.02em] text-white">RF HEALTH</span>
-              <span className="block text-[12px] leading-[16px] text-rail-ink-2">Healthcare Platform</span>
+          {mode !== "collapsed" && (
+            <span className={BRAND_WORDS[mode]}>
+              <span className="block text-[15px] font-semibold leading-[18px] tracking-[0.02em] text-white">RF HEALTH</span>
+              <span id={hospitalId} className="block truncate text-caption text-rail-ink-2" title={hospital.name}>
+                {hospital.name}
+              </span>
             </span>
           )}
         </Link>
         {headerAction && <span className="ml-auto">{headerAction}</span>}
+        {tip.node}
       </div>
 
-      <Workspace hospital={hospital} collapsed={collapsed} demoMode={demoMode} />
-
-      <div className="scrollbar-none min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain py-[18px]">
-        <SidebarNav items={nav} role={role} roleLabel={roleLabel} collapsed={collapsed} />
+      {/* The menu scrolls when it is taller than the window, with a thin
+          visible thumb (no hidden scrollbar). */}
+      <div className="scrollbar-rail min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain py-[16px]">
+        <SidebarNav items={nav} role={role} roleLabel={roleLabel} mode={mode} />
       </div>
 
-      <div className={cn("shrink-0 border-t border-rail-line/80 py-[12px]", collapsed ? "flex flex-col items-center gap-[6px]" : "px-[16px]")}>
-        {collapsed ? (
-          <span
-            title={`Powered by RAPDFLY · ${demoMode ? "Demo environment" : "Secure sign-in"}`}
-            className="flex h-[40px] w-[40px] items-center justify-center"
-          >
+      <div className={cn("shrink-0 border-t border-rail-line/80 py-[10px]", FOOTER[mode])}>
+        {mode !== "collapsed" && (
+          <div className={POWERED_FULL[mode]}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/rapdfly-logo.png" alt="Powered by RAPDFLY" width={22} height={22} className="h-[22px] w-[22px] rounded-[4px]" />
-          </span>
-        ) : (
-          <div className="mb-[6px] flex items-center gap-[10px] px-[12px] py-[6px]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/rapdfly-logo.png" alt="" width={22} height={22} className="h-[22px] w-[22px] shrink-0 rounded-[4px]" />
-            <p className="min-w-0 leading-[16px]">
-              <span className="block text-[12.5px] text-rail-ink-2">
+            <img src="/brand/rapdfly-logo.png" alt="" width={22} height={22} className="h-[22px] w-[22px] shrink-0 rounded-chip" />
+            <p className="min-w-0">
+              <span className="block text-label text-rail-ink-2">
                 Powered by <span className="font-semibold tracking-[0.02em] text-rail-ink">RAPDFLY</span>
               </span>
-              <span className="block text-[11.5px] text-rail-ink-2/75">{demoMode ? "Demo environment" : "Secure sign-in"}</span>
+              <span className="block text-caption text-rail-ink-2">{demoMode ? "Demo environment" : "Secure sign-in"}</span>
             </p>
           </div>
+        )}
+        {mode !== "expanded" && (
+          <span
+            title={`Powered by RAPDFLY · ${demoMode ? "Demo environment" : "Secure sign-in"}`}
+            className={POWERED_LOGO[mode]}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/rapdfly-logo.png" alt="Powered by RAPDFLY" width={22} height={22} className="h-[22px] w-[22px] rounded-chip" />
+          </span>
         )}
         {footer}
       </div>
@@ -339,128 +418,85 @@ function SidebarBody({
 }
 
 /**
- * The hospital this session works in, styled as a workspace selector. RF
- * Health runs one hospital per deployment, so the menu confirms the current
- * workspace rather than offering a switch.
+ * Collapse and Expand. Wide rail: "Collapse" with its icon at the right.
+ * Icon rail: an icon-only Expand with a tooltip. In auto mode both are in the
+ * DOM and CSS shows the one that fits the width (display: none takes the other
+ * out of the accessibility tree). A choice sets the mode and is remembered.
  */
-function Workspace({
-  hospital,
-  collapsed,
-  demoMode,
-}: {
-  hospital: { name: string; tagline: string; logoUrl: string };
-  collapsed: boolean;
-  demoMode: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const tip = useRailTooltip(collapsed && !open);
+function RailToggle({ mode, onChoose }: { mode: RailMode; onChoose: (next: "expanded" | "collapsed") => void }) {
+  const tip = useRailTooltip(mode);
+  const firstRef = useRef<HTMLButtonElement>(null);
+  const keepFocus = useRef(false);
 
+  // The first button is always the one shown after a choice (Collapse when
+  // expanded, Expand when collapsed) and React keeps its DOM node, so focus
+  // stays. Only Collapse in auto mode is removed under the user's focus: hand
+  // focus to the Expand button that replaced it.
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
+    if (!keepFocus.current) return;
+    keepFocus.current = false;
+    if (firstRef.current && document.activeElement !== firstRef.current) firstRef.current.focus();
+  }, [mode]);
 
-  return (
-    <div
-      className={cn(
-        "relative shrink-0 border-b border-rail-line/80",
-        collapsed ? "flex justify-center py-[14px]" : "px-[16px] py-[16px]"
-      )}
-    >
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        aria-label={collapsed ? `Workspace: ${hospital.name}` : undefined}
-        {...tip.props(hospital.name)}
-        className={cn(
-          "flex items-center rounded-[10px] border border-rail-line bg-rail-2/60 text-left transition-colors duration-150 hover:border-rail-hover hover:bg-rail-2",
-          collapsed ? "h-[44px] w-[44px] justify-center" : "w-full gap-[12px] px-[12px] py-[11px]"
-        )}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={hospital.logoUrl} alt="" width={32} height={32} className="h-[32px] w-[32px] shrink-0 rounded-[6px] object-contain" />
-        {!collapsed && (
-          <>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[15px] font-semibold leading-[19px] text-white">{hospital.name}</span>
-              <span className="block text-[12px] leading-[16px] text-rail-ink-2">{hospital.tagline}</span>
-            </span>
-            <ChevronsUpDown size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-rail-ink-2" />
-          </>
-        )}
-      </button>
-      {tip.node}
+  const choose = (next: "expanded" | "collapsed") => (e: React.MouseEvent<HTMLButtonElement>) => {
+    keepFocus.current = document.activeElement === e.currentTarget;
+    onChoose(next);
+  };
 
-      {open && (
-        <>
-          <button
-            type="button"
-            aria-label="Close workspace menu"
-            tabIndex={-1}
-            onClick={() => setOpen(false)}
-            className="fixed inset-0 z-40 cursor-default"
-          />
-          <div
-            role="dialog"
-            aria-label="Workspace"
-            className={cn(
-              "absolute z-50 rounded-[10px] border border-rail-line bg-rail-pop p-[6px] shadow-[0_12px_32px_rgb(0_0_0/0.3)]",
-              collapsed ? "left-[64px] top-[10px] w-[248px]" : "left-[16px] right-[16px] top-[calc(100%-8px)]"
-            )}
-          >
-            <p className="px-[10px] pb-[6px] pt-[6px] text-[11px] font-medium uppercase tracking-[0.09em] text-rail-ink-2">
-              Workspace
-            </p>
-            <div className="flex items-center gap-[10px] rounded-[8px] bg-white/[0.05] px-[10px] py-[9px]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={hospital.logoUrl} alt="" width={24} height={24} className="h-[24px] w-[24px] rounded-[5px]" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13.5px] font-medium text-white">{hospital.name}</span>
-                <span className="block truncate text-[11.5px] text-rail-ink-2">
-                  {demoMode ? "Demo environment" : hospital.tagline}
-                </span>
-              </span>
-              <Check size={15} strokeWidth={2} aria-label="Current workspace" className="shrink-0 text-rail-accent" />
-            </div>
-            <p className="px-[10px] pb-[6px] pt-[8px] text-[11.5px] leading-[16px] text-rail-ink-2">
-              This deployment serves one hospital.
-            </p>
-          </div>
-        </>
-      )}
-    </div>
+  const expand = (
+    <PanelLeftOpen size={18} strokeWidth={1.75} aria-hidden />
   );
-}
+  const collapse = (
+    <>
+      <span>Collapse</span>
+      <PanelLeftClose size={18} strokeWidth={1.75} aria-hidden />
+    </>
+  );
 
-/** Expanded: "Collapse" with its icon at the right. Collapsed: an icon-only expand control. */
-function CollapseButton({ collapsed, onClick }: { collapsed: boolean; onClick: () => void }) {
-  const tip = useRailTooltip(collapsed);
   return (
     <>
-      <button
-        type="button"
-        onClick={onClick}
-        aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        aria-expanded={!collapsed}
-        {...tip.props("Expand sidebar")}
-        className={cn(
-          "flex h-[40px] items-center rounded-[8px] text-[13px] text-rail-ink-2 transition-colors duration-150 hover:bg-white/[0.045] hover:text-white",
-          collapsed ? "w-[44px] justify-center" : "w-full justify-between px-[12px]"
-        )}
-      >
-        {collapsed ? (
-          <PanelLeftOpen size={18} strokeWidth={1.75} aria-hidden />
-        ) : (
-          <>
-            <span>Collapse</span>
-            <PanelLeftClose size={18} strokeWidth={1.75} aria-hidden />
-          </>
-        )}
-      </button>
+      {mode === "expanded" ? (
+        <button
+          ref={firstRef}
+          type="button"
+          onClick={choose("collapsed")}
+          aria-label="Collapse sidebar"
+          aria-expanded={true}
+          aria-controls="app-sidebar"
+          className={cn("flex h-[36px] w-full items-center justify-between rounded-control px-[12px] text-label", RAIL_BUTTON_STATES)}
+        >
+          {collapse}
+        </button>
+      ) : (
+        <button
+          ref={firstRef}
+          type="button"
+          onClick={choose("expanded")}
+          aria-label="Expand sidebar"
+          aria-expanded={false}
+          aria-controls="app-sidebar"
+          {...tip.props("Expand sidebar")}
+          className={cn(
+            "flex h-[40px] w-[44px] items-center justify-center rounded-control",
+            RAIL_BUTTON_STATES,
+            mode === "auto" && "xl:hidden"
+          )}
+        >
+          {expand}
+        </button>
+      )}
+      {mode === "auto" && (
+        <button
+          type="button"
+          onClick={choose("collapsed")}
+          aria-label="Collapse sidebar"
+          aria-expanded={true}
+          aria-controls="app-sidebar"
+          className={cn("hidden h-[36px] w-full items-center justify-between rounded-control px-[12px] text-label xl:flex", RAIL_BUTTON_STATES)}
+        >
+          {collapse}
+        </button>
+      )}
       {tip.node}
     </>
   );
