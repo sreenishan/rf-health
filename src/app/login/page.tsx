@@ -168,16 +168,16 @@ function BrandPanel() {
         </p>
         {/* The picker heading is the page h1 at every width, so the tagline is
             a styled paragraph. */}
-        <p className="mt-[20px] text-[26px] font-semibold leading-[1.15] tracking-[-0.025em] text-white sm:text-[30px] xl:text-[34px] min-[1600px]:text-[36px] h-860:mt-[16px] h-860:text-[28px] h-760:mt-[12px] h-760:text-[24px] h-680:text-[22px]">
+        <p className="mt-[20px] text-[26px] font-semibold leading-[1.15] tracking-[-0.025em] text-white sm:text-[30px] lg:text-[28px] min-[1366px]:text-[32px] min-[1600px]:text-[36px] h-860:mt-[16px] h-860:text-[28px] h-760:mt-[12px] h-760:text-[24px] h-680:text-[22px]">
           <span className="block">Smarter Healthcare.</span>
           <span className="block text-brand-navy-accent">One Connected Platform.</span>
         </p>
-        <p className="mt-[14px] max-w-[440px] text-[15px] leading-[24px] text-brand-navy-ink-2 h-760:hidden max-xl:[@media(max-height:960px)]:hidden">
+        <p className="mt-[14px] max-w-[440px] text-[15px] leading-[24px] text-brand-navy-ink-2 h-760:hidden lg:max-[1365px]:[@media(max-height:1024px)]:hidden">
           Securely manage patients, clinical workflows, hospital operations and healthcare data
           from one unified platform.
         </p>
 
-        <ul className="mt-[28px] grid max-w-[480px] grid-cols-1 gap-[10px] min-[420px]:grid-cols-2 min-[420px]:gap-x-[16px] h-860:mt-[20px] h-860:gap-y-[8px] h-760:mt-[16px] h-680:hidden max-xl:[@media(max-height:780px)]:hidden">
+        <ul className="mt-[28px] grid max-w-[480px] grid-cols-1 gap-[10px] min-[420px]:grid-cols-2 min-[420px]:gap-x-[16px] h-860:mt-[20px] h-860:gap-y-[8px] h-760:mt-[16px] h-680:hidden lg:max-xl:[@media(max-height:780px)]:hidden">
           {FEATURES.map(({ icon: Icon, label }) => (
             <li key={label} className="flex min-w-0 items-center gap-[12px] text-[13px] font-medium leading-[18px] text-brand-navy-ink xl:text-[14px]">
               <span className="flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-[10px] border border-brand-navy-line bg-gradient-to-b from-white/[0.06] to-white/[0.02] shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] h-860:h-[32px] h-860:w-[32px]">
@@ -238,7 +238,7 @@ export default async function LoginPage({
   }));
 
   return (
-    <div className="min-h-dvh bg-brand-canvas font-[family-name:var(--font-brand)] text-brand-ink lg:flex lg:h-dvh lg:items-center lg:overflow-hidden">
+    <div className="login-viewport min-h-dvh bg-brand-canvas font-[family-name:var(--font-brand)] text-brand-ink lg:flex lg:h-dvh lg:items-center lg:overflow-hidden">
       {/* Capped at 1440 x 1180 and centred, so a 4K screen gets a balanced
           window rather than a stretched one. */}
       <div className="mx-auto flex min-h-dvh w-full max-w-[1440px] flex-col px-[16px] sm:px-[32px] lg:h-full lg:max-h-[1180px] lg:min-h-0 lg:px-[40px]">
