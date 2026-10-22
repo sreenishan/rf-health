@@ -1,7 +1,7 @@
 import { asc, desc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BedDouble, CalendarDays, CheckCircle2, FileSignature, FlaskConical, IndianRupee, Lock, Printer } from "lucide-react";
+import { BedDouble, CalendarDays, CheckCircle2, FileSignature, FlaskConical, Lock, Printer } from "lucide-react";
 import {
   db,
   admission,
@@ -236,10 +236,12 @@ export default async function InpatientChartPage({
       <ReadOnlyNotice show={!writesRound} />
 
       {/* ── Stay context. Figures first (one card of cells with hairline
-          separators, as on the OPD Queue), the facts that carry them after. ── */}
+          separators, as on the OPD Queue), the facts that carry them after.
+          No money on the clinical chart (D-55): the advance stays on the bed
+          detail and billing screens. ── */}
       <section aria-label="Stay summary" className="@container mb-[20px]">
         <Card as="div">
-          <ul className="grid grid-cols-2 gap-px bg-line @min-[720px]:grid-cols-5">
+          <ul className="grid grid-cols-2 gap-px bg-line @min-[720px]:grid-cols-4">
             <StatCell label="Day of stay" icon={<CalendarDays />}>
               <FigureValue value={`Day ${stay}`} size="md" className="mt-[6px]" />
               <span className="mt-[2px] text-label tnum text-ink-3">{fmtDate(adm.admittedAt)}</span>
@@ -248,17 +250,11 @@ export default async function InpatientChartPage({
               <FigureValue value={place?.bedNumber ?? "–"} size="md" className="mt-[6px]" />
               <span className="mt-[2px] text-label text-ink-3">{place?.wardName ?? "Not allotted"}</span>
             </StatCell>
-            <StatCell label="Advance paid" icon={<IndianRupee />}>
-              <FigureValue value={inr(adm.advanceAmount)} size="md" className="mt-[6px]" />
-              {place && (
-                <span className="mt-[2px] text-label tnum text-ink-3">{`${inr(place.dailyRate)} room rent / day`}</span>
-              )}
-            </StatCell>
             <StatCell label="Notes signed" icon={<FileSignature />}>
               <FigureValue value={notes.length} size="md" className="mt-[6px]" />
               <span className="mt-[2px] text-label text-ink-3">on this encounter</span>
             </StatCell>
-            <StatCell label="Investigations" icon={<FlaskConical />} className="col-span-2 @min-[720px]:col-span-1">
+            <StatCell label="Investigations" icon={<FlaskConical />}>
               <FigureValue value={investigations.length} size="md" className="mt-[6px]" />
               <span className="mt-[2px] text-label tnum text-ink-3">
                 {investigations.length ? inr(labTotal) : "none ordered"}
