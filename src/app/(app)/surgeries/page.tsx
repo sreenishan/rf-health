@@ -10,8 +10,6 @@ import {
   Scissors,
   type LucideIcon,
 } from "lucide-react";
-import { asc } from "drizzle-orm";
-import { consultant, db } from "@/lib/db";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { parsePositiveId } from "@/lib/surgery";
@@ -22,7 +20,8 @@ import { Input, Select } from "@/components/ui/field";
 import { FilterChips } from "@/components/ui/filter-chips";
 import { BusyRegion } from "@/components/ui/link-pending";
 import { EmptyState, PageHeader } from "@/components/ui/panel";
-import { isoDate, parseIsoDate, withParams } from "../appointments/_lib/scheduling";
+import { isoDate, parseIsoDate } from "../appointments/_lib/scheduling";
+import { defaultListTab, listHref } from "./_lib/list-tab";
 import {
   LIST_LIMIT,
   LIST_TABS,
@@ -45,7 +44,10 @@ export const dynamic = "force-dynamic";
  * the tab counts follow them. Filters are GET parameters, so a filtered list
  * can be linked to and the back button works.
  *
- * Doctors plan and run surgery cases; front desk and nurses read this list.
+ * Doctors plan and run surgery cases; front desk and nurses read this list,
+ * so it opens for them on Scheduled (D-53) and for everyone else on Awaiting
+ * review. The surgeon filter offers the consultants of a specialty that
+ * performs surgery (UI-47), the same list Plan Surgery offers.
  */
 
 const EMPTY: Record<ListTab, { title: string; message: string }> = {
@@ -91,31 +93,34 @@ export default async function SurgeriesPage({
 }) {
   const user = await requirePageAccess();
   const sp = await searchParams;
-  const tab: ListTab = isListTab(sp.tab) ? sp.tab : "awaiting";
+  // D-53: nurses and the front desk open on Scheduled, everyone else on Awaiting review (_lib/list-tab.ts).
+  const opensOn = defaultListTab(user.role);
+  const tab: ListTab = isListTab(sp.tab) ? sp.tab : opensOn;
   const from = parseDay(sp.from);
   const to = parseDay(sp.to);
   // A positive whole id or no filter at all: "abc", "-3", "1.5" and "1e3" are ignored.
   const surgeonId = parsePositiveId(sp.surgeon) ?? undefined;
 
   const mayPlan = canAct(user.role, "planSurgery") && canAccess(user.role, "/surgeries/new");
-  const [surgeons, rows, counts, plannable] = await Promise.all([
-    db.select({ id: consultant.id, name: consultant.name, department: consultant.department }).from(consultant).orderBy(asc(consultant.name)),
+  // UI-47: the surgeon filter offers the consultants a surgery can be planned
+  // with (a specialty that performs surgery), the list Plan Surgery offers,
+  // not every consultant in the hospital.
+  const [surgeons, rows, counts] = await Promise.all([
+    plannableSurgeons(),
     listSurgeries({ tab, from, to, surgeonId }),
     countSurgeries({ from, to, surgeonId }),
-    mayPlan ? plannableSurgeons() : Promise.resolve([]),
   ]);
   // Planning needs at least one consultant in a specialty that performs surgery.
-  const canPlan = mayPlan && plannable.length > 0;
+  const canPlan = mayPlan && surgeons.length > 0;
   const surgeon = surgeons.find((s) => s.id === surgeonId);
   const filtered = !!surgeonId || !!from || !!to;
   const href = (over: { tab?: ListTab }) =>
-    withParams("/surgeries", {
-      tab: (over.tab ?? tab) === "awaiting" ? undefined : (over.tab ?? tab),
+    listHref(over.tab ?? tab, opensOn, {
       from: from ? isoDate(from) : undefined,
       to: to ? isoDate(to) : undefined,
       surgeon: surgeonId,
     });
-  const clearHref = withParams("/surgeries", { tab: tab === "awaiting" ? undefined : tab });
+  const clearHref = listHref(tab, opensOn);
   const now = new Date();
 
   const planButton = canPlan ? (
@@ -180,7 +185,7 @@ export default async function SurgeriesPage({
             action="/surgeries"
             className="flex flex-wrap items-end gap-x-[12px] gap-y-[12px] border-b border-line bg-surface-3/60 px-gutter-sm py-[14px] sm:px-gutter"
           >
-            {tab !== "awaiting" && <input type="hidden" name="tab" value={tab} />}
+            {tab !== opensOn && <input type="hidden" name="tab" value={tab} />}
             <label className="w-full min-w-0 sm:w-[280px]">
               <span className="mb-[6px] block text-label font-medium text-ink-2">Surgeon</span>
               <Select name="surgeon" defaultValue={surgeonId ? String(surgeonId) : ""}>
