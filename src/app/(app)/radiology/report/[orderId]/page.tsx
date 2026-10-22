@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckCircle2, Printer } from "lucide-react";
+import { CheckCircle2, ChevronRight, Printer } from "lucide-react";
 import { addRadiologyAddendum, markStudyPerformed, saveRadiologyReport } from "@/app/actions/diagnostics";
 import { getCurrentUser, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
@@ -282,15 +282,31 @@ export default async function RadiologyReportPage({
             </Panel>
           )}
 
+          {/* ── UI-30: the rare action recedes. An addendum is the exception on a
+              signed report, so its form waits behind a closed disclosure under
+              the report and its addenda; Open Report stays the page's action. */}
           {canAddAddendum && (
-            <form action={addRadiologyAddendum}>
-              <input type="hidden" name="orderId" value={order.id} />
-              <input type="hidden" name="basis" value={addenda.length} />
-              <Panel
-                title="Add Addendum"
-                note="signed and dated; the report above never changes, and the referring doctor is alerted"
-                bodyClassName="p-0"
-              >
+            <details
+              data-addendum-disclosure
+              className="group/addendum overflow-clip rounded-card border border-line bg-surface shadow-card"
+            >
+              <summary className="focus-inset flex min-h-[52px] cursor-pointer list-none items-center gap-[10px] px-gutter-sm py-[10px] hover:bg-surface-3 sm:px-gutter [&::-webkit-details-marker]:hidden">
+                <ChevronRight
+                  size={16}
+                  strokeWidth={2}
+                  aria-hidden
+                  className="shrink-0 text-ink-3 transition-transform duration-150 group-open/addendum:rotate-90 motion-reduce:transition-none"
+                />
+                <span className="flex min-w-0 flex-1 flex-col gap-[2px] sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-[8px]">
+                  <span className="text-card-title font-semibold text-ink">Add Addendum</span>
+                  <span className="text-label text-ink-3">
+                    signed and dated; the report above never changes, and the referring doctor is alerted
+                  </span>
+                </span>
+              </summary>
+              <form action={addRadiologyAddendum} className="border-t border-line">
+                <input type="hidden" name="orderId" value={order.id} />
+                <input type="hidden" name="basis" value={addenda.length} />
                 <div className="space-y-[16px] px-gutter-sm py-[16px] sm:px-gutter">
                   <div className="max-w-full sm:w-[320px]">
                     <Label htmlFor="addendum-reason" required>
@@ -348,8 +364,8 @@ export default async function RadiologyReportPage({
                   </p>
                   <SubmitButton className="shrink-0 self-end sm:self-auto">Sign Addendum</SubmitButton>
                 </div>
-              </Panel>
-            </form>
+              </form>
+            </details>
           )}
         </div>
 
