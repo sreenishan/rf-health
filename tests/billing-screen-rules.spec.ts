@@ -14,6 +14,14 @@ import { finalBillPrompt, voidBillPrompt } from "../src/app/(app)/billing/_lib/c
  *    which asks on the first press with the figures on the screen, and sends
  *    the form only on Confirm. The two forms themselves (action, hidden
  *    encounterId, the void's required reason) are unchanged.
+ *  - The redesign (presentation only): no page breadcrumb (the app header's is
+ *    the one), the way back as the heading's action; the shared pieces in
+ *    place of billing's own copies (WAVE-PLAN section 12: RailList/RailRow,
+ *    LedgerRow, Progress for the payer split, StatValue for the figures,
+ *    Label htmlFor for the captions); panel titles on the shared CardTitle
+ *    rather than hand-rolled 12px h2s; type on the tokens, no px font
+ *    literals; and every hook the other specs read kept (data-* attributes,
+ *    the ledger's seven columns, UI-17's layout classes).
  */
 
 const REPO = path.resolve(__dirname, "..");
@@ -99,6 +107,98 @@ test("D-43: the confirm control asks on the first press and sends only on Confir
   expect(body).not.toMatch(/<(input|Input|select|Select|textarea|Textarea)[\s>]/);
   // The hook: idle in the server HTML, ready once the script runs, confirming while it asks.
   expect(body).toContain('data-confirm-submit={confirming ? "confirming" : ready ? "ready" : "idle"}');
+});
+
+/* ── The redesign: presentation only ─────────────────────────────────────── */
+
+const FIGURES = "src/app/(app)/billing/_lib/figures.tsx";
+
+test("no page breadcrumb: the way back to the worklist is the heading's action", () => {
+  const page = code(PAGE);
+  const header = page.match(/<PageHeader[\s\S]*?\/>\s*\n\s*<PatientHeader/)?.[0] ?? "";
+  expect(header, "the page heading").not.toBe("");
+  expect(header, "no breadcrumb prop").not.toMatch(/\bbreadcrumb=/);
+  expect(header).toContain('title="Post Charges"');
+  expect(header).toMatch(
+    /actions=\{\s*<Link href="\/billing" className=\{buttonVariants\(\{ variant: "ghost" \}\)\}>\s*<ArrowLeft size=\{15\} strokeWidth=\{2\} aria-hidden \/>\s*Back to Billable Encounters\s*<\/Link>\s*\}/
+  );
+});
+
+test("billing keeps no copy of a shared piece: rail rows, ledger rows, split bar and captions are the shared set", () => {
+  // The module declares only the Figure adapter and the payer split; none of the replaced copies.
+  const figures = code(FIGURES);
+  for (const copy of ["Cap", "SplitBar", "LedgerRow", "RailRow", "RailList"]) {
+    expect(figures, `${FIGURES}: no ${copy}`).not.toMatch(new RegExp(`function ${copy}\\b`));
+  }
+  // Figure is the shared StatValue, with no look of its own; the split is the shared Progress.
+  expect(figures).toMatch(
+    /return \(?\s*<StatValue label=\{label\} value=\{value\} note=\{note\} tone=\{tone\} size=\{FIGURE_SIZE\[size\]\} className=\{className\} \/>\s*\)?;/
+  );
+  expect(figures).toContain('import { Progress } from "@/components/ui/progress";');
+  expect(figures).toMatch(/<Progress\s+total=\{payer \+ patient\}/);
+
+  // The screen takes each piece from the shared set.
+  const page = code(PAGE);
+  expect(page).toContain('import { LedgerRow } from "@/components/ui/ledger-row";');
+  expect(page).toContain('import { RailList, RailRow } from "@/components/ui/rail-list";');
+  expect(page).toContain('import { Input, Label, Select } from "@/components/ui/field";');
+  expect(page).toContain('import { FIGURE_SIZE, FigureValue, StatValue } from "@/components/ui/stat";');
+  expect(page).toContain('import { PayerPatientSplit } from "../_lib/figures";');
+  expect(page, "no SplitBar left").not.toMatch(/<SplitBar\b/);
+  expect(page, "no Cap left").not.toMatch(/<Cap\b/);
+  expect(page).toMatch(/<StatValue\s+label="Gross charges posted"\s+value=\{inr\(summary\.gross\)\}\s+size="lg"/);
+});
+
+test("panel titles are the shared CardTitle and the type is on the tokens", () => {
+  const page = code(PAGE);
+  // No hand-rolled panel heading and no px font size: the type scale's tokens only.
+  expect(page, "no hand-rolled 12px h2").not.toMatch(/<h2 className="[^"]*text-\[/);
+  expect(page, "no px font sizes").not.toMatch(/text-\[\d+(\.\d+)?px\]/);
+  // Tailwind's numeric steps are 3.25px here: px values and tokens only (p-0 is nothing at any root size).
+  expect(page, "no numeric spacing steps").not.toMatch(/\b(?:p|px|py|pt|pb|m|mt|mb|ml|gap|space-y|h)-[1-9](?:\.\d)?\b/);
+  // String titles with their basis beside them.
+  for (const title of ["Add Charge", "Posted Charges", "Prescriptions"]) {
+    expect(page, title).toMatch(new RegExp(`<Panel\\s+title="${title}"\\s+note=`));
+  }
+  expect(page).toMatch(/<CardTitle\s+title="Unbilled Items"/);
+});
+
+test("every hook the specs read is kept: data attributes, the ledger's columns, the layout of UI-17", () => {
+  const page = code(PAGE);
+  for (const hook of [
+    "data-bill-layout",
+    "data-bill-rail",
+    "data-add-charge",
+    "data-possibly-charged",
+    "data-reversal-hint",
+    "data-running-note",
+    "data-line-id={l.id}",
+    "data-source={`${item.sourceKind}:${item.sourceId}`}",
+    'data-running={item.running ? "" : undefined}',
+  ]) {
+    expect(page, hook).toContain(hook);
+  }
+  // Two columns from xl with the rail sticky only there; the Add Charge row by its own width (UI-17).
+  expect(page).toContain("xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]");
+  expect(page).toContain("xl:sticky xl:top-[184px]");
+  expect(page).toContain("@min-[680px]:grid-cols-[minmax(0,1fr)_140px_58px_104px_auto]");
+  // The posted ledger keeps its seven columns, in order, and its totals row its seven cells.
+  const head = page.match(/<TH className="w-\[44px\]">#<\/TH>[\s\S]*?<\/tr>/)?.[0] ?? "";
+  expect([...head.matchAll(/<TH\b[^>]*>\s*([^<]*?)\s*<\/TH>/g)].map((m) => m[1])).toEqual([
+    "#",
+    "Description",
+    "Qty",
+    "Rate",
+    "Amount",
+    "Payer",
+    "Patient",
+  ]);
+  const foot = page.match(/<tfoot className="border-t-2 border-ink">[\s\S]*?<\/tfoot>/)?.[0] ?? "";
+  expect(foot.match(/<TD\b/g) ?? []).toHaveLength(7);
+  expect(foot).toContain("Gross Total");
+  // The NoImplicitSubmit guards stay first in their forms.
+  expect(page).toMatch(/<form\s+action=\{addManualLine\}\s+data-add-charge[^>]*>\s*<NoImplicitSubmit \/>/);
+  expect(page).toMatch(/<form\s+action=\{reverseBillLine\}[^>]*>\s*<NoImplicitSubmit \/>/);
 });
 
 test("D-43: no em dash in the questions or the screen", () => {
