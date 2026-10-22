@@ -2,15 +2,15 @@ import Link from "next/link";
 import { Search, UserPlus, UserRoundSearch } from "lucide-react";
 import { asc, desc, ilike, or, sql } from "drizzle-orm";
 import { db, patient, type Patient } from "@/lib/db";
-import { APPOINTMENT_STATUS } from "@/lib/constants";
 import { ageSex, cn, fmtDate } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { EmptyState, Panel, Stat } from "@/components/ui/panel";
+import { Progress } from "@/components/ui/progress";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
 import { PatientHeader } from "@/components/patient-header";
-import { APPOINTMENT_TONE, withParams, type AppointmentStatus } from "./scheduling";
+import { ApptStatus } from "../_components/ui";
+import { withParams } from "./scheduling";
 
 /**
  * The bespoke layer the two scheduling screens share — the instrument-panel
@@ -81,15 +81,13 @@ export function FillMeter({
   total: number;
   className?: string;
 }) {
-  const pct = total === 0 ? 0 : (filled / total) * 100;
   return (
-    <span
-      role="img"
-      aria-label={`${filled} of ${total} slots booked`}
-      className={cn("flex h-1.5 w-24 shrink-0 overflow-hidden rounded-[1px] bg-line", className)}
-    >
-      <span className="block h-full bg-info" style={{ width: `${pct}%` }} />
-    </span>
+    <Progress
+      segments={[{ value: filled, tone: "info", label: "booked" }]}
+      total={total}
+      label={`${filled} of ${total} slots booked`}
+      className={cn("h-1.5 w-24 shrink-0 rounded-[1px]", className)}
+    />
   );
 }
 
@@ -108,14 +106,9 @@ export function StepTitle({ n, label, note }: { n: number; label: string; note?:
   );
 }
 
-/** A booked slot's own status, in the same shape as every other badge. */
+/** A booked slot's own status: the same pill as the Appointments views (icon and word). */
 export function AppointmentBadge({ status }: { status: string }) {
-  const key = status as AppointmentStatus;
-  return (
-    <Badge tone={APPOINTMENT_TONE[key] ?? "neutral"} dot>
-      {APPOINTMENT_STATUS[key] ?? status}
-    </Badge>
-  );
+  return <ApptStatus status={status} />;
 }
 
 /* ── Patient picker ───────────────────────────────────────────────────────── */

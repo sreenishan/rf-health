@@ -120,7 +120,7 @@ export function PasswordDisclosure({ username, open }: { username?: string; open
 /** Username and password. Plain HTML form posting to the signIn action. */
 export function PasswordForm({ username, compact = false }: { username?: string; compact?: boolean }) {
   const input =
-    "login-focus h-[44px] w-full rounded-[10px] border border-brand-line bg-white px-[14px] text-[15px] text-brand-ink shadow-[0_1px_2px_rgb(15_29_43/0.04)] placeholder:text-brand-ink-3 hover:border-[#cbd5e1] focus:border-brand-accent focus:outline-none lg:text-[14px] h-860:h-[40px] h-680:h-[36px]";
+    "login-focus h-[44px] w-full rounded-[10px] border border-brand-field bg-white px-[14px] text-[15px] text-brand-ink shadow-[0_1px_2px_rgb(15_29_43/0.04)] placeholder:text-brand-ink-3 hover:border-brand-field-hover focus:border-brand-accent focus:outline-none lg:text-[14px] h-860:h-[40px] h-680:h-[36px]";
   const label = "mb-[6px] block text-[13px] font-medium text-brand-ink-2 h-680:mb-[4px] h-680:text-[12px]";
   return (
     <form

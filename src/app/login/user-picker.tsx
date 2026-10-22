@@ -64,8 +64,8 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
           aria-label="Search users or roles"
           aria-controls="login-profiles"
           className={cn(
-            "login-focus h-[48px] w-full rounded-[12px] border border-brand-line bg-white pl-[44px] pr-[44px] text-[15px] text-brand-ink shadow-[0_1px_2px_rgb(15_29_43/0.04)] placeholder:text-brand-ink-3",
-            "hover:border-[#cbd5e1] focus:border-brand-accent focus:outline-none [&::-webkit-search-cancel-button]:hidden",
+            "login-focus h-[48px] w-full rounded-[12px] border border-brand-field bg-white pl-[44px] pr-[44px] text-[15px] text-brand-ink shadow-[0_1px_2px_rgb(15_29_43/0.04)] placeholder:text-brand-ink-3",
+            "hover:border-brand-field-hover focus:border-brand-accent focus:outline-none [&::-webkit-search-cancel-button]:hidden",
             "lg:h-[46px] lg:text-[14px] h-860:h-[42px] h-680:h-[40px] h-600:h-[38px]",
           )}
         />
