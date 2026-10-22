@@ -63,8 +63,8 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
         {q ? `${visible.length} of ${users.length} profiles shown` : ""}
       </p>
 
-      {/* The only region that scrolls on desktop, and only when the viewport is
-          too short for all ten cards. */}
+      {/* On desktop the cards sit two to a row and compact on short windows, so
+          all of them fit without a scrollbar; overflow stays only as a guard. */}
       <div className="-mx-[4px] mt-[16px] min-h-0 flex-1 overflow-y-auto px-[4px] pb-[4px] pt-[2px]">
         {visible.length === 0 ? (
           <div className="rounded-[12px] border border-dashed border-brand-line px-[20px] py-[32px] text-center">
@@ -78,7 +78,7 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
             </button>
           </div>
         ) : (
-          <ul id="login-profiles" className="flex flex-col gap-[8px]">
+          <ul id="login-profiles" className="flex flex-col gap-[8px] lg:grid lg:grid-cols-2 h-680:gap-[6px]">
             {visible.map((u) => {
               const selected = selectedId === u.id;
               return (
@@ -93,7 +93,7 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
                       aria-label={`${u.name}, ${u.roleLabel}`}
                       aria-busy={selected || undefined}
                       className={cn(
-                        "login-focus group flex min-h-[64px] w-full items-center gap-[14px] rounded-[12px] border bg-white px-[16px] py-[12px] text-left",
+                        "login-focus group flex min-h-[64px] w-full items-center gap-[14px] rounded-[12px] border bg-white px-[16px] py-[12px] text-left lg:min-h-0 lg:gap-[12px] lg:px-[14px] lg:py-[8px] h-680:py-[6px] h-600:py-[4px]",
                         "hover:border-brand-accent-border hover:bg-brand-accent-soft",
                         selected
                           ? "border-brand-accent-border bg-brand-accent-soft shadow-[inset_3px_0_0_var(--color-brand-accent)]"
@@ -103,7 +103,7 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
                       <span
                         aria-hidden
                         className={cn(
-                          "flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full text-[14px] font-semibold",
+                          "flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full text-[14px] font-semibold lg:h-[36px] lg:w-[36px] h-600:h-[32px] h-600:w-[32px]",
                           selected
                             ? "bg-brand-accent text-white"
                             : "bg-brand-canvas text-brand-navy-2 ring-1 ring-brand-line group-hover:bg-white group-hover:ring-brand-accent-border",
@@ -112,16 +112,16 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
                         {u.name.replace(/^Dr\.\s+|^Sr\.\s+/, "").charAt(0)}
                       </span>
 
-                      <span className="min-w-0 flex-1">
+                      <span className="min-w-0 flex-1 lg:flex lg:flex-col">
                         <span className="block truncate text-[15px] font-semibold leading-[20px] tracking-[-0.01em] text-brand-ink">
                           {u.name}
                         </span>
-                        <span className="mt-[2px] line-clamp-2 text-[13px] leading-[18px] text-brand-ink-2 sm:block sm:truncate">
+                        <span className="mt-[2px] line-clamp-2 text-[13px] leading-[18px] text-brand-ink-2 sm:block sm:truncate lg:order-2 lg:mt-0 h-860:hidden lg:[main:has(details[open])_&]:hidden">
                           {u.scope}
                         </span>
                         <span
                           aria-hidden
-                          className="mt-[4px] block text-[11px] font-semibold uppercase leading-[16px] tracking-[0.06em] text-[#3f5870] sm:hidden"
+                          className="mt-[4px] block text-[11px] font-semibold uppercase leading-[16px] tracking-[0.06em] text-[#3f5870] sm:hidden lg:order-1 lg:mt-0 lg:block"
                         >
                           {u.roleLabel}
                         </span>
@@ -129,7 +129,7 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
 
                       <span
                         aria-hidden
-                        className="hidden shrink-0 rounded-[6px] border border-[#dde5ee] bg-[#f5f8fb] px-[8px] py-[3px] text-[11px] font-semibold uppercase leading-[16px] tracking-[0.06em] text-[#3f5870] sm:inline-block"
+                        className="hidden shrink-0 rounded-[6px] border border-[#dde5ee] bg-[#f5f8fb] px-[8px] py-[3px] text-[11px] font-semibold uppercase leading-[16px] tracking-[0.06em] text-[#3f5870] sm:inline-block lg:hidden"
                       >
                         {u.roleLabel}
                       </span>

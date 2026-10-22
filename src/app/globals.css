@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* Short desktop windows (lg and up only). The sign-in page has no inner
+   scrollbars, so it tightens and sheds secondary content in steps as the
+   window gets shorter; below lg the page scrolls as a document instead. */
+@custom-variant h-860 (@media (min-width: 64rem) and (max-height: 860px));
+@custom-variant h-760 (@media (min-width: 64rem) and (max-height: 760px));
+@custom-variant h-680 (@media (min-width: 64rem) and (max-height: 680px));
+@custom-variant h-600 (@media (min-width: 64rem) and (max-height: 600px));
+
 /* ═══════════════════════════════════════════════════════════════════════════
    RF HEALTH design system.
    Enterprise clinical software: navy structure, one healthcare-teal accent for
