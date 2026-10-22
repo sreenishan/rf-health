@@ -6,7 +6,8 @@ import { canAccess, getCurrentUser } from "@/lib/auth";
 import { AllergyChip, BloodGroupChip, allergyState } from "@/components/allergy-status";
 import { ENCOUNTER_STATUS, type EncounterStatus } from "@/lib/constants";
 import { dayOfStay } from "@/lib/money";
-import { ageSex, cn, fmtDate } from "@/lib/utils";
+import { ageSex, fmtDate } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 
 export type Location =
   | { kind: "ipd"; ward: string; bed: string; day: number }
@@ -62,15 +63,27 @@ export async function currentLocation(patientId: number): Promise<Location> {
  * On desktop the banner stays pinned under the app header while the page
  * scrolls, with the patient's current location (bed, or OPD desk) beside the
  * name, so nobody charts against the wrong patient.
+ *
+ * UI-35: the banner is a solid white card (no blur over data, CONVENTIONS),
+ * pinned at one offset: flush under the app header's 61px (its 60px row and
+ * hairline), on an opaque collar of the page ground. The collar keeps the
+ * banner's resting place (3px under the header) and hides whatever scrolls
+ * beneath it, at the gap and behind the rounded corners alike.
+ *
+ * `nameAs`: the name's heading level. "h1" where the banner is the page's own
+ * title (the patient record, UI-25); "h2" (the default) on every other screen,
+ * which has its own h1. Only the element changes, never the look.
  */
 export async function PatientHeader({
   patient,
   right,
   linkToProfile = true,
+  nameAs: Name = "h2",
 }: {
   patient: Patient;
   right?: React.ReactNode;
   linkToProfile?: boolean;
+  nameAs?: "h1" | "h2";
 }) {
   const name = linkToProfile ? (
     <Link href={`/patients/${patient.id}`} className="hover:text-accent">
@@ -96,115 +109,119 @@ export async function PatientHeader({
     .toUpperCase();
 
   return (
-    <div
-      data-patient-banner
-      className="mb-[20px] overflow-hidden rounded-[12px] border border-line bg-white/95 shadow-[0_1px_2px_rgb(15_29_43/0.04),0_8px_24px_-12px_rgb(15_29_43/0.12)] backdrop-blur-[6px] lg:sticky lg:top-[64px] lg:z-10"
-    >
-      <div className="flex flex-col gap-[16px] px-[20px] py-[16px] md:flex-row md:items-center md:justify-between">
-        <div className="flex min-w-0 items-center gap-[14px]">
-          <span
-            aria-hidden
-            className="flex h-[48px] w-[48px] shrink-0 items-center justify-center rounded-full bg-rail text-[15px] font-semibold tracking-[0.02em] text-white"
-          >
-            {initials}
-          </span>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-[10px] gap-y-[6px]">
-              <h2 className="text-[19px] font-semibold leading-[24px] tracking-[-0.02em] text-ink">
-                {name}
-              </h2>
-              <span className="rounded-[6px] border border-line bg-surface-3 px-[7px] py-[2px] font-mono text-[12px] text-ink-2 tnum">
-                {patient.uhid}
-              </span>
-              {location && (
-                <span
-                  className={cn(
-                    "inline-flex items-center gap-[5px] rounded-full border px-[9px] py-[2px] text-[12px] font-medium",
-                    location.kind === "ipd"
-                      ? "border-info-border bg-info-soft text-info"
-                      : "border-warn-border bg-warn-soft text-warn"
-                  )}
-                >
-                  {location.kind === "ipd" ? (
-                    <>
-                      <BedDouble size={13} strokeWidth={2} aria-hidden />
-                      {location.ward} · {location.bed} · Day {location.day}
-                    </>
-                  ) : (
-                    <>
-                      <Stethoscope size={13} strokeWidth={2} aria-hidden />
-                      OPD · {location.department} · {location.status}
-                    </>
-                  )}
+    // The collar: pinned at the header's height (lg), the page ground above and
+    // behind the card. The negative margin cancels its 3px at rest.
+    <div className="mb-[20px] lg:sticky lg:top-[61px] lg:z-10 lg:-mt-[3px] lg:bg-canvas lg:pt-[3px]">
+      <div data-patient-banner className="overflow-hidden rounded-card border border-line bg-surface shadow-card">
+        <div className="flex flex-col gap-[16px] px-gutter-sm py-[16px] sm:px-gutter md:flex-row md:items-center md:justify-between">
+          <div className="flex min-w-0 items-center gap-[14px]">
+            <span
+              aria-hidden
+              className="flex h-[48px] w-[48px] shrink-0 items-center justify-center rounded-full bg-rail text-[15px] font-semibold tracking-[0.02em] text-white"
+            >
+              {initials}
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-[10px] gap-y-[6px]">
+                <Name className="min-w-0 break-words text-[20px] font-semibold leading-[26px] tracking-[-0.02em] text-ink">
+                  {name}
+                </Name>
+                <span className="rounded-chip border border-line bg-surface-3 px-[7px] py-[2px] font-mono text-[12px] leading-[16px] text-ink-2 tnum">
+                  {patient.uhid}
                 </span>
-              )}
+                {location && (
+                  // Where the patient is now: words and an icon on the tone's soft ground. It may
+                  // wrap on a phone rather than run past the card.
+                  <Badge
+                    tone={location.kind === "ipd" ? "info" : "warn"}
+                    icon={
+                      location.kind === "ipd" ? (
+                        <BedDouble strokeWidth={2.25} />
+                      ) : (
+                        <Stethoscope strokeWidth={2.25} />
+                      )
+                    }
+                    className="whitespace-normal px-[8px] text-[12px] leading-[18px] font-medium"
+                  >
+                    {location.kind === "ipd" ? (
+                      <span>
+                        {location.ward} · {location.bed} · Day {location.day}
+                      </span>
+                    ) : (
+                      <span>
+                        OPD · {location.department} · {location.status}
+                      </span>
+                    )}
+                  </Badge>
+                )}
+              </div>
+              <dl className="mt-[6px] flex flex-wrap items-center gap-x-[16px] gap-y-[4px] text-label text-ink-3">
+                <div className="flex items-center gap-[6px]">
+                  <dt className="sr-only">Age and sex</dt>
+                  <dd className="font-medium text-ink-2 tnum">{ageSex(patient.age, patient.sex)}</dd>
+                </div>
+                {allergy === "none-known" && (
+                  <div className="flex items-center gap-[6px]">
+                    <dt>Allergies</dt>
+                    <dd>
+                      <AllergyChip allergies={allergies} />
+                    </dd>
+                  </div>
+                )}
+                {allergy === "not-recorded" && (
+                  <div className="flex items-center gap-[6px]">
+                    <dt className="sr-only">Allergies</dt>
+                    <dd>
+                      <AllergyChip allergies={allergies} updateHref={updateHref} />
+                    </dd>
+                  </div>
+                )}
+                {patient.bloodGroup && (
+                  <div className="flex items-center gap-[6px]">
+                    <dt>Blood</dt>
+                    <dd>
+                      <BloodGroupChip group={patient.bloodGroup} />
+                    </dd>
+                  </div>
+                )}
+                <div className="flex items-center gap-[6px]">
+                  <dt className="flex">
+                    <Phone size={13} strokeWidth={1.75} aria-label="Phone" />
+                  </dt>
+                  <dd className="tnum">{patient.phone}</dd>
+                </div>
+                <div className="flex min-w-0 items-center gap-[6px]">
+                  <dt className="flex">
+                    <MapPin size={13} strokeWidth={1.75} aria-label="Address" />
+                  </dt>
+                  <dd className="max-w-[46ch] truncate" title={patient.address}>
+                    {patient.address}
+                  </dd>
+                </div>
+                <div className="flex items-center gap-[6px]">
+                  <dt className="flex">
+                    <CalendarDays size={13} strokeWidth={1.75} aria-label="Registered" />
+                  </dt>
+                  <dd className="tnum">Registered {fmtDate(patient.createdAt)}</dd>
+                </div>
+              </dl>
             </div>
-            <dl className="mt-[6px] flex flex-wrap items-center gap-x-[16px] gap-y-[4px] text-[12.5px] text-ink-3">
-              <div className="flex items-center gap-[6px]">
-                <dt className="sr-only">Age and sex</dt>
-                <dd className="font-medium text-ink-2 tnum">{ageSex(patient.age, patient.sex)}</dd>
-              </div>
-              {allergy === "none-known" && (
-                <div className="flex items-center gap-[6px]">
-                  <dt>Allergies</dt>
-                  <dd>
-                    <AllergyChip allergies={allergies} />
-                  </dd>
-                </div>
-              )}
-              {allergy === "not-recorded" && (
-                <div className="flex items-center gap-[6px]">
-                  <dt className="sr-only">Allergies</dt>
-                  <dd>
-                    <AllergyChip allergies={allergies} updateHref={updateHref} />
-                  </dd>
-                </div>
-              )}
-              {patient.bloodGroup && (
-                <div className="flex items-center gap-[6px]">
-                  <dt>Blood</dt>
-                  <dd>
-                    <BloodGroupChip group={patient.bloodGroup} />
-                  </dd>
-                </div>
-              )}
-              <div className="flex items-center gap-[6px]">
-                <dt>
-                  <Phone size={13} strokeWidth={1.75} aria-label="Phone" />
-                </dt>
-                <dd className="tnum">{patient.phone}</dd>
-              </div>
-              <div className="flex min-w-0 items-center gap-[6px]">
-                <dt>
-                  <MapPin size={13} strokeWidth={1.75} aria-label="Address" />
-                </dt>
-                <dd className="max-w-[46ch] truncate" title={patient.address}>
-                  {patient.address}
-                </dd>
-              </div>
-              <div className="flex items-center gap-[6px]">
-                <dt>
-                  <CalendarDays size={13} strokeWidth={1.75} aria-label="Registered" />
-                </dt>
-                <dd>Registered {fmtDate(patient.createdAt)}</dd>
-              </div>
-            </dl>
           </div>
+          {right && <div className="flex shrink-0 flex-wrap items-center gap-[8px]">{right}</div>}
         </div>
-        {right && <div className="flex shrink-0 flex-wrap items-center gap-[8px]">{right}</div>}
-      </div>
 
-      {hasAllergy && (
-        <p
-          role="note"
-          data-allergy-banner
-          className="flex items-center gap-[8px] border-t border-critical-border bg-critical-soft px-[20px] py-[8px] text-[12.5px] font-medium text-critical"
-        >
-          <AlertTriangle size={14} strokeWidth={2.25} className="shrink-0" />
-          <span className="font-semibold uppercase tracking-[0.05em]">Allergies</span>
-          {allergies}
-        </p>
-      )}
+        {hasAllergy && (
+          <p
+            role="note"
+            data-allergy-banner
+            className="flex items-start gap-[8px] border-t border-critical-border bg-critical-soft px-gutter-sm py-[8px] text-label font-medium text-critical sm:px-gutter"
+          >
+            <AlertTriangle size={14} strokeWidth={2.25} aria-hidden className="mt-[2px] shrink-0" />
+            <span className="font-semibold uppercase tracking-[0.05em]">Allergies</span>
+            <span className="min-w-0 break-words">{allergies}</span>
+          </p>
+        )}
+      </div>
     </div>
   );
 }
