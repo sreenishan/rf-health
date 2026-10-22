@@ -189,12 +189,14 @@ export default async function NewPatientPage({
                       ))}
                     </Select>
                   </Field>
+                  {/* The empty box shows a prompt, never an example allergy (UI-B2-PREFILL): it must not
+                      read as an allergy already recorded. AllergyInput sets it italic (PROMPT_PLACEHOLDER). */}
                   <Field
                     label="Known Allergies"
                     span={9}
                     hint="Type NKDA if the patient has none. Leave blank only if not asked."
                   >
-                    <AllergyInput defaultValue={draft?.allergies} placeholder="e.g. Penicillin, Sulpha drugs" />
+                    <AllergyInput defaultValue={draft?.allergies} placeholder="The allergies the patient reports" />
                   </Field>
                 </FieldGrid>
               </FormSection>
