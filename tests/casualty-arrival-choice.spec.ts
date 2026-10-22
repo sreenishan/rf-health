@@ -106,6 +106,9 @@ test("the intake opens with no acuity, no consultant and no arrival mode chosen,
 
   // The payer default is the owner's still-open choice (D-35): unchanged, the cash payer.
   await expect(form.locator('select[name="payerId"]')).not.toHaveValue("");
+
+  // No page breadcrumb under the header's own: one breadcrumb navigation on the page.
+  await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
 });
 
 test("choosing a department and a consultant keeps the acuity and the complaint, with no reload and no address change", async ({ page }) => {
