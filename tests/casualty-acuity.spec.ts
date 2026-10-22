@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { RUN, registerPatient, signInAs, type NewPatient, type Registered } from "./support/journey";
 import { rowFor } from "./support/ui";
+import { chooseReceiverAndMode } from "./support/casualty";
 
 /**
  * Casualty acuity reaches the doctor (P0-4: HMIS-004), in the browser.
@@ -73,6 +74,8 @@ async function registerArrival(
   await expect(form.locator('input[name="level"]:checked')).toHaveCount(0);
   await form.locator("label").filter({ hasText: level }).click();
   await form.locator('input[name="complaint"]').fill(complaint);
+  // The consultant and the arrival mode start empty too (D-35, CR-P1).
+  await chooseReceiverAndMode(form);
   await page.getByRole("button", { name: "Register Arrival" }).click();
   await page.waitForURL(/\/emergency\?arrived=\d+$/);
   const id = new URL(page.url()).searchParams.get("arrived") ?? "";
