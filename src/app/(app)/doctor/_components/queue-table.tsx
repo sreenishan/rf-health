@@ -10,6 +10,7 @@ import { VitalsInline } from "../_lib/vitals";
 import { QueueRowActions, QueueStatusBadge, QueueTriageBadge } from "./queue-badges";
 import { CELL, LABELLED, ROW, TABLE_MODE, TH } from "./queue-table-classes";
 import { YouMarker } from "@/components/you-marker";
+import { OpenConsultationLink } from "@/components/open-consultation-link";
 
 /** One visit on the queue, with what the page already read for it. */
 export type QueueRow = {
@@ -45,6 +46,10 @@ export type QueueRow = {
  * UHID, department and status text; the patient name is the row's FIRST link
  * and points at /doctor/consult/<id>; the triage `[data-acuity]` and
  * `[data-close-visit]` elements live inside the row.
+ *
+ * D-36 (owner decision A): for the doctor, a visit's name before Consulted
+ * does what Open Consultation does (marks it In Consultation, then opens it;
+ * @/components/open-consultation-link); otherwise it only opens the visit.
  */
 export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Date; consults: boolean }) {
   if (rows.length === 0) {
@@ -128,12 +133,13 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
                   )}
                 >
                   <div className="min-w-0 @min-[1080px]:min-w-[150px]">
-                    <Link
-                      href={`/doctor/consult/${r.id}`}
+                    <OpenConsultationLink
+                      encounterId={r.id}
+                      marksInConsultation={consults && !done}
                       className="rounded-[4px] text-[15px] font-semibold leading-[20px] text-ink underline-offset-2 transition-colors hover:text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none @min-[1080px]:text-body"
                     >
                       {r.name}
-                    </Link>
+                    </OpenConsultationLink>
                     <span className="mt-[1px] block font-mono text-[12px] leading-[16px] tnum text-ink-3">
                       {r.uhid}
                     </span>
