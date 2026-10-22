@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { NAV_BY_ROLE, canAccess, landingFor, type Role } from "../src/lib/access";
 import { signInAs } from "./support/journey";
 import { pageShown } from "./support/ui";
 
@@ -14,6 +15,9 @@ import { pageShown } from "./support/ui";
  *         links to that list; with nobody arrived yet, the empty state reads
  *         "No one has arrived for OPD yet today" and offers checking them in
  *         first. The count is the Appointments list's "To arrive" count.
+ *  D-54   (UI-46, approved A) OPD Queue, the front desk's landing, heads its
+ *         menu. Order only: the same items, labels and icons, and every
+ *         role's access exactly as before.
  *
  * The rules over the source run without a browser; the rest are page views.
  * READ ONLY: sign-ins and page views (nothing is booked, closed or changed).
@@ -26,6 +30,51 @@ const OPD = "src/app/(app)/opd/page.tsx";
 const EXPECTED = "src/app/(app)/opd/_lib/expected.ts";
 const LIST_VIEW = "src/app/(app)/appointments/_lib/list-view.tsx";
 const TO_ARRIVE = "/appointments?view=list&status=awaiting";
+
+/* ── D-54 (UI-46): OPD Queue first in the front desk's menu ──────────────── */
+
+test.describe("D-54: OPD Queue heads the front desk's menu", () => {
+  /** The front desk's menu before D-54, in its old order (src/lib/access.ts at 63fac28). */
+  const BEFORE = [
+    "/patients",
+    "/patients/new",
+    "/appointments",
+    "/follow-ups",
+    "/emergency",
+    "/opd",
+    "/admissions",
+    "/surgeries",
+    "/beds",
+  ];
+
+  test("the rule: the landing is first, the rest keep their order, nothing else changes", () => {
+    const menu = NAV_BY_ROLE.front_desk;
+    expect(menu[0]).toEqual({ href: "/opd", label: "OPD Queue", icon: "ClipboardList" });
+    expect(menu[0].href, "the first item is where the desk lands").toBe(landingFor("front_desk"));
+    expect(menu.map((i) => i.href)).toEqual(["/opd", ...BEFORE.filter((h) => h !== "/opd")]);
+    // Order only: the same set of entries, so the same screens open.
+    expect([...menu.map((i) => i.href)].sort()).toEqual([...BEFORE].sort());
+    for (const path of [...BEFORE, "/patients/1", "/opd/x", "/billing", "/doctor", "/nurse", "/masters"]) {
+      expect(canAccess("front_desk", path), path).toBe(
+        path === "/patients/1" || BEFORE.some((h) => path === h || path.startsWith(h + "/"))
+      );
+    }
+    // No other role's menu moved: the OPD Queue entry of the administrator stays where it was.
+    expect(NAV_BY_ROLE.admin.findIndex((i) => i.href === "/opd")).toBe(5);
+    for (const role of Object.keys(NAV_BY_ROLE) as Role[]) {
+      if (role !== "front_desk") expect(NAV_BY_ROLE[role][0].href, role).not.toBe("/opd");
+    }
+  });
+
+  test("in the browser: the rail's first link is OPD Queue, current on landing", async ({ page }) => {
+    await signInAs(page, "front_desk");
+    await pageShown(page);
+    const first = page.locator("aside#app-sidebar nav a[href]").first();
+    await expect(first).toHaveAttribute("href", "/opd");
+    await expect(first).toHaveAttribute("aria-current", "page");
+    await expect(first).toContainText("OPD Queue");
+  });
+});
 
 /* ── UI-28: expected by appointment today ────────────────────────────────── */
 
