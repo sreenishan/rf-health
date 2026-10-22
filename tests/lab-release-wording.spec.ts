@@ -111,5 +111,8 @@ test("D-39 on a running server: the bench, Result Entry, the critical list and R
   await expect(order, "a released report on the list").toBeVisible();
   await page.goto((await order.getAttribute("href")) ?? "");
   await pageShown(page);
-  await expect(page.locator("#main-content").getByText("Released", { exact: true }).first()).toBeVisible();
+  await expect(
+    page.locator("#main-content").getByText("Released", { exact: true }).filter({ visible: true }).first(),
+    "the order's stage badge"
+  ).toBeVisible();
 });
