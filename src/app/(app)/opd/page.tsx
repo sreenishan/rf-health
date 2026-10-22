@@ -172,7 +172,7 @@ export default async function OpdQueuePage() {
                   href="/patients"
                   className={buttonVariants({ variant: "secondary", size: "md" })}
                 >
-                  Find existing patient
+                  Find Existing Patient
                 </Link>
                 {expected > 0 ? (
                   <Link href="/patients/new" className={buttonVariants({ variant: "secondary", size: "md" })}>

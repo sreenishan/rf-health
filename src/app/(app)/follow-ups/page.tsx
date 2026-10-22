@@ -114,21 +114,23 @@ export default async function FollowUpsPage({
     return days === -1 ? "1 day ago" : `${-days} days ago`;
   };
 
+  // D-50 (UI-49): buttons in Title Case; one Clear Filters at a time (the empty
+  // state's when nothing matches, the filter row's while there are rows).
   const emptyAction = filtered ? (
     <Link href={withParams("/follow-ups", { view })} className={buttonVariants({ variant: "secondary" })}>
-      Clear filters
+      Clear Filters
     </Link>
   ) : view !== "all" ? (
     <Link href={href({ view: "all" })} className={buttonVariants({ variant: "secondary" })}>
-      Show all follow-ups
+      Show All Follow-ups
     </Link>
   ) : canAccess(user.role, "/doctor") ? (
     <Link href="/doctor" className={buttonVariants({ variant: "secondary" })}>
-      Open my queue
+      Open My Queue
     </Link>
   ) : canAccess(user.role, "/appointments") ? (
     <Link href="/appointments" className={buttonVariants({ variant: "secondary" })}>
-      Open appointments
+      Open Appointments
     </Link>
   ) : undefined;
 
@@ -209,9 +211,9 @@ export default async function FollowUpsPage({
             <button type="submit" className={buttonVariants({ variant: "secondary" })}>
               Apply
             </button>
-            {filtered && (
+            {filtered && rows.length > 0 && (
               <TextLink href={withParams("/follow-ups", { view })} className="text-body-sm">
-                Clear filters
+                Clear Filters
               </TextLink>
             )}
           </div>

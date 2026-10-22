@@ -18,6 +18,11 @@ import { pageShown } from "./support/ui";
  *  D-54   (UI-46, approved A) OPD Queue, the front desk's landing, heads its
  *         menu. Order only: the same items, labels and icons, and every
  *         role's access exactly as before.
+ *  D-50   (UI-49, approved A) Buttons in Title Case on these screens ("Clear
+ *         Filters", "Show All Follow-ups", "Open My Queue", "Open
+ *         Appointments", "Find Existing Patient"), and one Clear Filters at a
+ *         time on the follow-up list: the empty state's when nothing matches
+ *         (UI-49: "Clear filters" twice), the filter row's while rows show.
  *
  * The rules over the source run without a browser; the rest are page views.
  * READ ONLY: sign-ins and page views (nothing is booked, closed or changed).
@@ -27,6 +32,7 @@ const REPO = path.resolve(__dirname, "..");
 const read = (p: string) => fs.readFileSync(path.join(REPO, p), "utf8");
 
 const OPD = "src/app/(app)/opd/page.tsx";
+const FOLLOW_UPS = "src/app/(app)/follow-ups/page.tsx";
 const EXPECTED = "src/app/(app)/opd/_lib/expected.ts";
 const LIST_VIEW = "src/app/(app)/appointments/_lib/list-view.tsx";
 const TO_ARRIVE = "/appointments?view=list&status=awaiting";
@@ -73,6 +79,41 @@ test.describe("D-54: OPD Queue heads the front desk's menu", () => {
     await expect(first).toHaveAttribute("href", "/opd");
     await expect(first).toHaveAttribute("aria-current", "page");
     await expect(first).toContainText("OPD Queue");
+  });
+});
+
+/* ── D-50 (UI-49): Title Case buttons, one Clear Filters ─────────────────── */
+
+test.describe("D-50: the wording fixes on the follow-up list and the OPD Queue", () => {
+  test("the source: Title Case button labels; the old casings are gone", () => {
+    const list = read(FOLLOW_UPS);
+    for (const label of ["Clear Filters", "Show All Follow-ups", "Open My Queue", "Open Appointments"]) {
+      expect(list, label).toContain(label);
+    }
+    expect(list).not.toMatch(/Clear filters|Show all follow-ups|Open my queue|Open appointments/);
+    // The filter row's link only while there are rows: the empty state carries it otherwise.
+    expect(list).toContain("{filtered && rows.length > 0 && (");
+    const opd = read(OPD);
+    expect(opd).toContain("Find Existing Patient");
+    expect(opd).not.toContain("Find existing patient");
+  });
+
+  test("/follow-ups: one Clear Filters, in Title Case; in the empty state when nothing matches", async ({ page }) => {
+    await signInAs(page, "front_desk");
+    await page.goto(`/follow-ups?view=all&q=${encodeURIComponent("Zzqx Nobody")}`);
+    await pageShown(page);
+    await expect(page.getByRole("heading", { name: "Nothing in All" })).toBeVisible();
+    const clear = page.getByRole("link", { name: "Clear Filters", exact: true });
+    await expect(clear, "the empty state's, not the filter row's too").toHaveCount(1);
+    await expect(clear).toHaveAttribute("href", "/follow-ups?view=all");
+    await expect(page.getByText("Clear filters", { exact: true })).toHaveCount(0);
+
+    // A filter that keeps every row (due from long ago): the filter row carries it.
+    await page.goto("/follow-ups?view=all&from=2000-01-01");
+    await pageShown(page);
+    test.skip((await page.locator("#main-content tbody tr").count()) === 0, "no follow-up in the current demo data");
+    await expect(clear).toHaveCount(1);
+    await expect(clear).toHaveAttribute("href", "/follow-ups?view=all");
   });
 });
 
