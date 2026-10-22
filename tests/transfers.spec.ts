@@ -260,6 +260,8 @@ async function admittedPatient(page: Page, p: NewPatient, admittedAt: Date): Pro
     await tile.click();
     await page.locator('input[name="attendantName"]').fill("Meenakshi Sundaram");
     await page.locator('input[name="attendantPhone"]').fill("9840123456");
+    // The admission type starts empty and is required (UI-B2-PREFILL): chosen as the old default was.
+    await page.locator('select[name="admissionType"]').selectOption("Planned");
     await page.locator('input[name="admittedAt"]').fill(localInput(at));
     await page.getByRole("button", { name: "Confirm Admission" }).click();
     await page.waitForURL(/\/beds\?admitted=\d+|\/admit\?/);
