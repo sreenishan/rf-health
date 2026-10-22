@@ -14,6 +14,7 @@ import {
   type NewPatient,
   type Registered,
 } from "./support/journey";
+import { releaseReport } from "./support/lab-release";
 
 /**
  * GAP-005, owner decision: transfers during an inpatient stay, in the browser.
@@ -700,7 +701,8 @@ test("each issued document names the consultant of its own time, through two con
   }
   await entry.getByRole("button", { name: "Save Results" }).click();
   await expect(page.getByText("Results saved. The report now awaits pathologist release.")).toBeVisible();
-  await page.getByRole("button", { name: "Release Report" }).click();
+  // Release Report asks once, inline (D-43); Confirm releases.
+  await releaseReport(page);
   await page.waitForURL(/\/print\/lab-report\/\d+$/);
 
   // Its referring consultant is the one treating when it was ordered: not the

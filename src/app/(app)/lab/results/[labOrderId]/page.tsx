@@ -21,6 +21,7 @@ import {
   historyByResult,
   type RevisionStage,
 } from "@/lib/result-corrections";
+import { ConfirmSubmit } from "@/components/confirm-submit";
 import { PatientHeader } from "@/components/patient-header";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { AmendedBadge, OriginalValue } from "@/components/result-corrections";
@@ -34,6 +35,7 @@ import { RailList, RailRow } from "@/components/ui/rail-list";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { refText, templateFor, type LabTest } from "../../_lib/analytes";
 import { labContext, type LabContext } from "../../_lib/queries";
+import { releasePrompt } from "../../_lib/release-prompt";
 import { CRITICAL_ROW, CriticalMark, FlagMark, StageBadge } from "../../_lib/ui";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
@@ -464,12 +466,19 @@ export default async function LabOrderPage({
                 </p>
                 <EnteredBy names={ctx.enteredByNames} />
                 {releases && (
-                  <form action={releaseLabReport} className="mt-[16px]">
+                  <form action={releaseLabReport} data-release-form className="mt-[16px]">
                     <input type="hidden" name="labOrderId" value={order.id} />
                     {/* The corrections these values carry: a correction made after
                         this page was drawn stops the release (GAP-008). */}
                     <input type="hidden" name="basis" value={ctx.revisions.length} />
-                    <SubmitButton className="w-full">Release Report</SubmitButton>
+                    {/* D-43: the first press asks, inline, with the figures being
+                        released; Confirm releases, Back returns. */}
+                    <ConfirmSubmit
+                      prompt={releasePrompt({ results: results.length, outside: abnormal, critical, by: user?.name })}
+                      buttonClassName="w-full"
+                    >
+                      Release Report
+                    </ConfirmSubmit>
                   </form>
                 )}
                 {releases && user && (

@@ -11,6 +11,7 @@ import {
   type Registered,
 } from "./support/journey";
 import { secondLogin, type SecondLogin } from "./support/second-login";
+import { releaseReport } from "./support/lab-release";
 import { ENTERED_BY, PATHOLOGIST_CAPTION, RELEASED_BY_CAPTION } from "../src/lib/lab-attribution";
 
 /**
@@ -147,7 +148,8 @@ test("released by another login: the print says Released by · Laboratory under 
     await openOrder(page, rbsId, RBS);
     // The releaser sees who entered the values before releasing them.
     await expect(releasePanel(page).locator("[data-entered-by]")).toContainText(labName);
-    await page.getByRole("button", { name: "Release Report" }).click();
+    // Release Report asks once, inline (D-43); Confirm releases.
+    await releaseReport(page);
     await page.waitForURL(new RegExp(`/print/lab-report/${rbsId}$`));
     await expectPrintNames(page, releaserName, labName);
     await expect(enteredBy(page)).not.toContainText(releaserName);
@@ -167,7 +169,7 @@ test("released by another login: the print says Released by · Laboratory under 
 test("entered and released by the same lab login: the same caption, and both lines name it", async ({ page }) => {
   await signInAs(page, "lab");
   await openOrder(page, groupingId, GROUPING);
-  await page.getByRole("button", { name: "Release Report" }).click();
+  await releaseReport(page);
   await page.waitForURL(new RegExp(`/print/lab-report/${groupingId}$`));
   await expectPrintNames(page, labName, labName);
 

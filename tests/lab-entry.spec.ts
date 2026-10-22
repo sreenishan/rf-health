@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { panel, rx } from "./support/ui";
+import { releaseReport } from "./support/lab-release";
 import {
   RUN,
   bookWalkIn,
@@ -280,7 +281,8 @@ test("a completed form stores exactly what was chosen, and the released report p
   await expect(results.getByRole("row").filter({ hasText: "Rh (D) Typing" })).toContainText("Negative");
   await expect(results.getByRole("row").filter({ hasText: "Rh (D) Typing" })).not.toContainText("Positive");
 
-  await page.getByRole("button", { name: "Release Report" }).click();
+  // Release Report asks once, inline (D-43); Confirm releases.
+  await releaseReport(page);
   await page.waitForURL(new RegExp(`/print/lab-report/${orders.get(GROUPING)}$`));
   const abo = page.getByRole("row").filter({ hasText: "ABO Blood Group" });
   await expect(abo).toContainText("B");

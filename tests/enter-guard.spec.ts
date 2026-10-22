@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import { CLAIM_STATUS, PREAUTH_STATUS } from "../src/lib/constants";
 import { inr } from "../src/lib/money";
+import { releaseReport } from "./support/lab-release";
 import {
   RUN,
   bookWalkIn,
@@ -744,7 +745,8 @@ test("lab correction before release: Enter in the new value or the note saves no
 
 test("lab amendment after release: Enter in the new value or the note amends nothing; Amend Result amends it", async ({ page }) => {
   const id = await enteredBloodSugar(page, person("Kamala Subramaniam", "Female", "63", "No. 9, Kutchery Road, Mylapore, Chennai 600004"));
-  await page.getByRole("button", { name: "Release Report" }).click();
+  // Release Report asks once, inline (D-43); Confirm releases.
+  await releaseReport(page);
   await page.waitForURL(new RegExp(`/print/lab-report/${id}$`));
   await openOrder(page, id);
 
