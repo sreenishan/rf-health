@@ -296,6 +296,18 @@ test.describe("casualty intake", () => {
     }
   });
 
+  test("D-46: the picker offers Register Patient whatever the search finds, once, and only behind canRegister (UI-45)", () => {
+    const source = read("src/app/(app)/appointments/_lib/scheduling-ui.tsx");
+    const picker = source.slice(source.indexOf("export async function PatientPicker("));
+    // While the search lists patients: in the panel header.
+    expect(picker).toMatch(/canRegister && results\.length > 0 && \(\s*<Link href="\/patients\/new"/);
+    // When it finds nobody: the empty state's action (the CD-1 branch above).
+    expect(picker).toMatch(/results\.length === 0 \?/);
+    expect(picker).toMatch(/canRegister \? \(\s*<Link href="\/patients\/new"/);
+    // No other way to the form from the picker: a nurse is never offered it.
+    expect(picker.match(/href="\/patients\/new"/g)).toHaveLength(2);
+  });
+
   test("a refused arrival carries its complaint in a short-lived http-only cookie, never in a URL (D-21)", () => {
     const actions = read("src/app/actions/scheduling.ts");
     const action = actions.slice(actions.indexOf("export async function registerCasualtyArrival("));

@@ -160,11 +160,15 @@ export const ASK_FRONT_DESK = "Ask the front desk to register the patient.";
  * collapses to the standard identity strip, so the rest of the form is filled
  * in with the patient's allergies and blood group already on screen.
  *
- * A search that finds nobody offers "Register Patient" only to a role that may
- * open /patients/new (`canRegister`: canAccess for the signed-in role, as every
- * link to another module's screen is checked); any other role (a nurse at the
- * casualty intake) is told to ask the front desk instead of being sent to No
- * access (CD-1).
+ * "Register Patient" is on offer whenever the search is open, whatever it
+ * finds (D-46 / UI-45), but only to a role that may open /patients/new
+ * (`canRegister`: canAccess for the signed-in role, as every link to another
+ * module's screen is checked): in the panel header beside the matches, or as
+ * the empty state's action when nothing matches, so it shows once. Any other
+ * role (a nurse at the casualty intake) is never offered it: a search that
+ * finds nobody tells them to ask the front desk instead of sending them to No
+ * access (CD-1). D-46's return to the form after registering needs the
+ * registration form and its action to carry a return address; not built here.
  *
  * Titled "Patient" with the caller's `note` beside it (Panel `note`); the
  * search sits on a tinted band above the matches.
@@ -222,9 +226,19 @@ export async function PatientPicker({
       title="Patient"
       note={basis}
       actions={
-        <span className="text-label text-ink-3">
-          {q ? `${results.length} matching “${q}”` : "Most recent registrations"}
-        </span>
+        <>
+          <span className="text-label text-ink-3">
+            {q ? `${results.length} matching “${q}”` : "Most recent registrations"}
+          </span>
+          {/* D-46: on offer while the search lists patients too (with no match it
+              is the empty state's action below instead). */}
+          {canRegister && results.length > 0 && (
+            <Link href="/patients/new" className={buttonVariants({ variant: "outline", size: "sm" })}>
+              <UserPlus size={13} strokeWidth={2} aria-hidden />
+              Register Patient
+            </Link>
+          )}
+        </>
       }
     >
       {/* GET, not client state: the search term becomes `?q=` and everything
