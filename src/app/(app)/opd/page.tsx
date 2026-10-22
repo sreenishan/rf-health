@@ -1,16 +1,21 @@
 import Link from "next/link";
-import { ClipboardList, UserPlus } from "lucide-react";
+import { CalendarDays, ClipboardList, UserPlus } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
-import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
-import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
-import { StatusBadge } from "@/components/ui/badge";
+import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
+import { Card } from "@/components/ui/card";
+import { FigureValue, StatCell } from "@/components/ui/stat";
+import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { ENCOUNTER_STATUS_ICON, StatusBadge } from "@/components/ui/badge";
+import { TONE_TEXT } from "@/components/ui/tone";
 import { buttonVariants } from "@/components/ui/button";
+import { PatientCell } from "@/components/patient-cell";
 import {
   ENCOUNTER_STATUS,
   ENCOUNTER_STATUS_ORDER,
+  STATUS_TONE,
   type EncounterStatus,
 } from "@/lib/constants";
-import { ageSex, fmtDate, fmtTime } from "@/lib/utils";
+import { fmtDate, fmtTime } from "@/lib/utils";
 import { QuickViewButton } from "@/components/patient-quick-view";
 import { CloseVisitControl } from "@/components/visit-closure";
 import { requirePageAccess } from "@/lib/auth";
@@ -25,30 +30,18 @@ export const dynamic = "force-dynamic";
  * the desk cares about. Tokens are issued in booking order and never move, but
  * the list is sorted by lifecycle stage — whoever is still waiting sits on top.
  *
- * The strip above the queue is read across a counter at arm's length, so the
- * figures are set large in tabular numerals with the caption underneath them.
+ * The summary above the queue is read across a counter at arm's length, so the
+ * figures are set large in tabular numerals under their captions, one cell each
+ * on the shared figure card (the OPD Queue's look, #22).
+ *
+ * Each row is one identity cell (PatientCell, UI-06): the name, then the UHID,
+ * age/sex and department on a second line, so the consultant, the booking time
+ * and the status stay in view at 1024px.
  *
  * A visit booked in error, or one whose patient left without being seen, is
  * closed from its row ("Close visit") and leaves the queue; its token is not
  * reissued.
  */
-
-/** A figure on the strip: the number reads first, the caption second. */
-function Figure({ label, value }: { label: string; value: number }) {
-  return (
-    <Stat
-      label={label}
-      value={
-        <span className="block text-[24px] font-semibold leading-none tracking-[-0.02em]">
-          {value}
-        </span>
-      }
-    />
-  );
-}
-
-const Divider = () => <span aria-hidden className="h-8 w-px shrink-0 bg-line" />;
-
 export default async function OpdQueuePage() {
   const user = await requirePageAccess();
   await ensureSeeded();
@@ -84,6 +77,9 @@ export default async function OpdQueuePage() {
     </Link>
   );
 
+  /** One figure cell; every cell grows to fill its row, so a wrapped row never leaves a gap. */
+  const cell = "min-w-0 flex-1 basis-[150px]";
+
   return (
     <>
       <PageHeader
@@ -93,33 +89,50 @@ export default async function OpdQueuePage() {
       />
 
       {queue.length > 0 && (
-        <StatStrip className="py-3">
-          <Figure label="Booked Today" value={queue.length} />
-          <Divider />
-          {present.map((s) => (
-            <Figure key={s} label={ENCOUNTER_STATUS[s]} value={counts.get(s) ?? 0} />
-          ))}
-        </StatStrip>
+        <section aria-label="Queue summary" className="mb-[20px]">
+          <Card as="div">
+            {/* The separators are the card's hairline showing through a 1px gap,
+                so they follow the cells however the row wraps. */}
+            <ul className="flex flex-wrap gap-px bg-line">
+              <StatCell label="Booked Today" icon={<CalendarDays strokeWidth={2} />} className={cell}>
+                <FigureValue value={queue.length} className="mt-[6px]" />
+              </StatCell>
+              {present.map((s) => {
+                const Icon = ENCOUNTER_STATUS_ICON[s];
+                const tone = STATUS_TONE[s];
+                return (
+                  <StatCell
+                    key={s}
+                    label={ENCOUNTER_STATUS[s]}
+                    icon={<Icon strokeWidth={2} />}
+                    iconClassName={tone === "neutral" ? undefined : TONE_TEXT[tone]}
+                    className={cell}
+                  >
+                    <FigureValue value={counts.get(s) ?? 0} className="mt-[6px]" />
+                  </StatCell>
+                );
+              })}
+            </ul>
+          </Card>
+        </section>
       )}
 
       <Panel
         title="Today's Out-Patients"
-        bodyClassName="p-0"
-        actions={
+        note={
           ordered.length > 0 ? (
-            <span className="text-[11px] text-ink-3 tnum">
-              {waiting} still waiting · sorted by stage, token is booking order
-            </span>
+            <span className="tnum">{waiting} still waiting · sorted by stage, token is booking order</span>
           ) : undefined
         }
+        bodyClassName="p-0"
       >
         {ordered.length === 0 ? (
           <EmptyState
-            icon={<ClipboardList size={26} strokeWidth={1.5} />}
+            icon={<ClipboardList strokeWidth={1.5} />}
             title="No OPD visits booked today"
             message="Nobody has been booked into out-patients yet. Register a walk-in, or open an existing patient's record and book their visit from there."
             action={
-              <div className="flex items-center gap-2">
+              <>
                 <Link
                   href="/patients"
                   className={buttonVariants({ variant: "secondary", size: "md" })}
@@ -127,54 +140,51 @@ export default async function OpdQueuePage() {
                   Find existing patient
                 </Link>
                 {registerAction}
-              </div>
+              </>
             }
           />
         ) : (
-          <Table>
+          <Table aria-label="Today's out-patients">
             <THead>
               <tr>
-                <TH className="w-[68px]" numeric>
+                <TH className="w-[72px]" numeric>
                   Token
                 </TH>
                 <TH>Patient</TH>
-                <TH className="w-[136px]">UHID</TH>
-                <TH className="w-[78px] whitespace-nowrap">Age / Sex</TH>
-                <TH className="w-[186px]">Department</TH>
-                <TH className="w-[186px]">Consultant</TH>
-                <TH className="w-[92px]">Booked</TH>
-                <TH className="w-[146px]">Status</TH>
+                <TH className="w-[200px]">Consultant</TH>
+                <TH className="w-[96px]">Booked</TH>
+                <TH className="w-[168px]">Status</TH>
               </tr>
             </THead>
             <TBody>
               {ordered.map((r) => (
                 <TR key={r.id} clickable className="relative">
-                  <TD numeric className="text-[14px] font-semibold text-ink">
+                  <TD numeric className="text-card-title font-semibold text-ink">
                     {String(r.token).padStart(2, "0")}
                   </TD>
-                  <TD className="whitespace-nowrap">
-                    <Link
+                  <TD className="py-[10px]">
+                    {/* The name opens the record and covers the row; the quick
+                        view and Close visit stay clickable above it. */}
+                    <PatientCell
+                      name={r.name}
                       href={`/patients/${r.patientId}`}
-                      className="font-semibold tracking-[-0.005em] text-ink after:absolute after:inset-0 hover:text-accent"
-                    >
-                      {r.name}
-                    </Link>
-                    <span className="relative z-[1] ml-[4px] inline-flex align-middle">
-                      <QuickViewButton patientId={r.patientId} name={r.name} />
-                    </span>
+                      uhid={r.uhid}
+                      age={r.age}
+                      sex={r.sex}
+                      department={r.department}
+                      trailing={<QuickViewButton patientId={r.patientId} name={r.name} />}
+                      stretch
+                    />
                   </TD>
-                  <TDCode>{r.uhid}</TDCode>
-                  <TD className="tnum text-ink-2">{ageSex(r.age, r.sex)}</TD>
-                  <TD className="text-ink-2">{r.department}</TD>
                   <TD className="text-ink-2">{r.consultantName}</TD>
-                  <TD className="text-[12px] tnum text-ink-2">{fmtTime(r.startedAt)}</TD>
-                  <TD className={closes ? "py-[6px]" : undefined}>
+                  <TD className="text-label tnum text-ink-2">{fmtTime(r.startedAt)}</TD>
+                  <TD className={closes ? "py-[8px]" : undefined}>
                     <StatusBadge status={r.status} />
                     <CloseVisitControl
                       encounterId={r.id}
                       offered={offeredFor(r)}
                       returnTo="/opd"
-                      className="mt-[3px]"
+                      className="mt-[4px]"
                     />
                   </TD>
                 </TR>
