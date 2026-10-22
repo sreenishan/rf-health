@@ -50,7 +50,14 @@ import {
 } from "../../_lib/notes";
 import { ChartCarryOver, type CarryGroup } from "../../_lib/chart-carry-over";
 import { StartDischarge } from "../../_lib/start-discharge";
-import { VitalsInstrument, latestByEncounter, vitalsTakenAt } from "../../_lib/vitals";
+import {
+  HistoryReading,
+  VitalsInstrument,
+  latestByEncounter,
+  spo2Flag,
+  tempFlag,
+  vitalsTakenAt,
+} from "../../_lib/vitals";
 import { NoteActionBar, NoteBands, NoteReadBands, PadEmpty } from "../../_lib/clinical-ui";
 import { encounterInvestigations } from "../../_lib/investigations";
 import { InvestigationsPanel, PrescriptionPanel, investigationsTotal } from "../../_lib/order-pad";
@@ -521,8 +528,13 @@ export default async function InpatientChartPage({
                         </TD>
                         <TD className="tnum">{v.bp ?? "–"}</TD>
                         <TD className="tnum">{v.pulse ?? "–"}</TD>
-                        <TD className="tnum">{v.temp ?? "–"}</TD>
-                        <TD className="tnum">{v.spo2 ?? "–"}</TD>
+                        {/* D-45: Fever and Low SpO₂ as words, as the gauge flags them. */}
+                        <TD>
+                          <HistoryReading value={v.temp} flag={tempFlag(v.temp)} />
+                        </TD>
+                        <TD>
+                          <HistoryReading value={v.spo2} flag={spo2Flag(v.spo2)} />
+                        </TD>
                       </TR>
                     ))}
                   </TBody>

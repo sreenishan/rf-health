@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { FEVER, LOW_SPO2, spo2Flag, tempFlag } from "../src/app/(app)/doctor/_lib/vitals-flags";
 import { signInAs } from "./support/journey";
 import { control, pageShown, panel } from "./support/ui";
 
@@ -15,6 +16,10 @@ import { control, pageShown, panel } from "./support/ui";
  *  D-55   No "Advance paid" on the chart.
  *         The page breadcrumb is gone: one navigation named Breadcrumb (the
  *         header's) on My Inpatients, the chart and the consultation.
+ *  D-45   On the chart's vitals history, a temperature at or above 100.4 °F
+ *         says "Fever" and a saturation below 94 % says "Low SpO₂", in words;
+ *         nothing else is flagged (checked on every history row the first
+ *         stay has).
  */
 
 /** Open the first stay on My Inpatients, as the doctor. Returns the chart's path. */
@@ -74,6 +79,23 @@ test("D-43: the discharge form is behind Start discharge; Save Round Note is one
   await expect(disclosure, "opened by the draft put back").toHaveAttribute("open", "");
   await expect(control(panel(page, /^Discharge$/), /^Final Diagnosis/)).toHaveValue(text);
   await expect(complete).toBeVisible();
+});
+
+test("D-45: the chart's vitals history says Fever and Low SpO₂ in words, exactly where the rule flags them", async ({
+  page,
+}) => {
+  await firstChart(page);
+  const rows = panel(page, /^Vitals$/).locator("tbody tr");
+  for (const row of await rows.all()) {
+    const cells = row.locator("td");
+    // Recorded, BP, Pulse, Temp, SpO₂.
+    const temp = (await cells.nth(3).innerText()).trim();
+    const spo2 = (await cells.nth(4).innerText()).trim();
+    const tempReading = temp.replace(new RegExp(`\\s*${FEVER}$`), "");
+    const spo2Reading = spo2.replace(new RegExp(`\\s*${LOW_SPO2}$`), "");
+    expect(temp.endsWith(FEVER), `temperature ${JSON.stringify(temp)}`).toBe(tempFlag(tempReading) === FEVER);
+    expect(spo2.endsWith(LOW_SPO2), `saturation ${JSON.stringify(spo2)}`).toBe(spo2Flag(spo2Reading) === LOW_SPO2);
+  }
 });
 
 test("D-55 and the page breadcrumb: no Advance paid on the chart; one breadcrumb navigation per screen", async ({ page }) => {

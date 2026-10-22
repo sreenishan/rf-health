@@ -1,7 +1,11 @@
 import type { Vitals } from "@/lib/db";
 import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { cn, fmtDateTime } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import { FigureValue } from "@/components/ui/stat";
+import { isFever, isLowSpo2, type HistoryFlag } from "./vitals-flags";
+
+export { FEVER, LOW_SPO2, spo2Flag, tempFlag, type HistoryFlag } from "./vitals-flags";
 
 /**
  * The nurse's observations, rendered the same way wherever a doctor meets them:
@@ -89,8 +93,9 @@ export function vitalsReadings(v: Vitals): Reading[] {
   return [
     reading(v.bp, "BP", "mmHg"),
     reading(v.pulse, "Pulse", "/min"),
-    reading(v.temp, "Temp", "°F", (t) => (t >= 100.4 ? "Fever" : undefined)),
-    reading(v.spo2, "SpO₂", "%", (s) => (s < 94 ? "Low" : undefined)),
+    // The thresholds are D-45's, shared with every history table (./vitals-flags).
+    reading(v.temp, "Temp", "°F", (t) => (isFever(t) ? "Fever" : undefined)),
+    reading(v.spo2, "SpO₂", "%", (s) => (isLowSpo2(s) ? "Low" : undefined)),
     reading(v.weight, "Weight", "kg"),
   ].filter((r): r is Reading => r !== null);
 }
@@ -173,6 +178,26 @@ export const VitalsStrip = VitalsInstrument;
 export function vitalsTakenAt(v: Vitals | undefined, recorders: ReadonlyMap<number, string>): string {
   if (!v) return "Not yet recorded";
   return `${fmtDateTime(v.recordedAt)} · ${recordedByText(recorderName(recorders, v.recordedBy))}`;
+}
+
+/**
+ * One cell of a vitals history table (D-45): the reading as the nurse recorded
+ * it, then its flag as a word ("Fever", "Low SpO₂") on a critical pill, never
+ * colour alone. Every vitals history renders its Temp and SpO₂ cells through
+ * this, with `tempFlag` / `spo2Flag` (./vitals-flags), so the history flags
+ * exactly what the gauge flags.
+ *
+ *   <TD><HistoryReading value={v.temp} flag={tempFlag(v.temp)} /></TD>
+ */
+export function HistoryReading({ value, flag }: { value: string | null | undefined; flag?: HistoryFlag | null }) {
+  const shown = value?.trim() || "–";
+  if (!flag) return <span className="tnum">{shown}</span>;
+  return (
+    <span data-vitals-flag={flag} className="inline-flex flex-wrap items-center gap-x-[6px] gap-y-[2px]">
+      <span className="tnum font-semibold text-critical">{shown}</span>
+      <Badge tone="critical">{flag}</Badge>
+    </span>
+  );
 }
 
 /**
