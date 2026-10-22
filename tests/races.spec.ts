@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
-import { fillRemainingRequired, pageShown, panel, rx } from "./support/ui";
+import { fillRemainingRequired, pageShown, panel, rx, startDischarge } from "./support/ui";
 import {
   RUN,
   bookLatestFreeSlot,
@@ -579,6 +579,8 @@ async function dischargeDrafts(p: Page, admissionId: string): Promise<Record<str
 async function typeDischarge(p: Page, chart: string, admissionId: string, text: string): Promise<Locator> {
   await p.goto(chart);
   await pageShown(p);
+  // The form sits behind "Start discharge" (D-43).
+  await startDischarge(p);
   const form = p.locator("form").filter({ has: p.locator('select[name="dischargeType"]') });
   await form.locator('select[name="dischargeType"]').selectOption("Routine Discharge");
   await fillRemainingRequired(form, text);

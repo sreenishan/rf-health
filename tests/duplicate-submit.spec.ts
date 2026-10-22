@@ -1,6 +1,6 @@
 import { expect, test, type APIResponse, type Locator, type Page } from "@playwright/test";
 import { ALREADY_SENT, SUBMISSION_FIELD } from "../src/lib/submission-token";
-import { fillRemainingRequired, pageShown, panel, rowFor, rx } from "./support/ui";
+import { fillRemainingRequired, pageShown, panel, rowFor, rx, startDischarge } from "./support/ui";
 import { assertPasswordWritesAllowed, freshPassword } from "./support/passwords";
 import {
   RUN,
@@ -709,6 +709,8 @@ test("inpatient stays: OPD vitals, admission advised, nursing notes, ward vitals
 
     await test.step(`discharge, ${s.mode}`, async () => {
       await open(page, chart);
+      // The form sits behind "Start discharge" (D-43).
+      await startDischarge(page);
       const form = page.locator('form:has(select[name="dischargeType"])');
       await form.locator('select[name="dischargeType"]').selectOption({ index: 1 });
       await fillRemainingRequired(form, "Recovered; discharged on oral antibiotics with review in one week.");

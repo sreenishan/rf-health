@@ -49,6 +49,7 @@ import {
   rxLine,
 } from "../../_lib/notes";
 import { ChartCarryOver, type CarryGroup } from "../../_lib/chart-carry-over";
+import { StartDischarge } from "../../_lib/start-discharge";
 import { VitalsInstrument, latestByEncounter, vitalsTakenAt } from "../../_lib/vitals";
 import { NoteActionBar, NoteBands, NoteReadBands, PadEmpty } from "../../_lib/clinical-ui";
 import { encounterInvestigations } from "../../_lib/investigations";
@@ -392,49 +393,52 @@ export default async function InpatientChartPage({
               }
               bodyClassName="p-0"
             >
-              <form action={dischargePatient}>
-                <NoImplicitSubmit />
-                <SubmissionToken />
-                <input type="hidden" name="admissionId" value={adm.id} />
-                {/* Keeps the summary through an order raised meanwhile or a refused discharge. */}
-                <NoteDraftKeeper draftKey={dischargeDraftKey} />
-                <div className="border-b border-line px-gutter py-[14px]">
-                  <FieldGrid>
-                    <Field label="Discharge Type" span={5} required>
-                      <Select name="dischargeType" defaultValue="" required>
-                        <option value="" disabled>
-                          Select…
-                        </option>
-                        {DISCHARGE_TYPES.map((d) => (
-                          <option key={d} value={d}>
-                            {d}
+              {/* D-43: behind "Start discharge" (opens itself when a discharge draft is put back). */}
+              <StartDischarge>
+                <form action={dischargePatient}>
+                  <NoImplicitSubmit />
+                  <SubmissionToken />
+                  <input type="hidden" name="admissionId" value={adm.id} />
+                  {/* Keeps the summary through an order raised meanwhile or a refused discharge. */}
+                  <NoteDraftKeeper draftKey={dischargeDraftKey} />
+                  <div className="border-b border-line px-gutter py-[14px]">
+                    <FieldGrid>
+                      <Field label="Discharge Type" span={5} required>
+                        <Select name="dischargeType" defaultValue="" required>
+                          <option value="" disabled>
+                            Select…
                           </option>
-                        ))}
-                      </Select>
-                    </Field>
-                  </FieldGrid>
-                </div>
-                {chartReference.length > 0 && (
-                  <ChartCarryOver heading="On the chart" groups={chartReference} />
-                )}
-                <NoteBands>
-                  <TemplateForm template={DISCHARGE_TEMPLATE} />
-                </NoteBands>
-                <NoteActionBar
-                  note={
-                    <>
-                      <Lock size={12} className="shrink-0" />
-                      Completing discharge releases {place ? `bed ${place.bedNumber}` : "the bed"}
-                      {" "}and closes the encounter for billing.
-                    </>
-                  }
-                >
-                  <SubmitButton size="lg">
-                    <Printer size={14} />
-                    Complete Discharge &amp; Print Summary
-                  </SubmitButton>
-                </NoteActionBar>
-              </form>
+                          {DISCHARGE_TYPES.map((d) => (
+                            <option key={d} value={d}>
+                              {d}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+                    </FieldGrid>
+                  </div>
+                  {chartReference.length > 0 && (
+                    <ChartCarryOver heading="On the chart" groups={chartReference} />
+                  )}
+                  <NoteBands>
+                    <TemplateForm template={DISCHARGE_TEMPLATE} />
+                  </NoteBands>
+                  <NoteActionBar
+                    note={
+                      <>
+                        <Lock size={12} className="shrink-0" />
+                        Completing discharge releases {place ? `bed ${place.bedNumber}` : "the bed"}
+                        {" "}and closes the encounter for billing.
+                      </>
+                    }
+                  >
+                    <SubmitButton size="lg">
+                      <Printer size={14} />
+                      Complete Discharge &amp; Print Summary
+                    </SubmitButton>
+                  </NoteActionBar>
+                </form>
+              </StartDischarge>
             </Panel>
           )}
 
