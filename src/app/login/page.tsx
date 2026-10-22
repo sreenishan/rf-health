@@ -85,7 +85,7 @@ function HospitalWorkspace({ tone }: { tone: "dark" | "light" }) {
       aria-label="Hospital workspace"
       className={
         dark
-          ? "rounded-[12px] border border-brand-navy-line bg-brand-navy-2/60 px-[20px] py-[16px] text-brand-navy-ink"
+          ? "rounded-[12px] border border-brand-navy-line bg-brand-navy-2/60 px-[20px] py-[16px] text-brand-navy-ink h-680:py-[12px]"
           : "rounded-[12px] border border-brand-line bg-brand-canvas p-[16px] text-brand-ink-2"
       }
     >
@@ -98,7 +98,7 @@ function HospitalWorkspace({ tone }: { tone: "dark" | "light" }) {
       >
         Hospital workspace
       </p>
-      <div className="mt-[12px] flex items-center gap-[12px]">
+      <div className="mt-[12px] flex items-center gap-[12px] h-680:mt-[8px]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={HOSPITAL.logoUrl}
@@ -117,7 +117,7 @@ function HospitalWorkspace({ tone }: { tone: "dark" | "light" }) {
       <dl
         className={
           dark
-            ? "mt-[12px] grid grid-cols-[1.5fr_1fr] gap-x-[24px] gap-y-[8px] border-t border-brand-navy-line pt-[12px]"
+            ? "mt-[12px] grid grid-cols-[1.5fr_1fr] gap-x-[24px] gap-y-[8px] border-t border-brand-navy-line pt-[12px] h-680:hidden"
             : "mt-[16px] grid grid-cols-1 gap-y-[12px] border-t border-brand-line pt-[16px] sm:grid-cols-[1.5fr_1fr] sm:gap-x-[24px]"
         }
       >
@@ -163,7 +163,7 @@ export default async function LoginPage({
           window rather than a stretched one. */}
       <div className="mx-auto flex min-h-dvh w-full max-w-[1440px] flex-col px-[16px] sm:px-[32px] lg:h-full lg:max-h-[1180px] lg:min-h-0 lg:px-[40px]">
         {/* ── Header ─────────────────────────────────────────────────────── */}
-        <header className="flex h-[64px] shrink-0 items-center justify-between gap-[16px] lg:h-[72px]">
+        <header className="flex h-[64px] shrink-0 items-center justify-between gap-[16px] lg:h-[72px] h-860:h-[56px] h-600:h-[48px]">
           <div className="flex items-center gap-[12px]">
             <BrandMark />
             <div className="leading-none">
@@ -181,10 +181,10 @@ export default async function LoginPage({
         </header>
 
         {/* ── Application shell ──────────────────────────────────────────── */}
-        <main className="flex min-h-0 flex-1 pb-[16px] sm:pb-[32px] lg:pb-[40px]">
+        <main className="flex min-h-0 flex-1 pb-[16px] sm:pb-[32px] lg:pb-[40px] h-860:pb-[16px] h-600:pb-[12px]">
           <div className="flex min-h-0 w-full overflow-hidden rounded-[16px] border border-brand-line bg-white shadow-[0_1px_2px_rgb(15_29_43/0.04),0_8px_24px_-12px_rgb(15_29_43/0.12)]">
             {/* Brand panel — desktop only; phones get straight to the picker. */}
-            <aside className="relative hidden w-[40%] shrink-0 flex-col overflow-y-auto bg-brand-navy px-[40px] py-[48px] text-brand-navy-ink lg:flex xl:px-[48px] [@media(max-height:860px)]:py-[28px]">
+            <aside className="relative hidden w-[40%] shrink-0 flex-col bg-brand-navy px-[40px] py-[48px] text-brand-navy-ink lg:flex xl:px-[48px] h-860:py-[28px] h-680:py-[24px]">
               <div>
                 <p className="flex items-center gap-[8px] text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-navy-ink-2">
                   <Activity size={14} strokeWidth={2} aria-hidden className="text-brand-navy-accent" />
@@ -192,17 +192,17 @@ export default async function LoginPage({
                 </p>
                 {/* The picker heading is the page h1 at every width (this panel is
                     hidden on phones), so the tagline is a styled paragraph. */}
-                <p className="mt-[24px] text-[28px] font-semibold leading-[1.2] tracking-[-0.02em] text-white xl:text-[32px] min-[1600px]:text-[34px] [@media(max-height:860px)]:mt-[16px]">
+                <p className="mt-[24px] text-[28px] font-semibold leading-[1.2] tracking-[-0.02em] text-white xl:text-[32px] min-[1600px]:text-[34px] h-860:mt-[16px] h-760:mt-[12px] h-760:text-[24px] h-680:text-[22px]">
                   Smarter Healthcare.
                   <br />
                   One Connected Platform.
                 </p>
-                <p className="mt-[16px] max-w-[440px] text-[15px] leading-[24px] text-brand-navy-ink-2">
+                <p className="mt-[16px] max-w-[440px] text-[15px] leading-[24px] text-brand-navy-ink-2 h-760:hidden max-xl:[@media(max-height:960px)]:hidden">
                   Securely manage patients, clinical workflows, hospital operations and healthcare data
                   from one unified platform.
                 </p>
 
-                <ul className="mt-[32px] grid max-w-[460px] grid-cols-2 gap-[12px] [@media(max-height:860px)]:mt-[24px] [@media(max-height:860px)]:gap-y-[8px]">
+                <ul className="mt-[32px] grid max-w-[460px] grid-cols-2 gap-[12px] h-860:mt-[24px] h-860:gap-y-[8px] h-760:mt-[20px] h-680:hidden max-xl:[@media(max-height:780px)]:hidden">
                   {FEATURES.map(({ icon: Icon, label }) => (
                     <li key={label} className="flex items-center gap-[10px] text-[13px] leading-[18px] text-brand-navy-ink xl:gap-[12px] xl:text-[14px]">
                       <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-[8px] border border-brand-navy-line bg-brand-navy-2">
@@ -214,9 +214,9 @@ export default async function LoginPage({
                 </ul>
               </div>
 
-              <div className="mt-auto pt-[40px] [@media(max-height:860px)]:pt-[24px]">
+              <div className="mt-auto pt-[40px] h-860:pt-[24px] h-680:pt-[16px]">
                 <HospitalWorkspace tone="dark" />
-                <div className="mt-[32px] flex items-end justify-between gap-[16px] border-t border-brand-navy-line pt-[24px] [@media(max-height:860px)]:mt-[24px] [@media(max-height:860px)]:pt-[16px]">
+                <div className="mt-[32px] flex items-end justify-between gap-[16px] border-t border-brand-navy-line pt-[24px] h-860:mt-[24px] h-860:pt-[16px] h-680:mt-[16px] h-680:pt-[12px]">
                   <div>
                     <p className="text-[13px] font-bold tracking-[0.06em] text-white">RF HEALTH</p>
                     <p className="mt-[2px] text-[12px] text-brand-navy-ink-2">
@@ -235,13 +235,13 @@ export default async function LoginPage({
             </aside>
 
             {/* Profile picker */}
-            <section className="flex min-h-0 min-w-0 flex-1 flex-col px-[20px] py-[28px] sm:px-[40px] sm:py-[40px] xl:px-[64px] xl:py-[48px]">
+            <section className="flex min-h-0 min-w-0 flex-1 flex-col px-[20px] py-[28px] sm:px-[40px] sm:py-[40px] xl:px-[64px] xl:py-[48px] h-860:py-[24px] h-680:py-[16px] h-600:py-[12px]">
               <div className="mx-auto flex min-h-0 w-full max-w-[680px] flex-1 flex-col">
-                <p className="text-[13px] font-medium text-brand-accent">Welcome back</p>
-                <h1 className="mt-[4px] text-[26px] font-semibold leading-[1.2] tracking-[-0.02em] text-brand-ink sm:text-[30px]">
+                <p className="text-[13px] font-medium text-brand-accent h-680:hidden">Welcome back</p>
+                <h1 className="mt-[4px] text-[26px] font-semibold leading-[1.2] tracking-[-0.02em] text-brand-ink sm:text-[30px] h-860:text-[26px] h-680:mt-0 h-680:text-[22px]">
                   {demoMode ? "Select your workspace" : "Sign in"}
                 </h1>
-                <p className="mt-[8px] text-[14px] leading-[22px] text-brand-ink-2">
+                <p className="mt-[8px] text-[14px] leading-[22px] text-brand-ink-2 h-860:mt-[4px] h-680:hidden lg:[main:has(details[open])_&]:hidden">
                   {demoMode ? (
                     <>
                       Choose a profile to continue to RF Health.
@@ -263,10 +263,10 @@ export default async function LoginPage({
 
                 {demoMode ? (
                   <>
-                    <div className="mt-[24px] flex min-h-0 flex-1 flex-col">
+                    <div className="mt-[24px] flex min-h-0 flex-1 flex-col h-860:mt-[16px] h-680:mt-[12px]">
                       <UserPicker users={profiles} />
                     </div>
-                    <details className="group mt-[16px] shrink-0" open={error === "invalid"}>
+                    <details className="group mt-[16px] shrink-0 h-860:mt-[12px] h-680:mt-[8px]" open={error === "invalid"}>
                       <summary className="login-focus inline-flex cursor-pointer list-none items-center gap-[6px] rounded-[6px] text-[13px] font-medium text-brand-accent hover:underline">
                         <KeyRound size={14} strokeWidth={2} aria-hidden />
                         Sign in with a username and password
@@ -284,7 +284,7 @@ export default async function LoginPage({
                   <HospitalWorkspace tone="light" />
                 </div>
 
-                <footer className="mt-[20px] flex shrink-0 flex-col gap-[8px] border-t border-brand-line pt-[16px] sm:flex-row sm:items-center sm:justify-between">
+                <footer className="mt-[20px] flex shrink-0 flex-col gap-[8px] border-t border-brand-line pt-[16px] sm:flex-row sm:items-center sm:justify-between h-860:mt-[12px] h-860:pt-[12px] h-680:hidden lg:[main:has(details[open])_&]:hidden">
                   <p className="flex items-center gap-[8px] text-[13px] text-brand-ink-2">
                     <Lock size={14} strokeWidth={2} aria-hidden className="text-brand-ink-3" />
                     Secure access to your healthcare workspace
@@ -306,7 +306,7 @@ export default async function LoginPage({
 /** Username and password. Plain HTML form posting to the signIn action. */
 function PasswordForm({ username, compact = false }: { username?: string; compact?: boolean }) {
   const input =
-    "login-focus h-[44px] w-full rounded-[10px] border border-brand-line bg-white px-[14px] text-[14px] text-brand-ink placeholder:text-brand-ink-3 hover:border-[#cfd7e0] focus:border-brand-accent focus:outline-none";
+    "login-focus h-[44px] w-full rounded-[10px] border border-brand-line bg-white px-[14px] text-[14px] text-brand-ink placeholder:text-brand-ink-3 hover:border-[#cfd7e0] focus:border-brand-accent focus:outline-none h-860:h-[40px]";
   return (
     <form action={signIn} className={compact ? "mt-[12px] grid gap-[10px] sm:grid-cols-[1fr_1fr_auto] sm:items-end" : "grid gap-[14px]"}>
       <label className="block">
@@ -327,7 +327,7 @@ function PasswordForm({ username, compact = false }: { username?: string; compac
       </label>
       <SubmitButton
         unstyled
-        className="login-focus inline-flex h-[44px] items-center justify-center gap-[8px] rounded-[10px] bg-brand-accent px-[20px] text-[14px] font-semibold text-white hover:bg-accent-hover"
+        className="login-focus inline-flex h-[44px] items-center justify-center gap-[8px] rounded-[10px] h-860:h-[40px] bg-brand-accent px-[20px] text-[14px] font-semibold text-white hover:bg-accent-hover"
       >
         <LogIn size={16} strokeWidth={2} aria-hidden />
         Sign In
