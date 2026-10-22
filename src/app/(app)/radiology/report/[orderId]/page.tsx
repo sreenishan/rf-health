@@ -11,15 +11,17 @@ import { cn, fmtDateTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { AddendaList } from "@/components/result-corrections";
+import { StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { Select, Textarea } from "@/components/ui/field";
+import { Label, Select, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
+import { RailList, RailRow } from "@/components/ui/rail-list";
 import { radiologyContext, reportingConsultants } from "../../_lib/queries";
 import { defaultTechnique, findingsHint, IMPRESSION_HINT, TECHNIQUE_HINT } from "../../_lib/studies";
 import { DefaultTextarea } from "@/components/default-textarea";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
-import { ModalityTag, RailList, RailRow, StageBadge } from "../../_lib/ui";
+import { ClinicalHistoryStrip, ModalityTag, StageBadge } from "../../_lib/ui";
 import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +31,10 @@ export const dynamic = "force-dynamic";
  *
  * Findings are prose and can run to a page on a complex abdomen, so the box
  * they are written in is the tallest thing on the screen and everything factual
- * about the study sits in the rail beside it, out of the way.
+ * about the study sits in the rail beside it, out of the way. The clinical
+ * question is the exception (UI-16): it is the reason for the study, so it sits
+ * in the main column, directly above Technique while the report is written,
+ * and is read before signing at every width.
  *
  * A report may only be written against a study that has actually been acquired,
  * and writing it is what marks the study reported — so nothing can read as
@@ -38,7 +43,17 @@ export const dynamic = "force-dynamic";
  * A signed report's text never changes. Anything to add or correct goes in a
  * signed, dated addendum with a reason (GAP-008), shown beneath the original
  * here, on the print, on the patient record and on the doctor's screens.
+ *
+ * No page breadcrumb: the app header carries the one breadcrumb navigation.
  */
+
+/** A form's footer band: the sentence that says what the button does, then the button. */
+const FORM_FOOTER =
+  "flex flex-col gap-[12px] border-t border-line bg-surface-3 px-gutter-sm py-[12px] sm:flex-row sm:items-center sm:justify-between sm:px-gutter";
+
+/** The sentence in a footer band. */
+const FOOTER_NOTE = "text-label text-ink-3";
+
 export default async function RadiologyReportPage({
   params,
 }: {
@@ -64,15 +79,11 @@ export default async function RadiologyReportPage({
   // (the administrator, D-09) reads the study with no form on it.
   const performs = canAct(user?.role, "markStudyPerformed");
   const reports = canAct(user?.role, "saveRadiologyReport");
+  const writing = order.status === "performed" && !report && reports;
 
   return (
     <>
       <PageHeader
-        breadcrumb={
-          <Link href="/radiology" className="hover:text-accent hover:underline">
-            Radiology Worklist
-          </Link>
-        }
         title={order.studyName}
         subtitle={
           <>
@@ -86,7 +97,7 @@ export default async function RadiologyReportPage({
               href={`/print/radiology-report/${order.id}`}
               className={buttonVariants({ variant: "secondary" })}
             >
-              <Printer size={14} strokeWidth={2} />
+              <Printer size={14} strokeWidth={2} aria-hidden />
               Open Report
             </Link>
           ) : undefined
@@ -97,22 +108,23 @@ export default async function RadiologyReportPage({
 
       <ReadOnlyNotice show={!performs && !reports} />
 
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px] items-start gap-4">
-        <div className="min-w-0 space-y-4">
+      <div className="grid grid-cols-1 items-start gap-stack xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-stack">
+          {/* ── The clinical question, first in the main column (UI-16). While
+              the report is written it sits inside the form, above Technique. */}
+          {!writing && <ClinicalHistoryStrip text={order.clinicalHistory} />}
+
           {/* ── Not acquired yet ───────────────────────────────────────────── */}
           {order.status === "ordered" && (
-            <Panel
-              title={<h2 className="text-[12px] font-semibold text-ink">Study Not Performed</h2>}
-              bodyClassName="px-[20px] py-[14px]"
-            >
-              <div className="flex items-center justify-between gap-4">
-                <p className="text-[12px] leading-relaxed text-ink-2">
+            <Panel title="Study Not Performed" bodyClassName="px-gutter-sm py-[14px] sm:px-gutter">
+              <div className="flex flex-col gap-[12px] sm:flex-row sm:items-center sm:justify-between sm:gap-[16px]">
+                <p className="text-body text-ink-2">
                   {performs
                     ? "This study has been ordered but not acquired. Mark it performed once the patient has been imaged. A report can only be written against a study that exists."
                     : "This study has been ordered but not acquired. Radiology marks it performed once the patient has been imaged, and reports it here."}
                 </p>
                 {performs && (
-                  <form action={markStudyPerformed}>
+                  <form action={markStudyPerformed} className="shrink-0">
                     <input type="hidden" name="orderId" value={order.id} />
                     <input type="hidden" name="returnTo" value={`/radiology/report/${order.id}`} />
                     <SubmitButton>Mark Performed</SubmitButton>
@@ -124,35 +136,26 @@ export default async function RadiologyReportPage({
 
           {/* ── The report form ────────────────────────────────────────────── */}
           {order.status === "performed" && !report && !reports && (
-            <Panel
-              title={<h2 className="text-[12px] font-semibold text-ink">Awaiting Report</h2>}
-              bodyClassName="px-[20px] py-[14px]"
-            >
-              <p className="text-[12px] leading-relaxed text-ink-2">
+            <Panel title="Awaiting Report" bodyClassName="px-gutter-sm py-[14px] sm:px-gutter">
+              <p className="text-body text-ink-2">
                 This study has been performed and is waiting for a radiologist to report it on this
                 screen. Nothing prints until it is reported.
               </p>
             </Panel>
           )}
-          {order.status === "performed" && !report && reports && (
+          {writing && (
             <form action={saveRadiologyReport}>
               <input type="hidden" name="orderId" value={order.id} />
               <Panel
-                title={
-                  <div className="flex items-baseline gap-2">
-                    <h2 className="text-[12px] font-semibold text-ink">Report</h2>
-                    <span className="text-[11px] text-ink-3">
-                      signed once and never edited; it is the document the ward acts on
-                    </span>
-                  </div>
-                }
-                bodyClassName="px-[20px] py-[16px]"
+                title="Report"
+                note="signed once and never edited; it is the document the ward acts on"
+                bodyClassName="p-0"
               >
-                <div className="space-y-3.5">
+                <div className="space-y-[16px] px-gutter-sm py-[16px] sm:px-gutter">
+                  <ClinicalHistoryStrip text={order.clinicalHistory} />
+
                   <div>
-                    <label className="microlabel mb-1 block" htmlFor="technique">
-                      Technique
-                    </label>
+                    <Label htmlFor="technique">Technique</Label>
                     <DefaultTextarea
                       id="technique"
                       name="technique"
@@ -161,33 +164,34 @@ export default async function RadiologyReportPage({
                       aria-describedby="technique-hint"
                       defaultValue={defaultTechnique(order.studyName, order.modality)}
                     />
-                    <p id="technique-hint" className="mt-1 text-[11px] leading-snug text-ink-3">
+                    <p id="technique-hint" className="mt-[6px] text-caption text-ink-3">
                       {TECHNIQUE_HINT}
                     </p>
                   </div>
 
                   <div>
-                    <label className="microlabel mb-1 block" htmlFor="findings">
+                    <Label htmlFor="findings" required>
                       Findings
-                    </label>
+                    </Label>
                     <Textarea
                       id="findings"
                       name="findings"
                       required
                       rows={14}
+                      aria-describedby="findings-hint"
                       className={cn("min-h-[280px] leading-relaxed", PROMPT_PLACEHOLDER)}
                       placeholder={findingsHint(order.studyName, order.modality)}
                     />
-                    <p className="mt-1 text-[11px] leading-snug text-ink-3">
+                    <p id="findings-hint" className="mt-[6px] text-caption text-ink-3">
                       Describe each structure examined in turn. Long findings break cleanly across
                       pages on the printed report.
                     </p>
                   </div>
 
                   <div>
-                    <label className="microlabel mb-1 block" htmlFor="impression">
+                    <Label htmlFor="impression" required>
                       Impression
-                    </label>
+                    </Label>
                     <Textarea
                       id="impression"
                       name="impression"
@@ -198,10 +202,10 @@ export default async function RadiologyReportPage({
                     />
                   </div>
 
-                  <div className="w-[320px]">
-                    <label className="microlabel mb-1 block" htmlFor="reportedBy">
+                  <div className="max-w-full sm:w-[320px]">
+                    <Label htmlFor="reportedBy" required>
                       Reporting Radiologist
-                    </label>
+                    </Label>
                     <Select
                       id="reportedBy"
                       name="reportedBy"
@@ -219,55 +223,47 @@ export default async function RadiologyReportPage({
                     </Select>
                   </div>
                 </div>
+                <div className={FORM_FOOTER}>
+                  <p className={FOOTER_NOTE}>
+                    Signing marks the study reported and opens the printed report on the hospital
+                    letterhead.
+                  </p>
+                  <SubmitButton className="shrink-0 self-end sm:self-auto">Sign &amp; Report</SubmitButton>
+                </div>
               </Panel>
-              <div className="mt-3 flex items-center justify-between gap-4 rounded-md border border-line bg-white px-3 py-2.5 shadow-[var(--shadow-card)]">
-                <p className="text-[11px] leading-snug text-ink-3">
-                  Signing marks the study reported and opens the printed report on the hospital
-                  letterhead.
-                </p>
-                <SubmitButton>Sign &amp; Report</SubmitButton>
-              </div>
             </form>
           )}
 
           {/* ── Signed ─────────────────────────────────────────────────────── */}
           {report && (
             <Panel
-              title={
-                <div className="flex items-baseline gap-2">
-                  <h2 className="text-[12px] font-semibold text-ink">Report</h2>
-                  <span className="text-[11px] text-ink-3">
-                    reported {fmtDateTime(report.reportedAt)}
-                    {reportedBy ? ` by ${reportedBy.name}` : ""}
-                  </span>
-                </div>
-              }
+              title="Report"
+              note={`reported ${fmtDateTime(report.reportedAt)}${reportedBy ? ` by ${reportedBy.name}` : ""}`}
               actions={
-                <span className="flex items-center gap-1.5 text-[11px] font-medium text-ok">
-                  <CheckCircle2 size={13} strokeWidth={2.5} />
+                <StatusPill tone="ok" icon={<CheckCircle2 strokeWidth={2.25} />}>
                   Signed
-                </span>
+                </StatusPill>
               }
-              bodyClassName="px-[20px] py-[16px]"
+              bodyClassName="px-gutter-sm py-[16px] sm:px-gutter"
             >
-              <dl className="space-y-3">
+              <dl className="space-y-[14px]">
                 {report.technique && (
                   <div>
-                    <dt className="microlabel mb-1">Technique</dt>
-                    <dd className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-ink-2">
+                    <dt className="microlabel mb-[4px]">Technique</dt>
+                    <dd className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink-2">
                       {report.technique}
                     </dd>
                   </div>
                 )}
                 <div>
-                  <dt className="microlabel mb-1">Findings</dt>
-                  <dd className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink">
+                  <dt className="microlabel mb-[4px]">Findings</dt>
+                  <dd className="whitespace-pre-wrap text-body leading-relaxed text-ink">
                     {report.findings}
                   </dd>
                 </div>
-                <div className="border-t border-line pt-3">
-                  <dt className="microlabel mb-1">Impression</dt>
-                  <dd className="whitespace-pre-wrap text-[13px] font-medium leading-relaxed text-ink">
+                <div className="border-t border-line pt-[14px]">
+                  <dt className="microlabel mb-[4px]">Impression</dt>
+                  <dd className="whitespace-pre-wrap text-body font-medium leading-relaxed text-ink">
                     {report.impression}
                   </dd>
                 </div>
@@ -278,13 +274,9 @@ export default async function RadiologyReportPage({
           {/* ── Addenda, beneath the original, oldest first ─────────────────── */}
           {report && addenda.length > 0 && (
             <Panel
-              title={
-                <div className="flex items-baseline gap-2">
-                  <h2 className="text-[12px] font-semibold text-ink">Addenda ({addenda.length})</h2>
-                  <span className="text-[11px] text-ink-3">signed after the report; the report above is unchanged</span>
-                </div>
-              }
-              bodyClassName="px-[20px] py-[14px]"
+              title={`Addenda (${addenda.length})`}
+              note="signed after the report; the report above is unchanged"
+              bodyClassName="px-gutter-sm py-[14px] sm:px-gutter"
             >
               <AddendaList addenda={addenda} />
             </Panel>
@@ -295,21 +287,15 @@ export default async function RadiologyReportPage({
               <input type="hidden" name="orderId" value={order.id} />
               <input type="hidden" name="basis" value={addenda.length} />
               <Panel
-                title={
-                  <div className="flex items-baseline gap-2">
-                    <h2 className="text-[12px] font-semibold text-ink">Add Addendum</h2>
-                    <span className="text-[11px] text-ink-3">
-                      signed and dated; the report above never changes, and the referring doctor is alerted
-                    </span>
-                  </div>
-                }
-                bodyClassName="px-[20px] py-[16px]"
+                title="Add Addendum"
+                note="signed and dated; the report above never changes, and the referring doctor is alerted"
+                bodyClassName="p-0"
               >
-                <div className="space-y-3.5">
-                  <div className="w-[320px] max-w-full">
-                    <label className="microlabel mb-1 block" htmlFor="addendum-reason">
+                <div className="space-y-[16px] px-gutter-sm py-[16px] sm:px-gutter">
+                  <div className="max-w-full sm:w-[320px]">
+                    <Label htmlFor="addendum-reason" required>
                       Reason
-                    </label>
+                    </Label>
                     <Select id="addendum-reason" name="reason" required defaultValue="">
                       <option value="" disabled>
                         Select…
@@ -322,9 +308,9 @@ export default async function RadiologyReportPage({
                     </Select>
                   </div>
                   <div>
-                    <label className="microlabel mb-1 block" htmlFor="addendum-text">
+                    <Label htmlFor="addendum-text" required>
                       Addendum
-                    </label>
+                    </Label>
                     <Textarea
                       id="addendum-text"
                       name="text"
@@ -335,10 +321,10 @@ export default async function RadiologyReportPage({
                       placeholder="What is added or corrected, read against the report above."
                     />
                   </div>
-                  <div className="w-[320px] max-w-full">
-                    <label className="microlabel mb-1 block" htmlFor="addendum-signer">
+                  <div className="max-w-full sm:w-[320px]">
+                    <Label htmlFor="addendum-signer" required>
                       Signing Radiologist
-                    </label>
+                    </Label>
                     <Select
                       id="addendum-signer"
                       name="signedBy"
@@ -356,46 +342,43 @@ export default async function RadiologyReportPage({
                     </Select>
                   </div>
                 </div>
+                <div className={FORM_FOOTER}>
+                  <p className={FOOTER_NOTE}>
+                    Signed now, in the radiologist&apos;s name, and printed beneath the report.
+                  </p>
+                  <SubmitButton className="shrink-0 self-end sm:self-auto">Sign Addendum</SubmitButton>
+                </div>
               </Panel>
-              <div className="mt-3 flex items-center justify-between gap-4 rounded-md border border-line bg-white px-3 py-2.5 shadow-[var(--shadow-card)]">
-                <p className="text-[11px] leading-snug text-ink-3">
-                  Signed now, in the radiologist&apos;s name, and printed beneath the report.
-                </p>
-                <SubmitButton>Sign Addendum</SubmitButton>
-              </div>
             </form>
           )}
         </div>
 
         {/* ── The rail ─────────────────────────────────────────────────────── */}
-        <aside className="space-y-3">
+        <aside className="min-w-0 space-y-stack">
           {report ? (
-            <Panel
-              title={<h2 className="text-[12px] font-semibold text-ink">Reported</h2>}
-              bodyClassName="px-[20px] pb-[16px] pt-[14px]"
-            >
-              <p className="text-[12px] leading-relaxed text-ink-2">
+            <Panel title="Reported" bodyClassName="px-gutter-sm pb-[16px] pt-[14px] sm:px-gutter">
+              <p className="text-body text-ink-2">
                 Signed on {fmtDateTime(report.reportedAt)}
                 {reportedBy ? ` by ${reportedBy.name}` : ""}. The report is final and stays
                 re-printable; anything to add goes in a signed addendum beneath it.
               </p>
               {addenda.length > 0 && (
-                <p className="mt-2 text-[12px] leading-relaxed text-ink-2">
+                <p className="mt-[8px] text-body text-ink-2">
                   {addenda.length} addend{addenda.length === 1 ? "um" : "a"}, the latest signed{" "}
                   {fmtDateTime(addenda[addenda.length - 1].signedAt)}.
                 </p>
               )}
               <Link
                 href={`/print/radiology-report/${order.id}`}
-                className={cn(buttonVariants({ variant: "primary" }), "mt-3 w-full")}
+                className={cn(buttonVariants({ variant: "primary" }), "mt-[14px] w-full")}
               >
-                <Printer size={14} strokeWidth={2} />
+                <Printer size={14} strokeWidth={2} aria-hidden />
                 Open Report
               </Link>
             </Panel>
           ) : null}
 
-          <Panel title="Study" bodyClassName="px-[20px] py-[4px]">
+          <Panel title="Study" bodyClassName="px-gutter-sm py-[4px] sm:px-gutter">
             <RailList>
               <RailRow label="Study" value={order.studyName} />
               <RailRow label="Modality" value={<ModalityTag modality={order.modality} />} />
@@ -409,12 +392,6 @@ export default async function RadiologyReportPage({
               />
               <RailRow label="Encounter" value={`${enc.type.toUpperCase()} · #${enc.id}`} />
             </RailList>
-          </Panel>
-
-          <Panel title="Clinical History" bodyClassName="px-[20px] py-[14px]">
-            <p className="text-[12px] leading-relaxed text-ink-2">
-              {order.clinicalHistory ?? "None recorded with the request."}
-            </p>
           </Panel>
         </aside>
       </div>
