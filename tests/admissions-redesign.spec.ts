@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { ENCOUNTER_STATUS } from "../src/lib/constants";
 import { RUN, bookWalkIn, noteForm, openConsultation, registerPatient, signInAs } from "./support/journey";
-import { fillRemainingRequired, pageShown } from "./support/ui";
+import { fillRemainingRequired, pageShown, panel } from "./support/ui";
 
 /**
  * Wave 4 (inpatient flow), track 2: Admission Requests (/admissions) and
@@ -36,10 +37,16 @@ import { fillRemainingRequired, pageShown } from "./support/ui";
 const REPO = path.resolve(__dirname, "..");
 const read = (p: string) => fs.readFileSync(path.join(REPO, p), "utf8");
 
+const LIST_PAGE = "src/app/(app)/admissions/page.tsx";
 const ADMIT_PAGE = "src/app/(app)/admissions/[encounterId]/admit/page.tsx";
 
 /** The admission types, in the order the select offers them. */
 const ADMISSION_TYPES = ["Emergency", "Planned", "Referral", "Day Care"];
+
+/** The worklist's summary figures, in their order on the card. */
+const SUMMARY_LABELS = ["Awaiting Bed", "Longest Wait", "Beds Vacant", "Occupancy"];
+
+const BEDS_OCCUPIED = /^\d+ of \d+ beds occupied$/;
 
 /** The admit form: the one form carrying the admission type. */
 const admitForm = (page: Page): Locator =>
@@ -47,6 +54,18 @@ const admitForm = (page: Page): Locator =>
 
 /** The beds this request can be admitted into (each tile is a label wrapping its radio). */
 const freeTiles = (form: Locator): Locator => form.locator('label:has(input[name="bedId"])');
+
+/** Links to `href` inside the page's own content that come before its h1: a page breadcrumb. */
+async function linksBeforeTitle(page: Page, href: string): Promise<number> {
+  return page.evaluate((target) => {
+    const main = document.querySelector("#main-content");
+    const h1 = main?.querySelector("h1");
+    if (!main || !h1) return -1;
+    return [...main.querySelectorAll(`a[href="${target}"]`)].filter(
+      (a) => (a.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    ).length;
+  }, href);
+}
 
 /**
  * As the front desk, an admit page that renders its form: the first waiting
@@ -176,5 +195,149 @@ test.describe("UI-B2-PREFILL: the admission type starts empty", () => {
     await page.goto(href);
     await pageShown(page);
     await expect(admitForm(page).getByRole("button", { name: "Confirm Admission" })).toBeVisible();
+  });
+});
+
+/* ── Presentation: the shared set, no page breadcrumb ────────────────────── */
+
+test.describe("Admission Requests and Admit Patient on the shared design system", () => {
+  test("the source: no page breadcrumb, no beds Figure strip, the shared set, the form's button order", () => {
+    const list = read(LIST_PAGE);
+    const admit = read(ADMIT_PAGE);
+    for (const [name, src] of [
+      ["Admission Requests", list],
+      ["Admit Patient", admit],
+    ] as const) {
+      expect(src, `${name}: no page breadcrumb`).not.toMatch(/\bbreadcrumb=/);
+    }
+    // The worklist's figures are the shared figure card (WAVE-PLAN section 12), each request one identity cell.
+    expect(list).not.toMatch(/<Figure\b|<FigureRule\b|<StatStrip\b/);
+    expect(list).not.toMatch(/\bFigure(Rule)?\b[^;]*from "\.\.\/beds\/board-ui"/);
+    expect(list).toContain("<StatCell");
+    expect(list).toContain("<FigureValue");
+    expect(list).toContain("<PatientCell");
+    // What the admission knows is a rail list; the tile keeps its hook.
+    expect(admit).toContain("<RailList");
+    expect(admit).toContain("data-interactive");
+    // The form opens on NoImplicitSubmit; Reserve Selected Bed (formNoValidate) comes before Confirm Admission.
+    const form = admit.slice(admit.indexOf("<form action={admitPatient}"));
+    const guard = form.indexOf("<NoImplicitSubmit />");
+    const reserve = form.indexOf("formAction={reserveBed} formNoValidate");
+    const confirm = form.indexOf("Confirm Admission");
+    expect(guard).toBeGreaterThan(-1);
+    expect(reserve).toBeGreaterThan(guard);
+    expect(confirm).toBeGreaterThan(reserve);
+  });
+
+  test("Admission Requests: one breadcrumb, the summary card, one identity cell per request, room by ward", async ({
+    page,
+  }) => {
+    await signInAs(page, "front_desk");
+    await page.goto("/admissions");
+    await pageShown(page);
+    await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Admission Requests");
+
+    const summary = page.locator('section[aria-label="Admission summary"]');
+    await expect(summary.locator(".microlabel")).toHaveText(SUMMARY_LABELS);
+    await expect(summary.getByRole("img", { name: BEDS_OCCUPIED })).toHaveCount(1);
+
+    const requests = page.getByRole("table", { name: "Admission requests" });
+    if ((await requests.count()) > 0) {
+      await expect(requests.locator("thead th")).toHaveText(["Patient", "Consultant", "Advised", "Waiting", "Status", "Action"]);
+      const rows = requests.locator("tbody tr");
+      const n = await rows.count();
+      expect(n, "one row per request").toBeGreaterThan(0);
+      for (let i = 0; i < n; i++) {
+        const row = rows.nth(i);
+        await expect(row.locator("[data-patient-cell]")).toHaveCount(1);
+        await expect(row.getByText(ENCOUNTER_STATUS.admission_advised, { exact: true })).toBeVisible();
+        await expect(row.getByRole("link", { name: "Admit", exact: true })).toHaveAttribute(
+          "href",
+          /^\/admissions\/\d+\/admit$/
+        );
+      }
+      // The subtitle the dashboard check reads.
+      await expect(page.locator("main")).toContainText(`${n} awaiting bed allocation`);
+    } else {
+      await expect(page.getByRole("heading", { name: "No admission requests" })).toBeVisible();
+    }
+
+    // Where there is room: every ward with its meter, said in words.
+    const room = panel(page, /^Where There Is Room$/);
+    const wards = room.getByRole("listitem");
+    expect(await wards.count(), "at least one ward").toBeGreaterThan(0);
+    await expect(room.getByRole("img", { name: BEDS_OCCUPIED })).toHaveCount(await wards.count());
+  });
+
+  test("Admit Patient: no page breadcrumb, the way back in the header, the picker's hooks, the rail list", async ({
+    page,
+  }) => {
+    const href = await openAdmitForm(page);
+    await ensureFreeTile(page, href);
+
+    await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
+    expect(await linksBeforeTitle(page, "/admissions"), "no page breadcrumb above the title").toBe(0);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Admit Patient");
+    await expect(
+      page.locator("#main-content").getByRole("link", { name: "Admission Requests", exact: true })
+    ).toHaveAttribute("href", "/admissions");
+
+    // The picker: its legend in words, one section per ward with its h3 and meter.
+    const picker = panel(page, /^Select a Bed$/);
+    await expect(picker.getByRole("list", { name: "Legend" }).getByRole("listitem")).toHaveText([
+      "Vacant",
+      "Selected",
+      "Occupied",
+      "Unavailable",
+    ]);
+    const wards = picker.locator("section");
+    const w = await wards.count();
+    expect(w, "one section per ward").toBeGreaterThan(0);
+    for (let i = 0; i < w; i++) {
+      await expect(wards.nth(i).locator("h3")).toHaveCount(1);
+      await expect(wards.nth(i).getByRole("img", { name: BEDS_OCCUPIED })).toHaveCount(1);
+    }
+
+    // Each free bed: a label whose direct child is the radio, the bed number its first line, the tile's hook.
+    const form = admitForm(page);
+    const tiles = freeTiles(form);
+    const facts = await tiles.evaluateAll((labels) =>
+      labels.map((l) => ({
+        radioIsChild: l.querySelector('input[name="bedId"]')?.parentElement === l,
+        firstLine: ((l as HTMLElement).innerText ?? "").split("\n")[0].trim(),
+        hook: l.querySelectorAll("[data-interactive]").length,
+      }))
+    );
+    expect(facts.length).toBeGreaterThan(0);
+    for (const f of facts) {
+      expect(f.radioIsChild, "the radio is the label's own child").toBe(true);
+      expect(f.firstLine, "the bed number first").not.toBe("");
+      expect(f.firstLine, "the bed number first, then the tariff").not.toMatch(/₹|\/day/);
+      expect(f.hook, "one [data-interactive] tile").toBe(1);
+    }
+
+    // The buttons, in order: the disabled default, Reserve Selected Bed, Confirm Admission.
+    const submits = await form.evaluate((f) =>
+      [...(f as HTMLFormElement).elements]
+        .filter((el): el is HTMLButtonElement => el instanceof HTMLButtonElement && el.type === "submit")
+        .map((b) => (b.disabled ? "(disabled)" : (b.textContent ?? "").trim()))
+    );
+    expect(submits).toEqual(["(disabled)", "Reserve Selected Bed", "Confirm Admission"]);
+
+    // This Admission: the rail list's captions, and the Selected Bed well filling in when a bed is chosen.
+    const rail = panel(page, /^This Admission$/);
+    await expect(rail.locator("dl > div > dt")).toHaveText([
+      "Advised By",
+      "Department",
+      "Payer",
+      "Selected Bed",
+      "Where The Advance Goes",
+    ]);
+    await tiles.first().click();
+    await expect(tiles.first().locator('input[name="bedId"]')).toBeChecked();
+    await expect(rail.getByText(/^No bed chosen yet\./)).toBeHidden();
+    // The chosen ward's tariff shows; the other wards' readouts stay hidden (pure CSS on the form).
+    await expect(rail.getByText(/\/day$/).filter({ visible: true }).first()).toBeVisible();
   });
 });
