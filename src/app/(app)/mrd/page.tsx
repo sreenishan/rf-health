@@ -22,6 +22,8 @@ export const dynamic = "force-dynamic";
  * shared figure card, then the worklist with one identity cell per row
  * (PatientCell, UI-06: the name, the visit type beside it, the UHID and age/sex
  * under it), so the case sheet and the row's action stay in view at 1024px.
+ * UI-39: the diagnosis wraps to two lines (its tooltip holds the rest) and the
+ * case-sheet mark says each part's state in words with an icon.
  *
  * Test hooks: each row's "Code <name>, <UHID>" (or "View ...") link to
  * /mrd/<encounterId>.
@@ -139,7 +141,12 @@ export default async function MrdWorklistPage() {
                   <TD numeric className="whitespace-nowrap text-label text-ink-2">
                     {r.stayDays > 0 ? `${r.stayDays} d` : "–"}
                   </TD>
-                  <TD className="max-w-[260px] truncate text-label text-ink-2">{r.diagnosis ?? "–"}</TD>
+                  <TD className="max-w-[300px] py-[10px] text-label text-ink-2">
+                    {/* UI-39: two lines, then the full diagnosis in a tooltip (the coder triages on it). */}
+                    <span data-diagnosis className="line-clamp-2 whitespace-normal" title={r.diagnosis ?? undefined}>
+                      {r.diagnosis ?? "–"}
+                    </span>
+                  </TD>
                   <TD>
                     <CaseSheetMark sheet={r.sheet} />
                   </TD>

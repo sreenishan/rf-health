@@ -1,8 +1,17 @@
 import * as React from "react";
+import { Check, CircleDashed, Minus, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { RailList, RailRow, type RailTone } from "@/components/ui/rail-list";
 import type { CaseSheet, DiagnosisType } from "./data";
+import {
+  CASE_SHEET_PART_NAME,
+  CASE_SHEET_WORDS,
+  caseSheetParts,
+  partSentence,
+  type CaseSheetPart,
+  type PartState,
+} from "./case-sheet";
 
 /**
  * Medical-records visual pieces.
@@ -20,9 +29,19 @@ import type { CaseSheet, DiagnosisType } from "./data";
  */
 
 /** The code itself: an identifier, set in the mono face so a column of them aligns. */
-export function Code({ children, className }: { children: React.ReactNode; className?: string }) {
+export function Code({
+  children,
+  className,
+  title,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  /** The code's title as a tooltip, where the title itself is not printed beside it. */
+  title?: string;
+}) {
   return (
     <span
+      title={title}
       className={cn(
         "inline-flex shrink-0 items-center whitespace-nowrap rounded-chip border border-line-2 bg-surface-3 px-[6px] py-[2px] font-mono text-[12px] font-semibold leading-[16px] tnum text-ink-2",
         className
@@ -42,30 +61,34 @@ export function DiagnosisTypeBadge({ type }: { type: DiagnosisType }) {
   );
 }
 
-type PartState = "done" | "missing" | "na";
+/**
+ * Each state's shape (UI-39): a tick for a part on file, a dashed ring for one still to be obtained, a dash
+ * for one that does not apply. Decorative: the words beside it always say the state too.
+ */
+const PART_ICON: Record<PartState, LucideIcon> = { done: Check, missing: CircleDashed, na: Minus };
+const PART_ICON_TONE: Record<PartState, string> = { done: "text-ok", missing: "text-warn", na: "text-ink-3" };
 
-function Part({ label, state }: { label: string; state: PartState }) {
+/**
+ * One part of the mark: its icon and its own words for each state, so present and missing never differ by
+ * colour alone (UI-39). The short words are for the eye; a screen reader hears the full sentence instead
+ * ("Discharge summary: still to be obtained"), which is also the tooltip.
+ */
+function Part({ part, state }: { part: CaseSheetPart; state: PartState }) {
+  const Icon = PART_ICON[state];
+  const sentence = partSentence(part, state);
   return (
     <span
+      data-case-sheet-part={part}
+      data-state={state}
+      title={sentence}
       className={cn(
-        "inline-flex items-center gap-[4px] whitespace-nowrap text-[11px] leading-none",
+        "inline-flex items-center gap-[4px] whitespace-nowrap text-[12px] leading-[16px]",
         state === "done" ? "text-ink-2" : state === "missing" ? "font-medium text-warn" : "text-ink-3"
       )}
-      title={
-        state === "done"
-          ? `${label}: on file`
-          : state === "missing"
-            ? `${label}: still to be obtained`
-            : `${label}: not applicable to this episode`
-      }
     >
-      <span
-        className={cn(
-          "h-[6px] w-[6px] shrink-0 rounded-full",
-          state === "done" ? "bg-ok" : state === "missing" ? "bg-warn" : "bg-line-2"
-        )}
-      />
-      {label}
+      <Icon aria-hidden size={13} strokeWidth={2.25} className={cn("shrink-0", PART_ICON_TONE[state])} />
+      <span aria-hidden>{CASE_SHEET_WORDS[part][state]}</span>
+      <span className="sr-only">{sentence}</span>
     </span>
   );
 }
@@ -74,16 +97,17 @@ function Part({ label, state }: { label: string; state: PartState }) {
  * The three parts of a case sheet an MRD department chases: a signed clinical
  * note, a discharge summary, and the coding. Shown as one mark rather than
  * three columns, so a register of a hundred records can still be scanned.
+ * Each part carries an icon and its own words (UI-39, mrd/_lib/case-sheet.ts):
+ * "Note" or "No signed note"; "Summary", "No summary" or "Summary n/a";
+ * "Coded" or "Not coded".
  */
 export function CaseSheetMark({ sheet }: { sheet: CaseSheet }) {
+  const parts = caseSheetParts(sheet);
   return (
-    <span className="flex flex-wrap items-center gap-x-[10px] gap-y-[4px]">
-      <Part label="Note" state={sheet.signedNote ? "done" : "missing"} />
-      <Part
-        label="Summary"
-        state={!sheet.summaryApplicable ? "na" : sheet.dischargeSummary ? "done" : "missing"}
-      />
-      <Part label="Coded" state={sheet.coded ? "done" : "missing"} />
+    <span data-case-sheet className="flex flex-wrap items-center gap-x-[10px] gap-y-[4px]">
+      <Part part="note" state={parts.note} />
+      <Part part="summary" state={parts.summary} />
+      <Part part="coded" state={parts.coded} />
     </span>
   );
 }
@@ -93,48 +117,48 @@ const RAIL_TONE: Record<PartState, RailTone> = { done: "default", missing: "warn
 
 /** The same three parts written out, for the rail on a single record. */
 export function CaseSheetList({ sheet }: { sheet: CaseSheet }) {
+  const parts = caseSheetParts(sheet);
   const rows: { label: string; note: string; state: PartState }[] = [
     {
-      label: "Signed clinical note",
+      label: CASE_SHEET_PART_NAME.note,
       note: sheet.signedNote ? "On file" : "Not signed",
-      state: sheet.signedNote ? "done" : "missing",
+      state: parts.note,
     },
     {
-      label: "Discharge summary",
+      label: CASE_SHEET_PART_NAME.summary,
       note: !sheet.summaryApplicable
         ? "Outpatient, none required"
         : sheet.dischargeSummary
           ? "On file"
           : "Not authored",
-      state: !sheet.summaryApplicable ? "na" : sheet.dischargeSummary ? "done" : "missing",
+      state: parts.summary,
     },
     {
-      label: "ICD-10 coding",
+      label: CASE_SHEET_PART_NAME.coded,
       note: sheet.coded ? "Coded" : "Not coded",
-      state: sheet.coded ? "done" : "missing",
+      state: parts.coded,
     },
   ];
 
   return (
-    <RailList>
-      {rows.map((r) => (
-        <RailRow
-          key={r.label}
-          label={
-            <span className="inline-flex items-center gap-[6px]">
-              <span
-                className={cn(
-                  "h-[6px] w-[6px] shrink-0 rounded-full",
-                  r.state === "done" ? "bg-ok" : r.state === "missing" ? "bg-warn" : "bg-line-2"
-                )}
-              />
-              {r.label}
-            </span>
-          }
-          value={r.note}
-          tone={RAIL_TONE[r.state]}
-        />
-      ))}
+    <RailList data-case-sheet-list>
+      {rows.map((r) => {
+        // The part's shape (UI-39) in place of the old 6px dot; the value says the state in words.
+        const Icon = PART_ICON[r.state];
+        return (
+          <RailRow
+            key={r.label}
+            label={
+              <span className="inline-flex items-center gap-[6px]">
+                <Icon aria-hidden size={13} strokeWidth={2.25} className={cn("shrink-0", PART_ICON_TONE[r.state])} />
+                {r.label}
+              </span>
+            }
+            value={r.note}
+            tone={RAIL_TONE[r.state]}
+          />
+        );
+      })}
     </RailList>
   );
 }

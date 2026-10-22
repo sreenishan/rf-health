@@ -22,6 +22,11 @@ export const dynamic = "force-dynamic";
  * chapter); one identity cell per row (PatientCell, UI-06: the visit type
  * beside the name, the UHID, age/sex and department under it). No page
  * breadcrumb: the app header's is the one trail (#21).
+ *
+ * UI-39: each row opens its coded case read-only ("View <name>, <UHID>" to
+ * /mrd/<encounterId>), the secondary codes are listed rather than counted,
+ * the primary title wraps to two lines, and the case-sheet mark says each
+ * part's state in words with an icon.
  */
 export default async function CaseRecordsPage({
   searchParams,
@@ -99,8 +104,9 @@ export default async function CaseRecordsPage({
                   Stay
                 </TH>
                 <TH className="min-w-[240px]">Primary Diagnosis</TH>
-                <TH className="w-[1%]">Secondary</TH>
+                <TH className="min-w-[96px]">Secondary</TH>
                 <TH className="w-[1%]">Case Sheet</TH>
+                <TH className="w-[1%]" srLabel="Actions" />
               </tr>
             </THead>
             <TBody>
@@ -122,20 +128,51 @@ export default async function CaseRecordsPage({
                   </TD>
                   <TD className="py-[10px]">
                     {r.primary ? (
-                      <span className="flex min-w-0 items-center gap-[6px]">
+                      <span className="flex min-w-0 items-start gap-[6px]">
                         <DiagnosisTypeBadge type="primary" />
                         <Code>{r.primary.code}</Code>
-                        <span className="min-w-0 max-w-[260px] truncate text-label text-ink-2">{r.primary.title}</span>
+                        {/* UI-39: the title wraps to two lines, then its tooltip. */}
+                        <span
+                          data-diagnosis
+                          className="line-clamp-2 min-w-0 max-w-[320px] whitespace-normal text-label text-ink-2"
+                          title={r.primary.title}
+                        >
+                          {r.primary.title}
+                        </span>
                       </span>
                     ) : (
                       "–"
                     )}
                   </TD>
-                  <TD className="whitespace-nowrap text-label text-ink-3">
-                    {r.secondaries.length > 0 ? `+${r.secondaries.length}` : "–"}
+                  <TD className="py-[10px] text-label text-ink-3">
+                    {/* UI-39: the secondary codes themselves, not a "+N" count; each title in its tooltip. */}
+                    {r.secondaries.length > 0 ? (
+                      <ul data-secondary-codes className="flex max-w-[200px] flex-wrap gap-[4px]">
+                        {r.secondaries.map((c) => (
+                          <li key={c.id}>
+                            <Code title={c.title}>
+                              {c.code}
+                              <span className="sr-only">, {c.title}</span>
+                            </Code>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      "–"
+                    )}
                   </TD>
                   <TD>
                     <CaseSheetMark sheet={r.sheet} />
+                  </TD>
+                  <TD className="text-right">
+                    {/* UI-39: a record opens its coded case, read-only (coding happens once). */}
+                    <Link
+                      href={`/mrd/${r.encounterId}`}
+                      aria-label={`View ${r.patientName}, ${r.uhid}`}
+                      className={buttonVariants({ size: "sm", variant: "secondary" })}
+                    >
+                      View
+                    </Link>
                   </TD>
                 </TR>
               ))}
