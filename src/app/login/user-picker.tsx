@@ -128,7 +128,7 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
                       className={cn(
                         "login-focus group relative flex h-full min-h-[68px] w-full items-center gap-[14px] rounded-[14px] border bg-white px-[16px] py-[12px] text-left",
                         "shadow-[0_1px_2px_rgb(15_29_43/0.04)] hover:border-brand-accent-border hover:bg-brand-accent-soft hover:shadow-[var(--shadow-card-hover)]",
-                        "lg:min-h-0 lg:gap-[12px] lg:px-[14px] lg:py-[11px] h-860:py-[9px] h-760:py-[7px] h-680:py-[6px] h-600:py-[5px]",
+                        "lg:min-h-0 lg:gap-[12px] lg:px-[14px] lg:py-[11px] lg:max-xl:gap-[10px] lg:max-xl:px-[12px] h-860:py-[9px] h-760:py-[7px] h-680:py-[6px] h-600:py-[5px]",
                         selected
                           ? "border-brand-accent-border bg-brand-accent-soft shadow-[inset_3px_0_0_var(--color-brand-accent)]"
                           : "border-brand-line",
@@ -148,12 +148,12 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
                       </span>
 
                       <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate text-[15px] font-semibold leading-[20px] tracking-[-0.01em] text-brand-navy h-680:text-[14px] h-680:leading-[18px]">
+                        <span className="truncate text-[15px] font-semibold lg:max-xl:whitespace-normal leading-[20px] tracking-[-0.01em] text-brand-navy h-680:text-[14px] h-680:leading-[18px]">
                           {u.name}
                         </span>
                         <span
                           aria-hidden
-                          className="mt-[2px] truncate text-[11px] font-semibold uppercase leading-[16px] tracking-[0.08em] text-brand-ink-2 h-680:mt-[1px]"
+                          className="mt-[2px] truncate text-[11px] font-semibold uppercase lg:max-xl:whitespace-normal leading-[16px] tracking-[0.08em] text-brand-ink-2 h-680:mt-[1px]"
                         >
                           {u.roleLabel}
                         </span>
@@ -168,7 +168,7 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
                       <span
                         aria-hidden
                         className={cn(
-                          "flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-full motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out h-680:h-[24px] h-680:w-[24px]",
+                          "flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-full lg:max-xl:w-[20px] motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out h-680:h-[24px] h-680:w-[24px]",
                           selected
                             ? "text-brand-accent"
                             : "text-[#94a3b8] group-hover:bg-white group-hover:text-brand-accent group-hover:ring-1 group-hover:ring-brand-accent-border motion-safe:group-hover:translate-x-[2px] group-focus-visible:text-brand-accent",

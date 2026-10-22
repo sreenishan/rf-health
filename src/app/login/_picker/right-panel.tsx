@@ -33,7 +33,7 @@ export function LoginRightPanel({
   return (
     <section
       data-login-picker
-      className="flex min-h-0 min-w-0 flex-1 flex-col bg-white px-[20px] py-[28px] sm:px-[40px] sm:py-[40px] xl:px-[64px] xl:py-[44px] h-860:py-[24px] h-680:py-[16px] h-600:py-[12px]"
+      className="flex min-h-0 min-w-0 flex-1 flex-col bg-white px-[20px] py-[28px] sm:px-[40px] sm:py-[40px] lg:px-[28px] xl:px-[64px] xl:py-[44px] h-860:py-[24px] h-680:py-[16px] h-600:py-[12px]"
     >
       <div className="mx-auto flex min-h-0 w-full max-w-[720px] flex-1 flex-col">
         <div className="flex min-h-0 flex-1 flex-col lg:justify-center">
