@@ -137,15 +137,15 @@ export default async function InpatientsPage() {
           <Table>
             <THead>
               <TR>
-                <TH className="w-[80px]">Bed</TH>
+                <TH className="w-[72px]">Bed</TH>
                 {/* UI-06: one identity cell (name, UHID, age and sex, department) keeps Open Chart in view at 1024. */}
-                <TH className="min-w-[240px]">Patient</TH>
-                <TH className="w-[170px]">Consultant</TH>
-                <TH className="w-[124px]">Admitted</TH>
+                <TH className="min-w-[200px]">Patient</TH>
+                <TH>Consultant</TH>
+                <TH className="w-[112px]">Admitted</TH>
                 <TH className="hidden w-[110px] 2xl:table-cell">Admission</TH>
                 <TH className="w-[72px]">Stay</TH>
-                <TH className="w-[150px]">Status</TH>
-                <TH className="w-[124px]" />
+                <TH className="w-[1%]">Status</TH>
+                <TH className="w-[1%]" />
               </TR>
             </THead>
             <TBody>
@@ -189,11 +189,7 @@ export default async function InpatientsPage() {
                       <TD>
                         <Link
                           href={chart}
-                          className={buttonVariants({
-                            variant: "secondary",
-                            size: "sm",
-                            className: "w-full",
-                          })}
+                          className={buttonVariants({ variant: "secondary", size: "sm" })}
                         >
                           Open Chart
                         </Link>

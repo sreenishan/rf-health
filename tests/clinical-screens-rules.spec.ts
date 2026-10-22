@@ -200,6 +200,33 @@ test("D-45: the gauge and the doctor's vitals history use the one rule", () => {
   expect(chart).toContain("<HistoryReading value={v.spo2} flag={spo2Flag(v.spo2)} />");
 });
 
+const INPATIENTS = "src/app/(app)/doctor/inpatients/page.tsx";
+const CLINICAL_UI = "src/app/(app)/doctor/_lib/clinical-ui.tsx";
+
+test("the three screens: no page breadcrumb, no local Figure; note bands stick clear of the pinned chrome (UI-35)", () => {
+  for (const file of [CONSULT, CHART, INPATIENTS]) {
+    const src = read(file);
+    // The app header keeps the one breadcrumb navigation (appointments-redesign.spec.ts counts it).
+    expect(src, file).not.toMatch(/breadcrumb=\{/);
+    expect(src, file).not.toContain("ArrowLeft");
+    // WAVE-PLAN section 12: the figures are the shared StatValue / StatCell + FigureValue / Stat.
+    expect(src, file).not.toMatch(/import\s*\{[^}]*\bFigure\b[^}]*\}\s*from\s*"[^"]*clinical-ui"/);
+    expect(src, file).not.toContain("StatStrip");
+  }
+  // UI-35: the bands stick where the pinned chrome ends, one layer under the patient banner.
+  const ui = read(CLINICAL_UI);
+  expect(ui).toContain("[&_section>h3]:top-[var(--note-band-top,61px)]");
+  expect(ui).toContain("[&_section>h3]:z-[9]");
+  expect(ui).toContain("<NoteBandOffset />");
+  expect(ui).not.toContain("top-[52px]");
+  const offset = read("src/app/(app)/doctor/_lib/note-band-offset.tsx");
+  expect(offset).toContain('document.querySelector<HTMLElement>("[data-app-header]")');
+  expect(offset).toContain('document.querySelector<HTMLElement>("[data-patient-banner]")');
+  expect(offset).toContain('host.style.setProperty("--note-band-top", `${top}px`)');
+  // The local figure is only a thin adapter over the shared StatValue now.
+  expect(ui).toMatch(/return <StatValue label=\{label\} value=\{value\} unit=\{unit\} note=\{hint\} tone=\{tone\} size="sm" \/>;/);
+});
+
 test("D-55: the doctor's inpatient chart shows no advance (nor any other money figure in its stay summary)", () => {
   const chart = read(CHART);
   expect(chart).not.toContain("Advance paid");
