@@ -85,7 +85,9 @@ const LEVEL_FIGURE_TONE: Record<string, FigureTone> = { red: "critical", amber: 
  * UHID and status words; the triage `[data-acuity]` inside the row; each
  * figure's `.microlabel` (exactly its label) whose parent holds the value and
  * the note; the Record Vitals, Repeat Reading and View Vitals links to
- * /nurse/vitals/<id>; `[data-close-visit]` inside the row.
+ * /nurse/vitals/<id>; `[data-close-visit]` inside the row. The patient name
+ * is the row's first link: Record Vitals for a waiting visit the nurse can
+ * take (D-36), with the UHID linking to the record; the record otherwise.
  */
 export default async function NurseQueuePage() {
   const user = await requirePageAccess();
@@ -346,6 +348,12 @@ export default async function NurseQueuePage() {
                   canRecordOpdVitals(r) &&
                   vitalsOverdue(reading.recordedAt, now);
                 const offered = offeredFor(r);
+                // D-36 (owner decision A, CD-2): the nurse who takes the vitals
+                // opens a waiting patient's Record Vitals by the name, as the
+                // row's own button does; the UHID then opens the record (UI-06).
+                // Any other row, and a role that records none (D-09), keeps the
+                // name on the record.
+                const nameToVitals = takesVitals && r.status === WAITING;
                 // Nothing to offer on this row (a seen visit, no closure): the
                 // compact layouts drop the empty action cell; the table keeps it.
                 const bare = recordsVitals && !(takesVitals && stillInClinic) && offered.length === 0;
@@ -372,8 +380,9 @@ export default async function NurseQueuePage() {
                     >
                       <PatientCell
                         name={r.name}
-                        href={`/patients/${r.patientId}`}
+                        href={nameToVitals ? `/nurse/vitals/${r.encounterId}` : `/patients/${r.patientId}`}
                         uhid={r.uhid}
+                        uhidHref={nameToVitals ? `/patients/${r.patientId}` : undefined}
                         className="text-[15px] leading-[20px] @min-[1080px]:min-w-[150px] @min-[1080px]:text-body"
                       >
                         {r.level !== null && <AcuityBadge level={r.level} className="mt-0" />}
