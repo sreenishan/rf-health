@@ -36,6 +36,7 @@ import { VitalsInline } from "../doctor/_lib/vitals";
 import { requirePageAccess } from "@/lib/auth";
 import { closuresFor, closuresOffered } from "@/lib/visit-closure";
 import { canRecordOpdVitals } from "@/lib/void-reopen";
+import { vitalsOverdue } from "@/lib/vitals-due";
 import { canAct } from "@/lib/action-roles";
 import { recordedOnVisits } from "@/lib/visit-records";
 import { CloseVisitControl } from "@/components/visit-closure";
@@ -337,6 +338,13 @@ export default async function NurseQueuePage() {
                 // reopened for billing only, D-06); recordOpdVitals refuses it too.
                 // Nor to a role that records none (the administrator, D-09).
                 const takesVitals = recordsVitals && canRecordOpdVitals(r);
+                // D-44 (the existing 8-hour rule): the last reading of a visit
+                // still in clinic is more than 8 hours old, so a repeat is due.
+                const overdue =
+                  reading !== undefined &&
+                  stillInClinic &&
+                  canRecordOpdVitals(r) &&
+                  vitalsOverdue(reading.recordedAt, now);
                 const offered = offeredFor(r);
                 // Nothing to offer on this row (a seen visit, no closure): the
                 // compact layouts drop the empty action cell; the table keeps it.
@@ -396,6 +404,11 @@ export default async function NurseQueuePage() {
                       {/* In the table a reading may wrap inside itself, so a long vitals line never widens the table past its card. */}
                       <div className="@min-[1080px]:max-w-[200px] @min-[1080px]:[&_.whitespace-nowrap]:whitespace-normal">
                         <VitalsInline v={reading} />
+                        {overdue && (
+                          <StatusPill tone="warn" className={cn(PILL, "mt-[6px]")}>
+                            Vitals overdue
+                          </StatusPill>
+                        )}
                       </div>
                     </td>
 

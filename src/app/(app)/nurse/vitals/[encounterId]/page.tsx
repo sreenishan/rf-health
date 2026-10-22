@@ -5,7 +5,9 @@ import { db, consultant, encounter, patient, vitals, first } from "@/lib/db";
 import { cn } from "@/lib/utils";
 import { cueTime } from "@/lib/casualty";
 import { PageHeader, Panel } from "@/components/ui/panel";
-import { StatusBadge } from "@/components/ui/badge";
+import { StatusBadge, StatusPill } from "@/components/ui/badge";
+import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
+import { vitalsOverdue } from "@/lib/vitals-due";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
 import { PatientHeader } from "@/components/patient-header";
@@ -87,6 +89,12 @@ export default async function RecordVitalsPage({
   const endedNote = reopenedForBilling(row.enc, voids)
     ? VOIDED_VISIT_NOTE
     : "This visit is closed: it has been billed or has ended, so nothing more can be added to it.";
+  // D-44 (the existing 8-hour rule, as on the queue): the last reading of a
+  // visit still in clinic and still taking readings is more than 8 hours old.
+  const stillInClinic =
+    ENCOUNTER_STATUS_ORDER.indexOf(row.enc.status as EncounterStatus) <
+    ENCOUNTER_STATUS_ORDER.indexOf("consulted");
+  const overdue = last !== undefined && !closed && !ended && stillInClinic && vitalsOverdue(last.recordedAt, now);
 
   return (
     <>
@@ -124,7 +132,12 @@ export default async function RecordVitalsPage({
       <div className="flex flex-col gap-stack">
         {/* The reading being replaced, in the same gauge layout the doctor sees. */}
         {last && (
-          <Panel title="Last reading this visit" note={vitalsTakenAt(last, recorders)} bodyClassName="p-0">
+          <Panel
+            title="Last reading this visit"
+            note={vitalsTakenAt(last, recorders)}
+            actions={overdue ? <StatusPill tone="warn">Vitals overdue</StatusPill> : undefined}
+            bodyClassName="p-0"
+          >
             <VitalsInstrument v={last} />
           </Panel>
         )}
