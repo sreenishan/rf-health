@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { worklistAction } from "../src/app/(app)/billing/_lib/worklist-action";
 import { signInAs } from "./support/journey";
 import { pageShown } from "./support/ui";
@@ -118,6 +118,127 @@ test.describe("D-49: the billing worklist, oldest first, one action per row", ()
       const ready = f.allPosted && f.posted !== "–";
       expect(f.label, `row ${i + 1}: named for the next step`).toBe(ready ? "Generate Final Bill" : "Post Charges");
       expect(f.primary, `row ${i + 1}: primary only where a final bill is ready`).toBe(ready);
+    }
+  });
+});
+
+/* ── The redesign: what the new look must keep ───────────────────────────── */
+
+const HISTORY = "src/app/(app)/billing/history/page.tsx";
+const SUMMARY = "src/app/(app)/billing/_lib/worklist-summary.tsx";
+
+/** The text of each `.microlabel` in a summary card, in order. */
+async function summaryLabels(page: Page, name: string): Promise<string[]> {
+  return page
+    .getByRole("region", { name })
+    .locator(".microlabel")
+    .evaluateAll((els) => els.map((e) => (e.textContent ?? "").trim()));
+}
+
+/** The column heads of a table, as read (a screen-reader-only head included). */
+async function heads(page: Page, table: string): Promise<string[]> {
+  return page
+    .locator(`table[aria-label="${table}"] thead th`)
+    .evaluateAll((ths) => ths.map((t) => (t.textContent ?? "").trim()));
+}
+
+test.describe("the redesign keeps every hook and uses the shared set", () => {
+  test("the source: the shared figure card and PatientCell, no local Figure, no StatStrip, no page breadcrumb", () => {
+    for (const file of [WORKLIST, HISTORY]) {
+      const src = read(file);
+      expect(src, file).not.toContain("_lib/figures");
+      expect(src, file).not.toMatch(/\bStatStrip\b/);
+      expect(src, file).not.toMatch(/<Figure\b/);
+      expect(src, file).not.toContain("breadcrumb=");
+      expect(src, file).toContain("<BillingSummary");
+      expect(src, file).toContain("<PatientCell");
+      expect(src, file).toContain("href={`/patients/${r.patientId}`}");
+    }
+    const summary = read(SUMMARY);
+    for (const piece of ["<Card", "<StatCell", "<FigureValue"]) expect(summary).toContain(piece);
+    // The bill's print link stays on the Bill History page itself (need-to-know-rules reads it there).
+    expect(read(HISTORY)).toContain("href={`/print/bill/${r.encounterId}`}");
+  });
+
+  test("Billable Encounters: one breadcrumb, the five figures, the six heads, one identity cell per row", async ({ page }) => {
+    await signInAs(page, "billing");
+    await page.goto("/billing");
+    await pageShown(page);
+    await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
+    const rows = page.locator('table[aria-label="Billable encounters"] tbody tr');
+    const n = await rows.count();
+    test.skip(n === 0, "no visit is waiting to be billed in the current demo data");
+
+    expect(await summaryLabels(page, "Billing summary")).toEqual([
+      "Encounters open",
+      "Charges to post",
+      "Value to post",
+      "Posted, not yet billed",
+      "Fully posted",
+    ]);
+    // dashboard.spec.ts reads "Encounters open" followed by the count from the page's text.
+    const open = ((await page.locator("main").textContent()) ?? "").match(/Encounters open\s*(\d+)/)?.[1];
+    expect(Number(open)).toBe(n);
+    expect(await heads(page, "Billable encounters")).toEqual(["Patient", "Consultant", "Closed", "To Post", "Posted", "Action"]);
+
+    const facts = await rows.evaluateAll((trs) =>
+      trs.map((tr) => ({
+        cells: tr.querySelectorAll("[data-patient-cell]").length,
+        first: tr.querySelector("a[href]")?.getAttribute("href") ?? "",
+        uhid: tr.querySelector("[data-patient-cell] .font-mono")?.textContent?.trim() ?? "",
+        identity: tr.querySelector("[data-patient-cell]")?.textContent ?? "",
+        state: tr.querySelectorAll("td")[3]?.textContent ?? "",
+      }))
+    );
+    for (const [i, f] of facts.entries()) {
+      expect(f.cells, `row ${i + 1}: one identity cell`).toBe(1);
+      expect(f.first, `row ${i + 1}: the first link is the record`).toMatch(/^\/patients\/\d+$/);
+      expect(f.uhid, `row ${i + 1}: the UHID in the identity cell`).not.toBe("");
+      expect(f.identity, `row ${i + 1}: the visit type beside the name`).toMatch(/IPD|OPD/);
+      expect(f.state, `row ${i + 1}: its state under To Post`).toMatch(/\d+ to post|All posted/);
+    }
+  });
+
+  test("Bill History: one breadcrumb, the five figures, the six heads, the bill number first, Print at the end", async ({ page }) => {
+    await signInAs(page, "billing");
+    await page.goto("/billing/history");
+    await pageShown(page);
+    await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
+    const rows = page.locator('table[aria-label="Bills raised"] tbody tr');
+    const n = await rows.count();
+    test.skip(n === 0, "no bill has been raised in the current demo data");
+
+    expect(await summaryLabels(page, "Bill history summary")).toEqual([
+      "Bills raised",
+      "Gross billed",
+      "Patient share",
+      "Balance payable",
+      "Advance in excess",
+    ]);
+    expect(await heads(page, "Bills raised")).toEqual(["Bill No.", "Patient", "Gross", "Patient Share", "Balance", "Print"]);
+
+    const facts = await rows.evaluateAll((trs) =>
+      trs.map((tr) => {
+        const bill = tr.querySelector('a[href^="/billing/"]');
+        const print = tr.querySelector('a[href^="/print/bill/"]');
+        return {
+          billNo: bill?.textContent?.trim() ?? "",
+          billHref: bill?.getAttribute("href") ?? "",
+          record: tr.querySelector('[data-patient-cell] a[href^="/patients/"]')?.getAttribute("href") ?? "",
+          print: print?.getAttribute("aria-label") ?? "",
+          printHref: print?.getAttribute("href") ?? "",
+          balance: tr.querySelectorAll("td")[4]?.textContent ?? "",
+        };
+      })
+    );
+    for (const [i, f] of facts.entries()) {
+      expect(f.billNo, `row ${i + 1}: the first /billing/ link is the bill number`).toMatch(/^RFH\/B\/\d{4}\/\d{5}(-R\d+)?$/);
+      const id = f.billHref.match(/^\/billing\/(\d+)$/)?.[1];
+      expect(id, `row ${i + 1}: the bill's own screen`).toBeTruthy();
+      expect(f.record, `row ${i + 1}: the record from the identity cell`).toMatch(/^\/patients\/\d+$/);
+      expect(f.print).toBe(`Print bill ${f.billNo}`);
+      expect(f.printHref).toBe(`/print/bill/${id}`);
+      expect(f.balance, `row ${i + 1}: the settlement under the balance`).toMatch(/Advance in excess|Balance payable|Settled in full/);
     }
   });
 });
