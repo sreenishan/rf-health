@@ -137,9 +137,11 @@ export function CommandPalette({ nav }: { nav: NavItem[] }) {
         role="dialog"
         aria-modal="true"
         aria-label="Search patients and screens"
-        className="relative w-full max-w-[600px] overflow-hidden rounded-[14px] border border-line bg-white shadow-[0_24px_64px_-12px_rgb(11_23_38/0.35)]"
+        className="relative w-full max-w-[600px] overflow-hidden rounded-card border border-line bg-surface shadow-overlay"
       >
-        <label className="flex items-center gap-[10px] border-b border-line px-[16px]">
+        {/* The input draws no outline of its own (outline-hidden: none on screen, a system outline
+            in forced-colours mode), so the search row carries the focus indicator: a 2px teal underline. */}
+        <label className="flex items-center gap-[10px] border-b border-line px-[16px] focus-within:shadow-[inset_0_-2px_0_var(--color-focus)]">
           <Search size={18} strokeWidth={2} className="shrink-0 text-ink-3" aria-hidden />
           <span className="sr-only">Search</span>
           <input
@@ -153,9 +155,9 @@ export function CommandPalette({ nav }: { nav: NavItem[] }) {
             aria-expanded="true"
             aria-controls="palette-list"
             aria-activedescendant={items[active] ? `palette-${items[active].key}` : undefined}
-            className="h-[54px] w-full bg-transparent text-[15px] text-ink placeholder:text-ink-3 focus:outline-none"
+            className="h-[54px] w-full bg-transparent text-[15px] text-ink placeholder:text-ink-3 focus:outline-hidden"
           />
-          <kbd className="hidden shrink-0 rounded-[5px] border border-line bg-surface-3 px-[6px] py-[1px] text-[11px] text-ink-3 sm:block">
+          <kbd className="hidden shrink-0 rounded-chip border border-line bg-surface-3 px-[6px] py-[1px] text-[11px] text-ink-3 sm:block">
             Esc
           </kbd>
         </label>
@@ -173,7 +175,7 @@ export function CommandPalette({ nav }: { nav: NavItem[] }) {
                 onMouseMove={() => setActive(i)}
                 onClick={() => go(item)}
                 className={cn(
-                  "mx-[6px] flex cursor-pointer items-center gap-[12px] rounded-[8px] px-[10px] py-[8px]",
+                  "mx-[6px] flex cursor-pointer items-center gap-[12px] rounded-control px-[10px] py-[8px]",
                   i === active ? "bg-accent-soft" : "hover:bg-surface-3"
                 )}
               >
@@ -234,7 +236,7 @@ function NavRow({ label, icon }: { label: string; icon: string }) {
   const Icon = navIcon(icon);
   return (
     <>
-      <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-[8px] border border-line bg-surface-3 text-ink-2">
+      <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-control border border-line bg-surface-3 text-ink-2">
         <Icon size={15} strokeWidth={1.75} aria-hidden />
       </span>
       <span className="min-w-0 flex-1 truncate text-[13.5px] text-ink">{label}</span>
@@ -243,5 +245,5 @@ function NavRow({ label, icon }: { label: string; icon: string }) {
 }
 
 function Key({ children }: { children: React.ReactNode }) {
-  return <kbd className="rounded-[4px] border border-line bg-white px-[5px] py-[0.5px] font-sans text-[11px] text-ink-2">{children}</kbd>;
+  return <kbd className="rounded-chip border border-line bg-white px-[5px] py-[0.5px] font-sans text-[11px] text-ink-2">{children}</kbd>;
 }
