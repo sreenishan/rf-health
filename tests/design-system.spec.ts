@@ -472,8 +472,9 @@ test.describe("the rail", () => {
     expect((await hospital.innerText()).trim(), "the hospital's name").not.toBe("");
     await expect(rail(page).getByRole("button", { name: /workspace/i })).toHaveCount(0);
     await expect(rail(page).locator("header")).toHaveCount(0);
-    // The app header stays the first <header> in the document.
-    await expect(page.locator("header").first()).toHaveAttribute("data-app-header", "");
+    // The app header stays the first <header> in the document. React writes the bare
+    // data-app-header as "true", so this checks that the attribute is present, not its value.
+    await expect(page.locator("header").first()).toHaveAttribute("data-app-header");
   });
 
   test("reduced motion stops the rail's slide; without it the slide is 200ms", async ({ page, context }) => {
