@@ -24,9 +24,9 @@ import { DayAgenda } from "./day/agenda";
  * Booked and Confirmed differ in shape as well as tone: a dashed rail and an
  * open clock on white for Booked, a solid rail and a check badge on grey for
  * Confirmed. The status is always said in words as well (the card's title,
- * its accessible text and, in a wide column, beside the reason), never by
- * colour alone. A cancelled
- * booking gives its cell back to the grid and is listed under it instead.
+ * its accessible text and, at every column width, beside the reason, which
+ * truncates first), never by colour alone. A cancelled booking gives its
+ * cell back to the grid and is listed under it instead.
  * Scanning a column tells you a consultant's day; scanning a row tells you
  * who is free at half past ten.
  *
@@ -100,7 +100,7 @@ const CARD: Record<AppointmentStatus, { shell: string; rail: string; icon: strin
     out[key] = {
       shell: cn(
         TILE,
-        "@container flex-col justify-center overflow-hidden py-[2px] pl-[9px] pr-[6px] shadow-card hover:shadow-card-hover active:shadow-none",
+        "flex-col justify-center overflow-hidden py-[2px] pl-[9px] pr-[6px] shadow-card hover:shadow-card-hover active:shadow-none",
         "motion-safe:transition-[box-shadow,border-color] motion-safe:duration-150",
         ground[key]
       ),
@@ -465,10 +465,15 @@ export function SlotCell({
       </span>
       <span className="mt-[1px] flex min-w-0 items-center gap-[4px] text-[11.5px] leading-[14px] text-ink-2">
         <Icon aria-hidden size={12} strokeWidth={2.25} className={cn("shrink-0", card.icon)} />
-        <span aria-hidden className={cn("hidden shrink-0 font-semibold @[140px]:inline", card.icon)}>
-          {label} ·
+        {/* The status word has the line first and is never cut; the reason
+            takes what is left and truncates (its full text is in the title). */}
+        <span aria-hidden data-status-word className={cn("shrink-0 whitespace-nowrap font-semibold", card.icon)}>
+          {label}
         </span>
-        <span className="truncate">{booking.reason ?? "Reason not recorded"}</span>
+        <span aria-hidden className="shrink-0 text-ink-3">
+          ·
+        </span>
+        <span className="min-w-0 truncate">{booking.reason ?? "Reason not recorded"}</span>
       </span>
     </Link>
   );

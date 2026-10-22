@@ -16,15 +16,14 @@ import { addDays, isSameDay, isoDate, withParams } from "../_lib/scheduling";
 /**
  * The page header shared by the Day, Week and List views.
  *
- * A breadcrumb row (Home, Appointments, the view), then row 1: the title, the
- * date (or the week, or the list's range) and the summary line that the view
- * passes in as `subtitle` ("Tuesday, 21 Oct 2026 · 12 consultants · 192 slots
- * in the day"), and, for the roles that book, Book Appointment as the one
+ * Row 1: the title, the date (or the week, or the list's range) and the
+ * summary line that the view passes in as `subtitle` ("Tuesday, 21 Oct 2026 ·
+ * 12 consultants · 192 slots in the day"), and, for the roles that book, Book Appointment as the one
  * primary action. Row 2, the toolbar: the Day / Week / List switch on the left
  * and, in the Day and Week views, date navigation on the right (Today,
  * previous and next, a date to jump to with Go). Both rows wrap: on a phone
  * each control takes the full width instead of squeezing the title (D1-a: the
- * h1 keeps its width).
+ * h1 keeps its width). The app header carries the page's one breadcrumb.
  */
 export function AppointmentsToolbar({
   view,
@@ -55,13 +54,9 @@ export function AppointmentsToolbar({
   );
 }
 
-const VIEW_NAME = { day: "Day view", week: "Week view", list: "List view" } as const;
-
-const CRUMB = "rounded-[4px] underline-offset-2 hover:text-accent hover:underline motion-safe:transition-colors";
-
 /**
- * The header's layout, shared by all three views: breadcrumb, title with the
- * date and facts, Book Appointment, then the toolbar row (`children`).
+ * The header's layout, shared by all three views: the title with the date
+ * and facts, Book Appointment, then the toolbar row (`children`).
  */
 export function AppointmentsHeader({
   view,
@@ -88,30 +83,6 @@ export function AppointmentsHeader({
   return (
     <header className="mb-[20px] flex flex-col gap-[16px]">
       <div>
-        {/* Named apart from the app header's own "Breadcrumb" landmark. */}
-        <nav aria-label="Page breadcrumb" className="mb-[8px]">
-          <ol className="flex flex-wrap items-center gap-x-[6px] text-label text-ink-3">
-            <li>
-              <Link href="/" className={CRUMB}>
-                Home
-              </Link>
-            </li>
-            <li aria-hidden className="inline-flex">
-              <ChevronRight size={12} strokeWidth={2} />
-            </li>
-            <li>
-              <Link href="/appointments" className={CRUMB}>
-                Appointments
-              </Link>
-            </li>
-            <li aria-hidden className="inline-flex">
-              <ChevronRight size={12} strokeWidth={2} />
-            </li>
-            <li aria-current="page" className="font-medium text-ink-2">
-              {VIEW_NAME[view]}
-            </li>
-          </ol>
-        </nav>
         <div className="flex flex-col gap-[12px] sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
           <div className="min-w-0 sm:min-w-[260px] sm:flex-1">
             <h1 className="text-page-title font-semibold text-ink">Appointments</h1>

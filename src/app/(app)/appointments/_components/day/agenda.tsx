@@ -137,12 +137,12 @@ export function DayAgenda({
                                   </span>
                                   <span
                                     className={cn(
-                                      "inline-flex shrink-0 items-center gap-[4px] text-micro font-semibold",
+                                      "inline-flex shrink-0 items-center gap-[4px] whitespace-nowrap text-micro font-semibold",
                                       TONE_TEXT[meta.tone]
                                     )}
                                   >
                                     <Icon aria-hidden size={13} strokeWidth={2.25} />
-                                    {meta.label}
+                                    <span data-status-word>{meta.label}</span>
                                   </span>
                                 </Link>
                               </li>

@@ -108,9 +108,8 @@ test("List view keeps its range and status links", async ({ page }) => {
     `/appointments?view=list&date=${QUIET}&status=arrived`
   );
   expect(await hrefOf(page.getByRole("link", { name: "Book Appointment" }))).toBe(`/appointments/new?date=${QUIET}`);
-  // The same header as Day and Week: a page breadcrumb ending at the view.
-  const crumb = page.getByRole("navigation", { name: "Page breadcrumb" });
-  await expect(crumb.getByText("List view")).toHaveAttribute("aria-current", "page");
+  // One breadcrumb only: the app header's (the page draws none of its own).
+  await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
 });
 
 const STATUS_WORD = /^(Booked|Confirmed|Arrived|Seen|No-show|Cancelled)$/;
@@ -234,6 +233,9 @@ test("a booked card opens the same appointment and says its status in words", as
   await expect(card).toHaveAccessibleName(status);
   // An icon beside the reason, in the status's tone: never colour alone.
   await expect(card.locator("svg")).toHaveCount(1);
+  // And the word itself, shown on the card at every column width.
+  await expect(card.locator("[data-status-word]")).toBeVisible();
+  await expect(card.locator("[data-status-word]")).toHaveText(new RegExp(`^${status.source}$`));
 
   await card.click();
   await page.waitForURL((u) => u.pathname === href);
