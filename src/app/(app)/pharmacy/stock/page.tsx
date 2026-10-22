@@ -101,7 +101,18 @@ export default async function StockPage() {
 
       {rows.length > 0 && <PharmacySummary label="Stock summary" figures={figures} />}
 
-      <div className="grid grid-cols-1 items-start gap-[20px] 2xl:grid-cols-[minmax(0,1fr)_360px]">
+      {/* UI-30: the rail sits beside the ledger from xl (1280px), so at 1440 the
+          Receive Batch form and Needs Attention are in view beside the ledger,
+          not under it. Below xl, Needs Attention comes first, above the ledger
+          (the copy in the rail is hidden there), and Receive Batch follows the
+          ledger. */}
+      <div className="grid grid-cols-1 items-start gap-[20px] xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]">
+        {attention.length > 0 && (
+          <div data-attention-first className="min-w-0 xl:hidden">
+            <NeedsAttention rows={attention} now={now} />
+          </div>
+        )}
+
         {/* ── The ledger ───────────────────────────────────────────────────── */}
         <Panel
           className="min-w-0"
@@ -254,7 +265,7 @@ export default async function StockPage() {
         </Panel>
 
         {/* ── Goods inward and the two flags ───────────────────────────────── */}
-        <aside className="sticky top-[68px] min-w-0 space-y-[16px]">
+        <aside data-pharmacy-rail className="min-w-0 space-y-[16px] xl:sticky xl:top-[68px]">
           <Panel title="Receive Batch" bodyClassName="px-gutter pb-[18px] pt-[16px]">
             {rows.length === 0 ? (
               <p className="text-body-sm text-ink-3">
@@ -329,7 +340,11 @@ export default async function StockPage() {
             )}
           </Panel>
 
-          {attention.length > 0 && <NeedsAttention rows={attention} now={now} />}
+          {attention.length > 0 && (
+            <div className="hidden xl:block">
+              <NeedsAttention rows={attention} now={now} />
+            </div>
+          )}
         </aside>
       </div>
     </>
