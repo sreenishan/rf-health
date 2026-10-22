@@ -116,7 +116,8 @@ test("UI-30: the correction and amendment form sits behind a closed disclosure; 
   expect(revise.controls[0]?.kind, "the guard is the first submit control").toBe("guard");
   expect(revise.controls.filter((c) => c.kind === "submit"), "one real button (Save Correction or Amend Result)").toHaveLength(1);
   // The one-line fields are still the new value (per analyte) and the note.
-  expect(oneLineFields(revise).map((o) => o.label).sort()).toEqual(["Input note", "Input {id}"].sort());
+  // (The scan names a field by its `name`; `{{id}}` is the per-analyte `name={id}`, c_0, c_1, ...)
+  expect(oneLineFields(revise).map((o) => o.label).sort()).toEqual(["Input note", "Input {{id}}"].sort());
 });
 
 test("UI-30: below 1280px the release panel is ordered straight after the results", () => {
@@ -129,4 +130,59 @@ test("UI-30: below 1280px the release panel is ordered straight after the result
   expect(page).toMatch(/title="Changes to These Results"[\s\S]*?className="order-4"/);
   expect(page).toMatch(/<Panel title="Investigation" className="order-5"/);
   expect(page).toMatch(/<Panel title="Specimen" className="order-5"/);
+});
+
+test("the screen's source: no page breadcrumb, the shared set, no local rail copy, type on the tokens", () => {
+  const page = code(PAGE);
+  expect(page, "no page breadcrumb (the app header's is the one breadcrumb navigation)").not.toContain("breadcrumb=");
+  // The way back to the bench, where the page breadcrumb's link used to be.
+  expect(page).toMatch(/<Link href="\/lab\/results" className=\{buttonVariants\(\{ variant: "ghost" \}\)\}>/);
+  // The rails are the shared rail list; the lab's local copy is gone (WAVE-PLAN 12).
+  expect(page).toContain('import { RailList, RailRow } from "@/components/ui/rail-list";');
+  const labUi = code("src/app/(app)/lab/_lib/ui.tsx");
+  expect(labUi).not.toMatch(/function RailRow\b/);
+  expect(labUi).not.toMatch(/function RailList\b/);
+  // Titles are the shared Panel titles with their basis (no hand-rolled 12px h2s); statuses are pills.
+  expect(page).not.toMatch(/<h2\b/);
+  expect(page).toMatch(/<StatusPill tone="warn">Not yet released<\/StatusPill>/);
+  // Type on the tokens: no px font sizes in the page (UI-43), and no em dash in the files of this track.
+  expect(page).not.toMatch(/\btext-\[\d+(\.\d+)?px\]/);
+  for (const file of [PAGE, CONFIRM, "src/app/(app)/lab/_lib/release-prompt.ts"]) {
+    expect(read(file).includes(String.fromCharCode(0x2014)), `${file} has no em dash`).toBe(false);
+  }
+});
+
+test("the screen's test hooks and accessible names are kept", () => {
+  const page = code(PAGE);
+  for (const hook of [
+    "data-result-row={r.analyte}",
+    "data-revision={v.stage}",
+    "data-revision-form={stage}",
+    "<RailList data-entered-by",
+    "data-release-form",
+  ]) {
+    expect(page, hook).toContain(hook);
+  }
+  // The analyte fields keep their names and their visually hidden labels.
+  expect(page).toContain("name={`v_${i}`}");
+  expect(page).toContain("{`New value for ${a.name}`}");
+  expect(page).toContain('name="reason"');
+  expect(page).toContain('name="note"');
+  // The panel titles the specs find (panel()).
+  for (const title of [
+    '"Sample Not Collected"',
+    '"Collect Sample"',
+    '"Awaiting Results"',
+    '"Enter Results"',
+    '"Results"',
+    '"Changes to These Results"',
+    '"Amend Released Result" : "Correct a Value"',
+    '"Release"',
+    '"Investigation"',
+    '"Specimen"',
+  ]) {
+    expect(page, title).toContain(`title=${title.startsWith('"Amend') ? `{amending ? ${title}}` : title}`);
+  }
+  // The prompt fields keep their italic opt-in (ui-safety-cues).
+  expect(page).toContain('className={cn(CELL_CONTROL, "w-[194px] text-caption", PROMPT_PLACEHOLDER)}');
 });

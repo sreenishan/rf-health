@@ -27,6 +27,10 @@ import { releaseForm, releaseStep } from "./support/lab-release";
  *     a value before release…" ("Amend a released result…"); one press opens
  *     it, with its guard still first. Below 1280px the release panel comes
  *     straight after the results, before the correction.
+ *  3. The redesign keeps what the screen was: one breadcrumb navigation (the
+ *     app header's; the way back is the heading's "Back to Result Entry"),
+ *     the test's name as the h1, the rails as label/value lists, no sideways
+ *     scroll at 390px, and the administrator reads it with no form on it.
  *
  * WRITES DATA (one patient, one OPD visit, one blood sugar collected, entered
  * past the panic limit and released): run it against a disposable server, or
@@ -210,4 +214,33 @@ test("D-43: Release Report asks once, inline, with what it releases; Back and Es
   const amend = page.locator('form[data-revision-form="after_release"] details[data-revision-disclosure]');
   await expect(amend).toHaveJSProperty("open", false);
   await expect(amend.locator("summary")).toHaveText("Amend a released result…");
+});
+
+test("the released order's screen: one breadcrumb navigation, its heading, the rails as lists, no sideways scroll on a phone", async ({
+  page,
+}) => {
+  await signInAs(page, "lab");
+  await openOrder(page, rbsId);
+  // No page breadcrumb: the app header's is the one breadcrumb navigation; the way back is the heading's action.
+  await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
+  await expect(page.getByRole("heading", { level: 1, name: RBS, exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to Result Entry", exact: true })).toHaveAttribute("href", "/lab/results");
+  // The rails are label/value lists (a dt and its dd).
+  const sampleNo = panel(page, /^Specimen$/).locator("dt", { hasText: "Sample no." }).locator("xpath=following-sibling::dd[1]");
+  await expect(sampleNo).toHaveText(/^LAB\//);
+  await expect(panel(page, /^Release$/).locator("[data-entered-by] dd")).toHaveText(labName);
+  // A phone: one column, nothing wider than the screen.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(async () => {
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(over, "no sideways scroll at 390px").toBeLessThanOrEqual(0);
+  }).toPass();
+});
+
+test("the administrator reads the order: the read-only line, and no form on the page", async ({ page }) => {
+  await signInAs(page, "admin");
+  await openOrder(page, rbsId);
+  await expect(page.locator("[data-read-only-notice]")).toBeVisible();
+  await expect(page.locator("main form"), "no collect, entry, release, correction or amendment form").toHaveCount(0);
+  await expect(panel(page, /^Release$/)).toContainText(`by ${labName}`);
 });
