@@ -57,25 +57,18 @@ function BrandMark({ size = 32 }: { size?: number }) {
   );
 }
 
-function Fact({ label, value, tone = "dark" }: { label: string; value: string; tone?: "dark" | "light" }) {
+function Fact({ label, value, nowrap = false }: { label: string; value: string; nowrap?: boolean }) {
   return (
     <div className="min-w-0">
-      {/* Light: a solid token colour, since 70% opacity on the canvas fell below
-          4.5:1 at 11px. */}
-      <dt
-        className={
-          tone === "dark"
-            ? "text-[11px] font-medium uppercase leading-[16px] tracking-[0.08em] text-brand-navy-ink-2"
-            : "text-[11px] font-medium uppercase tracking-[0.08em] text-brand-ink-2"
-        }
-      >
+      <dt className="text-[11px] font-medium uppercase leading-[16px] tracking-[0.08em] text-brand-navy-ink-2">
         {label}
       </dt>
+      {/* Short codes (registration, phone) never break mid-token; the address
+          wraps at word boundaries. */}
       <dd
         className={
-          tone === "dark"
-            ? "mt-[2px] break-words text-[13px] leading-[19px] text-brand-navy-ink"
-            : "mt-[2px] break-words text-[13px] leading-[18px]"
+          "mt-[2px] text-[13px] leading-[19px] text-brand-navy-ink " +
+          (nowrap ? "whitespace-nowrap" : "break-words")
         }
       >
         {value}
@@ -87,26 +80,17 @@ function Fact({ label, value, tone = "dark" }: { label: string; value: string; t
 /**
  * The client hospital this workspace belongs to: name and logo always, its
  * details on a two-column sheet that short desktop windows shed. Every value
- * is the hospital profile's own, exactly as stored.
+ * is the hospital profile's own, exactly as stored. On 1024-1279px windows,
+ * where the panel is narrow, the address takes the full width and the two
+ * short codes share the row below it, so neither code breaks.
  */
-function HospitalWorkspace({ tone = "dark" }: { tone?: "dark" | "light" }) {
-  const dark = tone === "dark";
+function HospitalWorkspace() {
   return (
     <section
       aria-label="Hospital workspace"
-      className={
-        dark
-          ? "rounded-[14px] border border-brand-navy-line bg-brand-navy-2/70 px-[20px] py-[16px] text-brand-navy-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.04),0_12px_28px_-16px_rgb(0_0_0/0.55)] h-680:py-[12px] h-600:py-[10px]"
-          : "rounded-[12px] border border-brand-line bg-brand-canvas p-[16px] text-brand-ink-2"
-      }
+      className="rounded-[14px] border border-brand-navy-line bg-brand-navy-2/70 px-[20px] py-[16px] text-brand-navy-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.04),0_12px_28px_-16px_rgb(0_0_0/0.55)] lg:max-xl:px-[16px] h-680:py-[12px] h-600:py-[10px]"
     >
-      <p
-        className={
-          dark
-            ? "text-[11px] font-semibold uppercase leading-[16px] tracking-[0.1em] text-brand-navy-ink-2"
-            : "text-[11px] font-medium uppercase tracking-[0.08em] text-brand-ink-3"
-        }
-      >
+      <p className="text-[11px] font-semibold uppercase leading-[16px] tracking-[0.1em] text-brand-navy-ink-2">
         Hospital workspace
       </p>
       <div className="mt-[12px] flex items-center gap-[12px] h-760:mt-[10px] h-680:mt-[8px]">
@@ -119,32 +103,16 @@ function HospitalWorkspace({ tone = "dark" }: { tone?: "dark" | "light" }) {
           className="h-[36px] w-[36px] shrink-0 rounded-[6px] object-contain h-680:h-[32px] h-680:w-[32px]"
         />
         <div className="min-w-0">
-          <p
-            className={
-              dark
-                ? "text-[15px] font-semibold leading-[20px] tracking-[-0.01em] text-white"
-                : "text-[14px] font-semibold text-brand-ink"
-            }
-          >
-            {HOSPITAL.name}
-          </p>
-          <p className={dark ? "mt-[1px] text-[12px] leading-[16px] text-brand-navy-ink-2" : "text-[12px] opacity-80"}>
-            {HOSPITAL.tagline}
-          </p>
+          <p className="text-[15px] font-semibold leading-[20px] tracking-[-0.01em] text-white">{HOSPITAL.name}</p>
+          <p className="mt-[1px] text-[12px] leading-[16px] text-brand-navy-ink-2">{HOSPITAL.tagline}</p>
         </div>
       </div>
-      <dl
-        className={
-          dark
-            ? "mt-[14px] grid grid-cols-1 gap-y-[10px] border-t border-brand-navy-line pt-[14px] min-[420px]:grid-cols-[1.4fr_1fr] min-[420px]:gap-x-[24px] h-760:mt-[10px] h-760:gap-y-[6px] h-760:pt-[10px] h-680:hidden"
-            : "mt-[16px] grid grid-cols-1 gap-y-[12px] border-t border-brand-line pt-[16px] sm:grid-cols-[1.5fr_1fr] sm:gap-x-[24px]"
-        }
-      >
-        <div className={dark ? "min-[420px]:row-span-2" : "sm:row-span-2"}>
-          <Fact label="Location" value={HOSPITAL.address} tone={tone} />
+      <dl className="mt-[14px] grid grid-cols-1 gap-y-[10px] border-t border-brand-navy-line pt-[14px] min-[420px]:grid-cols-[1.4fr_1fr] min-[420px]:gap-x-[24px] lg:max-xl:grid-cols-[auto_1fr] lg:max-xl:gap-x-[20px] h-760:mt-[10px] h-760:gap-y-[6px] h-760:pt-[10px] h-680:hidden">
+        <div className="min-[420px]:row-span-2 lg:max-xl:col-span-2 lg:max-xl:row-span-1">
+          <Fact label="Location" value={HOSPITAL.address} />
         </div>
-        <Fact label="Registration" value={HOSPITAL.regNo} tone={tone} />
-        <Fact label="Front Desk" value={HOSPITAL.phone} tone={tone} />
+        <Fact label="Registration" value={HOSPITAL.regNo} nowrap />
+        <Fact label="Front Desk" value={HOSPITAL.phone} nowrap />
       </dl>
     </section>
   );
@@ -162,13 +130,13 @@ function BrandPanel() {
   return (
     <aside className="login-brand-panel relative order-last flex flex-col overflow-hidden px-[20px] py-[32px] text-brand-navy-ink sm:px-[32px] sm:py-[40px] lg:order-none lg:w-[40%] lg:shrink-0 lg:px-[40px] lg:py-[44px] xl:px-[48px] xl:py-[48px] h-860:py-[28px] h-680:py-[22px] h-600:py-[18px]">
       <div className="relative">
-        <p className="inline-flex items-center gap-[8px] rounded-full border border-brand-navy-line bg-white/[0.03] py-[5px] pl-[10px] pr-[12px] text-[11px] font-semibold uppercase leading-[16px] tracking-[0.12em] text-brand-navy-ink-2 h-680:py-[3px]">
+        <p className="inline-flex items-center gap-[8px] rounded-full border border-brand-navy-line bg-white/[0.03] py-[5px] pl-[10px] pr-[12px] text-[11px] font-semibold uppercase leading-[16px] tracking-[0.12em] text-brand-navy-ink-2 lg:max-xl:gap-[6px] lg:max-xl:whitespace-nowrap lg:max-xl:pr-[10px] lg:max-xl:text-[10.5px] lg:max-xl:tracking-[0.08em] h-680:py-[3px]">
           <Activity size={14} strokeWidth={2} aria-hidden className="text-brand-navy-accent" />
           Healthcare Management Platform
         </p>
         {/* The picker heading is the page h1 at every width, so the tagline is
             a styled paragraph. */}
-        <p className="mt-[20px] text-[26px] font-semibold leading-[1.15] tracking-[-0.025em] text-white sm:text-[30px] lg:text-[28px] min-[1366px]:text-[32px] min-[1600px]:text-[36px] h-860:mt-[16px] h-860:text-[28px] h-760:mt-[12px] h-760:text-[24px] h-680:text-[22px]">
+        <p className="mt-[20px] text-[26px] font-semibold leading-[1.15] tracking-[-0.025em] text-white sm:text-[30px] lg:text-[25px] xl:text-[28px] min-[1366px]:text-[32px] min-[1600px]:text-[36px] h-860:mt-[16px] h-860:text-[28px] lg:max-xl:h-860:text-[24px] h-760:mt-[12px] h-760:text-[24px] h-680:text-[22px]">
           <span className="block">Smarter Healthcare.</span>
           <span className="block text-brand-navy-accent">One Connected Platform.</span>
         </p>
@@ -246,7 +214,7 @@ export default async function LoginPage({
         <header className="flex h-[64px] shrink-0 items-center justify-between gap-[16px] lg:h-[72px] h-860:h-[56px] h-600:h-[48px]">
           <div className="flex min-w-0 items-center gap-[12px]">
             <BrandMark size={34} />
-            <div className="leading-none">
+            <div className="whitespace-nowrap leading-none">
               <p className="text-[15px] font-bold tracking-[0.06em] text-brand-navy">RF HEALTH</p>
               <p className="mt-[4px] text-[11px] font-medium tracking-[0.06em] text-brand-ink-3">
                 by RAPDFLY
@@ -255,8 +223,8 @@ export default async function LoginPage({
           </div>
           <p className="flex h-[32px] shrink-0 items-center gap-[8px] rounded-full border border-brand-line bg-white px-[12px] text-[12px] font-medium text-brand-ink-2 shadow-[0_1px_2px_rgb(15_29_43/0.04)] sm:text-[13px] h-600:h-[28px]">
             <ShieldCheck size={16} strokeWidth={2} aria-hidden className="text-brand-accent" />
-            <span className="hidden min-[360px]:inline">Secure Healthcare Platform</span>
-            <span className="min-[360px]:hidden">Secure</span>
+            <span className="hidden min-[400px]:inline">Secure Healthcare Platform</span>
+            <span className="min-[400px]:hidden">Secure</span>
           </p>
         </header>
 

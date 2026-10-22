@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { AlertCircle, ChevronDown, KeyRound, Lock, LogIn } from "lucide-react";
 import { signIn } from "@/app/actions/session";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -21,14 +20,11 @@ export function LoginRightPanel({
   profiles,
   error,
   lastUsername,
-  mobileAside,
 }: {
   demoMode: boolean;
   profiles: PickerUser[];
   error?: string;
   lastUsername?: string;
-  /** Shown below the picker on phones and tablets only (the hospital card). */
-  mobileAside?: ReactNode;
 }) {
   return (
     <section
@@ -80,8 +76,6 @@ export function LoginRightPanel({
               <PasswordForm username={lastUsername} />
             </div>
           )}
-
-          {mobileAside && <div className="mt-[24px] lg:hidden">{mobileAside}</div>}
         </div>
 
         <SecurityFooter demoMode={demoMode} />
@@ -163,7 +157,7 @@ export function PasswordForm({ username, compact = false }: { username?: string;
 /** The quiet line under the panel: the security note and the sign-in mode. */
 export function SecurityFooter({ demoMode }: { demoMode: boolean }) {
   return (
-    <footer className="mt-[24px] flex shrink-0 flex-col gap-[8px] border-t border-brand-line pt-[16px] sm:flex-row sm:items-center sm:justify-between h-860:mt-[16px] h-860:pt-[12px] h-680:hidden lg:[main:has(details[open])_&]:hidden">
+    <footer className="mt-[24px] flex shrink-0 flex-col gap-x-[16px] gap-y-[8px] border-t border-brand-line pt-[16px] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between h-860:mt-[16px] h-860:pt-[12px] h-760:mt-[12px] h-760:gap-y-[6px] h-760:pt-[10px] h-680:hidden lg:[main:has(details[open])_&]:hidden">
       <p className="flex items-center gap-[10px] text-[13px] text-brand-ink-2">
         <span
           aria-hidden
@@ -173,7 +167,8 @@ export function SecurityFooter({ demoMode }: { demoMode: boolean }) {
         </span>
         Secure access to your healthcare workspace
       </p>
-      <p className="flex items-center gap-[8px] text-[12px] text-brand-ink-2">
+      {/* One line always: it moves below the security note rather than breaking. */}
+      <p className="flex items-center gap-[8px] whitespace-nowrap text-[12px] text-brand-ink-2">
         {demoMode && <span aria-hidden className="h-[6px] w-[6px] shrink-0 rounded-full bg-[#20c6b7]" />}
         {demoMode ? "Demo environment • One-click sign-in is on" : "Sessions end after 12 hours"}
       </p>

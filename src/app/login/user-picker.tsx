@@ -109,7 +109,7 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
         ) : (
           <ul
             id="login-profiles"
-            className="grid grid-cols-1 gap-[10px] lg:grid-cols-2 lg:gap-[10px] h-860:gap-[8px] h-680:gap-[6px]"
+            className="grid grid-cols-1 gap-[10px] lg:auto-rows-fr lg:grid-cols-2 lg:gap-[10px] h-860:gap-[8px] h-680:gap-[6px]"
           >
             {visible.map((u) => {
               const selected = selectedId === u.id;
@@ -128,7 +128,7 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
                       className={cn(
                         "login-focus group relative flex h-full min-h-[68px] w-full items-center gap-[14px] rounded-[14px] border bg-white px-[16px] py-[12px] text-left",
                         "shadow-[0_1px_2px_rgb(15_29_43/0.04)] hover:border-brand-accent-border hover:bg-brand-accent-soft hover:shadow-[var(--shadow-card-hover)]",
-                        "lg:min-h-0 lg:gap-[12px] lg:px-[14px] lg:py-[11px] lg:max-xl:gap-[10px] lg:max-xl:px-[12px] h-860:py-[9px] h-760:py-[7px] h-680:py-[6px] h-600:py-[5px]",
+                        "lg:min-h-0 lg:gap-[12px] lg:px-[14px] lg:py-[11px] lg:max-xl:gap-[8px] lg:max-xl:px-[11px] h-860:py-[9px] h-760:py-[7px] h-680:py-[6px] h-600:py-[5px]",
                         selected
                           ? "border-brand-accent-border bg-brand-accent-soft shadow-[inset_3px_0_0_var(--color-brand-accent)]"
                           : "border-brand-line",
@@ -148,12 +148,12 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
                       </span>
 
                       <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate text-[15px] font-semibold lg:max-xl:whitespace-normal leading-[20px] tracking-[-0.01em] text-brand-navy lg:max-xl:text-[14px] lg:max-xl:leading-[18px] h-680:text-[14px] h-680:leading-[18px]">
+                        <span className="truncate text-[15px] font-semibold max-sm:whitespace-normal lg:max-xl:whitespace-normal leading-[20px] tracking-[-0.01em] text-brand-navy lg:max-xl:text-[14px] lg:max-xl:leading-[18px] h-680:text-[14px] h-680:leading-[18px]">
                           {u.name}
                         </span>
                         <span
                           aria-hidden
-                          className="mt-[2px] truncate text-[11px] font-semibold uppercase lg:max-xl:whitespace-normal leading-[16px] tracking-[0.08em] text-brand-ink-2 lg:max-xl:text-[10.5px] lg:max-xl:tracking-[0.05em] h-680:mt-[1px]"
+                          className="mt-[2px] truncate text-[11px] font-semibold uppercase max-sm:whitespace-normal lg:max-xl:whitespace-normal leading-[16px] tracking-[0.08em] text-brand-ink-2 lg:max-xl:text-[10.5px] lg:max-xl:tracking-[0.05em] h-680:mt-[1px]"
                         >
                           {u.roleLabel}
                         </span>
