@@ -1,33 +1,22 @@
 import { and, eq, gte, inArray, isNotNull, lt, or } from "drizzle-orm";
-import { BedDouble, ClipboardList } from "lucide-react";
-import Link from "next/link";
 import { db, consultant, encounter, patient, triage, vitals } from "@/lib/db";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
-import { ageSex, fmtDate, fmtTime } from "@/lib/utils";
-import { buttonVariants } from "@/components/ui/button";
-import { SubmitButton } from "@/components/ui/submit-button";
-import { StatusBadge } from "@/components/ui/badge";
-import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { openConsultation } from "@/app/actions/clinical";
-import { AcuityBadge } from "@/components/acuity-badge";
 import {
   STILL_TO_BE_SEEN,
   acuityFirst,
-  acuityLabel,
-  cueTime,
   fromEarlierDay,
   nextToCallIn,
   onOpdQueue,
   onePerVisit,
 } from "@/lib/casualty";
-import { VitalsInline, latestByEncounter } from "./_lib/vitals";
-import { Figure } from "./_lib/clinical-ui";
+import { latestByEncounter } from "./_lib/vitals";
 import { requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { closuresFor, closuresOffered } from "@/lib/visit-closure";
 import { recordedOnVisits } from "@/lib/visit-records";
-import { CloseVisitControl } from "@/components/visit-closure";
+import { QueueHeading } from "./_components/queue-heading";
+import { QueueSummary } from "./_components/queue-summary";
+import { QueueTable } from "./_components/queue-table";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +31,9 @@ const PENDING: EncounterStatus[] = ["waiting", "vitals_done", "in_consultation"]
  *
  * A patient who left before being called in is closed from the row as Left
  * Without Being Seen (the one closure a doctor records) and leaves the queue.
+ *
+ * This page reads and counts; the look lives in ./_components (heading,
+ * summary, table, and the queue-local badges and row actions).
  */
 export default async function DoctorQueuePage() {
   const user = await requirePageAccess();
@@ -121,147 +113,24 @@ export default async function DoctorQueuePage() {
 
   return (
     <>
-      <PageHeader
-        title="OPD Queue"
-        subtitle={`${fmtDate(dayStart)} · ${bookedToday} booked today${
-          carried === 0
-            ? ""
-            : carried === 1
-              ? " · 1 casualty arrival from an earlier day"
-              : ` · ${carried} casualty arrivals from earlier days`
-        }`}
-        actions={
-          <Link
-            href="/doctor/inpatients"
-            className={buttonVariants({ variant: "secondary", size: "md" })}
-          >
-            <BedDouble size={14} />
-            My Inpatients
-          </Link>
-        }
-      />
+      <QueueHeading day={dayStart} bookedToday={bookedToday} carried={carried} />
 
       {queue.length > 0 && (
-        <StatStrip>
-          <Figure label="Booked today" value={bookedToday} />
-          <Figure
-            label="Ready to see"
-            value={readyToSee}
-            tone={readyToSee > 0 ? "info" : "default"}
-            hint="vitals on file"
-          />
-          <Figure label="Awaiting vitals" value={awaitingVitals} hint="with nursing" />
-          <Figure label="Seen" value={seen} tone={seen > 0 ? "ok" : "default"} hint="consulted" />
-          {next && (
-            <Figure
-              label="Next up"
-              value={cueTime(next.startedAt, now)}
-              tone={next.level === "red" ? "critical" : next.level === "amber" ? "warn" : "default"}
-              hint={`${next.name} · ${next.level !== null ? acuityLabel(next.level) : next.department}`}
-            />
-          )}
-        </StatStrip>
+        <QueueSummary
+          bookedToday={bookedToday}
+          readyToSee={readyToSee}
+          awaitingVitals={awaitingVitals}
+          seen={seen}
+          next={next}
+          now={now}
+        />
       )}
 
-      <Panel bodyClassName="p-0">
-        {queue.length === 0 ? (
-          <EmptyState
-            icon={<ClipboardList size={30} strokeWidth={1.5} />}
-            title="No OPD patients booked for today"
-            message="Visits booked by the front desk land here the moment they are created, with the nurse's vitals alongside so you can read them before opening the note."
-            action={
-              <Link
-                href="/doctor/inpatients"
-                className={buttonVariants({ variant: "primary", size: "md" })}
-              >
-                Go to my inpatients
-              </Link>
-            }
-          />
-        ) : (
-          <Table>
-            <THead>
-              <TR>
-                <TH className="w-[60px]">Time</TH>
-                <TH className="w-[196px]">Patient</TH>
-                <TH className="w-[56px]">Age/Sex</TH>
-                <TH className="w-[146px]">Department</TH>
-                <TH className="w-[134px]">Consultant</TH>
-                <TH className="w-[264px]">Vitals</TH>
-                <TH className="w-[114px]">Status</TH>
-                <TH className="w-[128px]" />
-              </TR>
-            </THead>
-            <TBody>
-              {queue.map((r) => {
-                const done =
-                  ENCOUNTER_STATUS_ORDER.indexOf(r.status as EncounterStatus) >=
-                  ENCOUNTER_STATUS_ORDER.indexOf("consulted");
-                return (
-                  <TR key={r.id}>
-                    <TD className="tnum whitespace-nowrap text-ink-2">
-                      {fmtTime(r.startedAt)}
-                      {fromEarlierDay(r.startedAt, now) && (
-                        <span className="block text-[11px] font-medium text-warn">
-                          {fmtDate(r.startedAt)}
-                        </span>
-                      )}
-                    </TD>
-                    <TD>
-                      <Link
-                        href={`/doctor/consult/${r.id}`}
-                        className="font-medium text-ink hover:text-accent hover:underline"
-                      >
-                        {r.name}
-                      </Link>
-                      <span className="ml-2 text-[11px] tnum text-ink-3">{r.uhid}</span>
-                      <AcuityBadge level={r.level} />
-                    </TD>
-                    <TD className="tnum whitespace-nowrap text-ink-2">{ageSex(r.age, r.sex)}</TD>
-                    <TD className="text-ink-2">{r.department}</TD>
-                    <TD className="text-ink-2">{r.consultantName}</TD>
-                    <TD className="py-1">
-                      <VitalsInline v={latestVitals.get(r.id)} />
-                    </TD>
-                    <TD>
-                      <StatusBadge status={r.status} />
-                    </TD>
-                    <TD>
-                      {consults ? (
-                        <form action={openConsultation}>
-                          <input type="hidden" name="encounterId" value={r.id} />
-                          <SubmitButton
-                            size="sm"
-                            variant={done ? "secondary" : "primary"}
-                            className="w-full"
-                          >
-                            {done ? "View Note" : "Open Consultation"}
-                          </SubmitButton>
-                        </form>
-                      ) : (
-                        // Read only (the administrator, D-09): the visit opens
-                        // without starting the consultation.
-                        <Link
-                          href={`/doctor/consult/${r.id}`}
-                          className={buttonVariants({ variant: "secondary", size: "sm", className: "w-full" })}
-                        >
-                          {done ? "View Note" : "View Visit"}
-                        </Link>
-                      )}
-                      <CloseVisitControl
-                        encounterId={r.id}
-                        offered={offeredFor(r)}
-                        returnTo="/doctor"
-                        className="mt-[6px]"
-                      />
-                    </TD>
-                  </TR>
-                );
-              })}
-            </TBody>
-          </Table>
-        )}
-      </Panel>
+      <QueueTable
+        rows={queue.map((r) => ({ ...r, vitals: latestVitals.get(r.id), offered: offeredFor(r) }))}
+        now={now}
+        consults={consults}
+      />
     </>
   );
 }
