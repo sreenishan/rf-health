@@ -9,6 +9,7 @@ import { DashCard, DashEmpty } from "@/app/(app)/dashboard/_components/ui";
 import { VitalsInline } from "../_lib/vitals";
 import { QueueRowActions, QueueStatusBadge, QueueTriageBadge } from "./queue-badges";
 import { CELL, LABELLED, ROW, TABLE_MODE, TH } from "./queue-table-classes";
+import { YouMarker } from "@/components/you-marker";
 
 /** One visit on the queue, with what the page already read for it. */
 export type QueueRow = {
@@ -26,6 +27,8 @@ export type QueueRow = {
   vitals: Vitals | undefined;
   /** Closures this role may record on the visit (closuresOffered). */
   offered: VisitClosure[];
+  /** The signed-in doctor is the visit's consultant: the row says "You" (D-42). */
+  mine?: boolean;
 };
 
 /**
@@ -151,6 +154,7 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
                 <td role="cell" data-label="Consultant" className={cn(CELL, LABELLED, "text-ink-2")}>
                   <span className="block break-words @min-[1080px]:min-w-[144px] @min-[1080px]:text-[13px]">
                     {r.consultantName}
+                    {r.mine && <YouMarker />}
                   </span>
                 </td>
 

@@ -54,6 +54,7 @@ export default async function DoctorQueuePage() {
         uhid: patient.uhid,
         age: patient.age,
         sex: patient.sex,
+        consultantId: encounter.consultantId,
         consultantName: consultant.name,
         level: triage.level,
       })
@@ -110,6 +111,9 @@ export default async function DoctorQueuePage() {
   // A patient not yet called in; one already in consultation only when nobody
   // else is waiting, so a red case being seen never hides the next one.
   const next = nextToCallIn(queue);
+  // D-42 (owner decision A): the signed-in doctor's own patients say "You".
+  // Display only: the queue still lists every consultant's patients.
+  const mine = (r: (typeof rows)[number]) => user.consultantId !== null && r.consultantId === user.consultantId;
 
   return (
     <>
@@ -127,7 +131,7 @@ export default async function DoctorQueuePage() {
       )}
 
       <QueueTable
-        rows={queue.map((r) => ({ ...r, vitals: latestVitals.get(r.id), offered: offeredFor(r) }))}
+        rows={queue.map((r) => ({ ...r, vitals: latestVitals.get(r.id), offered: offeredFor(r), mine: mine(r) }))}
         now={now}
         consults={consults}
       />
