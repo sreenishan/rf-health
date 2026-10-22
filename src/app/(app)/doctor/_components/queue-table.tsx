@@ -124,7 +124,7 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
                     "@min-[640px]:col-span-3 @min-[640px]:row-start-1 @min-[640px]:pr-0"
                   )}
                 >
-                  <div className="min-w-0 @min-[1080px]:min-w-[188px] @min-[1090px]:min-w-[216px]">
+                  <div className="min-w-0 @min-[1080px]:min-w-[150px]">
                     <Link
                       href={`/doctor/consult/${r.id}`}
                       className="rounded-[4px] text-[15px] font-semibold leading-[20px] text-ink underline-offset-2 transition-colors hover:text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none @min-[1080px]:text-body"
@@ -143,13 +143,13 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
                 </td>
 
                 <td role="cell" data-label="Department" className={cn(CELL, LABELLED, "text-ink-2")}>
-                  <span className="block break-words @min-[1080px]:min-w-[140px] @min-[1080px]:text-[13px] @min-[1090px]:min-w-[162px]">
+                  <span className="block break-words @min-[1080px]:min-w-[150px] @min-[1080px]:text-[13px] @min-[1090px]:min-w-[162px]">
                     {r.department}
                   </span>
                 </td>
 
                 <td role="cell" data-label="Consultant" className={cn(CELL, LABELLED, "text-ink-2")}>
-                  <span className="block break-words @min-[1080px]:min-w-[128px] @min-[1080px]:text-[13px] @min-[1090px]:min-w-[144px]">
+                  <span className="block break-words @min-[1080px]:min-w-[144px] @min-[1080px]:text-[13px]">
                     {r.consultantName}
                   </span>
                 </td>
@@ -159,7 +159,8 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
                   data-label="Vitals"
                   className={cn(CELL, LABELLED, "col-span-2 @min-[640px]:col-span-4")}
                 >
-                  <div className="@min-[1080px]:max-w-[200px]">
+                  {/* In the table a reading may wrap inside itself, so a long vitals line never widens the table past its card. */}
+                  <div className="@min-[1080px]:max-w-[200px] @min-[1080px]:[&_.whitespace-nowrap]:whitespace-normal">
                     <VitalsInline v={r.vitals} />
                   </div>
                 </td>
@@ -185,7 +186,7 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
                     "@min-[640px]:col-span-1 @min-[640px]:col-start-5 @min-[640px]:row-span-3 @min-[640px]:row-start-1 @min-[640px]:self-center"
                   )}
                 >
-                  <div className="w-full @min-[1080px]:w-[144px]">
+                  <div className="w-full @min-[1080px]:w-min">
                     <QueueRowActions encounterId={r.id} done={done} consults={consults} offered={r.offered} />
                   </div>
                 </td>

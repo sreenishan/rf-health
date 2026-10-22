@@ -122,7 +122,7 @@ export function QueueRowActions({
           <SubmitButton
             size="sm"
             variant={done ? "secondary" : "primary"}
-            className={cn("w-full gap-[6px] px-[12px] font-semibold", ACTION_STATES)}
+            className={cn("w-full shrink-0 gap-[6px] whitespace-nowrap px-[12px] font-semibold", ACTION_STATES)}
           >
             {done ? <FileText size={14} strokeWidth={2} aria-hidden /> : <Stethoscope size={14} strokeWidth={2} aria-hidden />}
             {done ? "View Note" : "Open Consultation"}
@@ -136,7 +136,7 @@ export function QueueRowActions({
           className={buttonVariants({
             variant: "secondary",
             size: "sm",
-            className: cn("w-full gap-[6px] px-[12px] font-semibold", ACTION_STATES),
+            className: cn("w-full shrink-0 gap-[6px] whitespace-nowrap px-[12px] font-semibold", ACTION_STATES),
           })}
         >
           {done ? <FileText size={14} strokeWidth={2} aria-hidden /> : <Eye size={14} strokeWidth={2} aria-hidden />}

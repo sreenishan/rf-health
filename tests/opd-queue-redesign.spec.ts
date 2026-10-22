@@ -214,6 +214,39 @@ for (const [w, h] of [
   });
 }
 
+// The queue card clips its overflow (rounded corners), so an action that leaves the
+// card is cut off even when it is inside the viewport: check against the card itself.
+for (const w of [1280, 1440, 1920]) {
+  test(`every row's actions sit inside the queue card at ${w}px`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: 900 });
+    await signInAs(page, "doctor");
+    await page.goto("/doctor");
+    await pageShown(page);
+    const out = await page.evaluate(() => {
+      const card = document.querySelector("table")!.parentElement!;
+      const cs = getComputedStyle(card);
+      const c = card.getBoundingClientRect();
+      const left = c.left + parseFloat(cs.borderLeftWidth);
+      const right = c.right - parseFloat(cs.borderRightWidth);
+      const bad: string[] = [];
+      let checked = 0;
+      for (const [i, tr] of [...document.querySelectorAll("table tbody tr")].entries()) {
+        const td = tr.lastElementChild!;
+        for (const el of [td.querySelector("form button, a"), td.querySelector("[data-close-visit] > summary")]) {
+          if (!el) continue;
+          checked += 1;
+          const r = el.getBoundingClientRect();
+          if (r.left < left - 0.5 || r.right > right + 0.5 || el.scrollWidth > el.clientWidth + 0.5)
+            bad.push(`row ${i + 1} "${el.textContent?.trim()}" [${r.left.toFixed(1)}..${r.right.toFixed(1)}] card [${left.toFixed(1)}..${right.toFixed(1)}]`);
+        }
+      }
+      return { checked, bad };
+    });
+    expect(out.checked, "rows with actions to check").toBeGreaterThan(0);
+    expect(out.bad, "actions inside the queue card, text whole").toEqual([]);
+  });
+}
+
 test("Close visit still asks for a reason, then closes the visit", async ({ page }) => {
   await signInAs(page, "doctor");
   await page.goto("/doctor");
