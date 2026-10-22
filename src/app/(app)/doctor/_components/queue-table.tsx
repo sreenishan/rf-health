@@ -8,7 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { DashCard, DashEmpty } from "@/app/(app)/dashboard/_components/ui";
 import { VitalsInline } from "../_lib/vitals";
 import { QueueRowActions, QueueStatusBadge, QueueTriageBadge } from "./queue-badges";
-import { CELL, LABELLED, ROW, TABLE_MODE, TH } from "./table/layout";
+import { CELL, LABELLED, ROW, TABLE_MODE, TH } from "./queue-table-classes";
 
 /** One visit on the queue, with what the page already read for it. */
 export type QueueRow = {
@@ -32,7 +32,7 @@ export type QueueRow = {
  * The queue itself, in the order the page sorted it, or the empty state.
  * Presentation only: rows arrive sorted and filtered.
  *
- * One structure at every width (./table/layout.ts): a real table with a
+ * One structure at every width (./queue-table-classes.ts): a real table with a
  * header pinned under the app header when the card is wide enough for the
  * eight columns, and the same rows laid out as compact patient rows (name,
  * priority and status first, the action always in reach) when it is not.
