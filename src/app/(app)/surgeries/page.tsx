@@ -1,14 +1,27 @@
 import Link from "next/link";
-import { Plus, Scissors } from "lucide-react";
+import {
+  CalendarClock,
+  CalendarDays,
+  CircleCheck,
+  CircleX,
+  ClipboardCheck,
+  Hourglass,
+  Plus,
+  Scissors,
+  type LucideIcon,
+} from "lucide-react";
 import { asc } from "drizzle-orm";
 import { consultant, db } from "@/lib/db";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { parsePositiveId } from "@/lib/surgery";
-import { cn, fmtDate } from "@/lib/utils";
+import { fmtDate } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
+import { Card, TextLink } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/field";
-import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
+import { FilterChips } from "@/components/ui/filter-chips";
+import { BusyRegion } from "@/components/ui/link-pending";
+import { EmptyState, PageHeader } from "@/components/ui/panel";
 import { isoDate, parseIsoDate, withParams } from "../appointments/_lib/scheduling";
 import {
   LIST_LIMIT,
@@ -51,6 +64,16 @@ const EMPTY: Record<ListTab, { title: string; message: string }> = {
   scheduled: { title: "Nothing scheduled", message: "No case is booked into a theatre in this range." },
   completed: { title: "No completed surgeries", message: "No surgery has been recorded as completed in this range." },
   closed: { title: "Nothing closed", message: "No case was cancelled or found not fit in this range." },
+};
+
+/** Each list's chip icon: decorative (the chip's words say it), in the order the case moves. */
+const TAB_ICON: Record<ListTab, LucideIcon> = {
+  awaiting: Hourglass,
+  pending: CalendarClock,
+  ready: ClipboardCheck,
+  scheduled: CalendarDays,
+  completed: CircleCheck,
+  closed: CircleX,
 };
 
 /** `?from=` / `?to=` as local midnights; anything malformed is no bound at all. */
@@ -97,7 +120,7 @@ export default async function SurgeriesPage({
 
   const planButton = canPlan ? (
     <Link href="/surgeries/new" className={buttonVariants({ size: "md" })}>
-      <Plus size={14} strokeWidth={2} />
+      <Plus size={15} strokeWidth={2} aria-hidden />
       Plan Surgery
     </Link>
   ) : null;
@@ -108,7 +131,7 @@ export default async function SurgeriesPage({
     </Link>
   ) : canPlan && tab === "awaiting" ? (
     <Link href="/surgeries/new" className={buttonVariants({ variant: "secondary" })}>
-      <Plus size={14} strokeWidth={2} />
+      <Plus size={14} strokeWidth={2} aria-hidden />
       Plan Surgery
     </Link>
   ) : (
@@ -131,76 +154,84 @@ export default async function SurgeriesPage({
         actions={planButton}
       />
 
-      <Panel bodyClassName="p-0">
-        <div className="border-b border-line px-[20px] py-[12px]">
-          <nav aria-label="Surgery lists" className="flex flex-wrap gap-[6px]">
-            {(Object.keys(LIST_TABS) as ListTab[]).map((t) => (
-              <Link
-                key={t}
-                href={href({ tab: t })}
-                aria-current={tab === t ? "page" : undefined}
-                className={cn(
-                  "inline-flex h-[30px] items-center gap-[6px] rounded-full border px-[12px] text-[12.5px]",
-                  tab === t
-                    ? "border-accent-border bg-accent-soft font-semibold text-accent"
-                    : "border-line text-ink-2 hover:border-line-2 hover:text-ink"
-                )}
-              >
-                {LIST_TABS[t]}
-                <span className="tnum text-[11.5px] opacity-75">{counts[t]}</span>
-              </Link>
-            ))}
-          </nav>
-        </div>
+      {/* One card for the whole list: the lists as the shared filter chips,
+          the filter bar, then the cases. A chip is a plain GET link (Back and a
+          shared URL keep the list); while the next list loads, the pressed chip
+          spins and the cases below fade a step (the region is aria-busy). */}
+      <BusyRegion aria-label="Surgery list" className="group/list min-w-0">
+        <Card as="div">
+          <div className="border-b border-line px-gutter-sm py-[12px] sm:px-gutter">
+            <FilterChips
+              label="Surgery lists"
+              pendingIndicator
+              items={(Object.keys(LIST_TABS) as ListTab[]).map((t) => ({
+                href: href({ tab: t }),
+                label: LIST_TABS[t],
+                current: tab === t,
+                count: counts[t],
+                icon: TAB_ICON[t],
+              }))}
+            />
+          </div>
 
-        <form method="get" action="/surgeries" className="flex flex-wrap items-end gap-[12px] border-b border-line px-[20px] py-[14px]">
-          {tab !== "awaiting" && <input type="hidden" name="tab" value={tab} />}
-          <label className="w-full sm:w-[260px]">
-            <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Surgeon</span>
-            <Select name="surgeon" defaultValue={surgeonId ? String(surgeonId) : ""}>
-              <option value="">All surgeons</option>
-              {surgeons.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} · {s.department}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <label className="w-[calc(50%-6px)] sm:w-[170px]">
-            <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">From</span>
-            <Input type="date" name="from" defaultValue={from ? isoDate(from) : ""} className="tnum" />
-          </label>
-          <label className="w-[calc(50%-6px)] sm:w-[170px]">
-            <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">To</span>
-            <Input type="date" name="to" defaultValue={to ? isoDate(to) : ""} className="tnum" />
-          </label>
-          <button type="submit" className={buttonVariants({ variant: "secondary" })}>
-            Apply
-          </button>
-          {filtered && (
-            <Link href={clearHref} className="self-center text-[13px] font-medium text-accent hover:underline">
-              Clear filters
-            </Link>
-          )}
-          <span className="self-center text-[13px] text-ink-3 sm:ml-auto">{TAB_RANGE_LABEL[tab]}</span>
-        </form>
+          {/* The filters narrow every list, and the counts above follow them. */}
+          <form
+            method="get"
+            action="/surgeries"
+            className="flex flex-wrap items-end gap-x-[12px] gap-y-[12px] border-b border-line bg-surface-3/60 px-gutter-sm py-[14px] sm:px-gutter"
+          >
+            {tab !== "awaiting" && <input type="hidden" name="tab" value={tab} />}
+            <label className="w-full min-w-0 sm:w-[280px]">
+              <span className="mb-[6px] block text-label font-medium text-ink-2">Surgeon</span>
+              <Select name="surgeon" defaultValue={surgeonId ? String(surgeonId) : ""}>
+                <option value="">All surgeons</option>
+                {surgeons.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} · {s.department}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <label className="w-[calc(50%-6px)] min-w-0 sm:w-[168px]">
+              <span className="mb-[6px] block text-label font-medium text-ink-2">From</span>
+              <Input type="date" name="from" defaultValue={from ? isoDate(from) : ""} className="tnum" />
+            </label>
+            <label className="w-[calc(50%-6px)] min-w-0 sm:w-[168px]">
+              <span className="mb-[6px] block text-label font-medium text-ink-2">To</span>
+              <Input type="date" name="to" defaultValue={to ? isoDate(to) : ""} className="tnum" />
+            </label>
+            <div className="flex min-h-[36px] flex-wrap items-center gap-x-[14px] gap-y-[8px]">
+              <button type="submit" className={buttonVariants({ variant: "secondary" })}>
+                Apply
+              </button>
+              {filtered && (
+                <TextLink href={clearHref} className="text-body-sm">
+                  Clear filters
+                </TextLink>
+              )}
+            </div>
+            <span className="flex min-h-[36px] items-center text-label text-ink-3 sm:ml-auto">{TAB_RANGE_LABEL[tab]}</span>
+          </form>
 
-        {rows.length === 0 ? (
-          <EmptyState
-            icon={<Scissors strokeWidth={1.5} />}
-            title={EMPTY[tab].title}
-            message={filtered ? `${EMPTY[tab].message} Try clearing the filters.` : EMPTY[tab].message}
-            action={emptyAction}
-          />
-        ) : (
-          <SurgeriesTable rows={rows} canOpen={canAccess(user.role, "/surgeries/0")} showReason={tab === "closed"} now={now} />
-        )}
-        {rows.length === LIST_LIMIT && (
-          <p className="border-t border-line px-[20px] py-[10px] text-[12.5px] text-ink-3">
-            Showing the first {LIST_LIMIT}. Narrow the dates or the surgeon to see the rest.
-          </p>
-        )}
-      </Panel>
+          <div className="motion-safe:transition-opacity group-aria-busy/list:opacity-60">
+            {rows.length === 0 ? (
+              <EmptyState
+                icon={<Scissors strokeWidth={1.5} />}
+                title={EMPTY[tab].title}
+                message={filtered ? `${EMPTY[tab].message} Try clearing the filters.` : EMPTY[tab].message}
+                action={emptyAction}
+              />
+            ) : (
+              <SurgeriesTable rows={rows} canOpen={canAccess(user.role, "/surgeries/0")} showReason={tab === "closed"} now={now} />
+            )}
+            {rows.length === LIST_LIMIT && (
+              <p className="border-t border-line bg-surface-3/60 px-gutter-sm py-[10px] text-label text-ink-3 sm:px-gutter">
+                Showing the first {LIST_LIMIT}. Narrow the dates or the surgeon to see the rest.
+              </p>
+            )}
+          </div>
+        </Card>
+      </BusyRegion>
     </>
   );
 }
