@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Ban, CheckCircle2, Undo2 } from "lucide-react";
+import { ArrowLeft, Ban, CheckCircle2, Printer, Undo2 } from "lucide-react";
 import { desc, eq } from "drizzle-orm";
 import { appUser, billVoid, claim, db, first, type BillLine } from "@/lib/db";
 import { auditEntries } from "@/lib/audit";
@@ -36,15 +36,19 @@ import { bedDays, inr } from "@/lib/money";
 import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { BillLineDescription } from "@/components/bill-line-description";
-import { Badge, StatusBadge } from "@/components/ui/badge";
+import { Badge, StatusBadge, StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { CardTitle } from "@/components/ui/card";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { SubmissionToken } from "@/components/submission-token";
-import { Input, Select } from "@/components/ui/field";
+import { Input, Label, Select } from "@/components/ui/field";
+import { LedgerRow } from "@/components/ui/ledger-row";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
+import { RailList, RailRow } from "@/components/ui/rail-list";
+import { FIGURE_SIZE, FigureValue, StatValue } from "@/components/ui/stat";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { Cap, Figure, LedgerRow, RailList, RailRow, SplitBar } from "../_lib/figures";
+import { PayerPatientSplit } from "../_lib/figures";
 import { requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { parseId } from "@/lib/ids";
@@ -53,17 +57,35 @@ import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 export const dynamic = "force-dynamic";
 
 /**
- * §5.10 — charge posting.
+ * §5.10: charge posting.
  *
  * The screen is a work surface with an instrument beside it. On the left the
- * clerk works down two visually distinct states — items still to post, then the
+ * clerk works down two visually distinct states: items still to post, then the
  * ledger of what has been posted, grouped exactly as the printed bill groups it.
  * On the right, the money: the running gross, how it divides between payer and
  * patient as it accumulates, and the terms and stay facts that explain why.
  *
  * Nothing here computes money. Every figure comes from @/lib/billing, so a line
  * share always re-adds to the line amount and the lines always re-add to gross.
+ *
+ * Layout (Wave 6, the shared design system): the page heading (the app
+ * header's breadcrumb is the one breadcrumb; the way back to the worklist is
+ * the heading's action), the patient banner, then the work surface beside the
+ * rail from 1280px (UI-17), one column below it. The panels carry the shared
+ * titles with their basis beside them; the posted ledger reads in category
+ * sections, each a band with its subtotals on the money columns; the rail is
+ * the shared figure, payer split (Progress), settlement stack (LedgerRow) and
+ * rail lists; the type is on the tokens. On a raised bill the ledger comes
+ * first and the rare, one-way Void sits under it.
  */
+
+/** A panel whose body is one short statement, or a statement and its one form. */
+const NOTE_BODY = "px-gutter py-[16px]";
+/** The rail lists: rows on the gutter, hairlines between them. */
+const RAIL_BODY = "px-gutter py-[4px]";
+/** A posted ledger's category band and the unbilled total: one compact row on the raised neutral ground. */
+const BAND = "h-[34px]";
+
 export default async function PostChargesPage({
   params,
 }: {
@@ -97,12 +119,17 @@ export default async function PostChargesPage({
   const hasLines = summary.lines.length > 0;
   // Null when the server would accept Generate Final Bill; otherwise the reason.
   const finalRefusal = finalBillRefusal(enc, unbilled.length, summary.lines.length, await missingConsultationTariff(enc));
+  // The raised bill's number, shown in the heading and in the raised-bill note.
+  const billNumber = isBilled ? await billNo(enc.id) : null;
 
   const unbilledTotal = unbilled.reduce((n, i) => n + i.amount, 0);
   // What Post All posts: every outstanding item but a day still running on an
   // open stay, which is listed at its ward so far and posted once it has ended.
   const postable = unbilled.filter((i) => !i.running);
   const runningDay = unbilled.some((i) => i.running);
+  // Something on the work list wants the clerk: an outstanding item, or a
+  // consultation that may already be charged.
+  const attention = unbilled.length > 0 || !!possiblyCharged;
   const isExcess = summary.balance < 0;
   const balance = Math.abs(summary.balance);
 
@@ -127,17 +154,19 @@ export default async function PostChargesPage({
   return (
     <>
       <PageHeader
-        breadcrumb={
-          <Link href="/billing" className="hover:text-accent hover:underline">
-            Billable Encounters
-          </Link>
-        }
         title="Post Charges"
         subtitle={
           <>
             {enc.type.toUpperCase()} · {enc.department} · {consultant.name} · Encounter #{enc.id}
-            {isBilled && <> · Bill {billNo(enc.id)}</>}
+            {billNumber && <> · Bill {billNumber}</>}
           </>
+        }
+        actions={
+          // Where the page breadcrumb used to be: the way back to the worklist.
+          <Link href="/billing" className={buttonVariants({ variant: "ghost" })}>
+            <ArrowLeft size={15} strokeWidth={2} aria-hidden />
+            Back to Billable Encounters
+          </Link>
         }
       />
 
@@ -147,84 +176,46 @@ export default async function PostChargesPage({
           the 280px menu at 1024 a 320px rail left the work surface ~360px. */}
       <div
         data-bill-layout
-        className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px] items-start gap-4"
+        className="grid grid-cols-1 items-start gap-stack xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]"
       >
         {/* ── Work surface ─────────────────────────────────────────────────── */}
-        <div className="min-w-0 space-y-4">
+        <div className="flex min-w-0 flex-col gap-stack">
           {isBilled ? (
-            <>
-              <Panel bodyClassName="px-[20px] py-[14px]">
-                <p className="flex items-center gap-2 text-[12.5px] text-ink-2">
-                  <CheckCircle2 size={15} strokeWidth={2} className="shrink-0 text-ok" />
-                  Bill {billNo(enc.id)} was raised on {fmtDate(summary.billDate)}. Charges are final
-                  and the bill stays re-printable from the bill history.
-                </p>
-              </Panel>
-              <Panel title="Void This Bill">
-                {claimFiled ? (
-                  <p className="text-[13px] leading-[19px] text-ink-3">
-                    An insurance claim has been filed against this bill, so it cannot be voided here.
-                    Resolve the claim first.
-                  </p>
-                ) : !canVoid ? (
-                  <p className="text-[13px] leading-[19px] text-ink-3">
-                    A final bill is voided by the billing desk, with a reason; the visit then
-                    reopens for billing and the next final bill is issued as a revision.
-                  </p>
-                ) : (
-                  <form action={voidBill}>
-                    <input type="hidden" name="encounterId" value={enc.id} />
-                    <p className="text-[13px] leading-[19px] text-ink-3">
-                      Voiding keeps this bill on record, reopens the visit so charges can be
-                      corrected, and the next final bill is issued as a revision of this number.
-                    </p>
-                    <div className="mt-[12px] flex flex-wrap items-end gap-[8px]">
-                      <label className="min-w-[240px] flex-1">
-                        <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Reason</span>
-                        <Select name="reason" required defaultValue="">
-                          <option value="" disabled>
-                            Select a reason
-                          </option>
-                          {VOID_REASONS.map((r) => (
-                            <option key={r} value={r}>
-                              {r}
-                            </option>
-                          ))}
-                        </Select>
-                      </label>
-                      <SubmitButton variant="danger">
-                        <Ban size={15} strokeWidth={2} />
-                        Void Bill
-                      </SubmitButton>
-                    </div>
-                  </form>
-                )}
-              </Panel>
-            </>
+            <div
+              data-bill-raised
+              className="flex items-start gap-[10px] rounded-card border border-ok-border bg-ok-soft px-gutter py-[14px] shadow-card"
+            >
+              <CheckCircle2 size={16} strokeWidth={2} aria-hidden className="mt-[2px] shrink-0 text-ok" />
+              <p className="text-body-sm text-ink-2">
+                Bill {billNumber} was raised on {fmtDate(summary.billDate)}. Charges are final
+                and the bill stays re-printable from the bill history.
+              </p>
+            </div>
           ) : (
             <>
               {/* ── Work to do ─────────────────────────────────────────────── */}
               <Panel
-                className="border-warn-border"
+                className={attention ? "border-warn-border" : undefined}
                 title={
-                  <div className="flex items-baseline gap-2">
-                    <h2 className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
-                      <span className="h-1.5 w-1.5 rounded-full bg-warn" />
-                      Unbilled Items
-                    </h2>
-                    <span className="text-[11px] text-ink-3">
-                      {unbilled.length
-                        ? `${unbilled.length} chargeable item${unbilled.length === 1 ? "" : "s"} not yet on the bill`
-                        : "nothing outstanding"}
-                    </span>
+                  <div className="flex min-w-0 flex-1 basis-[200px] items-start gap-[10px]">
+                    <span
+                      aria-hidden
+                      className={cn("mt-[6px] h-[8px] w-[8px] shrink-0 rounded-full", attention ? "bg-warn" : "bg-ok")}
+                    />
+                    <CardTitle
+                      title="Unbilled Items"
+                      note={
+                        unbilled.length
+                          ? `${unbilled.length} chargeable item${unbilled.length === 1 ? "" : "s"} not yet on the bill`
+                          : "nothing outstanding"
+                      }
+                    />
                   </div>
                 }
                 actions={
                   unbilled.length > 0 ? (
                     <>
-                      <span className="tnum text-[13px] font-semibold text-warn">
-                        {inr(unbilledTotal)}
-                      </span>
+                      <FigureValue value={inr(unbilledTotal)} size="xs" tone="warn" />
                       {postable.length > 0 && (
                         <form action={postAllCharges}>
                           <SubmissionToken />
@@ -241,27 +232,28 @@ export default async function PostChargesPage({
               >
                 {unbilled.length === 0 && !possiblyCharged ? (
                   <EmptyState
-                    icon={<CheckCircle2 size={28} strokeWidth={1.5} />}
+                    variant="compact"
+                    icon={<CheckCircle2 />}
                     title="Everything is posted"
                     message="No consultation, lab order, imaging study or bed-day is waiting to be billed. Add any pharmacy or procedure charge below, then generate the final bill."
                   />
                 ) : unbilled.length === 0 ? null : (
                   <Table>
                     <THead className="bg-warn-soft [&_th]:border-warn-border">
-                      <TR>
+                      <tr>
                         <TH>Description</TH>
-                        <TH className="w-[104px]">Category</TH>
-                        <TH numeric className="w-[52px]">
+                        <TH className="w-[108px]">Category</TH>
+                        <TH numeric className="w-[56px]">
                           Qty
                         </TH>
-                        <TH numeric className="w-[84px]">
+                        <TH numeric className="w-[88px]">
                           Rate
                         </TH>
-                        <TH numeric className="w-[100px]">
+                        <TH numeric className="w-[104px]">
                           Amount
                         </TH>
-                        <TH className="w-[74px]" />
-                      </TR>
+                        <TH className="w-[78px]" srLabel="Post" />
+                      </tr>
                     </THead>
                     <TBody>
                       {unbilled.map((item) => (
@@ -272,20 +264,20 @@ export default async function PostChargesPage({
                           className="hover:bg-warn-soft/50"
                         >
                           <TD className="text-ink">{item.description}</TD>
-                          <TD className="text-[11.5px] text-ink-3">{item.category}</TD>
+                          <TD className="text-caption text-ink-3">{item.category}</TD>
                           <TD numeric className="text-ink-2">
                             {item.qty}
                           </TD>
-                          <TD numeric className="text-ink-2">
+                          <TD numeric className="text-label text-ink-2">
                             {inr(item.rate)}
                           </TD>
-                          <TD numeric className="text-[14px] font-semibold">
+                          <TD numeric className="font-semibold">
                             {inr(item.amount)}
                           </TD>
                           <TD className="text-right">
                             {item.running ? (
                               // A day still running is not posted yet: see the note below the table.
-                              <span className="text-[11.5px] text-ink-3">Running</span>
+                              <span className="text-caption text-ink-3">Running</span>
                             ) : (
                               <form action={postCharge}>
                                 <SubmissionToken />
@@ -305,20 +297,20 @@ export default async function PostChargesPage({
                       <TR className="border-t border-warn-border bg-warn-soft/60 hover:bg-warn-soft/60">
                         <TD
                           colSpan={4}
-                          className="h-9 text-right text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink-2"
+                          className={cn(BAND, "text-right text-micro font-semibold uppercase tracking-[0.06em] text-ink-2")}
                         >
                           Outstanding to post
                         </TD>
-                        <TD numeric className="h-9 text-[14px] font-semibold text-warn">
+                        <TD numeric className={cn(BAND, "font-semibold text-warn")}>
                           {inr(unbilledTotal)}
                         </TD>
-                        <TD />
+                        <TD className={BAND} />
                       </TR>
                     </tfoot>
                   </Table>
                 )}
                 {runningDay && (
-                  <p data-running-note className="border-t border-line px-3 py-2.5 text-[12px] leading-[18px] text-ink-3">
+                  <p data-running-note className="border-t border-line px-gutter py-[10px] text-label text-ink-3">
                     The room rent of the day still running is shown at its ward so far and counted
                     in the running bill. It is posted once its 24 hours are up or the patient is
                     discharged, so a bed move later in that day is still charged right.
@@ -336,14 +328,8 @@ export default async function PostChargesPage({
 
               {/* ── The posting tool ───────────────────────────────────────── */}
               <Panel
-                title={
-                  <div className="flex items-baseline gap-2">
-                    <h2 className="text-[12px] font-semibold text-ink">Add Charge</h2>
-                    <span className="text-[11px] text-ink-3">
-                      pharmacy issues, procedures and nursing charges
-                    </span>
-                  </div>
-                }
+                title="Add Charge"
+                note="pharmacy issues, procedures and nursing charges"
                 bodyClassName="p-0"
               >
                 {/* The row follows the panel's own width, not the window's
@@ -351,68 +337,68 @@ export default async function PostChargesPage({
                     so the description keeps room for its prompt), else the
                     description on its own line above two columns. */}
                 <div className="@container">
-                <form
-                  action={addManualLine}
-                  data-add-charge
-                  className="grid grid-cols-2 items-end gap-2 px-3 py-2.5 @min-[680px]:grid-cols-[minmax(0,1fr)_140px_58px_104px_auto]"
-                >
-                  <NoImplicitSubmit />
-                  <SubmissionToken />
-                  <input type="hidden" name="encounterId" value={encounterId} />
-                  {/* Caption above control, as siblings — the same shape every
-                      form in this app uses, at the density of a toolbar. */}
-                  <div className="col-span-2 min-w-0 @min-[680px]:col-span-1">
-                    <Cap htmlFor="add-charge-description">Description</Cap>
-                    <Input
-                      id="add-charge-description"
-                      name="description"
-                      required
-                      autoComplete="off"
-                      placeholder="What was issued or done"
-                      className={PROMPT_PLACEHOLDER}
-                    />
-                  </div>
-                  <div>
-                    <Cap htmlFor="add-charge-category">Category</Cap>
-                    {/* No category chosen for the clerk (UI-14). */}
-                    <Select id="add-charge-category" name="category" defaultValue="" required>
-                      <option value="" disabled>
-                        Choose…
-                      </option>
-                      {BILL_CATEGORIES.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
+                  <form
+                    action={addManualLine}
+                    data-add-charge
+                    className="grid grid-cols-2 items-end gap-[10px] px-gutter py-[16px] @min-[680px]:grid-cols-[minmax(0,1fr)_140px_58px_104px_auto]"
+                  >
+                    <NoImplicitSubmit />
+                    <SubmissionToken />
+                    <input type="hidden" name="encounterId" value={encounterId} />
+                    {/* Each caption is the shared Label, tied to its control by
+                        htmlFor (UI-34), and sits straight above it. */}
+                    <div className="col-span-2 min-w-0 @min-[680px]:col-span-1">
+                      <Label htmlFor="add-charge-description">Description</Label>
+                      <Input
+                        id="add-charge-description"
+                        name="description"
+                        required
+                        autoComplete="off"
+                        placeholder="What was issued or done"
+                        className={PROMPT_PLACEHOLDER}
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="add-charge-category">Category</Label>
+                      {/* No category chosen for the clerk (UI-14). */}
+                      <Select id="add-charge-category" name="category" defaultValue="" required>
+                        <option value="" disabled>
+                          Choose…
                         </option>
-                      ))}
-                    </Select>
-                  </div>
-                  <div>
-                    <Cap htmlFor="add-charge-qty">Qty</Cap>
-                    <Input
-                      id="add-charge-qty"
-                      name="qty"
-                      type="number"
-                      min={1}
-                      step={1}
-                      defaultValue={1}
-                      required
-                      className="tnum text-right"
-                    />
-                  </div>
-                  <div>
-                    <Cap htmlFor="add-charge-rate">Rate ₹</Cap>
-                    <Input
-                      id="add-charge-rate"
-                      name="rate"
-                      type="number"
-                      min={0}
-                      step={1}
-                      required
-                      className="tnum text-right"
-                    />
-                  </div>
-                  <SubmitButton>Add Charge</SubmitButton>
-                </form>
+                        {BILL_CATEGORIES.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                    <div>
+                      <Label htmlFor="add-charge-qty">Qty</Label>
+                      <Input
+                        id="add-charge-qty"
+                        name="qty"
+                        type="number"
+                        min={1}
+                        step={1}
+                        defaultValue={1}
+                        required
+                        className="tnum text-right"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="add-charge-rate">Rate ₹</Label>
+                      <Input
+                        id="add-charge-rate"
+                        name="rate"
+                        type="number"
+                        min={0}
+                        step={1}
+                        required
+                        className="tnum text-right"
+                      />
+                    </div>
+                    <SubmitButton>Add Charge</SubmitButton>
+                  </form>
                 </div>
                 {/* No quick-issue chips (GAP-063, owner decision D-16 A): they
                     posted fixed prices that differed from the drug master and
@@ -422,25 +408,18 @@ export default async function PostChargesPage({
             </>
           )}
 
-          {/* ── Work done ──────────────────────────────────────────────────── */}
+          {/* ── Work done: the ledger, in the printed bill's sections ──────── */}
           <Panel
-            title={
-              <div className="flex items-baseline gap-2">
-                <h2 className="text-[12px] font-semibold text-ink">Posted Charges</h2>
-                <span className="text-[11px] text-ink-3">
-                  {hasLines
-                    ? `${summary.lines.length} line${summary.lines.length === 1 ? "" : "s"} in ${groups.length} categor${groups.length === 1 ? "y" : "ies"}`
-                    : "nothing posted yet"}
-                </span>
-              </div>
+            title="Posted Charges"
+            note={
+              hasLines
+                ? `${summary.lines.length} line${summary.lines.length === 1 ? "" : "s"} in ${groups.length} categor${groups.length === 1 ? "y" : "ies"}`
+                : "nothing posted yet"
             }
             actions={
               hasLines ? (
-                <span className="text-[11px] text-ink-3">
-                  Gross{" "}
-                  <span className="tnum text-[13px] font-semibold text-ink">
-                    {inr(summary.gross)}
-                  </span>
+                <span className="inline-flex items-baseline gap-[6px] text-label text-ink-3">
+                  Gross <FigureValue value={inr(summary.gross)} size="xs" />
                 </span>
               ) : null
             }
@@ -449,7 +428,7 @@ export default async function PostChargesPage({
             {hasLines && canReverse && (
               <p
                 data-reversal-hint
-                className="border-b border-line bg-surface-3 px-[20px] py-2 text-[12px] leading-[18px] text-ink-3"
+                className="border-b border-line bg-surface-3 px-gutter py-[10px] text-label text-ink-3"
               >
                 This bill was voided, so a wrong charge can be reversed with a reason. The charge
                 stays on the bill and a reversal entry of the same amount, negative, is added to
@@ -457,20 +436,20 @@ export default async function PostChargesPage({
               </p>
             )}
             {!hasLines ? (
-              <p className="px-3 py-4 text-[12px] leading-relaxed text-ink-3">
-                Post the unbilled items above, or add a charge manually. Every posted line lands
-                here with its payer and patient share, grouped the way the final bill prints it.
-              </p>
+              <EmptyState
+                variant="line"
+                title="Post the unbilled items above, or add a charge manually. Every posted line lands here with its payer and patient share, grouped the way the final bill prints it."
+              />
             ) : (
               <Table>
                 <THead>
-                  <TR>
-                    <TH className="w-[34px]">#</TH>
+                  <tr>
+                    <TH className="w-[44px]">#</TH>
                     <TH>Description</TH>
-                    <TH numeric className="w-[48px]">
+                    <TH numeric className="w-[52px]">
                       Qty
                     </TH>
-                    <TH numeric className="w-[84px]">
+                    <TH numeric className="w-[88px]">
                       Rate
                     </TH>
                     <TH numeric className="w-[104px]">
@@ -482,35 +461,37 @@ export default async function PostChargesPage({
                     <TH numeric className="w-[100px]">
                       Patient
                     </TH>
-                  </TR>
+                  </tr>
                 </THead>
 
                 {groups.map((g) => (
                   <TBody key={g.category}>
-                    <TR className="border-t border-line-2 bg-surface-3/70 hover:bg-surface-3/70">
+                    {/* The category's band: its name and line count, and its
+                        subtotals on the money columns, as the bill prints it. */}
+                    <TR data-bill-section className="border-t border-line-2 bg-surface-3 hover:bg-surface-3">
                       <TD
                         colSpan={4}
-                        className="h-7 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink-2"
+                        className={cn(BAND, "text-micro font-semibold uppercase tracking-[0.06em] text-ink-2")}
                       >
                         {g.category}
-                        <span className="ml-1.5 font-normal normal-case tracking-normal text-ink-3">
+                        <span className="ml-[8px] text-caption font-normal normal-case tracking-normal text-ink-3">
                           {g.lines.length} line{g.lines.length === 1 ? "" : "s"}
                         </span>
                       </TD>
-                      <TD numeric className="h-7 text-[12.5px] font-semibold text-ink">
+                      <TD numeric className={cn(BAND, "text-label font-semibold text-ink")}>
                         {inr(g.amount)}
                       </TD>
-                      <TD numeric className="h-7 text-[11.5px] text-ink-3">
+                      <TD numeric className={cn(BAND, "text-caption text-ink-3")}>
                         {inr(g.payerShare)}
                       </TD>
-                      <TD numeric className="h-7 text-[11.5px] text-ink-3">
+                      <TD numeric className={cn(BAND, "text-caption text-ink-3")}>
                         {inr(g.patientShare)}
                       </TD>
                     </TR>
 
                     {g.lines.map((l) => (
                       <TR key={l.id} data-line-id={l.id}>
-                        <TD className="tnum text-[11.5px] text-ink-3">{serial.get(l.id)}</TD>
+                        <TD className="tnum text-caption text-ink-3">{serial.get(l.id)}</TD>
                         <TD className="text-ink">
                           <PostedLineDescription
                             line={l}
@@ -523,16 +504,16 @@ export default async function PostChargesPage({
                         <TD numeric className="text-ink-2">
                           {l.qty}
                         </TD>
-                        <TD numeric className="text-[12px] text-ink-3">
+                        <TD numeric className="text-label text-ink-3">
                           {inr(l.rate)}
                         </TD>
-                        <TD numeric className="text-[14px] font-semibold">
+                        <TD numeric className="font-semibold">
                           {inr(l.amount)}
                         </TD>
-                        <TD numeric className="text-[12px] text-ink-2">
+                        <TD numeric className="text-label text-ink-2">
                           {inr(l.payerShare)}
                         </TD>
-                        <TD numeric className="text-[12px] text-ink-2">
+                        <TD numeric className="text-label text-ink-2">
                           {inr(l.patientShare)}
                         </TD>
                       </TR>
@@ -543,18 +524,18 @@ export default async function PostChargesPage({
                 <tfoot className="border-t-2 border-ink">
                   <TR className="hover:bg-transparent">
                     <TD />
-                    <TD className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink">
+                    <TD className="text-micro font-semibold uppercase tracking-[0.06em] text-ink">
                       Gross Total
                     </TD>
                     <TD />
                     <TD />
-                    <TD numeric className="text-[15px] font-semibold">
+                    <TD numeric className={cn(FIGURE_SIZE.xs, "font-semibold")}>
                       {inr(summary.gross)}
                     </TD>
-                    <TD numeric className="text-[12.5px] font-semibold text-ink-2">
+                    <TD numeric className="text-label font-semibold text-ink-2">
                       {inr(summary.payerTotal)}
                     </TD>
-                    <TD numeric className="text-[12.5px] font-semibold text-ink-2">
+                    <TD numeric className="text-label font-semibold text-ink-2">
                       {inr(summary.patientTotal)}
                     </TD>
                   </TR>
@@ -563,49 +544,84 @@ export default async function PostChargesPage({
             )}
           </Panel>
 
+          {/* ── The one-way correction, under the ledger it would reopen ───── */}
+          {isBilled && (
+            <Panel title="Void This Bill" bodyClassName={NOTE_BODY}>
+              {claimFiled ? (
+                <p className="text-body-sm text-ink-3">
+                  An insurance claim has been filed against this bill, so it cannot be voided here.
+                  Resolve the claim first.
+                </p>
+              ) : !canVoid ? (
+                <p className="text-body-sm text-ink-3">
+                  A final bill is voided by the billing desk, with a reason; the visit then
+                  reopens for billing and the next final bill is issued as a revision.
+                </p>
+              ) : (
+                <form action={voidBill}>
+                  <input type="hidden" name="encounterId" value={enc.id} />
+                  <p className="text-body-sm text-ink-3">
+                    Voiding keeps this bill on record, reopens the visit so charges can be
+                    corrected, and the next final bill is issued as a revision of this number.
+                  </p>
+                  <div className="mt-[14px] flex flex-wrap items-end gap-[10px]">
+                    <label className="min-w-[240px] flex-1 sm:max-w-[360px]">
+                      <span className="mb-[6px] block text-label font-medium text-ink-2">Reason</span>
+                      <Select name="reason" required defaultValue="">
+                        <option value="" disabled>
+                          Select a reason
+                        </option>
+                        {VOID_REASONS.map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </Select>
+                    </label>
+                    <SubmitButton variant="danger">
+                      <Ban size={15} strokeWidth={2} />
+                      Void Bill
+                    </SubmitButton>
+                  </div>
+                </form>
+              )}
+            </Panel>
+          )}
+
           {/* ── Prescriptions: clinical reference, never billed here ───────── */}
           <Panel
-            title={
-              <div className="flex items-baseline gap-2">
-                <h2 className="text-[12px] font-semibold text-ink">Prescriptions</h2>
-                <span className="text-[11px] text-ink-3">
-                  advised by the consultant; medicines actually issued are billed as Pharmacy
-                  lines
-                </span>
-              </div>
-            }
+            title="Prescriptions"
+            note="advised by the consultant; medicines actually issued are billed as Pharmacy lines"
             actions={<Badge tone="neutral">Not charged here</Badge>}
             bodyClassName="p-0"
           >
             {prescriptions.length === 0 ? (
-              <p className="px-3 py-4 text-[12px] text-ink-3">
-                No prescription was raised on this encounter.
-              </p>
+              <EmptyState variant="line" title="No prescription was raised on this encounter." />
             ) : (
               <Table>
                 <THead>
-                  <TR>
+                  <tr>
                     <TH>Drug</TH>
-                    <TH className="w-[86px]">Dose</TH>
+                    <TH className="w-[88px]">Dose</TH>
                     <TH className="w-[150px]">Frequency</TH>
-                    <TH className="w-[86px]">Duration</TH>
+                    <TH className="w-[88px]">Duration</TH>
                     <TH numeric className="w-[56px]">
                       Qty
                     </TH>
                     <TH className="w-[110px]">Ordered</TH>
-                  </TR>
+                  </tr>
                 </THead>
                 <TBody>
                   {prescriptions.map((p) => (
                     <TR key={p.id}>
                       <TD className="font-medium">{p.drugName}</TD>
-                      <TD className="text-[12px] text-ink-2">{p.dose}</TD>
-                      <TD className="text-[12px] text-ink-2">{p.frequency}</TD>
-                      <TD className="text-[12px] text-ink-2">{p.duration}</TD>
+                      <TD className="text-label text-ink-2">{p.dose}</TD>
+                      <TD className="text-label text-ink-2">{p.frequency}</TD>
+                      <TD className="text-label text-ink-2">{p.duration}</TD>
                       <TD numeric className="text-ink-2">
                         {p.quantity}
                       </TD>
-                      <TD className="tnum text-[12px] text-ink-3">{fmtDate(p.orderedAt)}</TD>
+                      <TD className="tnum text-label text-ink-3">{fmtDate(p.orderedAt)}</TD>
                     </TR>
                   ))}
                 </TBody>
@@ -620,112 +636,108 @@ export default async function PostChargesPage({
             the red allergy strip. */}
         <aside
           data-bill-rail
-          className="space-y-3 xl:sticky xl:top-[184px] xl:[body:has([data-allergy-banner])_&]:top-[218px]"
+          className="flex min-w-0 flex-col gap-stack xl:sticky xl:top-[184px] xl:[body:has([data-allergy-banner])_&]:top-[218px]"
         >
           <Panel
-            title={
-              <h2 className="text-[12px] font-semibold text-ink">
-                {isBilled ? "Final Bill" : "Running Total"}
-              </h2>
-            }
+            title={isBilled ? "Final Bill" : "Running Total"}
             actions={
               isBilled ? (
-                <Badge tone="done" dot>
-                  Billed
-                </Badge>
+                <StatusPill tone="done">Billed</StatusPill>
               ) : unbilled.length > 0 ? (
-                <Badge tone="warn" dot>
-                  {unbilled.length} to post
-                </Badge>
+                <StatusPill tone="warn">{unbilled.length} to post</StatusPill>
               ) : hasLines ? (
-                <Badge tone="ok" dot>
-                  All posted
-                </Badge>
+                <StatusPill tone="ok">All posted</StatusPill>
               ) : null
             }
-            bodyClassName="px-[20px] pb-[16px] pt-[14px]"
+            bodyClassName="p-0"
           >
-            <Figure label="Gross charges posted" value={inr(summary.gross)} size="xl" />
-            {!isBilled && unbilled.length > 0 && (
-              <p className="tnum mt-1.5 text-[11px] font-medium text-warn">
-                + {inr(unbilledTotal)} waiting in {unbilled.length} unbilled item
-                {unbilled.length === 1 ? "" : "s"}
-              </p>
-            )}
+            <div className="px-gutter py-[16px]">
+              <StatValue
+                label="Gross charges posted"
+                value={inr(summary.gross)}
+                size="lg"
+                note={
+                  !isBilled && unbilled.length > 0 ? (
+                    <span className="tnum font-medium text-warn">
+                      + {inr(unbilledTotal)} waiting in {unbilled.length} unbilled item
+                      {unbilled.length === 1 ? "" : "s"}
+                    </span>
+                  ) : undefined
+                }
+              />
 
-            {hasLines && (
-              <div className="mt-3">
-                <SplitBar payer={summary.payerTotal} patient={summary.patientTotal} />
-                <div className="mt-1.5 flex items-baseline justify-between gap-2 text-[11px] text-ink-3">
-                  <span>
-                    Payer{" "}
-                    <span className="tnum font-medium text-ink-2">{inr(summary.payerTotal)}</span>
-                  </span>
-                  <span>
-                    Patient{" "}
-                    <span className="tnum font-medium text-ink">{inr(summary.patientTotal)}</span>
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {hasLines && (
-              <div className="mt-3 border-t border-line pt-1.5">
-                <LedgerRow label="Gross charges" value={inr(summary.gross)} />
-                {summary.payerTotal > 0 && (
-                  <LedgerRow
-                    label={`Less: covered by ${payer.name}`}
-                    value={`− ${inr(summary.payerTotal)}`}
-                  />
-                )}
-                <LedgerRow label="Patient share" value={inr(summary.patientTotal)} variant="sub" />
-                {summary.roomDifferential > 0 && (
-                  <LedgerRow
-                    variant="note"
-                    label="incl. room-rent differential"
-                    value={inr(summary.roomDifferential)}
-                  />
-                )}
-                {summary.advance > 0 && (
-                  <LedgerRow label="Less: advance received" value={`− ${inr(summary.advance)}`} />
-                )}
-                <LedgerRow
-                  variant="total"
-                  label={isExcess ? "Excess Advance" : "Balance Payable"}
-                  value={inr(balance)}
+              {hasLines && (
+                <PayerPatientSplit
+                  className="mt-[16px]"
+                  payer={summary.payerTotal}
+                  patient={summary.patientTotal}
+                  payerAmount={inr(summary.payerTotal)}
+                  patientAmount={inr(summary.patientTotal)}
                 />
-                {isExcess && (
-                  <p className="mt-1 text-[11px] leading-snug text-ink-3">
-                    The advance held exceeds the patient share by this amount, so nothing is
-                    collectable at the counter.
-                  </p>
-                )}
-              </div>
-            )}
+              )}
 
-            {isBilled ? (
-              <Link
-                href={`/print/bill/${encounterId}`}
-                className={cn(buttonVariants({ variant: "primary" }), "mt-3 w-full")}
-              >
-                Open Final Bill
-              </Link>
-            ) : finalRefusal === null ? (
-              <form action={generateFinalBill} className="mt-3">
-                <input type="hidden" name="encounterId" value={encounterId} />
-                <SubmitButton className="w-full">
-                  Generate Final Bill
-                </SubmitButton>
-              </form>
-            ) : (
-              <p className="mt-3 border-t border-line pt-2 text-[11px] leading-snug text-ink-3">
-                {finalRefusal}
-              </p>
-            )}
+              {hasLines && (
+                <div data-settlement className="mt-[14px] border-t border-line pt-[6px]">
+                  <LedgerRow label="Gross charges" value={inr(summary.gross)} />
+                  {summary.payerTotal > 0 && (
+                    <LedgerRow
+                      variant="less"
+                      label={`Less: covered by ${payer.name}`}
+                      value={`− ${inr(summary.payerTotal)}`}
+                    />
+                  )}
+                  <LedgerRow label="Patient share" value={inr(summary.patientTotal)} variant="sub" />
+                  {summary.roomDifferential > 0 && (
+                    <LedgerRow
+                      variant="note"
+                      label="incl. room-rent differential"
+                      value={inr(summary.roomDifferential)}
+                    />
+                  )}
+                  {summary.advance > 0 && (
+                    <LedgerRow variant="less" label="Less: advance received" value={`− ${inr(summary.advance)}`} />
+                  )}
+                  <LedgerRow
+                    variant="total"
+                    label={isExcess ? "Excess Advance" : "Balance Payable"}
+                    value={inr(balance)}
+                  />
+                  {isExcess && (
+                    <p className="mt-[6px] text-caption text-ink-3">
+                      The advance held exceeds the patient share by this amount, so nothing is
+                      collectable at the counter.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* The card's one action, on its own band: the bill, the way to
+                raise it, or why it cannot be raised yet. */}
+            <div className="border-t border-line bg-surface-3 px-gutter py-[14px]">
+              {isBilled ? (
+                <Link
+                  href={`/print/bill/${encounterId}`}
+                  className={cn(buttonVariants({ variant: "primary" }), "w-full")}
+                >
+                  <Printer size={15} strokeWidth={2} aria-hidden />
+                  Open Final Bill
+                </Link>
+              ) : finalRefusal === null ? (
+                <form action={generateFinalBill}>
+                  <input type="hidden" name="encounterId" value={encounterId} />
+                  <SubmitButton className="w-full">
+                    Generate Final Bill
+                  </SubmitButton>
+                </form>
+              ) : (
+                <p className="text-caption text-ink-3">{finalRefusal}</p>
+              )}
+            </div>
           </Panel>
 
           {/* ── Terms the figures above obey ───────────────────────────────── */}
-          <Panel title="Payer & Terms" bodyClassName="px-[20px] py-[4px]">
+          <Panel title="Payer & Terms" bodyClassName={RAIL_BODY}>
             <RailList>
               <RailRow label="Payer" value={payer.name} />
               <RailRow label="Policy no." value={ctx.policyNo ?? "–"} />
@@ -750,7 +762,7 @@ export default async function PostChargesPage({
               )}
             </RailList>
             {roomDiffPerDay > 0 && ward && (
-              <p className="border-t border-line py-2 text-[11px] leading-relaxed text-warn">
+              <p className="border-t border-line py-[10px] text-caption text-warn">
                 {wardLabel(ward)} is tariffed at {inr(ward.dailyRate)} a day against{" "}
                 {inr(payer.coveredRoomRate)} covered, so {inr(roomDiffPerDay)} a day is patient-borne.
                 {ctx.bedMoves > 0 && " Each day is charged at the ward of that day, so the days in other wards differ."}
@@ -759,7 +771,7 @@ export default async function PostChargesPage({
           </Panel>
 
           {/* ── Stay facts ─────────────────────────────────────────────────── */}
-          <Panel title={admission ? "Admission" : "Visit"} bodyClassName="px-[20px] py-[4px]">
+          <Panel title={admission ? "Admission" : "Visit"} bodyClassName={RAIL_BODY}>
             <RailList>
               {admission ? (
                 <>
@@ -800,7 +812,7 @@ export default async function PostChargesPage({
       </div>
 
       {(voids.length > 0 || billHistory.length > 0) && (
-        <div className="mt-[20px] grid gap-[20px] xl:grid-cols-2">
+        <div className="mt-stack grid items-start gap-stack xl:grid-cols-2">
           {voids.length > 0 && (
             <Panel title={`Voided Bills (${voids.length})`} bodyClassName="p-0">
               <Table density="compact">
@@ -815,10 +827,10 @@ export default async function PostChargesPage({
                 <TBody>
                   {voids.map((v) => (
                     <TR key={v.id}>
-                      <TD className="font-mono text-[12.5px] text-ink-2 line-through">{v.billNo}</TD>
+                      <TD className="font-mono text-label text-ink-2 line-through">{v.billNo}</TD>
                       <TD numeric>{inr(v.gross)}</TD>
                       <TD className="text-ink-2">{v.reason}</TD>
-                      <TD className="whitespace-nowrap text-[12.5px] text-ink-3">
+                      <TD className="whitespace-nowrap text-label text-ink-3">
                         {fmtDateTime(v.voidedAt)} · {v.by ?? "unknown"}
                       </TD>
                     </TR>
@@ -865,23 +877,26 @@ function PostedLineDescription({
     <>
       <BillLineDescription line={line} serial={serial} reversedBy={reversedBy} reverses={reverses} />
       {reversible && (
-        <details className="mt-1">
-          <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-[11.5px] font-medium text-accent hover:underline">
-            <Undo2 size={12} strokeWidth={2} />
+        <details className="mt-[4px]">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-[4px] rounded-chip text-label font-medium text-accent hover:underline">
+            <Undo2 size={12} strokeWidth={2} aria-hidden />
             Reverse
           </summary>
-          <form action={reverseBillLine} className="mt-1.5 flex flex-wrap items-end gap-2">
+          <form
+            action={reverseBillLine}
+            className="mt-[8px] flex flex-wrap items-end gap-[8px] rounded-control border border-line bg-surface-3 p-[10px]"
+          >
             <NoImplicitSubmit />
             <input type="hidden" name="encounterId" value={line.encounterId} />
             <input type="hidden" name="lineId" value={line.id} />
             <div className="min-w-[200px] flex-1">
-              <Cap htmlFor={`reverse-${line.id}-reason`}>Reason</Cap>
+              <Label htmlFor={`reverse-${line.id}-reason`}>Reason</Label>
               <Select
                 id={`reverse-${line.id}-reason`}
                 name="reason"
                 required
                 defaultValue=""
-                className="h-[30px] text-[12.5px]"
+                className="h-[30px] text-label"
               >
                 <option value="" disabled>
                   Select a reason
@@ -894,13 +909,13 @@ function PostedLineDescription({
               </Select>
             </div>
             <div className="min-w-[160px] flex-1">
-              <Cap htmlFor={`reverse-${line.id}-note`}>Note (optional)</Cap>
+              <Label htmlFor={`reverse-${line.id}-note`}>Note (optional)</Label>
               <Input
                 id={`reverse-${line.id}-note`}
                 name="note"
                 maxLength={300}
                 autoComplete="off"
-                className="h-[30px] text-[12.5px]"
+                className="h-[30px] text-label"
               />
             </div>
             <SubmitButton variant="danger" size="sm">
@@ -934,16 +949,16 @@ function PossiblyChargedConsultation({
   return (
     <div
       data-possibly-charged
-      className={cn("px-[20px] py-[14px]", separated && "border-t border-warn-border")}
+      className={cn("px-gutter py-[14px]", separated && "border-t border-warn-border")}
     >
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-        <p className="flex flex-wrap items-center gap-2 text-[13.5px] text-ink">
+      <div className="flex flex-wrap items-start justify-between gap-x-[16px] gap-y-[4px]">
+        <p className="flex flex-wrap items-center gap-[8px] text-body text-ink">
           <span className="font-medium">{item.description}</span>
-          <Badge tone="warn">Possibly already charged</Badge>
+          <StatusPill tone="warn">Possibly already charged</StatusPill>
         </p>
-        <span className="tnum text-[14px] font-semibold text-ink-2">{inr(item.amount)}</span>
+        <FigureValue value={inr(item.amount)} size="xs" tone="muted" />
       </div>
-      <p className="mt-[6px] text-[12px] leading-[18px] text-ink-3">
+      <p className="mt-[6px] text-label text-ink-3">
         This bill already has {consultationLines.length === 1 ? "a line" : "lines"} in category Consultation:{" "}
         {consultationLines.map((l) => `${l.description} (${inr(l.amount)})`).join(", ")}. It may already charge
         this visit&rsquo;s consultation, so this item is treated as charged: it is not counted as outstanding
@@ -955,12 +970,12 @@ function PossiblyChargedConsultation({
           : "If they are all different consultations, such as cross-consultations,"}{" "}
         tick the box and post this one too.
       </p>
-      <form action={postCharge} className="mt-[10px] flex flex-wrap items-center gap-x-4 gap-y-2">
+      <form action={postCharge} className="mt-[10px] flex flex-wrap items-center gap-x-[16px] gap-y-[8px]">
         <SubmissionToken />
         <input type="hidden" name="encounterId" value={encounterId} />
         <input type="hidden" name="sourceKind" value={item.sourceKind} />
         <input type="hidden" name="sourceId" value={item.sourceId} />
-        <label className="flex cursor-pointer items-start gap-[8px] text-[12.5px] text-ink-2">
+        <label className="flex cursor-pointer items-start gap-[8px] text-label text-ink-2">
           <input
             type="checkbox"
             name={CONFIRM_SEPARATE_CONSULTATION}
