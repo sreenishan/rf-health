@@ -21,6 +21,8 @@ import {
   releasedFlagsOf,
 } from "../src/app/(app)/doctor/_lib/lab-pad";
 import { LAB_ORDER_STATUS } from "../src/lib/constants";
+import { DISCHARGE_TEMPLATE } from "../src/lib/templates/discharge-summary";
+import type { ClinicalTemplate } from "../src/lib/templates/types";
 
 /**
  * Wave 3 (track T3): the doctor's consultation, My Inpatients and the inpatient
@@ -39,6 +41,9 @@ import { LAB_ORDER_STATUS } from "../src/lib/constants";
  *         rule) and, once released, its critical values in words first
  *         ("Critical: …") and how many others are out of range ("Abnormal n");
  *         a test with a released critical value leads the pad.
+ *  UI-B2-PREFILL  The note templates' example placeholders are prompts: no
+ *         example value (no figure, no "e.g."), set italic (PROMPT_PLACEHOLDER)
+ *         by the one renderer.
  */
 
 const REPO = path.resolve(__dirname, "..");
@@ -92,6 +97,40 @@ test("D-45: Fever at or above 100.4 °F and Low SpO₂ below 94 %, as words", ()
   expect(leadingNumber(" 99.1 F ")).toBe(99.1);
   expect(leadingNumber("148/92")).toBeNull();
   expect(leadingNumber("left arm")).toBeNull();
+});
+
+test("UI-B2-PREFILL: every note template's placeholder is a prompt, and the renderer sets it italic", () => {
+  const dir = path.join(REPO, "src/lib/templates");
+  const templates: ClinicalTemplate[] = [
+    ...fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith(".json"))
+      .map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")) as ClinicalTemplate),
+    DISCHARGE_TEMPLATE,
+  ];
+  expect(templates.length, "the five note templates and the discharge summary").toBeGreaterThanOrEqual(6);
+  let prompts = 0;
+  for (const t of templates) {
+    for (const section of [...t.sections, ...(t.roundSections ?? [])]) {
+      for (const f of section.fields) {
+        if (f.placeholder === undefined) continue;
+        prompts++;
+        const where = `${t.key} › ${f.key}: ${JSON.stringify(f.placeholder)}`;
+        // A prompt: no example reading, dose, date, count or score, and no "e.g." example.
+        expect(f.placeholder, where).not.toMatch(/\d/);
+        expect(f.placeholder, where).not.toMatch(/\be\.\s?g\./i);
+        expect(f.placeholder.trim(), where).not.toBe("");
+        expect(f.placeholder, `${where} (no em dash in UI text)`).not.toContain("—");
+      }
+    }
+  }
+  expect(prompts).toBeGreaterThan(50);
+
+  // The one renderer sets every template text, textarea and number prompt italic.
+  const form = read("src/components/template-form.tsx");
+  expect(form).toContain('import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";');
+  expect(form.match(/className=\{PROMPT_PLACEHOLDER\}/g)).toHaveLength(2);
+  expect(read("src/lib/placeholder.ts")).toContain('export const PROMPT_PLACEHOLDER = "placeholder:italic placeholder:text-ink-3";');
 });
 
 test("UI-22: a lab test's stage on the pad follows the lab worklist's rule", () => {

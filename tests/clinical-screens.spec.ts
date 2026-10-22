@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { FEVER, LOW_SPO2, spo2Flag, tempFlag } from "../src/app/(app)/doctor/_lib/vitals-flags";
 import { LAB_ORDER_STATUS } from "../src/lib/constants";
 import { signInAs } from "./support/journey";
-import { control, pageShown, panel } from "./support/ui";
+import { control, pageShown, panel, startDischarge } from "./support/ui";
 
 /**
  * Wave 3 (track T3) in the browser: the doctor's My Inpatients, the inpatient
@@ -23,6 +23,8 @@ import { control, pageShown, panel } from "./support/ui";
  *         stay has).
  *  UI-22  Every laboratory test on the chart's order pad shows its stage;
  *         tests with a released critical value ("Critical: …") come first.
+ *  UI-B2-PREFILL  The round note's and the discharge summary's placeholders
+ *         are italic prompts with no example value.
  */
 
 /** Open the first stay on My Inpatients, as the doctor. Returns the chart's path. */
@@ -121,6 +123,25 @@ test("UI-22: every laboratory test on the chart's order pad says where it stands
       stages.some((s) => after.startsWith(s)),
       `a lab line shows its stage: ${JSON.stringify(text)}`
     ).toBe(true);
+  }
+});
+
+test("UI-B2-PREFILL: the round note and the discharge summary show prompts, in italic, never an example value", async ({
+  page,
+}) => {
+  await firstChart(page);
+  const round = panel(page, /^Ward Round Note$/).locator("form");
+  await startDischarge(page);
+  const discharge = panel(page, /^Discharge$/).locator("form");
+  for (const form of [round, discharge]) {
+    const fields = form.locator('input[name^="f_"][placeholder], textarea[name^="f_"][placeholder]');
+    expect(await fields.count(), "the note asks with prompts").toBeGreaterThan(0);
+    for (const field of await fields.all()) {
+      const prompt = (await field.getAttribute("placeholder")) ?? "";
+      expect(prompt, "a prompt, not an example").not.toMatch(/\d|\be\.\s?g\./i);
+      await expect(field).toHaveClass(/(^|\s)placeholder:italic(\s|$)/);
+      await expect(field).toHaveValue("");
+    }
   }
 });
 
