@@ -22,6 +22,8 @@ import { defaultTechnique, findingsHint, IMPRESSION_HINT, TECHNIQUE_HINT } from 
 import { DefaultTextarea } from "@/components/default-textarea";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 import { ClinicalHistoryStrip, ModalityTag, StageBadge } from "../../_lib/ui";
+import { ChosenSigner } from "../../_lib/chosen-signer";
+import { ConfirmSubmit } from "@/components/confirm-submit";
 import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
@@ -144,7 +146,7 @@ export default async function RadiologyReportPage({
             </Panel>
           )}
           {writing && (
-            <form action={saveRadiologyReport}>
+            <form action={saveRadiologyReport} data-report-form>
               <input type="hidden" name="orderId" value={order.id} />
               <Panel
                 title="Report"
@@ -224,11 +226,25 @@ export default async function RadiologyReportPage({
                   </div>
                 </div>
                 <div className={FORM_FOOTER}>
-                  <p className={FOOTER_NOTE}>
+                  <p className={cn(FOOTER_NOTE, "min-w-0 sm:flex-1")}>
                     Signing marks the study reported and opens the printed report on the hospital
                     letterhead.
                   </p>
-                  <SubmitButton className="shrink-0 self-end sm:self-auto">Sign &amp; Report</SubmitButton>
+                  {/* D-43 A: Sign & Report asks once, inline, naming the radiologist
+                      chosen above; Confirm signs. Without script it signs at once. */}
+                  <ConfirmSubmit
+                    className="sm:max-w-[460px]"
+                    buttonClassName="w-full sm:w-auto"
+                    prompt={
+                      <>
+                        Sign this report as{" "}
+                        <ChosenSigner field="reportedBy" fallback="the radiologist chosen" />? Once signed it
+                        is never edited; anything to add goes in a signed addendum.
+                      </>
+                    }
+                  >
+                    Sign &amp; Report
+                  </ConfirmSubmit>
                 </div>
               </Panel>
             </form>

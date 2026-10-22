@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { signReport } from "./support/radiology-sign";
 import { pageShown, panel, rx } from "./support/ui";
 import {
   RUN,
@@ -229,7 +230,8 @@ test("a visit with a blood sugar, a blood grouping and two imaging studies", asy
   const signer = page.locator('select[name="reportedBy"]');
   const first = await signer.locator("option:not([disabled])").first().getAttribute("value");
   await signer.selectOption(first!);
-  await page.getByRole("button", { name: /Sign & Report/ }).click();
+  // Sign & Report asks once, inline (D-43); Confirm signs.
+  await signReport(page);
   await page.waitForURL(new RegExp(`/print/radiology-report/${studyA}$`));
   await expect(page.getByText(IMPRESSION)).toBeVisible();
 });
@@ -879,7 +881,7 @@ test("another consultant's visit: its amendment and addendum do not reach a doct
     await page.locator("#impression").fill(`Right lower zone consolidation (${RUN}).`);
     const reportedBy = page.locator('select[name="reportedBy"]');
     await reportedBy.selectOption((await reportedBy.locator("option:not([disabled])").first().getAttribute("value"))!);
-    await page.getByRole("button", { name: /Sign & Report/ }).click();
+    await signReport(page);
     await page.waitForURL(new RegExp(`/print/radiology-report/${studyId}$`));
     await page.goto(`/radiology/report/${studyId}`);
     await pageShown(page);
