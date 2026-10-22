@@ -3,13 +3,11 @@ import { eq } from "drizzle-orm";
 import { db, appUser } from "@/lib/db";
 import { ensureSeeded, resetAllowed } from "@/lib/db/bootstrap";
 import { HOSPITAL, ROLE_LABEL } from "@/lib/constants";
-import { Activity, Building2, FileText, KeyRound, Lock, LogIn, ShieldCheck, Users } from "lucide-react";
-import { UserPicker } from "./user-picker";
-import { signIn } from "@/app/actions/session";
+import { Activity, Building2, FileText, ShieldCheck, Users } from "lucide-react";
+import { LoginRightPanel } from "./_picker/right-panel";
 import { isDemoMode, landingFor } from "@/lib/auth";
 import { readFlash } from "@/lib/flash";
 import { Toaster } from "@/components/toaster";
-import { SubmitButton } from "@/components/ui/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -268,100 +266,11 @@ export default async function LoginPage({
           <div className="flex min-h-0 w-full flex-col overflow-hidden rounded-[20px] border border-brand-line bg-white shadow-[0_1px_2px_rgb(15_29_43/0.04),0_16px_40px_-20px_rgb(15_29_43/0.18)] lg:flex-row">
             <BrandPanel />
 
-            {/* Profile picker */}
-            <section className="flex min-h-0 min-w-0 flex-1 flex-col px-[20px] py-[28px] sm:px-[40px] sm:py-[40px] xl:px-[64px] xl:py-[48px] h-860:py-[24px] h-680:py-[16px] h-600:py-[12px]">
-              <div className="mx-auto flex min-h-0 w-full max-w-[680px] flex-1 flex-col">
-                <p className="text-[13px] font-medium text-brand-accent h-680:hidden">Welcome back</p>
-                <h1 className="mt-[4px] text-[26px] font-semibold leading-[1.2] tracking-[-0.02em] text-brand-ink sm:text-[30px] h-860:text-[26px] h-680:mt-0 h-680:text-[22px]">
-                  {demoMode ? "Select your workspace" : "Sign in"}
-                </h1>
-                <p className="mt-[8px] text-[14px] leading-[22px] text-brand-ink-2 h-860:mt-[4px] h-680:hidden lg:[main:has(details[open])_&]:hidden">
-                  {demoMode ? (
-                    <>
-                      Choose a profile to continue to RF Health.
-                      <span className="text-brand-ink-3"> {profiles.length} profiles available.</span>
-                    </>
-                  ) : (
-                    "Use your RF Health username and password."
-                  )}
-                </p>
-
-                {error === "invalid" && (
-                  <p
-                    role="alert"
-                    className="mt-[16px] rounded-[10px] border border-critical-border bg-critical-soft px-[14px] py-[10px] text-[13px] font-medium text-critical"
-                  >
-                    That username and password do not match. Check them and try again.
-                  </p>
-                )}
-
-                {demoMode ? (
-                  <>
-                    <div className="mt-[24px] flex min-h-0 flex-1 flex-col h-860:mt-[16px] h-680:mt-[12px]">
-                      <UserPicker users={profiles} />
-                    </div>
-                    <details className="group mt-[16px] shrink-0 h-860:mt-[12px] h-680:mt-[8px]" open={error === "invalid"}>
-                      <summary className="login-focus inline-flex cursor-pointer list-none items-center gap-[6px] rounded-[6px] text-[13px] font-medium text-brand-accent hover:underline">
-                        <KeyRound size={14} strokeWidth={2} aria-hidden />
-                        Sign in with a username and password
-                      </summary>
-                      <PasswordForm username={lastUsername} compact />
-                    </details>
-                  </>
-                ) : (
-                  <div className="mt-[24px] max-w-[440px]">
-                    <PasswordForm username={lastUsername} />
-                  </div>
-                )}
-
-                <footer className="mt-[20px] flex shrink-0 flex-col gap-[8px] border-t border-brand-line pt-[16px] sm:flex-row sm:items-center sm:justify-between h-860:mt-[12px] h-860:pt-[12px] h-680:hidden lg:[main:has(details[open])_&]:hidden">
-                  <p className="flex items-center gap-[8px] text-[13px] text-brand-ink-2">
-                    <Lock size={14} strokeWidth={2} aria-hidden className="text-brand-ink-3" />
-                    Secure access to your healthcare workspace
-                  </p>
-                  <p className="text-[12px] text-brand-ink-3">
-                    {demoMode ? "Demo environment • One-click sign-in is on" : "Sessions end after 12 hours"}
-                  </p>
-                </footer>
-              </div>
-            </section>
+            <LoginRightPanel demoMode={demoMode} profiles={profiles} error={error} lastUsername={lastUsername} />
           </div>
         </main>
       </div>
       <Toaster flash={flash} />
     </div>
-  );
-}
-
-/** Username and password. Plain HTML form posting to the signIn action. */
-function PasswordForm({ username, compact = false }: { username?: string; compact?: boolean }) {
-  const input =
-    "login-focus h-[44px] w-full rounded-[10px] border border-brand-line bg-white px-[14px] text-[14px] text-brand-ink placeholder:text-brand-ink-3 hover:border-[#cfd7e0] focus:border-brand-accent focus:outline-none h-860:h-[40px]";
-  return (
-    <form action={signIn} className={compact ? "mt-[12px] grid gap-[10px] sm:grid-cols-[1fr_1fr_auto] sm:items-end" : "grid gap-[14px]"}>
-      <label className="block">
-        <span className="mb-[6px] block text-[13px] font-medium text-brand-ink-2">Username</span>
-        <input
-          name="username"
-          required
-          autoComplete="username"
-          autoCapitalize="none"
-          spellCheck={false}
-          defaultValue={username}
-          className={input}
-        />
-      </label>
-      <label className="block">
-        <span className="mb-[6px] block text-[13px] font-medium text-brand-ink-2">Password</span>
-        <input name="password" type="password" required autoComplete="current-password" className={input} />
-      </label>
-      <SubmitButton
-        unstyled
-        className="login-focus inline-flex h-[44px] items-center justify-center gap-[8px] rounded-[10px] h-860:h-[40px] bg-brand-accent px-[20px] text-[14px] font-semibold text-white hover:bg-accent-hover"
-      >
-        <LogIn size={16} strokeWidth={2} aria-hidden />
-        Sign In
-      </SubmitButton>
-    </form>
   );
 }
