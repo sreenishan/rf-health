@@ -137,44 +137,7 @@ export function PharmacySummary({ label, figures }: { label: string; figures: Ph
   );
 }
 
-const FIGURE_TONE = {
-  default: "text-ink",
-  muted: "text-ink-3",
-  warn: "text-warn",
-  ok: "text-ok",
-  critical: "text-critical",
-} as const;
-
-const FIGURE_SIZE = {
-  xl: "text-[27px] leading-none tracking-[-0.03em]",
-  lg: "text-[22px] leading-none tracking-[-0.025em]",
-  md: "text-[16px] leading-none tracking-[-0.015em]",
-} as const;
-
-/** A caption that recedes over a number that does not. Tabular, always. */
-export function Figure({
-  label,
-  value,
-  note,
-  tone = "default",
-  size = "lg",
-}: {
-  label: string;
-  value: React.ReactNode;
-  note?: React.ReactNode;
-  tone?: keyof typeof FIGURE_TONE;
-  size?: keyof typeof FIGURE_SIZE;
-}) {
-  return (
-    <div className="min-w-0">
-      <div className="microlabel">{label}</div>
-      <div className={cn("tnum mt-1.5 font-semibold", FIGURE_SIZE[size], FIGURE_TONE[tone])}>
-        {value}
-      </div>
-      {note && <div className="mt-1 text-[11px] leading-tight text-ink-3">{note}</div>}
-    </div>
-  );
-}
+/* ── Rails and captions ──────────────────────────────────────────────────── */
 
 /**
  * The rail's label/value lines (the counter, the charge and payer, the stock
