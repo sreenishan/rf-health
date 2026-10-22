@@ -6,10 +6,10 @@
  * visits by `table tbody tr` and role row, so there is never a second copy of
  * a row). The card measures itself (`@container` on the DashCard):
  *
- *  - from 1120px: a real table. Light header row pinned under the app header
+ *  - from 1080px: a real table. Light header row pinned under the app header
  *    (61px: the 60px header row and its hairline), thin row separators, no
  *    vertical rules, every cell vertically centred.
- *  - 640 to 1119px (tablet, laptop with the sidebar open): each row is a
+ *  - 640 to 1079px (tablet, laptop with the sidebar open): each row is a
  *    compact grid. Patient and status on the first line, time, age/sex,
  *    department and consultant as small labelled facts on the second, vitals
  *    on the third, the action column on the right.
@@ -23,9 +23,9 @@
 
 /** The display switch for the table, its header and its body. */
 export const TABLE_MODE = {
-  table: "@min-[1120px]:table",
-  thead: "@min-[1120px]:table-header-group",
-  tbody: "@min-[1120px]:table-row-group @min-[1120px]:divide-y-0",
+  table: "@min-[1080px]:table",
+  thead: "@min-[1080px]:table-header-group",
+  tbody: "@min-[1080px]:table-row-group @min-[1080px]:divide-y-0",
 };
 
 /** A visit row: grid (phone, tablet) or table row. Hover and focus tint it. */
@@ -33,14 +33,14 @@ export const ROW = [
   "relative grid grid-cols-2 items-start gap-x-[16px] gap-y-[10px] px-[16px] py-[14px]",
   "transition-colors duration-150 hover:bg-surface-3 focus-within:bg-surface-3 motion-reduce:transition-none",
   "@min-[640px]:grid-cols-[minmax(0,0.8fr)_minmax(0,0.7fr)_minmax(0,1.2fr)_minmax(0,1.3fr)_176px] @min-[640px]:gap-y-[8px] @min-[640px]:px-[20px]",
-  "@min-[1120px]:table-row @min-[1120px]:p-0",
+  "@min-[1080px]:table-row @min-[1080px]:p-0",
 ].join(" ");
 
-/** Every body cell. In the table: 12px gutters (20px at the edges) and a hairline above. */
+/** Every body cell. In the table: 10px gutters (20px at the edges; 10px between) and a hairline above. */
 export const CELL = [
   "block min-w-0",
-  "@min-[1120px]:table-cell @min-[1120px]:px-[12px] @min-[1120px]:py-[12px] @min-[1120px]:align-middle @min-[1120px]:border-t @min-[1120px]:border-line",
-  "@min-[1120px]:first:pl-[20px] @min-[1120px]:last:pr-[20px]",
+  "@min-[1080px]:table-cell @min-[1080px]:px-[10px] @min-[1080px]:py-[12px] @min-[1080px]:align-middle @min-[1080px]:border-t @min-[1080px]:border-line",
+  "@min-[1080px]:first:pl-[20px] @min-[1080px]:last:pr-[20px]",
   // The header's own line sits under the first row: no double rule.
   "[tr:first-child>&]:border-t-0",
 ].join(" ");
@@ -53,12 +53,12 @@ export const CELL = [
 export const LABELLED = [
   "before:mb-[2px] before:block before:text-[11px] before:font-semibold before:uppercase before:leading-[16px] before:tracking-[0.06em] before:text-ink-3",
   "before:content-[attr(data-label)]",
-  "@min-[1120px]:before:content-none",
+  "@min-[1080px]:before:content-none",
 ].join(" ");
 
 /** A column header: light, uppercase micro type, pinned under the app header. */
 export const TH = [
-  "sticky top-[61px] z-10 h-[40px] bg-surface-3 px-[12px] text-left align-middle",
+  "sticky top-[61px] z-10 h-[40px] bg-surface-3 px-[10px] text-left align-middle",
   "text-[11px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap text-ink-3",
   "shadow-[inset_0_-1px_0_var(--color-line)] first:pl-[20px] last:pr-[20px]",
 ].join(" ");

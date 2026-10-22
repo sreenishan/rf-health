@@ -115,7 +115,7 @@ export function QueueRowActions({
   offered: VisitClosure[];
 }) {
   return (
-    <div className="flex w-full min-w-[9.5rem] flex-col items-stretch gap-[4px]">
+    <div className="flex w-full min-w-0 flex-col items-stretch gap-[4px]">
       {consults ? (
         <form action={openConsultation}>
           <input type="hidden" name="encounterId" value={encounterId} />
