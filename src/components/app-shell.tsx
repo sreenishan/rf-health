@@ -31,8 +31,10 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   // it is not in this role's own menu.
   const allNav = [...new Map(Object.values(NAV_BY_ROLE).flat().map((i) => [i.href, i])).values()];
 
-  // Read on the server so a collapsed sidebar renders collapsed on first paint.
-  const collapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === "1";
+  // Read on the server so the rail renders in the saved mode on first paint:
+  // "1" collapsed, "0" expanded, null (no saved choice) follows the window (D-38).
+  const pref = (await cookies()).get(SIDEBAR_COOKIE)?.value;
+  const collapsed = pref === "1" ? true : pref === "0" ? false : null;
   const flash = await readFlash();
   // Name and logo from Masters > Hospital profile, plus demo mode, in one read
   // of the profile row (memoised, so the dashboard reuses it).
