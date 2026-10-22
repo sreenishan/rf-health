@@ -1,10 +1,12 @@
 import Link from "next/link";
-import { AlertTriangle, Boxes, IndianRupee, ListChecks, PackageX, Pill, Users } from "lucide-react";
+import { AlertTriangle, Boxes, IndianRupee, ListChecks, PackageX, Pill, Search, SearchX, Users } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { inr } from "@/lib/money";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { TextLink } from "@/components/ui/card";
+import { Input } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
 import { PatientCell } from "@/components/patient-cell";
@@ -15,6 +17,7 @@ import {
   stockTotals,
 } from "./_lib/data";
 import { PharmacySummary, type PharmacyFigure } from "./_lib/ui";
+import { WORKLIST_QUERY_MAX, worklistMatches, worklistQuery } from "./_lib/worklist-search";
 import { requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 
@@ -36,9 +39,19 @@ export const dynamic = "force-dynamic";
  * under it), so the shelf state and Dispense stay in reach. Test hooks: each
  * row's links to /patients/<id> and /pharmacy/<encounterId> (Dispense, or
  * View for a role that only reads the sheet).
+ *
+ * UI-37: a search over the worklist, a plain GET filter (`?q=`,
+ * _lib/worklist-search): it narrows the encounters already read by the
+ * patient's name or UHID, for the walk-up patient at the counter. The figures
+ * always count the whole worklist; the table's footer totals the rows shown.
  */
-export default async function DispensingWorklistPage() {
+export default async function DispensingWorklistPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string | string[] }>;
+}) {
   const user = await requirePageAccess();
+  const query = worklistQuery((await searchParams).q);
   // Dispensing is the pharmacy's: anyone else (the administrator, D-09) views the sheet.
   const dispenses = canAct(user.role, "dispenseLine");
   await ensureSeeded();
@@ -56,6 +69,14 @@ export default async function DispensingWorklistPage() {
   const blocked = rows.reduce((n, r) => n + r.blockedLines, 0);
   const unmapped = rows.reduce((n, r) => n + r.unmappedLines, 0);
   const alerts = totals.belowReorder + totals.expiredBatches;
+
+  // UI-37: the rows the search keeps, and what the footer totals for them.
+  const shown = query
+    ? rows.filter((r) => worklistMatches({ patientName: r.patientName, uhid: r.uhid }, query))
+    : rows;
+  const shownLines = shown.reduce((n, r) => n + r.linesOutstanding, 0);
+  const shownUnits = shown.reduce((n, r) => n + r.qtyOutstanding, 0);
+  const shownValue = shown.reduce((n, r) => n + r.valueOutstanding, 0);
 
   const figures: PharmacyFigure[] = [
     { label: "Encounters waiting", value: rows.length, icon: Users },
@@ -131,90 +152,147 @@ export default async function DispensingWorklistPage() {
               }
             />
           ) : (
-            <Table aria-label="Encounters awaiting issue">
-              <THead className="bg-warn-soft [&_th]:border-warn-border">
-                <tr>
-                  <TH className="min-w-[200px]">Patient</TH>
-                  <TH className="min-w-[160px]">Consultant</TH>
-                  <TH className="w-[1%]">Prescribed</TH>
-                  <TH numeric className="w-[1%]">
-                    Lines
-                  </TH>
-                  <TH numeric className="w-[1%]">
-                    Units
-                  </TH>
-                  <TH numeric className="w-[1%]">
-                    Value
-                  </TH>
-                  <TH className="w-[1%]">Shelf</TH>
-                  <TH className="w-[1%]" srLabel="Action" />
-                </tr>
-              </THead>
-              <TBody>
-                {rows.map((r) => (
-                  <TR key={r.encounterId} className="hover:bg-warn-soft/40">
-                    <TD className="py-[10px]">
-                      {/* One identity cell (UI-06): the name opens the record; the UHID and the visit type under it. */}
-                      <PatientCell
-                        name={r.patientName}
-                        href={`/patients/${r.patientId}`}
-                        uhid={r.uhid}
-                        meta={r.type.toUpperCase()}
-                      />
-                    </TD>
-                    <TD className="py-[10px] text-label text-ink-2">
-                      {r.consultantName}
-                      <span className="block text-[12px] leading-[16px] text-ink-3">{r.department}</span>
-                    </TD>
-                    <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtDate(r.waitingSince)}</TD>
-                    <TD numeric className="whitespace-nowrap font-semibold text-warn">
-                      {r.linesOutstanding}
-                      <span className="text-[12px] font-normal text-ink-3"> / {r.lines}</span>
-                    </TD>
-                    <TD numeric className="font-semibold">
-                      {r.qtyOutstanding}
-                    </TD>
-                    <TD numeric className="whitespace-nowrap text-label text-ink-2">
-                      {inr(r.valueOutstanding)}
-                    </TD>
-                    <TD className="py-[10px]">
-                      <span className="flex flex-col items-start gap-[4px]">
-                        {r.blockedLines > 0 && <StatusPill tone="critical">{r.blockedLines} without stock</StatusPill>}
-                        {r.unmappedLines > 0 && <StatusPill tone="warn">{r.unmappedLines} not mapped</StatusPill>}
-                        {r.blockedLines === 0 && r.unmappedLines === 0 && (
-                          <StatusPill tone="ok">Stock available</StatusPill>
-                        )}
-                      </span>
-                    </TD>
-                    <TD className="text-right">
-                      <Link
-                        href={`/pharmacy/${r.encounterId}`}
-                        className={buttonVariants({ variant: dispenses ? "primary" : "secondary", size: "sm" })}
-                      >
-                        {dispenses ? "Dispense" : "View"}
-                      </Link>
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-              <tfoot className="border-t-2 border-ink">
-                <tr>
-                  <TD colSpan={3} className="text-micro font-semibold uppercase tracking-[0.06em] text-ink">
-                    Outstanding across {rows.length} encounter{rows.length === 1 ? "" : "s"}
-                  </TD>
-                  <TD numeric className="font-semibold text-warn">
-                    {linesDue}
-                  </TD>
-                  <TD numeric className="font-semibold">
-                    {unitsDue}
-                  </TD>
-                  <TD numeric className="whitespace-nowrap font-semibold">
-                    {inr(valueDue)}
-                  </TD>
-                  <TD colSpan={2} />
-                </tr>
-              </tfoot>
-            </Table>
+            <>
+              {/* UI-37: a plain GET filter over the worklist (no server action, so no NoImplicitSubmit: Enter searches). */}
+              <form
+                method="get"
+                action="/pharmacy"
+                role="search"
+                aria-label="Search the dispensing worklist"
+                className="flex flex-wrap items-center gap-x-[12px] gap-y-[10px] border-b border-warn-border bg-surface-3/60 px-gutter-sm py-[14px] sm:px-gutter"
+              >
+                <span className="relative block min-w-0 flex-1 basis-[240px] sm:max-w-[420px]">
+                  <Search
+                    size={14}
+                    strokeWidth={2}
+                    aria-hidden
+                    className="pointer-events-none absolute left-[11px] top-1/2 -translate-y-1/2 text-ink-3"
+                  />
+                  <Input
+                    type="search"
+                    name="q"
+                    defaultValue={query}
+                    maxLength={WORKLIST_QUERY_MAX}
+                    autoComplete="off"
+                    aria-label="Search the dispensing worklist"
+                    placeholder="Patient name or UHID"
+                    className="pl-[32px]"
+                  />
+                </span>
+                <button type="submit" className={buttonVariants({ variant: "secondary" })}>
+                  Search
+                </button>
+                {query && (
+                  <>
+                    <TextLink href="/pharmacy" className="text-body-sm">
+                      Clear Search
+                    </TextLink>
+                    <span className="text-label tnum text-ink-3 sm:ml-auto">
+                      {shown.length} of {rows.length} {rows.length === 1 ? "encounter" : "encounters"}
+                    </span>
+                  </>
+                )}
+              </form>
+
+              {shown.length === 0 ? (
+                <EmptyState
+                  variant="compact"
+                  icon={<SearchX strokeWidth={1.75} />}
+                  title={`No encounter matches “${query}”`}
+                  message="Search by the patient's name or UHID."
+                  action={
+                    <TextLink href="/pharmacy" className="text-body-sm">
+                      Clear Search
+                    </TextLink>
+                  }
+                />
+              ) : (
+                <Table aria-label="Encounters awaiting issue">
+                  <THead className="bg-warn-soft [&_th]:border-warn-border">
+                    <tr>
+                      <TH className="min-w-[200px]">Patient</TH>
+                      <TH className="min-w-[160px]">Consultant</TH>
+                      <TH className="w-[1%]">Prescribed</TH>
+                      <TH numeric className="w-[1%]">
+                        Lines
+                      </TH>
+                      <TH numeric className="w-[1%]">
+                        Units
+                      </TH>
+                      <TH numeric className="w-[1%]">
+                        Value
+                      </TH>
+                      <TH className="w-[1%]">Shelf</TH>
+                      <TH className="w-[1%]" srLabel="Action" />
+                    </tr>
+                  </THead>
+                  <TBody>
+                    {shown.map((r) => (
+                      <TR key={r.encounterId} className="hover:bg-warn-soft/40">
+                        <TD className="py-[10px]">
+                          {/* One identity cell (UI-06): the name opens the record; the UHID and the visit type under it. */}
+                          <PatientCell
+                            name={r.patientName}
+                            href={`/patients/${r.patientId}`}
+                            uhid={r.uhid}
+                            meta={r.type.toUpperCase()}
+                          />
+                        </TD>
+                        <TD className="py-[10px] text-label text-ink-2">
+                          {r.consultantName}
+                          <span className="block text-[12px] leading-[16px] text-ink-3">{r.department}</span>
+                        </TD>
+                        <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtDate(r.waitingSince)}</TD>
+                        <TD numeric className="whitespace-nowrap font-semibold text-warn">
+                          {r.linesOutstanding}
+                          <span className="text-[12px] font-normal text-ink-3"> / {r.lines}</span>
+                        </TD>
+                        <TD numeric className="font-semibold">
+                          {r.qtyOutstanding}
+                        </TD>
+                        <TD numeric className="whitespace-nowrap text-label text-ink-2">
+                          {inr(r.valueOutstanding)}
+                        </TD>
+                        <TD className="py-[10px]">
+                          <span className="flex flex-col items-start gap-[4px]">
+                            {r.blockedLines > 0 && <StatusPill tone="critical">{r.blockedLines} without stock</StatusPill>}
+                            {r.unmappedLines > 0 && <StatusPill tone="warn">{r.unmappedLines} not mapped</StatusPill>}
+                            {r.blockedLines === 0 && r.unmappedLines === 0 && (
+                              <StatusPill tone="ok">Stock available</StatusPill>
+                            )}
+                          </span>
+                        </TD>
+                        <TD className="text-right">
+                          <Link
+                            href={`/pharmacy/${r.encounterId}`}
+                            className={buttonVariants({ variant: dispenses ? "primary" : "secondary", size: "sm" })}
+                          >
+                            {dispenses ? "Dispense" : "View"}
+                          </Link>
+                        </TD>
+                      </TR>
+                    ))}
+                  </TBody>
+                  <tfoot className="border-t-2 border-ink">
+                    <tr>
+                      <TD colSpan={3} className="text-micro font-semibold uppercase tracking-[0.06em] text-ink">
+                        Outstanding across {shown.length} encounter{shown.length === 1 ? "" : "s"}
+                      </TD>
+                      <TD numeric className="font-semibold text-warn">
+                        {shownLines}
+                      </TD>
+                      <TD numeric className="font-semibold">
+                        {shownUnits}
+                      </TD>
+                      <TD numeric className="whitespace-nowrap font-semibold">
+                        {inr(shownValue)}
+                      </TD>
+                      <TD colSpan={2} />
+                    </tr>
+                  </tfoot>
+                </Table>
+              )}
+            </>
           )}
         </Panel>
 
