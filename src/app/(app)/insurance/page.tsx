@@ -1,14 +1,24 @@
 import Link from "next/link";
-import { ShieldCheck, TriangleAlert } from "lucide-react";
+import {
+  BedDouble,
+  CircleAlert,
+  FileQuestion,
+  FileSpreadsheet,
+  Hourglass,
+  ReceiptText,
+  ShieldCheck,
+  TriangleAlert,
+} from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { inr } from "@/lib/money";
-import { fmtDate } from "@/lib/utils";
+import { cn, fmtDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
+import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { PatientCell } from "@/components/patient-cell";
 import { getPreauthWorklist, preauthPosition } from "./_lib/data";
-import { CoverageBar, Figure, PreauthBadge } from "./_lib/ui";
+import { CoverageBar, FigureCard, PreauthBadge, type DeskFigure } from "./_lib/ui";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -20,18 +30,59 @@ export const dynamic = "force-dynamic";
  * the desk actually acts on set as a column of its own: what the payer
  * sanctioned against what the stay has cost so far. A bill past its sanction is
  * money the hospital is carrying unauthorised, so those rows sort to the top,
- * carry the tint, and are counted again in the strip above the table.
+ * carry the tint, and are counted again in the figures above the table.
  *
  * The bill so far is posted lines plus charges already accrued but not yet
  * posted — a live stay is only part-posted, and a sanction read against the
  * posted lines alone would show ₹0 on day six of a ₹60,000 admission.
+ *
+ * Presentation (Wave 6): the figures are the shared figure card (StatCell and
+ * FigureValue, as on the OPD Queue), and each row names the patient in one
+ * identity cell (PatientCell, UI-06: the name opens the record, the UHID and
+ * the department under it).
  */
+
+/** Cell text one step under the body size, for the facts beside the identity. */
+const FACT = "text-label text-ink-2";
+/** The quiet second line of a cell. */
+const SUB = "mt-[2px] block text-[12px] leading-[16px] text-ink-3 tnum";
+
 export default async function PreauthWorklistPage() {
   await requirePageAccess();
   await ensureSeeded();
 
   const rows = await getPreauthWorklist();
   const pos = preauthPosition(rows);
+
+  const figures: DeskFigure[] = [
+    { label: "Cashless stays", value: rows.length, icon: BedDouble },
+    {
+      label: "No request raised",
+      value: pos.unraised,
+      icon: FileQuestion,
+      tone: pos.unraised > 0 ? "warn" : "default",
+      note: "admitted without a pre-auth",
+    },
+    {
+      label: "Awaiting decision",
+      value: pos.awaitingDecision,
+      icon: Hourglass,
+      tone: pos.awaitingDecision > 0 ? "info" : "default",
+      note: "with the payer",
+    },
+    { label: "Sanctioned", value: inr(pos.approvedValue), icon: ShieldCheck, note: "approved across all stays" },
+    { label: "Billed so far", value: inr(pos.billedValue), icon: ReceiptText, note: "posted and accrued" },
+    {
+      label: "Past approval",
+      value: inr(pos.overValue),
+      icon: CircleAlert,
+      tone: pos.overValue > 0 ? "warn" : "default",
+      note:
+        pos.overCount > 0
+          ? `${pos.overCount} stay${pos.overCount === 1 ? "" : "s"} over sanction`
+          : "every stay within sanction",
+    },
+  ];
 
   return (
     <>
@@ -46,45 +97,18 @@ export default async function PreauthWorklistPage() {
         }
         actions={
           <Link href="/insurance/claims" className={buttonVariants({ variant: "secondary" })}>
+            <FileSpreadsheet size={14} strokeWidth={2} aria-hidden />
             Claims
           </Link>
         }
       />
 
-      {rows.length > 0 && (
-        <StatStrip>
-          <Figure label="Cashless stays" value={rows.length} />
-          <Figure
-            label="No request raised"
-            value={pos.unraised}
-            tone={pos.unraised > 0 ? "warn" : "default"}
-            note="admitted without a pre-auth"
-          />
-          <Figure
-            label="Awaiting decision"
-            value={pos.awaitingDecision}
-            tone={pos.awaitingDecision > 0 ? "info" : "default"}
-            note="with the payer"
-          />
-          <Figure label="Sanctioned" value={inr(pos.approvedValue)} note="approved across all stays" />
-          <Figure label="Billed so far" value={inr(pos.billedValue)} note="posted and accrued" />
-          <Figure
-            label="Past approval"
-            value={inr(pos.overValue)}
-            tone={pos.overValue > 0 ? "warn" : "default"}
-            note={
-              pos.overCount > 0
-                ? `${pos.overCount} stay${pos.overCount === 1 ? "" : "s"} over sanction`
-                : "every stay within sanction"
-            }
-          />
-        </StatStrip>
-      )}
+      {rows.length > 0 && <FigureCard label="Pre-authorisation position" figures={figures} />}
 
       <Panel bodyClassName="p-0">
         {rows.length === 0 ? (
           <EmptyState
-            icon={<ShieldCheck size={28} strokeWidth={1.5} />}
+            icon={<ShieldCheck strokeWidth={1.75} />}
             title="No cashless stay to authorise"
             message="Admissions carried by a TPA or a corporate scheme appear here the moment the patient is admitted, so a pre-authorisation can be raised against the working diagnosis. Claims on bills already raised are handled separately."
             action={
@@ -94,25 +118,25 @@ export default async function PreauthWorklistPage() {
             }
           />
         ) : (
-          <Table>
+          <Table aria-label="Cashless stays">
             <THead>
               <TR>
-                <TH>Patient / UHID</TH>
-                <TH className="w-[164px]">Payer</TH>
-                <TH className="w-[104px]">Stay</TH>
-                <TH>Diagnosis / Request No.</TH>
-                <TH numeric className="w-[94px]">
+                <TH className="min-w-[200px]">Patient</TH>
+                <TH className="min-w-[150px]">Payer</TH>
+                <TH className="w-[1%]">Stay</TH>
+                <TH className="min-w-[180px]">Diagnosis / Request No.</TH>
+                <TH numeric className="w-[1%]">
                   Estimated
                 </TH>
-                <TH numeric className="w-[98px]">
+                <TH numeric className="w-[1%]">
                   Approved
                 </TH>
-                <TH numeric className="w-[104px]">
+                <TH numeric className="w-[1%]">
                   Bill So Far
                 </TH>
-                <TH className="w-[136px]">Against Approval</TH>
-                <TH className="w-[126px]">Status</TH>
-                <TH className="w-[118px]" />
+                <TH className="w-[150px] min-w-[150px]">Against Approval</TH>
+                <TH className="w-[1%]">Status</TH>
+                <TH className="w-[1%]" srLabel="Action" />
               </TR>
             </THead>
             <TBody>
@@ -121,30 +145,27 @@ export default async function PreauthWorklistPage() {
                   key={r.encounterId}
                   className={r.cover.over ? "bg-warn-soft/70 hover:bg-warn-soft" : undefined}
                 >
-                  <TD className="whitespace-nowrap">
-                    <Link
+                  <TD className="py-[10px]">
+                    {/* One identity cell (UI-06): the name opens the record, the
+                        UHID and the department under it. */}
+                    <PatientCell
+                      name={r.patientName}
                       href={`/patients/${r.patientId}`}
-                      className="font-medium hover:text-accent hover:underline"
-                    >
-                      {r.patientName}
-                    </Link>
-                    <span className="tnum block text-[11px] leading-tight text-ink-3">
-                      {r.uhid} · {r.department}
-                    </span>
+                      uhid={r.uhid}
+                      department={r.department}
+                    />
                   </TD>
 
-                  <TD className="whitespace-nowrap text-[12px] text-ink-2">
+                  <TD className={cn(FACT, "whitespace-nowrap py-[10px]")}>
                     {r.payerName}
-                    <span className="tnum block text-[11px] leading-tight text-ink-3">
-                      {r.policyNo ?? "No policy number"}
-                    </span>
+                    <span className={SUB}>{r.policyNo ?? "No policy number"}</span>
                   </TD>
 
-                  <TD className="whitespace-nowrap text-[12px] text-ink-2">
+                  <TD className={cn(FACT, "whitespace-nowrap py-[10px]")}>
                     {r.admittedAt ? (
                       <>
                         <span className="tnum">{fmtDate(r.admittedAt)}</span>
-                        <span className="tnum block text-[11px] leading-tight text-ink-3">
+                        <span className={SUB}>
                           {r.dischargedAt ? `${r.stayDays} bed-days` : `Day ${r.stayDays}`}
                         </span>
                       </>
@@ -153,47 +174,44 @@ export default async function PreauthWorklistPage() {
                     )}
                   </TD>
 
-                  <TD className="text-[12px] text-ink-2">
-                    <span className="block max-w-[300px] truncate">
+                  <TD className={cn(FACT, "py-[10px]")}>
+                    <span
+                      title={r.diagnosis ?? undefined}
+                      className={cn("block max-w-[280px] truncate", !r.diagnosis && "text-ink-3")}
+                    >
                       {r.diagnosis ?? "No diagnosis recorded yet"}
                     </span>
-                    <span className="tnum block text-[11px] leading-tight text-ink-3">
-                      {r.preauth ? r.preauth.requestNo : "Not yet requested"}
-                    </span>
+                    <span className={SUB}>{r.preauth ? r.preauth.requestNo : "Not yet requested"}</span>
                   </TD>
 
-                  <TD numeric className="text-[12px] text-ink-2">
-                    {r.preauth ? inr(r.preauth.estimatedAmount) : "–"}
+                  <TD numeric className={cn(FACT, "whitespace-nowrap")}>
+                    {r.preauth ? inr(r.preauth.estimatedAmount) : <span className="text-ink-3">–</span>}
                   </TD>
 
                   <TD
                     numeric
-                    className={
-                      r.cover.approved === null
-                        ? "text-[12px] text-ink-3"
-                        : "text-[13.5px] font-semibold"
-                    }
+                    className={cn(
+                      "whitespace-nowrap",
+                      r.cover.approved === null ? "text-label text-ink-3" : "font-semibold"
+                    )}
                   >
                     {r.cover.approved === null ? "–" : inr(r.cover.approved)}
                   </TD>
 
                   <TD
                     numeric
-                    className={
-                      r.cover.over ? "text-[14px] font-semibold text-warn" : "text-[13.5px] font-semibold"
-                    }
+                    className={cn("whitespace-nowrap font-semibold", r.cover.over && "text-warn")}
                   >
                     {inr(r.bill.total)}
                   </TD>
 
-                  <TD>
+                  <TD className="py-[10px]">
                     <CoverageBar approved={r.cover.approved} billed={r.bill.total} />
                     <span
-                      className={
-                        r.cover.over
-                          ? "tnum mt-1 block text-[11px] font-semibold leading-tight text-warn"
-                          : "tnum mt-1 block text-[11px] leading-tight text-ink-3"
-                      }
+                      className={cn(
+                        "mt-[6px] block text-[12px] leading-[16px] tnum",
+                        r.cover.over ? "font-semibold text-warn" : "text-ink-3"
+                      )}
                     >
                       {r.cover.approved === null
                         ? "Nothing sanctioned"
@@ -203,7 +221,7 @@ export default async function PreauthWorklistPage() {
                     </span>
                   </TD>
 
-                  <TD>
+                  <TD className="whitespace-nowrap">
                     {r.preauth ? (
                       <PreauthBadge status={r.preauth.status} />
                     ) : (
@@ -233,22 +251,19 @@ export default async function PreauthWorklistPage() {
             </TBody>
             <tfoot className="border-t-2 border-ink">
               <TR className="hover:bg-transparent">
-                <TD
-                  colSpan={5}
-                  className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink"
-                >
+                <TD colSpan={5} className="text-micro font-semibold uppercase tracking-[0.06em] text-ink">
                   Across {rows.length} cashless stay{rows.length === 1 ? "" : "s"}
                 </TD>
-                <TD numeric className="text-[14px] font-semibold">
+                <TD numeric className="whitespace-nowrap font-semibold">
                   {inr(pos.approvedValue)}
                 </TD>
-                <TD numeric className="text-[14px] font-semibold">
+                <TD numeric className="whitespace-nowrap font-semibold">
                   {inr(pos.billedValue)}
                 </TD>
-                <TD colSpan={3} className="text-[11.5px]">
+                <TD colSpan={3} className="text-label">
                   {pos.overValue > 0 ? (
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-warn">
-                      <TriangleAlert size={13} strokeWidth={2.5} className="shrink-0" />
+                    <span className="inline-flex items-center gap-[6px] font-semibold text-warn">
+                      <TriangleAlert size={14} strokeWidth={2.25} aria-hidden className="shrink-0" />
                       {inr(pos.overValue)} billed beyond sanction
                     </span>
                   ) : (
