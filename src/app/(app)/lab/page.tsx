@@ -97,7 +97,7 @@ export default async function PendingSamplesPage() {
         <Figure label="Awaiting Collection" value={pending.length} />
         <Divider />
         <Figure label="Collected, No Result" value={collected.length} />
-        <Figure label="Awaiting Validation" value={awaitingValidation.length} />
+        <Figure label="Awaiting Release" value={awaitingValidation.length} />
         <Figure label="Released" value={released.length} />
         {overdue > 0 && (
           <>

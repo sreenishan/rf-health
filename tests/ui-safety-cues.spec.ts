@@ -328,9 +328,9 @@ test("UI-04: a critical value is set apart from an out-of-range one on Result En
     await toast(page, "Results saved. The report now awaits pathologist release.");
   }
 
-  // Awaiting Validation: the critical panel first in red and tinted; the low one says L, not H.
+  // Awaiting Release (D-39): the critical panel first in red and tinted; the low one says L, not H.
   await page.goto("/lab/results");
-  const awaiting = panel(page, /Awaiting Validation/);
+  const awaiting = panel(page, /Awaiting Release/);
   const critical = awaiting.getByRole("row").filter({ hasText: nil.uhid }).filter({ hasText: RBS });
   await expect(critical).toHaveAttribute("data-critical-row", "true");
   await expect(critical.locator("[data-critical-mark]")).toHaveText(/C \*\s*1 critical/);

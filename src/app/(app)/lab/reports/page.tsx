@@ -49,7 +49,7 @@ export default async function ReleasedReportsPage() {
         </StatStrip>
       )}
 
-      <Panel title="Validated Reports" bodyClassName="p-0">
+      <Panel title="Released Reports" bodyClassName="p-0">
         {released.length === 0 ? (
           <EmptyState
             icon={<FileCheck size={26} strokeWidth={1.5} />}

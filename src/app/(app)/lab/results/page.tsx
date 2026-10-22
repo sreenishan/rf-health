@@ -92,7 +92,7 @@ export default async function ResultEntryPage({
 
       <StatStrip className="py-3">
         <Figure label="Samples on the Bench" value={toEnter.length} />
-        <Figure label="Awaiting Validation" value={toValidate.length} />
+        <Figure label="Awaiting Release" value={toValidate.length} />
         <Figure label="Released Today" value={releasedToday} />
       </StatStrip>
 
@@ -103,7 +103,7 @@ export default async function ResultEntryPage({
           <div className="flex items-baseline gap-2">
             <h2 className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
               {toValidate.length > 0 && <span className="h-1.5 w-1.5 rounded-full bg-warn" />}
-              Awaiting Validation
+              Awaiting Release
             </h2>
             <span className="text-[11px] text-ink-3">
               entered on the bench, not yet released, so these cannot be printed
