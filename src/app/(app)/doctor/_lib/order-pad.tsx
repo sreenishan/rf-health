@@ -69,7 +69,7 @@ export async function InvestigationsPanel({
       title="Investigations"
       actions={
         rows.length > 0 && (
-          <span className="tnum text-[11px] text-ink-3">
+          <span className="tnum text-label text-ink-3">
             {rows.length} ordered · {inr(total)}
           </span>
         )
@@ -80,11 +80,11 @@ export async function InvestigationsPanel({
         <PadList>
           {rows.map((r, i) => (
             <PadRow key={r.key} index={i + 1}>
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-[12.5px] font-medium leading-snug text-ink">{r.name}</span>
-                <span className="tnum shrink-0 text-[12.5px] text-ink">{inr(r.rate)}</span>
+              <div className="flex items-baseline justify-between gap-[8px]">
+                <span className="text-body-sm font-medium text-ink">{r.name}</span>
+                <span className="tnum shrink-0 text-body-sm text-ink-2">{inr(r.rate)}</span>
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] tnum text-ink-3">
+              <div className="mt-[4px] flex flex-wrap items-center gap-[6px] text-caption tnum text-ink-3">
                 {r.kind === "imaging" ? (
                   <>
                     <ModalityTag modality={r.modality ?? "Imaging"} />
@@ -106,9 +106,9 @@ export async function InvestigationsPanel({
                 )}
               </div>
               {r.amendments.length > 0 && (
-                <ul className="mt-1 space-y-[2px]">
+                <ul className="mt-[4px] space-y-[2px]">
                   {r.amendments.map((v) => (
-                    <li key={v.resultId} data-amended-value className="text-[12px] text-ink">
+                    <li key={v.resultId} data-amended-value className="text-caption text-ink">
                       {v.analyte}:{" "}
                       <span className="font-semibold tnum">
                         {v.value}
@@ -120,7 +120,7 @@ export async function InvestigationsPanel({
                 </ul>
               )}
               {r.impression && (
-                <p className="mt-1 text-[12px] leading-snug text-ink-2">
+                <p className="mt-[4px] text-caption text-ink-2">
                   <span className="font-medium text-ink">Impression:</span> {r.impression}
                 </p>
               )}
@@ -134,7 +134,7 @@ export async function InvestigationsPanel({
       {rows.some((r) => r.kind === "imaging") && (
         // The Radiology desk can register a study on a visit too, and an order
         // records no orderer, so this list does not say who ordered each one.
-        <p className="border-t border-line px-3 py-2 text-[11px] leading-snug text-ink-3">
+        <p className="border-t border-line px-gutter py-[10px] text-caption text-ink-3">
           Imaging includes any study the Radiology desk registered on this visit. Who ordered each
           study is not recorded.
         </p>
@@ -146,7 +146,7 @@ export async function InvestigationsPanel({
           <input type="hidden" name="encounterId" value={encounterId} />
           <input type="hidden" name="returnTo" value={returnTo} />
           <RaiseBlock title="Raise an investigation">
-            <FieldGrid className="gap-y-3">
+            <FieldGrid className="gap-y-[12px]">
               <Field label="Investigation" span={12} required>
                 <Select name="serviceId" defaultValue="" required>
                   <option value="" disabled>
@@ -192,7 +192,7 @@ export async function InvestigationsPanel({
       ) : (
         closedNote && (
           <RaiseBlock title="Raise an investigation">
-            <p className="text-[12px] leading-snug text-ink-3">{closedNote}</p>
+            <p className="text-label text-ink-3">{closedNote}</p>
           </RaiseBlock>
         )
       )}
@@ -254,7 +254,7 @@ export async function PrescriptionPanel({
       title={title}
       actions={
         rxs.length > 0 && (
-          <span className="tnum text-[11px] text-ink-3">
+          <span className="tnum text-label text-ink-3">
             {rxs.length} drug{rxs.length === 1 ? "" : "s"}
           </span>
         )
@@ -265,18 +265,18 @@ export async function PrescriptionPanel({
         <PadList>
           {rxs.map((r, i) => (
             <PadRow key={r.id} index={i + 1}>
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-[12.5px] font-medium leading-snug text-ink">{r.drugName}</span>
+              <div className="flex items-baseline justify-between gap-[8px]">
+                <span className="text-body-sm font-medium text-ink">{r.drugName}</span>
                 <span className="microlabel shrink-0 tnum">
                   Qty {r.quantity}
                   {unitOf(r) ? ` ${unitOf(r)}` : ""}
                 </span>
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px] text-ink-2">
+              <div className="mt-[4px] flex flex-wrap items-center gap-[6px] text-caption text-ink-2">
                 <span className="tnum">{r.dose}</span>
                 <SigToken>{r.frequency}</SigToken>
                 <span className="text-ink-3">for {r.duration}</span>
-                <span className="tnum text-[11px] text-ink-3">· Added {fmtDateTime(r.orderedAt)}</span>
+                <span className="tnum text-ink-3">· Added {fmtDateTime(r.orderedAt)}</span>
               </div>
             </PadRow>
           ))}
@@ -297,7 +297,7 @@ export async function PrescriptionPanel({
               formOrder={DRUG_FORMS}
               lines={rxs.map((r) => ({ drugId: r.drugId ?? r.mappedDrugId, drugName: r.drugName }))}
             />
-            <div className="mt-3 flex justify-end">
+            <div className="mt-[12px] flex justify-end">
               <SubmitButton variant="secondary" className="w-full md:w-auto">
                 Add to pad
               </SubmitButton>
@@ -307,7 +307,7 @@ export async function PrescriptionPanel({
       ) : (
         closedNote && (
           <RaiseBlock title="Prescribe a drug">
-            <p className="text-[12px] leading-snug text-ink-3">{closedNote}</p>
+            <p className="text-label text-ink-3">{closedNote}</p>
           </RaiseBlock>
         )
       )}

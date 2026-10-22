@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { and, eq, isNull } from "drizzle-orm";
 import Link from "next/link";
-import { BedDouble, ClipboardList } from "lucide-react";
+import { BedDouble, Building2, CalendarPlus, ClipboardList, Hourglass, Siren } from "lucide-react";
 import {
   db,
   admission,
@@ -13,12 +13,14 @@ import {
   ward,
 } from "@/lib/db";
 import { dayOfStay } from "@/lib/money";
-import { ageSex, fmtDate } from "@/lib/utils";
+import { fmtDate } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/badge";
-import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
+import { Card } from "@/components/ui/card";
+import { EmptyState, PageHeader } from "@/components/ui/panel";
+import { FigureValue, StatCell } from "@/components/ui/stat";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { Figure } from "../_lib/clinical-ui";
+import { PatientCell } from "@/components/patient-cell";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -85,26 +87,44 @@ export default async function InpatientsPage() {
         }
       />
 
+      {/* The ward round's figures, as one card of cells with hairline separators (the OPD Queue's summary).
+          Two columns on a phone, the last across both; one row of five from 720px of its own width. */}
       {list.length > 0 && (
-        <StatStrip>
-          <Figure label="Admitted" value={list.length} hint="under this roof" />
-          <Figure label="Wards" value={wards.length} hint={wards.join(" · ")} />
-          <Figure label="Admitted today" value={admittedToday} />
-          <Figure label="Emergency" value={emergency} hint="admission type" />
-          {longest && (
-            <Figure
-              label="Longest stay"
-              value={`Day ${dayOfStay(longest.admittedAt)}`}
-              hint={`${longest.patientName} · ${longest.wardName ?? "no bed"}`}
-            />
-          )}
-        </StatStrip>
+        <section aria-label="Inpatient summary" className="@container mb-[20px]">
+          <Card as="div">
+            <ul className="grid grid-cols-2 gap-px bg-line @min-[720px]:grid-cols-5">
+              <StatCell label="Admitted" icon={<BedDouble />}>
+                <FigureValue value={list.length} className="mt-[6px]" />
+                <span className="mt-[2px] text-label text-ink-3">under this roof</span>
+              </StatCell>
+              <StatCell label="Wards" icon={<Building2 />}>
+                <FigureValue value={wards.length} className="mt-[6px]" />
+                <span className="mt-[2px] text-label text-ink-3">{wards.join(" · ")}</span>
+              </StatCell>
+              <StatCell label="Admitted today" icon={<CalendarPlus />}>
+                <FigureValue value={admittedToday} className="mt-[6px]" />
+              </StatCell>
+              <StatCell label="Emergency" icon={<Siren />}>
+                <FigureValue value={emergency} className="mt-[6px]" />
+                <span className="mt-[2px] text-label text-ink-3">admission type</span>
+              </StatCell>
+              {longest && (
+                <StatCell label="Longest stay" icon={<Hourglass />} className="col-span-2 @min-[720px]:col-span-1">
+                  <FigureValue value={`Day ${dayOfStay(longest.admittedAt)}`} className="mt-[6px]" />
+                  <span className="mt-[2px] min-w-0 text-label text-ink-3">
+                    {`${longest.patientName} · ${longest.wardName ?? "no bed"}`}
+                  </span>
+                </StatCell>
+              )}
+            </ul>
+          </Card>
+        </section>
       )}
 
-      <Panel bodyClassName="p-0">
+      <Card>
         {list.length === 0 ? (
           <EmptyState
-            icon={<BedDouble size={30} strokeWidth={1.5} />}
+            icon={<BedDouble />}
             title="No patients admitted right now"
             message="Once the front desk allots a bed against an admission you advised, the patient appears here for ward rounds and discharge."
             action={
@@ -117,63 +137,58 @@ export default async function InpatientsPage() {
           <Table>
             <THead>
               <TR>
-                <TH className="w-[72px]">Bed</TH>
-                <TH className="w-[230px]">Patient</TH>
-                <TH className="w-[64px]">Age/Sex</TH>
-                <TH className="w-[150px]">Department</TH>
-                <TH className="w-[150px]">Consultant</TH>
+                <TH className="w-[80px]">Bed</TH>
+                {/* UI-06: one identity cell (name, UHID, age and sex, department) keeps Open Chart in view at 1024. */}
+                <TH className="min-w-[240px]">Patient</TH>
+                <TH className="w-[170px]">Consultant</TH>
                 <TH className="w-[124px]">Admitted</TH>
                 <TH className="hidden w-[110px] 2xl:table-cell">Admission</TH>
-                <TH className="w-[64px]">Stay</TH>
-                <TH className="w-[112px]">Status</TH>
-                <TH className="w-[112px]" />
+                <TH className="w-[72px]">Stay</TH>
+                <TH className="w-[150px]">Status</TH>
+                <TH className="w-[124px]" />
               </TR>
             </THead>
             <TBody>
               {list.map((r, i) => {
                 const wardName = r.wardName ?? "Not allotted";
                 const opensWard = i === 0 || (list[i - 1].wardName ?? "Not allotted") !== wardName;
+                const chart = `/doctor/inpatients/${r.admissionId}`;
                 return (
                   <Fragment key={r.admissionId}>
                     {/* Round order made visible: one band per ward, so a
                         consultant walks the list the way they walk the floor. */}
                     {opensWard && (
                       <tr className="bg-surface-3">
-                        <td colSpan={10} className="border-y border-line px-2.5 py-1.5">
+                        <td colSpan={8} className="border-y border-line px-gutter py-[7px]">
                           <span className="microlabel">{wardName}</span>
-                          <span className="ml-2 text-[10.5px] tnum text-ink-3">
+                          <span className="ml-[8px] text-caption tnum text-ink-3">
                             {perWard(wardName)} occupied
                           </span>
                         </td>
                       </tr>
                     )}
                     <TR>
-                      <TD className="tnum whitespace-nowrap font-medium">{r.bedNumber ?? "–"}</TD>
-                      <TD>
-                        <Link
-                          href={`/doctor/inpatients/${r.admissionId}`}
-                          className="font-medium text-ink hover:text-accent hover:underline"
-                        >
-                          {r.patientName}
-                        </Link>
-                        <span className="block font-mono text-[11.5px] tnum text-ink-3">{r.uhid}</span>
+                      <TD className="tnum whitespace-nowrap font-semibold">{r.bedNumber ?? "–"}</TD>
+                      <TD className="py-[8px]">
+                        <PatientCell
+                          name={r.patientName}
+                          href={chart}
+                          uhid={r.uhid}
+                          age={r.age}
+                          sex={r.sex}
+                          department={r.department}
+                        />
                       </TD>
-                      <TD className="tnum whitespace-nowrap text-ink-2">{ageSex(r.age, r.sex)}</TD>
-                      <TD className="text-ink-2">{r.department}</TD>
                       <TD className="text-ink-2">{r.consultantName}</TD>
-                      <TD className="tnum whitespace-nowrap text-ink-2">
-                        {fmtDate(r.admittedAt)}
-                      </TD>
+                      <TD className="tnum whitespace-nowrap text-ink-2">{fmtDate(r.admittedAt)}</TD>
                       <TD className="hidden text-ink-2 2xl:table-cell">{r.admissionType}</TD>
-                      <TD className="tnum whitespace-nowrap font-medium">
-                        Day {dayOfStay(r.admittedAt)}
-                      </TD>
+                      <TD className="tnum whitespace-nowrap font-medium">Day {dayOfStay(r.admittedAt)}</TD>
                       <TD>
                         <StatusBadge status={r.status} />
                       </TD>
                       <TD>
                         <Link
-                          href={`/doctor/inpatients/${r.admissionId}`}
+                          href={chart}
                           className={buttonVariants({
                             variant: "secondary",
                             size: "sm",
@@ -190,7 +205,7 @@ export default async function InpatientsPage() {
             </TBody>
           </Table>
         )}
-      </Panel>
+      </Card>
     </>
   );
 }

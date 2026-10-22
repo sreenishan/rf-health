@@ -1,6 +1,7 @@
 import type { Vitals } from "@/lib/db";
 import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { cn, fmtDateTime } from "@/lib/utils";
+import { FigureValue } from "@/components/ui/stat";
 
 /**
  * The nurse's observations, rendered the same way wherever a doctor meets them:
@@ -113,7 +114,7 @@ export function VitalsInstrument({
 }) {
   const readings = v ? vitalsReadings(v) : [];
   if (!v || readings.length === 0) {
-    return <p className="px-3.5 py-3 text-[12px] text-ink-3">{empty}</p>;
+    return <p className="px-gutter py-[12px] text-label text-ink-3">{empty}</p>;
   }
   // On phones five gauges cannot share 320-390px, so they wrap to rows of
   // three; from sm up they sit in one row, never a ragged wrap: the columns
@@ -139,29 +140,19 @@ export function VitalsInstrument({
             // between every gauge once they share one row.
             i % phoneCols !== 0 ? "border-l" : i !== 0 && "sm:border-l",
             i >= phoneCols && "border-t sm:border-t-0",
-            compact ? "px-2.5 py-2" : "px-3.5 py-2.5"
+            compact ? "px-[10px] py-[10px]" : "px-gutter py-[14px]"
           )}
         >
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-[6px]">
             <span className="microlabel">{r.label}</span>
             {r.flag && (
-              <span className="text-[9.5px] font-semibold uppercase tracking-[0.06em] text-critical">
-                {r.flag}
-              </span>
+              <span className="text-micro font-semibold uppercase tracking-[0.06em] text-critical">{r.flag}</span>
             )}
           </div>
-          <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1">
-            <span
-              className={cn(
-                "tnum font-semibold leading-none tracking-[-0.02em]",
-                compact ? "text-[17px]" : "text-[21px]",
-                r.flag ? "text-critical" : "text-ink"
-              )}
-            >
-              {r.value}
-            </span>
+          <div className="mt-[6px] flex flex-wrap items-baseline gap-x-[4px]">
+            <FigureValue value={r.value} size={compact ? "xs" : "md"} tone={r.flag ? "critical" : "default"} />
             {r.unit && !(compact && r.canonical) && (
-              <span className="text-[11px] font-medium leading-none text-ink-3">{r.unit}</span>
+              <span className="text-micro font-medium text-ink-3">{r.unit}</span>
             )}
           </div>
         </div>
