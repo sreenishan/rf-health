@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarPlus, Stethoscope } from "lucide-react";
+import { CalendarClock, CalendarPlus, ClipboardPen, Stethoscope, TriangleAlert, UserRound } from "lucide-react";
 import { eq } from "drizzle-orm";
 import { db, first, patient } from "@/lib/db";
 import { canAccess, requirePageAccess } from "@/lib/auth";
@@ -11,16 +11,35 @@ import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { AuditTrail } from "@/components/audit-trail";
 import { PatientHeader } from "@/components/patient-header";
 import { buttonVariants } from "@/components/ui/button";
-import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
+import { Card, TextLink } from "@/components/ui/card";
+import { PageHeader, Panel } from "@/components/ui/panel";
+import { FigureValue, StatCell } from "@/components/ui/stat";
 import { CancelFollowUpForm, FollowUpBadges, FollowUpOutcome } from "../_lib/follow-up-ui";
 import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
+/** One figure cell of the summary card; every cell grows to fill its row. */
+const CELL = "min-w-0 flex-1 basis-[180px]";
+
+/** A line in the Outcome panel that needs the desk's attention: words first, the tone and icon as support. */
+function Attention({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="mt-[12px] flex gap-[8px] rounded-control border border-warn-border bg-warn-soft px-[12px] py-[8px] text-label text-warn">
+      <TriangleAlert size={14} strokeWidth={2} aria-hidden className="mt-[2px] shrink-0" />
+      <span>{children}</span>
+    </p>
+  );
+}
+
 /**
  * One follow-up: what the consultant asked for and when, the appointment that
  * holds it, and the two moves still open while it is recommended or booked:
  * book it (front desk) or cancel it with a reason (consultant or front desk).
+ *
+ * No page breadcrumb: the app header's is the one trail (#21). The summary is
+ * the shared figure card; its Status cell keeps the label and the badges in one
+ * element (tests read the "Status" caption's parent).
  */
 export default async function FollowUpPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requirePageAccess();
@@ -50,15 +69,6 @@ export default async function FollowUpPage({ params }: { params: Promise<{ id: s
       <PageHeader
         title="Follow-up"
         subtitle={`${f.consultantName} · ${f.department} · due ${fmtDate(f.dueOn)}`}
-        breadcrumb={
-          <>
-            <Link href="/follow-ups" className="hover:text-accent hover:underline">
-              Follow-ups
-            </Link>
-            <span className="mx-1.5">/</span>
-            <span className="font-mono tnum">{f.uhid}</span>
-          </>
-        }
         actions={
           flags.needsBooking && canBook ? (
             <Link href={followUpBookHref(f, now)} className={buttonVariants({ size: "lg" })}>
@@ -71,33 +81,53 @@ export default async function FollowUpPage({ params }: { params: Promise<{ id: s
 
       <PatientHeader patient={pt} />
 
-      <StatStrip className="py-2.5">
-        <Stat label="Due" value={fmtDate(f.dueOn)} />
-        <Stat label="Consultant" value={f.consultantName} />
-        <Stat label="Recommended" value={`${fmtDate(f.createdAt)}${f.createdByName ? ` · ${f.createdByName}` : ""}`} />
-        <span className="ml-auto flex items-center gap-2">
-          <span className="microlabel">Status</span>
-          <FollowUpBadges f={f} now={now} />
-        </span>
-      </StatStrip>
+      <section aria-label="Follow-up summary" className="mb-[20px]">
+        <Card as="div">
+          <ul className="flex flex-wrap gap-px bg-line">
+            <StatCell
+              label="Due"
+              icon={<CalendarClock strokeWidth={2} />}
+              iconClassName={flags.overdue ? "text-warn" : undefined}
+              className={CELL}
+            >
+              <FigureValue value={fmtDate(f.dueOn)} size="xs" className="mt-[6px]" />
+            </StatCell>
+            <StatCell label="Consultant" icon={<Stethoscope strokeWidth={2} />} className={CELL}>
+              <FigureValue value={f.consultantName} size="xs" className="mt-[6px]" />
+            </StatCell>
+            <StatCell label="Recommended" icon={<UserRound strokeWidth={2} />} className={CELL}>
+              <FigureValue
+                value={`${fmtDate(f.createdAt)}${f.createdByName ? ` · ${f.createdByName}` : ""}`}
+                size="xs"
+                className="mt-[6px]"
+              />
+            </StatCell>
+            <StatCell label="Status" icon={<ClipboardPen strokeWidth={2} />} className={CELL}>
+              <span className="mt-[8px]">
+                <FollowUpBadges f={f} now={now} />
+              </span>
+            </StatCell>
+          </ul>
+        </Card>
+      </section>
 
       <div className="grid grid-cols-12 gap-[20px]">
         <div className="col-span-12 space-y-[20px] xl:col-span-8">
-          <Panel title="Instructions" bodyClassName="px-[20px] py-[16px]">
-            <p className="whitespace-pre-line text-[13.5px] leading-[20px] text-ink">{f.instructions}</p>
-            <p className="mt-[12px] flex flex-wrap items-center gap-[8px] border-t border-line pt-[10px] text-[12.5px] text-ink-3">
+          <Panel title="Instructions" bodyClassName="px-gutter py-[16px]">
+            <p className="whitespace-pre-line text-body text-ink">{f.instructions}</p>
+            <p className="mt-[14px] flex flex-wrap items-center gap-x-[8px] gap-y-[4px] border-t border-line pt-[12px] text-label text-ink-3">
               <Stethoscope size={14} strokeWidth={1.75} aria-hidden />
               Recorded at the consultation of {fmtDateTime(f.visitAt)}
               {canOpenConsult && (
-                <Link href={`/doctor/consult/${f.encounterId}`} className="font-medium text-accent hover:underline">
+                <TextLink href={`/doctor/consult/${f.encounterId}`}>
                   {consultWrites ? "Open consultation" : "View visit"}
-                </Link>
+                </TextLink>
               )}
             </p>
           </Panel>
 
           {flags.open && canCancel && (
-            <Panel title="Cancel Follow-up" bodyClassName="px-[20px] py-[16px]">
+            <Panel title="Cancel Follow-up" bodyClassName="px-gutter py-[16px]">
               <CancelFollowUpForm followUpId={f.id} returnTo={here} booked={f.status === "booked" && !flags.lapsed} />
             </Panel>
           )}
@@ -112,27 +142,15 @@ export default async function FollowUpPage({ params }: { params: Promise<{ id: s
         </div>
 
         <div className="col-span-12 xl:col-span-4">
-          <Panel title="Outcome" bodyClassName="px-[20px] py-[16px]">
-            <p className="text-[13.5px] leading-[20px]">
+          <Panel title="Outcome" bodyClassName="px-gutter py-[16px]">
+            <p className="text-body">
               <FollowUpOutcome f={f} canOpenAppointments={canOpenAppointments} />
             </p>
-            {flags.overdue && (
-              <p className="mt-[10px] text-[12.5px] leading-[18px] text-warn">
-                Past its due day and not booked. Contact the patient to arrange the review.
-              </p>
-            )}
-            {flags.late && (
-              <p className="mt-[10px] text-[12.5px] leading-[18px] text-warn">
-                Booked for a day after the due day of {fmtDate(f.dueOn)}.
-              </p>
-            )}
-            {flags.lapsed && (
-              <p className="mt-[10px] text-[12.5px] leading-[18px] text-warn">
-                The appointment did not take place. Book again to keep the review.
-              </p>
-            )}
+            {flags.overdue && <Attention>Past its due day and not booked. Contact the patient to arrange the review.</Attention>}
+            {flags.late && <Attention>Booked for a day after the due day of {fmtDate(f.dueOn)}.</Attention>}
+            {flags.lapsed && <Attention>The appointment did not take place. Book again to keep the review.</Attention>}
             {flags.needsBooking && !canBook && (
-              <p className="mt-[10px] text-[12.5px] leading-[18px] text-ink-3">The front desk books the appointment.</p>
+              <p className="mt-[12px] text-label text-ink-3">The front desk books the appointment.</p>
             )}
           </Panel>
         </div>
