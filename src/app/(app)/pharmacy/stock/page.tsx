@@ -354,6 +354,7 @@ export default async function StockPage() {
                 {attention.map((r) => (
                   <RailRow
                     key={r.drug.id}
+                    wrap="label"
                     label={r.drug.name}
                     value={
                       r.outOfStock

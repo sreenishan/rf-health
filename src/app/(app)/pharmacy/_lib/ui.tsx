@@ -92,40 +92,15 @@ export function Figure({
   );
 }
 
-/** Label/value line for the right rail — reads as a spec sheet. */
-export function RailRow({
-  label,
-  value,
-  tone = "default",
-}: {
-  label: React.ReactNode;
-  value: React.ReactNode;
-  tone?: "default" | "warn" | "critical" | "muted";
-}) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 py-[6px] text-[12px] leading-snug">
-      <dt className="min-w-0 text-ink-3">{label}</dt>
-      <dd
-        className={cn(
-          "tnum shrink-0 text-right font-medium",
-          tone === "warn"
-            ? "text-warn"
-            : tone === "critical"
-              ? "text-critical"
-              : tone === "muted"
-                ? "text-ink-3"
-                : "text-ink"
-        )}
-      >
-        {value}
-      </dd>
-    </div>
-  );
-}
-
-export function RailList({ children }: { children: React.ReactNode }) {
-  return <dl className="divide-y divide-line">{children}</dl>;
-}
+/**
+ * The rail's label/value lines (the counter, the charge and payer, the stock
+ * notes): the shared rail list since Wave 5 (WAVE-PLAN section 12), re-exported
+ * by name so the screens' imports keep working. Same `dl > div > dt + dd`
+ * structure, 12px caption left and fact right, same tones. A row whose label
+ * is a drug name passes `wrap="label"`, so the long name wraps and the short
+ * fact holds (as this module's own copy always laid it out).
+ */
+export { RailList, RailRow } from "@/components/ui/rail-list";
 
 /**
  * Field caption inside a compact tool — table-head weight, sitting on its

@@ -402,6 +402,7 @@ export default async function DispensePage({
                   return (
                     <RailRow
                       key={s.drug.id}
+                      wrap="label"
                       label={s.drug.name}
                       value={
                         s.outOfStock
