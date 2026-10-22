@@ -36,10 +36,10 @@ export const ROW = [
   "@min-[1080px]:table-row @min-[1080px]:p-0",
 ].join(" ");
 
-/** Every body cell. In the table: 10px gutters (20px at the edges; 10px between) and a hairline above. */
+/** Every body cell. In the table: 8px gutters (20px at the edges; 16px between) and a hairline above. */
 export const CELL = [
   "block min-w-0",
-  "@min-[1080px]:table-cell @min-[1080px]:px-[10px] @min-[1080px]:py-[12px] @min-[1080px]:align-middle @min-[1080px]:border-t @min-[1080px]:border-line",
+  "@min-[1080px]:table-cell @min-[1080px]:px-[8px] @min-[1080px]:py-[12px] @min-[1080px]:align-middle @min-[1080px]:border-t @min-[1080px]:border-line",
   "@min-[1080px]:first:pl-[20px] @min-[1080px]:last:pr-[20px]",
   // The header's own line sits under the first row: no double rule.
   "[tr:first-child>&]:border-t-0",
@@ -58,7 +58,7 @@ export const LABELLED = [
 
 /** A column header: light, uppercase micro type, pinned under the app header. */
 export const TH = [
-  "sticky top-[61px] z-10 h-[40px] bg-surface-3 px-[10px] text-left align-middle",
+  "sticky top-[61px] z-10 h-[40px] bg-surface-3 px-[8px] text-left align-middle",
   "text-[11px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap text-ink-3",
   "shadow-[inset_0_-1px_0_var(--color-line)] first:pl-[20px] last:pr-[20px]",
 ].join(" ");
