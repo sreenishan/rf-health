@@ -187,7 +187,14 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                   <div className="mt-[14px] flex flex-wrap items-end gap-[8px]">
                     <div className="min-w-[220px] flex-1">
                       <Label htmlFor="maintenance-reason">Reason</Label>
-                      <Select id="maintenance-reason" name="reason" required defaultValue={MAINTENANCE_REASONS[0]}>
+                      {/* UI-B2-PREFILL: the reason starts empty and is required, so
+                          the clerk chooses it every time (docs/CONVENTIONS.md,
+                          Choices start empty). The server still refuses any
+                          reason not on MAINTENANCE_REASONS. */}
+                      <Select id="maintenance-reason" name="reason" required defaultValue="">
+                        <option value="" disabled>
+                          Choose a reason…
+                        </option>
                         {MAINTENANCE_REASONS.map((r) => (
                           <option key={r} value={r}>
                             {r}
