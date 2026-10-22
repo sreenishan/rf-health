@@ -1,14 +1,23 @@
 import * as React from "react";
+import { AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
  * Form controls: 36px tall, 8px radius, a clear border (3:1 on white, so the
- * field's edge is visible to low-vision users) that turns accent teal with a
- * soft ring on focus. Labels always sit above the control; placeholder text is
- * never the only label.
+ * field's edge is visible to low-vision users) that darkens a step under the
+ * pointer. Labels always sit above the control; placeholder text is never the
+ * only label, and stays upright in ink-3 (a prompt opts into italic with
+ * PROMPT_PLACEHOLDER at its call site).
+ *
+ * Focus has one indicator, never two: a 2px teal edge (the border plus a 1px
+ * inner ring) inside a soft 3px halo. `focus:outline-hidden` stops the global
+ * focus ring from drawing a second one, while keeping a transparent outline
+ * on focus that Windows forced-colours mode paints in the system colour (it
+ * drops the box-shadows). Invalid (`aria-invalid="true"`): a critical edge at
+ * rest and on focus. Disabled: a quiet grey box with a not-allowed cursor.
  */
 const control =
-  "w-full h-[36px] rounded-[8px] border border-control-border bg-white px-[12px] text-[13.5px] text-ink shadow-[inset_0_1px_1px_rgb(15_29_43/0.03)] placeholder:text-ink-3 hover:border-control-border-hover focus:border-accent focus:ring-[3px] focus:ring-accent/15 outline-none disabled:bg-surface-3 disabled:text-ink-3 aria-[invalid=true]:border-critical";
+  "w-full h-[36px] rounded-control border border-control-border bg-surface px-[12px] text-body text-ink shadow-field placeholder:text-ink-3 hover:border-control-border-hover focus:border-accent focus:inset-ring-1 focus:inset-ring-accent focus:ring-[3px] focus:ring-accent/20 focus:outline-hidden disabled:cursor-not-allowed disabled:border-line-2 disabled:bg-surface-3 disabled:text-ink-3 disabled:shadow-none aria-[invalid=true]:border-critical aria-[invalid=true]:focus:border-critical aria-[invalid=true]:focus:inset-ring-critical aria-[invalid=true]:focus:ring-critical/15";
 
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
   ({ className, ...p }, ref) => <input ref={ref} className={cn(control, className)} {...p} />
@@ -21,7 +30,7 @@ export const Textarea = React.forwardRef<
 >(({ className, ...p }, ref) => (
   <textarea
     ref={ref}
-    className={cn(control, "h-auto min-h-[72px] py-[8px] leading-[20px]", className)}
+    className={cn(control, "h-auto min-h-[72px] resize-y py-[8px] leading-[20px]", className)}
     {...p}
   />
 ));
@@ -61,7 +70,7 @@ export function Label({
 }) {
   return (
     <label
-      className={cn("mb-[6px] block text-[12.5px] font-medium leading-[16px] text-ink-2", className)}
+      className={cn("mb-[6px] block text-label leading-[16px] font-medium text-ink-2", className)}
       {...p}
     >
       {children}
@@ -72,6 +81,29 @@ export function Label({
       )}
       {required && srRequired && <span className="sr-only"> (required)</span>}
     </label>
+  );
+}
+
+/**
+ * A field's error message, in words, under its control (and hint): critical
+ * text with a decorative icon. Give it an id and point the control at it with
+ * `aria-describedby`, and set the control's `aria-invalid="true"` for the
+ * critical edge. Field renders none itself.
+ */
+export function FieldError({
+  id,
+  children,
+  className,
+}: {
+  id: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <p id={id} className={cn("mt-[6px] flex items-start gap-[6px] text-caption font-medium text-critical", className)}>
+      <AlertCircle size={14} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0" />
+      <span className="min-w-0">{children}</span>
+    </p>
   );
 }
 
@@ -139,7 +171,7 @@ export function Field({
       </Label>
       {content}
       {hint && (
-        <p id={hintId} className="mt-[6px] text-[12px] leading-[16px] text-ink-3">
+        <p id={hintId} className="mt-[6px] text-caption text-ink-3">
           {hint}
         </p>
       )}
@@ -155,16 +187,14 @@ export function FieldGrid({
   children: React.ReactNode;
   className?: string;
 }) {
-  return (
-    <div className={cn("grid grid-cols-12 gap-x-[20px] gap-y-[16px]", className)}>{children}</div>
-  );
+  return <div className={cn("grid grid-cols-12 gap-x-gutter gap-y-stack", className)}>{children}</div>;
 }
 
 /** A titled group of fields, separated by a hairline rather than a card. */
 export function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="mt-[28px] border-t border-line pt-[24px] first:mt-0 first:border-t-0 first:pt-0">
-      <h3 className="mb-[16px] text-[14px] font-semibold tracking-[-0.01em] text-ink">{title}</h3>
+    <section className="mt-section border-t border-line pt-[24px] first:mt-0 first:border-t-0 first:pt-0">
+      <h3 className="mb-stack text-card-title font-semibold text-ink">{title}</h3>
       {children}
     </section>
   );

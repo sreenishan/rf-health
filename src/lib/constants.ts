@@ -109,15 +109,15 @@ export const ENCOUNTER_STATUS_ORDER: EncounterStatus[] = [
 /** Semantic tone per status — consumed by <StatusBadge>. */
 export const STATUS_TONE: Record<EncounterStatus, "neutral" | "info" | "warn" | "ok" | "done"> = {
   waiting: "neutral",
-  vitals_done: "info",
+  vitals_done: "ok",
   in_consultation: "info",
-  consulted: "ok",
+  consulted: "done",
   admission_advised: "warn",
-  admitted: "info",
-  discharged: "warn",
+  admitted: "done",
+  discharged: "done",
   billed: "done",
-  entered_in_error: "done",
-  left_unseen: "warn",
+  entered_in_error: "neutral",
+  left_unseen: "neutral",
 };
 
 /**
