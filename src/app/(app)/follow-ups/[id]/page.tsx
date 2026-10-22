@@ -20,7 +20,7 @@ import { parseId } from "@/lib/ids";
 export const dynamic = "force-dynamic";
 
 /** One figure cell of the summary card; every cell grows to fill its row. */
-const CELL = "min-w-0 flex-1 basis-[180px]";
+const CELL = "min-w-0 flex-1 basis-[160px]";
 
 /** A line in the Outcome panel that needs the desk's attention: words first, the tone and icon as support. */
 function Attention({ children }: { children: React.ReactNode }) {
