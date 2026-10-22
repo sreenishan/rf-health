@@ -3,7 +3,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { MAINTENANCE_REASONS } from "../src/lib/constants";
 import { signInAs } from "./support/journey";
-import { pageShown } from "./support/ui";
+import { pageShown, panel } from "./support/ui";
 
 /**
  * Wave 4 (inpatient flow), track 1: the Bed Board (/beds) and a bed's page
@@ -14,6 +14,16 @@ import { pageShown } from "./support/ui";
  *                 with the first maintenance reason chosen: the reason opens on
  *                 a disabled "Choose a reason…" and stays required
  *                 (docs/CONVENTIONS.md, Choices start empty).
+ *  UI-48          A bed's Vitals history takes the page's width under Stay
+ *                 Details, and "Day N" is said only in the banner's location
+ *                 chip and in Stay Details.
+ *  Presentation   No page breadcrumb (the header's is the one Breadcrumb
+ *                 navigation); the board's figures are the shared figure card
+ *                 (no local Figure strip) and its meters the shared Progress;
+ *                 every free tile says its state in words.
+ *
+ * D-45 (Fever and Low SpO₂ in the vitals history) is in
+ * tests/bed-vitals-flags.spec.ts (it writes vitals).
  *
  * The rules over the source run without a browser; the rest are page views.
  * MAY WRITE DATA: when the board has no vacant bed, one bed in Cleaning is
@@ -26,6 +36,32 @@ const REPO = path.resolve(__dirname, "..");
 const read = (p: string) => fs.readFileSync(path.join(REPO, p), "utf8");
 
 const BED_PAGE = "src/app/(app)/beds/[bedId]/page.tsx";
+const BOARD_PAGE = "src/app/(app)/beds/page.tsx";
+const BOARD_UI = "src/app/(app)/beds/board-ui.tsx";
+
+/** The board's summary figures, in their order on the card. */
+const SUMMARY_LABELS = [
+  "Occupancy",
+  "Total Beds",
+  "Occupied",
+  "Vacant",
+  "Discharge Pending",
+  "Reserved",
+  "Cleaning",
+  "Maintenance",
+];
+
+/** Links to the Bed Board inside the page's own content that come before its h1: a page breadcrumb. */
+async function boardLinksBeforeTitle(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const main = document.querySelector("#main-content");
+    const h1 = main?.querySelector("h1");
+    if (!main || !h1) return -1;
+    return [...main.querySelectorAll('a[href="/beds"]')].filter(
+      (a) => (a.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    ).length;
+  });
+}
 
 /** A vacant bed's page, turning round a bed in Cleaning if none is vacant (front desk or nurse). */
 async function vacantBedHref(page: Page): Promise<string> {
@@ -86,5 +122,106 @@ test.describe("UI-B2-PREFILL: the bed maintenance reason starts empty", () => {
     await page.reload();
     await pageShown(page);
     await expect(page.getByRole("heading", { name: "Take out of service" })).toBeVisible();
+  });
+});
+
+/* ── Presentation: the shared set, no page breadcrumb, UI-48 ─────────────── */
+
+test.describe("Bed Board and a bed's page on the shared design system", () => {
+  test("the source: no page breadcrumb, no local figure strip, meters on Progress, Day N not in the subtitle", () => {
+    const board = read(BOARD_PAGE);
+    const bed = read(BED_PAGE);
+    const ui = read(BOARD_UI);
+    for (const [name, src] of [
+      ["Bed Board", board],
+      ["a bed's page", bed],
+    ] as const) {
+      expect(src, `${name}: no page breadcrumb`).not.toMatch(/\bbreadcrumb=/);
+    }
+    // The board's figures are the shared figure card (WAVE-PLAN section 12).
+    expect(board).not.toMatch(/<Figure\b|<FigureRule\b|<StatStrip\b/);
+    expect(board).toContain("<StatCell");
+    expect(board).toContain("<FigureValue");
+    // board-ui keeps no figure styling of its own: Figure renders StatValue, the meter renders Progress.
+    expect(ui).not.toMatch(/const FIGURE_TONE\b/);
+    expect(ui).toMatch(/export function Figure\([\s\S]*?<StatValue/);
+    expect(ui).toMatch(/export function OccupancyMeter\([\s\S]*?<Progress/);
+    // UI-48: the subtitle and the banner's right side no longer repeat the day of stay.
+    expect(bed).not.toMatch(/Day \$\{day\} of stay/);
+    expect(bed).not.toMatch(/<Badge tone="info">Day/);
+  });
+
+  test("the Bed Board: one breadcrumb, the summary card, the meters in words, the legend, and every free tile in words", async ({
+    page,
+  }) => {
+    await signInAs(page, "admin");
+    await page.goto("/beds");
+    await pageShown(page);
+    await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
+    expect(await boardLinksBeforeTitle(page), "no page breadcrumb above the title").toBe(0);
+
+    const summary = page.locator('section[aria-label="Bed summary"]');
+    await expect(summary.locator(".microlabel")).toHaveText(SUMMARY_LABELS);
+    await expect(summary.getByRole("img", { name: /^\d+ of \d+ beds occupied$/ })).toHaveCount(1);
+    // One meter per ward as well, each said in words.
+    expect(await page.getByRole("img", { name: /^\d+ of \d+ beds occupied$/ }).count()).toBeGreaterThan(1);
+
+    const legend = summary.getByRole("list", { name: "Legend" });
+    for (const word of ["Vacant", "Occupied", "Discharge pending", "Reserved", "Cleaning", "Maintenance"]) {
+      await expect(legend.getByRole("listitem").filter({ hasText: new RegExp(`^${word}$`) })).toHaveCount(1);
+    }
+    await expect(page.locator('[data-legend="moved-in"]')).toHaveText("Moved in from another bed");
+
+    // Every free tile says its state in words; an occupied one keeps it for screen readers.
+    for (const state of ["Vacant", "Reserved", "Cleaning", "Maintenance"]) {
+      const tiles = page.locator(`a[href^="/beds/"][title*=" · ${state}"]`);
+      const n = await tiles.count();
+      for (let i = 0; i < n; i++) await expect(tiles.nth(i)).toContainText(state);
+    }
+    const occupied = page.locator('a[href^="/beds/"][title*=" · Occupied · "]').first();
+    if ((await occupied.count()) > 0) await expect(occupied).toContainText(/Occupied/);
+  });
+
+  test("a bed's page (UI-48): one breadcrumb, the rate in the subtitle, Day N twice, the vitals across the page", async ({
+    page,
+  }) => {
+    await signInAs(page, "admin");
+    await page.goto("/beds");
+    await pageShown(page);
+    const tile = page.locator('a[href^="/beds/"][title*=" · Occupied · "]').first();
+    expect(await tile.count(), "an occupied bed on the board").toBeGreaterThan(0);
+    await page.goto((await tile.getAttribute("href")) ?? "");
+    await pageShown(page);
+
+    await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
+    expect(await boardLinksBeforeTitle(page), "no page breadcrumb above the title").toBe(0);
+    const h1 = page.getByRole("heading", { level: 1 });
+    await expect(h1).toHaveText(/^.+ · .+$/);
+    const subtitle = h1.locator("xpath=following-sibling::*[1]");
+    await expect(subtitle).toContainText(/₹[\d,]+ per day$/);
+    await expect(subtitle).not.toContainText("Day ");
+
+    // Day N: the banner's location chip and Stay Details, nowhere else.
+    const banner = page.locator("[data-patient-banner]").first();
+    await expect(banner).toContainText(/ · Day \d+/);
+    await expect(banner.getByText(/^Day \d+$/)).toHaveCount(0);
+    const stay = panel(page, /^Stay Details$/);
+    await expect(stay.getByText(/^Day \d+$/)).toHaveCount(1);
+
+    // The vitals history spans the page under Stay Details, every column in view.
+    const vitals = panel(page, /^Vitals$/);
+    const stayBox = await stay.boundingBox();
+    const vitalsBox = await vitals.boundingBox();
+    expect(stayBox && vitalsBox, "both panels on screen").toBeTruthy();
+    expect(Math.abs(stayBox!.width - vitalsBox!.width), "Vitals as wide as Stay Details").toBeLessThanOrEqual(1);
+    expect(vitalsBox!.y, "Vitals under Stay Details").toBeGreaterThan(stayBox!.y);
+    const heads = vitals.locator("thead th");
+    if ((await heads.count()) > 0) {
+      await expect(heads).toHaveText(["Recorded", "BP", "Pulse", "Temp", "SpO₂", "Weight", "Recorded by"]);
+      const right = vitalsBox!.x + vitalsBox!.width;
+      for (const box of await heads.evaluateAll((ths) => ths.map((th) => th.getBoundingClientRect().right))) {
+        expect(box, "no column cut off").toBeLessThanOrEqual(right + 1);
+      }
+    }
   });
 });
