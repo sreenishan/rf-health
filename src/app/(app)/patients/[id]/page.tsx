@@ -848,7 +848,6 @@ function Overview({
     (e) => e.type === "opd" && ["waiting", "vitals_done", "in_consultation", "admission_advised"].includes(e.status)
   );
 
-
   return (
     <div className="grid grid-cols-12 gap-stack">
       <div className="col-span-12 flex min-w-0 flex-col gap-stack xl:col-span-8">
