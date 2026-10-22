@@ -18,7 +18,7 @@ import { fmtDate, fmtDateTime, fmtTime, fmtWhen } from "@/lib/utils";
 import { PageHeader, Panel, EmptyState, Stat } from "@/components/ui/panel";
 import { Card } from "@/components/ui/card";
 import { FigureValue, StatCell } from "@/components/ui/stat";
-import { StatusBadge } from "@/components/ui/badge";
+import { StatusBadge, StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
@@ -38,6 +38,7 @@ import { freeBedsByWard, stayMovements } from "@/lib/stay-movements";
 import { StayMovementsList, TransferBedForm } from "@/components/stay-transfers";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
+import { vitalsOverdue } from "@/lib/vitals-due";
 
 export const dynamic = "force-dynamic";
 
@@ -126,6 +127,13 @@ export default async function WardChartPage({
   // One clock for the page: the shift, and every "last" stamp read against it.
   const now = new Date();
   const shift = currentShift(now);
+  // D-44 (owner decision A, UI-08: the existing 8-hour rule, one number): the
+  // patient is in a bed and the last reading on the chart (or, with none yet,
+  // the admission) is more than 8 hours old. The same facts and comparison as
+  // the dashboard's and the header bell's "Vitals overdue" alert for this
+  // patient, said here in the alert's own words.
+  const vitalsDue =
+    !!place && !row.adm.dischargedAt && vitalsOverdue(lastReading?.recordedAt ?? row.adm.admittedAt, now);
 
   // Bed moves and consultant changes during this stay (GAP-005). A move is
   // offered while the stay is open and the patient is in a bed.
@@ -159,7 +167,11 @@ export default async function WardChartPage({
               <FigureValue value={place?.bedNumber ?? "–"} size="md" className="mt-[6px]" />
               <span className="mt-[2px] break-words text-label text-ink-3">{bedHint}</span>
             </StatCell>
-            <StatCell label="Readings charted" icon={<Activity strokeWidth={2} />}>
+            <StatCell
+              label="Readings charted"
+              icon={<Activity strokeWidth={2} />}
+              iconClassName={vitalsDue ? "text-warn" : undefined}
+            >
               <FigureValue value={readings.length} size="md" className="mt-[6px]" />
               <span className="mt-[2px] text-label tnum text-ink-3">
                 {lastReading ? `last ${fmtWhen(lastReading.recordedAt, now)}` : "none yet"}
@@ -192,6 +204,7 @@ export default async function WardChartPage({
       <Panel
         title="Latest observations"
         note={<span className="tnum">{vitalsTakenAt(lastReading, recorders)}</span>}
+        actions={vitalsDue ? <StatusPill tone="warn">Vitals overdue</StatusPill> : undefined}
         className="mb-stack"
         bodyClassName="p-0"
       >
