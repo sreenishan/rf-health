@@ -9,10 +9,14 @@ import { AllergyChip, BloodGroupChip, allergyState } from "@/components/allergy-
 import { APPOINTMENT_STATUS, ENCOUNTER_STATUS } from "@/lib/constants";
 import { ageSex, cn, fmtDate, fmtDateTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusTrap } from "@/components/ui/use-focus-trap";
 
 /** Fired by QuickViewButton (detail: patient id) to open the drawer. */
 export const QUICK_VIEW_EVENT = "hms:patient-quick-view";
+
+/** The loading lines' widths: a name, a facts line, then the visit rows (Tailwind sees each class literally). */
+const SKELETON_LINES = ["w-[60%]", "w-[40%]", "w-[80%]", "w-[70%]", "w-[50%]"];
 
 type Summary = {
   patient: {
@@ -154,8 +158,9 @@ export function PatientQuickView({ role }: { role: string }) {
           ) : !p ? (
             <div aria-busy="true" className="space-y-[12px] px-[20px] py-[20px]">
               <span className="sr-only">Loading</span>
-              {[60, 40, 80, 70, 50].map((w, i) => (
-                <div key={i} className="h-[14px] rounded-[4px] bg-skeleton motion-safe:animate-pulse" style={{ width: `${w}%` }} />
+              {/* The shared Skeleton (ui/skeleton): decorative, pulsing only without reduced motion. */}
+              {SKELETON_LINES.map((w, i) => (
+                <Skeleton key={i} className={cn("h-[14px]", w)} />
               ))}
             </div>
           ) : (
