@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { FileCheck, Printer } from "lucide-react";
+import { FileCheck, FileWarning, FlaskConical, Printer, CalendarCheck } from "lucide-react";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
-import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
+import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { PatientCell } from "@/components/patient-cell";
 import { AmendedBadge } from "@/components/result-corrections";
 import { CRITICAL_ROW, FlagSummary } from "../_lib/ui";
+import { LabSummary } from "../_lib/summary";
 import { labRows } from "../_lib/queries";
 import { requirePageAccess } from "@/lib/auth";
 
@@ -18,6 +20,12 @@ export const dynamic = "force-dynamic";
  *
  * Newest first: a released report is looked up, not worked through. A report
  * amended after release (GAP-008) is marked Amended.
+ *
+ * Laid out as the released worklists are (#20-#22): the figures on the shared
+ * figure card, then the list with one identity cell per row (PatientCell,
+ * UI-06). Test hooks: the columns keep their order (Patient, Investigation,
+ * Sample No., Released, Released By, Abnormal, the print link), each row holds
+ * the UHID and one link to /print/lab-report/<id>.
  */
 export default async function ReleasedReportsPage() {
   await requirePageAccess();
@@ -36,23 +44,27 @@ export default async function ReleasedReportsPage() {
         subtitle={`Laboratory · ${fmtDate(now)}`}
         actions={
           <Link href="/lab/results" className={buttonVariants({ variant: "secondary" })}>
+            <FlaskConical size={14} strokeWidth={2} aria-hidden />
             Result Entry
           </Link>
         }
       />
 
       {released.length > 0 && (
-        <StatStrip className="py-3">
-          <Figure label="Released Today" value={today} />
-          <Figure label="Reports on File" value={released.length} />
-          <Figure label="With Abnormal Values" value={withAbnormal} />
-        </StatStrip>
+        <LabSummary
+          label="Released reports summary"
+          figures={[
+            { label: "Released Today", value: today, icon: CalendarCheck },
+            { label: "Reports on File", value: released.length, icon: FileCheck },
+            { label: "With Abnormal Values", value: withAbnormal, icon: FileWarning },
+          ]}
+        />
       )}
 
-      <Panel title="Released Reports" bodyClassName="p-0">
+      <Panel title="Released Reports" note={released.length > 0 ? "newest first" : undefined} bodyClassName="p-0">
         {released.length === 0 ? (
           <EmptyState
-            icon={<FileCheck size={26} strokeWidth={1.5} />}
+            icon={<FileCheck strokeWidth={1.75} />}
             title="No report has been released yet"
             message="A report appears here once a pathologist releases the entered results. Until then it stays inside the laboratory and cannot be printed."
             action={
@@ -62,17 +74,17 @@ export default async function ReleasedReportsPage() {
             }
           />
         ) : (
-          <Table>
+          <Table aria-label="Released laboratory reports">
             <THead>
-              <TR>
-                <TH>Patient</TH>
-                <TH className="w-[252px]">Investigation</TH>
-                <TH className="w-[136px]">Sample No.</TH>
-                <TH className="w-[164px]">Released</TH>
-                <TH className="w-[150px]">Released By</TH>
-                <TH className="w-[158px]">Abnormal</TH>
-                <TH className="w-[112px]" />
-              </TR>
+              <tr>
+                <TH className="min-w-[200px]">Patient</TH>
+                <TH className="min-w-[180px]">Investigation</TH>
+                <TH className="w-[1%]">Sample No.</TH>
+                <TH className="w-[1%]">Released</TH>
+                <TH>Released By</TH>
+                <TH className="min-w-[150px]">Abnormal</TH>
+                <TH className="w-[1%]" srLabel="Print" />
+              </tr>
             </THead>
             <TBody>
               {released.map((r) => (
@@ -81,22 +93,23 @@ export default async function ReleasedReportsPage() {
                   data-critical-row={r.flags.critical > 0 || undefined}
                   className={r.flags.critical > 0 ? CRITICAL_ROW : undefined}
                 >
-                  <TD className="whitespace-nowrap">
-                    <Link
+                  <TD className="py-[10px]">
+                    {/* One identity cell (UI-06): the name opens the order; the UHID and age / sex under it. */}
+                    <PatientCell
+                      name={r.patient.name}
                       href={`/lab/results/${r.order.id}`}
-                      className="font-semibold tracking-[-0.005em] text-ink hover:text-accent hover:underline"
-                    >
-                      {r.patient.name}
-                    </Link>
-                    <span className="block font-mono text-[11.5px] font-normal tnum text-ink-3">{r.patient.uhid}</span>
+                      uhid={r.patient.uhid}
+                      age={r.patient.age}
+                      sex={r.patient.sex}
+                    />
                   </TD>
-                  <TD className="text-ink">
-                    {r.order.testName}
-                    {r.order.amendedAt && <AmendedBadge className="ml-2" />}
+                  <TD className="py-[10px]">
+                    <span className="font-medium text-ink">{r.order.testName}</span>
+                    {r.order.amendedAt && <AmendedBadge className="ml-[8px]" />}
                   </TD>
                   <TDCode>{r.sample?.sampleNo ?? "–"}</TDCode>
-                  <TD className="tnum whitespace-nowrap text-[12px] text-ink-2">{fmtDateTime(r.validatedAt)}</TD>
-                  <TD className="text-[12px] text-ink-2">{r.validatedByName ?? "–"}</TD>
+                  <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtDateTime(r.validatedAt)}</TD>
+                  <TD className="text-label text-ink-2">{r.validatedByName ?? "–"}</TD>
                   <TD>
                     <FlagSummary flags={r.flags} abnormal={r.abnormalCount} total={r.resultCount} />
                   </TD>
@@ -105,7 +118,7 @@ export default async function ReleasedReportsPage() {
                       href={`/print/lab-report/${r.order.id}`}
                       className={buttonVariants({ variant: "secondary", size: "sm" })}
                     >
-                      <Printer size={11} strokeWidth={2.5} className="text-ink-3" />
+                      <Printer size={13} strokeWidth={2} aria-hidden className="text-ink-3" />
                       Report
                     </Link>
                   </TD>
@@ -116,19 +129,6 @@ export default async function ReleasedReportsPage() {
         )}
       </Panel>
     </>
-  );
-}
-
-function Figure({ label, value }: { label: string; value: number }) {
-  return (
-    <Stat
-      label={label}
-      value={
-        <span className="block text-[24px] font-semibold leading-none tracking-[-0.02em]">
-          {value}
-        </span>
-      }
-    />
   );
 }
 
