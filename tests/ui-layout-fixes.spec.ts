@@ -11,6 +11,11 @@ import { signInAs } from "./support/journey";
  *         takes keyboard focus is scrolled clear of them. Department names
  *         stay on one line (cut short, full name kept), so the doctors' row
  *         never covers them and the grid never scrolls past the table.
+ *         From the Appointments redesign (owner, 21 Oct 2026: "never
+ *         squeezed unreadable columns" on a phone) the grid is drawn from
+ *         768px; on a phone the day is the By consultant agenda, every free
+ *         slot a link (tests/appointments-redesign.spec.ts). The 390 cases
+ *         here are therefore taken at 768, the narrowest width with a grid.
  *  UI-09  The patient record's eight tabs all show: on one row at 1440, and
  *         wrapped (never clipped) on narrower screens; a tab's focus ring is
  *         drawn inside it.
@@ -25,7 +30,7 @@ import { signInAs } from "./support/journey";
 const WIDTHS = [
   { width: 1440, height: 900 },
   { width: 1024, height: 768 },
-  { width: 390, height: 844 },
+  { width: 768, height: 1024 },
 ];
 
 /** True when the point at the centre of `el` belongs to `el` (nothing drawn over it). */
@@ -261,7 +266,6 @@ const pct = (hidden: number) => `${Math.round(hidden * 100)}%`;
 for (const size of [
   { width: 1024, height: 768 },
   { width: 768, height: 1024 },
-  { width: 390, height: 844 },
 ]) {
   test(`UI-02: at ${size.width} a slot focused while partly under the slot times or past the right edge ends clear of both`, async ({
     page,
@@ -434,7 +438,7 @@ for (const size of [
 
 for (const size of [
   { width: 1024, height: 768 },
-  { width: 390, height: 844 },
+  { width: 768, height: 1024 },
 ]) {
   test(`UI-02: at ${size.width} coming back to the window leaves the grid where it was scrolled`, async ({ page }) => {
     const grid = await dayGrid(page, size);
@@ -507,7 +511,6 @@ const HEADER_WIDTHS = [
   { width: 1280, height: 800 },
   { width: 1024, height: 768 },
   { width: 768, height: 1024 },
-  { width: 390, height: 844 },
 ];
 
 /** Row 1's height at the default text size, in CSS px: one line of department names. */
@@ -654,7 +657,7 @@ for (const size of HEADER_WIDTHS) {
   });
 }
 
-for (const size of [HEADER_WIDTHS[0], HEADER_WIDTHS[2], HEADER_WIDTHS[4]]) {
+for (const size of [HEADER_WIDTHS[0], HEADER_WIDTHS[2], HEADER_WIDTHS[3]]) {
   test(`UI-02: at ${size.width} with larger header text, row 2 still starts where row 1's one line ends`, async ({ page }) => {
     const grid = await dayGrid(page, size);
     // As a browser's minimum font size of 20px would draw the header text.
