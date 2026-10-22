@@ -12,7 +12,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { SubmissionToken } from "@/components/submission-token";
-import { Input, Select } from "@/components/ui/field";
+import { Input, Label, Select } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
 import { PatientHeader } from "@/components/patient-header";
@@ -23,7 +23,7 @@ import {
   type DispenseLine,
   type RefusalCode,
 } from "../_lib/data";
-import { batchOptionLabel, Cap, DASH, Figure, RailList, RailRow, RefusalNotice } from "../_lib/ui";
+import { batchOptionLabel, DASH, Figure, RailList, RailRow, RefusalNotice } from "../_lib/ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
@@ -564,7 +564,7 @@ function StockItemForm({
       </Select>
       {change && (
         <div>
-          <Cap htmlFor={`stock-item-reason-${line.rx.id}`}>Reason for the change</Cap>
+          <Label htmlFor={`stock-item-reason-${line.rx.id}`}>Reason for the change</Label>
           <Input
             id={`stock-item-reason-${line.rx.id}`}
             name="reason"

@@ -10,7 +10,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { SubmissionToken } from "@/components/submission-token";
-import { Input, Select } from "@/components/ui/field";
+import { Input, Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import {
@@ -22,7 +22,7 @@ import {
   type IndentRow,
   type RefusalCode,
 } from "../_lib/data";
-import { Cap, DASH, Figure, RefusalNotice } from "../_lib/ui";
+import { DASH, Figure, RefusalNotice } from "../_lib/ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 
@@ -354,7 +354,7 @@ export default async function WardIndentsPage({
               <form action={raiseIndent} className="space-y-2.5">
                 <SubmissionToken />
                 <div>
-                  <Cap htmlFor="indent-ward">Ward</Cap>
+                  <Label htmlFor="indent-ward">Ward</Label>
                   {/* Nothing chosen for the ward (UI-14): ward and drug are picked. */}
                   <Select id="indent-ward" name="wardId" required defaultValue="">
                     <option value="" disabled>
@@ -368,7 +368,7 @@ export default async function WardIndentsPage({
                   </Select>
                 </div>
                 <div>
-                  <Cap htmlFor="indent-drug">Drug</Cap>
+                  <Label htmlFor="indent-drug">Drug</Label>
                   <Select id="indent-drug" name="drugId" required defaultValue="">
                     <option value="" disabled>
                       Choose a drug…
@@ -382,7 +382,7 @@ export default async function WardIndentsPage({
                   </Select>
                 </div>
                 <div>
-                  <Cap htmlFor="indent-quantity">Quantity</Cap>
+                  <Label htmlFor="indent-quantity">Quantity</Label>
                   <Input
                     id="indent-quantity"
                     name="qtyRequested"

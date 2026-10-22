@@ -102,19 +102,12 @@ export function Figure({
  */
 export { RailList, RailRow } from "@/components/ui/rail-list";
 
-/**
- * Field caption inside a compact tool — table-head weight, sitting on its
- * control, and tied to it by `htmlFor`, the control's `id` (UI-34), so a
- * screen reader names the field by its caption. The id is unique on the page:
- * a control drawn once per row carries the row's id in it.
+/*
+ * Field captions: the shared `Label htmlFor` (@/components/ui/field) since
+ * Wave 5 (UI-34, WAVE-PLAN section 12), tied to the control's `id` so a screen
+ * reader names the field by its caption. The id is unique on the page: a
+ * control drawn once per row carries the row's id in it.
  */
-export function Cap({ htmlFor, children }: { htmlFor: string; children: React.ReactNode }) {
-  return (
-    <label htmlFor={htmlFor} className="microlabel mb-1 block">
-      {children}
-    </label>
-  );
-}
 
 /* ── Refusals ────────────────────────────────────────────────────────────── */
 
