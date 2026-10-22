@@ -23,6 +23,13 @@ import { pageShown } from "./support/ui";
  *         Appointments", "Find Existing Patient"), and one Clear Filters at a
  *         time on the follow-up list: the empty state's when nothing matches
  *         (UI-49: "Clear filters" twice), the filter row's while rows show.
+ *  The redesign  What the new look must keep: the OPD Queue's figures are the
+ *         shared StatCells (no local Figure) and each visit is one row with
+ *         one PatientCell, the name its first link to the record; the
+ *         follow-up tabs are the shared FilterChips under the same name; the
+ *         follow-up record draws no page breadcrumb (the header's is the one
+ *         trail) and its Status caption still sits with its badges; My
+ *         Account keeps its notice hook and its form.
  *
  * The rules over the source run without a browser; the rest are page views.
  * READ ONLY: sign-ins and page views (nothing is booked, closed or changed).
@@ -162,5 +169,92 @@ test.describe("UI-28: today's appointments still to arrive, on the OPD Queue", (
       "aria-current",
       "page"
     );
+  });
+});
+
+/* ── The redesign: shared blocks, hooks kept, no page breadcrumb ─────────── */
+
+test.describe("the redesign keeps every hook and uses the shared set", () => {
+  test("the source: the shared pieces in place of the local copies (WAVE-PLAN section 12)", () => {
+    const opd = read(OPD);
+    expect(opd, "no local Figure on the OPD Queue").not.toMatch(/function Figure\b/);
+    expect(opd).not.toMatch(/const Divider\b/);
+    expect(opd).toContain('import { FigureValue, StatCell } from "@/components/ui/stat";');
+    expect(opd).toContain("<PatientCell");
+    // The row is still one stretched link to the record, with the quick view and Close visit above it.
+    expect(opd).toMatch(/<TR key=\{r\.id\} clickable className="relative">/);
+    expect(opd).toContain("stretch");
+    expect(opd).toContain("<CloseVisitControl");
+
+    const list = read(FOLLOW_UPS);
+    expect(list).toContain('import { FilterChips } from "@/components/ui/filter-chips";');
+    expect(list).toMatch(/<FilterChips\s+label="Follow-up tabs"/);
+    expect(list, "the hand-rolled chip row is gone").not.toContain('<nav aria-label="Follow-up tabs"');
+    expect(list).toContain("data-follow-up-phone");
+
+    const record = read("src/app/(app)/follow-ups/[id]/page.tsx");
+    expect(record, "no page breadcrumb on the follow-up record").not.toMatch(/breadcrumb=\{/);
+    expect(record).toContain('<StatCell label="Status"');
+
+    const account = read("src/app/(app)/account/page.tsx");
+    expect(account).toContain('role="alert"');
+    expect(account).toContain("data-password-change-required");
+    for (const name of ['name="current"', 'name="next"', 'name="confirm"']) expect(account).toContain(name);
+  });
+
+  test("/opd: figures on the shared card, one identity cell per visit, the name its first link", async ({ page }) => {
+    await signInAs(page, "front_desk");
+    await pageShown(page);
+    await expect(page.getByRole("heading", { level: 1, name: "OPD Queue" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: /breadcrumb/i }), "the header's breadcrumb only").toHaveCount(1);
+
+    const rows = page.locator("#main-content tbody tr");
+    const n = await rows.count();
+    test.skip(n === 0, "no OPD visit today in the current demo data");
+
+    // Booked Today counts the rows: its caption and its figure sit in one cell.
+    const booked = page.locator(".microlabel", { hasText: /^Booked Today$/ }).locator("..");
+    await expect(booked).toContainText(String(n));
+    await expect(page.locator("#main-content thead th")).toHaveText(["Token", "Patient", "Consultant", "Booked", "Status"]);
+
+    for (const row of await rows.all()) {
+      const cell = row.locator("[data-patient-cell]");
+      await expect(cell).toHaveCount(1);
+      await expect(cell).toContainText(/RFH\/\d{4}\/\d+/);
+      await expect(row.getByRole("link").first()).toHaveAttribute("href", /^\/patients\/\d+$/);
+    }
+  });
+
+  test("/follow-ups: the tabs are the shared chips, with their counts and the current tab marked", async ({ page }) => {
+    await signInAs(page, "front_desk");
+    await page.goto("/follow-ups?view=all");
+    await pageShown(page);
+    const tabs = page.getByRole("navigation", { name: "Follow-up tabs" });
+    const links = tabs.getByRole("link");
+    await expect(links).toHaveCount(5);
+    for (const [i, label] of ["Overdue", "Due this week", "Upcoming", "Booked", "All"].entries()) {
+      await expect(links.nth(i)).toHaveText(new RegExp(`^${label}\\s*[\\d,]+$`));
+    }
+    await expect(tabs.getByRole("link", { name: /^All/ })).toHaveAttribute("aria-current", "page");
+    await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
+  });
+
+  test("/follow-ups/[id]: no page breadcrumb; the Status caption sits with its badges", async ({ page }) => {
+    await signInAs(page, "front_desk");
+    await page.goto("/follow-ups?view=all");
+    await pageShown(page);
+    const first = page.locator('#main-content tbody tr a[href^="/follow-ups/"]').first();
+    test.skip((await first.count()) === 0, "no follow-up in the current demo data");
+    const href = (await first.getAttribute("href"))!.replace(/#.*$/, "");
+    await page.goto(href);
+    await pageShown(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Follow-up" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: /breadcrumb/i }), "the header's breadcrumb only").toHaveCount(1);
+    await expect(page.locator("#main-content").getByRole("link", { name: "Follow-ups", exact: true })).toHaveCount(0);
+    const status = page.getByText("Status", { exact: true }).first().locator("..");
+    await expect(status.locator("span.rounded-chip").first()).toBeVisible();
+    for (const title of ["Instructions", "History", "Outcome"]) {
+      await expect(page.getByRole("heading", { level: 2, name: title, exact: true })).toBeVisible();
+    }
   });
 });
