@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Siren } from "lucide-react";
+import { ArrowLeft, Siren } from "lucide-react";
 import { asc, eq } from "drizzle-orm";
 import { consultant, db, patient, payer, first } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
@@ -19,11 +19,13 @@ import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { InpatientNotice } from "@/components/inpatient-notice";
 import { withParams } from "../../appointments/_lib/scheduling";
-import { PatientPicker, StepTitle } from "../../appointments/_lib/scheduling-ui";
+import { PatientPicker } from "../../appointments/_lib/scheduling-ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { readCasualtyComplaint } from "@/lib/casualty-draft";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
+import { HeadingFacts } from "../_components/board-ui";
+import { AcuityChoice, ArrivalFooter } from "../_components/intake-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -34,35 +36,12 @@ export const dynamic = "force-dynamic";
  *
  * Acuity comes before everything a clerk would normally ask, because on a bad
  * afternoon it is the only field that will get filled properly.
+ *
+ * Layout: the page header (no page breadcrumb: the app header carries the one
+ * breadcrumb), the patient, then one panel per step titled with its basis
+ * beside it (Triage, Receiving Consultant, Payer) and the footer with Register
+ * Arrival.
  */
-
-/** What each acuity commits the department to. Shown on the control itself. */
-const ACUITY_NOTE: Record<string, string> = {
-  red: "Life-threatening: resuscitation bay, seen without waiting",
-  amber: "Urgent: seen ahead of the standard queue",
-  green: "Standard: waits for the next free consultant",
-};
-
-const ACUITY_CHIP: Record<string, { idle: string; checked: string }> = {
-  critical: {
-    idle: "border-critical-border bg-critical-soft/50 hover:bg-critical-soft",
-    checked: "peer-checked:border-critical peer-checked:bg-critical-soft",
-  },
-  warn: {
-    idle: "border-warn-border bg-warn-soft/50 hover:bg-warn-soft",
-    checked: "peer-checked:border-warn peer-checked:bg-warn-soft",
-  },
-  ok: {
-    idle: "border-ok-border bg-ok-soft/50 hover:bg-ok-soft",
-    checked: "peer-checked:border-ok peer-checked:bg-ok-soft",
-  },
-};
-
-const ACUITY_TEXT: Record<string, string> = {
-  critical: "text-critical",
-  warn: "text-warn",
-  ok: "text-ok",
-};
 
 const PAYER_TYPE_LABEL: Record<string, string> = {
   cash: "Self-paying",
@@ -149,21 +128,13 @@ export default async function CasualtyIntakePage({
     <>
       <PageHeader
         title="Casualty Arrival"
-        subtitle={`Emergency department · triaged ${fmtDateTime(now)}`}
-        breadcrumb={
-          <>
-            <Link href="/emergency" className="hover:text-accent hover:underline">
-              Casualty
-            </Link>
-            <span className="mx-1.5">/</span>
-            <span>Register Arrival</span>
-          </>
-        }
+        subtitle={<HeadingFacts facts={["Emergency department", `triaged ${fmtDateTime(now)}`]} />}
         actions={
           <Link
             href="/emergency"
-            className={buttonVariants({ variant: "secondary", size: "md" })}
+            className={cn(buttonVariants({ variant: "secondary", size: "md" }), "w-full sm:w-auto")}
           >
+            <ArrowLeft size={14} strokeWidth={2} aria-hidden />
             Back to board
           </Link>
         }
@@ -196,56 +167,15 @@ export default async function CasualtyIntakePage({
           <InpatientNotice
             patientId={selectedPatient.id}
             patientName={selectedPatient.name}
+            className="mb-[20px]"
             consequence="Registering this arrival opens a separate casualty visit beside the inpatient stay. Check with the ward that this is a new presentation before triaging."
           />
 
-          {/* ── 2 · Triage ─────────────────────────────────────────────── */}
-          <Panel
-            className="mb-4"
-            bodyClassName="px-[20px] py-[16px]"
-            title={<StepTitle n={2} label="Triage" note="· acuity decides the board order" />}
-          >
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              {TRIAGE_LEVELS.map((l) => {
-                const chip = ACUITY_CHIP[l.tone];
-                const [head, tail] = l.label.split(": ");
-                return (
-                  <label key={l.value} className="min-w-0">
-                    <input
-                      type="radio"
-                      name="level"
-                      value={l.value}
-                      required
-                      defaultChecked={l.value === level}
-                      className="peer sr-only"
-                    />
-                    <span
-                      className={cn(
-                        "flex h-[54px] cursor-pointer flex-col justify-center rounded-[5px] border px-3",
-                        chip.idle,
-                        chip.checked,
-                        "peer-checked:shadow-[var(--shadow-card)]",
-                        "peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-accent"
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "text-[13px] font-semibold leading-tight tracking-[-0.01em]",
-                          ACUITY_TEXT[l.tone]
-                        )}
-                      >
-                        {head}: {tail}
-                      </span>
-                      <span className="mt-0.5 truncate text-[11px] leading-tight text-ink-2">
-                        {ACUITY_NOTE[l.value]}
-                      </span>
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
+          {/* ── Triage ──────────────────────────────────────────────────── */}
+          <Panel className="mb-[20px]" title="Triage" note="acuity decides the board order">
+            <AcuityChoice chosen={level} />
 
-            <FieldGrid className="mt-4">
+            <FieldGrid className="mt-[20px]">
               <Field
                 label="Presenting complaint"
                 required
@@ -273,12 +203,12 @@ export default async function CasualtyIntakePage({
             </FieldGrid>
           </Panel>
 
-          {/* ── 3 · Receiving consultant ───────────────────────────────── */}
+          {/* ── Receiving consultant ───────────────────────────────────── */}
           <Panel
-            className="mb-4"
+            className="mb-[20px]"
             bodyClassName="p-[16px]"
-            title={<StepTitle n={3} label="Receiving Consultant" />}
-            actions={<span className="text-[11px] text-ink-3">{dept}</span>}
+            title="Receiving Consultant"
+            actions={<span className="text-label text-ink-3">{dept}</span>}
           >
             <div className="mb-2 flex flex-wrap gap-1.5">
               {departments.map((d) => (
@@ -334,12 +264,8 @@ export default async function CasualtyIntakePage({
             </div>
           </Panel>
 
-          {/* ── 4 · Payer ──────────────────────────────────────────────── */}
-          <Panel
-            className="mb-4"
-            bodyClassName="px-[20px] py-[16px]"
-            title={<StepTitle n={4} label="Payer" />}
-          >
+          {/* ── Payer ──────────────────────────────────────────────────── */}
+          <Panel className="mb-[20px]" title="Payer">
             <FieldGrid>
               <Field
                 label="Billed to"
@@ -363,8 +289,15 @@ export default async function CasualtyIntakePage({
             </FieldGrid>
           </Panel>
 
-          <div className="flex items-center justify-between gap-4 rounded-md border border-line bg-white px-3.5 py-2.5 shadow-[var(--shadow-card)]">
-            <p className="text-[11.5px] text-ink-3">
+          <ArrivalFooter
+            action={
+              <SubmitButton size="lg" className="w-full sm:w-auto">
+                <Siren size={15} strokeWidth={2} />
+                Register Arrival
+              </SubmitButton>
+            }
+          >
+            <p>
               Registering the arrival opens an OPD encounter for{" "}
               <span className="font-semibold text-ink">{selectedPatient.name}</span> under{" "}
               <span className="font-semibold text-ink">{chosen.name}</span> at{" "}
@@ -373,11 +306,7 @@ export default async function CasualtyIntakePage({
               </span>
               , and places them on the casualty board by acuity.
             </p>
-            <SubmitButton size="lg">
-              <Siren size={15} strokeWidth={2} />
-              Register Arrival
-            </SubmitButton>
-          </div>
+          </ArrivalFooter>
         </form>
       )}
     </>
