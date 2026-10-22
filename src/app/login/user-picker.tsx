@@ -148,19 +148,19 @@ export function UserPicker({ users }: { users: PickerUser[] }) {
                       </span>
 
                       <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate text-[15px] font-semibold lg:max-xl:whitespace-normal leading-[20px] tracking-[-0.01em] text-brand-navy h-680:text-[14px] h-680:leading-[18px]">
+                        <span className="truncate text-[15px] font-semibold lg:max-xl:whitespace-normal leading-[20px] tracking-[-0.01em] text-brand-navy lg:max-xl:text-[14px] lg:max-xl:leading-[18px] h-680:text-[14px] h-680:leading-[18px]">
                           {u.name}
                         </span>
                         <span
                           aria-hidden
-                          className="mt-[2px] truncate text-[11px] font-semibold uppercase lg:max-xl:whitespace-normal leading-[16px] tracking-[0.08em] text-brand-ink-2 h-680:mt-[1px]"
+                          className="mt-[2px] truncate text-[11px] font-semibold uppercase lg:max-xl:whitespace-normal leading-[16px] tracking-[0.08em] text-brand-ink-2 lg:max-xl:text-[10.5px] lg:max-xl:tracking-[0.05em] h-680:mt-[1px]"
                         >
                           {u.roleLabel}
                         </span>
                         {/* What the login can do: on phones, tablets and tall
                             desktop windows; shed first as a desktop window gets
                             shorter, and while the password form is open. */}
-                        <span className="mt-[6px] line-clamp-2 text-[13px] leading-[18px] text-brand-ink-2 lg:mt-[4px] lg:line-clamp-1 lg:text-[12.5px] lg:[@media(max-height:960px)]:hidden h-860:hidden lg:[main:has(details[open])_&]:hidden">
+                        <span className="mt-[6px] line-clamp-2 text-[13px] leading-[18px] text-brand-ink-2 lg:mt-[4px] lg:line-clamp-1 lg:text-[12.5px] lg:[@media(max-height:960px)]:hidden lg:max-xl:[@media(max-height:1024px)]:hidden h-860:hidden lg:[main:has(details[open])_&]:hidden">
                           {u.scope}
                         </span>
                       </span>
