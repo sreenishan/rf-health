@@ -10,6 +10,7 @@ import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { PatientCell } from "@/components/patient-cell";
 import { BillingSummary, type BillingFigure } from "./_lib/worklist-summary";
+import { worklistAction } from "./_lib/worklist-action";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -26,8 +27,13 @@ export const dynamic = "force-dynamic";
  * payer under it), so the amounts and the row's action stay in view at 1024px.
  * Each row's state ("N to post" or "All posted") sits under its To Post amount.
  *
+ * Oldest waiting first, by the Closed date (D-49, in getBillableEncounters).
+ * Each row has one action, named for the next step and primary only where a
+ * final bill is ready (D-49 / UI-40, ./_lib/worklist-action.ts).
+ *
  * Test hooks: each row's links to /patients/<id> and /billing/<encounterId>;
- * the summary's "Encounters open" label followed by the row count.
+ * `data-closed-at` on each row (its Closed instant, ISO); the summary's
+ * "Encounters open" label followed by the row count.
  */
 export default async function BillingQueuePage() {
   await requirePageAccess();
@@ -70,7 +76,7 @@ export default async function BillingQueuePage() {
         title="Billable Encounters"
         subtitle={
           rows.length
-            ? "Discharged inpatients and consulted outpatients waiting to be invoiced"
+            ? "Discharged inpatients and consulted outpatients waiting to be invoiced, oldest first"
             : "Nothing waiting to be billed"
         }
         actions={
@@ -112,56 +118,59 @@ export default async function BillingQueuePage() {
               </tr>
             </THead>
             <TBody>
-              {rows.map((r) => (
-                <TR key={r.encounterId}>
-                  <TD className="py-[10px]">
-                    {/* One identity cell (UI-06): the name opens the record, the
-                        visit type beside it, the UHID and the payer under it. */}
-                    <PatientCell
-                      name={r.patientName}
-                      href={`/patients/${r.patientId}`}
-                      uhid={r.uhid}
-                      meta={r.payerName}
-                      trailing={<Badge tone="neutral">{r.type.toUpperCase()}</Badge>}
-                    />
-                  </TD>
-                  <TD className="py-[10px] text-label text-ink-2">
-                    {r.consultantName}
-                    <span className="block text-[12px] leading-[16px] text-ink-3">{r.department}</span>
-                  </TD>
-                  <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtDate(r.closedAt)}</TD>
-                  <TD numeric className="whitespace-nowrap py-[10px]">
-                    {r.unbilledAmount > 0 ? (
-                      <span className="block font-semibold text-warn">{inr(r.unbilledAmount)}</span>
-                    ) : (
-                      <span className="block text-label text-ink-3">–</span>
-                    )}
-                    <span className="mt-[4px] flex justify-end">
-                      {r.unbilledCount > 0 ? (
-                        <StatusPill tone="warn">{r.unbilledCount} to post</StatusPill>
+              {rows.map((r) => {
+                const action = worklistAction(r);
+                return (
+                  <TR key={r.encounterId} data-closed-at={r.closedAt.toISOString()}>
+                    <TD className="py-[10px]">
+                      {/* One identity cell (UI-06): the name opens the record, the
+                          visit type beside it, the UHID and the payer under it. */}
+                      <PatientCell
+                        name={r.patientName}
+                        href={`/patients/${r.patientId}`}
+                        uhid={r.uhid}
+                        meta={r.payerName}
+                        trailing={<Badge tone="neutral">{r.type.toUpperCase()}</Badge>}
+                      />
+                    </TD>
+                    <TD className="py-[10px] text-label text-ink-2">
+                      {r.consultantName}
+                      <span className="block text-[12px] leading-[16px] text-ink-3">{r.department}</span>
+                    </TD>
+                    <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtDate(r.closedAt)}</TD>
+                    <TD numeric className="whitespace-nowrap py-[10px]">
+                      {r.unbilledAmount > 0 ? (
+                        <span className="block font-semibold text-warn">{inr(r.unbilledAmount)}</span>
                       ) : (
-                        <StatusPill tone="ok">All posted</StatusPill>
+                        <span className="block text-label text-ink-3">–</span>
                       )}
-                    </span>
-                  </TD>
-                  <TD
-                    numeric
-                    className={
-                      r.postedTotal > 0 ? "whitespace-nowrap font-semibold" : "text-label text-ink-3"
-                    }
-                  >
-                    {r.postedTotal > 0 ? inr(r.postedTotal) : "–"}
-                  </TD>
-                  <TD className="text-right">
-                    <Link
-                      href={`/billing/${r.encounterId}`}
-                      className={buttonVariants({ variant: "primary", size: "sm" })}
+                      <span className="mt-[4px] flex justify-end">
+                        {r.unbilledCount > 0 ? (
+                          <StatusPill tone="warn">{r.unbilledCount} to post</StatusPill>
+                        ) : (
+                          <StatusPill tone="ok">All posted</StatusPill>
+                        )}
+                      </span>
+                    </TD>
+                    <TD
+                      numeric
+                      className={
+                        r.postedTotal > 0 ? "whitespace-nowrap font-semibold" : "text-label text-ink-3"
+                      }
                     >
-                      Post Charges
-                    </Link>
-                  </TD>
-                </TR>
-              ))}
+                      {r.postedTotal > 0 ? inr(r.postedTotal) : "–"}
+                    </TD>
+                    <TD className="text-right">
+                      <Link
+                        href={`/billing/${r.encounterId}`}
+                        className={buttonVariants({ variant: action.primary ? "primary" : "secondary", size: "sm" })}
+                      >
+                        {action.label}
+                      </Link>
+                    </TD>
+                  </TR>
+                );
+              })}
             </TBody>
             <tfoot className="border-t-2 border-ink">
               <tr>
