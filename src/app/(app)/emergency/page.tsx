@@ -128,7 +128,17 @@ export default async function CasualtyPage({
           message: canRegister
             ? "Nobody has come through the emergency door since midnight. Register a walk-in or an ambulance arrival and it opens an OPD encounter the same moment it is triaged."
             : "Nobody has come through the emergency door since midnight, and nobody from an earlier day is still waiting. The front desk and the nurses register arrivals; each appears here the moment it is triaged.",
-          action: registerAction ?? (
+          // Secondary: the page header's Register Arrival is the one primary for
+          // that action (D21, D-50, UI-49: one main button per action).
+          action: canRegister ? (
+            <Link
+              href="/emergency/new"
+              className={cn(buttonVariants({ variant: "secondary", size: "md" }), "w-full sm:w-auto")}
+            >
+              <Siren size={15} strokeWidth={2} aria-hidden />
+              Register Arrival
+            </Link>
+          ) : (
             <Link href={landingFor(user.role)} className={buttonVariants({ variant: "secondary", size: "md" })}>
               Back to my worklist
             </Link>

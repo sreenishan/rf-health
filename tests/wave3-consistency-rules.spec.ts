@@ -120,6 +120,48 @@ test("one way back where a page breadcrumb led back: BackLink, the first header 
   }
 });
 
+test("one main button per action (D21): the empty board's Register Arrival is the secondary one", () => {
+  const board = read(BOARD);
+  // The page header holds the one primary Register Arrival: built once, placed once.
+  expect(board).toMatch(
+    /const registerAction = canRegister \? \(\s*<Link href="\/emergency\/new" className=\{cn\(buttonVariants\(\{ size: "md" \}\), "w-full sm:w-auto"\)\}>/
+  );
+  expect(board.match(/\bregisterAction\b/g) ?? [], "built once, placed once: the page header").toHaveLength(2);
+  expect(board).toContain("actions={registerAction}");
+  // The empty state repeats it as the secondary button, same words and target.
+  expect(board).toMatch(
+    /action: canRegister \? \(\s*<Link\s+href="\/emergency\/new"\s+className=\{cn\(buttonVariants\(\{ variant: "secondary", size: "md" \}\), "w-full sm:w-auto"\)\}\s*>\s*<Siren size=\{15\} strokeWidth=\{2\} aria-hidden \/>\s*Register Arrival\s*<\/Link>/
+  );
+});
+
+/** Each `<PageHeader … />` element of a source file, from its tag to its own closing line. */
+function pageHeaders(src: string): string[] {
+  const blocks: string[] = [];
+  for (let at = src.indexOf("<PageHeader"); at !== -1; at = src.indexOf("<PageHeader", at + 1)) {
+    const indent = src.slice(src.lastIndexOf("\n", at) + 1, at);
+    const oneLine = src.indexOf("/>", at);
+    const end = src.indexOf(`\n${indent}/>`, at);
+    // A header on one line closes on that line; otherwise on its own line at the tag's indent.
+    const close = src.slice(at, oneLine).includes("\n") ? end : oneLine;
+    expect(close, "PageHeader closes").toBeGreaterThan(at);
+    blocks.push(src.slice(at, close));
+  }
+  return blocks;
+}
+
+test("one header button size (D21): the wave's page header actions are md, 36px or 40px on touch", () => {
+  for (const file of SCREENS) {
+    const src = read(file);
+    const headers = pageHeaders(src);
+    expect(headers.length, `${file}: a page header`).toBeGreaterThan(0);
+    for (const header of headers) {
+      expect(header, file).not.toMatch(/size: "(sm|lg)"/);
+    }
+  }
+  // The actions built beside the header are md too.
+  expect(read(CONSULT)).toMatch(/const printLink = \(\s*<Link href=\{printHref\} className=\{buttonVariants\(\{ variant: "secondary", size: "md" \}\)\}>/);
+});
+
 test("the ways back read as buttons do, in Title Case (D-50, D8): Casualty Arrival's is \"Back to Board\"", () => {
   const arrival = read(ARRIVAL);
   expect(arrival).toMatch(/<BackLink href="\/emergency" className="w-full sm:w-auto">\s*Back to Board\s*<\/BackLink>/);
