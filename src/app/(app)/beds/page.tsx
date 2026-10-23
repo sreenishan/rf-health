@@ -71,9 +71,9 @@ export default async function BedBoardPage({
       />
 
       {justAdmitted?.bed.occupant && (
-        <div className="mb-[20px] flex flex-wrap items-center justify-between gap-x-[16px] gap-y-[8px] rounded-card border border-ok-border bg-ok-soft px-[16px] py-[12px] text-label text-ok">
-          <span className="inline-flex min-w-0 items-center gap-[8px] font-medium">
-            <CheckCircle2 size={16} strokeWidth={2.25} aria-hidden className="shrink-0" />
+        <div className="mb-[20px] flex flex-wrap items-start justify-between gap-x-[16px] gap-y-[8px] rounded-card border border-ok-border bg-ok-soft px-gutter-sm py-[14px] text-body-sm text-ok sm:px-gutter">
+          <span className="inline-flex min-w-0 items-start gap-[12px] font-medium">
+            <CheckCircle2 size={16} strokeWidth={2.25} aria-hidden className="mt-[2px] shrink-0" />
             {justAdmitted.bed.occupant.patientName} admitted to {justAdmitted.ward.name} ·{" "}
             {justAdmitted.bed.bedNumber}
           </span>

@@ -13,7 +13,7 @@ import { MAINTENANCE_REASONS } from "@/lib/constants";
 import { ArrowLeft, BedDouble, CalendarClock, LogIn, LogOut, Sparkles, Unlock, Wrench, type LucideIcon } from "lucide-react";
 import { getTemplate } from "@/lib/templates";
 import { dayOfStay, inr } from "@/lib/money";
-import { fmtDateTime } from "@/lib/utils";
+import { cn, fmtDateTime } from "@/lib/utils";
 import { Badge, StatusBadge, StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { TextLink } from "@/components/ui/card";
@@ -21,6 +21,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, Stat } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { TONE_SOFT } from "@/components/ui/tone";
 import { PatientHeader } from "@/components/patient-header";
 import { BED_STATE_LABEL, findBoardBed } from "../board-data";
 import { BED_STATE_TONE } from "../board-ui";
@@ -587,13 +588,17 @@ function FlaggedReading({ value, flag }: { value: string | null; flag: string | 
   );
 }
 
-/** The heading of a housekeeping action on a free bed: a quiet icon tile, then the words. */
+/**
+ * The heading of a housekeeping action on a free bed: a quiet icon tile, then
+ * the words. The same tile as the surgery record's panel titles (28px, the
+ * control radius, the neutral tone's ground from TONE_SOFT).
+ */
 function ActionHeading({ icon: Icon, children }: { icon: LucideIcon; children: React.ReactNode }) {
   return (
     <h3 className="flex items-center gap-[10px] text-card-title font-semibold text-ink">
       <span
         aria-hidden
-        className="flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-control border border-line bg-surface-3 text-ink-3"
+        className={cn("flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-control border", TONE_SOFT.neutral)}
       >
         <Icon size={15} strokeWidth={2} />
       </span>

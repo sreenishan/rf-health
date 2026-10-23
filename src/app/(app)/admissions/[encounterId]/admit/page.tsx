@@ -208,16 +208,11 @@ export default async function AdmitPage({
         <div
           role="alert"
           data-open-stay
-          className="mb-[20px] flex items-start gap-[12px] rounded-card border border-critical-border bg-critical-soft px-gutter-sm py-[16px] sm:px-gutter"
+          className="mb-[20px] flex items-start gap-[12px] rounded-card border border-critical-border bg-critical-soft px-gutter-sm py-[14px] text-body-sm sm:px-gutter"
         >
-          <span
-            aria-hidden
-            className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-control border border-critical-border bg-surface text-critical"
-          >
-            <AlertTriangle size={16} strokeWidth={2.25} />
-          </span>
+          <AlertTriangle size={16} strokeWidth={2.25} aria-hidden className="mt-[2px] shrink-0 text-critical" />
           <div className="min-w-0">
-            <p className="text-body font-semibold text-ink">
+            <p className="font-semibold text-ink">
               {refused ? "Not admitted: " : ""}
               {pt.name} is already admitted
             </p>
@@ -548,10 +543,14 @@ export default async function AdmitPage({
   );
 }
 
-/** A warning above the form (a refused confirmation, a time out of bounds): the warn tone panel. */
+/**
+ * A warning above the form (a refused confirmation, a time out of bounds): the
+ * warn tone panel, on the wave's one notice metric (the surgery record's clash
+ * alert and the Bed Board's admitted line use the same).
+ */
 function Notice({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mb-[16px] flex items-start gap-[10px] rounded-card border border-warn-border bg-warn-soft px-[16px] py-[12px] text-body-sm text-warn">
+    <div className="mb-[20px] flex items-start gap-[12px] rounded-card border border-warn-border bg-warn-soft px-gutter-sm py-[14px] text-body-sm text-warn sm:px-gutter">
       <AlertTriangle size={16} strokeWidth={2.25} aria-hidden className="mt-[2px] shrink-0" />
       <p className="min-w-0">{children}</p>
     </div>
