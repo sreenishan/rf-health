@@ -101,7 +101,7 @@ test("a blood sugar past the panic limit, collected and entered by the lab", asy
   // 45 mg/dL: past the panic limit, so one result, outside range and critical.
   await entry.locator('input[name="v_0"]').fill("45");
   await entry.getByRole("button", { name: "Save Results" }).click();
-  await expect(page.getByText("Results saved. The report now awaits pathologist release.")).toBeVisible();
+  await expect(page.getByText("Results saved. The report now awaits release by the laboratory.")).toBeVisible();
 });
 
 test("UI-30: the correction form is closed until asked for; below 1280px the release comes straight after the results", async ({

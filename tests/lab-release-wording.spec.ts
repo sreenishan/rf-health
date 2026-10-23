@@ -22,7 +22,9 @@ import { pageShown, panel } from "./support/ui";
  *  - D-39 A also says "the laboratory releases" instead of "a pathologist
  *    releases" (ui-batch23 D2-1: no pathologist role exists, GAP-006): no
  *    laboratory screen names a pathologist (the order screen's own rule is in
- *    lab-result-screen-rules.spec.ts).
+ *    lab-result-screen-rules.spec.ts). The results-saved message follows it
+ *    (decision D9): "Results saved. The report now awaits release by the
+ *    laboratory." (was "... awaits pathologist release.").
  *  - Unchanged on purpose: the internal stage key `validated` and the stored
  *    columns `validated_at` / `validated_by` (no migration), and the print
  *    footer, which is with the advisers (D-40).
@@ -110,6 +112,34 @@ test("D-39 A: the laboratory releases; no laboratory screen says a pathologist d
   }
   expect(screenStrings(SCREENS["/lab/results"])).toContain("Nothing is waiting for release");
   expect(screenStrings(SCREENS["/lab/reports"]).join(" ")).toContain("once the laboratory releases the entered results");
+});
+
+/**
+ * Every message a server action file shows with flash(...): the first argument
+ * of each call, read with the TypeScript compiler.
+ */
+function flashMessages(file: string): string[] {
+  const sf = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const out: string[] = [];
+  const visit = (n: ts.Node) => {
+    if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "flash") {
+      const arg = n.arguments[0];
+      if (arg && (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg))) out.push(arg.text);
+      else if (arg && ts.isTemplateExpression(arg)) out.push(arg.head.text + arg.templateSpans.map((s) => s.literal.text).join(""));
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return out;
+}
+
+test("D-39 A (D9): the results-saved message says the laboratory releases the report, not a pathologist", () => {
+  const messages = flashMessages("src/app/actions/diagnostics.ts");
+  expect(messages, "the saved message").toContain("Results saved. The report now awaits release by the laboratory.");
+  expect(
+    messages.filter((m) => /pathologist/i.test(m)),
+    "no diagnostics message names a pathologist"
+  ).toEqual([]);
 });
 
 test("D-39 on a running server: the bench, Result Entry, the critical list and Released Reports never say Validated", async ({

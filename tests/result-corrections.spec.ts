@@ -210,7 +210,7 @@ test("a visit with a blood sugar, a blood grouping and two imaging studies", asy
   const entry = page.locator('form:has(input[name="labOrderId"]):has([name^="v_"])');
   await entry.locator('input[name="v_0"]').fill("126");
   await entry.getByRole("button", { name: "Save Results" }).click();
-  await toast(page, "Results saved. The report now awaits pathologist release.");
+  await toast(page, "Results saved. The report now awaits release by the laboratory.");
   await expect(resultRow(page, GLUCOSE)).toContainText("126");
 
   // Radiology: study A performed and reported, study B performed and left unsigned.
@@ -444,7 +444,7 @@ test("an amendment is refused for other roles, before release, without a change,
     await entry.locator('select[name="v_0"]').selectOption("B");
     await entry.locator('select[name="v_1"]').selectOption("Negative");
     await entry.getByRole("button", { name: "Save Results" }).click();
-    await toast(page, "Results saved. The report now awaits pathologist release.");
+    await toast(page, "Results saved. The report now awaits release by the laboratory.");
     expect(await crafted(page, `/lab/results/${groupingId}`, amendField, other)).toBe(
       "Nothing was saved. This report has not been released yet: correct the value before release instead."
     );
@@ -835,7 +835,7 @@ test("another consultant's visit: its amendment and addendum do not reach a doct
     const entry = page.locator('form:has(input[name="labOrderId"]):has([name^="v_"])');
     await entry.locator('select[name="v_0"]').selectOption("No growth");
     await entry.getByRole("button", { name: "Save Results" }).click();
-    await toast(page, "Results saved. The report now awaits pathologist release.");
+    await toast(page, "Results saved. The report now awaits release by the laboratory.");
 
     // Released by the laboratory login, signed in on this page already.
     await openOrder(page, cultureId, CULTURE);

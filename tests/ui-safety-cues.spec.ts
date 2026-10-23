@@ -326,7 +326,7 @@ test("UI-04: a critical value is set apart from an out-of-range one on Result En
     const entry = page.locator('form:has(input[name="labOrderId"]):has([name^="v_"])');
     for (const [i, v] of values.entries()) await entry.locator(`input[name="v_${i}"]`).fill(v);
     await entry.getByRole("button", { name: "Save Results" }).click();
-    await toast(page, "Results saved. The report now awaits pathologist release.");
+    await toast(page, "Results saved. The report now awaits release by the laboratory.");
   }
 
   // Awaiting Release (D-39): the critical panel first in red and tinted; the low one says L, not H.

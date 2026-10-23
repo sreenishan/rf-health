@@ -338,7 +338,7 @@ async function enteredBloodSugar(page: Page, p: NewPatient): Promise<string> {
   const entry = page.locator('form:has(input[name="labOrderId"]):has([name^="v_"])');
   await entry.locator('input[name="v_0"]').fill("126");
   await entry.getByRole("button", { name: "Save Results" }).click();
-  await toast(page, "Results saved. The report now awaits pathologist release.");
+  await toast(page, "Results saved. The report now awaits release by the laboratory.");
   await expect(resultRow(page, GLUCOSE)).toContainText("126");
   return id;
 }

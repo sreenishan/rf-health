@@ -701,7 +701,7 @@ test("each issued document names the consultant of its own time, through two con
     await choices.nth(i).selectOption(value!);
   }
   await entry.getByRole("button", { name: "Save Results" }).click();
-  await expect(page.getByText("Results saved. The report now awaits pathologist release.")).toBeVisible();
+  await expect(page.getByText("Results saved. The report now awaits release by the laboratory.")).toBeVisible();
   // Release Report asks once, inline (D-43); Confirm releases.
   await releaseReport(page);
   await page.waitForURL(/\/print\/lab-report\/\d+$/);

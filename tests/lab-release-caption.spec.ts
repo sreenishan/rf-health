@@ -115,13 +115,13 @@ test("a visit with a blood sugar and a blood grouping, both entered by the lab",
   await openOrder(page, rbsId, RBS);
   await entry.locator('input[name="v_0"]').fill("142");
   await entry.getByRole("button", { name: "Save Results" }).click();
-  await expect(page.getByText("Results saved. The report now awaits pathologist release.")).toBeVisible();
+  await expect(page.getByText("Results saved. The report now awaits release by the laboratory.")).toBeVisible();
 
   await openOrder(page, groupingId, GROUPING);
   await entry.locator('select[name="v_0"]').selectOption("O");
   await entry.locator('select[name="v_1"]').selectOption("Positive");
   await entry.getByRole("button", { name: "Save Results" }).click();
-  await expect(page.getByText("Results saved. The report now awaits pathologist release.")).toBeVisible();
+  await expect(page.getByText("Results saved. The report now awaits release by the laboratory.")).toBeVisible();
 });
 
 test("before release, the result screen names the login that entered the results", async ({ page }) => {
