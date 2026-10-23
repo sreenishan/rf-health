@@ -78,8 +78,12 @@ export const dynamic = "force-dynamic";
 const NOTE_BODY = "px-gutter-sm py-[16px] sm:px-gutter";
 /** The rail lists: rows on the gutter, hairlines between them. */
 const RAIL_BODY = "px-gutter-sm py-[4px] sm:px-gutter";
-/** A compact control inside a table row (the released 32px field, 36px on touch). */
-const CELL_CONTROL = "h-[32px] pointer-coarse:h-[36px]";
+/**
+ * A compact control inside a table row: the wave's one row-tool height, the
+ * small button's (30px, 40px on touch), as the bench's Collect and the
+ * pharmacy's issue and indent controls have it.
+ */
+const CELL_CONTROL = "h-[30px] pointer-coarse:h-[40px]";
 
 export default async function LabOrderPage({
   params,
