@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { asc, eq } from "drizzle-orm";
+import { asc } from "drizzle-orm";
+import { PencilLine, ReceiptText } from "lucide-react";
 import { db, service } from "@/lib/db";
 import { BILL_CATEGORIES } from "@/lib/constants";
 import { inr } from "@/lib/money";
@@ -15,6 +16,15 @@ import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
+/** A row's Edit link: a quiet accent action, 30px tall (40px on touch). Its name is "Edit <service>". */
+const EDIT_LINK =
+  "-mx-[8px] inline-flex h-[30px] items-center gap-[5px] whitespace-nowrap rounded-control px-[8px] text-label font-medium text-accent hover:bg-accent-soft active:bg-accent-soft/70 pointer-coarse:h-[40px]";
+
+/**
+ * Services & Tariffs: every chargeable service, its bill category and its rate. The list on the left (the full
+ * width below 1536px), the Add or Edit form beside it. Presentation only: the rows, the form, its fields and
+ * its one-time submission token are as before.
+ */
 export default async function MastersServicesPage({
   searchParams,
 }: {
@@ -30,11 +40,15 @@ export default async function MastersServicesPage({
       <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
       <MastersNav active="/masters/services" />
 
-      <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-12 2xl:col-span-8">
+      <div className="grid grid-cols-12 gap-stack">
+        <div className="col-span-12 min-w-0 2xl:col-span-8">
           <Panel title={`Service Master (${rows.length} items)`} bodyClassName="p-0">
             {rows.length === 0 ? (
-              <EmptyState title="No services" message="Add the first chargeable service with the Add Service form." />
+              <EmptyState
+                icon={<ReceiptText strokeWidth={1.75} />}
+                title="No services"
+                message="Add the first chargeable service with the Add Service form."
+              />
             ) : (
               <Table>
                 <THead>
@@ -42,7 +56,7 @@ export default async function MastersServicesPage({
                     <TH>Service</TH>
                     <TH>Category</TH>
                     <TH numeric>Rate</TH>
-                    <TH>
+                    <TH className="w-[1%]">
                       <span className="sr-only">Actions</span>
                     </TH>
                   </TR>
@@ -54,13 +68,12 @@ export default async function MastersServicesPage({
                       <TD>
                         <Badge tone="neutral">{r.category}</Badge>
                       </TD>
-                      <TD numeric>{inr(r.rate)}</TD>
+                      <TD numeric className="font-medium">
+                        {inr(r.rate)}
+                      </TD>
                       <TD>
-                        <Link
-                          href={`/masters/services?edit=${r.id}`}
-                          aria-label={`Edit ${r.name}`}
-                          className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
-                        >
+                        <Link href={`/masters/services?edit=${r.id}`} aria-label={`Edit ${r.name}`} className={EDIT_LINK}>
+                          <PencilLine size={13} strokeWidth={2} aria-hidden />
                           Edit
                         </Link>
                       </TD>
@@ -98,7 +111,7 @@ export default async function MastersServicesPage({
                   <Input name="rate" type="number" min={0} defaultValue={editing?.rate} required />
                 </Field>
               </FieldGrid>
-              <div className="mt-4 flex justify-end border-t border-line pt-3">
+              <div className="mt-[20px] flex flex-wrap items-center justify-end gap-[8px] border-t border-line pt-[16px]">
                 <SubmitButton>{editing ? "Save Changes" : "Add Service"}</SubmitButton>
               </div>
             </form>

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, sql } from "drizzle-orm";
+import { Hotel, Info, PencilLine } from "lucide-react";
 import { db, ward, bed } from "@/lib/db";
 import { inr } from "@/lib/money";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
@@ -13,6 +14,15 @@ import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
+/** A row's Edit link: a quiet accent action, 30px tall (40px on touch). Its name is "Edit <ward>". */
+const EDIT_LINK =
+  "-mx-[8px] inline-flex h-[30px] items-center gap-[5px] whitespace-nowrap rounded-control px-[8px] text-label font-medium text-accent hover:bg-accent-soft active:bg-accent-soft/70 pointer-coarse:h-[40px]";
+
+/**
+ * Wards: each ward's room type, its daily bed rate and how many beds it holds. The list on the left (the full
+ * width below 1536px), the Add or Edit form beside it. Presentation only: the rows, the form, its fields and
+ * its one-time submission token are as before.
+ */
 export default async function MastersWardsPage({
   searchParams,
 }: {
@@ -33,11 +43,15 @@ export default async function MastersWardsPage({
       <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
       <MastersNav active="/masters/wards" />
 
-      <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-12 2xl:col-span-8">
+      <div className="grid grid-cols-12 gap-stack">
+        <div className="col-span-12 min-w-0 2xl:col-span-8">
           <Panel title={`Wards (${rows.length})`} bodyClassName="p-0">
             {rows.length === 0 ? (
-              <EmptyState title="No wards" message="Add the first ward with the Add Ward form." />
+              <EmptyState
+                icon={<Hotel strokeWidth={1.75} />}
+                title="No wards"
+                message="Add the first ward with the Add Ward form."
+              />
             ) : (
               <Table>
                 <THead>
@@ -46,7 +60,7 @@ export default async function MastersWardsPage({
                     <TH>Room Type</TH>
                     <TH numeric>Daily Rate</TH>
                     <TH numeric>Beds</TH>
-                    <TH>
+                    <TH className="w-[1%]">
                       <span className="sr-only">Actions</span>
                     </TH>
                   </TR>
@@ -55,15 +69,16 @@ export default async function MastersWardsPage({
                   {rows.map((r) => (
                     <TR key={r.id}>
                       <TD className="font-medium">{r.name}</TD>
-                      <TD>{r.roomType}</TD>
-                      <TD numeric>{inr(r.dailyRate)}</TD>
-                      <TD numeric>{counts.get(r.id) ?? 0}</TD>
+                      <TD className="text-ink-2">{r.roomType}</TD>
+                      <TD numeric className="font-medium">
+                        {inr(r.dailyRate)}
+                      </TD>
+                      <TD numeric className="text-ink-2">
+                        {counts.get(r.id) ?? 0}
+                      </TD>
                       <TD>
-                        <Link
-                          href={`/masters/wards?edit=${r.id}`}
-                          aria-label={`Edit ${r.name}`}
-                          className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
-                        >
+                        <Link href={`/masters/wards?edit=${r.id}`} aria-label={`Edit ${r.name}`} className={EDIT_LINK}>
+                          <PencilLine size={13} strokeWidth={2} aria-hidden />
                           Edit
                         </Link>
                       </TD>
@@ -91,10 +106,11 @@ export default async function MastersWardsPage({
                   <Input name="dailyRate" type="number" min={0} defaultValue={editing?.dailyRate} required />
                 </Field>
               </FieldGrid>
-              <p className="mt-2 text-[11px] text-ink-3">
-                A rate change applies to the next bed-day posted, never to a charge already billed.
+              <p className="mt-[16px] flex items-start gap-[6px] text-caption text-ink-3">
+                <Info size={14} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0" />
+                <span>A rate change applies to the next bed-day posted, never to a charge already billed.</span>
               </p>
-              <div className="mt-3 flex justify-end border-t border-line pt-3">
+              <div className="mt-[16px] flex flex-wrap items-center justify-end gap-[8px] border-t border-line pt-[16px]">
                 <SubmitButton>{editing ? "Save Changes" : "Add Ward"}</SubmitButton>
               </div>
             </form>
