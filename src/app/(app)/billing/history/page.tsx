@@ -89,7 +89,7 @@ export default async function BillHistoryPage() {
             title="No bills raised yet"
             message="A bill lands here the moment a clerk finalises one from the billing worklist. Everything already posted stays editable-free and re-printable from this list."
             action={
-              <Link href="/billing" className={buttonVariants({ variant: "primary" })}>
+              <Link href="/billing" className={buttonVariants({ variant: "secondary" })}>
                 Go to billable encounters
               </Link>
             }

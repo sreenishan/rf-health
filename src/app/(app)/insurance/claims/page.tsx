@@ -112,7 +112,7 @@ export default async function ClaimsPage() {
             message="A claim can be raised once a final bill exists on an encounter carried by a TPA or a corporate scheme. Bills are finalised at the billing desk; the payer's share of each one becomes the claimed amount here."
             action={
               canOpenPreauth ? (
-                <Link href="/insurance" className={buttonVariants({ variant: "primary" })}>
+                <Link href="/insurance" className={buttonVariants({ variant: "secondary" })}>
                   Go to pre-authorisation
                 </Link>
               ) : canOpenBilling ? (
