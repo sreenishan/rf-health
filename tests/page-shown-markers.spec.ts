@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { ERROR_SCREEN } from "./support/ui";
+import { ERROR_SCREEN, NOT_FOUND_SCREEN } from "./support/ui";
 
 /**
  * pageShown (tests/support/ui.ts) fails when an error screen is shown where a
@@ -39,6 +39,17 @@ test("the error screens' headings are the error marker", () => {
     expect(headings, file).toHaveLength(1);
     expect(headings[0], file).toMatch(ERROR_SCREEN);
   }
+});
+
+test("the not-found screen's heading is the not-found marker", () => {
+  const headings = h1s(read("src/app/(app)/not-found.tsx"));
+  expect(headings).toHaveLength(1);
+  expect(headings[0]).toMatch(NOT_FOUND_SCREEN);
+  const screens = (fs.readdirSync(path.join(REPO, "src/app"), { recursive: true, encoding: "utf8" }) as string[])
+    .map((f) => f.replace(/\\/g, "/"))
+    .filter((f) => /(^|\/)not-found\.(tsx|ts|jsx|js)$/.test(f))
+    .sort();
+  expect(screens, "pageShown knows every not-found screen the app has").toEqual(["(app)/not-found.tsx"]);
 });
 
 test("pageShown knows every error screen the app has", () => {
