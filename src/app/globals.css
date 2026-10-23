@@ -226,7 +226,12 @@ body {
 }
 
 /* Headings break into even lines; a text selection takes a soft teal. Base
-   layer, no layout effect: any utility on the element still wins. */
+   layer: any utility on the element still wins. A deliberate visible change
+   (Wave 1): a heading that wraps moves its line break to even the lines, e.g.
+   the dashboard greeting at 390px reads "Good morning, / Hospital
+   Administrator". One-line headings do not move. A heading that must not wrap
+   says so on itself (truncate, whitespace-nowrap), not only through an
+   ancestor, since text-wrap also sets text-wrap-mode. */
 @layer base {
   h1,
   h2,
