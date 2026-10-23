@@ -3,6 +3,8 @@ import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { fmtDate, fmtTime } from "@/lib/utils";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { StatusPill } from "@/components/ui/badge";
+import { vitalsReadings } from "../../doctor/_lib/vitals";
 
 /**
  * The five observations a nurse records, in the order they are actually taken.
@@ -52,6 +54,13 @@ export function VitalsFields({ span = 2 }: { span?: number }) {
  * sit in tabular columns a nurse can compare straight down. The last column
  * names who recorded each set (`recorders`: login names by id, from
  * `recorderNames` in @/lib/signers).
+ *
+ * D-45 (owner decision A, clinically confirmed): a temperature of 100.4 °F or
+ * more says "Fever" and an SpO₂ under 94% says "Low SpO₂" beside the figure,
+ * as words on the critical pill, never by colour alone. The rule is the
+ * vitals gauge's own (`vitalsReadings` in doctor/_lib/vitals.tsx, which also
+ * reads a value typed with its unit, "101.4 °F"), so the history and the
+ * gauge never disagree about a reading.
  */
 export function VitalsTable({ rows, recorders }: { rows: Vitals[]; recorders: ReadonlyMap<number, string> }) {
   return (
@@ -69,24 +78,46 @@ export function VitalsTable({ rows, recorders }: { rows: Vitals[]; recorders: Re
         </TR>
       </THead>
       <TBody>
-        {rows.map((v) => (
-          <TR key={v.id}>
-            <TD className="tnum whitespace-nowrap text-ink-2">{fmtDate(v.recordedAt)}</TD>
-            <TD className="tnum whitespace-nowrap text-ink-2">
-              <time dateTime={v.recordedAt.toISOString()}>{fmtTime(v.recordedAt)}</time>
-            </TD>
-            <TD className="tnum font-medium">{v.bp ?? "–"}</TD>
-            <TD className="tnum">{v.pulse ?? "–"}</TD>
-            <TD className="tnum">{v.temp ?? "–"}</TD>
-            <TD className="tnum">{v.spo2 ?? "–"}</TD>
-            <TD className="tnum text-ink-2">{v.weight ?? "–"}</TD>
-            <TD className="whitespace-nowrap text-[12px] text-ink-2">
-              {recordedByText(recorderName(recorders, v.recordedBy))}
-            </TD>
-          </TR>
-        ))}
+        {rows.map((v) => {
+          // The gauge's flags for this reading: "Fever" comes only from Temp, "Low" only from SpO₂.
+          const flags = vitalsReadings(v).map((r) => r.flag);
+          return (
+            <TR key={v.id}>
+              <TD className="tnum whitespace-nowrap text-ink-2">{fmtDate(v.recordedAt)}</TD>
+              <TD className="tnum whitespace-nowrap text-ink-2">
+                <time dateTime={v.recordedAt.toISOString()}>{fmtTime(v.recordedAt)}</time>
+              </TD>
+              <TD className="tnum font-medium">{v.bp ?? "–"}</TD>
+              <TD className="tnum">{v.pulse ?? "–"}</TD>
+              <TD className="tnum">
+                <Flagged value={v.temp} flag={flags.includes("Fever") ? "Fever" : null} />
+              </TD>
+              <TD className="tnum">
+                <Flagged value={v.spo2} flag={flags.includes("Low") ? "Low SpO₂" : null} />
+              </TD>
+              <TD className="tnum text-ink-2">{v.weight ?? "–"}</TD>
+              <TD className="whitespace-nowrap text-[12px] text-ink-2">
+                {recordedByText(recorderName(recorders, v.recordedBy))}
+              </TD>
+            </TR>
+          );
+        })}
       </TBody>
     </Table>
+  );
+}
+
+/**
+ * A history figure and, when the reading is flagged, its flag word beside it
+ * (wrapping under it in a narrow column). An empty value keeps the en dash.
+ */
+function Flagged({ value, flag }: { value: string | null; flag: string | null }) {
+  if (!flag) return <>{value ?? "–"}</>;
+  return (
+    <span data-vitals-flag={flag} className="inline-flex flex-wrap items-center gap-x-[6px] gap-y-[2px]">
+      <span className="font-semibold text-critical">{value}</span>
+      <StatusPill tone="critical">{flag}</StatusPill>
+    </span>
   );
 }
 
