@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
 /**
  * The analyser bench, in the two states the laboratory cares about: samples
  * on the bench with no numbers against them yet, and panels that have
- * numbers but no signature. The second list is the one that matters — an
+ * numbers but no signature. The second list is the one that matters: an
  * unreleased result is invisible to the ward and unprintable, so anything
  * sitting there is work the hospital is waiting on.
  *
