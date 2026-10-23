@@ -14,7 +14,7 @@ import { ApptStatus, Progress, TONE_TEXT, apptStatusMeta, type DashTone } from "
 
 /* ── Figure cards ────────────────────────────────────────────────────────── */
 
-type StackAt = 560 | 880;
+type StackAt = 560 | 980;
 
 /**
  * From this container width a count card sets its label over its number
@@ -26,9 +26,9 @@ const STACK: Record<StackAt, { card: string; note: string }> = {
     card: "@min-[560px]:flex-col @min-[560px]:flex-nowrap @min-[560px]:items-start @min-[560px]:justify-between @min-[560px]:gap-[2px] @min-[560px]:px-[14px] @min-[560px]:py-[11px]",
     note: "@min-[560px]:text-left",
   },
-  880: {
-    card: "@min-[880px]:flex-col @min-[880px]:flex-nowrap @min-[880px]:items-start @min-[880px]:justify-between @min-[880px]:gap-[2px] @min-[880px]:px-[14px] @min-[880px]:py-[11px]",
-    note: "@min-[880px]:text-left",
+  980: {
+    card: "@min-[980px]:flex-col @min-[980px]:flex-nowrap @min-[980px]:items-start @min-[980px]:justify-between @min-[980px]:gap-[2px] @min-[980px]:px-[14px] @min-[980px]:py-[11px]",
+    note: "@min-[980px]:text-left",
   },
 };
 
@@ -127,12 +127,15 @@ function BookedCard({
  * Container-query layouts. The summary measures its own width (`@container`),
  * so it fits whatever column the page gives it, sidebar open or not.
  *  - under 560px (phones): two columns, Booked across both, counts as rows;
- *  - 560 to 880px (tablets, narrow laptops): three columns, Booked across all;
- *  - from 880px: one row, Booked a little wider, counts stacked.
+ *  - 560 to 980px (tablets, laptops with the icon rail up to about 1100px,
+ *    1280px with the labelled rail): three columns, Booked across all;
+ *  - from 980px: one row, Booked a little wider, counts stacked. Below 980
+ *    a one-row count card is too narrow for its uppercase label (CONFIRMED,
+ *    NO-SHOW), which would run into the card's edge or break.
  */
 const DAY_GRID =
-  "grid grid-cols-2 gap-[8px] @min-[560px]:grid-cols-3 @min-[560px]:gap-[10px] @min-[880px]:grid-cols-[minmax(0,1.7fr)_repeat(6,minmax(0,1fr))] @min-[880px]:gap-[12px]";
-const DAY_BOOKED = "col-span-2 @min-[560px]:col-span-3 @min-[880px]:col-span-1";
+  "grid grid-cols-2 gap-[8px] @min-[560px]:grid-cols-3 @min-[560px]:gap-[10px] @min-[980px]:grid-cols-[minmax(0,1.7fr)_repeat(6,minmax(0,1fr))] @min-[980px]:gap-[12px]";
+const DAY_BOOKED = "col-span-2 @min-[560px]:col-span-3 @min-[980px]:col-span-1";
 
 const WEEK_GRID =
   "grid grid-cols-2 gap-[8px] @min-[560px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] @min-[560px]:gap-[12px]";
@@ -178,7 +181,7 @@ export function DaySummary({
       <ul className={DAY_GRID}>
         <BookedCard label="Booked" booked={bookedCount} capacity={capacity} className={DAY_BOOKED} />
         {counts.map((c) => (
-          <CountCard key={c.label} {...c} stackAt={880} />
+          <CountCard key={c.label} {...c} stackAt={980} />
         ))}
       </ul>
       <GridLegend className="mt-[10px]" />

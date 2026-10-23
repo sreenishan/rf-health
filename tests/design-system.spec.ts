@@ -87,11 +87,23 @@ async function style(el: Locator, props: string[]): Promise<Style> {
   }, props);
 }
 
-/** Focus an element the way a keyboard user would see it (keyboard modality, so :focus-visible applies). */
+/**
+ * Focus an element the way a keyboard user would see it (keyboard modality, so :focus-visible applies),
+ * then let its focus transitions finish: the base 150ms transition fades the edge and halo in, and a
+ * read taken mid-fade sees an in-between colour.
+ */
 async function keyboardFocus(page: Page, el: Locator): Promise<void> {
   await page.keyboard.press("Tab");
   await el.focus();
   await expect.poll(() => el.evaluate((n) => n === document.activeElement && (n as Element).matches(":focus-visible"))).toBe(true);
+  await el.evaluate((n) =>
+    Promise.all(
+      (n as Element)
+        .getAnimations()
+        .filter((a) => a instanceof CSSTransition)
+        .map((a) => a.finished.catch(() => undefined))
+    )
+  );
 }
 
 const rail = (page: Page) => page.locator("#app-sidebar");
@@ -293,6 +305,22 @@ test.describe("focus", () => {
     await page.emulateMedia({ forcedColors: "none" });
   });
 
+  test("the patient register search: one indicator, and still an outline in forced colours", async ({ page }) => {
+    await signInAs(page, "front_desk");
+    await page.goto("/patients");
+    await pageShown(page);
+    const search = page.getByRole("searchbox", { name: "Search the patient register" });
+    await keyboardFocus(page, search);
+    const f = await style(search, ["outline-style", "border-top-color"]);
+    expect(f["outline-style"], "no second indicator").toBe("none");
+    expect(f["border-top-color"]).toBe(ACCENT);
+
+    // Forced colours drop the box-shadows: the outline is what shows focus there.
+    await page.emulateMedia({ forcedColors: "active" });
+    expect((await style(search, ["outline-style"]))["outline-style"], "forced colours: a visible outline").not.toBe("none");
+    await page.emulateMedia({ forcedColors: "none" });
+  });
+
   test("the rail's ring is its light teal", async ({ page }) => {
     await signInAs(page, "admin");
     await page.goto("/dashboard");
@@ -447,6 +475,38 @@ test.describe("the rail", () => {
     await expect(last).toBeInViewport();
   });
 
+  test("icon mode: the group dividers sit on the icons' centre line, with or without a scrollbar", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1180, height: 768 });
+    await signInAs(page, "admin");
+    for (const saved of [null, "1"] as const) {
+      await saveRailChoice(context, page, saved);
+      await page.goto("/dashboard");
+      await pageShown(page);
+      const nav = rail(page).getByRole("navigation", { name: /navigation$/ });
+      // Headless Chromium draws no scrollbar, so a 12px right padding on the scroller stands in for a
+      // classic one: it narrows the groups the same way.
+      for (const gutter of [0, 12]) {
+        const offsets = await nav.evaluate((el, px) => {
+          (el.parentElement as HTMLElement).style.paddingRight = `${px}px`;
+          const centre = (n: Element) => {
+            const r = n.getBoundingClientRect();
+            return r.left + r.width / 2;
+          };
+          const out: number[] = [];
+          for (const group of Array.from(el.children)) {
+            const divider = group.querySelector(":scope > div[aria-hidden]");
+            const item = group.querySelector("a");
+            if (divider && item) out.push(Math.abs(centre(divider) - centre(item)));
+          }
+          (el.parentElement as HTMLElement).style.paddingRight = "";
+          return out;
+        }, gutter);
+        expect(offsets.length, "the administrator's menu has dividers between its groups").toBeGreaterThan(0);
+        for (const d of offsets) expect(d, `rail ${saved ?? "auto"}, ${gutter}px gutter: divider off the icon centre`).toBeLessThanOrEqual(0.5);
+      }
+    }
+  });
+
   test("icon mode: a tooltip names the control on keyboard focus", async ({ page, context }) => {
     await page.setViewportSize({ width: 1180, height: 800 });
     await signInAs(page, "admin");
@@ -469,7 +529,22 @@ test.describe("the rail", () => {
     await expect(home).toContainText("RF HEALTH");
     const hospital = home.locator("[title]");
     await expect(hospital).toHaveCount(1);
-    expect((await hospital.innerText()).trim(), "the hospital's name").not.toBe("");
+    const name = (await hospital.innerText()).trim();
+    expect(name, "the hospital's name").not.toBe("");
+    // Assistive technology hears the hospital in every mode: the visible name describes the
+    // link, hidden below xl in auto, and a screen-reader-only copy does when collapsed.
+    await expect(home).toHaveAccessibleDescription(name);
+    for (const [saved, w] of [
+      [null, 1180],
+      ["1", 1440],
+    ] as const) {
+      await saveRailChoice(context, page, saved);
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.goto("/dashboard");
+      await pageShown(page);
+      await expect(rail(page)).toHaveAttribute("data-rail", saved === "1" ? "collapsed" : "auto");
+      await expect(home, `rail ${saved ?? "auto"} at ${w}px`).toHaveAccessibleDescription(name);
+    }
     await expect(rail(page).getByRole("button", { name: /workspace/i })).toHaveCount(0);
     await expect(rail(page).locator("header")).toHaveCount(0);
     // The app header stays the first <header> in the document. React writes the bare
