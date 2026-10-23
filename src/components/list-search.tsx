@@ -15,7 +15,7 @@ import { LIST_QUERY_MAX } from "@/lib/list-search";
  *
  * With a query the bar shows Clear Search and "N of M <things>". `tone`
  * matches the panel it heads: "warn" inside a warn-bordered queue.
- * Server-compatible: no "use client".
+ * A server component: no client directive, no script.
  *
  * Test hooks: the form's role is search and its name is `label`; the field is
  * a searchbox named `label`, `name="q"`; Clear Search is a link to `action`.
