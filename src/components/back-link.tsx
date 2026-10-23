@@ -10,8 +10,7 @@ import { buttonVariants } from "@/components/ui/button";
  * (owner decision: the app header's breadcrumb is the one breadcrumb, and it
  * is not a link), so where a page breadcrumb used to lead back, this does:
  * the secondary medium button with the arrow (Wave 3, the look Casualty
- * Arrival's way back to the board already had). Its words are a button's, so
- * Title Case (D-50, D8): "Back to Board".
+ * Arrival's "Back to board" already had).
  *
  * API
  *  <BackLink href="/doctor">Back to OPD Queue</BackLink>

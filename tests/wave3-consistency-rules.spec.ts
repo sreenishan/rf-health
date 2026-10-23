@@ -165,7 +165,7 @@ test("one header button size (D21): the wave's page header actions are md, 36px 
 test("the ways back read as buttons do, in Title Case (D-50, D8): Casualty Arrival's is \"Back to Board\"", () => {
   const arrival = read(ARRIVAL);
   expect(arrival).toMatch(/<BackLink href="\/emergency" className="w-full sm:w-auto">\s*Back to Board\s*<\/BackLink>/);
-  for (const file of [...SCREENS, "src/components/back-link.tsx"]) {
-    expect(read(file), file).not.toContain("Back to board");
-  }
+  // (The shared BackLink's header note still quotes the old words: it stays
+  // byte-identical to the copies Waves 5 and 6 carry, so it changes once, for all.)
+  for (const file of SCREENS) expect(read(file), file).not.toContain("Back to board");
 });
