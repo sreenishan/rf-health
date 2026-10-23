@@ -76,7 +76,8 @@ test("D-39: the released stage reads Released; the stage keys and the other stag
 
 test("D-39: the StageBadge prints the stage's label, so a released order's badge reads Released everywhere", () => {
   const ui = read("src/app/(app)/lab/_lib/ui.tsx");
-  const badge = ui.match(/export function StageBadge[\s\S]*?\n}\n/)?.[0] ?? "";
+  // The checkout may have CRLF line ends (core.autocrlf on Windows).
+  const badge = ui.match(/export function StageBadge[\s\S]*?\r?\n}\r?\n/)?.[0] ?? "";
   expect(badge, "StageBadge in lab/_lib/ui.tsx").not.toBe("");
   expect(badge).toContain("{LAB_ORDER_STATUS[stage]}");
 });
