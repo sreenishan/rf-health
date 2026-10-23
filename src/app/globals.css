@@ -124,6 +124,10 @@
   --color-brand-ink-2: #4a5a6b;
   --color-brand-ink-3: var(--color-ink-3);
   --color-brand-line: #e2e7ed;
+  /* Sign-in field edge: 3:1 or better on white (3.42), on the password box ground #f8f9fb (3.25) and on the
+     canvas (3.13); the app's control-border is 2.93:1 on that box. Hover: the app's control edge hover (4.38). */
+  --color-brand-field: #7f8c9d;
+  --color-brand-field-hover: var(--color-control-border-hover);
 
   /* Two elevations, both faint and tinted navy rather than black. */
   --shadow-card: 0 1px 2px rgb(15 29 43 / 0.04);
@@ -182,6 +186,26 @@
   --container-dash-xl: 1280px;
   --container-dash-2xl: 1560px;
   --container-dash-3xl: 1760px;
+
+  /* ── Wave 1 design-system additions (22 Oct 2026). Names only; no existing value changed. ── */
+  /* Readable aliases. */
+  --color-canvas: var(--color-surface-2);
+  --color-focus: var(--color-accent);
+  /* Rail scrollbar thumb: 3.3:1 on the rail, so the thumb is findable (D-38 hidden-scrollbar finding). */
+  --color-rail-scroll: #527686;
+  /* Filled buttons: the released 1px drop plus a faint top highlight. */
+  --shadow-control: 0 1px 2px rgb(15 29 43 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.1);
+  /* Fields at rest (the field.tsx literal, tokenised). */
+  --shadow-field: inset 0 1px 1px rgb(15 29 43 / 0.03);
+  /* Modal surfaces: command palette, patient quick view, navigation drawer. */
+  --shadow-overlay: 0 24px 56px -12px rgb(15 29 43 / 0.3), 0 2px 6px rgb(15 29 43 / 0.06);
+  /* Type: 13px dense body (button md, compact tables) and 12px captions (hints, meta). */
+  --text-body-sm: 13px;
+  --text-body-sm--line-height: 20px;
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  /* Rail, drawers: the drawer keyframes' curve as a utility (ease-emphasized). */
+  --ease-emphasized: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html {
@@ -201,19 +225,46 @@ body {
   font-feature-settings: "cv11", "ss01";
 }
 
-/* Functional motion only: 150ms, ease-out, feedback — never decoration. */
-@media (prefers-reduced-motion: no-preference) {
-  a,
-  button,
-  input,
-  select,
-  textarea,
-  [data-interactive] {
-    transition:
-      background-color 150ms ease-out,
-      border-color 150ms ease-out,
-      color 150ms ease-out,
-      box-shadow 150ms ease-out;
+/* Headings break into even lines; a text selection takes a soft teal. Base
+   layer: any utility on the element still wins. A deliberate visible change
+   (Wave 1): a heading that wraps moves its line break to even the lines, e.g.
+   the dashboard greeting at 390px reads "Good morning, / Hospital
+   Administrator". One-line headings do not move. A heading that must not wrap
+   says so on itself (truncate, whitespace-nowrap), not only through an
+   ancestor, since text-wrap also sets text-wrap-mode. */
+@layer base {
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  ::selection {
+    background-color: rgb(15 118 110 / 0.18);
+  }
+}
+
+/* Functional motion only: 150ms, ease-out, feedback, never decoration. In the base layer, so an element's own
+   transition utilities (transition-opacity, duration-200 ...) take precedence. */
+@layer base {
+  @media (prefers-reduced-motion: no-preference) {
+    :where(a, button, input, select, textarea, summary, [data-interactive]) {
+      transition-property: color, background-color, border-color, box-shadow;
+      transition-duration: 150ms;
+      transition-timing-function: ease-out;
+    }
+  }
+}
+
+/* Reduced motion: a safety net for any transition or animation that is not guarded at its source
+   (the rail width, the content padding, chevrons). Unlayered and !important on purpose. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -222,8 +273,8 @@ body {
    so it follows the scroll position with no script. */
 .table-scroll {
   background:
-    linear-gradient(to right, #fff 30%, rgb(255 255 255 / 0)) left / 32px 100% no-repeat local,
-    linear-gradient(to left, #fff 30%, rgb(255 255 255 / 0)) right / 32px 100% no-repeat local,
+    linear-gradient(to right, var(--color-surface) 30%, rgb(255 255 255 / 0)) left / 32px 100% no-repeat local,
+    linear-gradient(to left, var(--color-surface) 30%, rgb(255 255 255 / 0)) right / 32px 100% no-repeat local,
     radial-gradient(farthest-side at 0 50%, rgb(15 29 43 / 0.14), transparent) left / 12px 100% no-repeat scroll,
     radial-gradient(farthest-side at 100% 50%, rgb(15 29 43 / 0.14), transparent) right / 12px 100% no-repeat scroll;
 }
@@ -355,10 +406,16 @@ table {
   color: var(--color-ink-3);
 }
 
-*:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-  border-radius: 3px;
+/* Focus: one 2px accent ring. In the base layer, so components can refine it with utilities
+   (outline-hidden on fields, focus-visible:outline-offset-2 on the OPD actions, rounded-* radii).
+   border-radius here only rounds elements that have no radius utility of their own (plain links),
+   as before; a rounded-* utility on the element wins, so the ring follows its corners. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 1px;
+    border-radius: 3px;
+  }
 }
 
 /* "Skip to content" lands focus on <main> (tabindex -1) so the next Tab starts
@@ -369,10 +426,10 @@ table {
   outline: none;
 }
 
-/* Sign-in cards keep their own radius and the brand teal when focused; the
-   global rule above is unlayered, so utilities alone cannot override it. */
+/* Sign-in cards and fields keep their own ring. The rule must now carry the whole outline: the global ring
+   moved to the base layer, and the sign-in fields' focus:outline-none utility would otherwise remove it. */
 .login-focus:focus-visible {
-  outline-color: var(--color-brand-accent);
+  outline: 2px solid var(--color-brand-accent);
   outline-offset: 2px;
   border-radius: 12px;
 }
@@ -610,7 +667,7 @@ table {
   margin: 0 auto;
   background: #fff;
   border: 1px solid var(--color-line);
-  box-shadow: 0 1px 3px rgb(15 23 42 / 0.08);
+  box-shadow: 0 1px 3px rgb(15 29 43 / 0.08);
 }
 
 @media print {
@@ -640,5 +697,28 @@ table {
   -ms-overflow-style: none;
   &::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/* A thin, always-visible scrollbar on the navy rail (D-38: no hidden scrollbar). Standard properties for
+   Chromium and Firefox; the WebKit pseudo-elements for Safari (Chromium ignores them once the standard
+   properties are set). */
+@utility scrollbar-rail {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-rail-scroll) transparent;
+  &:hover {
+    scrollbar-color: var(--color-rail-ink-2) transparent;
+  }
+  &::-webkit-scrollbar {
+    width: 8px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background-color: var(--color-rail-scroll);
+    border: 2px solid transparent;
+    border-radius: 9999px;
+    background-clip: content-box;
   }
 }

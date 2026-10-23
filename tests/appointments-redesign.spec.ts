@@ -265,6 +265,53 @@ test("the slot times and both header rows stay pinned while the grid scrolls", a
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
+test("the Day summary's count labels fit their cards on one line, whatever the rail leaves", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signInAs(page, "front_desk");
+  // No saved rail choice: the icon rail from 1024 to 1279px, the labelled rail from 1280px.
+  // `fits`: the label stays inside its card's content box. The one-row layout starts at a 980px
+  // summary (1104px with the icon rail, 1324px with the labelled one); just above that the longest
+  // label may reach a few px into the card's 14px right padding, never near its edge.
+  for (const [width, height, fits] of [
+    [1024, 768, true],
+    [1100, 800, true],
+    [1104, 800, false],
+    [1279, 800, true],
+    [1280, 800, true],
+    [1326, 900, false],
+    [1440, 900, true],
+    [1920, 1080, true],
+  ] as const) {
+    await open(page, `/appointments?date=${QUIET}`, width, height);
+    const summary = page.getByRole("region", { name: "Day summary" });
+    await expect(summary).toBeVisible();
+    const labels = await summary.evaluate((section) =>
+      Array.from(section.querySelectorAll<HTMLElement>("ul > li .microlabel")).map((label) => {
+        const card = label.closest("li")!;
+        const cs = getComputedStyle(card);
+        const box = card.getBoundingClientRect();
+        const innerRight = box.right - parseFloat(cs.borderRightWidth);
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const text = range.getBoundingClientRect();
+        const lines = new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top))).size;
+        return {
+          word: label.textContent?.trim() ?? "",
+          overrun: text.right - (innerRight - parseFloat(cs.paddingRight)),
+          clear: innerRight - text.right,
+          lines,
+        };
+      })
+    );
+    expect(labels.length, `${width}px: the Booked card and six counts`).toBe(7);
+    for (const l of labels) {
+      expect(l.lines, `${width}px: ${l.word} on one line`).toBe(1);
+      expect(l.clear, `${width}px: ${l.word} keeps clear of its card's edge`).toBeGreaterThanOrEqual(6);
+      if (fits) expect(l.overrun, `${width}px: ${l.word} inside its card's content box`).toBeLessThanOrEqual(0.5);
+    }
+  }
+});
+
 const WIDTHS: [number, number][] = [
   [390, 844],
   [768, 1024],

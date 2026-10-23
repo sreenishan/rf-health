@@ -1,32 +1,20 @@
 import Link from "next/link";
-import {
-  Activity,
-  Ban,
-  BedDouble,
-  CircleCheck,
-  ClipboardCheck,
-  Clock,
-  Eye,
-  FileText,
-  LogOut,
-  Receipt,
-  Stethoscope,
-  UserX,
-} from "lucide-react";
-import { ENCOUNTER_STATUS, type EncounterStatus, type VisitClosure } from "@/lib/constants";
+import { Eye, FileText, Stethoscope } from "lucide-react";
+import { type VisitClosure } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
+import { StatusBadge, StatusPill } from "@/components/ui/badge";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { CloseVisitControl } from "@/components/visit-closure";
 import { openConsultation } from "@/app/actions/clinical";
 import { acuityMeta } from "@/app/(app)/appointments/_lib/scheduling";
-import { StatusPill, type DashTone } from "@/app/(app)/dashboard/_components/ui";
 
 /**
- * OPD-queue-local badges and row actions. The shared AcuityBadge and
- * StatusBadge are also used by the nurse's queue, the casualty board and other
- * screens, so the OPD Queue builds its own versions here from the same facts
- * (acuityMeta, ENCOUNTER_STATUS) and never changes the shared pieces.
+ * OPD-queue-local badges and row actions. The status badge is the shared
+ * StatusBadge (one tone map, STATUS_TONE, and one icon per status since
+ * Wave 1) at the queue's 22px row height; the triage badge is the shared
+ * status pill with the casualty marker beside it (the shared AcuityBadge on
+ * the nurse's queue and the casualty board is a different look).
  *
  * Test hooks to keep:
  *  - the triage badge carries `data-acuity="red|amber|green"` on an element
@@ -54,7 +42,7 @@ export function QueueTriageBadge({ level, className }: { level: string | null; c
   const meta = acuityMeta(level);
   return (
     <span data-acuity={meta.value} className={cn("mt-[4px] flex flex-wrap items-center gap-x-[6px] gap-y-[2px]", className)}>
-      <StatusPill tone={meta.tone as DashTone} className={PILL}>
+      <StatusPill tone={meta.tone} className={PILL}>
         {meta.label}
       </StatusPill>
       <span className="text-[11px] font-medium leading-none text-ink-3">Casualty</span>
@@ -63,32 +51,11 @@ export function QueueTriageBadge({ level, className }: { level: string | null; c
 }
 
 /**
- * The OPD queue's tone and icon per encounter status. The label is always
- * shown; the icon gives each status a shape so it never reads by colour alone.
+ * The visit's encounter status: its canonical label, its tone (STATUS_TONE)
+ * and its icon (ENCOUNTER_STATUS_ICON), as the shared StatusBadge draws it.
  */
-const STATUS_LOOK: Record<EncounterStatus, { tone: DashTone; icon: React.ReactNode }> = {
-  waiting: { tone: "neutral", icon: <Clock strokeWidth={2.25} /> },
-  vitals_done: { tone: "ok", icon: <Activity strokeWidth={2.25} /> },
-  in_consultation: { tone: "info", icon: <Stethoscope strokeWidth={2.25} /> },
-  consulted: { tone: "done", icon: <CircleCheck strokeWidth={2.25} /> },
-  admission_advised: { tone: "warn", icon: <ClipboardCheck strokeWidth={2.25} /> },
-  admitted: { tone: "done", icon: <BedDouble strokeWidth={2.25} /> },
-  discharged: { tone: "done", icon: <LogOut strokeWidth={2.25} /> },
-  billed: { tone: "done", icon: <Receipt strokeWidth={2.25} /> },
-  entered_in_error: { tone: "neutral", icon: <Ban strokeWidth={2.25} /> },
-  left_unseen: { tone: "neutral", icon: <UserX strokeWidth={2.25} /> },
-};
-
-/** The visit's encounter status: its canonical label, a tone and an icon. */
 export function QueueStatusBadge({ status, className }: { status: string; className?: string }) {
-  const key = status as EncounterStatus;
-  const label = ENCOUNTER_STATUS[key] ?? status;
-  const look = STATUS_LOOK[key];
-  return (
-    <StatusPill tone={look?.tone ?? "neutral"} icon={look?.icon} className={cn(PILL, className)}>
-      {label}
-    </StatusPill>
-  );
+  return <StatusBadge status={status} className={cn(PILL, className)} />;
 }
 
 /** A visible keyboard focus ring and a pressed state that respects reduced motion. */

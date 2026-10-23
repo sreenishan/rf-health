@@ -131,7 +131,7 @@ export function PatientQuickView({ role }: { role: string }) {
         role="dialog"
         aria-modal="true"
         aria-label="Patient quick view"
-        className="drawer-in-right absolute inset-y-0 right-0 flex w-[420px] max-w-[100vw] flex-col bg-white shadow-[0_8px_32px_rgb(0_0_0/0.2)]"
+        className="drawer-in-right absolute inset-y-0 right-0 flex w-[420px] max-w-[100vw] flex-col bg-white shadow-overlay"
       >
         <header className="flex items-center justify-between border-b border-line px-[20px] py-[14px]">
           <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3">Patient quick view</p>
@@ -140,7 +140,7 @@ export function PatientQuickView({ role }: { role: string }) {
             type="button"
             onClick={close}
             aria-label="Close quick view"
-            className="flex h-[36px] w-[36px] items-center justify-center rounded-[8px] text-ink-2 hover:bg-surface-2 hover:text-ink"
+            className="flex h-[36px] w-[36px] items-center justify-center rounded-control text-ink-2 hover:bg-surface-2 hover:text-ink"
           >
             <X size={18} strokeWidth={1.75} aria-hidden />
           </button>

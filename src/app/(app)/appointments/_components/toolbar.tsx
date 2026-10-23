@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { addDays, isSameDay, isoDate, withParams } from "../_lib/scheduling";
+import { SegmentedNav } from "./ui";
 
 /**
  * The page header shared by the Day, Week and List views.
@@ -220,36 +221,23 @@ const VIEWS: { v: "day" | "week" | "list"; label: string; Icon: LucideIcon }[] =
 ];
 
 /**
- * A segmented control, built like the dashboard's SegmentedNav: a <nav>
- * named "Schedule view", one link per view, the current one with
- * aria-current="page", a raised white ground and its icon in the accent, so
- * it is never shown by colour alone. Full width on a phone, three equal parts.
+ * The shared segmented control (SegmentedNav, md, full width on a phone in
+ * three equal parts): a <nav> named "Schedule view", one link per view, the
+ * current one with aria-current="page", a raised white ground and its icon in
+ * the accent, so it is never shown by colour alone.
  */
 export function ViewToggle({ view, iso }: { view: "day" | "week" | "list"; iso: string }) {
   return (
-    <nav aria-label="Schedule view" className="w-full sm:w-auto">
-      <ul className="flex gap-[2px] rounded-control border border-line bg-surface-2 p-[2px]">
-        {VIEWS.map(({ v, label, Icon }) => {
-          const current = view === v;
-          return (
-            <li key={v} className="flex-1 sm:flex-none">
-              <Link
-                href={withParams("/appointments", { date: iso, view: v === "day" ? undefined : v })}
-                aria-current={current ? "page" : undefined}
-                className={cn(
-                  "inline-flex h-[32px] w-full items-center justify-center gap-[6px] whitespace-nowrap rounded-[6px] px-[12px] text-[12.5px] leading-[18px] font-medium motion-safe:transition-colors pointer-coarse:h-[38px]",
-                  current
-                    ? "bg-surface font-semibold text-ink shadow-card ring-1 ring-line-2"
-                    : "text-ink-2 hover:bg-surface hover:text-ink active:bg-surface-3"
-                )}
-              >
-                <Icon size={14} strokeWidth={2} aria-hidden className={current ? "text-accent" : "text-ink-3"} />
-                {label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
+    <SegmentedNav
+      label="Schedule view"
+      size="md"
+      fill
+      items={VIEWS.map(({ v, label, Icon }) => ({
+        href: withParams("/appointments", { date: iso, view: v === "day" ? undefined : v }),
+        label,
+        current: view === v,
+        icon: Icon,
+      }))}
+    />
   );
 }
