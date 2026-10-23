@@ -65,7 +65,7 @@ const CELL = [
  * generated text, so it never adds to the row's text content.
  */
 const LABELLED = [
-  "before:mb-[2px] before:block before:text-[11px] before:font-semibold before:uppercase before:leading-[16px] before:tracking-[0.06em] before:text-ink-3",
+  "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
   "before:content-[attr(data-label)]",
   "@min-[860px]:before:content-none",
 ].join(" ");
@@ -251,7 +251,7 @@ export default async function WardPatientsPage() {
                     )}
                   >
                     <span className="microlabel">{w.name}</span>
-                    <span className="ml-[8px] text-[12px] leading-[16px] tnum text-ink-3">
+                    <span className="ml-[8px] text-caption tnum text-ink-3">
                       {w.rows.length} occupied
                     </span>
                   </th>

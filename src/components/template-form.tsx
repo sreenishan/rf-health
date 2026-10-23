@@ -52,7 +52,7 @@ export function TemplateForm({
           key={section.title}
           className="border-t border-line pt-3 first:border-t-0 first:pt-0"
         >
-          <h3 className="mb-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+          <h3 className="mb-2.5 text-micro font-semibold uppercase tracking-wide text-ink-3">
             {section.title}
           </h3>
           <FieldGrid>
@@ -68,7 +68,7 @@ export function TemplateForm({
           key="specialty-fields"
           className="border-t border-line pt-3 first:border-t-0 first:pt-0"
         >
-          <h3 className="mb-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+          <h3 className="mb-2.5 text-micro font-semibold uppercase tracking-wide text-ink-3">
             {specialty.title}
           </h3>
           <input type="hidden" name={SHOWN_FIELDS_INPUT} value={shownFieldsValue(specialty.fields)} />
@@ -237,7 +237,7 @@ function InsertText({
     >
       {confirming ? (
         <>
-          <span id={promptId} className="text-[12px] leading-[16px] text-ink-2">
+          <span id={promptId} className="text-caption text-ink-2">
             {prompt}
           </span>
           <Button

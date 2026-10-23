@@ -28,7 +28,7 @@ export function AcuityBadge({ level, className }: { level: string | null; classN
       <StatusPill tone={meta.tone} className={PILL}>
         {meta.label}
       </StatusPill>
-      <span className="text-[11px] font-medium leading-none text-ink-3">Casualty</span>
+      <span className="text-micro font-medium leading-none text-ink-3">Casualty</span>
     </span>
   );
 }

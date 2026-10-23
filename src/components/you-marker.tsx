@@ -16,7 +16,7 @@ export function YouMarker({ className }: { className?: string }) {
     <span
       data-you
       className={cn(
-        "ml-[6px] inline-flex h-[18px] items-center whitespace-nowrap rounded-chip border border-accent-border bg-accent-soft px-[6px] align-[1px] text-[11px] font-semibold leading-none text-accent",
+        "ml-[6px] inline-flex h-[18px] items-center whitespace-nowrap rounded-chip border border-accent-border bg-accent-soft px-[6px] align-[1px] text-micro font-semibold leading-none text-accent",
         className
       )}
     >

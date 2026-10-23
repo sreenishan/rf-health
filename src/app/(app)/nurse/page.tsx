@@ -345,7 +345,7 @@ export default async function NurseQueuePage() {
                     <td role="cell" data-label="Booked" className={cn(CELL, LABELLED, "tnum whitespace-nowrap")}>
                       <span className="block font-medium text-ink">{fmtTime(r.startedAt)}</span>
                       {fromEarlierDay(r.startedAt, now) && (
-                        <span className="mt-[2px] block text-[12px] font-medium leading-[16px] text-warn">
+                        <span className="mt-[2px] block text-caption font-medium text-warn">
                           {fmtDate(r.startedAt)}
                         </span>
                       )}
@@ -376,13 +376,13 @@ export default async function NurseQueuePage() {
                     </td>
 
                     <td role="cell" data-label="Department" className={cn(CELL, LABELLED, "text-ink-2")}>
-                      <span className="block break-words @min-[1080px]:min-w-[150px] @min-[1080px]:text-[13px] @min-[1090px]:min-w-[162px]">
+                      <span className="block break-words @min-[1080px]:min-w-[150px] @min-[1080px]:text-body-sm @min-[1090px]:min-w-[162px]">
                         {r.department}
                       </span>
                     </td>
 
                     <td role="cell" data-label="Consultant" className={cn(CELL, LABELLED, "text-ink-2")}>
-                      <span className="block break-words @min-[1080px]:min-w-[144px] @min-[1080px]:text-[13px]">
+                      <span className="block break-words @min-[1080px]:min-w-[144px] @min-[1080px]:text-body-sm">
                         {r.consultantName}
                       </span>
                     </td>
@@ -460,7 +460,7 @@ export default async function NurseQueuePage() {
                             "self-center",
                             // The trigger as a light secondary text action (the OPD Queue's):
                             // a quiet chip that tints on hover, shows a focus ring, one line.
-                            "[&>summary]:h-[24px] [&>summary]:rounded-control [&>summary]:px-[8px] [&>summary]:text-[12px]",
+                            "[&>summary]:h-[24px] [&>summary]:rounded-control [&>summary]:px-[8px] [&>summary]:text-caption",
                             "[&>summary]:transition-colors [&>summary]:motion-reduce:transition-none",
                             "[&>summary]:hover:bg-critical-soft [&>summary]:hover:text-critical",
                             "[&>summary]:focus-visible:outline-2 [&>summary]:focus-visible:outline-offset-2 [&>summary]:focus-visible:outline-accent",

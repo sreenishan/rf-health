@@ -385,7 +385,7 @@ export default async function WardChartPage({
                     <span className="microlabel">{n.shift}</span>
                   </TD>
                   <TD className="align-top leading-snug">{n.note}</TD>
-                  <TD className="align-top text-[12px] text-ink-2">
+                  <TD className="align-top text-caption text-ink-2">
                     {recordedByText(recorderName(recorders, n.recordedBy))}
                   </TD>
                 </TR>

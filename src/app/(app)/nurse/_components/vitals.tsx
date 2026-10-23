@@ -95,7 +95,7 @@ export function VitalsTable({ rows, recorders }: { rows: Vitals[]; recorders: Re
               <HistoryReading value={v.spo2} flag={spo2Flag(v.spo2)} />
             </TD>
             <TD className="tnum text-ink-2">{v.weight ?? "–"}</TD>
-            <TD className="whitespace-nowrap text-[12px] text-ink-2">
+            <TD className="whitespace-nowrap text-caption text-ink-2">
               {recordedByText(recorderName(recorders, v.recordedBy))}
             </TD>
           </TR>
