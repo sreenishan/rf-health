@@ -1,7 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { BedDouble, Plus, Save } from "lucide-react";
 import { db, bed, ward } from "@/lib/db";
-import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
+import { Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -15,6 +15,7 @@ import {
   FormFooter,
   FormNote,
   MasterColumns,
+  MastersHeader,
   count,
   editingRow,
   facts,
@@ -61,8 +62,8 @@ export default async function MastersBedsPage({
 
   return (
     <>
-      <PageHeader
-        title="Masters & Administration"
+      <MastersHeader
+        section="/masters/beds"
         subtitle={facts(
           rows.length > 0 && `${count(rows.length, "bed")} in ${count(wardsWithBeds, "ward")}`,
           rows.length > 0 && `${vacant.toLocaleString("en-IN")} vacant`,

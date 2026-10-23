@@ -2,7 +2,7 @@ import { asc } from "drizzle-orm";
 import { Plus, Save, Stethoscope } from "lucide-react";
 import { db, consultant } from "@/lib/db";
 import { getSpecialties } from "@/lib/specialties";
-import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
+import { Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -10,7 +10,16 @@ import { SubmissionToken } from "@/components/submission-token";
 import { Badge } from "@/components/ui/badge";
 import { saveConsultant } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
-import { ACTIONS_CELL, EditLink, FormFooter, MasterColumns, count, editingRow, facts } from "../_lib/section";
+import {
+  ACTIONS_CELL,
+  EditLink,
+  FormFooter,
+  MasterColumns,
+  MastersHeader,
+  count,
+  editingRow,
+  facts,
+} from "../_lib/section";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -34,8 +43,8 @@ export default async function MastersConsultantsPage({
 
   return (
     <>
-      <PageHeader
-        title="Masters & Administration"
+      <MastersHeader
+        section="/masters/consultants"
         subtitle={facts(
           rows.length > 0 && `${count(rows.length, "consultant")} in ${count(filedUnder, "department")}`
         )}

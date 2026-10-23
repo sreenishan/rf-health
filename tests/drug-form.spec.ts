@@ -83,11 +83,14 @@ test("an existing drug edited to a form outside the list is refused: its form an
   expect(formBefore).not.toBe("Inhaler");
 
   await page.getByRole("link", { name: `Edit ${name}`, exact: true }).click();
-  await page.waitForURL(/\/masters\/drugs\?edit=\d+$/);
+  // The Edit link jumps to the form (UI-38): ?edit=<id>#edit-form.
+  await page.waitForURL(/\/masters\/drugs\?edit=\d+#edit-form$/);
   // The link is a client-side navigation, and a form React renders on the
   // client carries no `$ACTION_ID_` field (only server-rendered HTML does).
   // Load the edit form afresh, as a browser without script would receive it.
-  await page.goto(page.url());
+  // Without the #edit-form fragment: a goto to the same address with it is a
+  // jump within the page, not a load.
+  await page.goto(page.url().replace(/#.*$/, ""));
   await pageShown(page);
   const form = drugForm(page);
   // A different rate too, so a write of any kind would show.

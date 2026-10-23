@@ -2,7 +2,7 @@ import { asc } from "drizzle-orm";
 import { Landmark, Plus, Save } from "lucide-react";
 import { db, payer } from "@/lib/db";
 import { inr } from "@/lib/money";
-import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
+import { Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -16,6 +16,7 @@ import {
   FormFooter,
   FormNote,
   MasterColumns,
+  MastersHeader,
   count,
   editingRow,
   facts,
@@ -48,8 +49,8 @@ export default async function MastersPayersPage({
 
   return (
     <>
-      <PageHeader
-        title="Masters & Administration"
+      <MastersHeader
+        section="/masters/payers"
         subtitle={facts(rows.length > 0 && count(rows.length, "payer"), ...byType)}
       />
       <MastersNav active="/masters/payers" />

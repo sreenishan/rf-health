@@ -1,14 +1,23 @@
 import { asc, ilike, or } from "drizzle-orm";
 import { AlertCircle, FileCode2, Plus, Save, Search } from "lucide-react";
 import { db, icdCode } from "@/lib/db";
-import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
+import { Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { saveIcdCode } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
-import { ACTIONS_CELL, EditLink, FormFooter, MasterColumns, count, editingRow, facts } from "../_lib/section";
+import {
+  ACTIONS_CELL,
+  EditLink,
+  FormFooter,
+  MasterColumns,
+  MastersHeader,
+  count,
+  editingRow,
+  facts,
+} from "../_lib/section";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +55,7 @@ export default async function MastersIcdPage({
 
   return (
     <>
-      <PageHeader title="Masters & Administration" subtitle={facts(shown)} />
+      <MastersHeader section="/masters/icd" subtitle={facts(shown)} />
       <MastersNav active="/masters/icd" />
       {clash && (
         <p className="mb-[16px] flex items-start gap-[8px] rounded-card border border-critical-border bg-critical-soft px-[14px] py-[10px] text-label font-medium text-critical">
