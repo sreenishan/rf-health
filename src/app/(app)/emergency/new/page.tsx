@@ -23,7 +23,7 @@ import { canAccess, requirePageAccess } from "@/lib/auth";
 import { readCasualtyComplaint } from "@/lib/casualty-draft";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
-import { HeadingFacts } from "../_components/board-ui";
+import { HeadingFacts } from "@/components/heading-facts";
 import { AcuityChoice, ArrivalFooter } from "../_components/intake-ui";
 import {
   ArrivalSentence,

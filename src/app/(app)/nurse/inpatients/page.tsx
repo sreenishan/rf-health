@@ -19,6 +19,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FigureValue, StatCell } from "@/components/ui/stat";
 import { buttonVariants } from "@/components/ui/button";
 import { PatientCell } from "@/components/patient-cell";
+import { HeadingFacts } from "@/components/heading-facts";
 import { TH } from "@/components/queue-table-classes";
 import { requirePageAccess } from "@/lib/auth";
 
@@ -130,14 +131,18 @@ export default async function WardPatientsPage() {
       <PageHeader
         title="Ward Patients"
         subtitle={
-          <span className="inline-flex min-w-0 items-center gap-[6px] text-label font-medium text-ink-2">
-            <BedDouble size={14} strokeWidth={2} aria-hidden className="shrink-0 text-ink-3" />
-            <span className="tnum">
-              {rows.length === 0
-                ? "No beds occupied right now"
-                : `${rows.length} admitted across ${wardNames.length} ${wardNames.length === 1 ? "ward" : "wards"}`}
-            </span>
-          </span>
+          <HeadingFacts
+            facts={[
+              {
+                text:
+                  rows.length === 0
+                    ? "No beds occupied right now"
+                    : `${rows.length} admitted across ${wardNames.length} ${wardNames.length === 1 ? "ward" : "wards"}`,
+                icon: BedDouble,
+                strong: true,
+              },
+            ]}
+          />
         }
       />
 

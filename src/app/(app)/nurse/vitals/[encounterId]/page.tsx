@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import { Activity, Building2, CalendarClock, Stethoscope } from "lucide-react";
 import { desc, eq } from "drizzle-orm";
 import { db, consultant, encounter, patient, vitals, first } from "@/lib/db";
-import { cn, fmtWhen } from "@/lib/utils";
+import { fmtWhen } from "@/lib/utils";
+import { HeadingFacts } from "@/components/heading-facts";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { StatusBadge, StatusPill } from "@/components/ui/badge";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
@@ -99,28 +100,15 @@ export default async function RecordVitalsPage({
     <>
       <PageHeader
         title="Record Vitals"
+        // The visit's facts on one muted line that wraps on a phone (the OPD Queue's heading).
         subtitle={
-          // The visit's facts on one muted line that wraps on a phone (the OPD Queue's heading).
-          <ul className="flex flex-wrap items-center gap-x-[10px] gap-y-[4px] text-label text-ink-3">
-            {[
-              { key: "department", Icon: Building2, text: row.enc.department },
-              { key: "consultant", Icon: Stethoscope, text: row.doc.name },
-              { key: "booked", Icon: CalendarClock, text: `booked ${fmtWhen(row.enc.startedAt, now)}` },
-            ].map(({ key, Icon, text }, i) => (
-              <li key={key} className="inline-flex min-w-0 items-center gap-[10px]">
-                {/* A separator between items on one line only: a wrapped line never starts with one. */}
-                {i > 0 && (
-                  <span aria-hidden className="hidden text-line-2 sm:inline">
-                    ·
-                  </span>
-                )}
-                <span className={cn("inline-flex min-w-0 items-center gap-[6px]", i === 0 && "font-medium text-ink-2")}>
-                  <Icon size={14} strokeWidth={2} aria-hidden className="shrink-0 text-ink-3" />
-                  <span className="min-w-0 tnum">{text}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
+          <HeadingFacts
+            facts={[
+              { text: row.enc.department, icon: Building2, strong: true },
+              { text: row.doc.name, icon: Stethoscope },
+              { text: `booked ${fmtWhen(row.enc.startedAt, now)}`, icon: CalendarClock },
+            ]}
+          />
         }
       />
 

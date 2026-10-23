@@ -21,6 +21,7 @@ import { EmptyState, PageHeader } from "@/components/ui/panel";
 import { FigureValue, StatCell } from "@/components/ui/stat";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { PatientCell } from "@/components/patient-cell";
+import { HeadingFacts } from "@/components/heading-facts";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -78,7 +79,18 @@ export default async function InpatientsPage() {
     <>
       <PageHeader
         title="My Inpatients"
-        subtitle={`${list.length} patient${list.length === 1 ? "" : "s"} currently admitted`}
+        // The list's one fact, as Ward Patients says its own (the OPD Queue's heading line).
+        subtitle={
+          <HeadingFacts
+            facts={[
+              {
+                text: `${list.length} patient${list.length === 1 ? "" : "s"} currently admitted`,
+                icon: BedDouble,
+                strong: true,
+              },
+            ]}
+          />
+        }
         actions={
           <Link href="/doctor" className={buttonVariants({ variant: "secondary", size: "md" })}>
             <ClipboardList size={14} />

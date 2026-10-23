@@ -20,6 +20,7 @@ import { FigureValue, StatCell, type FigureTone } from "@/components/ui/stat";
 import { StatusBadge, StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { PatientCell } from "@/components/patient-cell";
+import { HeadingFacts, dayFact } from "@/components/heading-facts";
 import { AcuityBadge } from "@/components/acuity-badge";
 import { CELL, LABELLED, PILL, ROW, TABLE_MODE, TH } from "@/components/queue-table-classes";
 import { acuityMeta } from "@/app/(app)/appointments/_lib/scheduling";
@@ -183,24 +184,8 @@ export default async function NurseQueuePage() {
     <>
       <PageHeader
         title="OPD Queue"
-        subtitle={
-          // The date first, each fact after it on one muted line that wraps on a phone (the OPD Queue's heading).
-          <ul className="flex flex-wrap items-center gap-x-[10px] gap-y-[4px] text-label text-ink-3">
-            <li className="inline-flex min-w-0 items-center gap-[6px] font-medium text-ink-2">
-              <CalendarDays size={14} strokeWidth={2} aria-hidden className="shrink-0 text-ink-3" />
-              <span className="tnum">{fmtDate(dayStart)}</span>
-            </li>
-            {facts.map((fact) => (
-              <li key={fact} className="inline-flex min-w-0 items-center gap-[10px] tnum">
-                {/* A separator between items on one line only: a wrapped line never starts with one. */}
-                <span aria-hidden className="hidden text-line-2 sm:inline">
-                  ·
-                </span>
-                <span className="min-w-0">{fact}</span>
-              </li>
-            ))}
-          </ul>
-        }
+        // The date first, each fact after it on one muted line that wraps on a phone (the OPD Queue's heading).
+        subtitle={<HeadingFacts facts={[dayFact(fmtDate(dayStart)), ...facts]} />}
       />
 
       {rows.length > 0 && (

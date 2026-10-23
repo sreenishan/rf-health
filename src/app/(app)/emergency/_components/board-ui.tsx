@@ -1,5 +1,5 @@
 import * as React from "react";
-import { CalendarClock, CalendarDays, Hourglass, Siren, TriangleAlert } from "lucide-react";
+import { CalendarClock, Hourglass, Siren, TriangleAlert } from "lucide-react";
 import { TRIAGE_LEVELS, type VisitClosure } from "@/lib/constants";
 import { cn, fmtDate, fmtTime } from "@/lib/utils";
 import { StatusBadge, StatusPill } from "@/components/ui/badge";
@@ -19,44 +19,6 @@ import type { CasualtyRow } from "../_lib/board";
  * only: the page reads, counts, orders and filters; nothing here decides who is
  * on the board or in which order.
  */
-
-/* ── Heading ──────────────────────────────────────────────────────────────── */
-
-/** One fact under a page title: words, or the day (shown with the calendar icon). */
-export type HeadingFact = string | { date: string };
-
-/**
- * The facts under a casualty page's title, one per item on one muted line that
- * wraps on a phone (the OPD Queue's heading, #22). The day carries the calendar
- * icon; a separator shows only between items on one line, so a wrapped line
- * never starts with one.
- */
-export function HeadingFacts({ facts }: { facts: HeadingFact[] }) {
-  return (
-    <ul className="flex flex-wrap items-center gap-x-[10px] gap-y-[4px] text-label text-ink-3">
-      {facts.map((fact, i) => {
-        const text = typeof fact === "string" ? fact : fact.date;
-        return (
-          <li key={`${i}-${text}`} className="inline-flex min-w-0 items-center gap-[10px] tnum">
-            {i > 0 && (
-              <span aria-hidden className="hidden text-line-2 sm:inline">
-                ·
-              </span>
-            )}
-            {typeof fact === "string" ? (
-              <span className="min-w-0">{text}</span>
-            ) : (
-              <span className="inline-flex min-w-0 items-center gap-[6px] font-medium text-ink-2">
-                <CalendarDays size={14} strokeWidth={2} aria-hidden className="shrink-0 text-ink-3" />
-                {text}
-              </span>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
 
 /* ── The red alert ────────────────────────────────────────────────────────── */
 

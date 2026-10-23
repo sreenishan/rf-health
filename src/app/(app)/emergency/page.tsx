@@ -9,7 +9,8 @@ import { canAct } from "@/lib/action-roles";
 import { closuresFor, closuresOffered } from "@/lib/visit-closure";
 import { recordedOnVisits } from "@/lib/visit-records";
 import { casualtyBoard } from "./_lib/board";
-import { BoardSummary, BoardTable, HeadingFacts, RedWaitingAlert } from "./_components/board-ui";
+import { HeadingFacts, dayFact } from "@/components/heading-facts";
+import { BoardSummary, BoardTable, RedWaitingAlert } from "./_components/board-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -93,7 +94,7 @@ export default async function CasualtyPage({
           <HeadingFacts
             facts={[
               "Emergency department",
-              { date: fmtDate(now) },
+              dayFact(fmtDate(now)),
               `${arrivedToday} arrivals today`,
               ...(carried === 0
                 ? []
