@@ -3,9 +3,9 @@ import { Clock } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/panel";
 import { Progress } from "@/components/ui/progress";
-import { StatValue } from "@/components/ui/stat";
+import { FigureValue, StatCell, type FigureTone } from "@/components/ui/stat";
 import { ensureSeeded } from "@/lib/db/bootstrap";
-import { cn, fmtTime } from "@/lib/utils";
+import { fmtTime } from "@/lib/utils";
 import { resolveRange } from "./_lib/range";
 import { RangeControl } from "./_lib/range-control";
 import {
@@ -43,10 +43,10 @@ export const dynamic = "force-dynamic";
  * Every number is a query. Where a table is still empty the panel says what
  * would fill it rather than drawing a zero and calling it a trend.
  *
- * Presentation (Wave 7): the shared PageHeader, a figure card of StatValue
- * readings with hairline separators (the OPD Queue's look, #22) in place of
- * the strip of local figures and rules, the shared Progress for occupancy, and
- * the period presets on the shared SegmentedNav (RangeControl).
+ * Presentation (Wave 7): the shared PageHeader, a figure card of shared
+ * figure cells (StatCell and FigureValue, the OPD Queue's card, #22) in place
+ * of the strip of local figures and rules, the shared Progress for occupancy,
+ * and the period presets on the shared SegmentedNav (RangeControl).
  */
 export default async function ReportsPage({
   searchParams,
@@ -93,68 +93,52 @@ export default async function ReportsPage({
       <section aria-label="As of now" className="@container mb-[20px]">
         <Card as="div">
           <ul className="grid grid-cols-2 gap-px bg-line @min-[600px]:grid-cols-3 @min-[1080px]:grid-cols-6">
-            <NowCell>
-              <StatValue
-                label="Inpatients Now"
-                value={census.inpatientsNow}
-                size="md"
-                note={census.beds.pending > 0 ? `${census.beds.pending} pending discharge` : undefined}
-              />
-            </NowCell>
-            <NowCell>
-              <StatValue
-                label="Occupancy"
-                value={census.beds.percent}
-                unit="%"
-                size="md"
-                tone={census.beds.percent >= 90 ? "critical" : "default"}
-                note={`${census.beds.occupied} of ${census.beds.total} beds · ${census.beds.vacant} free`}
-                aside={
-                  <Progress
-                    total={census.beds.total}
-                    segments={[
-                      { value: census.beds.occupied - census.beds.pending, tone: "info", label: "occupied" },
-                      { value: census.beds.pending, tone: "warn", label: "discharge pending" },
-                    ]}
-                    className="w-[72px] shrink-0"
-                  />
-                }
-              />
-            </NowCell>
-            <NowCell>
-              <StatValue label="Admissions Today" value={census.admissionsToday} size="md" />
-            </NowCell>
-            <NowCell>
-              <StatValue label="Discharges Today" value={census.dischargesToday} size="md" />
-            </NowCell>
-            <NowCell>
-              <StatValue
-                label="Avg Length of Stay"
-                value={oneDp(census.alos)}
-                unit=" days"
-                size="md"
-                tone={census.alos === null ? "quiet" : "default"}
-                note={
-                  census.alosBasis === 0
-                    ? "no discharge in period"
-                    : `mean of ${census.alosBasis} discharge${census.alosBasis === 1 ? "" : "s"} in period`
-                }
-              />
-            </NowCell>
-            <NowCell>
-              <StatValue
-                label="Current Stays"
-                value={oneDp(census.meanStaySoFar)}
-                unit=" days"
-                size="md"
-                tone="muted"
-                note={
-                  census.inpatientsNow === 0
-                    ? "no one on the floor"
-                    : `mean day of stay, ${census.inpatientsNow} inpatients`
-                }
-              />
-            </NowCell>
+            <Reading
+              label="Inpatients Now"
+              value={census.inpatientsNow}
+              note={census.beds.pending > 0 ? `${census.beds.pending} pending discharge` : undefined}
+            />
+            <Reading
+              label="Occupancy"
+              value={census.beds.percent}
+              unit="%"
+              tone={census.beds.percent >= 90 ? "critical" : "default"}
+              note={`${census.beds.occupied} of ${census.beds.total} beds · ${census.beds.vacant} free`}
+              aside={
+                <Progress
+                  total={census.beds.total}
+                  segments={[
+                    { value: census.beds.occupied - census.beds.pending, tone: "info", label: "occupied" },
+                    { value: census.beds.pending, tone: "warn", label: "discharge pending" },
+                  ]}
+                  className="w-[72px] shrink-0"
+                />
+              }
+            />
+            <Reading label="Admissions Today" value={census.admissionsToday} />
+            <Reading label="Discharges Today" value={census.dischargesToday} />
+            <Reading
+              label="Avg Length of Stay"
+              value={oneDp(census.alos)}
+              unit=" days"
+              tone={census.alos === null ? "quiet" : "default"}
+              note={
+                census.alosBasis === 0
+                  ? "no discharge in period"
+                  : `mean of ${census.alosBasis} discharge${census.alosBasis === 1 ? "" : "s"} in period`
+              }
+            />
+            <Reading
+              label="Current Stays"
+              value={oneDp(census.meanStaySoFar)}
+              unit=" days"
+              tone="muted"
+              note={
+                census.inpatientsNow === 0
+                  ? "no one on the floor"
+                  : `mean day of stay, ${census.inpatientsNow} inpatients`
+              }
+            />
           </ul>
           <p className="flex items-center justify-end gap-[6px] border-t border-line bg-surface-3 px-gutter-sm py-[7px] text-caption text-ink-3 tnum">
             <Clock size={13} strokeWidth={2} aria-hidden className="shrink-0" />
@@ -174,7 +158,33 @@ export default async function ReportsPage({
   );
 }
 
-/** One reading of the "as of now" card: a white cell over the card's hairline. */
-function NowCell({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <li className={cn("min-w-0 bg-surface px-[16px] py-[14px] sm:px-[18px]", className)}>{children}</li>;
+/**
+ * One reading of the "as of now" card, in the shared figure cell (StatCell, a white cell over the card's
+ * hairline, as on the OPD Queue): its label, the number at the secondary figure size with a bar beside it where
+ * there is one, then one line of support.
+ */
+function Reading({
+  label,
+  value,
+  unit,
+  tone = "default",
+  aside,
+  note,
+}: {
+  label: string;
+  value: React.ReactNode;
+  unit?: string;
+  tone?: FigureTone;
+  aside?: React.ReactNode;
+  note?: string;
+}) {
+  return (
+    <StatCell label={label}>
+      <span className="mt-[6px] flex flex-wrap items-center gap-x-[10px] gap-y-[4px]">
+        <FigureValue value={value} unit={unit} size="md" tone={tone} />
+        {aside}
+      </span>
+      {note && <span className="mt-[2px] text-label text-ink-3">{note}</span>}
+    </StatCell>
+  );
 }

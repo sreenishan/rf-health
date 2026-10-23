@@ -13,7 +13,9 @@ import { columnGap, dayTicks, printsValues } from "../src/app/(app)/reports/_lib
  *    latest day always labelled), each day's count printed up to a fortnight,
  *    and the caption under a chart at 11px.
  *  - WAVE-PLAN section 12: the reports' own Figure, FigureRule, Meter and
- *    PanelTitle are gone; a reading is the shared StatValue, a proportion the
+ *    PanelTitle are gone; a reading is the shared StatValue (in the "as of
+ *    now" card, the shared figure cell StatCell with FigureValue, the OPD
+ *    Queue's card), a proportion the
  *    shared Progress (with the same words), the period presets the shared
  *    SegmentedNav. RankBar and SplitBar stay in report-ui.tsx exactly as
  *    released, because the released dashboard imports them; Reports itself no
@@ -149,9 +151,13 @@ test("RankBar and SplitBar stay exactly as released, for the released dashboard 
   expect(ui).toContain('<span className="block h-full flex-1 bg-ink" />');
 });
 
-test("readings are the shared StatValue; proportions the shared Progress, announced in the same words", () => {
+test("readings are the shared figure cell; proportions the shared Progress, announced in the same words", () => {
   const page = code("page.tsx");
-  expect(page).toContain('import { StatValue } from "@/components/ui/stat";');
+  // The "as of now" card is the OPD Queue's figure card: StatCell cells with a FigureValue, no local cell copy.
+  expect(page).toContain('import { FigureValue, StatCell, type FigureTone } from "@/components/ui/stat";');
+  expect(page).toContain("<StatCell label={label}>");
+  expect(page).toContain('<FigureValue value={value} unit={unit} size="md" tone={tone} />');
+  expect(page).not.toContain("NowCell");
   expect(page).toContain('import { Progress } from "@/components/ui/progress";');
   for (const label of [
     "Inpatients Now",
@@ -161,7 +167,7 @@ test("readings are the shared StatValue; proportions the shared Progress, announ
     "Avg Length of Stay",
     "Current Stays",
   ]) {
-    expect(page, label).toMatch(new RegExp(`<StatValue\\s+label="${label}"`));
+    expect(page, label).toMatch(new RegExp(`<Reading\\s+label="${label}"`));
   }
   expect(page).toContain('label: "occupied"');
   expect(page).toContain('label: "discharge pending"');
