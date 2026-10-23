@@ -1,5 +1,5 @@
 import { TabNav } from "@/components/ui/tab-nav";
-import { CurrentTabInView } from "./current-tab";
+import { CurrentTabInView } from "@/components/current-tab-in-view";
 
 /**
  * Masters is the settings area: more than a handful of screens behind a single
@@ -24,7 +24,9 @@ export const TABS = [
  * The sections below 1024px: the shared underline tabs (ui/tab-nav.tsx), one
  * row that scrolls sideways, opened on the current section. Compact: eleven
  * tabs, so the strip shows as many as it can and no icons. The pressed tab
- * shows a spinner while its section loads.
+ * shows a spinner while its section loads. The current section is scrolled
+ * into the strip by the same helper as the patient record's tabs (UI-09):
+ * only the strip moves, never the page, so a jump to #edit-form is kept.
  */
 export function MastersNav({ active }: { active: string }) {
   return (
@@ -35,7 +37,7 @@ export function MastersNav({ active }: { active: string }) {
       className="lg:hidden"
       items={TABS.map((t) => ({ href: t.href, label: t.label, current: active === t.href }))}
     >
-      <CurrentTabInView />
+      <CurrentTabInView current={active} />
     </TabNav>
   );
 }

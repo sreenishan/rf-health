@@ -169,7 +169,6 @@ const OWN_FILES = [
   "src/app/(app)/masters/layout.tsx",
   NAV,
   "src/app/(app)/masters/_lib/side-nav.tsx",
-  "src/app/(app)/masters/_lib/current-tab.tsx",
   SECTION_LIB,
   ...SECTIONS.map((s) => s.file),
 ];
@@ -190,10 +189,13 @@ test.describe("Presentation: the source", () => {
     expect(nav).toContain('import { TabNav } from "@/components/ui/tab-nav";');
     expect(nav).toMatch(/<TabNav\s+label="Masters sections"/);
     expect(nav).toContain('className="lg:hidden"');
-    expect(nav).toContain("<CurrentTabInView />");
-    const strip = read("src/app/(app)/masters/_lib/current-tab.tsx");
+    // The shared helper of the record's tabs (UI-09), not a local copy.
+    expect(nav).toContain('import { CurrentTabInView } from "@/components/current-tab-in-view";');
+    expect(nav).toContain("<CurrentTabInView current={active} />");
+    expect(fs.existsSync(path.join(REPO, "src/app/(app)/masters/_lib/current-tab.tsx")), "no local copy").toBe(false);
+    const strip = read("src/components/current-tab-in-view.tsx");
     // Only the strip scrolls: never scrollIntoView, which would move the page off the #edit-form jump.
-    expect(strip).toContain("nav.scrollLeft =");
+    expect(strip).toContain("strip.scrollLeft");
     expect(strip).not.toContain("scrollIntoView");
   });
 
