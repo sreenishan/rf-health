@@ -7,8 +7,8 @@ import { cn } from "@/lib/utils";
  * their own at a glance. Identity, not a status: the accent's soft ground,
  * never a status tone; the word carries it (accent on accent-soft, 5.0:1).
  *
- * Used on the OPD Queue (/doctor); the Inpatients list (/doctor/inpatients)
- * can carry it the same way. Test hook: `data-you` on the marker.
+ * Used on both of the doctor's lists: the OPD Queue (/doctor) and Inpatients
+ * (/doctor/inpatients). Test hook: `data-you` on the marker.
  * Server-compatible: no "use client", no hooks.
  */
 export function YouMarker({ className }: { className?: string }) {

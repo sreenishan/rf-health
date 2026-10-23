@@ -22,12 +22,13 @@ import { FigureValue, StatCell } from "@/components/ui/stat";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { PatientCell } from "@/components/patient-cell";
 import { HeadingFacts } from "@/components/heading-facts";
+import { YouMarker } from "@/components/you-marker";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function InpatientsPage() {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const rows = await db
       .select({
         admissionId: admission.id,
@@ -39,6 +40,7 @@ export default async function InpatientsPage() {
         uhid: patient.uhid,
         age: patient.age,
         sex: patient.sex,
+        consultantId: encounter.consultantId,
         consultantName: consultant.name,
         bedNumber: bed.bedNumber,
         wardName: ward.name,
@@ -74,6 +76,9 @@ export default async function InpatientsPage() {
     undefined
   );
   const emergency = list.filter((r) => r.admissionType === "Emergency").length;
+  // D-42 (owner decision A): the signed-in doctor's own patients say "You", as
+  // on the OPD Queue. Display only: the list still shows every consultant's stays.
+  const mine = (r: (typeof list)[number]) => user.consultantId !== null && r.consultantId === user.consultantId;
 
   return (
     <>
@@ -202,7 +207,10 @@ export default async function InpatientsPage() {
                           department={r.department}
                         />
                       </TD>
-                      <TD className="text-ink-2">{r.consultantName}</TD>
+                      <TD className="text-ink-2">
+                        {r.consultantName}
+                        {mine(r) && <YouMarker />}
+                      </TD>
                       <TD className="tnum whitespace-nowrap text-ink-2">{fmtDate(r.admittedAt)}</TD>
                       <TD className="hidden text-ink-2 2xl:table-cell">{r.admissionType}</TD>
                       <TD className="tnum whitespace-nowrap font-medium">Day {dayOfStay(r.admittedAt)}</TD>
