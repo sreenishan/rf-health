@@ -1010,7 +1010,14 @@ export type BillableEncounter = {
   postedTotal: number;
 };
 
-/** Encounters ready to bill: discharged inpatients and consulted outpatients. */
+/**
+ * Encounters ready to bill: discharged inpatients and consulted outpatients.
+ *
+ * Oldest waiting first (owner decision D-49 A, 19 Oct 2026; UI-40): a visit
+ * waits for its bill from the moment it became billable, which is the
+ * worklist's Closed date (`closedAt` below: the discharge for an inpatient,
+ * the visit for an outpatient). Ties keep the order the visits were created in.
+ */
 export async function getBillableEncounters(): Promise<BillableEncounter[]> {
   const rows = await db
       .select({
@@ -1038,7 +1045,7 @@ export async function getBillableEncounters(): Promise<BillableEncounter[]> {
           and(eq(encounter.type, "opd"), eq(encounter.status, STATUS_CONSULTED))
         )
       )
-      .orderBy(desc(encounter.startedAt));
+      .orderBy(asc(sql`coalesce(${admission.dischargedAt}, ${encounter.startedAt})`), asc(encounter.id));
 
   const [totals, unbilledOf] = await Promise.all([
     postedTotals(),
