@@ -119,3 +119,11 @@ test("one way back where a page breadcrumb led back: BackLink, the first header 
     expect(src, file).not.toContain("ArrowLeft");
   }
 });
+
+test("the ways back read as buttons do, in Title Case (D-50, D8): Casualty Arrival's is \"Back to Board\"", () => {
+  const arrival = read(ARRIVAL);
+  expect(arrival).toMatch(/<BackLink href="\/emergency" className="w-full sm:w-auto">\s*Back to Board\s*<\/BackLink>/);
+  for (const file of [...SCREENS, "src/components/back-link.tsx"]) {
+    expect(read(file), file).not.toContain("Back to board");
+  }
+});

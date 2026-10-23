@@ -150,7 +150,7 @@ export default async function CasualtyIntakePage({
         subtitle={<HeadingFacts facts={["Emergency department", `triaged ${fmtDateTime(now)}`]} />}
         actions={
           <BackLink href="/emergency" className="w-full sm:w-auto">
-            Back to board
+            Back to Board
           </BackLink>
         }
       />
