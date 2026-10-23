@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { KeyRound, MousePointerClick, ShieldCheck } from "lucide-react";
+import { KeyRound, MousePointerClick } from "lucide-react";
 import { eq, sql } from "drizzle-orm";
 import { saveSecurity } from "@/app/actions/masters";
 import { appUser, db, first } from "@/lib/db";
@@ -9,19 +9,20 @@ import { resetAllowed, secureCookies } from "@/lib/deployment";
 import { PASSWORD_RULE } from "@/lib/passwords";
 import { FAILURE_WINDOW_MS, MAX_FAILURES } from "@/lib/sign-in-lock";
 import { cn } from "@/lib/utils";
-import { SubmitButton } from "@/components/ui/submit-button";
 import { StatusPill } from "@/components/ui/badge";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { MastersNav } from "../_lib/nav";
+import { SignInModeSubmit } from "./sign-in-mode-submit";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Sign-in settings: demo mode, the state of passwords, and the rules every sign-in follows.
  *
- * Presentation only: the Sign-in Mode form (its two radios named demoMode, its action and its button), the
+ * The Sign-in Mode form (its two radios named demoMode, its action, its Save Sign-in Mode button), the
  * "Currently:" line, the Passwords list (data-password-status, data-must-change-count) and the Rules in Force
- * list (one <li> per rule, the label then the value) are as before.
+ * list (one <li> per rule, the label then the value) are as before, with one approved change (owner decision
+ * D-43 A): switching demo mode on asks once, inline, before it is saved (sign-in-mode-submit.tsx).
  */
 export default async function SecurityPage() {
   await requirePageAccess();
@@ -99,10 +100,8 @@ export default async function SecurityPage() {
                 Currently:{" "}
                 <StatusPill tone={demoMode ? "warn" : "ok"}>{demoMode ? "Demo mode" : "Passwords required"}</StatusPill>
               </p>
-              <SubmitButton>
-                <ShieldCheck size={15} strokeWidth={2} />
-                Save Sign-in Mode
-              </SubmitButton>
+              {/* D-43: switching demo mode on asks once, inline (Confirm or Back); every other save sends at once. */}
+              <SignInModeSubmit demoMode={demoMode} />
             </div>
           </form>
         </Panel>

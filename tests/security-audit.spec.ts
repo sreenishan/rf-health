@@ -8,6 +8,7 @@ import {
   signInWithPassword,
   tryPassword,
 } from "./support/passwords";
+import { saveSignInMode } from "./support/sign-in-mode";
 
 /**
  * Security-event audit (P0-12, HMIS-019). Each listed action writes exactly one
@@ -197,17 +198,17 @@ test("switching demo mode writes one event each way; saving it unchanged writes 
   const adminPassword = await ensurePassword(browser, "admin");
   await signInAsAdmin(page);
   const before = await eventTotal(page, { type: "settings" });
-  const save = async (mode: RegExp) => {
+  const save = async (mode: "Demo mode" | "Passwords required") => {
     await page.goto("/masters/security");
     if (new URL(page.url()).pathname === "/login") {
       await signInWithPassword(page, "admin", adminPassword);
       await page.waitForURL(/\/dashboard/);
       await page.goto("/masters/security");
     }
-    await page.getByLabel(mode).first().check();
-    await page.getByRole("button", { name: "Save Sign-in Mode" }).click();
+    // D-43: switching demo mode on asks once, inline; saveSignInMode presses Confirm then.
+    await saveSignInMode(page, mode);
   };
-  await save(/Passwords required/);
+  await save("Passwords required");
   try {
     await expect(page.getByText("Demo mode is off")).toBeVisible();
     // The administrator's own one-click session ended with demo mode (GAP-088).
@@ -219,11 +220,11 @@ test("switching demo mode writes one event each way; saving it unchanged writes 
     expect(off.action).toBe("security.demo_mode");
     expect(off.text).toMatch(/Switched demo mode off/);
   } finally {
-    await save(/Demo mode/);
+    await save("Demo mode");
     await expect(page.getByText("Demo mode is on")).toBeVisible();
   }
   expect(await eventTotal(page, { type: "settings" })).toBe(before + 2);
-  await save(/Demo mode/);
+  await save("Demo mode");
   await expect(page.getByText("Demo mode is on")).toBeVisible();
   expect(await eventTotal(page, { type: "settings" })).toBe(before + 2);
 });
