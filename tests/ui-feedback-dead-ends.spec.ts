@@ -88,7 +88,7 @@ test("UI-10: an error toast stays until dismissed; a success toast leaves by its
   // A success after it (General Medicine saved unchanged, which records no
   // change) does not take the error away; the success leaves by itself.
   await page.getByRole("link", { name: "Edit General Medicine" }).click();
-  await page.waitForURL(/\/masters\/specialties\?edit=\d+$/);
+  await page.waitForURL(/\/masters\/specialties\?edit=\d+(?:#edit-form)?$/);
   await page.getByRole("button", { name: "Save Changes" }).click();
   await page.mouse.move(5, 5);
   const saved = region.locator('[data-toast="success"]').filter({ hasText: "Specialty saved." });
@@ -237,7 +237,7 @@ test("UI-10: errors stay until dismissed or until you leave the screen that rais
 
   // Still on this screen (a new query string, then a success): both stay.
   await page.getByRole("link", { name: "Edit General Medicine" }).click();
-  await page.waitForURL(/\/masters\/specialties\?edit=\d+$/);
+  await page.waitForURL(/\/masters\/specialties\?edit=\d+(?:#edit-form)?$/);
   await expect(errors).toHaveCount(2);
   await page.getByRole("button", { name: "Save Changes" }).click();
   await page.mouse.move(5, 5);

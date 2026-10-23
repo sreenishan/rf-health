@@ -138,7 +138,7 @@ test("a disabled account cannot sign in, and its open session ends", async ({ pa
     await page.getByRole("link", { name: "Edit Deepak Hegde" }).click();
     // The edit form replaces the add form (it is keyed by the user); choosing a
     // value before it arrives would be lost when it remounts.
-    await page.waitForURL(/\/masters\/users\?edit=\d+$/);
+    await page.waitForURL(/\/masters\/users\?edit=\d+(?:#edit-form)?$/);
     await expect(page.getByRole("button", { name: "Save Changes" })).toBeVisible();
     await page.getByLabel("Account status").selectOption(status);
     await page.getByRole("button", { name: "Save Changes" }).click();

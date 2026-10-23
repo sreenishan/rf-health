@@ -74,7 +74,7 @@ export default async function SecurityPage() {
 
   return (
     <>
-      <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
+      <PageHeader title="Security" subtitle="Sign-in mode, the state of passwords and the rules every sign-in follows" />
       <MastersNav active="/masters/security" />
 
       <div className="grid max-w-[880px] gap-[20px]">

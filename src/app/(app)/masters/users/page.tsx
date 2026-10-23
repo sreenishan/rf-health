@@ -23,6 +23,9 @@ const ROLES = Object.keys(ROLE_LABEL);
 const EDIT_LINK =
   "-mx-[8px] inline-flex h-[30px] items-center gap-[5px] whitespace-nowrap rounded-control px-[8px] text-label font-medium text-accent hover:bg-accent-soft active:bg-accent-soft/70 pointer-coarse:h-[40px]";
 
+/** UI-38: the row whose form is open keeps the accent ground (and `data-editing`), so the edit reads as this row's. */
+const EDITING_ROW = "bg-accent-soft/60 hover:bg-accent-soft/60";
+
 /**
  * Users & Roles: every login, its role and its state (disabled, locked out of sign-in, on a password someone
  * else chose), with the Add or Edit form beside the list (the full width below 1536px). Presentation only: the
@@ -57,7 +60,7 @@ export default async function MastersUsersPage({
 
   return (
     <>
-      <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
+      <PageHeader title="Users & Roles" subtitle="Every login, its role and whether it can sign in" />
       <MastersNav active="/masters/users" />
 
       <div className="grid grid-cols-12 gap-stack">
@@ -110,6 +113,8 @@ export default async function MastersUsersPage({
                         data-username={r.username ?? undefined}
                         data-user-id={r.id}
                         data-sign-in-locked={failures}
+                        data-editing={r.id === editing?.id || undefined}
+                        className={r.id === editing?.id ? EDITING_ROW : undefined}
                       >
                         <TD className="font-medium">
                           <span className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px]">
@@ -145,7 +150,11 @@ export default async function MastersUsersPage({
                         </TD>
                         <TD>
                           <span className="flex items-center gap-[12px]">
-                            <Link href={`/masters/users?edit=${r.id}`} aria-label={`Edit ${r.name}`} className={EDIT_LINK}>
+                            <Link
+                              href={`/masters/users?edit=${r.id}#edit-form`}
+                              aria-label={`Edit ${r.name}`}
+                              className={EDIT_LINK}
+                            >
                               <PencilLine size={13} strokeWidth={2} aria-hidden />
                               Edit
                             </Link>
@@ -173,7 +182,8 @@ export default async function MastersUsersPage({
           </Panel>
         </div>
 
-        <div className="col-span-12 max-w-[720px] 2xl:col-span-4 2xl:max-w-none">
+        {/* UI-38: every Edit link lands here (#edit-form), clear of the sticky app header. */}
+        <div id="edit-form" className="col-span-12 max-w-[720px] scroll-mt-[80px] 2xl:col-span-4 2xl:max-w-none">
           <Panel title={editing ? `Edit ${editing.name}` : "Add User"}>
             <form action={saveUser} key={editing?.id ?? "new"}>
               <SubmissionToken />

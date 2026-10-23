@@ -89,7 +89,7 @@ export async function adminSetsPassword(page: Page, username: string, password: 
   await signInAsAdmin(page);
   await page.goto("/masters/users");
   await page.locator(`tr[data-username="${username}"]`).getByRole("link", { name: /^Edit / }).click();
-  await page.waitForURL(/\/masters\/users\?edit=\d+$/);
+  await page.waitForURL(/\/masters\/users\?edit=\d+(?:#edit-form)?$/);
   // The edit form replaces the add form (keyed by the user): wait for it.
   const save = page.getByRole("button", { name: "Save Changes" });
   await expect(save).toBeVisible();

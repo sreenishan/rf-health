@@ -20,6 +20,9 @@ export const dynamic = "force-dynamic";
 const EDIT_LINK =
   "-mx-[8px] inline-flex h-[30px] items-center gap-[5px] whitespace-nowrap rounded-control px-[8px] text-label font-medium text-accent hover:bg-accent-soft active:bg-accent-soft/70 pointer-coarse:h-[40px]";
 
+/** UI-38: the row whose form is open keeps the accent ground (and `data-editing`), so the edit reads as this row's. */
+const EDITING_ROW = "bg-accent-soft/60 hover:bg-accent-soft/60";
+
 /**
  * Services & Tariffs: every chargeable service, its bill category and its rate. The list on the left (the full
  * width below 1536px), the Add or Edit form beside it. Presentation only: the rows, the form, its fields and
@@ -37,7 +40,7 @@ export default async function MastersServicesPage({
 
   return (
     <>
-      <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
+      <PageHeader title="Services & Tariffs" subtitle="Every chargeable service, its bill category and its rate" />
       <MastersNav active="/masters/services" />
 
       <div className="grid grid-cols-12 gap-stack">
@@ -63,7 +66,11 @@ export default async function MastersServicesPage({
                 </THead>
                 <TBody>
                   {rows.map((r) => (
-                    <TR key={r.id}>
+                    <TR
+                      key={r.id}
+                      data-editing={r.id === editing?.id || undefined}
+                      className={r.id === editing?.id ? EDITING_ROW : undefined}
+                    >
                       <TD className="font-medium">{r.name}</TD>
                       <TD>
                         <Badge tone="neutral">{r.category}</Badge>
@@ -72,7 +79,11 @@ export default async function MastersServicesPage({
                         {inr(r.rate)}
                       </TD>
                       <TD>
-                        <Link href={`/masters/services?edit=${r.id}`} aria-label={`Edit ${r.name}`} className={EDIT_LINK}>
+                        <Link
+                          href={`/masters/services?edit=${r.id}#edit-form`}
+                          aria-label={`Edit ${r.name}`}
+                          className={EDIT_LINK}
+                        >
                           <PencilLine size={13} strokeWidth={2} aria-hidden />
                           Edit
                         </Link>
@@ -85,7 +96,8 @@ export default async function MastersServicesPage({
           </Panel>
         </div>
 
-        <div className="col-span-12 max-w-[720px] 2xl:col-span-4 2xl:max-w-none">
+        {/* UI-38: every Edit link lands here (#edit-form), clear of the sticky app header. */}
+        <div id="edit-form" className="col-span-12 max-w-[720px] scroll-mt-[80px] 2xl:col-span-4 2xl:max-w-none">
           <Panel title={editing ? `Edit ${editing.name}` : "Add Service"}>
             <form action={saveService} key={editing?.id ?? "new"}>
               <SubmissionToken />

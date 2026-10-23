@@ -295,8 +295,8 @@ test("a masters change records the master, the old and the new value", async ({ 
   await page.goto("/masters/services");
   const firstEdit = page.getByRole("link", { name: /^Edit / }).first();
   await firstEdit.click();
-  await page.waitForURL(/\/masters\/services\?edit=\d+$/);
-  const id = page.url().match(/edit=(\d+)$/)?.[1] ?? "";
+  await page.waitForURL(/\/masters\/services\?edit=\d+(?:#edit-form)?$/);
+  const id = page.url().match(/edit=(\d+)(?:#edit-form)?$/)?.[1] ?? "";
   const rate = page.locator('input[name="rate"]');
   const original = await rate.inputValue();
   const changed = String(Number(original) + 1);
