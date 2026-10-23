@@ -132,6 +132,14 @@ test("UI-30: below 1280px the release panel is ordered straight after the result
   expect(page).toMatch(/<Panel title="Specimen" className="order-5"/);
 });
 
+test("D10: below 1280px the release panel follows the results, so its words point nowhere (no left or right)", () => {
+  const page = code(PAGE);
+  expect(page).not.toMatch(/\b(on|to) the (left|right)\b/i);
+  expect(page).toContain(
+    '"Enter the analyte values first. The laboratory then releases the report. Until then it cannot be printed."'
+  );
+});
+
 test("the screen's source: no page breadcrumb, the shared set, no local rail copy, type on the tokens", () => {
   const page = code(PAGE);
   expect(page, "no page breadcrumb (the app header's is the one breadcrumb navigation)").not.toContain("breadcrumb=");

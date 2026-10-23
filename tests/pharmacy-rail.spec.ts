@@ -66,6 +66,17 @@ test("UI-30 in the source: both rails from xl, Needs Attention first below xl, t
   expect(indents).toMatch(/className="min-w-0 xl:col-span-2"\s+title="Issued to Wards"/);
 });
 
+test("D10: below xl the rail stacks, so the empty queue's message points nowhere (no left or right)", () => {
+  // The source without its comments: what the screen says, not how it is laid out.
+  const said = read(INDENTS)
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:])\/\/.*$/gm, "$1");
+  expect(said).not.toMatch(/\b(on|to) the (left|right)\b/i);
+  expect(said).toContain(
+    'message="Wards raise an indent when ward stock runs low. A raised indent appears here for the store to issue against."'
+  );
+});
+
 test("Stock on Hand at 1440: Receive Batch beside the ledger, Needs Attention once, in the rail", async ({ page }) => {
   await signInAs(page, "pharmacy");
   await open(page, "/pharmacy/stock", 1440);

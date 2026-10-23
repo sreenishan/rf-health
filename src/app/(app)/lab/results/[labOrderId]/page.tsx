@@ -494,7 +494,7 @@ export default async function LabOrderPage({
               <p className="text-body-sm text-ink-3">
                 {stage === "ordered"
                   ? "Collect the specimen, enter the analyte values, and the laboratory releases the report."
-                  : "Enter the analyte values on the left. The laboratory then releases the report. Until then it cannot be printed."}
+                  : "Enter the analyte values first. The laboratory then releases the report. Until then it cannot be printed."}
               </p>
             )}
           </Panel>

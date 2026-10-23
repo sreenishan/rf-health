@@ -135,7 +135,7 @@ export default async function WardIndentsPage({
             <EmptyState
               icon={<PackageCheck strokeWidth={1.75} />}
               title="No indent is open"
-              message="Wards raise an indent when ward stock runs low. Raise one on the right and it appears here for the store to issue against."
+              message="Wards raise an indent when ward stock runs low. A raised indent appears here for the store to issue against."
               action={
                 canOpenStock ? (
                   <Link href="/pharmacy/stock" className={buttonVariants({ variant: "primary" })}>
