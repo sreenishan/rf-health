@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, FileText, TriangleAlert } from "lucide-react";
+import { FileText, TriangleAlert } from "lucide-react";
 import {
   billNo,
   getBillingContext,
@@ -12,6 +12,7 @@ import {
 import { recordClaimOutcome, submitClaim } from "@/app/actions/insurance";
 import { inr } from "@/lib/money";
 import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
+import { BackLink } from "@/components/back-link";
 import { PatientHeader } from "@/components/patient-header";
 import { BillLineDescription } from "@/components/bill-line-description";
 import { StatusBadge } from "@/components/ui/badge";
@@ -134,12 +135,7 @@ export default async function ClaimRecordPage({
         actions={
           <>
             {/* Where the page breadcrumb used to be: the way back to the worklist. */}
-            {canAccess(user.role, "/insurance/claims") && (
-              <Link href="/insurance/claims" className={buttonVariants({ variant: "ghost" })}>
-                <ArrowLeft size={15} strokeWidth={2} aria-hidden />
-                Back to Claims
-              </Link>
-            )}
+            {canAccess(user.role, "/insurance/claims") && <BackLink href="/insurance/claims">Back to Claims</BackLink>}
             <Link
               href={`/print/bill/${encounterId}`}
               className={buttonVariants({ variant: "secondary" })}

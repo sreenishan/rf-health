@@ -101,6 +101,9 @@ test.describe("the MRD redesign uses the shared set and leaves no local copy", (
       expect(src, file).not.toMatch(/\bStatStrip\b/);
       expect(src, file).not.toMatch(/<Stat\s/);
     }
+    // The coding screen's way back, where its breadcrumb was: the programme's BackLink to the worklist.
+    expect(read(CODING)).toContain('import { BackLink } from "@/components/back-link";');
+    expect(read(CODING)).toMatch(/actions=\{<BackLink href="\/mrd">Back to Coding Worklist<\/BackLink>\}/);
     for (const file of [WORKLIST, RECORDS]) {
       const src = read(file);
       expect(src, file).toMatch(/<FigureCard\b[^>]*size="md"/);
@@ -246,6 +249,8 @@ test.describe("the MRD screens keep every hook (UI-39)", () => {
     await page.goto(first.href);
     await pageShown(page);
     await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
+    // The way back the old breadcrumb gave: the heading's action, to the Coding Worklist.
+    await expect(page.getByRole("main").getByRole("link", { name: "Back to Coding Worklist" })).toHaveAttribute("href", "/mrd");
     await expect(page.getByRole("heading", { name: "Assigned Codes" })).toBeVisible();
     await expect(page.locator('input[name="primaryCodeId"]')).toHaveCount(0);
     await expect(page.locator("[data-case-sheet-list] dt")).toHaveCount(3);

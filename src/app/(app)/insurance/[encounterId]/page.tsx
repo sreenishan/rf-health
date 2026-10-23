@@ -1,7 +1,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, FileText, ReceiptText, TriangleAlert } from "lucide-react";
+import { FileText, ReceiptText, TriangleAlert } from "lucide-react";
 import {
   getBillingContext,
   getBillSummary,
@@ -16,6 +16,7 @@ import {
 import { decidePreauth, raisePreauth } from "@/app/actions/insurance";
 import { bedDays, inr } from "@/lib/money";
 import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
+import { BackLink } from "@/components/back-link";
 import { PatientHeader } from "@/components/patient-header";
 import { BillLineDescription } from "@/components/bill-line-description";
 import { StatusBadge } from "@/components/ui/badge";
@@ -189,12 +190,7 @@ export default async function PreauthRecordPage({
         actions={
           <>
             {/* Where the page breadcrumb used to be: the way back to the worklist. */}
-            {canAccess(user.role, "/insurance") && (
-              <Link href="/insurance" className={buttonVariants({ variant: "ghost" })}>
-                <ArrowLeft size={15} strokeWidth={2} aria-hidden />
-                Back to Pre-Authorisation
-              </Link>
-            )}
+            {canAccess(user.role, "/insurance") && <BackLink href="/insurance">Back to Pre-Authorisation</BackLink>}
             {/* Only to a role that may open the billing screen (GAP-201): not the
                 insurance desk, which gets the printed final bill once there is
                 one (UI-11; any signed-in login prints). */}

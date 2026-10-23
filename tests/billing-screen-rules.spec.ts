@@ -120,7 +120,7 @@ test("no page breadcrumb: the way back to the worklist is the heading's action",
   expect(header, "no breadcrumb prop").not.toMatch(/\bbreadcrumb=/);
   expect(header).toContain('title="Post Charges"');
   expect(header).toMatch(
-    /actions=\{\s*<Link href="\/billing" className=\{buttonVariants\(\{ variant: "ghost" \}\)\}>\s*<ArrowLeft size=\{15\} strokeWidth=\{2\} aria-hidden \/>\s*Back to Billable Encounters\s*<\/Link>\s*\}/
+    /actions=\{\s*<BackLink href="\/billing">Back to Billable Encounters<\/BackLink>\s*\}/
   );
 });
 

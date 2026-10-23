@@ -3,6 +3,7 @@ import { requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
+import { BackLink } from "@/components/back-link";
 import { PatientHeader } from "@/components/patient-header";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
 import { Badge } from "@/components/ui/badge";
@@ -50,8 +51,10 @@ const CHOICE_INPUT = "h-[16px] w-[16px] shrink-0 accent-accent";
  * the top of the list; the "Selected" tray above the button lists each choice
  * in full with Remove; the button says the save is final.
  *
- * No page breadcrumb: the app header's is the one trail (#21). The rail's
- * label/value rows are the shared RailList (ui/rail-list.tsx).
+ * No page breadcrumb: the app header's is the one trail (#21); the way back
+ * the old breadcrumb gave, to the Coding Worklist, is the heading's action
+ * (BackLink). The rail's label/value rows are the shared RailList
+ * (ui/rail-list.tsx).
  */
 export default async function CodeEncounterPage({
   params,
@@ -93,6 +96,8 @@ export default async function CodeEncounterPage({
       <PageHeader
         title="ICD-10 Coding"
         subtitle={`${ctx.encounter.type.toUpperCase()} · ${ctx.encounter.department} · Encounter #${ctx.encounter.id}`}
+        // Where the page breadcrumb used to be: the way back to the worklist it named.
+        actions={<BackLink href="/mrd">Back to Coding Worklist</BackLink>}
       />
 
       <PatientHeader patient={ctx.patient} />

@@ -52,11 +52,15 @@ test("no page breadcrumb on any of the four screens", () => {
 });
 
 test("the record screens' way back to their worklist is the heading's action, for a role that may open it", () => {
+  // The programme's one way back (src/components/back-link.tsx), first in the heading's actions.
+  for (const file of [PREAUTH, CLAIM]) {
+    expect(code(file)).toContain('import { BackLink } from "@/components/back-link";');
+  }
   expect(code(PREAUTH)).toMatch(
-    /canAccess\(user\.role, "\/insurance"\) && \(\s*<Link href="\/insurance" className=\{buttonVariants\(\{ variant: "ghost" \}\)\}>\s*<ArrowLeft size=\{15\} strokeWidth=\{2\} aria-hidden \/>\s*Back to Pre-Authorisation\s*<\/Link>\s*\)/
+    /canAccess\(user\.role, "\/insurance"\) && <BackLink href="\/insurance">Back to Pre-Authorisation<\/BackLink>/
   );
   expect(code(CLAIM)).toMatch(
-    /canAccess\(user\.role, "\/insurance\/claims"\) && \(\s*<Link href="\/insurance\/claims" className=\{buttonVariants\(\{ variant: "ghost" \}\)\}>\s*<ArrowLeft size=\{15\} strokeWidth=\{2\} aria-hidden \/>\s*Back to Claims\s*<\/Link>\s*\)/
+    /canAccess\(user\.role, "\/insurance\/claims"\) && <BackLink href="\/insurance\/claims">Back to Claims<\/BackLink>/
   );
   // The other heading actions as before: Open Billing only where billing may be opened (GAP-201),
   // otherwise the final bill's print once there is one; the claim screen's bill print.

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Ban, CheckCircle2, Printer, Undo2 } from "lucide-react";
+import { Ban, CheckCircle2, Printer, Undo2 } from "lucide-react";
 import { desc, eq } from "drizzle-orm";
 import { appUser, billVoid, claim, db, first, type BillLine } from "@/lib/db";
 import { auditEntries } from "@/lib/audit";
@@ -34,6 +34,7 @@ import {
 import { BILL_CATEGORIES, REVERSAL_REASONS, VOID_REASONS } from "@/lib/constants";
 import { bedDays, inr } from "@/lib/money";
 import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
+import { BackLink } from "@/components/back-link";
 import { PatientHeader } from "@/components/patient-header";
 import { BillLineDescription } from "@/components/bill-line-description";
 import { Badge, StatusBadge, StatusPill } from "@/components/ui/badge";
@@ -171,10 +172,7 @@ export default async function PostChargesPage({
         }
         actions={
           // Where the page breadcrumb used to be: the way back to the worklist.
-          <Link href="/billing" className={buttonVariants({ variant: "ghost" })}>
-            <ArrowLeft size={15} strokeWidth={2} aria-hidden />
-            Back to Billable Encounters
-          </Link>
+          <BackLink href="/billing">Back to Billable Encounters</BackLink>
         }
       />
 
