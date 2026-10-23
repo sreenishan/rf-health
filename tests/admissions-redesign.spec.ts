@@ -225,6 +225,9 @@ test.describe("Admission Requests and Admit Patient on the shared design system"
     // What the admission knows is a rail list; the tile keeps its hook.
     expect(admit).toContain("<RailList");
     expect(admit).toContain("data-interactive");
+    // The picker's blocked tiles take the Bed Board's tone per state (one map, BED_STATE_TONE), no local copy.
+    expect(admit).toContain("TILE_BLOCKED[BED_STATE_TONE[b.state]]");
+    expect(admit).not.toMatch(/const TILE_(OCCUPIED|RESERVED|CLEANING|UNAVAILABLE)\b/);
     // The form opens on NoImplicitSubmit; Reserve Selected Bed (formNoValidate) comes before Confirm Admission.
     const form = admit.slice(admit.indexOf("<form action={admitPatient}"));
     const guard = form.indexOf("<NoImplicitSubmit />");
@@ -297,6 +300,7 @@ test.describe("Admission Requests and Admit Patient on the shared design system"
       "Vacant",
       "Selected",
       "Occupied",
+      "Discharge pending",
       "Unavailable",
     ]);
     const wards = picker.locator("section");

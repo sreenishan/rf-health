@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { AlertTriangle, ArrowLeft, CalendarClock, Check } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CalendarClock, Check, LogOut } from "lucide-react";
 import { and, desc, eq } from "drizzle-orm";
 import {
   admission,
@@ -27,7 +27,8 @@ import { PageHeader, Panel } from "@/components/ui/panel";
 import { RailBlock, RailList, RailRow } from "@/components/ui/rail-list";
 import { PatientHeader } from "@/components/patient-header";
 import { BED_STATE_LABEL, loadBedBoard, type BoardBed, type BoardWard } from "../../../beds/board-data";
-import { countPending, OccupancyMeter } from "../../../beds/board-ui";
+import { BED_STATE_TONE, countPending, OccupancyMeter } from "../../../beds/board-ui";
+import { TONE_TEXT, type StatusTone } from "@/components/ui/tone";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { describeStay, openStays } from "@/lib/open-stay";
 import { buttonVariants } from "@/components/ui/button";
@@ -64,24 +65,31 @@ const PICKED_WELL =
 
 /**
  * An occupied bed is not merely dimmed: it is struck through with a flat
- * diagonal hatch, the standard "this slot is blocked" mark on any booking
- * grid, so a clerk never aims at one in the first place.
+ * diagonal hatch in its state's tone, the standard "this slot is blocked" mark
+ * on any booking grid, so a clerk never aims at one in the first place. Only
+ * the info and warn tones (occupied, discharge pending) are hatched.
  */
-const BLOCKED_HATCH = {
-  backgroundImage:
-    "repeating-linear-gradient(45deg, color-mix(in srgb, var(--color-info) 13%, transparent) 0 1px, rgb(0 0 0 / 0) 1px 6px)",
-};
+const blockedHatch = (tone: StatusTone) => ({
+  backgroundImage: `repeating-linear-gradient(45deg, color-mix(in srgb, var(--color-${tone}) 13%, transparent) 0 1px, rgb(0 0 0 / 0) 1px 6px)`,
+});
 
 /**
- * The picker's tile edges per kind, in the shared status tones: a free bed is
- * a raised white tile on an ok rail (it invites the click), a blocked one is
- * flat and tinted in the tone of its state, out of service and the rest grey.
+ * The picker's tile edges, in the shared status tones: a free bed is a raised
+ * white tile on an ok rail (it invites the click); a blocked one is flat and
+ * tinted in its state's tone on the Bed Board (BED_STATE_TONE in beds/board-ui),
+ * so a bed reads the same on both: occupied info, discharge pending warn,
+ * reserved done, cleaning clean, out of service grey.
  */
 const TILE_FREE = "border-line-2 border-l-ok bg-surface";
-const TILE_OCCUPIED = "border-info-border border-l-info bg-info-soft";
-const TILE_RESERVED = "border-done-border border-l-done bg-done-soft";
-const TILE_CLEANING = "border-clean-border border-l-clean bg-clean-soft";
-const TILE_UNAVAILABLE = "border-line-2 border-l-ink-3 bg-surface-3";
+const TILE_BLOCKED: Record<StatusTone, string> = {
+  neutral: "border-line-2 border-l-ink-3 bg-surface-3",
+  info: "border-info-border border-l-info bg-info-soft",
+  ok: "border-ok-border border-l-ok bg-ok-soft",
+  warn: "border-warn-border border-l-warn bg-warn-soft",
+  critical: "border-critical-border border-l-critical bg-critical-soft",
+  done: "border-done-border border-l-done bg-done-soft",
+  clean: "border-clean-border border-l-clean bg-clean-soft",
+};
 
 /** How far back "Admitted On" may reach; admitPatient enforces the same bound. */
 const MAX_BACKDATE_DAYS = 7;
@@ -580,12 +588,9 @@ function blockedLine(b: BoardBed): string {
   return BED_STATE_LABEL[b.state];
 }
 
-/** A blocked tile's edges and ground, in the tone of its state. */
+/** A blocked tile's edges and ground, in its state's tone on the Bed Board. */
 function blockedTile(b: BoardBed): string {
-  if (b.occupant) return TILE_OCCUPIED;
-  if (b.state === "reserved") return TILE_RESERVED;
-  if (b.state === "cleaning") return TILE_CLEANING;
-  return TILE_UNAVAILABLE;
+  return TILE_BLOCKED[BED_STATE_TONE[b.state]];
 }
 
 /**
@@ -628,7 +633,7 @@ function WardPicker({
               key={b.id}
               aria-disabled="true"
               title={`${b.bedNumber} · ${blockedLine(b)}`}
-              style={b.occupant ? BLOCKED_HATCH : undefined}
+              style={b.occupant ? blockedHatch(BED_STATE_TONE[b.state]) : undefined}
               className={cn(
                 "flex h-[54px] cursor-not-allowed flex-col rounded-chip border border-l-[3px] py-[6px] pl-[10px] pr-[8px]",
                 blockedTile(b)
@@ -636,11 +641,15 @@ function WardPicker({
             >
               <span
                 className={cn(
-                  "shrink-0 text-body-sm font-semibold leading-[16px] tnum",
-                  b.occupant ? "text-info" : "text-ink-3"
+                  "flex shrink-0 items-center gap-[4px] text-body-sm font-semibold leading-[16px] tnum",
+                  b.occupant ? TONE_TEXT[BED_STATE_TONE[b.state]] : "text-ink-3"
                 )}
               >
                 {b.bedNumber}
+                {/* A shape as well as a colour, as on the Bed Board: discharge pending is never told by amber alone. */}
+                {b.state === "discharge_pending" && (
+                  <LogOut size={11} strokeWidth={2.5} aria-hidden className="shrink-0" />
+                )}
               </span>
               <span className="mt-[2px] line-clamp-2 break-words text-micro leading-[12px] text-ink-3">
                 {blockedLine(b)}
@@ -709,11 +718,16 @@ function PickerLegend() {
         Selected
       </li>
       <li className="flex items-center gap-[6px]">
-        <span aria-hidden style={BLOCKED_HATCH} className={cn(swatch, TILE_OCCUPIED)} />
+        <span aria-hidden style={blockedHatch("info")} className={cn(swatch, TILE_BLOCKED.info)} />
         Occupied
       </li>
       <li className="flex items-center gap-[6px]">
-        <span aria-hidden className={cn(swatch, TILE_UNAVAILABLE)} />
+        <span aria-hidden style={blockedHatch("warn")} className={cn(swatch, TILE_BLOCKED.warn)} />
+        <LogOut size={11} strokeWidth={2.5} aria-hidden className="-mx-[1px] shrink-0 text-warn" />
+        {BED_STATE_LABEL.discharge_pending}
+      </li>
+      <li className="flex items-center gap-[6px]">
+        <span aria-hidden className={cn(swatch, TILE_BLOCKED.neutral)} />
         Unavailable
       </li>
     </ul>
