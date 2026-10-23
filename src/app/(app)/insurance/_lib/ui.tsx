@@ -196,7 +196,7 @@ export function FactGrid({ children, className }: { children: React.ReactNode; c
 }
 
 /** The quiet line under a compact form or a fact grid: what the buttons beside it will do. */
-export const FOOTER_NOTE = "text-label leading-[18px] text-ink-3";
+export const FOOTER_NOTE = "text-label text-ink-3";
 
 /**
  * A form's footer bar: the note on the left, the buttons on the right, wrapping
