@@ -26,7 +26,8 @@ import { generateFinalBill } from "./support/final-bill";
  *    list. Codes from two searches can be combined before the one save.
  *  - A live "Selected" tray above the button lists each primary and secondary
  *    in full, each with Remove (which unticks it in the list).
- *  - The button says the save is final: "Save coding (final)".
+ *  - The button says the save is final: "Save Coding (Final)" (Title Case,
+ *    D-50, the owner's D8).
  *  - Presentation: what the encounter is coded from comes first, above the
  *    search; no chapter column (the chapter is grey text under the title,
  *    which wraps); each choice is a label at least 36px tall (44px on touch).
@@ -114,7 +115,7 @@ test.describe("UI-20 in the source: the same coding form, the search carries the
     expect(oneLineFields(coding[0]), "no one-line field: Enter has nothing to submit from (NoImplicitSubmit lists unchanged)").toEqual([]);
     // Remove (in the tray) is type="button": the one submit control is Save.
     expect(coding[0].controls.filter((c) => c.kind === "submit").map((c) => (c.kind === "submit" ? c.label : ""))).toEqual([
-      "Save coding (final)",
+      "Save Coding (Final)",
     ]);
     expect(coding[0].controls.some((c) => c.kind === "guard")).toBe(false);
   });
@@ -201,7 +202,7 @@ async function billedVisit(page: Page): Promise<string> {
 /** The code an input's aria-label names: "Primary: E11.65 Type 2 ..." gives "E11.65". */
 const codeIn = (label: string | null) => (label ?? "").split(" ")[1] ?? "";
 
-test("UI-20: codes from two searches are combined, Remove takes one out, and Save coding (final) codes both", async ({ page }) => {
+test("UI-20: codes from two searches are combined, Remove takes one out, and Save Coding (Final) codes both", async ({ page }) => {
   test.setTimeout(5 * 60_000);
   const encounterId = await billedVisit(page);
 
@@ -283,7 +284,7 @@ test("UI-20: codes from two searches are combined, Remove takes one out, and Sav
   await expect(tray).toBeFocused();
   await expect(carry.locator('input[type="hidden"][name="secondary"]')).toHaveCount(1);
 
-  await page.getByRole("button", { name: "Save coding (final)" }).click();
+  await page.getByRole("button", { name: "Save Coding (Final)" }).click();
   await page.waitForURL(/\/mrd$/);
   await expect(page.getByText("Encounter coded.")).toBeVisible();
 

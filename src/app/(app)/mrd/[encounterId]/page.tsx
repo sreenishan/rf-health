@@ -216,7 +216,7 @@ export default async function CodeEncounterPage({
                       <p className="text-caption text-ink-3">
                         One primary is required. Coding is final. An encounter is coded once.
                       </p>
-                      <SubmitButton>Save coding (final)</SubmitButton>
+                      <SubmitButton>Save Coding (Final)</SubmitButton>
                     </div>
                   </form>
                 )}

@@ -114,7 +114,7 @@ export default async function PreauthWorklistPage() {
             message="Admissions carried by a TPA or a corporate scheme appear here the moment the patient is admitted, so a pre-authorisation can be raised against the working diagnosis. Claims on bills already raised are handled separately."
             action={
               <Link href="/insurance/claims" className={buttonVariants({ variant: "secondary" })}>
-                Go to claims
+                Go to Claims
               </Link>
             }
           />

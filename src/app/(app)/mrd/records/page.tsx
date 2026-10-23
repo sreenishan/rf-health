@@ -98,7 +98,7 @@ export default async function CaseRecordsPage({
             action={
               chapter ? (
                 <Link href="/mrd/records" className={buttonVariants({ variant: "secondary" })}>
-                  Show all chapters
+                  Show All Chapters
                 </Link>
               ) : (
                 <Link href="/mrd" className={buttonVariants({ variant: "secondary" })}>

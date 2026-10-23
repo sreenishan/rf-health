@@ -22,6 +22,8 @@ import { expect, test } from "@playwright/test";
  *  Type tokens  No px font size or line height on the wave's screens.
  *  One primary per action  An empty state that repeats the heading's link
  *         offers the secondary one (D-50, UI-49).
+ *  Title Case buttons  The empty states' buttons and Save Coding (Final)
+ *         (D-50, the owner's D8).
  *  One row-action column  Named "Action" for a screen reader wherever a list
  *         row ends on its one action (Bill History's last column is its Print).
  */
@@ -171,10 +173,10 @@ test("type tokens: no px font size or line height on the wave's screens", () => 
 
 test("one primary per action: an empty state that repeats the heading's link offers the secondary one", () => {
   const repeats: [string, string, string][] = [
-    [BILLING, "/billing/history", "View bill history"],
-    [HISTORY, "/billing", "Go to billable encounters"],
-    [PREAUTHS, "/insurance/claims", "Go to claims"],
-    [CLAIMS, "/insurance", "Go to pre-authorisation"],
+    [BILLING, "/billing/history", "View Bill History"],
+    [HISTORY, "/billing", "Go to Billable Encounters"],
+    [PREAUTHS, "/insurance/claims", "Go to Claims"],
+    [CLAIMS, "/insurance", "Go to Pre-Authorisation"],
     [CODING_LIST, "/mrd/records", "View Case Records"],
     [RECORDS, "/mrd", "Go to Coding Worklist"],
   ];
@@ -184,6 +186,40 @@ test("one primary per action: an empty state that repeats the heading's link off
     expect(src, `${file}: "${words}" is the secondary one`).toMatch(
       new RegExp(`<Link href="${href}" className=\\{buttonVariants\\(\\{ variant: "secondary" \\}\\)\\}>\\s*${words}\\s*</Link>`)
     );
+  }
+});
+
+test("D-50 / D8: the wave's empty-state buttons and the coding save read in Title Case", () => {
+  // The owner's D8 (23 Oct, "all recommended"): buttons are in Title Case,
+  // links inside cards and sentences stay in sentence case.
+  const buttons: [string, string, string][] = [
+    [BILLING, "/billing/history", "View Bill History"],
+    [HISTORY, "/billing", "Go to Billable Encounters"],
+    [PREAUTHS, "/insurance/claims", "Go to Claims"],
+    [CLAIMS, "/insurance", "Go to Pre-Authorisation"],
+    // The billing login's way out of an empty Claims list (not a repeat, so primary).
+    [CLAIMS, "/billing", "Go to Billable Encounters"],
+    [RECORDS, "/mrd/records", "Show All Chapters"],
+  ];
+  for (const [file, href, words] of buttons) {
+    expect(read(file), `${file}: "${words}"`).toMatch(
+      new RegExp(`<Link href="${href}" className=\\{buttonVariants\\(\\{ variant: "(?:primary|secondary)" \\}\\)\\}>\\s*${words}\\s*</Link>`)
+    );
+  }
+  expect(read(CODING), `${CODING}: the save says it is final, in Title Case`).toContain(
+    "<SubmitButton>Save Coding (Final)</SubmitButton>"
+  );
+  const sentenceCase = [
+    "View bill history",
+    "Go to billable encounters",
+    "Go to claims",
+    "Go to pre-authorisation",
+    "Show all chapters",
+    "Save coding (final)",
+  ];
+  for (const file of SCREENS) {
+    const src = read(file);
+    for (const words of sentenceCase) expect(src, `${file}: no "${words}" left`).not.toContain(words);
   }
 });
 

@@ -97,7 +97,7 @@ export default async function BillingQueuePage() {
             message="Encounters appear here once an inpatient is discharged or an outpatient consultation is complete. Bills already raised stay available in the history."
             action={
               <Link href="/billing/history" className={buttonVariants({ variant: "secondary" })}>
-                View bill history
+                View Bill History
               </Link>
             }
           />

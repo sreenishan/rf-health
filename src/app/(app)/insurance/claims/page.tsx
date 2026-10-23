@@ -113,11 +113,11 @@ export default async function ClaimsPage() {
             action={
               canOpenPreauth ? (
                 <Link href="/insurance" className={buttonVariants({ variant: "secondary" })}>
-                  Go to pre-authorisation
+                  Go to Pre-Authorisation
                 </Link>
               ) : canOpenBilling ? (
                 <Link href="/billing" className={buttonVariants({ variant: "primary" })}>
-                  Go to billable encounters
+                  Go to Billable Encounters
                 </Link>
               ) : undefined
             }
