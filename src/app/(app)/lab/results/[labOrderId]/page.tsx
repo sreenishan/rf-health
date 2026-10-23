@@ -538,11 +538,15 @@ function EnteredBy({ names }: { names: string[] }) {
   );
 }
 
-/** The foot of a form: what pressing the button does, then the button, on a quiet band. */
+/**
+ * The foot of a form: what pressing the button does, then the button, on the
+ * raised neutral band under a hairline. The wave's one form footer, as the
+ * radiology report's and addendum's are (and Wave 6's forms).
+ */
 function FormFooter({ note, children }: { note: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-[12px] border-t border-line bg-surface-3/60 px-gutter-sm py-[12px] sm:flex-row sm:items-center sm:justify-between sm:px-gutter">
-      <p className="min-w-0 text-caption text-ink-3">{note}</p>
+    <div className="flex flex-col gap-[12px] border-t border-line bg-surface-3 px-gutter-sm py-[12px] sm:flex-row sm:items-center sm:justify-between sm:px-gutter">
+      <p className="min-w-0 text-label text-ink-3">{note}</p>
       <div className="flex shrink-0 flex-wrap items-center gap-[8px] sm:ml-auto">{children}</div>
     </div>
   );
@@ -651,7 +655,7 @@ function RevisionForm({ ctx, test, stage }: { ctx: LabContext; test: LabTest; st
                 })}
               </TBody>
             </Table>
-            <div className="grid gap-[12px] border-t border-line bg-surface-3/60 px-gutter-sm py-[14px] sm:px-gutter md:grid-cols-[260px_minmax(0,1fr)_auto] md:items-end">
+            <div className="grid gap-[12px] border-t border-line bg-surface-3 px-gutter-sm py-[14px] sm:px-gutter md:grid-cols-[260px_minmax(0,1fr)_auto] md:items-end">
               <div>
                 <Label htmlFor={`${stage}-reason`} required>
                   Reason
