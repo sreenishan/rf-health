@@ -61,6 +61,28 @@ test("one stay summary card on the doctor's chart and the ward chart", () => {
   }
 });
 
+test("one list structure per kind of list: the queues share the OPD Queue's classes, the inpatient lists the ward list's", () => {
+  // The OPD Queue's local file is a named re-export of the shared one (pixel-identical).
+  expect(read(`${APP}/doctor/_components/queue-table-classes.ts`)).toContain(
+    'export { CELL, LABELLED, ROW, TABLE_MODE, TH } from "@/components/queue-table-classes";'
+  );
+  for (const file of [NURSE_QUEUE, BOARD_UI]) {
+    const src = read(file);
+    expect(src, file).toContain('from "@/components/queue-table-classes";');
+    // No local copy of the shared lists or of the row pill.
+    expect(src, file).not.toMatch(/^const (CELL|LABELLED|TH|PILL|TABLE_MODE) =/m);
+  }
+  // Both inpatient lists: one ward-banded table from the shared ward list classes.
+  for (const file of [WARD_PATIENTS, INPATIENTS]) {
+    const src = read(file);
+    expect(src, file).toContain('} from "@/components/ward-list-classes";');
+    expect(src, file).toContain("className={WARD_ROW}");
+    expect(src, file).toMatch(/<th\s+role="rowheader"\s+scope="rowgroup"/);
+    expect(src, file).not.toMatch(/^const (ROW|CELL|LABELLED|TH) =/m);
+    expect(src, file).not.toContain('from "@/components/ui/table"');
+  }
+});
+
 test("an empty worklist is the compact empty state in its card", () => {
   for (const file of [BOARD_UI, NURSE_QUEUE, WARD_PATIENTS, INPATIENTS]) {
     expect(read(file), file).toMatch(/<EmptyState\s+variant="compact"\s+className="py-\[24px\]"/);
