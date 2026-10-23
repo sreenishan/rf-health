@@ -239,6 +239,9 @@ test.describe("Admission Requests and Admit Patient on the shared design system"
     // D8 (D-50): the way back is a button, so it reads in Title Case.
     expect(admit).toContain("Back to Requests");
     expect(admit).not.toContain("Back to requests");
+    // D-50: the one-stay refusal's button to the ward record, in Title Case.
+    expect(admit).toContain("Open Ward Record");
+    expect(admit).not.toContain("Open ward record");
   });
 
   test("Admission Requests: one breadcrumb, the summary card, one identity cell per request, room by ward", async ({

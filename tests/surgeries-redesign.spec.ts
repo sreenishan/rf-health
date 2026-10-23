@@ -63,6 +63,18 @@ test("the source: shared filter chips, the role's opening list, the planners as 
   // D8 (D-50): Plan Surgery's way back to the list is a button, in Title Case.
   expect(read(PLAN)).toContain("Back to Surgery List");
   expect(read(PLAN)).not.toContain("Back to surgery list");
+  // D-50: the screens' other buttons read in Title Case too (D1's words where
+  // Wave 2 has the same button: Back to Patient Record, Change Patient, Clear Filters).
+  for (const [file, src, words] of [
+    [PLAN, read(PLAN), ["Back to Patient Record", "Change Patient", "Open Patient Register", "Show Recent Patients", "Open the Surgery List"]],
+    [LIST, list, ["Clear Filters", "See Cases Awaiting Review", "See Scheduled Surgeries"]],
+  ] as const) {
+    for (const w of words) {
+      expect(src, `${file}: "${w}"`).toContain(w);
+      // The sentence-case form is gone (first word kept, the rest lower case).
+      expect(src, `${file}: no sentence-case "${w}"`).not.toContain(w.charAt(0) + w.slice(1).toLowerCase());
+    }
+  }
 });
 
 /* ── D-53: the list each role opens on ───────────────────────────────────── */

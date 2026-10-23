@@ -243,7 +243,7 @@ export default async function AdmitPage({
                   ))}
                 {openWardRecord && (
                   <Link href={`/beds/${current.bedId}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
-                    Open ward record
+                    Open Ward Record
                   </Link>
                 )}
               </div>

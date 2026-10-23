@@ -75,7 +75,7 @@ export default async function PlanSurgeryPage({
           selected && fromRecord ? (
             <Link href={`/patients/${selected.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
               <ArrowLeft size={14} strokeWidth={2} aria-hidden />
-              Back to patient record
+              Back to Patient Record
             </Link>
           ) : surgeons.length > 0 && canAccess(user.role, "/surgeries") ? (
             // The link the page breadcrumb used to carry, worded as the case
@@ -102,11 +102,11 @@ export default async function PlanSurgeryPage({
                 </Link>
               ) : selected ? (
                 <Link href={`/patients/${selected.id}`} className={buttonVariants({ variant: "secondary" })}>
-                  Back to patient record
+                  Back to Patient Record
                 </Link>
               ) : canAccess(user.role, "/surgeries") ? (
                 <Link href="/surgeries" className={buttonVariants({ variant: "secondary" })}>
-                  Open the surgery list
+                  Open the Surgery List
                 </Link>
               ) : undefined
             }
@@ -171,7 +171,7 @@ async function PlanForm({
             className={buttonVariants({ variant: "secondary", size: "sm" })}
           >
             <UserRoundSearch size={13} strokeWidth={2} />
-            Change patient
+            Change Patient
           </Link>
         }
       />
@@ -298,11 +298,11 @@ async function PatientSearch({ q, canRegister, canOpenRegister }: { q: string; c
             ) : canOpenRegister ? (
               <Link href="/patients" className={buttonVariants({ variant: "secondary", size: "md" })}>
                 <Users size={14} strokeWidth={2} />
-                Open patient register
+                Open Patient Register
               </Link>
             ) : (
               <Link href="/surgeries/new" className={buttonVariants({ variant: "secondary", size: "md" })}>
-                Show recent patients
+                Show Recent Patients
               </Link>
             )
           }

@@ -132,7 +132,7 @@ export default async function SurgeriesPage({
 
   const emptyAction = filtered ? (
     <Link href={clearHref} className={buttonVariants({ variant: "secondary" })}>
-      Clear filters
+      Clear Filters
     </Link>
   ) : canPlan && tab === "awaiting" ? (
     <Link href="/surgeries/new" className={buttonVariants({ variant: "secondary" })}>
@@ -141,7 +141,7 @@ export default async function SurgeriesPage({
     </Link>
   ) : (
     <Link href={href({ tab: tab === "scheduled" ? "awaiting" : "scheduled" })} className={buttonVariants({ variant: "secondary" })}>
-      {tab === "scheduled" ? "See cases awaiting review" : "See scheduled surgeries"}
+      {tab === "scheduled" ? "See Cases Awaiting Review" : "See Scheduled Surgeries"}
     </Link>
   );
 
@@ -212,7 +212,7 @@ export default async function SurgeriesPage({
               </button>
               {filtered && (
                 <TextLink href={clearHref} className="text-body-sm">
-                  Clear filters
+                  Clear Filters
                 </TextLink>
               )}
             </div>
