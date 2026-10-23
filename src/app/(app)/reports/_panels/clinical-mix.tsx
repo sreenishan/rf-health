@@ -3,13 +3,15 @@ import { FileSearch } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState, Panel } from "@/components/ui/panel";
+import { Progress } from "@/components/ui/progress";
+import { StatValue } from "@/components/ui/stat";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import type { ClinicalMix } from "../_lib/report-data";
 import type { DateRange } from "../_lib/range";
-import { Figure, Meter, PanelTitle, RankBar, SubHead } from "../_lib/report-ui";
+import { HeaderFigure, ShareBar, SubHead } from "../_lib/report-ui";
 
 /**
- * Clinical mix — what the hospital actually treated, by ICD-10 code.
+ * Clinical mix: what the hospital actually treated, by ICD-10 code.
  *
  * This panel depends on medical records having coded the encounter, which
  * happens after discharge. So it leads with coding coverage: how many of the
@@ -30,47 +32,41 @@ export function ClinicalMixPanel({ mix, range }: { mix: ClinicalMix; range: Date
     <Panel
       className="col-span-12 2xl:col-span-5"
       bodyClassName="p-0"
-      title={<PanelTitle title="Clinical Mix" note="ICD-10 coding of encounters in period" />}
-      actions={
-        mix.diagnoses.length > 0 ? (
-          <span className="flex items-baseline gap-2">
-            <span className="tnum text-[13px] font-semibold text-ink">{mix.diagnoses.length}</span>
-            <span className="microlabel">Codes</span>
-          </span>
-        ) : null
-      }
+      title="Clinical Mix"
+      note="ICD-10 coding of encounters in period"
+      actions={mix.diagnoses.length > 0 ? <HeaderFigure value={mix.diagnoses.length} label="Codes" /> : null}
     >
       {/* ── Coverage first: the denominator the list below sits on ───────── */}
-      <div className="flex items-center gap-6 border-b border-line px-[20px] py-2.5">
-        <Figure
+      <div className="grid grid-cols-2 gap-x-[16px] border-b border-line px-gutter-sm py-[14px]">
+        <StatValue
           label="Encounters Coded"
           value={mix.coded}
           size="md"
           note={`of ${mix.codeable} closed in period`}
-          after={
-            <Meter
+          aside={
+            <Progress
               total={mix.codeable}
               segments={[
-                { value: mix.coded, className: "bg-ok", label: "coded" },
-                { value: uncoded, className: "bg-warn", label: "uncoded" },
+                { value: mix.coded, tone: "ok", label: "coded" },
+                { value: uncoded, tone: "warn", label: "uncoded" },
               ]}
-              className="w-[72px]"
+              className="w-[72px] shrink-0"
             />
           }
         />
-        <Figure
+        <StatValue
           label="Coverage"
           value={coverage}
           unit="%"
           size="md"
-          tone={mix.codeable === 0 ? "muted" : coverage >= 90 ? "ok" : "warn"}
+          tone={mix.codeable === 0 ? "quiet" : coverage >= 90 ? "ok" : "warn"}
           note={uncoded > 0 ? `${uncoded} awaiting coding` : "nothing pending"}
         />
       </div>
 
       {mix.diagnoses.length === 0 ? (
         <EmptyState
-          icon={<FileSearch size={26} strokeWidth={1.5} />}
+          icon={<FileSearch />}
           title="No coded diagnosis in this period"
           message={
             mix.codeMasterSize === 0
@@ -78,49 +74,41 @@ export function ClinicalMixPanel({ mix, range }: { mix: ClinicalMix; range: Date
               : `${mix.codeable} encounter${mix.codeable === 1 ? " is" : "s are"} closed and eligible for coding between these dates, and none carries a code yet.`
           }
           action={
-            <div className="flex items-center gap-2">
+            <>
               {mix.codeMasterSize === 0 && (
-                <Link
-                  href="/masters/icd"
-                  className={buttonVariants({ variant: "secondary", size: "md" })}
-                >
+                <Link href="/masters/icd" className={buttonVariants({ variant: "secondary", size: "md" })}>
                   ICD-10 master
                 </Link>
               )}
               <Link href="/mrd" className={buttonVariants({ size: "md" })}>
                 Coding worklist
               </Link>
-            </div>
+            </>
           }
         />
       ) : (
         <>
-          <SubHead
-            title="Top diagnoses"
-            right={`${mix.diagnoses.reduce((n, d) => n + d.count, 0)} codings`}
-          />
+          <SubHead title="Top diagnoses" right={`${mix.diagnoses.reduce((n, d) => n + d.count, 0)} codings`} />
           <Table density="compact">
-            <caption className="sr-only">
-              Most frequent ICD-10 diagnoses for encounters in {range.label}
-            </caption>
+            <caption className="sr-only">Most frequent ICD-10 diagnoses for encounters in {range.label}</caption>
             <THead>
               <TR>
-                <TH className="w-[64px]">Code</TH>
+                <TH className="w-[76px]">Code</TH>
                 <TH>Diagnosis</TH>
-                <TH numeric className="w-[38px]">
+                <TH numeric className="w-[48px]">
                   n
                 </TH>
-                <TH className="w-[56px] pr-2.5">Share</TH>
+                <TH className="w-[84px]">Share</TH>
               </TR>
             </THead>
             <TBody>
               {shown.map((d) => (
                 <TR key={d.code}>
-                  <TD className="tnum text-[12px] font-medium text-ink-2">{d.code}</TD>
+                  <TD className="text-label font-medium text-ink-2 tnum">{d.code}</TD>
                   <TD className="truncate">
                     {d.title}
                     {d.primary > 0 && (
-                      <Badge tone="neutral" className="ml-1.5 px-1.5 py-[2px] text-[10px]">
+                      <Badge tone="neutral" className="ml-[6px]">
                         {d.primary} primary
                       </Badge>
                     )}
@@ -128,15 +116,15 @@ export function ClinicalMixPanel({ mix, range }: { mix: ClinicalMix; range: Date
                   <TD numeric className="font-semibold">
                     {d.count}
                   </TD>
-                  <TD className="pr-2.5">
-                    <RankBar value={d.count} max={max} />
+                  <TD>
+                    <ShareBar value={d.count} max={max} />
                   </TD>
                 </TR>
               ))}
             </TBody>
           </Table>
           {rest > 0 && (
-            <p className="border-t border-line px-[20px] py-1.5 text-[11px] text-ink-3">
+            <p className="border-t border-line px-gutter-sm py-[8px] text-caption text-ink-3">
               + {rest} further {rest === 1 ? "code" : "codes"} recorded once or twice
             </p>
           )}
@@ -144,14 +132,17 @@ export function ClinicalMixPanel({ mix, range }: { mix: ClinicalMix; range: Date
           {mix.chapters.length > 0 && (
             <>
               <SubHead title="By chapter" right={`${mix.chapters.length}`} className="border-t" />
-              <div className="flex flex-wrap gap-x-4 gap-y-1.5 px-2.5 py-2">
+              <ul className="flex flex-wrap gap-[6px] px-gutter-sm py-[12px]">
                 {mix.chapters.map((c) => (
-                  <span key={c.label} className="text-[11.5px] text-ink-2">
+                  <li
+                    key={c.label}
+                    className="inline-flex items-center gap-[6px] rounded-chip border border-line bg-surface-3 px-[8px] py-[3px] text-label text-ink-2"
+                  >
                     {c.label}
-                    <span className="tnum ml-1.5 font-semibold text-ink">{c.count}</span>
-                  </span>
+                    <span className="font-semibold text-ink tnum">{c.count}</span>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </>
           )}
         </>
