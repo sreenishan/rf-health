@@ -11,6 +11,7 @@ import {
   selectField,
   settlementAmount,
   setOptionalDateTime,
+  startDischarge,
   switchRole,
 } from "./support/ui";
 import { istYear } from "../src/lib/numbering";
@@ -419,7 +420,9 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     // select's option list, so a name match would pass without an order.
     await expect(labPanel).toContainText(`${Number(raisedBefore) + 1} ordered`);
 
-    // Discharge — the six summary fields, then release the bed.
+    // Discharge — the six summary fields, then release the bed. The form sits
+    // behind "Start discharge" (D-43).
+    await startDischarge(page);
     const dischargePanel = panel(page, /^Discharge$/);
 
     // Owner decision: nothing on the chart is in the summary until the doctor

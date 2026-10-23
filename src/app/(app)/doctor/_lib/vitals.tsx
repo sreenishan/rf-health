@@ -1,6 +1,11 @@
 import type { Vitals } from "@/lib/db";
 import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { cn, fmtDateTime } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { FigureValue } from "@/components/ui/stat";
+import { isFever, isLowSpo2, type HistoryFlag } from "./vitals-flags";
+
+export { FEVER, LOW_SPO2, spo2Flag, tempFlag, type HistoryFlag } from "./vitals-flags";
 
 /**
  * The nurse's observations, rendered the same way wherever a doctor meets them:
@@ -88,8 +93,9 @@ export function vitalsReadings(v: Vitals): Reading[] {
   return [
     reading(v.bp, "BP", "mmHg"),
     reading(v.pulse, "Pulse", "/min"),
-    reading(v.temp, "Temp", "°F", (t) => (t >= 100.4 ? "Fever" : undefined)),
-    reading(v.spo2, "SpO₂", "%", (s) => (s < 94 ? "Low" : undefined)),
+    // The thresholds are D-45's, shared with every history table (./vitals-flags).
+    reading(v.temp, "Temp", "°F", (t) => (isFever(t) ? "Fever" : undefined)),
+    reading(v.spo2, "SpO₂", "%", (s) => (isLowSpo2(s) ? "Low" : undefined)),
     reading(v.weight, "Weight", "kg"),
   ].filter((r): r is Reading => r !== null);
 }
@@ -113,7 +119,7 @@ export function VitalsInstrument({
 }) {
   const readings = v ? vitalsReadings(v) : [];
   if (!v || readings.length === 0) {
-    return <p className="px-3.5 py-3 text-[12px] text-ink-3">{empty}</p>;
+    return <p className="px-gutter py-[12px] text-label text-ink-3">{empty}</p>;
   }
   // On phones five gauges cannot share 320-390px, so they wrap to rows of
   // three; from sm up they sit in one row, never a ragged wrap: the columns
@@ -139,29 +145,19 @@ export function VitalsInstrument({
             // between every gauge once they share one row.
             i % phoneCols !== 0 ? "border-l" : i !== 0 && "sm:border-l",
             i >= phoneCols && "border-t sm:border-t-0",
-            compact ? "px-2.5 py-2" : "px-3.5 py-2.5"
+            compact ? "px-[10px] py-[10px]" : "px-gutter py-[14px]"
           )}
         >
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-[6px]">
             <span className="microlabel">{r.label}</span>
             {r.flag && (
-              <span className="text-[9.5px] font-semibold uppercase tracking-[0.06em] text-critical">
-                {r.flag}
-              </span>
+              <span className="text-micro font-semibold uppercase tracking-[0.06em] text-critical">{r.flag}</span>
             )}
           </div>
-          <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1">
-            <span
-              className={cn(
-                "tnum font-semibold leading-none tracking-[-0.02em]",
-                compact ? "text-[17px]" : "text-[21px]",
-                r.flag ? "text-critical" : "text-ink"
-              )}
-            >
-              {r.value}
-            </span>
+          <div className="mt-[6px] flex flex-wrap items-baseline gap-x-[4px]">
+            <FigureValue value={r.value} size={compact ? "xs" : "md"} tone={r.flag ? "critical" : "default"} />
             {r.unit && !(compact && r.canonical) && (
-              <span className="text-[11px] font-medium leading-none text-ink-3">{r.unit}</span>
+              <span className="text-micro font-medium text-ink-3">{r.unit}</span>
             )}
           </div>
         </div>
@@ -182,6 +178,26 @@ export const VitalsStrip = VitalsInstrument;
 export function vitalsTakenAt(v: Vitals | undefined, recorders: ReadonlyMap<number, string>): string {
   if (!v) return "Not yet recorded";
   return `${fmtDateTime(v.recordedAt)} · ${recordedByText(recorderName(recorders, v.recordedBy))}`;
+}
+
+/**
+ * One cell of a vitals history table (D-45): the reading as the nurse recorded
+ * it, then its flag as a word ("Fever", "Low SpO₂") on a critical pill, never
+ * colour alone. Every vitals history renders its Temp and SpO₂ cells through
+ * this, with `tempFlag` / `spo2Flag` (./vitals-flags), so the history flags
+ * exactly what the gauge flags.
+ *
+ *   <TD><HistoryReading value={v.temp} flag={tempFlag(v.temp)} /></TD>
+ */
+export function HistoryReading({ value, flag }: { value: string | null | undefined; flag?: HistoryFlag | null }) {
+  const shown = value?.trim() || "–";
+  if (!flag) return <span className="tnum">{shown}</span>;
+  return (
+    <span data-vitals-flag={flag} className="inline-flex flex-wrap items-center gap-x-[6px] gap-y-[2px]">
+      <span className="tnum font-semibold text-critical">{shown}</span>
+      <Badge tone="critical">{flag}</Badge>
+    </span>
+  );
 }
 
 /**

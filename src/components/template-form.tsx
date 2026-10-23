@@ -12,6 +12,7 @@ import {
 } from "@/lib/templates/specialty-fields";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
+import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
 /**
  * The one generic renderer that reads a template's sections and fields (§3).
@@ -111,6 +112,8 @@ function TemplateControl({ field: f }: { field: TemplateField }) {
         name={name}
         required={f.required}
         placeholder={f.placeholder}
+        // A template's placeholder is a prompt, never an example value (UI-B2-PREFILL, UI-03).
+        className={PROMPT_PLACEHOLDER}
         rows={3}
       />
     ) : f.type === "select" ? (
@@ -132,6 +135,7 @@ function TemplateControl({ field: f }: { field: TemplateField }) {
         inputMode={f.type === "number" ? "decimal" : undefined}
         required={f.required}
         placeholder={f.placeholder}
+        className={PROMPT_PLACEHOLDER}
       />
     );
 

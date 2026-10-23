@@ -176,6 +176,23 @@ export function panel(page: Page, title: RegExp | string): Locator {
 }
 
 /**
+ * D-43 (owner decision A): on the doctor's inpatient chart the discharge form
+ * sits behind "Start discharge" (`details[data-start-discharge]`). Opens it
+ * before the form is used, and does nothing when it is already open (the page
+ * opens it itself once a discharge draft is put back). Retried, because the
+ * page's script may open it between the check and the click.
+ */
+export async function startDischarge(page: Page): Promise<void> {
+  const disclosure = page.locator("details[data-start-discharge]");
+  await expect(disclosure, "the chart offers Start discharge").toHaveCount(1);
+  const isOpen = () => disclosure.evaluate((d) => (d as HTMLDetailsElement).open);
+  await expect(async () => {
+    if (!(await isOpen())) await disclosure.locator("summary").click();
+    expect(await isOpen(), "the discharge form is open").toBe(true);
+  }).toPass({ timeout: 10_000 });
+}
+
+/**
  * The error screens' headings: "Unable to load this page"
  * (`app/(app)/error.tsx`) and "Unable to prepare this document"
  * (`app/(print)/error.tsx`).

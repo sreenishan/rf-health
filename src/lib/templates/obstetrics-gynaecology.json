@@ -12,14 +12,14 @@
           "type": "textarea",
           "span": 12,
           "required": true,
-          "placeholder": "e.g. Amenorrhoea 9 months with pain abdomen since 6 hours"
+          "placeholder": "Each complaint with its duration, in the patient's own words"
         },
         {
           "key": "duration",
           "label": "Duration",
           "type": "text",
           "span": 6,
-          "placeholder": "e.g. 6 hours"
+          "placeholder": "How long, as the patient gives it"
         },
         {
           "key": "visit_type",
@@ -46,16 +46,16 @@
           "label": "Obstetric Score (G/P/L/A)",
           "type": "text",
           "span": 4,
-          "placeholder": "e.g. G2 P1 L1 A0"
+          "placeholder": "Gravida, para, living and abortions, as G P L A"
         },
-        { "key": "lmp", "label": "LMP", "type": "text", "span": 4, "placeholder": "e.g. 12/11/2025" },
-        { "key": "edd", "label": "EDD (by LMP)", "type": "text", "span": 4, "placeholder": "e.g. 19/08/2026" },
+        { "key": "lmp", "label": "LMP", "type": "text", "span": 4, "placeholder": "First day of the last period, as the patient gives it" },
+        { "key": "edd", "label": "EDD (by LMP)", "type": "text", "span": 4, "placeholder": "Expected date of delivery, from the LMP" },
         {
           "key": "gestational_age",
           "label": "Gestational Age",
           "type": "text",
           "span": 6,
-          "placeholder": "e.g. 38 weeks 4 days"
+          "placeholder": "Weeks and days, by dates or by scan"
         },
         {
           "key": "booking_status",
@@ -74,14 +74,14 @@
           "label": "Past Obstetric History",
           "type": "textarea",
           "span": 12,
-          "placeholder": "e.g. 2019: FTND at term, male child 2.8 kg, healthy; 2022: spontaneous abortion at 8 weeks, check curettage done"
+          "placeholder": "Each pregnancy in order: year, outcome, mode of delivery, the baby, complications"
         },
         {
           "key": "menstrual_history",
           "label": "Menstrual & Marital History",
           "type": "text",
           "span": 12,
-          "placeholder": "e.g. Married 6 years, non-consanguineous; cycles 4–5/30 days, regular, moderate flow, no dysmenorrhoea"
+          "placeholder": "Marriage and consanguinity; cycle length, regularity, flow, dysmenorrhoea"
         },
         {
           "key": "past_history",
@@ -109,7 +109,7 @@
           "label": "Fundal Height",
           "type": "text",
           "span": 4,
-          "placeholder": "e.g. 36 weeks, corresponds to period of gestation"
+          "placeholder": "In weeks, and whether it corresponds to the period of gestation"
         },
         { "key": "presentation", "label": "Presentation", "type": "select", "span": 4, "options": ["Cephalic", "Breech", "Transverse lie", "Oblique lie", "Not applicable"] },
         { "key": "fhr", "label": "Fetal Heart Rate (FHR)", "type": "text", "span": 4, "placeholder": "Beats per minute and rhythm, as counted" },
@@ -126,7 +126,7 @@
           "label": "Investigations",
           "type": "textarea",
           "span": 12,
-          "placeholder": "e.g. Hb 10.8 g/dL, TSH 2.4, OGCT 118 mg/dL, urine albumin nil; USG: single live intrauterine gestation, cephalic, AFI 12, EFW 2.9 kg"
+          "placeholder": "Reports seen, with their values and dates, and the scan findings"
         },
         {
           "key": "provisional_diagnosis",
@@ -134,14 +134,14 @@
           "type": "textarea",
           "span": 12,
           "required": true,
-          "placeholder": "e.g. G2 P1 L1 A0 at 38 weeks 4 days, single live intrauterine gestation, cephalic presentation, previous LSCS, not in labour"
+          "placeholder": "Obstetric score, gestational age, presentation and the working diagnosis"
         },
         {
           "key": "plan",
           "label": "Plan of Management",
           "type": "textarea",
           "span": 12,
-          "placeholder": "Admission for safe confinement, elective LSCS planned, cross-match 2 units, paediatrician informed, iron and calcium continued, review after 1 week"
+          "placeholder": "Admission or review, plan and timing of delivery, preparation, referrals, medication"
         }
       ]
     }
@@ -155,7 +155,7 @@
           "label": "Subjective / Complaints Today",
           "type": "textarea",
           "span": 12,
-          "placeholder": "e.g. No pain abdomen, no bleeding or leaking P/V, good fetal movements, passing urine and stools normally"
+          "placeholder": "Pain, bleeding or leaking, fetal movements, urine and bowels since the last round"
         },
         { "key": "general_condition", "label": "General Condition", "type": "select", "span": 4, "options": ["Improving", "Stable", "Static", "Deteriorating"] },
         {
@@ -266,7 +266,7 @@
           "label": "Plan for Today",
           "type": "textarea",
           "span": 12,
-          "placeholder": "Continue antibiotics and iron, Hb and platelet count today, watch for warning signs, paediatrician informed for delivery, breastfeeding advice given"
+          "placeholder": "Treatment changes, investigations, warning signs, delivery and discharge planning"
         }
       ]
     }

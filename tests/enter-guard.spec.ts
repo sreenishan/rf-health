@@ -15,7 +15,17 @@ import {
   type NewPatient,
   type Registered,
 } from "./support/journey";
-import { control, fillField, fillRemainingRequired, pageShown, panel, rowFor, rx, selectField } from "./support/ui";
+import {
+  control,
+  fillField,
+  fillRemainingRequired,
+  pageShown,
+  panel,
+  rowFor,
+  rx,
+  selectField,
+  startDischarge,
+} from "./support/ui";
 
 /**
  * Owner decision, 20 Oct 2026: Enter never submits a consequential form.
@@ -682,6 +692,9 @@ test("discharge: Enter in a one-line field of the summary discharges no one; Com
   const form = dischargeForm(page);
   await expectGuarded(form, "Complete Discharge");
   const fill = async () => {
+    // The form sits behind "Start discharge" (D-43); after the reload below it
+    // opens itself with the draft put back, and this leaves it open.
+    await startDischarge(page);
     await form.locator('select[name="dischargeType"]').selectOption({ index: 1 });
     await fillRemainingRequired(form, "Recovered, afebrile and ambulant.");
   };

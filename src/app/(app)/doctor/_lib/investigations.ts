@@ -1,5 +1,6 @@
-import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
-import { db, labOrder, labResult, radiologyOrder, radiologyReport, service, type Service } from "@/lib/db";
+import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { db, labOrder, labResult, labSample, radiologyOrder, radiologyReport, service, type Service } from "@/lib/db";
+import { labStageFrom, releasedFlagsOf, type LabPadStage, type ReleasedFlags } from "./lab-pad";
 import { IMAGING_TESTS, isImaging } from "@/app/(app)/lab/_lib/analytes";
 import { amendmentsFor, type AmendedValue } from "@/app/(app)/lab/_lib/queries";
 import { addendaFor, type AddendumView } from "@/app/(app)/radiology/_lib/queries";
@@ -58,6 +59,10 @@ export type Investigation = {
   impression: string | null;
   /** Imaging only: the addenda to the signed report, oldest first. */
   addenda: AddendumView[];
+  /** Lab only (UI-22): where the test stands at the laboratory, derived as the lab worklist derives it. */
+  labStage: LabPadStage | null;
+  /** Lab only (UI-22): its released out-of-range values (critical ones by analyte, a count of the rest). */
+  releasedFlags: ReleasedFlags | null;
 };
 
 export async function encounterInvestigations(encounterId: number): Promise<Investigation[]> {
@@ -91,6 +96,8 @@ export async function encounterInvestigations(encounterId: number): Promise<Inve
       amendments: [],
       impression: null,
       addenda: [],
+      labStage: "ordered",
+      releasedFlags: null,
     });
   }
 
@@ -110,6 +117,8 @@ export async function encounterInvestigations(encounterId: number): Promise<Inve
       amendments: [],
       impression: null,
       addenda: [],
+      labStage: null,
+      releasedFlags: null,
     });
   }
 
@@ -128,12 +137,67 @@ export async function encounterInvestigations(encounterId: number): Promise<Inve
         amendments: [],
         impression: null,
         addenda: [],
+        labStage: null,
+        releasedFlags: null,
       });
     }
   }
 
-  await attachReports(out);
+  await Promise.all([attachReports(out), attachLabProgress(out)]);
   return out.sort((a, b) => a.orderedAt.getTime() - b.orderedAt.getTime() || a.key.localeCompare(b.key));
+}
+
+/**
+ * UI-22 (display only): each laboratory test's stage, from what has been recorded against it (a sample row,
+ * result rows, the release stamp: the lab worklist's own rule, ./lab-pad), and the out-of-range values among
+ * its released results. Unreleased values are never counted. Read-only.
+ */
+async function attachLabProgress(rows: Investigation[]): Promise<void> {
+  const labIds = rows.filter((r) => r.kind === "lab").map((r) => Number(r.key.slice(4)));
+  if (labIds.length === 0) return;
+
+  const [sampled, results, flagged] = await Promise.all([
+    db.selectDistinct({ id: labSample.labOrderId }).from(labSample).where(inArray(labSample.labOrderId, labIds)),
+    db
+      .select({
+        id: labResult.labOrderId,
+        n: sql<number>`count(*)::int`,
+        released: sql<number>`sum(case when ${labResult.validatedAt} is not null then 1 else 0 end)::int`,
+      })
+      .from(labResult)
+      .where(inArray(labResult.labOrderId, labIds))
+      .groupBy(labResult.labOrderId),
+    db
+      .select({
+        id: labResult.labOrderId,
+        analyte: labResult.analyte,
+        value: labResult.value,
+        unit: labResult.unit,
+        flag: labResult.flag,
+      })
+      .from(labResult)
+      .where(
+        and(
+          inArray(labResult.labOrderId, labIds),
+          isNotNull(labResult.validatedAt),
+          sql`${labResult.flag} <> 'normal'`
+        )
+      )
+      .orderBy(asc(labResult.id)),
+  ]);
+
+  const sampledIds = new Set(sampled.map((s) => s.id));
+  const counts = new Map(results.map((r) => [r.id, r]));
+  const flaggedBy = new Map<number, (typeof flagged)[number][]>();
+  for (const f of flagged) flaggedBy.set(f.id, [...(flaggedBy.get(f.id) ?? []), f]);
+
+  for (const r of rows) {
+    if (r.kind !== "lab") continue;
+    const id = Number(r.key.slice(4));
+    const c = counts.get(id);
+    r.labStage = labStageFrom({ sampled: sampledIds.has(id), results: c?.n ?? 0, released: c?.released ?? 0 });
+    r.releasedFlags = r.labStage === "validated" ? releasedFlagsOf(flaggedBy.get(id) ?? []) : null;
+  }
 }
 
 /**
