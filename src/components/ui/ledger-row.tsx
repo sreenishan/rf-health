@@ -43,7 +43,7 @@ export function LedgerRow({
     return (
       <div
         className={cn(
-          "flex items-baseline justify-between gap-[10px] pb-[4px] pl-[10px] text-[11px] leading-snug text-ink-3",
+          "flex items-baseline justify-between gap-[10px] pb-[4px] pl-[10px] text-micro leading-snug text-ink-3",
           className
         )}
       >
@@ -78,14 +78,14 @@ export function LedgerRow({
   return (
     <div
       className={cn(
-        "flex items-baseline justify-between gap-[10px] py-[5px] text-[12px] leading-snug",
+        "flex items-baseline justify-between gap-[10px] py-[5px] text-caption leading-snug",
         sub && "mt-[2px] border-t border-line-2 pt-[6px]",
         className
       )}
     >
       <span className={cn("min-w-0", sub ? "font-semibold text-ink" : "text-ink-2")}>{label}</span>
       <span
-        className={cn("tnum shrink-0", sub && "text-[13.5px] font-semibold", toneClass ?? (sub ? "text-ink" : "text-ink-2"))}
+        className={cn("tnum shrink-0", sub && "text-body leading-snug font-semibold", toneClass ?? (sub ? "text-ink" : "text-ink-2"))}
       >
         {value}
       </span>

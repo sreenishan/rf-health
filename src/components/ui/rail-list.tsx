@@ -75,7 +75,7 @@ export function RailRow({
     <div
       className={cn(
         "flex items-baseline justify-between gap-[12px]",
-        md ? "py-[8px]" : "py-[6px] text-[12px] leading-snug",
+        md ? "py-[8px]" : "py-[6px] text-caption leading-snug",
         className
       )}
     >
@@ -84,7 +84,7 @@ export function RailRow({
         className={cn(
           "tnum text-right",
           wrap === "label" ? "shrink-0" : "min-w-0",
-          md && "text-[13px] leading-snug",
+          md && "text-body-sm leading-snug",
           tone !== "muted" && "font-medium",
           FIGURE_TONE[VALUE_TONE[tone]]
         )}
@@ -111,8 +111,8 @@ export function RailBlock({
   const md = size === "md";
   return (
     <div {...rest} className={cn(md ? "py-[8px]" : "py-[6px]", className)}>
-      <dt className={md ? "microlabel" : "text-[12px] leading-snug text-ink-3"}>{label}</dt>
-      <dd className={cn("mt-[4px] text-ink", md ? "text-[13px] leading-snug" : "text-[12px] leading-snug")}>
+      <dt className={md ? "microlabel" : "text-caption leading-snug text-ink-3"}>{label}</dt>
+      <dd className={cn("mt-[4px] text-ink", md ? "text-body-sm leading-snug" : "text-caption leading-snug")}>
         {children}
       </dd>
     </div>
