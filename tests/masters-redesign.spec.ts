@@ -65,7 +65,7 @@ test.describe("UI-38: the source", () => {
   test("every section of this track titles itself through MastersHeader, never 'Masters & Administration'", () => {
     for (const s of SECTIONS) {
       const src = read(s.file);
-      expect(src, `${s.file}: its own section header`).toContain(`<MastersHeader section="${s.path}"`);
+      expect(src, `${s.file}: its own section header`).toMatch(new RegExp(`<MastersHeader\\s+section="${rx(s.path)}"`));
       expect(src, `${s.file}: no shared area title`).not.toContain("Masters & Administration");
       expect(src, `${s.file}: no second page header`).not.toContain("<PageHeader");
     }

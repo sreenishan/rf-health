@@ -63,7 +63,7 @@ test.describe("UI-38 in the source", () => {
     expect(lib).toContain('"data-editing": true,');
     for (const s of SECTIONS.filter((x) => x.edits)) {
       const src = read(s.file);
-      expect(src, s.file).toContain(`<EditLink section="${s.path}" id={r.id} name={r.name}`);
+      expect(src, s.file).toMatch(new RegExp(`<EditLink\\s+section="${s.path.replace(/\//g, "\\/")}"\\s+id=\\{r\\.id\\}\\s+name=\\{r\\.name\\}`));
       expect(src, `${s.file}: no hand-built Edit link`).not.toContain("?edit=${r.id}");
       expect(src, `${s.file}: the form sits in MasterColumns (the anchor)`).toContain("<MasterColumns");
       expect(src, `${s.file}: no second #edit-form`).not.toContain('id="edit-form"');

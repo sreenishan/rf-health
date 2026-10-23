@@ -66,7 +66,7 @@ test.describe("the masters sections in the source", () => {
     expect(users).toContain("title={`Logins (${rows.length})`}");
     for (const [name, src] of Object.entries({ services, wards, specialties, users })) {
       // The shared row action (masters/_lib/section.tsx), named "Edit <name>".
-      expect(src, `${name}: the Edit link's name`).toMatch(/<EditLink section="\/masters\/[a-z]+" id=\{r\.id\} name=\{r\.name\}/);
+      expect(src, `${name}: the Edit link's name`).toMatch(/<EditLink\s+section="\/masters\/[a-z]+"\s+id=\{r\.id\}\s+name=\{r\.name\}/);
       expect(src, `${name}: the empty list says so with an icon`).toMatch(/<EmptyState\s+icon=\{/);
     }
     const lib = read(`${DIR}/_lib/section.tsx`);
