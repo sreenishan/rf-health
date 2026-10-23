@@ -104,6 +104,14 @@ test.describe("the MRD redesign uses the shared set and leaves no local copy", (
     // The coding screen's way back, where its breadcrumb was: the programme's BackLink to the worklist.
     expect(read(CODING)).toContain('import { BackLink } from "@/components/back-link";');
     expect(read(CODING)).toMatch(/actions=\{<BackLink href="\/mrd">Back to Coding Worklist<\/BackLink>\}/);
+    // The two lists link each other from the heading, as billing's and insurance's sibling lists do, each
+    // with the menu's icon for the place (Files for Case Records, FileSearch for the Coding Worklist).
+    expect(read(WORKLIST)).toMatch(
+      /<Link href="\/mrd\/records" className=\{buttonVariants\(\{ variant: "secondary" \}\)\}>\s*<Files size=\{14\} strokeWidth=\{2\} aria-hidden \/>\s*Case Records\s*<\/Link>/
+    );
+    expect(read(RECORDS)).toMatch(
+      /actions=\{\s*<Link href="\/mrd" className=\{buttonVariants\(\{ variant: "secondary" \}\)\}>\s*<FileSearch size=\{14\} strokeWidth=\{2\} aria-hidden \/>\s*Coding Worklist\s*<\/Link>\s*\}/
+    );
     for (const file of [WORKLIST, RECORDS]) {
       const src = read(file);
       expect(src, file).toMatch(/<FigureCard\b[^>]*size="md"/);
@@ -216,6 +224,8 @@ test.describe("the MRD screens keep every hook (UI-39)", () => {
     await page.goto("/mrd/records");
     await pageShown(page);
     await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
+    // Where the removed breadcrumb led: the heading's link to the Coding Worklist.
+    await expect(page.getByRole("main").getByRole("link", { name: "Coding Worklist", exact: true })).toHaveAttribute("href", "/mrd");
     expect(await summaryLabels(page, "Case records summary")).toEqual(["Coded Records", "Incomplete Sheets", "Chapters Represented"]);
 
     const rows = page.locator('table[aria-label="Case records"] tbody tr');

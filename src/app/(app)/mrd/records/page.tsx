@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FileCheck2, FileWarning, Files, Layers } from "lucide-react";
+import { FileCheck2, FileSearch, FileWarning, Files, Layers } from "lucide-react";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +21,10 @@ export const dynamic = "force-dynamic";
  * shared filter chips (plain GET links, so Back and a shared URL keep the
  * chapter); one identity cell per row (PatientCell, UI-06: the visit type
  * beside the name, the UHID, age/sex and department under it). No page
- * breadcrumb: the app header's is the one trail (#21).
+ * breadcrumb: the app header's is the one trail (#21). The heading links the
+ * Coding Worklist, where the old breadcrumb led, the way each of the wave's
+ * sibling lists links the other (Billable Encounters and Bill History,
+ * Pre-Authorisation and Claims), with the menu's icon for it.
  *
  * UI-39: each row opens its coded case read-only ("View <name>, <UHID>" to
  * /mrd/<encounterId>), the secondary codes are listed rather than counted,
@@ -54,7 +57,16 @@ export default async function CaseRecordsPage({
 
   return (
     <>
-      <PageHeader title="Case Records" subtitle={`${all.length} coded episode${all.length === 1 ? "" : "s"}`} />
+      <PageHeader
+        title="Case Records"
+        subtitle={`${all.length} coded episode${all.length === 1 ? "" : "s"}`}
+        actions={
+          <Link href="/mrd" className={buttonVariants({ variant: "secondary" })}>
+            <FileSearch size={14} strokeWidth={2} aria-hidden />
+            Coding Worklist
+          </Link>
+        }
+      />
 
       <FigureCard label="Case records summary" figures={figures} size="md" />
 
