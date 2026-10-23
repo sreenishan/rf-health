@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { RUN, registerPatient, signInAs, type NewPatient, type Registered } from "./support/journey";
 import { rowFor } from "./support/ui";
+import { chooseReceiverAndMode } from "./support/casualty";
 
 /**
  * Casualty acuity reaches the doctor (P0-4: HMIS-004), in the browser.
@@ -73,6 +74,8 @@ async function registerArrival(
   await expect(form.locator('input[name="level"]:checked')).toHaveCount(0);
   await form.locator("label").filter({ hasText: level }).click();
   await form.locator('input[name="complaint"]').fill(complaint);
+  // The consultant and the arrival mode start empty too (D-35, CR-P1).
+  await chooseReceiverAndMode(form);
   await page.getByRole("button", { name: "Register Arrival" }).click();
   await page.waitForURL(/\/emergency\?arrived=\d+$/);
   const id = new URL(page.url()).searchParams.get("arrived") ?? "";
@@ -141,13 +144,19 @@ test("the front desk registers a red and an amber casualty arrival", async ({ pa
   );
   await registerArrival(page, amber, "Amber: urgent", "Fall from a two-wheeler, swollen right wrist");
 
-  // The board: red above amber, the red one marked as waiting now.
+  // The board: red above amber, each acuity named in full and the red one
+  // marked as waiting in words (D-41: one acuity label, never "Red · now").
   const rows = await queueRows(page);
   const r = rows.findIndex((x) => x.text.includes(red!.uhid));
   const a = rows.findIndex((x) => x.text.includes(amber!.uhid));
   expect(r).toBeGreaterThanOrEqual(0);
   expect(a).toBeGreaterThan(r);
-  await expect(rowFor(page, red.uhid)).toContainText("Red · now");
+  expect(rows[r].level, "the board names the red arrival's acuity").toBe("red");
+  const redRow = rowFor(page, red.uhid);
+  await expect(redRow).toContainText("Red: immediate");
+  await expect(redRow).toContainText(/Waiting \d+ min/);
+  await expect(redRow).not.toContainText("· now");
+  await expect(rowFor(page, amber.uhid)).toContainText("Amber: urgent");
 });
 
 test("the doctor's queue puts the red arrival first with its badge, and Next up is a red case", async ({ page }) => {
