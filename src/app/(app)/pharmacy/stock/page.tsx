@@ -109,7 +109,7 @@ export default async function StockPage() {
           not under it. Below xl, Needs Attention comes first, above the ledger
           (the copy in the rail is hidden there), and Receive Batch follows the
           ledger. */}
-      <div className="grid grid-cols-1 items-start gap-[20px] xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-1 items-start gap-stack xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]">
         {attention.length > 0 && (
           <div data-attention-first className="min-w-0 xl:hidden">
             <NeedsAttention rows={attention} now={now} />
@@ -266,8 +266,8 @@ export default async function StockPage() {
         </Panel>
 
         {/* ── Goods inward and the two flags ───────────────────────────────── */}
-        <aside data-pharmacy-rail className="min-w-0 space-y-[16px] xl:sticky xl:top-[68px]">
-          <Panel title="Receive Batch" bodyClassName="px-gutter pb-[18px] pt-[16px]">
+        <aside data-pharmacy-rail className="min-w-0 space-y-stack xl:sticky xl:top-[68px]">
+          <Panel title="Receive Batch" bodyClassName="px-gutter-sm pb-[18px] pt-[16px] sm:px-gutter">
             {rows.length === 0 ? (
               <p className="text-body-sm text-ink-3">
                 Nothing can be received until the drug master carries an item.
@@ -358,7 +358,7 @@ const NOTE = "text-caption text-ink-3";
 /** The drugs below their reorder level or holding expiring or expired stock, one rail line each. */
 function NeedsAttention({ rows, now }: { rows: StockDrug[]; now: Date }) {
   return (
-    <Panel title="Needs Attention" note={<span className="tnum">{rows.length} items</span>} bodyClassName="px-gutter py-[4px]">
+    <Panel title="Needs Attention" note={<span className="tnum">{rows.length} items</span>} bodyClassName="px-gutter-sm py-[4px] sm:px-gutter">
       <RailList>
         {rows.map((r) => (
           <RailRow

@@ -122,7 +122,7 @@ export default async function WardIndentsPage({
           Raise an Indent is in view beside the queue, not under both tables;
           Issued to Wards runs the full width under them. Below xl the three
           stack: the queue, Raise an Indent, then the log. */}
-      <div className="grid grid-cols-1 items-start gap-[20px] xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-1 items-start gap-stack xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]">
         {/* ── The store's queue ──────────────────────────────────────────── */}
         <Panel
           className={cn("min-w-0", open.length ? "border-warn-border" : undefined)}
@@ -243,8 +243,8 @@ export default async function WardIndentsPage({
         </Panel>
 
         {/* ── The ward's end of the transaction ────────────────────────────── */}
-        <aside data-pharmacy-rail className="min-w-0 space-y-[16px]">
-          <Panel title="Raise an Indent" bodyClassName="px-gutter pb-[18px] pt-[16px]">
+        <aside data-pharmacy-rail className="min-w-0 space-y-stack">
+          <Panel title="Raise an Indent" bodyClassName="px-gutter-sm pb-[18px] pt-[16px] sm:px-gutter">
             {drugs.length === 0 || wards.length === 0 ? (
               <p className="text-body-sm text-ink-3">
                 An indent names a ward and a drug from the master, so nothing can be raised until

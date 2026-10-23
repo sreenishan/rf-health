@@ -132,9 +132,9 @@ export default async function DispensePage({
         />
       )}
 
-      <div className="grid grid-cols-1 items-start gap-[20px] xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-1 items-start gap-stack xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]">
         {/* ── Work surface ─────────────────────────────────────────────────── */}
-        <div className="min-w-0 space-y-[20px]">
+        <div className="min-w-0 space-y-stack">
           {isBilled && (
             <Card as="div" className="flex items-start gap-[12px] px-gutter-sm py-[14px] sm:px-gutter">
               <CheckCircle2 size={16} strokeWidth={2} aria-hidden className="mt-[2px] shrink-0 text-ok" />
@@ -323,7 +323,7 @@ export default async function DispensePage({
         </div>
 
         {/* ── The instrument ───────────────────────────────────────────────── */}
-        <aside className="min-w-0 space-y-[16px]">
+        <aside className="min-w-0 space-y-stack">
           <Panel
             title="Counter"
             actions={
@@ -333,7 +333,7 @@ export default async function DispensePage({
                 <StatusPill tone="warn">{sheet.linesOutstanding} to issue</StatusPill>
               )
             }
-            bodyClassName="px-gutter pb-[14px] pt-[16px]"
+            bodyClassName="px-gutter-sm pb-[14px] pt-[16px] sm:px-gutter"
           >
             <StatValue
               label="Units still to issue"
@@ -353,7 +353,7 @@ export default async function DispensePage({
           </Panel>
 
           {/* ── Where the money goes ───────────────────────────────────────── */}
-          <Panel title="Charge & Payer" bodyClassName="px-gutter py-[4px]">
+          <Panel title="Charge & Payer" bodyClassName="px-gutter-sm py-[4px] sm:px-gutter">
             <RailList>
               <RailRow label="Pharmacy charged" value={inr(sheet.issuedValue)} />
               <RailRow label="Payer" value={payer.name} />
@@ -373,7 +373,7 @@ export default async function DispensePage({
 
           {/* ── Stock facts about these drugs ──────────────────────────────── */}
           {notes.length > 0 && (
-            <Panel title="Stock Notes" bodyClassName="px-gutter py-[4px]">
+            <Panel title="Stock Notes" bodyClassName="px-gutter-sm py-[4px] sm:px-gutter">
               <RailList>
                 {notes.map((l) => {
                   const s = l.stock!;

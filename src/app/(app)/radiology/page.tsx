@@ -86,7 +86,7 @@ export default async function RadiologyWorklistPage() {
 
       <ReadOnlyNotice show={!raises && !performs && !reports} />
 
-      <div className="space-y-[20px]">
+      <div className="space-y-stack">
         {/* ── Raising a study ─────────────────────────────────────────────── */}
         {raises && (
           <Panel

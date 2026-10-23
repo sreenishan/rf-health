@@ -55,7 +55,7 @@ test("UI-30 in the source: both rails from xl, Needs Attention first below xl, t
   expect(first).toBeLessThan(ledger);
   expect(stock).toMatch(/data-attention-first className="min-w-0 xl:hidden"/);
   expect(stock).toMatch(/<div className="hidden xl:block">\s*<NeedsAttention/);
-  expect(stock).toMatch(/<aside data-pharmacy-rail className="min-w-0 space-y-\[16px\] xl:sticky xl:top-\[68px\]">/);
+  expect(stock).toMatch(/<aside data-pharmacy-rail className="min-w-0 space-y-stack xl:sticky xl:top-\[68px\]">/);
 
   const indents = read(INDENTS);
   expect(indents).toContain(RAIL_FROM_XL);

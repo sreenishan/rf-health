@@ -129,7 +129,7 @@ export default async function DispensingWorklistPage({
 
       {rows.length > 0 && <FigureCard label="Dispensing summary" figures={figures} size="md" />}
 
-      <div className="space-y-[20px]">
+      <div className="space-y-stack">
         <Panel
           className={rows.length > 0 ? "border-warn-border" : undefined}
           title="Awaiting Issue"
