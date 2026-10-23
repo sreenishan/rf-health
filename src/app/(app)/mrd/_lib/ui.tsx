@@ -26,6 +26,9 @@ import {
  *
  * The rail's label/value rows are the shared RailList and RailRow
  * (src/components/ui/rail-list.tsx, WAVE-PLAN section 12).
+ *
+ * Server-compatible (no "use client", no hooks): the coding picker's live
+ * tray (coding-picker.tsx) draws its codes with the same Code and badge.
  */
 
 /** The code itself: an identifier, set in the mono face so a column of them aligns. */
@@ -52,12 +55,50 @@ export function Code({
   );
 }
 
-/** Primary carries the weight; a secondary code is supporting detail. */
-export function DiagnosisTypeBadge({ type }: { type: DiagnosisType }) {
+/**
+ * Primary carries the weight; a secondary code is supporting detail. `aligned` gives both words one width, so
+ * the codes after them start on one line down a list (the coding screen's Assigned Codes and Selected tray).
+ */
+export function DiagnosisTypeBadge({ type, aligned = false }: { type: DiagnosisType; aligned?: boolean }) {
+  const width = aligned ? "min-w-[74px] justify-center" : undefined;
   return type === "primary" ? (
-    <Badge tone="done">Primary</Badge>
+    <Badge tone="done" className={width}>
+      Primary
+    </Badge>
   ) : (
-    <Badge tone="neutral">Secondary</Badge>
+    <Badge tone="neutral" className={width}>
+      Secondary
+    </Badge>
+  );
+}
+
+/**
+ * One ICD-10 code as a coder reads it (UI-20): the code, its title in full (it wraps, never cut short) and its
+ * chapter in grey under the title, where a chapter column used to take the title's room. From 640px the code
+ * sits in one fixed-width chip, so a list of titles starts on one line; on a phone the code sits above its title.
+ */
+export function IcdCodeLine({
+  code,
+  title,
+  chapter,
+  emphasis = false,
+  className,
+}: {
+  code: string;
+  title: string;
+  chapter?: string | null;
+  /** The body size for the title (the assigned codes of a coded case); the list's label size otherwise. */
+  emphasis?: boolean;
+  className?: string;
+}) {
+  return (
+    <span className={cn("flex min-w-0 flex-col items-start gap-[4px] sm:flex-row sm:gap-[10px]", className)}>
+      <Code className="sm:min-w-[76px] sm:justify-center">{code}</Code>
+      <span className="min-w-0">
+        <span className={cn("block text-ink", emphasis ? "text-body" : "text-label")}>{title}</span>
+        {chapter && <span className="mt-[2px] block text-caption text-ink-3">{chapter}</span>}
+      </span>
+    </span>
   );
 }
 
