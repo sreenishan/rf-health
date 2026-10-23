@@ -9,9 +9,8 @@ import { TABS } from "./nav";
  * The pieces every Masters section is built from, on the shared design system
  * (src/components/ui): the section's own title, the list and its add/edit form
  * side by side, the row's Edit link, the row being edited, the form's footer
- * and its quiet notes. Presentation
- * only: each page reads its rows and passes them in. Server-compatible: no
- * "use client".
+ * and its quiet notes. Presentation only: each page reads its rows and passes
+ * them in. Server-compatible: no "use client".
  */
 
 /** A Masters section, by its address in the Masters sections nav. */
