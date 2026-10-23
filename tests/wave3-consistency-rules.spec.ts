@@ -67,6 +67,14 @@ test("an empty worklist is the compact empty state in its card", () => {
   }
 });
 
+test("section 12: no local figure copy is left on the wave's screens", () => {
+  for (const file of [...SCREENS, BOARD_UI, `${APP}/doctor/_lib/clinical-ui.tsx`]) {
+    const src = read(file);
+    expect(src, file).not.toMatch(/\b(StatStrip|FigureDivider|FigureRule)\b/);
+    expect(src, file).not.toMatch(/(export function|import \{[^}]*)\bFigure\b/);
+  }
+});
+
 test("the screens draw no page breadcrumb of their own", () => {
   for (const file of SCREENS) expect(read(file), file).not.toMatch(/breadcrumb=\{/);
 });

@@ -1,13 +1,14 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { StatValue, type FigureTone } from "@/components/ui/stat";
 import { NoteBandOffset } from "./note-band-offset";
 
 /**
  * Bespoke chrome for the clinical screens: the doctor's consultation and ward
- * chart, and the nurse's queue and ward chart. Everything here composes the
- * shared primitives (`@/components/ui/*`); nothing re-implements one. Sizes are
- * in px or design tokens (the root font is 13px).
+ * chart, and the nurse's Record Vitals and ward chart. Everything here composes
+ * the shared primitives (`@/components/ui/*`); nothing re-implements one. Sizes
+ * are in px or design tokens (the root font is 13px). Figures are the shared
+ * `StatCell` + `FigureValue` / `StatValue` / `Stat` (WAVE-PLAN section 12): the
+ * local Figure and FigureDivider are gone.
  *
  * The section-band classes below deliberately restyle `<TemplateForm>` and
  * `<TemplateView>` from the outside with descendant selectors. That renderer is
@@ -15,35 +16,6 @@ import { NoteBandOffset } from "./note-band-offset";
  * templates, so the clinical note earns its structure here, in one place,
  * rather than by growing per-specialty markup.
  */
-
-/* ── Figures ─────────────────────────────────────────────────────────────── */
-
-/**
- * Deprecated: the local figure is replaced by the shared `StatValue` / `Stat`
- * (`@/components/ui/stat`, `@/components/ui/panel`; WAVE-PLAN section 12). Kept
- * as a thin adapter over `StatValue` only while the nurse screens still import
- * it; new code uses `StatValue` (or `StatCell` + `FigureValue`) directly.
- */
-export function Figure({
-  label,
-  value,
-  unit,
-  hint,
-  tone = "default",
-}: {
-  label: string;
-  value: React.ReactNode;
-  unit?: string;
-  hint?: string;
-  tone?: Extract<FigureTone, "default" | "ok" | "info" | "warn" | "critical">;
-}) {
-  return <StatValue label={label} value={value} unit={unit} note={hint} tone={tone} size="sm" />;
-}
-
-/** A hairline between two groups of figures inside a strip. */
-export function FigureDivider() {
-  return <span aria-hidden className="h-[28px] w-px shrink-0 bg-line" />;
-}
 
 /* ── Clinical note bands ─────────────────────────────────────────────────── */
 

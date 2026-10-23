@@ -230,8 +230,8 @@ test("the three screens: no page breadcrumb, no local Figure; note bands stick c
   expect(offset).toContain('document.querySelector<HTMLElement>("[data-app-header]")');
   expect(offset).toContain('document.querySelector<HTMLElement>("[data-patient-banner]")');
   expect(offset).toContain('host.style.setProperty("--note-band-top", `${top}px`)');
-  // The local figure is only a thin adapter over the shared StatValue now.
-  expect(ui).toMatch(/return <StatValue label=\{label\} value=\{value\} unit=\{unit\} note=\{hint\} tone=\{tone\} size="sm" \/>;/);
+  // WAVE-PLAN section 12: the local figure and its divider are gone (no caller is left).
+  expect(ui).not.toMatch(/export function (Figure|FigureDivider)\b/);
 });
 
 test("D-55: the doctor's inpatient chart shows no advance (nor any other money figure in its stay summary)", () => {
