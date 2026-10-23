@@ -636,13 +636,13 @@ function WardPicker({
             >
               <span
                 className={cn(
-                  "shrink-0 text-[13px] font-semibold leading-[16px] tnum",
+                  "shrink-0 text-body-sm font-semibold leading-[16px] tnum",
                   b.occupant ? "text-info" : "text-ink-3"
                 )}
               >
                 {b.bedNumber}
               </span>
-              <span className="mt-[2px] line-clamp-2 break-words text-[11px] leading-[12px] text-ink-3">
+              <span className="mt-[2px] line-clamp-2 break-words text-micro leading-[12px] text-ink-3">
                 {blockedLine(b)}
               </span>
             </div>
@@ -669,8 +669,8 @@ function WardPicker({
                   "peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-focus"
                 )}
               >
-                <span className="shrink-0 text-[13px] font-semibold leading-[16px] tnum">{b.bedNumber}</span>
-                <span className="mt-[4px] shrink-0 text-[11px] leading-[14px] tnum">{inr(ward.dailyRate)}/day</span>
+                <span className="shrink-0 text-body-sm font-semibold leading-[16px] tnum">{b.bedNumber}</span>
+                <span className="mt-[4px] shrink-0 text-micro leading-[14px] tnum">{inr(ward.dailyRate)}/day</span>
               </span>
               {/* Both markers are siblings of the input, which is what lets
                   `peer-checked:` swap them without a line of script. */}

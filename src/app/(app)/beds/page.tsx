@@ -225,14 +225,14 @@ function BedTile({
         className={cn(TILE_BASE, "flex-1", t.shell, t.hover, ring)}
       >
         <TileRail state={bed.state} />
-        <span className={cn("tnum shrink-0 text-[12.5px] font-semibold leading-[16px]", t.number)}>
+        <span className={cn("tnum shrink-0 text-label font-semibold leading-[16px]", t.number)}>
           {bed.bedNumber}
         </span>
         <span className={cn(TILE_WELL, "leading-[14px]")}>
-          <span className={cn("block text-[12px] font-medium", TONE_TEXT[tone])}>{BED_STATE_LABEL[bed.state]}</span>
-          {detail && <span className="block truncate text-[11px] text-ink-3">{detail}</span>}
+          <span className={cn("block text-caption font-medium leading-[14px]", TONE_TEXT[tone])}>{BED_STATE_LABEL[bed.state]}</span>
+          {detail && <span className="block truncate text-micro leading-[14px] text-ink-3">{detail}</span>}
         </span>
-        <span className="tnum mt-[3px] shrink-0 text-[11px] leading-[12px] text-ink-3">
+        <span className="tnum mt-[3px] shrink-0 text-micro leading-[12px] text-ink-3">
           {inr(ward.dailyRate)}/day
         </span>
       </Link>
@@ -250,13 +250,13 @@ function BedTile({
     >
       <TileRail state={bed.state} />
       <span className="flex h-[16px] shrink-0 items-center justify-between gap-[4px]">
-        <span className={cn("tnum text-[12.5px] font-semibold leading-[16px]", t.number)}>
+        <span className={cn("tnum text-label font-semibold leading-[16px]", t.number)}>
           {bed.bedNumber}
         </span>
         <span className="sr-only">{BED_STATE_LABEL[bed.state]}</span>
         <span
           className={cn(
-            "tnum inline-flex shrink-0 items-center gap-[3px] rounded-chip border px-[5px] text-[11px] font-semibold leading-[14px]",
+            "tnum inline-flex shrink-0 items-center gap-[3px] rounded-chip border px-[5px] text-micro font-semibold leading-[14px]",
             TONE_SOFT[tone]
           )}
         >
@@ -280,12 +280,12 @@ function BedTile({
       <span
         className={cn(
           TILE_WELL,
-          "line-clamp-2 break-words text-[12px] font-medium leading-[14px] text-ink"
+          "line-clamp-2 break-words text-caption font-medium leading-[14px] text-ink"
         )}
       >
         {o.patientName}
       </span>
-      <span className="mt-[3px] shrink-0 truncate text-[11px] leading-[12px] text-ink-3">
+      <span className="mt-[3px] shrink-0 truncate text-micro leading-[12px] text-ink-3">
         {o.consultantName}
       </span>
     </Link>

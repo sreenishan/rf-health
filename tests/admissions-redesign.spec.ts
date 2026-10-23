@@ -210,6 +210,8 @@ test.describe("Admission Requests and Admit Patient on the shared design system"
       ["Admit Patient", admit],
     ] as const) {
       expect(src, `${name}: no page breadcrumb`).not.toMatch(/\bbreadcrumb=/);
+      // Type on the tokens (UI-43), the picker tiles included.
+      expect(src, `${name}: font sizes are type tokens`).not.toMatch(/\btext-\[\d+(\.\d+)?px\]/);
     }
     // The worklist's figures are the shared figure card (WAVE-PLAN section 12), each request one identity cell.
     expect(list).not.toMatch(/<Figure\b|<FigureRule\b|<StatStrip\b/);

@@ -137,6 +137,8 @@ test.describe("Bed Board and a bed's page on the shared design system", () => {
       ["a bed's page", bed],
     ] as const) {
       expect(src, `${name}: no page breadcrumb`).not.toMatch(/\bbreadcrumb=/);
+      // Type on the tokens (UI-43): the tiles' sizes are text-label / text-caption / text-micro with their own leading.
+      expect(src, `${name}: font sizes are type tokens`).not.toMatch(/\btext-\[\d+(\.\d+)?px\]/);
     }
     // The board's figures are the shared figure card (WAVE-PLAN section 12).
     expect(board).not.toMatch(/<Figure\b|<FigureRule\b|<StatStrip\b/);
