@@ -247,7 +247,7 @@ export function Fact({
       <div className="microlabel">{label}</div>
       <div
         className={cn(
-          "mt-[4px] break-words text-[14px] leading-[20px] tnum",
+          "mt-[4px] break-words text-card-title tnum",
           tone === "muted" ? "font-medium" : "font-semibold",
           FIGURE_TONE[FACT_TONE[tone]]
         )}

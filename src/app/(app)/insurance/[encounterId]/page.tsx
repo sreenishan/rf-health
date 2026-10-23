@@ -1,7 +1,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { FileText, ReceiptText, TriangleAlert } from "lucide-react";
+import { ArrowLeft, FileText, ReceiptText, TriangleAlert } from "lucide-react";
 import {
   getBillingContext,
   getBillSummary,
@@ -27,7 +27,7 @@ import { Input, Label, Textarea } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { LedgerRow } from "@/components/ui/ledger-row";
 import { RailList, RailRow } from "@/components/ui/rail-list";
-import { StatValue } from "@/components/ui/stat";
+import { FIGURE_SIZE, StatValue } from "@/components/ui/stat";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { coverage, getPreauth, noteDiagnosis, preauthNo } from "../_lib/data";
 import { CoverageBar, Fact, FactGrid, FOOTER_NOTE, FORM_FOOTER, PreauthBadge } from "../_lib/ui";
@@ -71,7 +71,7 @@ const RAIL_NOTE = "mt-[12px] border-t pt-[10px] text-[12px] leading-[18px]";
  * form is gone and what is left is the record.
  *
  * Presentation (Wave 6): no page breadcrumb (the header's breadcrumb is the
- * one); string-titled panels with their basis beside the title; the captions
+ * one; the way back to the worklist is the heading's action); string-titled panels with their basis beside the title; the captions
  * are the shared `Label htmlFor` (UI-34); the rail's figure, ledger and
  * label/value rows are the shared StatValue, LedgerRow and RailList.
  *
@@ -187,26 +187,35 @@ export default async function PreauthRecordPage({
           </>
         }
         actions={
-          // Only to a role that may open the billing screen (GAP-201): not the
-          // insurance desk, which gets the printed final bill once there is
-          // one (UI-11; any signed-in login prints).
-          canAccess(user.role, `/billing/${encounterId}`) ? (
-            <Link
-              href={`/billing/${encounterId}`}
-              className={buttonVariants({ variant: "secondary" })}
-            >
-              <ReceiptText size={14} strokeWidth={2} aria-hidden />
-              Open Billing
-            </Link>
-          ) : enc.status === STATUS_BILLED ? (
-            <Link
-              href={`/print/bill/${encounterId}`}
-              className={buttonVariants({ variant: "secondary" })}
-            >
-              <FileText size={14} strokeWidth={2} aria-hidden />
-              Open Final Bill
-            </Link>
-          ) : undefined
+          <>
+            {/* Where the page breadcrumb used to be: the way back to the worklist. */}
+            {canAccess(user.role, "/insurance") && (
+              <Link href="/insurance" className={buttonVariants({ variant: "ghost" })}>
+                <ArrowLeft size={15} strokeWidth={2} aria-hidden />
+                Back to Pre-Authorisation
+              </Link>
+            )}
+            {/* Only to a role that may open the billing screen (GAP-201): not the
+                insurance desk, which gets the printed final bill once there is
+                one (UI-11; any signed-in login prints). */}
+            {canAccess(user.role, `/billing/${encounterId}`) ? (
+              <Link
+                href={`/billing/${encounterId}`}
+                className={buttonVariants({ variant: "secondary" })}
+              >
+                <ReceiptText size={14} strokeWidth={2} aria-hidden />
+                Open Billing
+              </Link>
+            ) : enc.status === STATUS_BILLED ? (
+              <Link
+                href={`/print/bill/${encounterId}`}
+                className={buttonVariants({ variant: "secondary" })}
+              >
+                <FileText size={14} strokeWidth={2} aria-hidden />
+                Open Final Bill
+              </Link>
+            ) : null}
+          </>
         }
       />
 
@@ -402,7 +411,7 @@ export default async function PreauthRecordPage({
             }`}
             actions={
               <span className="text-label text-ink-3">
-                Total <span className="ml-[2px] text-[14px] font-semibold text-ink tnum">{inr(billSoFar)}</span>
+                Total <span className="ml-[2px] text-card-title font-semibold text-ink tnum">{inr(billSoFar)}</span>
               </span>
             }
             bodyClassName="p-0"
@@ -522,7 +531,7 @@ export default async function PreauthRecordPage({
                     </TD>
                     <TD
                       numeric
-                      className={cn("whitespace-nowrap text-[15px] font-semibold", cover.over && "text-warn")}
+                      className={cn("whitespace-nowrap font-semibold", FIGURE_SIZE.xs, cover.over && "text-warn")}
                     >
                       {inr(billSoFar)}
                     </TD>

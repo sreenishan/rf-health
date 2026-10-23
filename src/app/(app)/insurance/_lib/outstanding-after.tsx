@@ -75,7 +75,7 @@ export function OutstandingAfter({
       <span className="text-ink-2">Outstanding after this</span>
       <span
         data-outstanding-amount
-        className={cn("text-[14px] font-semibold tnum", outstanding > 0 ? "text-warn" : "text-ink")}
+        className={cn("text-card-title font-semibold tnum", outstanding > 0 ? "text-warn" : "text-ink")}
       >
         {inr(outstanding)}
       </span>

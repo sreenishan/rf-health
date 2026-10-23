@@ -35,7 +35,7 @@ export const dynamic = "force-dynamic";
 /** Cell text one step under the body size, for the facts beside the identity. */
 const FACT = "text-label text-ink-2";
 /** The quiet second line of a cell. */
-const SUB = "mt-[2px] block text-[12px] leading-[16px] text-ink-3 tnum";
+const SUB = "mt-[2px] block text-caption text-ink-3 tnum";
 /** An amount column with nothing in it. */
 const NIL = "text-label text-ink-3";
 

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { FileText, TriangleAlert } from "lucide-react";
+import { ArrowLeft, FileText, TriangleAlert } from "lucide-react";
 import {
   billNo,
   getBillingContext,
@@ -23,7 +23,7 @@ import { Input, Label, Textarea } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { LedgerRow } from "@/components/ui/ledger-row";
 import { RailList, RailRow } from "@/components/ui/rail-list";
-import { StatValue } from "@/components/ui/stat";
+import { FIGURE_SIZE, StatValue } from "@/components/ui/stat";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { claimNo, getClaim, getPreauth, recovery } from "../../_lib/data";
 import { OutstandingAfter } from "../../_lib/outstanding-after";
@@ -38,7 +38,7 @@ import {
   PreauthBadge,
   RecoveryBar,
 } from "../../_lib/ui";
-import { requirePageAccess } from "@/lib/auth";
+import { canAccess, requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
@@ -65,7 +65,7 @@ const RAIL_NOTE = "mt-[12px] border-t pt-[10px] text-[12px] leading-[18px]";
  * recorded the form is gone and what is left is the recovery position.
  *
  * Presentation (Wave 6): no page breadcrumb (the header's breadcrumb is the
- * one); string-titled panels with their basis beside the title; the captions
+ * one; the way back to the worklist is the heading's action); string-titled panels with their basis beside the title; the captions
  * are the shared `Label htmlFor` (UI-34); the rail's figure, ledger and
  * label/value rows are the shared StatValue, LedgerRow and RailList.
  *
@@ -86,7 +86,7 @@ export default async function ClaimRecordPage({
 }: {
   params: Promise<{ encounterId: string }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const { encounterId: raw } = await params;
   const encounterId = parseId(raw);
   if (!encounterId) notFound();
@@ -132,13 +132,22 @@ export default async function ClaimRecordPage({
           </>
         }
         actions={
-          <Link
-            href={`/print/bill/${encounterId}`}
-            className={buttonVariants({ variant: "secondary" })}
-          >
-            <FileText size={14} strokeWidth={2} aria-hidden />
-            {billNumber ? "Open Final Bill" : "Open Provisional Bill"}
-          </Link>
+          <>
+            {/* Where the page breadcrumb used to be: the way back to the worklist. */}
+            {canAccess(user.role, "/insurance/claims") && (
+              <Link href="/insurance/claims" className={buttonVariants({ variant: "ghost" })}>
+                <ArrowLeft size={15} strokeWidth={2} aria-hidden />
+                Back to Claims
+              </Link>
+            )}
+            <Link
+              href={`/print/bill/${encounterId}`}
+              className={buttonVariants({ variant: "secondary" })}
+            >
+              <FileText size={14} strokeWidth={2} aria-hidden />
+              {billNumber ? "Open Final Bill" : "Open Provisional Bill"}
+            </Link>
+          </>
         }
       />
 
@@ -316,7 +325,7 @@ export default async function ClaimRecordPage({
             actions={
               <span className="text-label text-ink-3">
                 Payer share{" "}
-                <span className="ml-[2px] text-[14px] font-semibold text-ink tnum">{inr(claimable)}</span>
+                <span className="ml-[2px] text-card-title font-semibold text-ink tnum">{inr(claimable)}</span>
               </span>
             }
             bodyClassName="p-0"
@@ -404,7 +413,7 @@ export default async function ClaimRecordPage({
                     <TD numeric className="whitespace-nowrap font-semibold">
                       {inr(summary.gross)}
                     </TD>
-                    <TD numeric className="whitespace-nowrap text-[15px] font-semibold">
+                    <TD numeric className={cn("whitespace-nowrap font-semibold", FIGURE_SIZE.xs)}>
                       {inr(summary.payerTotal)}
                     </TD>
                     <TD numeric className="whitespace-nowrap text-label font-semibold text-ink-2">

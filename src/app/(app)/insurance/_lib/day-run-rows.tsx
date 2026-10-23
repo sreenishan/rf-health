@@ -48,7 +48,9 @@ export function DayRunRows({
     <>
       <TBody data-day-run={id} className="border-t border-line">
         <TR className={rowClassName}>
-          <TD className="whitespace-nowrap text-[12px] tnum text-ink-3">{serial}</TD>
+          <TD className="whitespace-nowrap">
+            <span className="text-caption tnum text-ink-3">{serial}</span>
+          </TD>
           <TD>
             <span className="flex flex-wrap items-center gap-x-[10px] gap-y-[2px]">
               <span className="font-medium text-ink">{label}</span>
