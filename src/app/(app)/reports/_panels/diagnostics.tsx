@@ -80,7 +80,7 @@ export function DiagnosticsPanel({
               <div className="border-b border-line px-gutter-sm py-[6px]">
                 <Backlog label="Awaiting sample collection" value={lab.awaitingCollection} of={lab.ordered} />
                 <Backlog label="Awaiting result entry" value={lab.awaitingResult} of={lab.ordered} />
-                <Backlog label="Awaiting validation" value={lab.awaitingValidation} of={lab.ordered} />
+                <Backlog label="Awaiting release" value={lab.awaitingValidation} of={lab.ordered} />
               </div>
 
               <SubHead title="Top tests" right={`${lab.tests.length} distinct`} />

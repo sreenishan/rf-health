@@ -24,6 +24,10 @@ import { columnGap, dayTicks, printsValues } from "../src/app/(app)/reports/_lib
  *    (dashboard.spec), the consultant table's caption and first text node
  *    (transfers.spec), the panel titles and the "N in · N out", "N Visits" and
  *    "Billed Gross" readings (dashboard.spec).
+ *  - D-39 (approved A): the laboratory backlog line "Awaiting validation"
+ *    reads "Awaiting release", as the lab screens and the dashboard's work
+ *    queue do (Wave 5). Its label only: the count and the field it reads are
+ *    unchanged.
  */
 
 const REPO = path.resolve(__dirname, "..");
@@ -203,6 +207,18 @@ test("the period presets are the shared SegmentedNav named Period; the custom da
   expect(control).toMatch(/<Button type="submit" variant="secondary"[^>]*>\s*Apply\s*<\/Button>/);
   // The type the dashboard imports is still exported.
   expect(control).toContain("export type RangePreset = { label: string; from: string; to: string; days: number };");
+});
+
+/* ── D-39: the laboratory releases ────────────────────────────────────────── */
+
+test("D-39: the laboratory backlog says Awaiting release; nothing on the panel says validation", () => {
+  const diag = code("_panels/diagnostics.tsx");
+  expect(diag).toContain('<Backlog label="Awaiting release" value={lab.awaitingValidation} of={lab.ordered} />');
+  // The released reading keeps its D-39 word.
+  expect(diag).toMatch(/<StatValue\s+label="Released"\s+value=\{lab\.validated\}/);
+  // Only the data's field names may still say it, never a word the panel shows.
+  const shown = diag.replace(/\blab\.(awaitingValidation|validated)\b/g, "");
+  expect(shown, "no label, note or message says validation").not.toMatch(/validat/i);
 });
 
 /* ── Hooks other specs read, and the screen's hygiene ─────────────────────── */
