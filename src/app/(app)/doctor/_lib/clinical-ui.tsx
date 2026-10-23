@@ -128,11 +128,6 @@ export function NoteActionBar({
   );
 }
 
-/** The hairline that separates a destructive-feeling final action from the rest. */
-export function ActionSplit() {
-  return <span aria-hidden className="mx-[2px] h-[20px] w-px bg-line-2" />;
-}
-
 /* ── Order pad ───────────────────────────────────────────────────────────── */
 
 /**

@@ -166,9 +166,6 @@ export function VitalsInstrument({
   );
 }
 
-/** Kept for callers that predate the instrument panel — same props, same shape. */
-export const VitalsStrip = VitalsInstrument;
-
 /**
  * When the reading was taken and who took it, for a panel header:
  * "14 Oct 2026, 10:42 · Recorded by Sr. Mary Thomas" (or "Recorder not

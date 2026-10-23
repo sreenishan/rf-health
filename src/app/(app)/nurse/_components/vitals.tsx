@@ -104,9 +104,3 @@ export function VitalsTable({ rows, recorders }: { rows: Vitals[]; recorders: Re
     </Table>
   );
 }
-
-/** One-line form of a reading for a queue row: "120/80 · 78 · 98.6 · 98". */
-export function vitalsSummary(v: Vitals | undefined): string {
-  if (!v) return "";
-  return [v.bp, v.pulse, v.temp, v.spo2].filter(Boolean).join(" · ");
-}
