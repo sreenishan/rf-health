@@ -262,8 +262,8 @@ export function TrendCaption({
 /* ── Kept for the released dashboard ─────────────────────────────────────── */
 
 /*
- * The dashboard (#20, released) imports these two from here
- * (dashboard/_components/specialty-table.tsx and activity.tsx). They stay
+ * The dashboard (#20, released) imports these two from here (its specialty
+ * table and its activity panel). They stay
  * exactly as released so the dashboard renders pixel for pixel as before;
  * Reports itself draws these proportions with the shared Progress (ShareBar
  * above, and the revenue panel's payer and patient split). Moving the
