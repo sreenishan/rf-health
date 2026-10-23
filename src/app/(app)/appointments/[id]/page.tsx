@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
+  BadgeCheck,
   Building2,
   CalendarClock,
   CalendarPlus,
@@ -51,7 +52,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader, Panel } from "@/components/ui/panel";
-import { StatCell } from "@/components/ui/stat";
+import { FigureValue, StatCell } from "@/components/ui/stat";
 import {
   ARRIVED,
   AWAITING,
@@ -94,9 +95,6 @@ export const dynamic = "force-dynamic";
  * the booking's facts as one card, then a panel per thing that can still
  * happen, and the history last.
  */
-
-/** A fact's value in the summary cards: one step under the micro-label, semibold, wrapping when long. */
-const FACT = "mt-[6px] break-words text-body font-semibold text-ink tnum";
 
 const PAYER_TYPE_LABEL: Record<string, string> = {
   cash: "Self-paying",
@@ -229,33 +227,41 @@ export default async function AppointmentPage({
 
       <PatientHeader patient={row.patient} />
 
-      {/* The booking at a glance: one card of facts with hairline separators
-          (the OPD Queue's figure card). Test hook: the "Status" micro-label's
-          parent holds the appointment's status pill. */}
-      <Card as="div" className="mb-[20px]">
-        <ul className="grid grid-cols-2 gap-px bg-line md:grid-cols-3 xl:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.5fr)_repeat(2,minmax(0,1fr))]">
-          <StatCell label="Slot" icon={<CalendarClock />}>
-            <span className={FACT}>{`${fmtDate(appt.slotAt)} · ${fmtTime(appt.slotAt)}`}</span>
-          </StatCell>
-          <StatCell label="Consultant" icon={<Stethoscope />}>
-            <span className={FACT}>{row.consultant.name}</span>
-          </StatCell>
-          <StatCell label="Department" icon={<Building2 />}>
-            <span className={FACT}>{appt.department}</span>
-          </StatCell>
-          <StatCell label="Reason" icon={<ClipboardList />}>
-            <span className={cn(FACT, !appt.reason && "font-medium text-ink-3")}>{appt.reason ?? "Not recorded"}</span>
-          </StatCell>
-          <StatCell label="Booked" icon={<CalendarPlus />}>
-            <span className={FACT}>{fmtDateTime(appt.createdAt)}</span>
-          </StatCell>
-          <StatCell label="Status">
-            <span className="mt-[8px] flex">
-              <AppointmentBadge status={appt.status} />
-            </span>
-          </StatCell>
-        </ul>
-      </Card>
+      {/* The booking at a glance: one card of facts with hairline separators,
+          each value on the shared figure scale (FigureValue xs, a record-header
+          reading), as on the follow-up record. Test hook: the "Status"
+          micro-label's parent holds the appointment's status pill. */}
+      <section aria-label="Appointment summary" className="mb-[20px]">
+        <Card as="div">
+          <ul className="grid grid-cols-2 gap-px bg-line md:grid-cols-3 xl:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.5fr)_repeat(2,minmax(0,1fr))]">
+            <StatCell label="Slot" icon={<CalendarClock />}>
+              <FigureValue value={`${fmtDate(appt.slotAt)} · ${fmtTime(appt.slotAt)}`} size="xs" className="mt-[6px]" />
+            </StatCell>
+            <StatCell label="Consultant" icon={<Stethoscope />}>
+              <FigureValue value={row.consultant.name} size="xs" className="mt-[6px]" />
+            </StatCell>
+            <StatCell label="Department" icon={<Building2 />}>
+              <FigureValue value={appt.department} size="xs" className="mt-[6px]" />
+            </StatCell>
+            <StatCell label="Reason" icon={<ClipboardList />}>
+              <FigureValue
+                value={appt.reason ?? "Not recorded"}
+                size="xs"
+                tone={appt.reason ? "default" : "quiet"}
+                className="mt-[6px]"
+              />
+            </StatCell>
+            <StatCell label="Booked" icon={<CalendarPlus />}>
+              <FigureValue value={fmtDateTime(appt.createdAt)} size="xs" className="mt-[6px]" />
+            </StatCell>
+            <StatCell label="Status" icon={<BadgeCheck />}>
+              <span className="mt-[8px] flex">
+                <AppointmentBadge status={appt.status} />
+              </span>
+            </StatCell>
+          </ul>
+        </Card>
+      </section>
 
       {linkedFollowUp && (
         <Panel
@@ -293,21 +299,23 @@ export default async function AppointmentPage({
         >
           <ul className="grid grid-cols-2 gap-px bg-line lg:grid-cols-4">
             <StatCell label="Encounter">
-              <span className={FACT}>{`#${visit.encounter.id}`}</span>
+              <FigureValue value={`#${visit.encounter.id}`} size="xs" className="mt-[6px]" />
             </StatCell>
             <StatCell label="Opened">
-              <span className={FACT}>{fmtDateTime(visit.encounter.startedAt)}</span>
+              <FigureValue value={fmtDateTime(visit.encounter.startedAt)} size="xs" className="mt-[6px]" />
             </StatCell>
             <StatCell label="Billed to">
-              <span className={FACT}>
-                {visit.payerName
-                  ? `${visit.payerName}${
-                      visit.payerType && visit.payerType !== "cash"
-                        ? ` · ${visit.copayPercent}% co-pay`
-                        : ""
-                    }`
-                  : "–"}
-              </span>
+              <FigureValue
+                value={
+                  visit.payerName
+                    ? `${visit.payerName}${
+                        visit.payerType && visit.payerType !== "cash" ? ` · ${visit.copayPercent}% co-pay` : ""
+                      }`
+                    : "–"
+                }
+                size="xs"
+                className="mt-[6px]"
+              />
             </StatCell>
             <StatCell label="Stage">
               <span className="mt-[8px] flex">
@@ -594,12 +602,11 @@ export default async function AppointmentPage({
           title={status === CANCELLED ? "Appointment Cancelled" : "Patient Did Not Attend"}
         >
           <div className="flex flex-col gap-[12px] sm:flex-row sm:items-center sm:justify-between">
-            {/* A plain class string, not cn(): until Wave 1's cn() registration
-                merges, tailwind-merge would read text-body-sm as a colour. */}
             <p
-              className={`inline-flex items-start gap-[8px] text-body-sm leading-[19px] font-medium ${
+              className={cn(
+                "inline-flex items-start gap-[8px] text-body-sm leading-[19px] font-medium",
                 status === CANCELLED ? "text-critical" : "text-warn"
-              }`}
+              )}
             >
               {status === CANCELLED ? (
                 <XCircle size={15} strokeWidth={2} aria-hidden className="mt-[2px] shrink-0" />
