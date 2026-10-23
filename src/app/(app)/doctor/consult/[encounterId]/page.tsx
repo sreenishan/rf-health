@@ -17,7 +17,7 @@ import { voidCount } from "@/lib/billing";
 import { VisitClosedPanel } from "@/components/visit-closure";
 import { encounterNoteTemplate, noteSpecialtySection } from "@/lib/specialties";
 import { recorderNames, signedByText, signerOf, signersById } from "@/lib/signers";
-import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
+import { fmtDate, fmtDateTime, fmtWhen } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
 import { TemplateForm } from "@/components/template-form";
 import { NoteDraftKeeper, NoteDraftSpent } from "@/components/note-draft-keeper";
@@ -175,7 +175,8 @@ export default async function ConsultationPage({
       {/* No page breadcrumb (owner decision): the app header carries the one breadcrumb, role and section. */}
       <PageHeader
         title="Consultation"
-        subtitle={`${enc.department} · Consultant ${doc.name} · Booked ${fmtTime(enc.startedAt)}`}
+        // UI-08: the booked stamp is dated unless it was today ("Booked 13 Oct, 5:01 pm" on a carried visit).
+        subtitle={`${enc.department} · Consultant ${doc.name} · Booked ${fmtWhen(enc.startedAt, now)}`}
         actions={printLink}
       />
 

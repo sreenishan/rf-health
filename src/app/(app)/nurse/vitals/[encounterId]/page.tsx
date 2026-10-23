@@ -2,8 +2,7 @@ import { notFound } from "next/navigation";
 import { Activity, Building2, CalendarClock, Stethoscope } from "lucide-react";
 import { desc, eq } from "drizzle-orm";
 import { db, consultant, encounter, patient, vitals, first } from "@/lib/db";
-import { cn } from "@/lib/utils";
-import { cueTime } from "@/lib/casualty";
+import { cn, fmtWhen } from "@/lib/utils";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { StatusBadge, StatusPill } from "@/components/ui/badge";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
@@ -38,8 +37,8 @@ export const dynamic = "force-dynamic";
  * The look is the design system's (Wave 3): the visit's facts under the title
  * (no page breadcrumb: the app header carries the one breadcrumb), panels with
  * their basis beside the title (Panel `note`), one 16px rhythm between them.
- * The booked stamp names its date when the visit is from an earlier day
- * (UI-08, `cueTime`, as the queues do). Presentation only.
+ * The booked stamp names its date unless it was today (UI-08, `fmtWhen`, as
+ * the consultation and the ward chart stamp theirs). Presentation only.
  *
  * Test hooks to keep: the panels titled exactly "Last reading this visit"
  * (its header names the recorder), "Observations" (the form, or the note in
@@ -106,7 +105,7 @@ export default async function RecordVitalsPage({
             {[
               { key: "department", Icon: Building2, text: row.enc.department },
               { key: "consultant", Icon: Stethoscope, text: row.doc.name },
-              { key: "booked", Icon: CalendarClock, text: `booked ${cueTime(row.enc.startedAt, now)}` },
+              { key: "booked", Icon: CalendarClock, text: `booked ${fmtWhen(row.enc.startedAt, now)}` },
             ].map(({ key, Icon, text }, i) => (
               <li key={key} className="inline-flex min-w-0 items-center gap-[10px]">
                 {/* A separator between items on one line only: a wrapped line never starts with one. */}

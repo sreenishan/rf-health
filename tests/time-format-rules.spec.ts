@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { fmtDate, fmtDateTime, fmtElapsed, fmtTime, fmtWhen } from "../src/lib/utils";
 import { duration } from "../src/app/(app)/dashboard/_lib/format";
@@ -70,4 +72,15 @@ test("dates use a fixed three-letter month: Sep, not Sept; the other months unch
   const months = Array.from({ length: 12 }, (_, m) => fmtDate(new Date(2026, m, 9)).split(" ")[1]);
   // The abbreviations en-IN always printed, except September's "Sept".
   expect(months).toEqual(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]);
+});
+
+test("Wave 3's booked stamps are dated with fmtWhen: the consultation and Record Vitals", () => {
+  const read = (rel: string) =>
+    fs.readFileSync(path.join(path.resolve(__dirname, ".."), rel), "utf8").replace(/\r\n/g, "\n");
+  // UI-08's own evidence screen: a visit carried from 13 Oct read "Booked 5:01 pm".
+  const consult = read("src/app/(app)/doctor/consult/[encounterId]/page.tsx");
+  expect(consult).toContain("Booked ${fmtWhen(enc.startedAt, now)}");
+  expect(consult).not.toMatch(/Booked \$\{fmtTime\(/);
+  const vitals = read("src/app/(app)/nurse/vitals/[encounterId]/page.tsx");
+  expect(vitals).toContain("booked ${fmtWhen(row.enc.startedAt, now)}");
 });
