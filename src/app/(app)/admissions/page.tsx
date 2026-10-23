@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BedDouble, CalendarClock, CheckCircle2, Gauge, Hourglass, LayoutGrid, Timer, type LucideIcon } from "lucide-react";
+import { BedDouble, CalendarClock, CheckCircle2, Gauge, Hourglass, LayoutGrid, Timer } from "lucide-react";
 import { eq, inArray } from "drizzle-orm";
 import { clinicalNote, consultant, db, encounter, patient } from "@/lib/db";
 import type { EncounterStatus } from "@/lib/constants";
@@ -9,11 +9,11 @@ import { buttonVariants } from "@/components/ui/button";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
-import { FigureValue, StatCell, type FigureTone } from "@/components/ui/stat";
+import { FigureValue } from "@/components/ui/stat";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { PatientCell } from "@/components/patient-cell";
 import { boardTotals, loadBedBoard } from "../beds/board-data";
-import { countPending, OccupancyMeter } from "../beds/board-ui";
+import { countPending, OccupancyMeter, SummaryFigure } from "../beds/board-ui";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -122,20 +122,20 @@ export default async function AdmissionsPage() {
       <section aria-label="Admission summary" className="@container mb-[20px]">
         <Card as="div">
           <ul className="grid grid-cols-2 gap-px bg-line @min-[560px]:grid-cols-4">
-            <SummaryCell
+            <SummaryFigure
               label="Awaiting Bed"
               icon={Hourglass}
               value={queue.length}
               tone={queue.length > 0 ? "warn" : "quiet"}
             />
-            <SummaryCell
+            <SummaryFigure
               label="Longest Wait"
               icon={Timer}
               value={queue.length === 0 ? "–" : elapsed(queue[0].advisedAt, now)}
               tone="quiet"
             />
-            <SummaryCell label="Beds Vacant" icon={CheckCircle2} value={totals.vacant} />
-            <SummaryCell
+            <SummaryFigure label="Beds Vacant" icon={CheckCircle2} value={totals.vacant} />
+            <SummaryFigure
               label="Occupancy"
               icon={Gauge}
               value={totals.percent}
@@ -148,7 +148,7 @@ export default async function AdmissionsPage() {
                 total={totals.total}
                 className="mt-[10px] w-full max-w-[220px]"
               />
-            </SummaryCell>
+            </SummaryFigure>
           </ul>
         </Card>
       </section>
@@ -271,38 +271,5 @@ export default async function AdmissionsPage() {
         </Panel>
       </div>
     </>
-  );
-}
-
-/**
- * One cell of the summary card: the micro-label, the number on the shared
- * figure scale (FigureValue, 28px) and anything under it (the meter). The icon
- * is decorative; it takes the figure's tone only where the figure has one.
- */
-function SummaryCell({
-  label,
-  icon: Icon,
-  value,
-  unit,
-  tone = "default",
-  children,
-}: {
-  label: string;
-  icon: LucideIcon;
-  value: React.ReactNode;
-  unit?: string;
-  tone?: FigureTone;
-  children?: React.ReactNode;
-}) {
-  const iconTone: Partial<Record<FigureTone, string>> = {
-    ok: "text-ok",
-    warn: "text-warn",
-    critical: "text-critical",
-  };
-  return (
-    <StatCell label={label} icon={<Icon strokeWidth={2} />} iconClassName={iconTone[tone]}>
-      <FigureValue value={value} unit={unit} tone={tone} className="mt-[6px]" />
-      {children}
-    </StatCell>
   );
 }

@@ -140,8 +140,10 @@ test.describe("Bed Board and a bed's page on the shared design system", () => {
     }
     // The board's figures are the shared figure card (WAVE-PLAN section 12).
     expect(board).not.toMatch(/<Figure\b|<FigureRule\b|<StatStrip\b/);
-    expect(board).toContain("<StatCell");
-    expect(board).toContain("<FigureValue");
+    // One summary cell for the wave's figure cards: board-ui's SummaryFigure (StatCell + FigureValue), no local copy.
+    expect(board).toContain("<SummaryFigure");
+    expect(board).not.toMatch(/function Count\b/);
+    expect(ui).toMatch(/export function SummaryFigure\([\s\S]*?<StatCell[\s\S]*?<FigureValue/);
     // board-ui keeps no figure of its own (no copy left behind), and the meter renders Progress.
     expect(ui).not.toMatch(/const FIGURE_TONE\b/);
     expect(ui).not.toMatch(/function Figure(Rule)?\b/);

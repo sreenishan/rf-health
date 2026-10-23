@@ -1,6 +1,8 @@
-import { ArrowRightLeft, LogOut } from "lucide-react";
+import type { ReactNode } from "react";
+import { ArrowRightLeft, LogOut, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Progress } from "@/components/ui/progress";
+import { FigureValue, StatCell, type FigureTone } from "@/components/ui/stat";
 import { TONE_FILL, type StatusTone } from "@/components/ui/tone";
 import { BED_STATES, BED_STATE_LABEL, type BedState, type BoardBed } from "./board-data";
 
@@ -30,7 +32,45 @@ export const BED_STATE_TONE: Record<BedState, StatusTone> = {
   maintenance: "neutral",
 };
 
-/* ── Meters ──────────────────────────────────────────────────────────────── */
+/* ── Figures and meters ──────────────────────────────────────────────────── */
+
+/** The icon takes the figure's tone only where the figure has one worth seeing. */
+const SUMMARY_ICON_TONE: Partial<Record<FigureTone, string>> = {
+  ok: "text-ok",
+  warn: "text-warn",
+  critical: "text-critical",
+};
+
+/**
+ * One cell of the summary card on the Bed Board and on Admission Requests (the
+ * shared figure card, the OPD Queue's look, #22): the micro-label, the number
+ * on the shared figure scale (FigureValue, 28px) and anything under it (the
+ * meter). The icon is decorative; the label says it in words. Callers wrap the
+ * cells as `<section aria-label="… summary" className="@container …"><Card
+ * as="div"><ul …>`, as the OPD Queue does.
+ */
+export function SummaryFigure({
+  label,
+  icon: Icon,
+  value,
+  unit,
+  tone = "default",
+  children,
+}: {
+  label: string;
+  icon: LucideIcon;
+  value: ReactNode;
+  unit?: string;
+  tone?: FigureTone;
+  children?: ReactNode;
+}) {
+  return (
+    <StatCell label={label} icon={<Icon strokeWidth={2} />} iconClassName={SUMMARY_ICON_TONE[tone]}>
+      <FigureValue value={value} unit={unit} tone={tone} className="mt-[6px]" />
+      {children}
+    </StatCell>
+  );
+}
 
 /**
  * Occupancy as a proportion, not just a count: the shared Progress bar with two

@@ -9,14 +9,12 @@ import {
   LogOut,
   Sparkles,
   Wrench,
-  type LucideIcon,
 } from "lucide-react";
 import { dayOfStay, inr } from "@/lib/money";
 import { cn, fmtDateTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader, Panel } from "@/components/ui/panel";
-import { FigureValue, StatCell, type FigureTone } from "@/components/ui/stat";
 import { TONE_SOFT, TONE_TEXT } from "@/components/ui/tone";
 import { BED_STATE_LABEL, boardTotals, loadBedBoard, type BoardBed, type BoardWard } from "./board-data";
 import {
@@ -24,6 +22,7 @@ import {
   BoardLegend,
   countPending,
   OccupancyMeter,
+  SummaryFigure,
   TILE,
   TILE_BASE,
   TILE_WELL,
@@ -97,7 +96,7 @@ export default async function BedBoardPage({
       <section aria-label="Bed summary" className="@container mb-[20px]">
         <Card as="div">
           <ul className="grid grid-cols-2 gap-px bg-line @min-[560px]:grid-cols-4">
-            <Count
+            <SummaryFigure
               label="Occupancy"
               icon={Gauge}
               value={totals.percent}
@@ -110,24 +109,24 @@ export default async function BedBoardPage({
                 total={totals.total}
                 className="mt-[10px] w-full max-w-[220px]"
               />
-            </Count>
-            <Count label="Total Beds" icon={Bed} value={totals.total} />
-            <Count label="Occupied" icon={BedDouble} value={totals.occupied} />
-            <Count
+            </SummaryFigure>
+            <SummaryFigure label="Total Beds" icon={Bed} value={totals.total} />
+            <SummaryFigure label="Occupied" icon={BedDouble} value={totals.occupied} />
+            <SummaryFigure
               label="Vacant"
               icon={CheckCircle2}
               value={totals.vacant}
               tone={totals.vacant === 0 ? "critical" : "ok"}
             />
-            <Count
+            <SummaryFigure
               label="Discharge Pending"
               icon={LogOut}
               value={pendingTotal}
               tone={pendingTotal > 0 ? "warn" : "quiet"}
             />
-            <Count label="Reserved" icon={CalendarClock} value={totals.reserved} tone="quiet" />
-            <Count label="Cleaning" icon={Sparkles} value={totals.cleaning} tone="quiet" />
-            <Count label="Maintenance" icon={Wrench} value={totals.maintenance} tone="quiet" />
+            <SummaryFigure label="Reserved" icon={CalendarClock} value={totals.reserved} tone="quiet" />
+            <SummaryFigure label="Cleaning" icon={Sparkles} value={totals.cleaning} tone="quiet" />
+            <SummaryFigure label="Maintenance" icon={Wrench} value={totals.maintenance} tone="quiet" />
           </ul>
           <div className="border-t border-line bg-surface-3 px-gutter-sm py-[10px] sm:px-gutter">
             <BoardLegend />
@@ -144,40 +143,6 @@ export default async function BedBoardPage({
         ))}
       </div>
     </>
-  );
-}
-
-/**
- * One figure cell of the summary card: the micro-label, the number on the
- * shared figure scale (FigureValue, 28px), and anything under it (the meter).
- * The icon is decorative; it takes the figure's tone only where the figure
- * has one worth seeing.
- */
-function Count({
-  label,
-  icon: Icon,
-  value,
-  unit,
-  tone = "default",
-  children,
-}: {
-  label: string;
-  icon: LucideIcon;
-  value: number;
-  unit?: string;
-  tone?: FigureTone;
-  children?: React.ReactNode;
-}) {
-  const iconTone: Partial<Record<FigureTone, string>> = {
-    ok: "text-ok",
-    warn: "text-warn",
-    critical: "text-critical",
-  };
-  return (
-    <StatCell label={label} icon={<Icon strokeWidth={2} />} iconClassName={iconTone[tone]}>
-      <FigureValue value={value} unit={unit} tone={tone} className="mt-[6px]" />
-      {children}
-    </StatCell>
   );
 }
 

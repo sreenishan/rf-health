@@ -51,7 +51,7 @@ test("the record's source: no page breadcrumb, the shared summary card and rail 
   // The case at a glance: a Card of StatCells with figures, not the old strip.
   expect(page).toContain('from "@/components/ui/card"');
   expect(page).toMatch(/import \{ FigureValue, StatCell \} from "@\/components\/ui\/stat"/);
-  expect(page).toContain('aria-label="Case summary"');
+  expect(page).toContain('<section aria-label="Case summary"');
   expect(page).not.toMatch(/<StatStrip\b/);
   // The details and the decision's facts are the shared rail list; the local DetailRow copy is gone.
   expect(page).toContain('from "@/components/ui/rail-list"');
@@ -178,7 +178,8 @@ test("the record: one breadcrumb navigation, the procedure as the h1, the summar
   const procedure = (await h1.innerText()).trim();
   expect(procedure).not.toBe("");
 
-  const summary = page.getByRole("list", { name: "Case summary" });
+  // A named section holding the Card, as every summary card is (OPD Queue, Bed Board, Admission Requests).
+  const summary = page.getByRole("region", { name: "Case summary" });
   await expect(summary).toBeVisible();
   await expect(summary.getByRole("listitem")).toHaveCount(4);
   await expect(summary.locator(".microlabel").first()).toHaveText("Status");
@@ -223,6 +224,6 @@ for (const role of ["doctor", "front_desk", "nurse", "admin"] as Role[]) {
     }));
     expect(scrollWidth, `${href} has no horizontal page overflow`).toBeLessThanOrEqual(clientWidth + 1);
     expect(text.includes(String.fromCharCode(0x2014)), `${href} contains no em dashes`).toBe(false);
-    await expect(page.getByRole("list", { name: "Case summary" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Case summary" })).toBeVisible();
   });
 }

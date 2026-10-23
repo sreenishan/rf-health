@@ -213,7 +213,10 @@ test.describe("Admission Requests and Admit Patient on the shared design system"
     // The worklist's figures are the shared figure card (WAVE-PLAN section 12), each request one identity cell.
     expect(list).not.toMatch(/<Figure\b|<FigureRule\b|<StatStrip\b/);
     expect(list).not.toMatch(/\bFigure(Rule)?\b[^;]*from "\.\.\/beds\/board-ui"/);
-    expect(list).toContain("<StatCell");
+    // The summary cells are the Bed Board's (board-ui SummaryFigure: StatCell + FigureValue), no local copy.
+    expect(list).toMatch(/\bSummaryFigure\b[^;]*from "\.\.\/beds\/board-ui"/);
+    expect(list).toContain("<SummaryFigure");
+    expect(list).not.toMatch(/function SummaryCell\b/);
     expect(list).toContain("<FigureValue");
     expect(list).toContain("<PatientCell");
     // What the admission knows is a rail list; the tile keeps its hook.

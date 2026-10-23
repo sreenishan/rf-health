@@ -357,10 +357,12 @@ export default async function SurgeryPage({
 
       {/* The case at a glance: one card of cells (two a row on a phone, one row
           from 720px). The status pill says the state in words; the rest are
-          the slot (or the plan, until the case is scheduled) and the surgeon. */}
-      <div className="@container mb-[20px]">
+          the slot (or the plan, until the case is scheduled) and the surgeon.
+          Wrapped as every summary card is (the OPD Queue's, the Bed Board's,
+          Admission Requests'): a named section holding the Card. */}
+      <section aria-label="Case summary" className="@container mb-[20px]">
         <Card as="div">
-          <ul aria-label="Case summary" className="grid grid-cols-2 gap-px bg-line @min-[720px]:grid-cols-4">
+          <ul className="grid grid-cols-2 gap-px bg-line @min-[720px]:grid-cols-4">
             <StatCell label="Status" icon={<Scissors strokeWidth={2} />}>
               <span className="mt-[10px] flex">
                 <SurgeryBadge status={status} />
@@ -390,7 +392,7 @@ export default async function SurgeryPage({
             </StatCell>
           </ul>
         </Card>
-      </div>
+      </section>
 
       {clash && (
         <div
