@@ -99,7 +99,9 @@ test.describe("D-50: the wording fixes on the follow-up list and the OPD Queue",
     }
     expect(list).not.toMatch(/Clear filters|Show all follow-ups|Open my queue|Open appointments/);
     // The filter row's link only while there are rows: the empty state carries it otherwise.
-    expect(list).toContain("{filtered && rows.length > 0 && (");
+    // It is the toolbar's shared Clear Filters, as on /patients.
+    expect(list).toContain("{filtered && rows.length > 0 && <ClearFiltersLink ");
+    expect(read("src/app/(app)/patients/page.tsx")).toContain('{rows.length > 0 && <ClearFiltersLink href="/patients" />}');
     const opd = read(OPD);
     expect(opd).toContain("Find Existing Patient");
     expect(opd).not.toContain("Find existing patient");

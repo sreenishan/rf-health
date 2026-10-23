@@ -144,6 +144,19 @@ test("in the browser: the appointment's summary keeps its Status hook beside the
   );
 });
 
+/* ── One chip size, one toolbar Clear Filters ────────────────────────────── */
+
+test("the booking chips have the shared filter chips' size; one toolbar Clear Filters (no browser)", () => {
+  const size = /inline-flex h-\[30px\] items-center gap-\[6px\] whitespace-nowrap rounded-full border px-\[11px\] text-label motion-safe:transition-colors pointer-coarse:h-\[36px\]/;
+  expect(read("src/components/ui/filter-chips.tsx")).toMatch(size);
+  expect(read(SCHEDULING_UI), "ChoiceChips, class for class").toMatch(size);
+  // The toolbars of /patients and /follow-ups share one Clear Filters (UI-50 target, X icon).
+  for (const file of ["src/app/(app)/patients/page.tsx", "src/app/(app)/follow-ups/page.tsx"]) {
+    expect(read(file), file).toContain('import { ClearFiltersLink } from "@/components/clear-filters-link";');
+  }
+  expect(read("src/components/clear-filters-link.tsx")).toContain("pointer-coarse:min-h-[40px]");
+});
+
 /* ── D-50 (UI-49): Title Case buttons on the booking screens ─────────────── */
 
 test("D-50: the booking screens' buttons read in Title Case; the old casings are gone (no browser)", () => {

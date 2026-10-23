@@ -9,7 +9,6 @@ import {
   Search,
   UserPlus,
   Users,
-  X,
   type LucideIcon,
 } from "lucide-react";
 import { and, asc, desc, eq, gte, ilike, isNotNull, notInArray, or, sql, type SQL } from "drizzle-orm";
@@ -25,6 +24,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { buttonVariants } from "@/components/ui/button";
 import { cn, fmtDate } from "@/lib/utils";
 import { PatientCell } from "@/components/patient-cell";
+import { ClearFiltersLink } from "@/components/clear-filters-link";
 import { BloodGroupChip } from "@/components/allergy-status";
 import { QuickViewButton } from "@/components/patient-quick-view";
 import { canAccess, requirePageAccess } from "@/lib/auth";
@@ -289,15 +289,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
                 </span>
                 {/* D-50 (UI-49): Title Case, and one Clear Filters at a time: when
                     nothing matches, the empty state below carries it. */}
-                {rows.length > 0 && (
-                  <Link
-                    href="/patients"
-                    className="inline-flex min-h-[32px] items-center gap-[4px] rounded-control px-[8px] font-medium text-accent hover:bg-accent-soft active:bg-accent-soft/70 pointer-coarse:min-h-[40px]"
-                  >
-                    <X size={13} strokeWidth={2.25} aria-hidden />
-                    Clear Filters
-                  </Link>
-                )}
+                {rows.length > 0 && <ClearFiltersLink href="/patients" />}
               </>
             ) : (
               <span>

@@ -19,7 +19,8 @@ import {
 } from "@/lib/follow-up";
 import { cn, fmtDate } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, TextLink } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
+import { ClearFiltersLink } from "@/components/clear-filters-link";
 import { Input, Select } from "@/components/ui/field";
 import { FilterChips } from "@/components/ui/filter-chips";
 import { EmptyState, PageHeader } from "@/components/ui/panel";
@@ -211,11 +212,7 @@ export default async function FollowUpsPage({
             <button type="submit" className={buttonVariants({ variant: "secondary" })}>
               Apply
             </button>
-            {filtered && rows.length > 0 && (
-              <TextLink href={withParams("/follow-ups", { view })} className="text-body-sm">
-                Clear Filters
-              </TextLink>
-            )}
+            {filtered && rows.length > 0 && <ClearFiltersLink href={withParams("/follow-ups", { view })} />}
           </div>
         </form>
 

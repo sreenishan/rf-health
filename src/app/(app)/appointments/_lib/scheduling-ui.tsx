@@ -333,11 +333,14 @@ export type ChoiceChip = { href: string; label: string; current: boolean; count?
 
 /**
  * The specialty chips of the booking forms: one link per specialty, the
- * current one marked. The rounded look of the shared FilterChips
- * (ui/filter-chips.tsx), with the two differences the booking screens and
- * their tests rely on: the current chip carries aria-current="true" (a choice
- * inside a form, not the page's own filter), and every link is named by its
- * label alone (aria-label), so a count beside it stays supplementary.
+ * current one marked. The look and size of the shared FilterChips
+ * (ui/filter-chips.tsx, class for class), with the two differences the
+ * booking screens and their tests rely on: the current chip carries
+ * aria-current="true" (a choice inside a form, not the page's own filter),
+ * and every link is named by its label alone (aria-label), so a count beside
+ * it stays supplementary. Once FilterChips takes an aria-current option and
+ * a label-only name (an edit to a Wave 1 file), the booking screens can use
+ * it and this copy goes.
  */
 export function ChoiceChips({ items, className }: { items: ChoiceChip[]; className?: string }) {
   return (
@@ -349,7 +352,7 @@ export function ChoiceChips({ items, className }: { items: ChoiceChip[]; classNa
             aria-current={it.current ? "true" : undefined}
             aria-label={it.label}
             className={cn(
-              "inline-flex h-[32px] items-center gap-[6px] whitespace-nowrap rounded-full border px-[12px] text-label motion-safe:transition-colors pointer-coarse:h-[38px]",
+              "inline-flex h-[30px] items-center gap-[6px] whitespace-nowrap rounded-full border px-[11px] text-label motion-safe:transition-colors pointer-coarse:h-[36px]",
               it.current
                 ? "border-accent-border bg-accent-soft font-semibold text-accent"
                 : "border-line bg-surface text-ink-2 hover:border-line-2 hover:bg-surface-3 hover:text-ink active:bg-surface-2"
