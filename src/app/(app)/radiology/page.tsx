@@ -168,20 +168,20 @@ export default async function RadiologyWorklistPage() {
             <EmptyState
               variant="compact"
               icon={<FileClock strokeWidth={2} />}
-              title="No performed study is waiting to be read."
+              title="No performed study is waiting to be read"
               message="Studies appear here the moment they are marked performed below."
             />
           ) : (
             <Table className="min-w-[760px]">
               <THead className="bg-warn-soft [&_th]:border-warn-border">
-                <TR>
+                <tr>
                   <TH>Patient</TH>
                   <TH className="w-[26%]">Study</TH>
                   <TH>Clinical History</TH>
                   <TH className="w-[150px]">Performed</TH>
                   <TH className="w-[96px]">Waiting</TH>
                   <TH className="w-[92px]" srLabel="Action" />
-                </TR>
+                </tr>
               </THead>
               <TBody>
                 {toReport.map((r) => (
@@ -239,14 +239,14 @@ export default async function RadiologyWorklistPage() {
           ) : (
             <Table className="min-w-[820px]">
               <THead>
-                <TR>
+                <tr>
                   <TH>Patient</TH>
                   <TH className="w-[28%]">Study</TH>
                   <TH>Clinical History</TH>
                   <TH className="w-[84px]">Ordered</TH>
                   <TH className="w-[96px]">Waiting</TH>
                   {performs && <TH className="w-[150px]" srLabel="Action" />}
-                </TR>
+                </tr>
               </THead>
               <TBody>
                 {toPerform.map((r) => (

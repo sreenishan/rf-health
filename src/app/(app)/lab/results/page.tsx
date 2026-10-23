@@ -152,7 +152,8 @@ export default async function ResultEntryPage({
                       {r.enteredAt ? fmtTime(r.enteredAt) : "–"}
                     </TD>
                     <TD className="text-right">
-                      <span className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                      {/* The row's name link opens the order; this only shows where it leads. */}
+                      <span aria-hidden className={buttonVariants({ variant: "secondary", size: "sm" })}>
                         {releases ? "Review & Release" : "View"}
                       </span>
                     </TD>
@@ -203,7 +204,9 @@ export default async function ResultEntryPage({
                       {r.sample ? waitedFor(r.sample.collectedAt, now) : "–"}
                     </TD>
                     <TD className="text-right">
-                      <span className={buttonVariants({ size: "sm" })}>{enters ? "Enter Results" : "View"}</span>
+                      <span aria-hidden className={buttonVariants({ size: "sm" })}>
+                        {enters ? "Enter Results" : "View"}
+                      </span>
                     </TD>
                   </TR>
                 ))}

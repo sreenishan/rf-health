@@ -211,12 +211,12 @@ export default async function LabOrderPage({
               >
                 <Table>
                   <THead>
-                    <TR>
+                    <tr>
                       <TH>Investigation</TH>
                       <TH className="w-[210px]">Result</TH>
                       <TH className="w-[124px]">Unit</TH>
                       <TH className="w-[160px]">Reference Range</TH>
-                    </TR>
+                    </tr>
                   </THead>
                   <TBody>
                     {test.analytes.map((a, i) => (
@@ -321,7 +321,7 @@ export default async function LabOrderPage({
             >
               <Table>
                 <THead>
-                  <TR>
+                  <tr>
                     <TH>Investigation</TH>
                     <TH numeric className="w-[132px]">
                       Result
@@ -329,7 +329,7 @@ export default async function LabOrderPage({
                     <TH className="w-[118px]">Unit</TH>
                     <TH className="w-[150px]">Reference Range</TH>
                     <TH className="w-[150px]">Flag</TH>
-                  </TR>
+                  </tr>
                 </THead>
                 <TBody>
                   {results.map((r) => {
@@ -389,13 +389,13 @@ export default async function LabOrderPage({
             >
               <Table density="compact">
                 <THead>
-                  <TR>
+                  <tr>
                     <TH className="w-[150px]">When</TH>
                     <TH>Investigation</TH>
                     <TH>Change</TH>
                     <TH className="w-[190px]">Reason</TH>
                     <TH className="w-[130px]">By</TH>
-                  </TR>
+                  </tr>
                 </THead>
                 <TBody>
                   {ctx.revisions.map((v) => (
@@ -591,14 +591,14 @@ function RevisionForm({ ctx, test, stage }: { ctx: LabContext; test: LabTest; st
           <div className="border-t border-line">
             <Table density="compact">
               <THead>
-                <TR>
+                <tr>
                   <TH>Investigation</TH>
                   <TH numeric className="w-[150px]">
                     On Record
                   </TH>
                   <TH className="w-[210px]">{amending ? "Amended Value" : "Corrected Value"}</TH>
                   <TH className="w-[110px]">Unit</TH>
-                </TR>
+                </tr>
               </THead>
               <TBody>
                 {test.analytes.map((a, i) => {

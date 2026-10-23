@@ -94,13 +94,13 @@ export default async function ReportedStudiesPage() {
         ) : (
           <Table className="min-w-[820px]">
             <THead>
-              <TR>
+              <tr>
                 <TH>Patient</TH>
                 <TH className="w-[26%]">Study</TH>
                 <TH>Impression</TH>
                 <TH className="w-[190px]">Reported</TH>
                 <TH className="w-[112px]" srLabel="Action" />
-              </TR>
+              </tr>
             </THead>
             <TBody>
               {rows.map((r) => {
