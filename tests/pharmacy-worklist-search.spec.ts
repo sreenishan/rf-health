@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { WORKLIST_QUERY_MAX, worklistMatches, worklistQuery } from "../src/app/(app)/pharmacy/_lib/worklist-search";
+import { LIST_QUERY_MAX, listMatches, listQuery } from "../src/lib/list-search";
 import { RUN, signInAs } from "./support/journey";
 import { pageShown, panel } from "./support/ui";
 
@@ -15,6 +15,10 @@ import { pageShown, panel } from "./support/ui";
  * list; the figures still count the whole worklist, and the table's footer
  * totals the rows shown.
  *
+ * The query and match rules are the shared ones (src/lib/list-search.ts, also
+ * used by Released Reports and Reported Studies), read here with the row's
+ * facts; the bar is the shared ListSearch.
+ *
  * The rules run without a browser; the last test searches the demo's worklist
  * as the pharmacist (read only).
  */
@@ -22,7 +26,11 @@ import { pageShown, panel } from "./support/ui";
 const REPO = path.resolve(__dirname, "..");
 const PAGE = "src/app/(app)/pharmacy/page.tsx";
 
-const ROW = { patientName: "Meena Raghavan", uhid: "RFH/2026/00412" };
+type Row = { patientName: string; uhid: string };
+const ROW: Row = { patientName: "Meena Raghavan", uhid: "RFH/2026/00412" };
+const worklistQuery = listQuery;
+/** The page's call: the facts a worklist row shows of the patient. */
+const worklistMatches = (r: Row, q: string) => listMatches([r.patientName, r.uhid], q);
 
 test("UI-37: the query is the first q, spacing collapsed and trimmed, and never longer than the field allows", () => {
   expect(worklistQuery(undefined)).toBe("");
@@ -30,7 +38,7 @@ test("UI-37: the query is the first q, spacing collapsed and trimmed, and never 
   expect(worklistQuery("   ")).toBe("");
   expect(worklistQuery("  Meena   00412 ")).toBe("Meena 00412");
   expect(worklistQuery(["meena", "ravi"])).toBe("meena");
-  expect(worklistQuery("x".repeat(WORKLIST_QUERY_MAX + 40))).toHaveLength(WORKLIST_QUERY_MAX);
+  expect(worklistQuery("x".repeat(LIST_QUERY_MAX + 40))).toHaveLength(LIST_QUERY_MAX);
 });
 
 test("UI-37: an encounter matches when every word is in the patient's name or UHID", () => {
@@ -48,14 +56,11 @@ test("UI-37: an encounter matches when every word is in the patient's name or UH
 
 test("UI-37: the search is a GET form over the rows already read: no server action, no second read", () => {
   const src = fs.readFileSync(path.join(REPO, PAGE), "utf8");
-  const form = src.match(/<form[\s\S]*?>/)?.[0] ?? "";
-  expect(form, "the search form").toContain('method="get"');
-  expect(form).toContain('action="/pharmacy"');
-  expect(form).toContain('role="search"');
-  expect(src).toMatch(/<Input\s[^>]*name="q"/);
+  // The shared bar (src/components/list-search.tsx, its GET form locked in lab-report-search.spec.ts).
+  expect(src).toMatch(/<ListSearch\s+action="\/pharmacy"/);
   expect(src, "no server action on the page").not.toMatch(/@\/app\/actions|"use server"/);
   expect(src.match(/\bgetDispensingWorklist\(/g) ?? [], "the worklist is read once").toHaveLength(1);
-  expect(src).toMatch(/worklistMatches\(/);
+  expect(src).toMatch(/listMatches\(\[r\.patientName, r\.uhid\], query\)/);
   // The figures count the whole worklist; the footer totals what is shown.
   expect(src).toMatch(/label: "Encounters waiting", value: rows\.length/);
   expect(src).toMatch(/Outstanding across \{shown\.length\} encounter/);

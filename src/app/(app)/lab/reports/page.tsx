@@ -1,17 +1,16 @@
 import Link from "next/link";
-import { CalendarCheck, FileCheck, FileWarning, FlaskConical, Printer, Search, SearchX } from "lucide-react";
+import { CalendarCheck, FileCheck, FileWarning, FlaskConical, Printer } from "lucide-react";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
-import { TextLink } from "@/components/ui/card";
-import { Input } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
 import { FigureCard } from "@/components/figure-card";
+import { ListSearch, ListSearchEmpty } from "@/components/list-search";
 import { PatientCell } from "@/components/patient-cell";
 import { AmendedBadge } from "@/components/result-corrections";
 import { CRITICAL_ROW, FlagSummary } from "../_lib/ui";
 import { labRows } from "../_lib/queries";
-import { REPORT_QUERY_MAX, reportMatches, reportQuery } from "../_lib/report-search";
+import { listMatches, listQuery } from "@/lib/list-search";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -30,9 +29,10 @@ export const dynamic = "force-dynamic";
  * Sample No., Released, Released By, Abnormal, the print link), each row holds
  * the UHID and one link to /print/lab-report/<id>.
  *
- * UI-37: a search over the list, a plain GET filter (`?q=`, _lib/report-search):
- * it narrows the rows already read by the patient's name, UHID, investigation
- * or sample number. The figures always count the whole archive.
+ * UI-37: a search over the list, a plain GET filter (`?q=`; the shared
+ * ListSearch bar and src/lib/list-search.ts): it narrows the rows already read
+ * by the patient's name, UHID, investigation or sample number. The figures
+ * always count the whole archive.
  */
 export default async function ReleasedReportsPage({
   searchParams,
@@ -40,7 +40,7 @@ export default async function ReleasedReportsPage({
   searchParams: Promise<{ q?: string | string[] }>;
 }) {
   await requirePageAccess();
-  const query = reportQuery((await searchParams).q);
+  const query = listQuery((await searchParams).q);
   const now = new Date();
   const released = (await labRows())
     .filter((r) => r.stage === "validated")
@@ -50,15 +50,7 @@ export default async function ReleasedReportsPage({
   const withAbnormal = released.filter((r) => r.abnormalCount > 0).length;
   const shown = query
     ? released.filter((r) =>
-        reportMatches(
-          {
-            patientName: r.patient.name,
-            uhid: r.patient.uhid,
-            testName: r.order.testName,
-            sampleNo: r.sample?.sampleNo ?? null,
-          },
-          query
-        )
+        listMatches([r.patient.name, r.patient.uhid, r.order.testName, r.sample?.sampleNo], query)
       )
     : released;
 
@@ -101,57 +93,21 @@ export default async function ReleasedReportsPage({
         ) : (
           <>
             {/* UI-37: a plain GET filter over the list (no server action, so no NoImplicitSubmit: Enter searches). */}
-            <form
-              method="get"
+            <ListSearch
               action="/lab/reports"
-              role="search"
-              aria-label="Search released reports"
-              className="flex flex-wrap items-center gap-x-[12px] gap-y-[10px] border-b border-line bg-surface-3/60 px-gutter-sm py-[14px] sm:px-gutter"
-            >
-              <span className="relative block min-w-0 flex-1 basis-[240px] sm:max-w-[420px]">
-                <Search
-                  size={14}
-                  strokeWidth={2}
-                  aria-hidden
-                  className="pointer-events-none absolute left-[11px] top-1/2 -translate-y-1/2 text-ink-3"
-                />
-                <Input
-                  type="search"
-                  name="q"
-                  defaultValue={query}
-                  maxLength={REPORT_QUERY_MAX}
-                  autoComplete="off"
-                  aria-label="Search released reports"
-                  placeholder="Patient, UHID, investigation or sample no."
-                  className="pl-[32px]"
-                />
-              </span>
-              <button type="submit" className={buttonVariants({ variant: "secondary" })}>
-                Search
-              </button>
-              {query && (
-                <>
-                  <TextLink href="/lab/reports" className="text-body-sm">
-                    Clear Search
-                  </TextLink>
-                  <span className="text-label tnum text-ink-3 sm:ml-auto">
-                    {shown.length} of {released.length} {released.length === 1 ? "report" : "reports"}
-                  </span>
-                </>
-              )}
-            </form>
+              label="Search released reports"
+              placeholder="Patient, UHID, investigation or sample no."
+              query={query}
+              shown={shown.length}
+              total={released.length}
+              noun={["report", "reports"]}
+            />
 
             {shown.length === 0 ? (
-              <EmptyState
-                variant="compact"
-                icon={<SearchX strokeWidth={1.75} />}
+              <ListSearchEmpty
+                action="/lab/reports"
                 title={`No released report matches “${query}”`}
                 message="Search by the patient's name, UHID, investigation or sample number."
-                action={
-                  <TextLink href="/lab/reports" className="text-body-sm">
-                    Clear Search
-                  </TextLink>
-                }
               />
             ) : (
               <Table aria-label="Released laboratory reports">

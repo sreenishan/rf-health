@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { REPORT_QUERY_MAX, reportMatches, reportQuery } from "../src/app/(app)/lab/_lib/report-search";
+import { LIST_QUERY_MAX, listMatches, listQuery } from "../src/lib/list-search";
 import { RUN, signInAs } from "./support/journey";
 import { pageShown, panel } from "./support/ui";
 
@@ -13,6 +13,10 @@ import { pageShown, panel } from "./support/ui";
  * query in one of them. No server action, no new database read, nothing
  * written; the figures still count the whole archive.
  *
+ * The query and match rules are the shared ones (src/lib/list-search.ts, also
+ * used by the dispensing worklist and Reported Studies), read here with the
+ * report's facts; the bar is the shared ListSearch.
+ *
  * The rules run without a browser; the last test searches the demo's released
  * reports as the laboratory (read only).
  */
@@ -20,7 +24,11 @@ import { pageShown, panel } from "./support/ui";
 const REPO = path.resolve(__dirname, "..");
 const PAGE = "src/app/(app)/lab/reports/page.tsx";
 
-const REPORT = { patientName: "Meena Raghavan", uhid: "RF-2026-000412", testName: "Complete Blood Count", sampleNo: "LAB/2026/00087" };
+type Report = { patientName: string; uhid: string; testName: string; sampleNo: string | null };
+const REPORT: Report = { patientName: "Meena Raghavan", uhid: "RF-2026-000412", testName: "Complete Blood Count", sampleNo: "LAB/2026/00087" };
+const reportQuery = listQuery;
+/** The page's call: the facts a released report's row shows. */
+const reportMatches = (r: Report, q: string) => listMatches([r.patientName, r.uhid, r.testName, r.sampleNo], q);
 
 test("UI-37: the query is the first q, spacing collapsed and trimmed, and never longer than the field allows", () => {
   expect(reportQuery(undefined)).toBe("");
@@ -28,7 +36,7 @@ test("UI-37: the query is the first q, spacing collapsed and trimmed, and never 
   expect(reportQuery("   ")).toBe("");
   expect(reportQuery("  Meena   cbc ")).toBe("Meena cbc");
   expect(reportQuery(["meena", "ravi"])).toBe("meena");
-  expect(reportQuery("x".repeat(REPORT_QUERY_MAX + 40))).toHaveLength(REPORT_QUERY_MAX);
+  expect(reportQuery("x".repeat(LIST_QUERY_MAX + 40))).toHaveLength(LIST_QUERY_MAX);
 });
 
 test("UI-37: a report matches when every word is in its name, UHID, investigation or sample number", () => {
@@ -50,14 +58,18 @@ test("UI-37: a report matches when every word is in its name, UHID, investigatio
 
 test("UI-37: the search is a GET form over the rows already read: no server action, no second read", () => {
   const src = fs.readFileSync(path.join(REPO, PAGE), "utf8");
-  const form = src.match(/<form[\s\S]*?>/)?.[0] ?? "";
+  // The shared bar: a GET form to the page's own address, role search, the field named q.
+  const bar = fs.readFileSync(path.join(REPO, "src/components/list-search.tsx"), "utf8");
+  const form = bar.match(/<form[\s\S]*?>/)?.[0] ?? "";
   expect(form, "the search form").toContain('method="get"');
-  expect(form).toContain('action="/lab/reports"');
+  expect(form).toContain("action={action}");
   expect(form).toContain('role="search"');
-  expect(src).toMatch(/<Input\s[^>]*name="q"/);
+  expect(bar).toMatch(/<Input\s[^>]*name="q"/);
+  expect(bar, "no server action in the bar").not.toMatch(/@\/app\/actions|"use server"|"use client"/);
+  expect(src).toMatch(/<ListSearch\s+action="\/lab\/reports"/);
   expect(src, "no server action on the page").not.toMatch(/@\/app\/actions|"use server"/);
   expect(src.match(/\blabRows\(/g) ?? [], "the list is read once").toHaveLength(1);
-  expect(src).toMatch(/reportMatches\(/);
+  expect(src).toMatch(/listMatches\(\[r\.patient\.name, r\.patient\.uhid, r\.order\.testName, r\.sample\?\.sampleNo\], query\)/);
 });
 
 /** The value cell of a figure on the summary card, by its label. */
