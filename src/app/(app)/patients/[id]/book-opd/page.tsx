@@ -428,7 +428,9 @@ export default async function BookOpdPage({
                 return (
                   // The whole row is the control: every cell is a <label> for
                   // the radio, and the checked row takes the accent ground plus
-                  // a left marker so the selection is unmistakable.
+                  // a left marker so the selection is unmistakable. The labels
+                  // are at least 48px tall, never exactly: a qualification that
+                  // wraps on a tablet grows its row instead of running over the next.
                   <TR
                     key={c.id}
                     clickable={!hasAppointment}
@@ -451,7 +453,7 @@ export default async function BookOpdPage({
                       />
                     </TD>
                     <TD className="p-0">
-                      <label htmlFor={inputId} className="flex h-[48px] cursor-pointer items-center gap-[10px] px-[10px]">
+                      <label htmlFor={inputId} className="flex min-h-[48px] cursor-pointer items-center py-[6px] gap-[10px] px-[10px]">
                         {c.photoUrl ? (
                           // Decorative — the consultant's name is right beside it.
                           // eslint-disable-next-line @next/next/no-img-element
@@ -473,14 +475,14 @@ export default async function BookOpdPage({
                       </label>
                     </TD>
                     <TD className="p-0">
-                      <label htmlFor={inputId} className="flex h-[48px] cursor-pointer items-center px-[10px] text-ink-2">
+                      <label htmlFor={inputId} className="flex min-h-[48px] cursor-pointer items-center py-[6px] px-[10px] text-ink-2">
                         {c.qualification}
                       </label>
                     </TD>
                     <TD className="p-0">
                       <label
                         htmlFor={inputId}
-                        className="flex h-[48px] cursor-pointer items-center px-[10px] font-mono text-label tnum text-ink-2"
+                        className="flex min-h-[48px] cursor-pointer items-center py-[6px] px-[10px] font-mono text-label tnum text-ink-2"
                       >
                         {c.regNo}
                       </label>
@@ -488,7 +490,7 @@ export default async function BookOpdPage({
                     <TD className="p-0">
                       <label
                         htmlFor={inputId}
-                        className="flex h-[48px] cursor-pointer items-center justify-end gap-[10px] pl-[10px] pr-gutter-sm sm:pr-gutter"
+                        className="flex min-h-[48px] cursor-pointer items-center py-[6px] justify-end gap-[10px] pl-[10px] pr-gutter-sm sm:pr-gutter"
                       >
                         {/* Relative load, so a full list is visible without
                             reading the number. Neutral by design — the accent
