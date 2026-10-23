@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, UserPlus } from "lucide-react";
+import { AlertTriangle, ArrowLeft, UserPlus } from "lucide-react";
 import { eq } from "drizzle-orm";
 import { db, patient, first } from "@/lib/db";
 import { registerPatient } from "@/app/actions/patients";
@@ -16,7 +16,7 @@ import { expectedUhid } from "@/lib/uhid-allocation";
 import { SEX_LABEL, ageSex } from "@/lib/utils";
 import { readRegistrationDraft } from "@/lib/registration-draft";
 import { REGISTRATION_CONSENT } from "@/lib/consent";
-import { requirePageAccess } from "@/lib/auth";
+import { canAccess, requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +34,7 @@ export default async function NewPatientPage({
 }: {
   searchParams: Promise<{ duplicate?: string; consent?: string }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const sp = await searchParams;
 
   // Back from a save that stopped on a likely duplicate: show the match and put
@@ -64,8 +64,20 @@ export default async function NewPatientPage({
 
   return (
     <>
-      {/* No page breadcrumb: the app header carries the one breadcrumb trail. */}
-      <PageHeader title="Register Patient" subtitle="A UHID is allocated on save and stays with the patient for life" />
+      {/* No page breadcrumb: the app header carries the one breadcrumb trail,
+          and Back to Patients is the way back, as on the booking screens. */}
+      <PageHeader
+        title="Register Patient"
+        subtitle="A UHID is allocated on save and stays with the patient for life"
+        actions={
+          canAccess(user.role, "/patients") ? (
+            <Link href="/patients" className={buttonVariants({ variant: "secondary", size: "md" })}>
+              <ArrowLeft size={14} strokeWidth={2} aria-hidden />
+              Back to Patients
+            </Link>
+          ) : undefined
+        }
+      />
 
       <form action={registerPatient}>
         {/* Sent twice (either button), the form registers one patient. */}

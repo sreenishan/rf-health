@@ -82,7 +82,7 @@ export default async function OpdQueuePage() {
 
   const registerAction = (
     <Link href="/patients/new" className={buttonVariants({ size: "md" })}>
-      <UserPlus size={14} strokeWidth={2} />
+      <UserPlus size={14} strokeWidth={2} aria-hidden />
       Register Patient
     </Link>
   );
@@ -164,7 +164,7 @@ export default async function OpdQueuePage() {
                 {/* UI-28: with appointments still to arrive, checking them in comes first. */}
                 {expected > 0 && (
                   <Link href={TO_ARRIVE_HREF} className={buttonVariants({ size: "md" })}>
-                    <CalendarCheck2 size={14} strokeWidth={2} />
+                    <CalendarCheck2 size={14} strokeWidth={2} aria-hidden />
                     Check In Appointments ({expected.toLocaleString("en-IN")})
                   </Link>
                 )}
@@ -174,14 +174,12 @@ export default async function OpdQueuePage() {
                 >
                   Find Existing Patient
                 </Link>
-                {expected > 0 ? (
-                  <Link href="/patients/new" className={buttonVariants({ variant: "secondary", size: "md" })}>
-                    <UserPlus size={14} strokeWidth={2} />
-                    Register Patient
-                  </Link>
-                ) : (
-                  registerAction
-                )}
+                {/* Secondary: the page header's Register Patient is the one
+                    primary for that action (D-50, UI-49). */}
+                <Link href="/patients/new" className={buttonVariants({ variant: "secondary", size: "md" })}>
+                  <UserPlus size={14} strokeWidth={2} aria-hidden />
+                  Register Patient
+                </Link>
               </>
             }
           />

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarClock, CalendarPlus, ClipboardPen, Stethoscope, TriangleAlert, UserRound } from "lucide-react";
+import { ArrowLeft, CalendarClock, CalendarPlus, ClipboardPen, Stethoscope, TriangleAlert, UserRound } from "lucide-react";
 import { eq } from "drizzle-orm";
 import { db, first, patient } from "@/lib/db";
 import { canAccess, requirePageAccess } from "@/lib/auth";
@@ -37,7 +37,8 @@ function Attention({ children }: { children: React.ReactNode }) {
  * holds it, and the two moves still open while it is recommended or booked:
  * book it (front desk) or cancel it with a reason (consultant or front desk).
  *
- * No page breadcrumb: the app header's is the one trail (#21). The summary is
+ * No page breadcrumb: the app header's is the one trail (#21), and Back to
+ * Follow-ups in the page header is the way back, as on the booking screens. The summary is
  * the shared figure card; its Status cell keeps the label and the badges in one
  * element (tests read the "Status" caption's parent).
  */
@@ -70,12 +71,21 @@ export default async function FollowUpPage({ params }: { params: Promise<{ id: s
         title="Follow-up"
         subtitle={`${f.consultantName} · ${f.department} · due ${fmtDate(f.dueOn)}`}
         actions={
-          flags.needsBooking && canBook ? (
-            <Link href={followUpBookHref(f, now)} className={buttonVariants({ size: "lg" })}>
-              <CalendarPlus size={15} strokeWidth={2} />
-              {flags.lapsed ? "Book Again" : "Book Appointment"}
-            </Link>
-          ) : undefined
+          <>
+            {/* The way back the page breadcrumb used to give, as on the booking screens. */}
+            {canAccess(user.role, "/follow-ups") && (
+              <Link href="/follow-ups" className={buttonVariants({ variant: "secondary", size: "md" })}>
+                <ArrowLeft size={14} strokeWidth={2} aria-hidden />
+                Back to Follow-ups
+              </Link>
+            )}
+            {flags.needsBooking && canBook && (
+              <Link href={followUpBookHref(f, now)} className={buttonVariants({ size: "md" })}>
+                <CalendarPlus size={14} strokeWidth={2} aria-hidden />
+                {flags.lapsed ? "Book Again" : "Book Appointment"}
+              </Link>
+            )}
+          </>
         }
       />
 

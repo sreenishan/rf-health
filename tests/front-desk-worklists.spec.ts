@@ -253,6 +253,11 @@ test.describe("the redesign keeps every hook and uses the shared set", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Follow-up" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: /breadcrumb/i }), "the header's breadcrumb only").toHaveCount(1);
     await expect(page.locator("#main-content").getByRole("link", { name: "Follow-ups", exact: true })).toHaveCount(0);
+    // The way back the breadcrumb gave is the page header's Back to Follow-ups, as on the booking screens.
+    await expect(page.locator("#main-content").getByRole("link", { name: "Back to Follow-ups", exact: true })).toHaveAttribute(
+      "href",
+      "/follow-ups"
+    );
     const status = page.getByText("Status", { exact: true }).first().locator("..");
     await expect(status.locator("span.rounded-chip").first()).toBeVisible();
     for (const title of ["Instructions", "History", "Outcome"]) {

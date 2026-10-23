@@ -22,10 +22,10 @@ import { pageShown } from "./support/ui";
  *  One figure card  The appointment's facts are the follow-up record's
  *         card: a named section ("Appointment summary"), values on the shared
  *         figure scale (FigureValue xs), an icon on every cell.
- *  One notice  The held-back and refusal warnings of the wave (the booking
- *         screens' refusals and "already has an open visit today", the likely
- *         duplicate registration, My Account's password alert) are one shared
- *         piece, ui/notice.tsx, promoted from the booking screens' local copy.
+ *
+ * The wave's cross-screen rules (one Notice, one way back, one primary per
+ * action, one chip size, one toolbar Clear Filters) are in
+ * front-desk-consistency-rules.spec.ts.
  *
  * The rules over the source run without a browser; the rest are page views.
  * READ ONLY: sign-ins and page views (nothing is booked, arrived or changed).
@@ -38,8 +38,6 @@ const APPOINTMENT = "src/app/(app)/appointments/[id]/page.tsx";
 const NEW = "src/app/(app)/appointments/new/page.tsx";
 const BOOK_OPD = "src/app/(app)/patients/[id]/book-opd/page.tsx";
 const SCHEDULING_UI = "src/app/(app)/appointments/_lib/scheduling-ui.tsx";
-const REGISTER = "src/app/(app)/patients/new/page.tsx";
-const ACCOUNT = "src/app/(app)/account/page.tsx";
 
 /** The JSX of the one `<form action={markArrived}>` in a source file, up to its closing tag. */
 function arrivalForms(src: string): string[] {
@@ -94,24 +92,6 @@ test.describe("UI-B2-PREFILL: an appointment's arrival does not pre-select Cash"
   });
 });
 
-/* ── One notice look across the wave ─────────────────────────────────────── */
-
-test("one Notice: the booking refusals, the duplicate registration and the password alert share ui/notice (no browser)", () => {
-  const shared = read("src/components/ui/notice.tsx");
-  expect(shared).toMatch(/export function Notice\b/);
-  expect(shared, "server-compatible").not.toMatch(/^\s*["']use client["']/);
-  expect(read(SCHEDULING_UI), "no local copy left in scheduling-ui").not.toMatch(/function Notice\b/);
-  for (const file of [APPOINTMENT, NEW, BOOK_OPD, REGISTER, ACCOUNT]) {
-    const src = read(file);
-    expect(src, `${file} imports the shared Notice`).toContain('import { Notice } from "@/components/ui/notice";');
-    // The hand-made warn callout with a 32px icon tile is gone.
-    expect(src, `${file}: no hand-made icon tile`).not.toMatch(/h-\[32px\] w-\[32px\][^"]*border-warn-border/);
-  }
-  // The hooks the specs read stay on the notices.
-  expect(read(REGISTER)).toMatch(/<Notice\s+tone="warn"\s+role="alert"/);
-  expect(read(ACCOUNT)).toMatch(/<Notice\s+tone="warn"\s+role="alert"\s+data-password-change-required/);
-});
-
 /* ── One figure card for a record's facts ────────────────────────────────── */
 
 test("the appointment's facts are the follow-up record's card: a named section, values on FigureValue xs (no browser)", () => {
@@ -142,19 +122,6 @@ test("in the browser: the appointment's summary keeps its Status hook beside the
   await expect(summary.getByText("Status", { exact: true }).locator("..")).toContainText(
     /Booked|Confirmed|Arrived|Seen|Cancelled|No-show/i
   );
-});
-
-/* ── One chip size, one toolbar Clear Filters ────────────────────────────── */
-
-test("the booking chips have the shared filter chips' size; one toolbar Clear Filters (no browser)", () => {
-  const size = /inline-flex h-\[30px\] items-center gap-\[6px\] whitespace-nowrap rounded-full border px-\[11px\] text-label motion-safe:transition-colors pointer-coarse:h-\[36px\]/;
-  expect(read("src/components/ui/filter-chips.tsx")).toMatch(size);
-  expect(read(SCHEDULING_UI), "ChoiceChips, class for class").toMatch(size);
-  // The toolbars of /patients and /follow-ups share one Clear Filters (UI-50 target, X icon).
-  for (const file of ["src/app/(app)/patients/page.tsx", "src/app/(app)/follow-ups/page.tsx"]) {
-    expect(read(file), file).toContain('import { ClearFiltersLink } from "@/components/clear-filters-link";');
-  }
-  expect(read("src/components/clear-filters-link.tsx")).toContain("pointer-coarse:min-h-[40px]");
 });
 
 /* ── D-50 (UI-49): Title Case buttons on the booking screens ─────────────── */

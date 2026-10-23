@@ -185,7 +185,10 @@ test.describe("the redesign keeps every hook and uses the shared set", () => {
     await page.goto("/patients/new");
     await expect(page.getByRole("heading", { level: 1, name: "Register Patient" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
-    await expect(page.locator('#main-content a[href="/patients"]'), "no page breadcrumb back to Patients").toHaveCount(0);
+    // No page breadcrumb: the one link back to Patients is the page header's Back to Patients button.
+    const back = page.locator('#main-content a[href="/patients"]');
+    await expect(back).toHaveCount(1);
+    await expect(back).toHaveText("Back to Patients");
     const allocation = page.locator("section").filter({ has: page.getByRole("heading", { name: /^UHID Allocation$/ }) }).first();
     await expect(allocation.locator(".microlabel")).toHaveText("Expected next number");
     await expect(allocation.getByText(/^RFH\/\d{4}\/\d{5,}$/)).toBeVisible();

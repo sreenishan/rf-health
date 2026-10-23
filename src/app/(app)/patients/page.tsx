@@ -188,8 +188,8 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
   };
 
   const registerAction = canRegister ? (
-    <Link href="/patients/new" className={buttonVariants({ size: "lg" })}>
-      <UserPlus size={16} strokeWidth={2} aria-hidden />
+    <Link href="/patients/new" className={buttonVariants({ size: "md" })}>
+      <UserPlus size={14} strokeWidth={2} aria-hidden />
       Register Patient
     </Link>
   ) : undefined;
@@ -317,9 +317,11 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
                     Clear Filters
                   </Link>
                 )}
+                {/* Secondary: the page header's Register Patient is the one
+                    primary for that action (D-50, UI-49). */}
                 {canRegister && (
-                  <Link href="/patients/new" className={buttonVariants()}>
-                    <UserPlus size={15} strokeWidth={2} aria-hidden />
+                  <Link href="/patients/new" className={buttonVariants({ variant: "secondary" })}>
+                    <UserPlus size={14} strokeWidth={2} aria-hidden />
                     Register Patient
                   </Link>
                 )}
