@@ -16,7 +16,7 @@ import { parsePositiveId } from "@/lib/surgery";
 import { fmtDate } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, TextLink } from "@/components/ui/card";
-import { Input, Select } from "@/components/ui/field";
+import { Input, Label, Select } from "@/components/ui/field";
 import { FilterChips } from "@/components/ui/filter-chips";
 import { BusyRegion } from "@/components/ui/link-pending";
 import { EmptyState, PageHeader } from "@/components/ui/panel";
@@ -179,16 +179,17 @@ export default async function SurgeriesPage({
             />
           </div>
 
-          {/* The filters narrow every list, and the counts above follow them. */}
+          {/* The filters narrow every list, and the counts above follow them.
+              Each caption is the shared Label (htmlFor), as on the bed page. */}
           <form
             method="get"
             action="/surgeries"
             className="flex flex-wrap items-end gap-x-[12px] gap-y-[12px] border-b border-line bg-surface-3/60 px-gutter-sm py-[14px] sm:px-gutter"
           >
             {tab !== opensOn && <input type="hidden" name="tab" value={tab} />}
-            <label className="w-full min-w-0 sm:w-[280px]">
-              <span className="mb-[6px] block text-label font-medium text-ink-2">Surgeon</span>
-              <Select name="surgeon" defaultValue={surgeonId ? String(surgeonId) : ""}>
+            <div className="w-full min-w-0 sm:w-[280px]">
+              <Label htmlFor="surgery-filter-surgeon">Surgeon</Label>
+              <Select id="surgery-filter-surgeon" name="surgeon" defaultValue={surgeonId ? String(surgeonId) : ""}>
                 <option value="">All surgeons</option>
                 {surgeons.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -196,15 +197,15 @@ export default async function SurgeriesPage({
                   </option>
                 ))}
               </Select>
-            </label>
-            <label className="w-[calc(50%-6px)] min-w-0 sm:w-[168px]">
-              <span className="mb-[6px] block text-label font-medium text-ink-2">From</span>
-              <Input type="date" name="from" defaultValue={from ? isoDate(from) : ""} className="tnum" />
-            </label>
-            <label className="w-[calc(50%-6px)] min-w-0 sm:w-[168px]">
-              <span className="mb-[6px] block text-label font-medium text-ink-2">To</span>
-              <Input type="date" name="to" defaultValue={to ? isoDate(to) : ""} className="tnum" />
-            </label>
+            </div>
+            <div className="w-[calc(50%-6px)] min-w-0 sm:w-[168px]">
+              <Label htmlFor="surgery-filter-from">From</Label>
+              <Input id="surgery-filter-from" type="date" name="from" defaultValue={from ? isoDate(from) : ""} className="tnum" />
+            </div>
+            <div className="w-[calc(50%-6px)] min-w-0 sm:w-[168px]">
+              <Label htmlFor="surgery-filter-to">To</Label>
+              <Input id="surgery-filter-to" type="date" name="to" defaultValue={to ? isoDate(to) : ""} className="tnum" />
+            </div>
             <div className="flex min-h-[36px] flex-wrap items-center gap-x-[14px] gap-y-[8px]">
               <button type="submit" className={buttonVariants({ variant: "secondary" })}>
                 Apply

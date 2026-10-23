@@ -169,6 +169,8 @@ test("the list: shared chips with counts, one breadcrumb navigation, the filter 
   const form = page.locator('form[action="/surgeries"]');
   for (const label of ["Surgeon", "From", "To"]) {
     await expect(form.locator("label").filter({ hasText: new RegExp(`^${label}`) })).toHaveCount(1);
+    // The shared Label names its control (htmlFor).
+    await expect(form.getByLabel(label, { exact: true })).toHaveCount(1);
   }
   await expect(form.getByRole("button", { name: "Apply" })).toBeVisible();
   await expect(form).toContainText("Range: date planned");
