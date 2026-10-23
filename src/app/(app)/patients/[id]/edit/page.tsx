@@ -31,20 +31,11 @@ export default async function EditPatientPage({ params }: { params: Promise<{ id
 
   return (
     <>
+      {/* No page breadcrumb: the app header carries the one breadcrumb trail,
+          and Cancel below goes back to the record. */}
       <PageHeader
         title="Edit Patient Details"
         subtitle={`${p.name} · ${p.uhid}. The UHID stays the same; every change is recorded with a reason.`}
-        breadcrumb={
-          <>
-            <Link href="/patients" className="hover:text-accent hover:underline">
-              Patients
-            </Link>
-            <span className="mx-1.5">/</span>
-            <Link href={`/patients/${p.id}`} className="font-mono hover:text-accent hover:underline">
-              {p.uhid}
-            </Link>
-          </>
-        }
       />
 
       <form action={updatePatient} className="max-w-[960px]">
@@ -58,7 +49,7 @@ export default async function EditPatientPage({ params }: { params: Promise<{ id
         <input type="hidden" name="orig_address" value={p.address} />
         <input type="hidden" name="orig_bloodGroup" value={p.bloodGroup ?? ""} />
         <input type="hidden" name="orig_allergies" value={p.allergies ?? ""} />
-        <Panel>
+        <Panel bodyClassName="p-gutter-sm sm:p-gutter">
           <FormSection title="Patient Identity">
             <FieldGrid>
               <Field label="Full Name" required span={7}>
@@ -134,7 +125,7 @@ export default async function EditPatientPage({ params }: { params: Promise<{ id
               Cancel
             </Link>
             <SubmitButton>
-              <Save size={15} strokeWidth={2} />
+              <Save size={15} strokeWidth={2} aria-hidden />
               Save Changes
             </SubmitButton>
           </div>

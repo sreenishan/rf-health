@@ -1,9 +1,11 @@
 import Link from "next/link";
-import { AlertTriangle, UserPlus } from "lucide-react";
+import { AlertTriangle, ArrowLeft, UserPlus } from "lucide-react";
 import { eq } from "drizzle-orm";
 import { db, patient, first } from "@/lib/db";
 import { registerPatient } from "@/app/actions/patients";
 import { PageHeader, Panel } from "@/components/ui/panel";
+import { Notice } from "@/components/ui/notice";
+import { StatValue } from "@/components/ui/stat";
 import { Field, FieldGrid, FormSection, Input, Select, Textarea } from "@/components/ui/field";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -14,7 +16,7 @@ import { expectedUhid } from "@/lib/uhid-allocation";
 import { SEX_LABEL, ageSex } from "@/lib/utils";
 import { readRegistrationDraft } from "@/lib/registration-draft";
 import { REGISTRATION_CONSENT } from "@/lib/consent";
-import { requirePageAccess } from "@/lib/auth";
+import { canAccess, requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +34,7 @@ export default async function NewPatientPage({
 }: {
   searchParams: Promise<{ duplicate?: string; consent?: string }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const sp = await searchParams;
 
   // Back from a save that stopped on a likely duplicate: show the match and put
@@ -57,18 +59,23 @@ export default async function NewPatientPage({
   const draft = match || consentRefused ? await readRegistrationDraft() : null;
   // The box is never ticked for the clerk. The one exception is their own tick
   // on the submission the duplicate warning held back, which is put back so
-  // "Register as a new patient" sends what they confirmed.
+  // "Register as a New Patient" sends what they confirmed.
   const consentTicked = !!match && draft?.consent === true;
 
   return (
     <>
+      {/* No page breadcrumb: the app header carries the one breadcrumb trail,
+          and Back to Patients is the way back, as on the booking screens. */}
       <PageHeader
         title="Register Patient"
         subtitle="A UHID is allocated on save and stays with the patient for life"
-        breadcrumb={
-          <Link href="/patients" className="hover:text-accent hover:underline">
-            Patients
-          </Link>
+        actions={
+          canAccess(user.role, "/patients") ? (
+            <Link href="/patients" className={buttonVariants({ variant: "secondary", size: "md" })}>
+              <ArrowLeft size={14} strokeWidth={2} aria-hidden />
+              Back to Patients
+            </Link>
+          ) : undefined
         }
       />
 
@@ -77,38 +84,38 @@ export default async function NewPatientPage({
         <SubmissionToken />
         {/* Pressing Enter submits the form's first submit button. Keep that the
             plain save (which asks again about a likely duplicate), never the
-            "Register as a new patient" confirmation in the warning below. */}
+            "Register as a New Patient" confirmation in the warning below. */}
         <SubmitButton unstyled tabIndex={-1} aria-hidden="true" className="sr-only">
           Register Patient
         </SubmitButton>
         {match && (
-          <div
+          // The shared Notice: the same held-back warning as the booking
+          // screens' "already has an open visit today".
+          <Notice
+            tone="warn"
             role="alert"
-            className="mb-[16px] flex flex-col gap-[12px] rounded-[12px] border border-warn-border bg-warn-soft px-[16px] py-[14px] sm:flex-row sm:items-center sm:justify-between"
+            className="mb-[20px]"
+            title="This patient may already be registered"
+            actions={
+              <>
+                <Link href={`/patients/${match.id}`} className={buttonVariants({ variant: "secondary" })}>
+                  Open {match.uhid}
+                </Link>
+                <SubmitButton name="confirmDuplicate" value="1">
+                  Register as a New Patient
+                </SubmitButton>
+              </>
+            }
           >
-            <div className="flex min-w-0 items-start gap-[10px]">
-              <AlertTriangle size={18} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0 text-warn" />
-              <div className="min-w-0">
-                <p className="text-[13.5px] font-semibold text-ink">This patient may already be registered</p>
-                <p className="mt-[2px] text-[13px] leading-[19px] text-ink-2">
-                  {match.name} ({match.uhid}), {ageSex(match.age, match.sex)}, mobile {match.phone}, has the same name
-                  and mobile number. Open that record, or register a new patient if this is a different person.
-                </p>
-              </div>
-            </div>
-            <div className="flex shrink-0 flex-wrap gap-[8px]">
-              <Link href={`/patients/${match.id}`} className={buttonVariants({ variant: "secondary" })}>
-                Open {match.uhid}
-              </Link>
-              <SubmitButton name="confirmDuplicate" value="1">
-                Register as a new patient
-              </SubmitButton>
-            </div>
-          </div>
+            <p className="mt-[2px]">
+              {match.name} ({match.uhid}), {ageSex(match.age, match.sex)}, mobile {match.phone}, has the same name and
+              mobile number. Open that record, or register a new patient if this is a different person.
+            </p>
+          </Notice>
         )}
-        <div className="grid grid-cols-12 items-start gap-4">
-          <div className="col-span-12 xl:col-span-8">
-            <Panel bodyClassName="p-[20px]">
+        <div className="grid grid-cols-12 items-start gap-stack">
+          <div className="col-span-12 min-w-0 xl:col-span-8">
+            <Panel bodyClassName="p-gutter-sm sm:p-gutter">
               <FormSection title="Patient Identity">
                 <FieldGrid>
                   <Field label="Full Name" required span={7}>
@@ -190,12 +197,14 @@ export default async function NewPatientPage({
                       ))}
                     </Select>
                   </Field>
+                  {/* The empty box shows a prompt, never an example allergy (UI-B2-PREFILL): it must not
+                      read as an allergy already recorded. AllergyInput sets it italic (PROMPT_PLACEHOLDER). */}
                   <Field
                     label="Known Allergies"
                     span={9}
                     hint="Type NKDA if the patient has none. Leave blank only if not asked."
                   >
-                    <AllergyInput defaultValue={draft?.allergies} placeholder="e.g. Penicillin, Sulpha drugs" />
+                    <AllergyInput defaultValue={draft?.allergies} placeholder="The allergies the patient reports" />
                   </Field>
                 </FieldGrid>
               </FormSection>
@@ -208,14 +217,16 @@ export default async function NewPatientPage({
                   <p
                     id="consent-error"
                     role="alert"
-                    className="mb-[12px] flex items-start gap-[8px] rounded-[8px] border border-critical-border bg-critical-soft px-[12px] py-[10px] text-[13px] leading-[19px] text-critical"
+                    className="mb-[12px] flex items-start gap-[8px] rounded-control border border-critical-border bg-critical-soft px-[12px] py-[10px] text-label font-medium text-critical"
                   >
-                    <AlertTriangle size={15} strokeWidth={2} aria-hidden className="mt-[2px] shrink-0" />
+                    <AlertTriangle size={15} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0" />
                     The patient was not registered. Confirm the patient&rsquo;s consent by ticking the box below, then
                     register again.
                   </p>
                 )}
-                <label className="flex cursor-pointer items-start gap-[12px] rounded-[10px] border border-control-border bg-white p-[16px] hover:border-control-border-hover has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
+                {/* The whole tile is the box's label: one tap anywhere ticks it. Ticked, it takes the
+                    selection ground (accent soft) and a teal edge; the tick itself says it too. */}
+                <label className="flex cursor-pointer items-start gap-[12px] rounded-control border border-control-border bg-surface p-[16px] shadow-field hover:border-control-border-hover has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:focus-visible]:border-accent">
                   <input
                     type="checkbox"
                     name="consent"
@@ -230,7 +241,7 @@ export default async function NewPatientPage({
                     aria-describedby={consentRefused ? "consent-error" : undefined}
                     className="mt-[2px] h-[16px] w-[16px] shrink-0 accent-[var(--color-accent)]"
                   />
-                  <span className="text-[13.5px] leading-[20px] text-ink">
+                  <span className="text-body text-ink">
                     {REGISTRATION_CONSENT.text}
                     <span className="ml-0.5 text-critical" aria-hidden>
                       *
@@ -239,13 +250,13 @@ export default async function NewPatientPage({
                 </label>
               </FormSection>
 
-              <div className="mt-5 flex items-center justify-between gap-4 border-t border-line pt-3.5">
-                <p className="text-[11px] text-ink-3">
+              <div className="mt-[24px] flex flex-col gap-[12px] border-t border-line pt-[16px] sm:flex-row sm:items-center sm:justify-between">
+                <p className="max-w-[460px] text-caption text-ink-3">
                   <span className="text-critical">*</span> Required. Blood group and allergies are
                   optional, but they follow the patient onto every clinical screen.
                 </p>
-                <SubmitButton size="lg">
-                  <UserPlus size={15} strokeWidth={2} />
+                <SubmitButton size="lg" className="shrink-0 max-sm:w-full">
+                  <UserPlus size={15} strokeWidth={2} aria-hidden />
                   Register Patient
                 </SubmitButton>
               </div>
@@ -255,32 +266,33 @@ export default async function NewPatientPage({
           {/* ── What the save actually does ───────────────────────────────
               The UHID is the one thing a clerk is asked for at every counter
               after this, so the number it is about to allocate is shown before
-              they commit rather than discovered afterwards. */}
-          <div className="col-span-12 flex flex-col gap-4 xl:col-span-4">
-            <Panel title="UHID Allocation" bodyClassName="p-[20px]">
-              <div className="microlabel">Expected next number</div>
-              <p className="mt-1 text-[19px] font-semibold leading-none tracking-[-0.01em] text-ink tnum">
-                {uhid}
-              </p>
-              <p className="mt-2.5 text-[11.5px] leading-snug text-ink-3">
+              they commit rather than discovered afterwards (D-47 A: the
+              expected number stays, read in one statement since G-04). */}
+          <div className="col-span-12 flex min-w-0 flex-col gap-stack xl:col-span-4">
+            <Panel title="UHID Allocation" bodyClassName="p-gutter-sm sm:p-gutter">
+              <StatValue label="Expected next number" value={uhid} size="sm" />
+              <p className="mt-[10px] text-caption text-ink-3">
                 Allocated on save, inside the same transaction that writes the record, so two
                 counters can never be handed the same number. If another counter saves first, this
                 patient gets the next one. The year in the number is the year of registration.
               </p>
             </Panel>
 
-            <Panel title="After Saving" bodyClassName="p-[20px]">
-              <ol className="flex flex-col gap-2.5">
+            <Panel title="After Saving" bodyClassName="p-gutter-sm sm:p-gutter">
+              <ol className="flex flex-col gap-[12px]">
                 {[
                   "The patient's record opens, with the new UHID and the consent you confirmed on it.",
                   "Book an OPD visit from that record: department, consultant, payer.",
                   "The visit joins today's OPD queue as Waiting.",
                 ].map((step, i) => (
-                  <li key={step} className="flex gap-2.5">
-                    <span className="mt-px flex h-[17px] w-[17px] shrink-0 items-center justify-center rounded-full bg-surface-2 text-[10px] font-semibold text-ink-2 tnum ring-1 ring-line-2">
+                  <li key={step} className="flex gap-[10px]">
+                    <span
+                      aria-hidden
+                      className="flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-full border border-line-2 bg-surface-3 text-micro font-semibold text-ink-2 tnum"
+                    >
                       {i + 1}
                     </span>
-                    <span className="text-[11.5px] leading-snug text-ink-2">{step}</span>
+                    <span className="pt-[1px] text-label text-ink-2">{step}</span>
                   </li>
                 ))}
               </ol>

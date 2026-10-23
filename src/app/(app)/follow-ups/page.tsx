@@ -19,8 +19,11 @@ import {
 } from "@/lib/follow-up";
 import { cn, fmtDate } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { ClearFiltersLink } from "@/components/clear-filters-link";
 import { Input, Select } from "@/components/ui/field";
-import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
+import { FilterChips } from "@/components/ui/filter-chips";
+import { EmptyState, PageHeader } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
 import { isoDate, withParams } from "../appointments/_lib/scheduling";
 import { FollowUpBadges } from "./_lib/follow-up-ui";
@@ -112,21 +115,23 @@ export default async function FollowUpsPage({
     return days === -1 ? "1 day ago" : `${-days} days ago`;
   };
 
+  // D-50 (UI-49): buttons in Title Case; one Clear Filters at a time (the empty
+  // state's when nothing matches, the filter row's while there are rows).
   const emptyAction = filtered ? (
     <Link href={withParams("/follow-ups", { view })} className={buttonVariants({ variant: "secondary" })}>
-      Clear filters
+      Clear Filters
     </Link>
   ) : view !== "all" ? (
     <Link href={href({ view: "all" })} className={buttonVariants({ variant: "secondary" })}>
-      Show all follow-ups
+      Show All Follow-ups
     </Link>
   ) : canAccess(user.role, "/doctor") ? (
     <Link href="/doctor" className={buttonVariants({ variant: "secondary" })}>
-      Open my queue
+      Open My Queue
     </Link>
   ) : canAccess(user.role, "/appointments") ? (
     <Link href="/appointments" className={buttonVariants({ variant: "secondary" })}>
-      Open appointments
+      Open Appointments
     </Link>
   ) : undefined;
 
@@ -149,39 +154,31 @@ export default async function FollowUpsPage({
         subtitle={`${counts.overdue} overdue · ${counts.dueToday} due today · ${counts.week} due this week${filtered ? " (filtered)" : ""}`}
       />
 
-      <Panel bodyClassName="p-0">
-        <div className="border-b border-line px-[20px] py-[12px]">
-          <nav aria-label="Follow-up tabs" className="flex flex-wrap gap-[6px]">
-            {(Object.keys(FOLLOW_UP_VIEWS) as FollowUpView[]).map((k) => (
-              <Link
-                key={k}
-                href={href({ view: k })}
-                aria-current={view === k ? "page" : undefined}
-                className={cn(
-                  "inline-flex h-[30px] items-center gap-[6px] rounded-full border px-[12px] text-[12.5px]",
-                  view === k
-                    ? "border-accent-border bg-accent-soft font-semibold text-accent"
-                    : "border-line text-ink-2 hover:border-line-2 hover:text-ink"
-                )}
-              >
-                {FOLLOW_UP_VIEWS[k]}
-                <span
-                  className={cn(
-                    "tnum text-[11.5px]",
-                    k === "overdue" && countOf[k] > 0 && view !== k ? "font-semibold text-warn" : "opacity-75"
-                  )}
-                >
-                  {countOf[k]}
-                </span>
-              </Link>
-            ))}
-          </nav>
+      <Card aria-label="Follow-up list">
+        {/* The tabs: the shared filter chips (plain GET links, so Back and a
+            shared URL keep the tab), each with its count; Overdue's count is
+            drawn in the warn tone while anything is overdue. */}
+        <div className="border-b border-line px-gutter-sm py-[12px] sm:px-gutter">
+          <FilterChips
+            label="Follow-up tabs"
+            pendingIndicator
+            items={(Object.keys(FOLLOW_UP_VIEWS) as FollowUpView[]).map((k) => ({
+              href: href({ view: k }),
+              label: FOLLOW_UP_VIEWS[k],
+              current: view === k,
+              count: countOf[k],
+              attention: k === "overdue",
+            }))}
+          />
         </div>
 
-        <form method="get" className="grid grid-cols-12 items-end gap-[12px] border-b border-line px-[20px] py-[14px]">
+        <form
+          method="get"
+          className="grid grid-cols-12 items-end gap-[12px] border-b border-line bg-surface-3/60 px-gutter-sm py-[14px] sm:px-gutter"
+        >
           <input type="hidden" name="view" value={view} />
           <label className="col-span-12 md:col-span-6 xl:col-span-3">
-            <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Patient</span>
+            <span className="mb-[6px] block text-label font-medium text-ink-2">Patient</span>
             <span className="relative block">
               <Search
                 size={13}
@@ -193,7 +190,7 @@ export default async function FollowUpsPage({
             </span>
           </label>
           <label className="col-span-12 md:col-span-6 xl:col-span-3">
-            <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Consultant</span>
+            <span className="mb-[6px] block text-label font-medium text-ink-2">Consultant</span>
             <Select name="consultantId" defaultValue={consultantId ? String(consultantId) : ""}>
               <option value="">All consultants</option>
               {doctors.map((d) => (
@@ -204,22 +201,18 @@ export default async function FollowUpsPage({
             </Select>
           </label>
           <label className="col-span-6 md:col-span-3 xl:col-span-2">
-            <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Due from</span>
+            <span className="mb-[6px] block text-label font-medium text-ink-2">Due from</span>
             <Input type="date" name="from" defaultValue={keep.from ?? ""} className="tnum" />
           </label>
           <label className="col-span-6 md:col-span-3 xl:col-span-2">
-            <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Due to</span>
+            <span className="mb-[6px] block text-label font-medium text-ink-2">Due to</span>
             <Input type="date" name="to" defaultValue={keep.to ?? ""} className="tnum" />
           </label>
           <div className="col-span-12 flex flex-wrap items-center gap-[12px] md:col-span-6 xl:col-span-2">
             <button type="submit" className={buttonVariants({ variant: "secondary" })}>
               Apply
             </button>
-            {filtered && (
-              <Link href={withParams("/follow-ups", { view })} className="text-[13px] font-medium text-accent hover:underline">
-                Clear filters
-              </Link>
-            )}
+            {filtered && rows.length > 0 && <ClearFiltersLink href={withParams("/follow-ups", { view })} />}
           </div>
         </form>
 
@@ -249,7 +242,10 @@ export default async function FollowUpsPage({
                 return (
                   <TR key={f.id} className="align-top">
                     <TD className="py-[12px] align-top">
-                      <Link href={`/patients/${f.patientId}`} className="font-semibold text-ink hover:text-accent hover:underline">
+                      <Link
+                        href={`/patients/${f.patientId}`}
+                        className="font-semibold text-ink underline-offset-2 hover:text-accent hover:underline"
+                      >
                         {f.patientName}
                       </Link>
                       {phones.get(f.patientId) && (
@@ -257,7 +253,7 @@ export default async function FollowUpsPage({
                           href={`tel:${phones.get(f.patientId)}`}
                           data-follow-up-phone
                           aria-label={`Call ${f.patientName}, ${phones.get(f.patientId)}`}
-                          className="mt-[2px] block w-fit text-[12.5px] tnum text-ink-2 hover:text-accent hover:underline"
+                          className="mt-[2px] block w-fit text-label tnum text-ink-2 underline-offset-2 hover:text-accent hover:underline"
                         >
                           {phones.get(f.patientId)}
                         </a>
@@ -266,10 +262,15 @@ export default async function FollowUpsPage({
                     <TDCode className="py-[12px] align-top">{f.uhid}</TDCode>
                     <TD className="whitespace-nowrap py-[12px] align-top text-ink-2">{f.consultantName}</TD>
                     <TD className="whitespace-nowrap py-[12px] align-top">
-                      <Link href={`/follow-ups/${f.id}`} className="font-medium tnum text-ink hover:text-accent hover:underline">
+                      <Link
+                        href={`/follow-ups/${f.id}`}
+                        className="font-medium tnum text-ink underline-offset-2 hover:text-accent hover:underline"
+                      >
                         {fmtDate(f.dueOn)}
                       </Link>
-                      <span className={cn("block text-[12px]", flags.overdue ? "text-warn" : "text-ink-3")}>
+                      <span
+                        className={cn("mt-[2px] block text-caption", flags.overdue ? "font-medium text-warn" : "text-ink-3")}
+                      >
                         {flags.needsBooking
                           ? dueLabel(f.dueOn)
                           : f.status === "booked" && f.appointmentSlotAt
@@ -277,13 +278,13 @@ export default async function FollowUpsPage({
                             : dueLabel(f.dueOn)}
                       </span>
                     </TD>
-                    <TD className="max-w-[340px] py-[12px] align-top text-[13px]">
+                    <TD className="max-w-[340px] py-[12px] align-top text-body-sm text-ink-2">
                       <span className="line-clamp-2 whitespace-pre-line">{f.instructions}</span>
                     </TD>
                     <TD className="py-[12px] align-top">
                       <FollowUpBadges f={f} now={now} />
                     </TD>
-                    <TD className="whitespace-nowrap py-[12px] text-right align-top">
+                    <TD className="whitespace-nowrap py-[10px] text-right align-top">
                       <span className="inline-flex items-center justify-end gap-[8px]">
                         {flags.needsBooking && canBook && (
                           <Link
@@ -308,7 +309,7 @@ export default async function FollowUpsPage({
                             <Link
                               href={`/follow-ups/${f.id}`}
                               aria-label={`Open follow-up for ${f.patientName}`}
-                              className="text-[13px] font-medium text-accent hover:underline"
+                              className="inline-flex min-h-[30px] items-center rounded-control px-[8px] text-label font-medium text-accent hover:bg-accent-soft active:bg-accent-soft/70 pointer-coarse:min-h-[40px]"
                             >
                               Open
                             </Link>
@@ -326,9 +327,9 @@ export default async function FollowUpsPage({
         {pages > 1 && (
           <nav
             aria-label="Pagination"
-            className="flex items-center justify-between border-t border-line px-[20px] py-[12px] text-[13px] text-ink-3"
+            className="flex flex-wrap items-center justify-between gap-x-[16px] gap-y-[8px] border-t border-line px-gutter-sm py-[12px] text-label text-ink-3 sm:px-gutter"
           >
-            <span>
+            <span className="tnum">
               Page {page} of {pages} · {total} follow-ups
             </span>
             <span className="flex gap-[6px]">
@@ -357,7 +358,7 @@ export default async function FollowUpsPage({
             </span>
           </nav>
         )}
-      </Panel>
+      </Card>
     </>
   );
 }

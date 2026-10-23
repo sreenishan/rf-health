@@ -9,6 +9,7 @@ import {
   FileText,
   FlaskConical,
   History,
+  House,
   PencilLine,
   Pill,
   Printer,
@@ -39,7 +40,12 @@ import { registrationConsent, type ConsentOnRecord } from "@/lib/consent";
 import { AuditTrail } from "@/components/audit-trail";
 import { CurrentTabInView } from "@/components/current-tab-in-view";
 import { PatientHeader } from "@/components/patient-header";
-import { EmptyState, Panel, Stat } from "@/components/ui/panel";
+import { EmptyState, Panel } from "@/components/ui/panel";
+import { CardLink, TextLink } from "@/components/ui/card";
+import { FigureValue, StatCell } from "@/components/ui/stat";
+import { RailBlock, RailList, RailRow } from "@/components/ui/rail-list";
+import { TabNav } from "@/components/ui/tab-nav";
+import { TONE_SOFT, type StatusTone } from "@/components/ui/tone";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Badge, StatusBadge, type Tone } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -81,6 +87,12 @@ export const dynamic = "force-dynamic";
  *
  * The tab lives in `?tab=`, rendered on the server like every other screen, so
  * a tab can be linked to and the back button works.
+ *
+ * Look (Wave 2): the banner is the page's title (its name is the h1, UI-25)
+ * and the header's breadcrumb is the only one; the tabs are the shared
+ * underline tabs (ui/tab-nav, focus-inset for UI-09); the side rail's facts
+ * are the shared rail list (ui/rail-list); figures are on the shared scale
+ * (ui/stat). Every panel keeps its title, so tests find it by its heading.
  */
 
 const TABS = [
@@ -97,33 +109,8 @@ type TabKey = (typeof TABS)[number]["key"];
 
 const RADIOLOGY_TONE: Record<string, Tone> = { ordered: "neutral", performed: "info", reported: "ok" };
 
-/** A label/value line for the record rail. Values sit hard against the label. */
-function RailRow({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: React.ReactNode;
-  tone?: "default" | "critical" | "muted";
-}) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 py-[8px]">
-      <span className="microlabel shrink-0">{label}</span>
-      <span
-        className={
-          tone === "critical"
-            ? "text-right text-[13px] font-medium leading-snug text-critical tnum"
-            : tone === "muted"
-              ? "text-right text-[13px] leading-snug text-ink-3 tnum"
-              : "text-right text-[13px] font-medium leading-snug text-ink tnum"
-        }
-      >
-        {value}
-      </span>
-    </div>
-  );
-}
+/** The side rail's panel body: its rail list sits on the panel's gutters. */
+const RAIL_BODY = "px-gutter-sm py-[4px] sm:px-gutter";
 
 export default async function PatientProfilePage({
   params,
@@ -279,7 +266,6 @@ export default async function PatientProfilePage({
   // The administrator opens the consultation read-only: its link says "View visit" (UI-11).
   const consultWrites = canAct(me.role, "saveConsultationNote");
   const canOpenBeds = canAccess(me.role, "/beds/0");
-  const canOpenRegister = canAccess(me.role, "/patients");
   const surgeries = await patientSurgeries(p.id);
   // Planning also needs a consultant in a specialty that performs surgery
   // (Masters, Specialties); with none, nobody is offered "Plan Surgery".
@@ -299,13 +285,14 @@ export default async function PatientProfilePage({
   };
 
   const bookOpd = canBook ? (
-    <Link href={`/patients/${p.id}/book-opd`} className={buttonVariants({ size: "lg" })}>
-      <CalendarPlus size={15} strokeWidth={2} />
+    <Link href={`/patients/${p.id}/book-opd`} className={buttonVariants({ size: "md" })}>
+      <CalendarPlus size={15} strokeWidth={2} aria-hidden />
       Book OPD Visit
     </Link>
   ) : null;
-  // The next step from an empty tab: everything on it starts with a visit.
-  // Offered only to roles that can book one.
+  // The next step from an empty tab or from Right Now: everything on it starts
+  // with a visit. Offered only to roles that can book one. Secondary, so the
+  // banner's Book OPD Visit stays the screen's one primary (D-50, UI-49).
   const emptyAction = canBook ? (
     <Link href={`/patients/${p.id}/book-opd`} className={buttonVariants({ variant: "secondary" })}>
       <CalendarPlus size={14} strokeWidth={2} aria-hidden />
@@ -315,15 +302,15 @@ export default async function PatientProfilePage({
   const headerActions = (
     <>
       {canEdit && (
-        <Link href={`/patients/${p.id}/edit`} className={buttonVariants({ variant: "secondary", size: "lg" })}>
-          <PencilLine size={15} strokeWidth={2} />
+        <Link href={`/patients/${p.id}/edit`} className={buttonVariants({ variant: "secondary", size: "md" })}>
+          <PencilLine size={15} strokeWidth={2} aria-hidden />
           Edit Details
         </Link>
       )}
       {bookOpd}
       {canPlanSurgery && (
-        <Link href={`/surgeries/new?patientId=${p.id}`} className={buttonVariants({ variant: "secondary", size: "lg" })}>
-          <ClipboardPlus size={15} strokeWidth={2} />
+        <Link href={`/surgeries/new?patientId=${p.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
+          <ClipboardPlus size={15} strokeWidth={2} aria-hidden />
           Plan Surgery
         </Link>
       )}
@@ -332,68 +319,32 @@ export default async function PatientProfilePage({
 
   return (
     <>
-      <div className="mb-[10px] text-[12.5px] text-ink-3">
-        {canOpenRegister ? (
-          <Link href="/patients" className="hover:text-accent hover:underline">
-            Patients
-          </Link>
-        ) : (
-          <span>Patient record</span>
-        )}
-        <span className="mx-1.5">/</span>
-        <span className="font-mono tnum">{p.uhid}</span>
-      </div>
-
-      <PatientHeader patient={p} linkToProfile={false} right={headerActions} />
+      {/* No page breadcrumb: the app header's is the one (Patients, by the
+          longest-prefix match), and the banner names the patient as the h1. */}
+      <PatientHeader patient={p} linkToProfile={false} nameAs="h1" right={headerActions} />
 
       {/* ── Tabs ─────────────────────────────────────────────────────────── */}
-      {/* All eight fit on one row from 1280 (UI-09): 10px tab padding, counts
-          as 11px pills, icons only from 2xl. Narrower, the strip wraps to a
+      {/* All eight fit on one row from 1280 (UI-09): compact tabs, counts as
+          small pills, icons only from 2xl. Narrower, the strip wraps to a
           second row rather than hiding tabs; should it ever have to scroll,
-          the current tab is scrolled into view. (No .table-scroll edge
-          shading: it paints white, and the strip sits on the grey page.) */}
-      <nav aria-label="Patient record" data-record-tabs className="-mx-[4px] mb-[20px] overflow-x-auto px-[4px]">
-        <ul className="flex flex-wrap gap-x-[2px] border-b border-line xl:min-w-max xl:flex-nowrap">
-          {TABS.map((t) => {
-            const on = tab === t.key;
-            const Icon = t.icon;
-            const n = counts[t.key];
-            return (
-              <li key={t.key}>
-                <Link
-                  href={t.key === "overview" ? `/patients/${p.id}` : `/patients/${p.id}?tab=${t.key}`}
-                  aria-current={on ? "page" : undefined}
-                  className={cn(
-                    // focus-inset: the ring is drawn inside the tab, so the
-                    // strip's scroller cannot clip its top and bottom.
-                    "focus-inset -mb-px flex h-[44px] items-center gap-[6px] border-b-2 px-[10px] text-[13.5px] whitespace-nowrap",
-                    on ? "border-accent font-semibold text-ink" : "border-transparent text-ink-2 hover:text-ink"
-                  )}
-                >
-                  <Icon
-                    size={16}
-                    strokeWidth={1.75}
-                    aria-hidden
-                    className={cn("hidden 2xl:block", on ? "text-accent" : "text-ink-3")}
-                  />
-                  {t.label}
-                  {n !== null && (
-                    <span
-                      className={cn(
-                        "min-w-[20px] rounded-full px-[6px] text-center text-[11px] font-semibold leading-[16px] tnum",
-                        on ? "bg-accent-soft text-accent" : "bg-surface-2 text-ink-3"
-                      )}
-                    >
-                      {n}
-                    </span>
-                  )}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+          the current tab is scrolled into view. The pressed tab shows a small
+          spinner while its view loads. */}
+      <TabNav
+        label="Patient record"
+        data-record-tabs
+        density="compact"
+        wrap
+        pendingIndicator
+        items={TABS.map((t) => ({
+          href: t.key === "overview" ? `/patients/${p.id}` : `/patients/${p.id}?tab=${t.key}`,
+          label: t.label,
+          icon: t.icon,
+          current: tab === t.key,
+          count: counts[t.key],
+        }))}
+      >
         <CurrentTabInView current={tab} />
-      </nav>
+      </TabNav>
 
       {tab === "overview" && (
         <Overview
@@ -401,7 +352,7 @@ export default async function PatientProfilePage({
           encounters={encounters}
           openStay={openStay}
           currentBed={currentBed}
-          bookOpd={bookOpd}
+          bookAction={emptyAction}
           canConsult={canConsult}
           consultWrites={consultWrites}
           canOpenBeds={canOpenBeds}
@@ -417,7 +368,7 @@ export default async function PatientProfilePage({
               icon={<Stethoscope strokeWidth={1.5} />}
               title="No visits on record"
               message={`${p.name} is registered but has not been seen yet. Book an OPD visit to place them in today's queue.`}
-              action={bookOpd}
+              action={emptyAction}
             />
           ) : (
             <VisitsTable
@@ -434,18 +385,22 @@ export default async function PatientProfilePage({
       {tab === "visits" && stays.length > 0 && (
         <Panel
           title="Bed Moves and Consultant Changes"
-          className="mt-[20px]"
+          note="During inpatient stays, newest first"
+          className="mt-stack"
           bodyClassName="p-0"
-          actions={<span className="text-[12.5px] text-ink-3">During inpatient stays, newest first</span>}
         >
           {[...stays]
             .sort((a, b) => b.admittedAt.getTime() - a.admittedAt.getTime())
             .map((s) => (
               <div key={s.id} className="border-t border-line first:border-t-0" data-stay-history={s.id}>
-                <p className="bg-surface-2 px-[20px] py-[8px] text-[12px] font-medium text-ink-2">
-                  Stay of {fmtDate(s.admittedAt)}
-                  {s.dischargedAt ? ` to ${fmtDate(s.dischargedAt)}` : ", ongoing"}
-                  {encById.get(s.encounterId) && ` · ${encById.get(s.encounterId)!.department}`}
+                {/* The stay's band: its dates and department, on the raised neutral ground. */}
+                <p className="flex items-center gap-[8px] border-b border-line bg-surface-3 px-gutter-sm py-[8px] text-label font-medium text-ink-2 sm:px-gutter">
+                  <BedDouble size={14} strokeWidth={1.75} aria-hidden className="shrink-0 text-ink-3" />
+                  <span className="min-w-0 tnum">
+                    Stay of {fmtDate(s.admittedAt)}
+                    {s.dischargedAt ? ` to ${fmtDate(s.dischargedAt)}` : ", ongoing"}
+                    {encById.get(s.encounterId) && ` · ${encById.get(s.encounterId)!.department}`}
+                  </span>
                 </p>
                 <StayMovementsList
                   movements={movementsByStay.get(s.id) ?? []}
@@ -457,7 +412,7 @@ export default async function PatientProfilePage({
       )}
 
       {tab === "prescriptions" && (
-        <Panel title="Prescriptions" bodyClassName="p-0" actions={<span className="text-[12.5px] text-ink-3">Across all visits, newest first</span>}>
+        <Panel title="Prescriptions" note="Across all visits, newest first" bodyClassName="p-0">
           {rx.length === 0 ? (
             <EmptyState
               icon={<Pill strokeWidth={1.5} />}
@@ -487,9 +442,9 @@ export default async function PatientProfilePage({
                       <TD className="text-ink-2">{r.dose}</TD>
                       <TD className="text-ink-2">{r.frequency}</TD>
                       <TD className="text-ink-2">{r.duration}</TD>
-                      <TD numeric>{r.quantity}</TD>
-                      <TD className="whitespace-nowrap text-[13px] tnum text-ink-2">{fmtDate(r.orderedAt)}</TD>
-                      <TD className="whitespace-nowrap text-[13px] text-ink-3">
+                      <TD numeric className="font-medium">{r.quantity}</TD>
+                      <TD className="whitespace-nowrap text-body-sm tnum text-ink-2">{fmtDate(r.orderedAt)}</TD>
+                      <TD className="whitespace-nowrap text-body-sm text-ink-3">
                         {e ? `${e.department} · ${(consultantAt(e, r.orderedAt) ?? { name: e.consultantName }).name}` : "–"}
                       </TD>
                     </TR>
@@ -502,8 +457,8 @@ export default async function PatientProfilePage({
       )}
 
       {tab === "investigations" && (
-        <div className="space-y-[20px]">
-          <Panel title="Laboratory" bodyClassName="p-0" actions={<span className="text-[12.5px] text-ink-3">{labs.length} ordered</span>}>
+        <div className="flex flex-col gap-stack">
+          <Panel title="Laboratory" note={`${labs.length} ordered`} bodyClassName="p-0">
             {labs.length === 0 ? (
               <EmptyState icon={<FlaskConical strokeWidth={1.5} />} title="No lab tests ordered" message="Tests a consultant orders appear here as they move from sample to released report." action={emptyAction} />
             ) : (
@@ -527,7 +482,7 @@ export default async function PatientProfilePage({
                       className={l.flags.critical > 0 ? CRITICAL_ROW : undefined}
                     >
                       <TD className="font-semibold">{l.order.testName}</TD>
-                      <TD className="whitespace-nowrap text-[13px] tnum text-ink-2">{fmtDateTime(l.order.orderedAt)}</TD>
+                      <TD className="whitespace-nowrap text-body-sm tnum text-ink-2">{fmtDateTime(l.order.orderedAt)}</TD>
                       <TD className="text-ink-2">{(consultantAt(l.encounter, l.order.orderedAt) ?? l.consultant).name}</TD>
                       <TD>
                         <span className="flex flex-wrap items-center gap-1.5">
@@ -537,7 +492,7 @@ export default async function PatientProfilePage({
                           {l.order.amendedAt && <AmendedBadge />}
                         </span>
                       </TD>
-                      <TD className="text-[13px]">
+                      <TD className="text-body-sm">
                         {l.resultCount === 0 ? (
                           <span className="text-ink-3">Awaiting results</span>
                         ) : l.abnormalCount > 0 ? (
@@ -552,22 +507,22 @@ export default async function PatientProfilePage({
                           <span className="text-ok">All {l.resultCount} within range</span>
                         )}
                         {amended.get(l.order.id)?.map((v) => (
-                          <span key={v.resultId} data-amended-value className="mt-[4px] block text-[12.5px] text-ink">
+                          <span key={v.resultId} data-amended-value className="mt-[4px] block text-label text-ink">
                             {v.analyte}: <span className="font-semibold">{v.value}{v.unit ? ` ${v.unit}` : ""}</span>
                             <OriginalValue original={v.original} unit={v.unit} wrap={!v.unit} />
                           </span>
                         ))}
                         {l.order.amendedAt && (
-                          <span className="mt-[2px] block text-[12px] text-ink-3">Amended {fmtDateTime(l.order.amendedAt)}</span>
+                          <span className="mt-[2px] block text-caption text-ink-3">Amended {fmtDateTime(l.order.amendedAt)}</span>
                         )}
                       </TD>
                       <TD className="text-right">
                         {l.stage === "validated" ? (
-                          <Link href={`/print/lab-report/${l.order.id}`} className="font-medium text-accent hover:underline">
+                          <TextLink href={`/print/lab-report/${l.order.id}`} className="whitespace-nowrap">
                             View report
-                          </Link>
+                          </TextLink>
                         ) : (
-                          <span className="text-[13px] text-ink-3">Not released</span>
+                          <span className="text-body-sm text-ink-3">Not released</span>
                         )}
                       </TD>
                     </TR>
@@ -577,7 +532,7 @@ export default async function PatientProfilePage({
             )}
           </Panel>
 
-          <Panel title="Imaging" bodyClassName="p-0" actions={<span className="text-[12.5px] text-ink-3">{imaging.length} ordered</span>}>
+          <Panel title="Imaging" note={`${imaging.length} ordered`} bodyClassName="p-0">
             {imaging.length === 0 ? (
               <EmptyState icon={<ScanLine strokeWidth={1.5} />} title="No imaging ordered" message="X-rays, ultrasound, CT, MRI, ECG and echo studies appear here with their report." action={emptyAction} />
             ) : (
@@ -598,24 +553,24 @@ export default async function PatientProfilePage({
                     <TR key={r.order.id} data-imaging-order={r.order.id}>
                       <TD className="font-semibold">{r.order.studyName}</TD>
                       <TD className="text-ink-2">{r.order.modality}</TD>
-                      <TD className="whitespace-nowrap text-[13px] tnum text-ink-2">{fmtDateTime(r.order.orderedAt)}</TD>
+                      <TD className="whitespace-nowrap text-body-sm tnum text-ink-2">{fmtDateTime(r.order.orderedAt)}</TD>
                       <TD className="text-ink-2">{(consultantAt(r.encounter, r.order.orderedAt) ?? r.orderedBy).name}</TD>
                       <TD>
                         <Badge tone={RADIOLOGY_TONE[r.order.status] ?? "neutral"} dot>
                           {RADIOLOGY_STATUS[r.order.status as keyof typeof RADIOLOGY_STATUS] ?? r.order.status}
                         </Badge>
                       </TD>
-                      <TD className="max-w-[320px] text-[13px] text-ink-2">
+                      <TD className="max-w-[320px] text-body-sm text-ink-2">
                         <span className="line-clamp-2">{r.report?.impression ?? "–"}</span>
                         <AddendaList addenda={addenda.get(r.order.id) ?? []} variant="compact" />
                       </TD>
                       <TD className="text-right">
                         {r.report ? (
-                          <Link href={`/print/radiology-report/${r.order.id}`} className="font-medium text-accent hover:underline">
+                          <TextLink href={`/print/radiology-report/${r.order.id}`} className="whitespace-nowrap">
                             View report
-                          </Link>
+                          </TextLink>
                         ) : (
-                          <span className="text-[13px] text-ink-3">Not reported</span>
+                          <span className="text-body-sm text-ink-3">Not reported</span>
                         )}
                       </TD>
                     </TR>
@@ -628,11 +583,7 @@ export default async function PatientProfilePage({
       )}
 
       {tab === "follow-ups" && (
-        <Panel
-          title="Follow-ups"
-          bodyClassName="p-0"
-          actions={<span className="text-[12.5px] text-ink-3">Recommended at consultations, newest first</span>}
-        >
+        <Panel title="Follow-ups" note="Recommended at consultations, newest first" bodyClassName="p-0">
           {followUps.length === 0 ? (
             <EmptyState
               icon={<CalendarCheck strokeWidth={1.5} />}
@@ -641,7 +592,7 @@ export default async function PatientProfilePage({
               action={
                 canAccess(me.role, "/follow-ups") ? (
                   <Link href="/follow-ups" className={buttonVariants({ variant: "secondary" })}>
-                    Open follow-up list
+                    Open Follow-up List
                   </Link>
                 ) : (
                   emptyAction
@@ -674,11 +625,11 @@ export default async function PatientProfilePage({
           otListAction={
             canOpenSurgeries ? (
               <Link href="/surgeries" className={buttonVariants({ variant: "secondary" })}>
-                Open OT list
+                Open OT List
               </Link>
             ) : (
               <Link href={`/patients/${p.id}?tab=visits`} className={buttonVariants({ variant: "secondary" })}>
-                See visits
+                See Visits
               </Link>
             )
           }
@@ -686,11 +637,7 @@ export default async function PatientProfilePage({
       )}
 
       {tab === "history" && (
-        <Panel
-          title="History"
-          bodyClassName="p-0"
-          actions={<span className="text-[12.5px] text-ink-3">Corrections to this patient&rsquo;s records, newest first</span>}
-        >
+        <Panel title="History" note={<>Corrections to this patient&rsquo;s records, newest first</>} bodyClassName="p-0">
           <AuditTrail
             entries={history}
             empty="No corrections have been made. Edits, reschedules, note addenda and voided bills appear here."
@@ -699,7 +646,7 @@ export default async function PatientProfilePage({
       )}
 
       {tab === "documents" && (
-        <Panel title="Documents" bodyClassName="p-0" actions={<span className="text-[12.5px] text-ink-3">Printable, newest first</span>}>
+        <Panel title="Documents" note="Printable, newest first" bodyClassName="p-0">
           {docs.length === 0 ? (
             <EmptyState
               icon={<FileText strokeWidth={1.5} />}
@@ -716,38 +663,45 @@ export default async function PatientProfilePage({
               {docs.map((d) => {
                 const Icon = d.icon;
                 return (
-                  <li key={d.key} data-document={d.key} className="flex items-center gap-[10px] pr-[20px] hover:bg-surface-3">
-                    <Link href={d.href} className="group flex min-w-0 flex-1 items-center gap-[14px] py-[12px] pl-[20px]">
-                      <span className="flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-[8px] border border-line bg-surface-3 text-ink-3 group-hover:text-accent">
+                  <li
+                    key={d.key}
+                    data-document={d.key}
+                    className="flex items-center gap-[10px] pr-gutter-sm transition-colors duration-150 hover:bg-surface-3 motion-reduce:transition-none sm:pr-gutter"
+                  >
+                    <Link href={d.href} className="group flex min-w-0 flex-1 items-center gap-[14px] py-[12px] pl-gutter-sm sm:pl-gutter">
+                      <span
+                        aria-hidden
+                        className="flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-control border border-line bg-surface-3 text-ink-3 group-hover:border-accent-border group-hover:bg-accent-soft group-hover:text-accent"
+                      >
                         <Icon size={17} strokeWidth={1.75} />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-baseline gap-x-[8px] text-[13.5px] font-semibold text-ink">
+                        <span className="flex flex-wrap items-baseline gap-x-[8px] text-body font-semibold text-ink">
                           {d.kind}
                           {d.number && (
-                            <span data-document-number className="font-mono text-[12px] font-medium text-ink-2 tnum">
+                            <span data-document-number className="font-mono text-caption font-medium text-ink-2 tnum">
                               {d.number}
                             </span>
                           )}
                         </span>
-                        <span className="block truncate text-[12.5px] text-ink-3">{d.title}</span>
+                        <span className="mt-[1px] block truncate text-label text-ink-3">{d.title}</span>
                       </span>
-                      <span className="hidden whitespace-nowrap text-[12.5px] tnum text-ink-3 sm:block">{fmtDateTime(d.at)}</span>
-                      <span className="inline-flex items-center gap-[6px] text-[12.5px] font-medium text-accent">
-                        <Printer size={14} strokeWidth={2} />
+                      <span className="hidden whitespace-nowrap text-label tnum text-ink-3 sm:block">{fmtDateTime(d.at)}</span>
+                      <span className="inline-flex items-center gap-[6px] text-label font-medium text-accent group-hover:underline group-hover:underline-offset-2">
+                        <Printer size={14} strokeWidth={2} aria-hidden />
                         Print
                       </span>
                     </Link>
                     {d.openHref ? (
                       <Link
                         href={d.openHref}
-                        aria-label={`Open bill${d.number ? ` ${d.number}` : ""}`}
+                        aria-label={`Open Bill${d.number ? ` ${d.number}` : ""}`}
                         className={buttonVariants({ variant: "secondary", size: "sm" })}
                       >
-                        Open bill
+                        Open Bill
                       </Link>
                     ) : (
-                      // Where any row has Open bill, the others keep its width
+                      // Where any row has Open Bill, the others keep its width
                       // (unseen), so dates and Print line up down the list.
                       anyOpenBill && (
                         <span
@@ -755,7 +709,7 @@ export default async function PatientProfilePage({
                           data-open-bill-spacer
                           className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "invisible")}
                         >
-                          Open bill
+                          Open Bill
                         </span>
                       )
                     )}
@@ -817,7 +771,7 @@ function VisitsTable({
           const stay = stayByEnc.get(e.id);
           return (
             <TR key={e.id}>
-              <TD className="whitespace-nowrap text-[13px] tnum text-ink-2">{fmtDateTime(e.startedAt)}</TD>
+              <TD className="whitespace-nowrap text-body-sm tnum text-ink-2">{fmtDateTime(e.startedAt)}</TD>
               <TD>
                 <Badge tone={e.type === "opd" ? "neutral" : "info"}>{e.type.toUpperCase()}</Badge>
               </TD>
@@ -830,19 +784,19 @@ function VisitsTable({
               <TD className="whitespace-nowrap text-right">
                 {e.type === "opd" ? (
                   canConsult ? (
-                    <Link href={`/doctor/consult/${e.id}`} className="font-medium text-accent hover:underline">
+                    <TextLink href={`/doctor/consult/${e.id}`}>
                       {consultWrites ? (compact ? "Open" : "Open consultation") : compact ? "View" : "View visit"}
-                    </Link>
+                    </TextLink>
                   ) : (
-                    <span className="text-[13px] text-ink-3">OPD visit</span>
+                    <span className="text-body-sm text-ink-3">OPD visit</span>
                   )
                 ) : stay ? (
-                  <span className="text-[13px] text-ink-3">
+                  <span className="text-body-sm text-ink-3">
                     Stay {fmtDate(stay.admittedAt)}
                     {stay.dischargedAt ? ` to ${fmtDate(stay.dischargedAt)}` : ", ongoing"}
                   </span>
                 ) : (
-                  <span className="text-[13px] text-ink-3">Inpatient stay</span>
+                  <span className="text-body-sm text-ink-3">Inpatient stay</span>
                 )}
               </TD>
             </TR>
@@ -858,7 +812,7 @@ function Overview({
   encounters,
   openStay,
   currentBed,
-  bookOpd,
+  bookAction,
   canConsult,
   consultWrites,
   canOpenBeds,
@@ -869,7 +823,8 @@ function Overview({
   encounters: EncounterRow[];
   openStay?: { admittedAt: Date };
   currentBed?: { bedId: number; bedNumber: string; wardName: string };
-  bookOpd: React.ReactNode;
+  /** The secondary Book OPD Visit (the banner holds the primary one), or nothing for a role that cannot book. */
+  bookAction: React.ReactNode;
   canConsult: boolean;
   consultWrites: boolean;
   canOpenBeds: boolean;
@@ -896,42 +851,54 @@ function Overview({
   );
 
   return (
-    <div className="grid grid-cols-12 gap-[20px]">
-      <div className="col-span-12 space-y-[20px] xl:col-span-8">
-        <Panel title="Right Now" bodyClassName="px-[20px] py-[16px]">
+    <div className="grid grid-cols-12 gap-stack">
+      <div className="col-span-12 flex min-w-0 flex-col gap-stack xl:col-span-8">
+        <Panel title="Right Now" bodyClassName="px-gutter-sm py-[16px] sm:px-gutter">
           {openStay && currentBed ? (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="flex items-center gap-[10px] text-[13.5px] text-ink">
-                <BedDouble size={18} strokeWidth={1.75} className="text-info" />
-                Admitted in <span className="font-semibold">{currentBed.wardName} · {currentBed.bedNumber}</span>
-                <span className="text-ink-3">· Day {dayOfStay(openStay.admittedAt)} of stay</span>
+            <NowLine
+              tone="info"
+              icon={<BedDouble strokeWidth={1.75} />}
+              action={
+                canOpenBeds && (
+                  <Link href={`/beds/${currentBed.bedId}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
+                    Ward Record
+                  </Link>
+                )
+              }
+            >
+              <p className="text-body text-ink">
+                Admitted in{" "}
+                <span className="font-semibold">
+                  {currentBed.wardName} · {currentBed.bedNumber}
+                </span>
               </p>
-              {canOpenBeds && (
-                <Link href={`/beds/${currentBed.bedId}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
-                  Ward record
-                </Link>
-              )}
-            </div>
+              <p className="mt-[2px] text-label text-ink-3 tnum">Day {dayOfStay(openStay.admittedAt)} of stay</p>
+            </NowLine>
           ) : activeOpd ? (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="flex flex-wrap items-center gap-[10px] text-[13.5px] text-ink">
-                <Stethoscope size={18} strokeWidth={1.75} className="text-info" />
-                In today&rsquo;s OPD with <span className="font-semibold">{activeOpd.consultantName}</span>
+            <NowLine
+              tone="info"
+              icon={<Stethoscope strokeWidth={1.75} />}
+              action={
+                canConsult && (
+                  <Link href={`/doctor/consult/${activeOpd.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
+                    {consultWrites ? "Open Consultation" : "View Visit"}
+                  </Link>
+                )
+              }
+            >
+              <p className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px] text-body text-ink">
+                <span>
+                  In today&rsquo;s OPD with <span className="font-semibold">{activeOpd.consultantName}</span>
+                </span>
                 <StatusBadge status={activeOpd.status} />
               </p>
-              {canConsult && (
-                <Link href={`/doctor/consult/${activeOpd.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
-                  {consultWrites ? "Open consultation" : "View visit"}
-                </Link>
-              )}
-            </div>
+              <p className="mt-[2px] text-label text-ink-3">{activeOpd.department}</p>
+            </NowLine>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-[13.5px] text-ink-3">
-                Not in the hospital right now{lastSeen ? `. Last seen ${fmtDate(lastSeen)}.` : "."}
-              </p>
-              {bookOpd}
-            </div>
+            <NowLine tone="neutral" icon={<House strokeWidth={1.75} />} action={bookAction}>
+              <p className="text-body font-medium text-ink">Not in the hospital right now.</p>
+              {lastSeen && <p className="mt-[2px] text-label text-ink-3 tnum">Last seen {fmtDate(lastSeen)}.</p>}
+            </NowLine>
           )}
         </Panel>
 
@@ -940,9 +907,9 @@ function Overview({
           bodyClassName="p-0"
           actions={
             encounters.length > 5 ? (
-              <Link href={`/patients/${p.id}?tab=visits`} className="text-[12.5px] font-medium text-accent hover:underline">
+              <CardLink href={`/patients/${p.id}?tab=visits`} className="-mr-[8px]">
                 All {encounters.length} visits
-              </Link>
+              </CardLink>
             ) : undefined
           }
         >
@@ -951,7 +918,7 @@ function Overview({
               icon={<Stethoscope strokeWidth={1.5} />}
               title="No encounters on record"
               message={`${p.name} is registered but has not been seen yet. Book an OPD visit to place them in today's queue for a consultant.`}
-              action={bookOpd}
+              action={bookAction}
             />
           ) : (
             <VisitsTable
@@ -965,32 +932,32 @@ function Overview({
         </Panel>
       </div>
 
-      <div className="col-span-12 flex flex-col gap-[20px] xl:col-span-4">
+      <div className="col-span-12 flex min-w-0 flex-col gap-stack xl:col-span-4">
         {/* Clinical Flags first (UI-01): on a phone it is the first thing
             under the visits, ahead of the registration details. */}
-        <Panel title="Clinical Flags" bodyClassName="px-[20px] py-[8px]">
-          <div className="divide-y divide-line">
+        <Panel title="Clinical Flags" bodyClassName={RAIL_BODY}>
+          <RailList>
             <RailRow
+              size="md"
               label="Blood Group"
               value={p.bloodGroup ? <BloodGroupChip group={p.bloodGroup} /> : "Not recorded"}
               tone={p.bloodGroup ? "default" : "muted"}
             />
-            <div className="py-[8px]">
-              <div className="microlabel">Allergies</div>
+            <RailBlock size="md" label="Allergies">
               {allergy === "recorded" ? (
                 <p
                   data-allergy="recorded"
-                  className="mt-[6px] flex items-start gap-1.5 rounded-[8px] border border-critical-border bg-critical-soft px-[10px] py-[8px] text-[12.5px] font-medium leading-snug text-critical"
+                  className="mt-[2px] flex items-start gap-[6px] rounded-control border border-critical-border bg-critical-soft px-[10px] py-[8px] text-label font-medium text-critical"
                 >
-                  <TriangleAlert size={13} strokeWidth={2.5} className="mt-px shrink-0" />
-                  {allergies}
+                  <TriangleAlert size={13} strokeWidth={2.5} aria-hidden className="mt-[2px] shrink-0" />
+                  <span className="min-w-0 break-words">{allergies}</span>
                 </p>
               ) : allergy === "none-known" ? (
-                <p className="mt-[6px]">
+                <p className="mt-[2px]">
                   <span
                     data-allergy="none-known"
                     title={allergies}
-                    className="inline-flex rounded-[5px] border border-line bg-surface-3 px-[7px] text-[12.5px] font-medium leading-[22px] text-ink-2"
+                    className="inline-flex rounded-chip border border-line bg-surface-3 px-[7px] text-label font-medium leading-[22px] text-ink-2"
                   >
                     {NIL_KNOWN}
                   </span>
@@ -998,7 +965,7 @@ function Overview({
               ) : (
                 <p
                   data-allergy="not-recorded"
-                  className="mt-[6px] flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-[8px] border border-warn-border bg-warn-soft px-[10px] py-[7px] text-[12.5px] font-semibold leading-snug text-warn"
+                  className="mt-[2px] flex flex-wrap items-center gap-x-[6px] gap-y-[4px] rounded-control border border-warn-border bg-warn-soft px-[10px] py-[7px] text-label font-semibold text-warn"
                 >
                   <TriangleAlert size={13} strokeWidth={2.5} aria-hidden className="shrink-0" />
                   {NOT_RECORDED}
@@ -1012,66 +979,106 @@ function Overview({
                   )}
                 </p>
               )}
-            </div>
-          </div>
+            </RailBlock>
+          </RailList>
         </Panel>
 
-        <Panel title="Registration" bodyClassName="px-[20px] py-[8px]">
-          <div className="divide-y divide-line">
-            <RailRow label="UHID" value={p.uhid} />
-            <RailRow label="Registered" value={fmtDate(p.createdAt)} />
-            <RailRow label="Age / Sex" value={`${p.age} years · ${SEX_LABEL[p.sex]}`} />
-            <RailRow label="Mobile" value={p.phone} />
-            <div className="py-[8px]">
-              <div className="microlabel">Address</div>
-              <p className="mt-[4px] text-[13px] leading-snug text-ink">{p.address}</p>
-            </div>
+        <Panel title="Registration" bodyClassName={RAIL_BODY}>
+          <RailList>
+            <RailRow size="md" label="UHID" value={<span className="font-mono text-label">{p.uhid}</span>} />
+            <RailRow size="md" label="Registered" value={fmtDate(p.createdAt)} />
+            <RailRow size="md" label="Age / Sex" value={`${p.age} years · ${SEX_LABEL[p.sex]}`} />
+            <RailRow size="md" label="Mobile" value={p.phone} />
+            <RailBlock size="md" label="Address">
+              <span className="break-words">{p.address}</span>
+            </RailBlock>
             {/* What the clerk confirmed at registration. No row (seeded
                 patients, registrations before consent was asked) is shown as
                 exactly that, never as consent. */}
-            <div className="py-[8px]" data-consent-status>
-              <div className="microlabel">Consent</div>
+            <RailBlock size="md" label="Consent" data-consent-status>
               {consent ? (
-                <p className="mt-[4px] text-[13px] leading-snug text-ink">
+                <span>
                   Consent recorded: {fmtDateTime(consent.recordedAt)}, by {consent.recordedByName ?? "an unknown user"},
                   version {consent.version}
-                </p>
+                </span>
               ) : (
-                <p className="mt-[4px] text-[13px] leading-snug text-ink-3">Consent not recorded</p>
+                <span className="text-ink-3">Consent not recorded</span>
               )}
-            </div>
-          </div>
+            </RailBlock>
+          </RailList>
         </Panel>
 
-        <Panel title="Visit Summary" bodyClassName="p-[20px]">
+        <Panel title="Visit Summary" bodyClassName="p-0">
           {encounters.length === 0 ? (
-            <p className="text-[13px] leading-snug text-ink-3">
-              No visits yet. The first OPD booking starts this patient&rsquo;s history.
-            </p>
+            <EmptyState
+              variant="line"
+              title={<>No visits yet. The first OPD booking starts this patient&rsquo;s history.</>}
+            />
           ) : (
             <>
-              <div className="grid grid-cols-3 gap-x-3 gap-y-3">
-                <Stat label="Visits" value={seen.length} />
-                <Stat label="Out-patient" value={opdCount} />
-                <Stat label="Inpatient" value={ipdCount} />
-              </div>
-              <div className="mt-[12px] divide-y divide-line border-t border-line">
-                <RailRow label="First Seen" value={fmtDate(firstSeen)} />
-                <RailRow label="Last Seen" value={fmtDate(lastSeen)} />
-                {closedCount > 0 && <RailRow label="Closed, Not Seen" value={closedCount} tone="muted" />}
-              </div>
-              <div className="mt-[8px] border-t border-line pt-[12px]">
-                <div className="microlabel mb-[8px]">Departments Seen</div>
-                <div className="flex flex-wrap gap-[6px]">
-                  {departments.map((d) => (
-                    <Badge key={d}>{d}</Badge>
-                  ))}
-                </div>
+              {/* The three counts as one figure strip: cells on hairline gaps, as on the OPD Queue. */}
+              <ul className="grid grid-cols-3 gap-px border-b border-line bg-line">
+                <StatCell label="Visits">
+                  <FigureValue value={seen.length} size="md" className="mt-[6px]" />
+                </StatCell>
+                <StatCell label="Out-patient">
+                  <FigureValue value={opdCount} size="md" className="mt-[6px]" />
+                </StatCell>
+                <StatCell label="Inpatient">
+                  <FigureValue value={ipdCount} size="md" className="mt-[6px]" />
+                </StatCell>
+              </ul>
+              <div className="px-gutter-sm py-[4px] sm:px-gutter">
+                <RailList>
+                  <RailRow size="md" label="First Seen" value={fmtDate(firstSeen)} />
+                  <RailRow size="md" label="Last Seen" value={fmtDate(lastSeen)} />
+                  {closedCount > 0 && <RailRow size="md" label="Closed, Not Seen" value={closedCount} tone="muted" />}
+                  <RailBlock size="md" label="Departments Seen">
+                    <span className="mt-[2px] flex flex-wrap gap-[6px]">
+                      {departments.map((d) => (
+                        <Badge key={d}>{d}</Badge>
+                      ))}
+                    </span>
+                  </RailBlock>
+                </RailList>
               </div>
             </>
           )}
         </Panel>
       </div>
+    </div>
+  );
+}
+
+/**
+ * One line of "Right Now": a tone tile with the place's icon, what is true now
+ * (and one quieter line under it), then the next step on the right. The words
+ * carry the meaning; the tile is decorative.
+ */
+function NowLine({
+  tone,
+  icon,
+  action,
+  children,
+}: {
+  tone: StatusTone;
+  icon: React.ReactNode;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-[14px] gap-y-[12px]">
+      <span
+        aria-hidden
+        className={cn(
+          "flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-control border [&_svg]:h-[18px] [&_svg]:w-[18px]",
+          TONE_SOFT[tone]
+        )}
+      >
+        {icon}
+      </span>
+      <div className="min-w-0 flex-1 basis-[200px]">{children}</div>
+      {action && <div className="flex shrink-0 flex-wrap items-center gap-[8px]">{action}</div>}
     </div>
   );
 }

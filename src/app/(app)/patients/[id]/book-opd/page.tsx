@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, CalendarCheck, CalendarPlus, LogIn } from "lucide-react";
+import { ArrowLeft, CalendarCheck, CalendarPlus, LogIn } from "lucide-react";
 import { and, asc, eq, gte, lt, notInArray, sql } from "drizzle-orm";
 import { db, patient, consultant, encounter, payer, first } from "@/lib/db";
 import { bookOpdVisit } from "@/app/actions/patients";
@@ -12,13 +12,16 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Field, FieldGrid, Select } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { CardLink } from "@/components/ui/card";
+import { Notice } from "@/components/ui/notice";
+import { Progress } from "@/components/ui/progress";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { canAct } from "@/lib/action-roles";
 import { ENCOUNTER_STATUS, ENCOUNTER_STATUS_ORDER } from "@/lib/constants";
 import { bookableSpecialties } from "@/lib/specialties";
 import { awaitingAppointmentsToday, describeVisit, openVisitsToday } from "@/lib/open-visits";
 import { CLOSED_VISIT_STATUSES } from "@/lib/visit-closure";
-import { AppointmentBadge } from "@/app/(app)/appointments/_lib/scheduling-ui";
+import { AppointmentBadge, ChoiceChips, FormFooter } from "@/app/(app)/appointments/_lib/scheduling-ui";
 import { cn, fmtDate, fmtTime } from "@/lib/utils";
 import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
@@ -45,23 +48,13 @@ function payerLabel(x: { name: string; type: string; copayPercent: number }): st
  * list is re-queried on the server. No client state, so the back button and a
  * copied URL both land exactly where the clerk was.
  *
- * The three steps are numbered and read top to bottom. The middle one is the
- * decision that actually matters — who the patient sees, and how full that
- * consultant's list already is — so it is the panel with the most room.
+ * The three steps read top to bottom, each a panel titled with its basis
+ * beside it (Panel `note`). The middle one is the decision that actually
+ * matters (who the patient sees, and how full that consultant's list already
+ * is), so it is the panel with the most room. No page breadcrumb: the app
+ * header carries the one breadcrumb, and Back to Patient Record in the page
+ * header returns to the record.
  */
-
-/** Numbered step head. Neutral, not accent: a sequence marker is not an action. */
-function StepTitle({ n, label, note }: { n: number; label: string; note?: string }) {
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-ink text-[10px] font-semibold leading-none text-white tnum">
-        {n}
-      </span>
-      <span className="text-[12px] font-semibold tracking-[-0.005em] text-ink">{label}</span>
-      {note && <span className="truncate text-[11px] text-ink-3">{note}</span>}
-    </span>
-  );
-}
 
 export default async function BookOpdPage({
   params,
@@ -98,22 +91,7 @@ export default async function BookOpdPage({
   if (!canAct(user.role, "bookOpdVisit")) {
     return (
       <>
-        <PageHeader
-          title="Book OPD Visit"
-          breadcrumb={
-            <>
-              <Link href="/patients" className="hover:text-accent hover:underline">
-                Patients
-              </Link>
-              <span className="mx-1.5">/</span>
-              <Link href={`/patients/${p.id}`} className="hover:text-accent hover:underline">
-                <span className="tnum">{p.uhid}</span>
-              </Link>
-              <span className="mx-1.5">/</span>
-              <span>Book OPD Visit</span>
-            </>
-          }
-        />
+        <PageHeader title="Book OPD Visit" />
         <PatientHeader patient={p} />
         <Panel>
           <EmptyState
@@ -122,7 +100,7 @@ export default async function BookOpdPage({
             message={`Your role can view ${p.name}'s record but cannot book a visit. Ask the front desk to book the OPD visit and the patient will join today's queue.`}
             action={
               <Link href={`/patients/${p.id}`} className={buttonVariants({ variant: "secondary" })}>
-                Back to patient record
+                Back to Patient Record
               </Link>
             }
           />
@@ -156,7 +134,7 @@ export default async function BookOpdPage({
             message="No active specialty has a consultant yet. An administrator adds them in Masters, under Specialties and Consultants."
             action={
               <Link href={`/patients/${p.id}`} className={buttonVariants({ variant: "secondary" })}>
-                Back to patient record
+                Back to Patient Record
               </Link>
             }
           />
@@ -235,18 +213,11 @@ export default async function BookOpdPage({
       <PageHeader
         title="Book OPD Visit"
         subtitle={`Out-patient department · ${fmtDate(now)}`}
-        breadcrumb={
-          <>
-            <Link href="/patients" className="hover:text-accent hover:underline">
-              Patients
-            </Link>
-            <span className="mx-1.5">/</span>
-            <Link href={`/patients/${p.id}`} className="hover:text-accent hover:underline">
-              <span className="tnum">{p.uhid}</span>
-            </Link>
-            <span className="mx-1.5">/</span>
-            <span>Book OPD Visit</span>
-          </>
+        actions={
+          <Link href={`/patients/${p.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
+            <ArrowLeft size={14} strokeWidth={2} aria-hidden />
+            Back to Patient Record
+          </Link>
         }
       />
 
@@ -257,6 +228,7 @@ export default async function BookOpdPage({
         patientId={p.id}
         patientName={p.name}
         consequence="A walk-in visit booked here, or an appointment marked arrived, opens a separate OPD visit beside the inpatient stay. Check with the ward before sending the patient to the clinic."
+        className="mb-[20px]"
       />
 
       {/* ── Today's appointment ─────────────────────────────────────────────
@@ -265,40 +237,45 @@ export default async function BookOpdPage({
           does not book a walk-in visit beside it. */}
       {appointmentsToday.length > 0 && (
         <Panel
-          className="mb-4"
+          className="mb-[20px]"
           bodyClassName="p-0"
-          title={
-            <span className="flex items-center gap-[8px] text-[14px] font-semibold text-ink">
-              <CalendarCheck size={16} strokeWidth={1.75} className="text-ink-3" aria-hidden />
-              {appointmentsToday.length === 1 ? "Appointment today" : "Appointments today"}
-            </span>
-          }
+          title={appointmentsToday.length === 1 ? "Appointment today" : "Appointments today"}
         >
           <ul className="divide-y divide-line">
             {appointmentsToday.map((a) => (
-              <li key={a.id} className="flex flex-col gap-[12px] px-[20px] py-[14px] lg:flex-row lg:items-end lg:justify-between">
+              <li
+                key={a.id}
+                className="flex flex-col gap-[14px] px-gutter-sm py-[16px] sm:px-gutter lg:flex-row lg:items-end lg:justify-between"
+              >
                 <div className="min-w-0">
-                  <p className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px] text-[13.5px] text-ink">
-                    <span className="font-semibold tnum">{fmtTime(a.slotAt)}</span>
+                  <p className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px] text-body text-ink">
+                    <span className="inline-flex items-center gap-[6px] font-semibold tnum">
+                      <CalendarCheck size={15} strokeWidth={2} aria-hidden className="shrink-0 text-ink-3" />
+                      {fmtTime(a.slotAt)}
+                    </span>
                     <span>with {a.consultantName}</span>
                     <span className="text-ink-3">· {a.department}</span>
                     <AppointmentBadge status={a.status} />
                   </p>
-                  <p className="mt-[4px] text-[12.5px] leading-[18px] text-ink-3">
+                  <p className="mt-[4px] text-label text-ink-3">
                     {canArrive
                       ? `${p.name} is booked with ${a.consultantName} today. Mark the appointment arrived rather than booking a walk-in visit with ${a.consultantName}.`
                       : `${p.name} is booked with ${a.consultantName} today. The front desk marks the appointment arrived.`}
                   </p>
-                  <Link href={`/appointments/${a.id}`} className="mt-[4px] inline-block text-[12.5px] font-medium text-accent hover:underline">
+                  <CardLink href={`/appointments/${a.id}`} className="-ml-[8px] mt-[2px]">
                     Open appointment
-                  </Link>
+                  </CardLink>
                 </div>
                 {canArrive && (
                   <form action={markArrived} className="flex flex-col gap-[8px] md:flex-row md:items-end">
                     <input type="hidden" name="appointmentId" value={a.id} />
                     <label className="block min-w-0 md:w-[300px]">
-                      <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Arrival billed to</span>
-                      <Select name="payerId" required defaultValue={String(defaultPayer.id)}>
+                      <span className="mb-[6px] block text-label font-medium text-ink-2">Arrival billed to</span>
+                      {/* No payer is chosen for the clerk (UI-B2-PREFILL, UI-14). */}
+                      <Select name="payerId" required defaultValue="">
+                        <option value="" disabled>
+                          Choose a payer…
+                        </option>
                         {payers.map((x) => (
                           <option key={x.id} value={x.id}>
                             {payerLabel(x)}
@@ -306,7 +283,11 @@ export default async function BookOpdPage({
                         ))}
                       </Select>
                     </label>
-                    <SubmitButton variant="secondary" aria-label={`Mark arrived for the ${fmtTime(a.slotAt)} appointment with ${a.consultantName}`}>
+                    <SubmitButton
+                      variant="secondary"
+                      className="shrink-0"
+                      aria-label={`Mark arrived for the ${fmtTime(a.slotAt)} appointment with ${a.consultantName}`}
+                    >
                       <LogIn size={15} strokeWidth={2} aria-hidden />
                       Mark Arrived
                     </SubmitButton>
@@ -330,127 +311,98 @@ export default async function BookOpdPage({
 
         {/* Refused: a visit with the same consultant is already open today. */}
         {refusedBy && (
-          <div
+          <Notice
+            tone="critical"
             role="alert"
-            className="mb-[16px] flex items-start gap-[10px] rounded-[12px] border border-critical-border bg-critical-soft px-[16px] py-[14px]"
-          >
-            <AlertTriangle size={18} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0 text-critical" />
-            <div className="min-w-0">
-              <p className="text-[13.5px] font-semibold text-ink">
+            className="mb-[20px]"
+            title={
+              <>
                 Not booked: {p.name} is already in today&rsquo;s queue with {refusedBy.consultantName}
-              </p>
-              <p className="mt-[2px] text-[13px] leading-[19px] text-ink-2">
-                Open visit: {describeVisit(refusedBy)}. A second visit with the same consultant is not opened, so
-                nothing was booked.
-              </p>
-            </div>
-          </div>
+              </>
+            }
+          >
+            <p className="mt-[2px]">
+              Open visit: {describeVisit(refusedBy)}. A second visit with the same consultant is not opened, so
+              nothing was booked.
+            </p>
+          </Notice>
         )}
 
         {/* Refused: the patient has an appointment today with the consultant chosen. */}
         {refusedForAppointment && !refusedBy && (
-          <div
+          <Notice
+            tone="critical"
             role="alert"
-            className="mb-[16px] flex items-start gap-[10px] rounded-[12px] border border-critical-border bg-critical-soft px-[16px] py-[14px]"
-          >
-            <AlertTriangle size={18} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0 text-critical" />
-            <div className="min-w-0">
-              <p className="text-[13.5px] font-semibold text-ink">
+            className="mb-[20px]"
+            title={
+              <>
                 Not booked: {p.name} has a {fmtTime(refusedForAppointment.slotAt)} appointment with{" "}
                 {refusedForAppointment.consultantName} today
-              </p>
-              <p className="mt-[2px] text-[13px] leading-[19px] text-ink-2">
-                A walk-in visit with the same consultant is not booked beside it, so nothing was booked. Mark the
-                appointment arrived instead; arrival opens the visit and keeps the appointment on record.
-              </p>
-            </div>
-          </div>
+              </>
+            }
+          >
+            <p className="mt-[2px]">
+              A walk-in visit with the same consultant is not booked beside it, so nothing was booked. Mark the
+              appointment arrived instead; arrival opens the visit and keeps the appointment on record.
+            </p>
+          </Notice>
         )}
 
         {/* Held back: a visit with another consultant is open today. Booking a
             second one needs the clerk's explicit confirmation. */}
         {othersOpen.length > 0 && chosenConsultant && (
-          <div
+          <Notice
+            tone="warn"
             role="alert"
-            className="mb-[16px] flex flex-col gap-[12px] rounded-[12px] border border-warn-border bg-warn-soft px-[16px] py-[14px] sm:flex-row sm:items-center sm:justify-between"
+            className="mb-[20px]"
+            title={<>{p.name} already has an open visit today</>}
+            actions={
+              <>
+                {/* The visits this warning named: the confirmation holds only while
+                    they are still the only ones open. */}
+                <input type="hidden" name="acknowledgedVisits" value={othersOpen.map((v) => v.id).join(",")} />
+                <SubmitButton name="confirmSecondVisit" value="1">
+                  Book Second Visit
+                </SubmitButton>
+              </>
+            }
           >
-            <div className="flex min-w-0 items-start gap-[10px]">
-              <AlertTriangle size={18} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0 text-warn" />
-              <div className="min-w-0">
-                <p className="text-[13.5px] font-semibold text-ink">
-                  {p.name} already has an open visit today
-                </p>
-                <ul className="mt-[2px] text-[13px] leading-[19px] text-ink-2">
-                  {othersOpen.map((v) => (
-                    <li key={v.id}>{describeVisit(v)}</li>
-                  ))}
-                </ul>
-                <p className="mt-[4px] text-[13px] leading-[19px] text-ink-2">
-                  Nothing has been booked yet. Book a second visit with {chosenConsultant.name} only if the patient
-                  is to be seen in both clinics today.
-                </p>
-              </div>
-            </div>
-            <div className="flex shrink-0 flex-wrap gap-[8px]">
-              {/* The visits this warning named: the confirmation holds only while
-                  they are still the only ones open. */}
-              <input type="hidden" name="acknowledgedVisits" value={othersOpen.map((v) => v.id).join(",")} />
-              <SubmitButton name="confirmSecondVisit" value="1">
-                Book second visit
-              </SubmitButton>
-            </div>
-          </div>
+            <ul className="mt-[2px]">
+              {othersOpen.map((v) => (
+                <li key={v.id}>{describeVisit(v)}</li>
+              ))}
+            </ul>
+            <p className="mt-[4px]">
+              Nothing has been booked yet. Book a second visit with {chosenConsultant.name} only if the patient
+              is to be seen in both clinics today.
+            </p>
+          </Notice>
         )}
 
-        {/* ── 1 · Department ─────────────────────────────────────────────────
+        {/* ── Department ───────────────────────────────────────────────────
             Links, not client state — the URL is the selection, so back and a
-            pasted link both land on the same list of consultants. */}
-        <Panel
-          title={<StepTitle n={1} label="Department" />}
-          className="mb-4"
-          bodyClassName="p-[16px]"
-        >
-          <div className="flex flex-wrap gap-1.5">
-            {departments.map((d) => {
-              const active = d === selected;
-              return (
-                <Link
-                  key={d}
-                  href={`/patients/${p.id}/book-opd?department=${encodeURIComponent(d)}`}
-                  aria-current={active ? "true" : undefined}
-                  // The consultant count is supplementary: the link is named for
-                  // the department alone, so what it announces is what it does.
-                  aria-label={d}
-                  className={cn(
-                    "inline-flex h-9 items-center gap-2 rounded-[5px] border px-3 text-[13px] leading-none",
-                    active
-                      ? "border-accent bg-accent-soft font-semibold text-accent shadow-[inset_0_0_0_1px_var(--color-accent-border)]"
-                      : "border-line-2 bg-white text-ink-2 shadow-[var(--shadow-card)] hover:border-ink-3/40 hover:bg-surface-3"
-                  )}
-                >
-                  {d}
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "rounded px-1 py-px text-[10.5px] font-semibold tnum",
-                      active ? "bg-white/70 text-accent" : "bg-surface-2 text-ink-3"
-                    )}
-                  >
-                    {perDept.get(d) ?? 0}
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
+            pasted link both land on the same list of consultants. The count is
+            how many consultants sit behind each chip (supplementary: each link
+            is named for the department alone). */}
+        <Panel title="Department" className="mb-[20px]">
+          <ChoiceChips
+            items={departments.map((d) => ({
+              href: `/patients/${p.id}/book-opd?department=${encodeURIComponent(d)}`,
+              label: d,
+              current: d === selected,
+              count: perDept.get(d) ?? 0,
+            }))}
+          />
         </Panel>
 
-        {/* ── 2 · Consultant ─────────────────────────────────────────────── */}
+        {/* ── Consultant ───────────────────────────────────────────────────── */}
         <Panel
-          title={<StepTitle n={2} label="Consultant" note={`· ${selected}`} />}
+          title="Consultant"
+          note={selected}
           bodyClassName="p-0"
-          className="mb-4"
+          className="mb-[20px]"
           actions={
-            <span className="text-[11px] text-ink-3 tnum">
+            <span className="text-label text-ink-3 tnum">
               On duty {fmtDate(now)} · {deptLoad} booked in this department today
             </span>
           }
@@ -458,10 +410,10 @@ export default async function BookOpdPage({
           <Table>
             <THead>
               <tr>
-                <TH className="w-9" />
-                <TH className="w-[240px]">Consultant</TH>
+                <TH className="w-[44px]" />
+                <TH className="w-[260px]">Consultant</TH>
                 <TH>Qualification</TH>
-                <TH className="w-[140px]">Reg. No.</TH>
+                <TH className="w-[150px]">Reg. No.</TH>
                 <TH className="w-[164px]" numeric>
                   Booked Today
                 </TH>
@@ -491,7 +443,7 @@ export default async function BookOpdPage({
                         required
                         disabled={hasAppointment}
                         defaultChecked={c.id === chosenConsultant?.id}
-                        className="peer h-3.5 w-3.5 accent-accent align-middle"
+                        className="peer h-[16px] w-[16px] accent-accent align-middle"
                       />
                       <span
                         aria-hidden
@@ -499,10 +451,7 @@ export default async function BookOpdPage({
                       />
                     </TD>
                     <TD className="p-0">
-                      <label
-                        htmlFor={inputId}
-                        className="flex h-12 cursor-pointer items-center gap-2.5 px-2.5"
-                      >
+                      <label htmlFor={inputId} className="flex h-[48px] cursor-pointer items-center gap-[10px] px-[10px]">
                         {c.photoUrl ? (
                           // Decorative — the consultant's name is right beside it.
                           // eslint-disable-next-line @next/next/no-img-element
@@ -511,12 +460,10 @@ export default async function BookOpdPage({
                             alt=""
                             width={32}
                             height={32}
-                            className="h-8 w-8 shrink-0 rounded-full ring-1 ring-line-2"
+                            className="h-[32px] w-[32px] shrink-0 rounded-full ring-1 ring-line-2"
                           />
                         ) : null}
-                        <span className="min-w-0 truncate text-[13.5px] font-semibold leading-tight tracking-[-0.01em] text-ink">
-                          {c.name}
-                        </span>
+                        <span className="min-w-0 truncate text-body font-semibold text-ink">{c.name}</span>
                         {/* Booked with this consultant today: arrive the appointment (above) instead. */}
                         {hasAppointment && (
                           <Badge tone="neutral" className="shrink-0">
@@ -526,17 +473,14 @@ export default async function BookOpdPage({
                       </label>
                     </TD>
                     <TD className="p-0">
-                      <label
-                        htmlFor={inputId}
-                        className="flex h-12 cursor-pointer items-center px-2.5 text-ink-2"
-                      >
+                      <label htmlFor={inputId} className="flex h-[48px] cursor-pointer items-center px-[10px] text-ink-2">
                         {c.qualification}
                       </label>
                     </TD>
                     <TD className="p-0">
                       <label
                         htmlFor={inputId}
-                        className="flex h-12 cursor-pointer items-center px-2.5 text-[12px] tnum text-ink-2"
+                        className="flex h-[48px] cursor-pointer items-center px-[10px] font-mono text-label tnum text-ink-2"
                       >
                         {c.regNo}
                       </label>
@@ -544,23 +488,20 @@ export default async function BookOpdPage({
                     <TD className="p-0">
                       <label
                         htmlFor={inputId}
-                        className="flex h-12 cursor-pointer items-center justify-end gap-2.5 px-2.5"
+                        className="flex h-[48px] cursor-pointer items-center justify-end gap-[10px] pl-[10px] pr-gutter-sm sm:pr-gutter"
                       >
                         {/* Relative load, so a full list is visible without
                             reading the number. Neutral by design — the accent
-                            belongs to the selection, not to a measure. */}
-                        <span
-                          aria-hidden
-                          className="h-1 w-[56px] overflow-hidden rounded-full bg-surface-2"
-                        >
-                          <span
-                            className="block h-full rounded-full bg-ink-3"
-                            style={{ width: `${Math.round((booked / busiest) * 100)}%` }}
+                            belongs to the selection, not to a measure. The
+                            number beside it says it in words. */}
+                        <span aria-hidden className="w-[56px]">
+                          <Progress
+                            size="sm"
+                            total={busiest}
+                            segments={[{ value: booked, tone: "neutral", label: "booked" }]}
                           />
                         </span>
-                        <span className="w-4 text-right text-[13px] font-medium tnum text-ink">
-                          {booked}
-                        </span>
+                        <span className="w-[20px] text-right text-body-sm font-medium tnum text-ink">{booked}</span>
                       </label>
                     </TD>
                   </TR>
@@ -570,12 +511,8 @@ export default async function BookOpdPage({
           </Table>
         </Panel>
 
-        {/* ── 3 · Payer ──────────────────────────────────────────────────── */}
-        <Panel
-          title={<StepTitle n={3} label="Payer" />}
-          className="mb-4"
-          bodyClassName="px-[20px] py-[16px]"
-        >
+        {/* ── Payer ────────────────────────────────────────────────────────── */}
+        <Panel title="Payer" className="mb-[20px]">
           <FieldGrid>
             <Field
               label="Billed to"
@@ -594,19 +531,22 @@ export default async function BookOpdPage({
           </FieldGrid>
         </Panel>
 
-        <div className="flex items-center justify-between gap-4 rounded-md border border-line bg-white px-3.5 py-2.5 shadow-[var(--shadow-card)]">
-          <p className="text-[11.5px] text-ink-3">
+        <FormFooter
+          action={
+            <SubmitButton size="lg" disabled={!chosenConsultant}>
+              <CalendarPlus size={15} strokeWidth={2} />
+              Book OPD Visit
+            </SubmitButton>
+          }
+        >
+          <p>
             The visit joins today&rsquo;s OPD queue as{" "}
             <span className="font-semibold text-ink">
               {ENCOUNTER_STATUS[ENCOUNTER_STATUS_ORDER[0]]}
             </span>{" "}
             and moves forward from there.
           </p>
-          <SubmitButton size="lg" disabled={!chosenConsultant}>
-            <CalendarPlus size={15} strokeWidth={2} />
-            Book OPD Visit
-          </SubmitButton>
-        </div>
+        </FormFooter>
       </form>
     </>
   );

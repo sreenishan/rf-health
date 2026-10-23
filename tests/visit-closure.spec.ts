@@ -3,6 +3,7 @@ import {
   RUN,
   bookLatestFreeSlot,
   bookWalkIn,
+  chooseArrivalPayer,
   isoDay,
   loginName,
   noteForm,
@@ -503,6 +504,7 @@ test("an appointment arrival entered in error is cancelled; one left unseen stay
     const id = await bookLatestFreeSlot(page, today, consultantId, p.id, "Review of blood sugar readings");
     if (!id) return "";
     await page.goto(`/appointments/${id}`);
+    await chooseArrivalPayer(page);
     await page.getByRole("button", { name: "Mark Arrived", exact: true }).click();
     await expect(page.getByText(/^Arrival recorded\. The patient has joined today/).first()).toBeVisible();
     return id;
@@ -806,6 +808,7 @@ test("a follow-up whose appointment's visit was closed unseen goes back on the t
     await page.waitForURL(/\/appointments\?.*booked=\d+/);
     const appointmentId = new URL(page.url()).searchParams.get("booked") ?? "";
     await page.goto(`/appointments/${appointmentId}`);
+    await chooseArrivalPayer(page);
     await page.getByRole("button", { name: "Mark Arrived", exact: true }).click();
     await expect(page.getByText(/^Arrival recorded\. The patient has joined today/).first()).toBeVisible();
 
