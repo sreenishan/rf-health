@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckCircle2, ChevronDown, PencilLine, Printer, ShieldCheck } from "lucide-react";
+import { CheckCircle2, ChevronRight, Printer, ShieldCheck } from "lucide-react";
 import {
   amendLabResult,
   collectSample,
@@ -573,22 +573,20 @@ function RevisionForm({ ctx, test, stage }: { ctx: LabContext; test: LabTest; st
         {/* UI-30: the rare action recedes. Closed on arrival, so Release (or,
             once released, Open Report) is the screen's one strong action; a
             native disclosure, opened by its summary with or without script.
+            The summary is the wave's one disclosure row (the radiology Add
+            Addendum's): a chevron that turns, the words, the row's hover.
             The form around it (guard, hidden fields, button) is unchanged. */}
         <details data-revision-disclosure className="group/revise">
-          <summary
-            className={cn(
-              buttonVariants({ variant: "secondary" }),
-              "mx-gutter-sm my-[14px] cursor-pointer list-none sm:mx-gutter [&::-webkit-details-marker]:hidden"
-            )}
-          >
-            <PencilLine size={15} strokeWidth={2} aria-hidden />
-            {amending ? "Amend a released result…" : "Correct a value before release…"}
-            <ChevronDown
-              size={15}
+          <summary className="focus-inset flex min-h-[52px] cursor-pointer list-none items-center gap-[10px] px-gutter-sm py-[10px] hover:bg-surface-3 sm:px-gutter [&::-webkit-details-marker]:hidden">
+            <ChevronRight
+              size={16}
               strokeWidth={2}
               aria-hidden
-              className="transition-transform duration-150 group-open/revise:rotate-180 motion-reduce:transition-none"
+              className="shrink-0 text-ink-3 transition-transform duration-150 group-open/revise:rotate-90 motion-reduce:transition-none"
             />
+            <span className="min-w-0 text-body-sm font-medium text-ink">
+              {amending ? "Amend a released result…" : "Correct a value before release…"}
+            </span>
           </summary>
           <div className="border-t border-line">
             <Table density="compact">
