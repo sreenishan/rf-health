@@ -1,5 +1,4 @@
 import * as React from "react";
-import { AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -81,29 +80,6 @@ export function Label({
       )}
       {required && srRequired && <span className="sr-only"> (required)</span>}
     </label>
-  );
-}
-
-/**
- * A field's error message, in words, under its control (and hint): critical
- * text with a decorative icon. Give it an id and point the control at it with
- * `aria-describedby`, and set the control's `aria-invalid="true"` for the
- * critical edge. Field renders none itself.
- */
-export function FieldError({
-  id,
-  children,
-  className,
-}: {
-  id: string;
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <p id={id} className={cn("mt-[6px] flex items-start gap-[6px] text-caption font-medium text-critical", className)}>
-      <AlertCircle size={14} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0" />
-      <span className="min-w-0">{children}</span>
-    </p>
   );
 }
 

@@ -73,10 +73,15 @@ const GROUP_LABEL_ROW: Record<Exclude<RailMode, "collapsed">, string> = {
   auto: "mb-[6px] hidden items-center gap-[10px] px-[12px] xl:flex",
 };
 
-/** Short divider between groups in icon mode. Not rendered when expanded. */
+/**
+ * Short divider between groups in icon mode. Not rendered when expanded.
+ * 8px in from the group's padding, so its centre is the 44px item's (8 + 14 =
+ * 22): a visible rail scrollbar narrows the group, and mx-auto would then
+ * pull the divider off the icons' centre line (the items keep their place).
+ */
 const GROUP_DIVIDER: Record<Exclude<RailMode, "expanded">, string> = {
-  collapsed: "mx-auto mb-[10px] h-px w-[28px] bg-rail-line",
-  auto: "mx-auto mb-[10px] h-px w-[28px] bg-rail-line xl:hidden",
+  collapsed: "ml-[8px] mb-[10px] h-px w-[28px] bg-rail-line",
+  auto: "ml-[8px] mb-[10px] h-px w-[28px] bg-rail-line xl:hidden",
 };
 
 /** Item box: a full-width row with labels, a 44px square with icons only. */

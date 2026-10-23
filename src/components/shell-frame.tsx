@@ -360,7 +360,9 @@ function SidebarBody({
         <Link
           href="/"
           aria-label="RF Health home"
-          aria-describedby={mode !== "collapsed" ? hospitalId : undefined}
+          // The hospital describes the link in every mode: the visible name
+          // (hidden below xl in "auto"), or a screen-reader-only copy when collapsed.
+          aria-describedby={hospitalId}
           {...tip.props(`RF Health home, ${hospital.name}`)}
           className="flex min-w-0 items-center gap-[12px] rounded-control"
         >
@@ -370,12 +372,16 @@ function SidebarBody({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/rf-health-mark.png" alt="" width={32} height={32} className="h-[32px] w-[32px]" />
           </span>
-          {mode !== "collapsed" && (
+          {mode !== "collapsed" ? (
             <span className={BRAND_WORDS[mode]}>
               <span className="block text-[15px] font-semibold leading-[18px] tracking-[0.02em] text-white">RF HEALTH</span>
               <span id={hospitalId} className="block truncate text-caption text-rail-ink-2" title={hospital.name}>
                 {hospital.name}
               </span>
+            </span>
+          ) : (
+            <span id={hospitalId} className="sr-only">
+              {hospital.name}
             </span>
           )}
         </Link>

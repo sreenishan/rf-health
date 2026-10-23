@@ -199,7 +199,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
                   placeholder="Search patient name, UHID or phone"
                   aria-label="Search the patient register"
                   autoComplete="off"
-                  className="h-[38px] w-full rounded-[8px] border border-line-2 bg-white pl-[38px] pr-[12px] text-[13.5px] text-ink placeholder:text-ink-3/80 hover:border-[#b7c2cf] focus:border-accent focus:inset-ring-1 focus:inset-ring-accent focus:outline-none focus:ring-[3px] focus:ring-accent/15"
+                  className="h-[38px] w-full rounded-[8px] border border-line-2 bg-white pl-[38px] pr-[12px] text-[13.5px] text-ink placeholder:text-ink-3/80 hover:border-[#b7c2cf] focus:border-accent focus:inset-ring-1 focus:inset-ring-accent focus:outline-hidden focus:ring-[3px] focus:ring-accent/15"
                 />
               </label>
             </form>
