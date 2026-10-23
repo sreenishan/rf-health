@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { cn } from "@/lib/utils";
+import { TabNav } from "@/components/ui/tab-nav";
+import { CurrentTabInView } from "./current-tab";
 
 /**
  * Masters is the settings area: more than a handful of screens behind a single
@@ -20,27 +20,22 @@ export const TABS = [
   { href: "/masters/security", label: "Security", icon: "ShieldCheck" },
 ] as const;
 
+/**
+ * The sections below 1024px: the shared underline tabs (ui/tab-nav.tsx), one
+ * row that scrolls sideways, opened on the current section. Compact: eleven
+ * tabs, so the strip shows as many as it can and no icons. The pressed tab
+ * shows a spinner while its section loads.
+ */
 export function MastersNav({ active }: { active: string }) {
   return (
-    <nav aria-label="Masters sections" className="-mx-[4px] mb-[20px] overflow-x-auto px-[4px] lg:hidden">
-      <ul className="flex min-w-max gap-[4px] border-b border-line">
-        {TABS.map((t) => (
-          <li key={t.href}>
-            <Link
-              href={t.href}
-              aria-current={active === t.href ? "page" : undefined}
-              className={cn(
-                "-mb-px flex h-[40px] items-center border-b-2 px-[12px] text-[13px] font-medium whitespace-nowrap",
-                active === t.href
-                  ? "border-accent text-accent"
-                  : "border-transparent text-ink-2 hover:text-ink"
-              )}
-            >
-              {t.label}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
+    <TabNav
+      label="Masters sections"
+      density="compact"
+      pendingIndicator
+      className="lg:hidden"
+      items={TABS.map((t) => ({ href: t.href, label: t.label, current: active === t.href }))}
+    >
+      <CurrentTabInView />
+    </TabNav>
   );
 }

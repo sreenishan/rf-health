@@ -1,10 +1,12 @@
+import { Save } from "lucide-react";
 import { db, hospitalProfile } from "@/lib/db";
 import { HOSPITAL } from "@/lib/constants";
-import { PageHeader, Panel } from "@/components/ui/panel";
+import { Panel } from "@/components/ui/panel";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { saveHospitalProfile } from "@/app/actions/masters";
 import { MastersNav } from "./_lib/nav";
+import { FormFooter, MastersHeader } from "./_lib/section";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -30,10 +32,10 @@ export default async function MastersProfilePage() {
 
   return (
     <>
-      <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
+      <MastersHeader section="/masters" subtitle="The letterhead every printed document carries" />
       <MastersNav active="/masters" />
 
-      <Panel title="Hospital Profile (the letterhead)" className="max-w-3xl">
+      <Panel title="Letterhead Details" className="max-w-[880px]">
         <form action={saveHospitalProfile}>
           <FieldGrid>
             <Field label="Hospital Name" required span={8}>
@@ -62,9 +64,12 @@ export default async function MastersProfilePage() {
               <Input name="logoUrl" defaultValue={p.logoUrl ?? ""} placeholder="/logo.png" />
             </Field>
           </FieldGrid>
-          <div className="mt-4 flex justify-end border-t border-line pt-3">
-            <SubmitButton>Save Profile</SubmitButton>
-          </div>
+          <FormFooter>
+            <SubmitButton>
+              <Save size={15} strokeWidth={2} aria-hidden />
+              Save Profile
+            </SubmitButton>
+          </FormFooter>
         </form>
       </Panel>
     </>
