@@ -13,6 +13,7 @@ import { Field, FieldGrid, Select } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { CardLink } from "@/components/ui/card";
+import { Notice } from "@/components/ui/notice";
 import { Progress } from "@/components/ui/progress";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { canAct } from "@/lib/action-roles";
@@ -20,12 +21,7 @@ import { ENCOUNTER_STATUS, ENCOUNTER_STATUS_ORDER } from "@/lib/constants";
 import { bookableSpecialties } from "@/lib/specialties";
 import { awaitingAppointmentsToday, describeVisit, openVisitsToday } from "@/lib/open-visits";
 import { CLOSED_VISIT_STATUSES } from "@/lib/visit-closure";
-import {
-  AppointmentBadge,
-  ChoiceChips,
-  FormFooter,
-  Notice,
-} from "@/app/(app)/appointments/_lib/scheduling-ui";
+import { AppointmentBadge, ChoiceChips, FormFooter } from "@/app/(app)/appointments/_lib/scheduling-ui";
 import { cn, fmtDate, fmtTime } from "@/lib/utils";
 import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
@@ -318,6 +314,7 @@ export default async function BookOpdPage({
           <Notice
             tone="critical"
             role="alert"
+            className="mb-[20px]"
             title={
               <>
                 Not booked: {p.name} is already in today&rsquo;s queue with {refusedBy.consultantName}
@@ -336,6 +333,7 @@ export default async function BookOpdPage({
           <Notice
             tone="critical"
             role="alert"
+            className="mb-[20px]"
             title={
               <>
                 Not booked: {p.name} has a {fmtTime(refusedForAppointment.slotAt)} appointment with{" "}
@@ -356,6 +354,7 @@ export default async function BookOpdPage({
           <Notice
             tone="warn"
             role="alert"
+            className="mb-[20px]"
             title={<>{p.name} already has an open visit today</>}
             actions={
               <>

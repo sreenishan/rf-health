@@ -22,6 +22,7 @@ import { CardLink } from "@/components/ui/card";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
+import { Notice } from "@/components/ui/notice";
 import {
   HOLDS_SLOT,
   SESSIONS,
@@ -37,7 +38,7 @@ import {
   startOfDay,
   withParams,
 } from "../_lib/scheduling";
-import { ChoiceChips, FormFooter, Notice, PatientPicker } from "../_lib/scheduling-ui";
+import { ChoiceChips, FormFooter, PatientPicker } from "../_lib/scheduling-ui";
 import { chooseConsultant, chooseSlot } from "../_lib/booking-choice";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { readBookingReason } from "@/lib/booking-draft";
@@ -223,7 +224,7 @@ export default async function BookAppointmentPage({
           The action refuses the second booking and sends it back here saying
           exactly which slot went, and to whom. */}
       {refused && chosen && (
-        <Notice tone="critical">
+        <Notice tone="critical" className="mb-[20px]">
           <p>
             <span className="font-semibold text-ink">{slotLabel(refused)} was taken</span> while this form
             was open. {chosen.name} now has {taken.get(refused) ?? "another patient"} in that
@@ -232,7 +233,7 @@ export default async function BookAppointmentPage({
         </Notice>
       )}
       {refusedPassed && (
-        <Notice tone="critical">
+        <Notice tone="critical" className="mb-[20px]">
           <p>
             <span className="font-semibold text-ink">
               {slotLabel(refusedPassed)} on {fmtDate(day)} has passed.
@@ -244,7 +245,7 @@ export default async function BookAppointmentPage({
       {/* Asked for a slot (a cell on the day grid) that is not free any more:
           say so rather than quietly choosing another one. */}
       {unavailable && chosen && (
-        <Notice tone="warn">
+        <Notice tone="warn" className="mb-[20px]">
           <p>
             <span className="font-semibold text-ink">{slotLabel(unavailable)} is not available.</span>{" "}
             {taken.has(unavailable)
@@ -272,7 +273,7 @@ export default async function BookAppointmentPage({
           </p>
           <p className="mt-[6px] whitespace-pre-line text-body text-ink">{forFollowUp.instructions}</p>
           {fuClosed && (
-            <Notice tone="critical" className="mb-0 mt-[14px]">
+            <Notice tone="critical" className="mt-[14px]">
               <p>
                 <span className="font-semibold text-ink">
                   This follow-up is already {FOLLOW_UP_STATUS[forFollowUp.status as FollowUpStatus]?.toLowerCase() ?? forFollowUp.status}.
@@ -291,7 +292,7 @@ export default async function BookAppointmentPage({
           {/* Its consultant cannot be booked any more: say who and why, and
               choose nobody in their place (see chooseConsultant). */}
           {followUpUnbookable && (
-            <Notice tone="warn" className="mb-0 mt-[14px]">
+            <Notice tone="warn" className="mt-[14px]">
               <p>
                 <span className="font-semibold text-ink">{forFollowUp.consultantName} cannot be booked.</span> {unbookableWhy}{" "}
                 {chosen

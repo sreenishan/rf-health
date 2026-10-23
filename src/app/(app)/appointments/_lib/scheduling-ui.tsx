@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { AlertTriangle, Search, UserPlus, UserRoundSearch, type LucideIcon } from "lucide-react";
+import { Search, UserPlus, UserRoundSearch } from "lucide-react";
 import { FigureValue, type FigureTone } from "@/components/ui/stat";
-import { TONE_SOFT } from "@/components/ui/tone";
 import { asc, desc, ilike, or, sql } from "drizzle-orm";
 import { db, patient, type Patient } from "@/lib/db";
 import { ageSex, cn, fmtDate } from "@/lib/utils";
@@ -16,11 +15,12 @@ import { withParams } from "./scheduling";
 
 /**
  * The layer the scheduling screens share: the patient picker that the booking
- * form and the casualty intake open with, the notices, specialty chips and form
- * footer of the booking forms (/appointments/new, /patients/[id]/book-opd,
+ * form and the casualty intake open with, the specialty chips and form footer
+ * of the booking forms (/appointments/new, /patients/[id]/book-opd,
  * /appointments/[id]), and the casualty board's reading. Built from the shared
- * design-system pieces (`@/components/ui/*`); what is left here is this
- * module's own arrangement of them.
+ * design-system pieces (`@/components/ui/*`; the booking screens' notices are
+ * the shared `ui/notice.tsx`); what is left here is this module's own
+ * arrangement of them.
  */
 
 /* ── Readings ─────────────────────────────────────────────────────────────── */
@@ -327,55 +327,6 @@ export async function PatientPicker({
 }
 
 /* ── Booking form pieces ──────────────────────────────────────────────────── */
-
-/** The tones a booking screen's notice takes; its words always say it too. */
-export type NoticeTone = "critical" | "warn" | "info" | "ok";
-
-/**
- * A notice on a booking screen: a refusal that came back, a slot that is not
- * available, a visit already open today. The look of the shared inpatient
- * warning (InpatientNotice): the tone's soft ground and hairline, an icon in the
- * tone, a semibold first line in ink (a <p>, never a heading) and the detail in
- * secondary ink. `actions` (a confirmation button) sit on the right from 640px
- * and under the words below it. `role` and data-* attributes pass through (the
- * refusals are role="alert", as the booking tests read them).
- */
-export function Notice({
-  tone,
-  title,
-  icon: Icon = AlertTriangle,
-  actions,
-  children,
-  className,
-  ...rest
-}: {
-  tone: NoticeTone;
-  title?: React.ReactNode;
-  icon?: LucideIcon;
-  actions?: React.ReactNode;
-  children?: React.ReactNode;
-  className?: string;
-} & Omit<React.HTMLAttributes<HTMLDivElement>, "className" | "children" | "title">) {
-  return (
-    <div
-      {...rest}
-      className={cn(
-        "mb-[20px] flex flex-col gap-[12px] rounded-card border px-[16px] py-[14px] sm:flex-row sm:items-center sm:justify-between",
-        TONE_SOFT[tone],
-        className
-      )}
-    >
-      <div className="flex min-w-0 items-start gap-[10px]">
-        <Icon size={18} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0" />
-        <div className="min-w-0 text-body-sm leading-[19px] text-ink-2">
-          {title && <p className="text-body font-semibold text-ink">{title}</p>}
-          {children}
-        </div>
-      </div>
-      {actions && <div className="flex shrink-0 flex-wrap gap-[8px]">{actions}</div>}
-    </div>
-  );
-}
 
 /** One specialty chip: its link, its word, whether it is the one shown, and an optional count. */
 export type ChoiceChip = { href: string; label: string; current: boolean; count?: number };

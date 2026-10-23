@@ -19,6 +19,10 @@ import { pageShown } from "./support/ui";
  *         "Back to Appointments", "Back to Patient Record", "Book Second
  *         Visit", "Change Patient"). Specs press them by name, which
  *         Playwright matches without case.
+ *  One notice  The held-back and refusal warnings of the wave (the booking
+ *         screens' refusals and "already has an open visit today", the likely
+ *         duplicate registration, My Account's password alert) are one shared
+ *         piece, ui/notice.tsx, promoted from the booking screens' local copy.
  *
  * The rules over the source run without a browser; the rest are page views.
  * READ ONLY: sign-ins and page views (nothing is booked, arrived or changed).
@@ -31,6 +35,8 @@ const APPOINTMENT = "src/app/(app)/appointments/[id]/page.tsx";
 const NEW = "src/app/(app)/appointments/new/page.tsx";
 const BOOK_OPD = "src/app/(app)/patients/[id]/book-opd/page.tsx";
 const SCHEDULING_UI = "src/app/(app)/appointments/_lib/scheduling-ui.tsx";
+const REGISTER = "src/app/(app)/patients/new/page.tsx";
+const ACCOUNT = "src/app/(app)/account/page.tsx";
 
 /** The JSX of the one `<form action={markArrived}>` in a source file, up to its closing tag. */
 function arrivalForms(src: string): string[] {
@@ -83,6 +89,24 @@ test.describe("UI-B2-PREFILL: an appointment's arrival does not pre-select Cash"
     }
     test.skip(!found, "no appointment still to arrive in the demo data");
   });
+});
+
+/* ── One notice look across the wave ─────────────────────────────────────── */
+
+test("one Notice: the booking refusals, the duplicate registration and the password alert share ui/notice (no browser)", () => {
+  const shared = read("src/components/ui/notice.tsx");
+  expect(shared).toMatch(/export function Notice\b/);
+  expect(shared, "server-compatible").not.toMatch(/^\s*["']use client["']/);
+  expect(read(SCHEDULING_UI), "no local copy left in scheduling-ui").not.toMatch(/function Notice\b/);
+  for (const file of [APPOINTMENT, NEW, BOOK_OPD, REGISTER, ACCOUNT]) {
+    const src = read(file);
+    expect(src, `${file} imports the shared Notice`).toContain('import { Notice } from "@/components/ui/notice";');
+    // The hand-made warn callout with a 32px icon tile is gone.
+    expect(src, `${file}: no hand-made icon tile`).not.toMatch(/h-\[32px\] w-\[32px\][^"]*border-warn-border/);
+  }
+  // The hooks the specs read stay on the notices.
+  expect(read(REGISTER)).toMatch(/<Notice\s+tone="warn"\s+role="alert"/);
+  expect(read(ACCOUNT)).toMatch(/<Notice\s+tone="warn"\s+role="alert"\s+data-password-change-required/);
 });
 
 /* ── D-50 (UI-49): Title Case buttons on the booking screens ─────────────── */

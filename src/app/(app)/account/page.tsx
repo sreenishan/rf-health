@@ -6,6 +6,7 @@ import { ROLE_LABEL } from "@/lib/constants";
 import { PASSWORD_MIN_LENGTH, PASSWORD_RULE } from "@/lib/passwords";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
+import { Notice } from "@/components/ui/notice";
 import { PageHeader, Panel, Stat } from "@/components/ui/panel";
 
 export const dynamic = "force-dynamic";
@@ -43,25 +44,18 @@ export default async function AccountPage() {
       <PageHeader title="My Account" subtitle="Your sign-in details" />
       <div className="grid max-w-[880px] gap-[20px]">
         {passwordChangeRequired && (
-          <div
+          <Notice
+            tone="warn"
             role="alert"
             data-password-change-required
-            className="flex gap-[12px] rounded-card border border-warn-border bg-warn-soft px-gutter-sm py-[14px] text-body text-ink shadow-card sm:px-gutter"
+            icon={ShieldAlert}
+            title="Choose your own password to continue"
           >
-            <span
-              aria-hidden
-              className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-control border border-warn-border bg-surface text-warn"
-            >
-              <ShieldAlert size={16} strokeWidth={2} />
-            </span>
-            <div className="min-w-0">
-              <p className="font-semibold">Choose your own password to continue</p>
-              <p className="mt-[2px] text-ink-2">
-                Your password was set for you, by an administrator or when the system was set up. Change it below
-                before opening any other screen. Use the password you just signed in with as the current password.
-              </p>
-            </div>
-          </div>
+            <p className="mt-[2px]">
+              Your password was set for you, by an administrator or when the system was set up. Change it below
+              before opening any other screen. Use the password you just signed in with as the current password.
+            </p>
+          </Notice>
         )}
 
         <Panel title="Signed In As" bodyClassName="px-gutter py-[18px]">

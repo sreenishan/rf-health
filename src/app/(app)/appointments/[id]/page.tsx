@@ -49,6 +49,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardLink } from "@/components/ui/card";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
+import { Notice } from "@/components/ui/notice";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { StatCell } from "@/components/ui/stat";
 import {
@@ -65,7 +66,7 @@ import {
   withParams,
   type AppointmentStatus,
 } from "../_lib/scheduling";
-import { AppointmentBadge, Notice } from "../_lib/scheduling-ui";
+import { AppointmentBadge } from "../_lib/scheduling-ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { followUpBookHref, followUpFlags, followUpForAppointment } from "@/lib/follow-up";

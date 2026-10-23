@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { db, patient, first } from "@/lib/db";
 import { registerPatient } from "@/app/actions/patients";
 import { PageHeader, Panel } from "@/components/ui/panel";
+import { Notice } from "@/components/ui/notice";
 import { StatValue } from "@/components/ui/stat";
 import { Field, FieldGrid, FormSection, Input, Select, Textarea } from "@/components/ui/field";
 import { buttonVariants } from "@/components/ui/button";
@@ -76,34 +77,29 @@ export default async function NewPatientPage({
           Register Patient
         </SubmitButton>
         {match && (
-          <div
+          // The shared Notice: the same held-back warning as the booking
+          // screens' "already has an open visit today".
+          <Notice
+            tone="warn"
             role="alert"
-            className="mb-[20px] flex flex-col gap-[12px] rounded-card border border-warn-border bg-warn-soft px-gutter-sm py-[14px] shadow-card sm:flex-row sm:items-center sm:justify-between sm:px-gutter"
+            className="mb-[20px]"
+            title="This patient may already be registered"
+            actions={
+              <>
+                <Link href={`/patients/${match.id}`} className={buttonVariants({ variant: "secondary" })}>
+                  Open {match.uhid}
+                </Link>
+                <SubmitButton name="confirmDuplicate" value="1">
+                  Register as a New Patient
+                </SubmitButton>
+              </>
+            }
           >
-            <div className="flex min-w-0 items-start gap-[12px]">
-              <span
-                aria-hidden
-                className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-control border border-warn-border bg-surface text-warn"
-              >
-                <AlertTriangle size={16} strokeWidth={2} />
-              </span>
-              <div className="min-w-0">
-                <p className="text-body font-semibold text-ink">This patient may already be registered</p>
-                <p className="mt-[2px] text-label text-ink-2">
-                  {match.name} ({match.uhid}), {ageSex(match.age, match.sex)}, mobile {match.phone}, has the same name
-                  and mobile number. Open that record, or register a new patient if this is a different person.
-                </p>
-              </div>
-            </div>
-            <div className="flex shrink-0 flex-wrap gap-[8px] max-sm:pl-[44px]">
-              <Link href={`/patients/${match.id}`} className={buttonVariants({ variant: "secondary" })}>
-                Open {match.uhid}
-              </Link>
-              <SubmitButton name="confirmDuplicate" value="1">
-                Register as a New Patient
-              </SubmitButton>
-            </div>
-          </div>
+            <p className="mt-[2px]">
+              {match.name} ({match.uhid}), {ageSex(match.age, match.sex)}, mobile {match.phone}, has the same name and
+              mobile number. Open that record, or register a new patient if this is a different person.
+            </p>
+          </Notice>
         )}
         <div className="grid grid-cols-12 items-start gap-stack">
           <div className="col-span-12 min-w-0 xl:col-span-8">
