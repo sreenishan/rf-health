@@ -253,8 +253,13 @@ export default async function BookOpdPage({
                       <CalendarCheck size={15} strokeWidth={2} aria-hidden className="shrink-0 text-ink-3" />
                       {fmtTime(a.slotAt)}
                     </span>
-                    <span>with {a.consultantName}</span>
-                    <span className="text-ink-3">· {a.department}</span>
+                    {/* One run of text, the dot held to the name by a no-break
+                        space: on a phone the department wraps under it, never
+                        a line that starts with the dot. */}
+                    <span>
+                      with {a.consultantName}
+                      <span className="text-ink-3">{" "}· {a.department}</span>
+                    </span>
                     <AppointmentBadge status={a.status} />
                   </p>
                   <p className="mt-[4px] text-label text-ink-3">
