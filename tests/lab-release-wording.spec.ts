@@ -17,6 +17,10 @@ import { pageShown, panel } from "./support/ui";
  *  - The laboratory screens' own strings: "Awaiting Validation" (Pending
  *    Samples, Result Entry's figure and its panel) became "Awaiting Release";
  *    the Released Reports panel "Validated Reports" became "Released Reports".
+ *  - D-39 A also says "the laboratory releases" instead of "a pathologist
+ *    releases" (ui-batch23 D2-1: no pathologist role exists, GAP-006): no
+ *    laboratory screen names a pathologist (the order screen's own rule is in
+ *    lab-result-screen-rules.spec.ts).
  *  - Unchanged on purpose: the internal stage key `validated` and the stored
  *    columns `validated_at` / `validated_by` (no migration), and the print
  *    footer, which is with the advisers (D-40).
@@ -87,6 +91,17 @@ test("D-39: the laboratory screens say Awaiting Release and Released Reports, an
   expect(screenStrings(SCREENS["/lab/reports"]), "Released Reports").toContain("Released Reports");
 });
 
+test("D-39 A: the laboratory releases; no laboratory screen says a pathologist does", () => {
+  for (const [route, file] of Object.entries(SCREENS)) {
+    expect(
+      screenStrings(file).filter((s) => /pathologist/i.test(s)),
+      `${route}: no screen string names a pathologist`
+    ).toEqual([]);
+  }
+  expect(screenStrings(SCREENS["/lab/results"])).toContain("Nothing is waiting for release");
+  expect(screenStrings(SCREENS["/lab/reports"]).join(" ")).toContain("once the laboratory releases the entered results");
+});
+
 test("D-39 on a running server: the bench, Result Entry, the critical list and Released Reports never say Validated", async ({
   page,
 }) => {
@@ -95,6 +110,7 @@ test("D-39 on a running server: the bench, Result Entry, the critical list and R
     await page.goto(route);
     await pageShown(page);
     await expect(page.locator("#main-content"), route).not.toContainText(/validat/i);
+    await expect(page.locator("#main-content"), route).not.toContainText(/pathologist/i);
   }
 
   await page.goto("/lab/results");

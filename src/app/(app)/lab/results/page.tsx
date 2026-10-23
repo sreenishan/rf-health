@@ -24,9 +24,9 @@ import { canAct } from "@/lib/action-roles";
 export const dynamic = "force-dynamic";
 
 /**
- * The analyser bench, in the two states a technician and a pathologist care
- * about: samples on the bench with no numbers against them yet, and panels that
- * have numbers but no signature. The second list is the one that matters — an
+ * The analyser bench, in the two states the laboratory cares about: samples
+ * on the bench with no numbers against them yet, and panels that have
+ * numbers but no signature. The second list is the one that matters — an
  * unreleased result is invisible to the ward and unprintable, so anything
  * sitting there is work the hospital is waiting on.
  *
@@ -102,7 +102,7 @@ export default async function ResultEntryPage({
       />
 
       <div className="space-y-stack">
-        {/* ── Entered but not released: the queue a pathologist works ──────── */}
+        {/* ── Entered but not released: the queue the laboratory releases ──── */}
         <Panel
           className={toRelease.length > 0 ? "border-warn-border" : undefined}
           title="Awaiting Release"
@@ -113,7 +113,7 @@ export default async function ResultEntryPage({
             <EmptyState
               variant="compact"
               icon={<ClipboardCheck strokeWidth={1.75} />}
-              title="Nothing is waiting on a pathologist"
+              title="Nothing is waiting for release"
               message="Every panel entered so far has been released and is printable from the released reports screen."
             />
           ) : (

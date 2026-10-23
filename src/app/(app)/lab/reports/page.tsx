@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Released reports — the only laboratory work that exists outside the
- * laboratory. Everything listed here has a pathologist's release stamped on
+ * laboratory. Everything listed here has the laboratory's release stamped on
  * every analyte row, which is precisely what makes it printable.
  *
  * Newest first: a released report is looked up, not worked through. A report
@@ -91,7 +91,7 @@ export default async function ReleasedReportsPage({
           <EmptyState
             icon={<FileCheck strokeWidth={1.75} />}
             title="No report has been released yet"
-            message="A report appears here once a pathologist releases the entered results. Until then it stays inside the laboratory and cannot be printed."
+            message="A report appears here once the laboratory releases the entered results. Until then it stays inside the laboratory and cannot be printed."
             action={
               <Link href="/lab/results" className={buttonVariants({ size: "md" })}>
                 Go to Result Entry
