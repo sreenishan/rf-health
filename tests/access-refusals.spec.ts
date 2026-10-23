@@ -286,8 +286,8 @@ test("GAP-201: the quick view links an upcoming appointment only for roles that 
   try {
     // A patient with an appointment ahead.
     await desk.page.goto("/patients/3");
-    // The record's patient header names the patient in its first heading.
-    const heading = desk.page.locator("main").getByRole("heading", { level: 2 }).first();
+    // The record's patient header names the patient as the page's h1 (UI-25).
+    const heading = desk.page.locator("main").getByRole("heading", { level: 1 }).first();
     await expect(heading).toBeVisible();
     const name = (await heading.innerText()).trim();
     const uhid = (await desk.page.getByText(/^RFH\/\d{4}\/\d{5}$/).first().innerText()).trim();
