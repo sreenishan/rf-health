@@ -185,7 +185,7 @@ test("UI-22: released critical values come first, in words; the rest as Abnormal
   );
 });
 
-test("D-45: the gauge and the doctor's vitals history use the one rule", () => {
+test("D-45: the gauge and every vitals history use the one rule and the one renderer", () => {
   const vitals = read(VITALS);
   // The gauge's thresholds come from the shared rule, not from literals.
   expect(vitals).toContain('reading(v.temp, "Temp", "°F", (t) => (isFever(t) ? "Fever" : undefined))');
@@ -198,6 +198,13 @@ test("D-45: the gauge and the doctor's vitals history use the one rule", () => {
   const chart = read(CHART);
   expect(chart).toContain("<HistoryReading value={v.temp} flag={tempFlag(v.temp)} />");
   expect(chart).toContain("<HistoryReading value={v.spo2} flag={spo2Flag(v.spo2)} />");
+
+  // The nurse's history table (Record Vitals and the ward's Vitals Chart) draws
+  // its flags through the same renderer, with no local copy of it.
+  const nurse = read("src/app/(app)/nurse/_components/vitals.tsx");
+  expect(nurse).toContain("<HistoryReading value={v.temp} flag={tempFlag(v.temp)} />");
+  expect(nurse).toContain("<HistoryReading value={v.spo2} flag={spo2Flag(v.spo2)} />");
+  expect(nurse).not.toMatch(/function Flagged\b|data-vitals-flag=/);
 });
 
 const INPATIENTS = "src/app/(app)/doctor/inpatients/page.tsx";
