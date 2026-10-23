@@ -16,6 +16,12 @@ import { pageShown, panel, rx } from "./support/ui";
  *         it (#edit-form), so the form is in view however long the list above
  *         it is (below 1536px the form sits under the list).
  *
+ *  Presentation  The sections strip below 1024px is the shared underline tabs,
+ *         opened on the current section; this track's files speak the type
+ *         scale and spacing tokens; a line of facts under each title; the form
+ *         beside the list from 2xl and pinned there, under it below; Beds take
+ *         the Bed Board's tones.
+ *
  * The rules over the source run without a browser; the rest are page views as
  * the administrator. Read-only: an Edit link only opens a form, and nothing is
  * saved.
@@ -152,6 +158,126 @@ test.describe("UI-38: Edit jumps to the form", () => {
       const current = page.locator('tbody tr[aria-current="true"]');
       await expect(current).toHaveCount(1);
       await expect(current.getByRole("link", { name: `Edit ${name}`, exact: true })).toHaveCount(1);
+    });
+  }
+});
+
+/* ── Presentation: rules over the source ─────────────────────────────────── */
+
+/** Every file this track owns. */
+const OWN_FILES = [
+  "src/app/(app)/masters/layout.tsx",
+  NAV,
+  "src/app/(app)/masters/_lib/side-nav.tsx",
+  "src/app/(app)/masters/_lib/current-tab.tsx",
+  SECTION_LIB,
+  ...SECTIONS.map((s) => s.file),
+];
+
+test.describe("Presentation: the source", () => {
+  test("this track's files use the type scale and the px spacing: no px font sizes, numeric steps, one-off radii or raw white", () => {
+    for (const f of OWN_FILES) {
+      const src = read(f);
+      expect(src, `${f}: a type-scale token, not text-[Npx]`).not.toMatch(/\btext-\[\d/);
+      expect(src, `${f}: px spacing, not a numeric step (3.25px each here)`).not.toMatch(/\b(?:gap|m[tbxy]?|p[tbxy]?)-[1-9]/);
+      expect(src, `${f}: the three radii`).not.toMatch(/\brounded-\[/);
+      expect(src, `${f}: the surface token`).not.toMatch(/\bbg-white\b/);
+    }
+  });
+
+  test("below 1024px the sections are the shared underline tabs, opened on the current section", () => {
+    const nav = read(NAV);
+    expect(nav).toContain('import { TabNav } from "@/components/ui/tab-nav";');
+    expect(nav).toMatch(/<TabNav\s+label="Masters sections"/);
+    expect(nav).toContain('className="lg:hidden"');
+    expect(nav).toContain("<CurrentTabInView />");
+    const strip = read("src/app/(app)/masters/_lib/current-tab.tsx");
+    // Only the strip scrolls: never scrollIntoView, which would move the page off the #edit-form jump.
+    expect(strip).toContain("nav.scrollLeft =");
+    expect(strip).not.toContain("scrollIntoView");
+  });
+
+  test("Beds take the Bed Board's tones for the same states, with the same words", () => {
+    const src = read("src/app/(app)/masters/beds/page.tsx");
+    for (const [state, tone] of [
+      ["vacant", "ok"],
+      ["occupied", "info"],
+      ["reserved", "done"],
+      ["cleaning", "clean"],
+      ["maintenance", "neutral"],
+    ]) {
+      expect(src).toMatch(new RegExp(`\\n  ${state}: "${tone}",`));
+    }
+    for (const word of ["Vacant", "Occupied", "Reserved", "Cleaning", "Maintenance"]) expect(src).toContain(`"${word}"`);
+  });
+});
+
+/* ── Presentation: in the browser ────────────────────────────────────────── */
+
+test.describe("Presentation: the facts under each title", () => {
+  test.beforeEach(async ({ page }) => {
+    await signInAs(page, "admin");
+  });
+
+  const FACTS: { path: string; line: RegExp }[] = [
+    { path: "/masters", line: /^The letterhead every printed document carries$/ },
+    { path: "/masters/beds", line: /^[\d,]+ beds? in [\d,]+ wards? · [\d,]+ vacant · [\d,]+ occupied$/ },
+    { path: "/masters/consultants", line: /^[\d,]+ consultants? in [\d,]+ departments?$/ },
+    { path: "/masters/drugs", line: /^[\d,]+ drugs? · [\d,]+ forms?$/ },
+    { path: "/masters/payers", line: /^[\d,]+ payers?( · [\d,]+ (Cash|TPA|Corporate))+$/ },
+    { path: "/masters/icd", line: /^(First 80 codes, in code order|[\d,]+ codes?, in code order)$/ },
+  ];
+
+  for (const f of FACTS) {
+    test(`${f.path}: one line under the h1`, async ({ page }) => {
+      await page.goto(f.path);
+      await pageShown(page);
+      await expect(page.locator("h1 + div").first()).toHaveText(f.line);
+    });
+  }
+});
+
+test.describe("Presentation: the form beside the list from 2xl, under it below", () => {
+  test.beforeEach(async ({ page }) => {
+    await signInAs(page, "admin");
+  });
+
+  test("at 1600px the form sits beside the list, pinned; at 1280px it sits under the list", async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.goto("/masters/drugs");
+    await pageShown(page);
+    const place = () =>
+      page.evaluate(() => {
+        const form = document.getElementById("edit-form");
+        const list = form?.previousElementSibling;
+        if (!form || !list) return null;
+        const f = form.getBoundingClientRect();
+        const l = list.getBoundingClientRect();
+        return { beside: f.left >= l.right - 1, under: f.top >= l.bottom - 1, position: getComputedStyle(form).position };
+      });
+    await expect.poll(place).toEqual({ beside: true, under: false, position: "sticky" });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect.poll(place).toEqual({ beside: false, under: true, position: "static" });
+  });
+});
+
+test.describe("Presentation: phones", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test.beforeEach(async ({ page }) => {
+    await signInAs(page, "admin");
+  });
+
+  for (const s of SECTIONS.filter((x) => x.path === "/masters/payers" || x.path === "/masters/icd")) {
+    test(`${s.path}: the sections strip opens on "${s.title}", and only the strip scrolled`, async ({ page }) => {
+      await page.goto(s.path);
+      await pageShown(page);
+      const strip = page.getByRole("navigation", { name: "Masters sections" });
+      await expect(strip).toHaveCount(1);
+      const current = strip.getByRole("link", { name: s.title, exact: true });
+      await expect(current).toHaveAttribute("aria-current", "page");
+      await expect(current).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => window.scrollX)).toBe(0);
     });
   }
 });
