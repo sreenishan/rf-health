@@ -17,9 +17,7 @@ import {
   FormNote,
   MasterColumns,
   MastersHeader,
-  count,
   editingRow,
-  facts,
 } from "../_lib/section";
 import { requirePageAccess } from "@/lib/auth";
 
@@ -41,23 +39,17 @@ export default async function MastersPayersPage({
   const rows = await db.select().from(payer).orderBy(asc(payer.type), asc(payer.name));
   const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
 
-  // How many of each type, in the order the type list offers them.
-  const byType = Object.entries(PAYER_TYPE_LABEL)
-    .map(([type, label]) => ({ label, n: rows.filter((r) => r.type === type).length }))
-    .filter((t) => t.n > 0)
-    .map((t) => `${t.n.toLocaleString("en-IN")} ${t.label}`);
-
   return (
     <>
       <MastersHeader
         section="/masters/payers"
-        subtitle={facts(rows.length > 0 && count(rows.length, "payer"), ...byType)}
+        subtitle="Every payer, its type, the patient's co-pay and the room rate it covers"
       />
       <MastersNav active="/masters/payers" />
 
       <MasterColumns
         list={
-          <Panel title="All Payers" bodyClassName="p-0">
+          <Panel title={`Payers (${rows.length})`} bodyClassName="p-0">
             {rows.length === 0 ? (
               <EmptyState
                 icon={<Landmark strokeWidth={1.75} />}

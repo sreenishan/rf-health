@@ -16,9 +16,7 @@ import {
   FormNote,
   MasterColumns,
   MastersHeader,
-  count,
   editingRow,
-  facts,
 } from "../_lib/section";
 import { requirePageAccess } from "@/lib/auth";
 
@@ -56,25 +54,14 @@ export default async function MastersBedsPage({
       .orderBy(asc(ward.dailyRate), asc(bed.bedNumber));
   const editing = edit ? rows.find((r) => r.bed.id === Number(edit))?.bed : undefined;
 
-  const wardsWithBeds = new Set(rows.map((r) => r.bed.wardId)).size;
-  const vacant = rows.filter((r) => r.bed.status === "vacant").length;
-  const occupied = rows.filter((r) => r.bed.status === "occupied").length;
-
   return (
     <>
-      <MastersHeader
-        section="/masters/beds"
-        subtitle={facts(
-          rows.length > 0 && `${count(rows.length, "bed")} in ${count(wardsWithBeds, "ward")}`,
-          rows.length > 0 && `${vacant.toLocaleString("en-IN")} vacant`,
-          rows.length > 0 && `${occupied.toLocaleString("en-IN")} occupied`
-        )}
-      />
+      <MastersHeader section="/masters/beds" subtitle="Every bed, its ward and its state" />
       <MastersNav active="/masters/beds" />
 
       <MasterColumns
         list={
-          <Panel title="All Beds" bodyClassName="p-0">
+          <Panel title={`Beds (${rows.length})`} bodyClassName="p-0">
             {rows.length === 0 ? (
               <EmptyState
                 icon={<BedDouble strokeWidth={1.75} />}

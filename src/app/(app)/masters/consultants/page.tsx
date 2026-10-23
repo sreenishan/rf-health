@@ -16,9 +16,7 @@ import {
   FormFooter,
   MasterColumns,
   MastersHeader,
-  count,
   editingRow,
-  facts,
 } from "../_lib/section";
 import { requirePageAccess } from "@/lib/auth";
 
@@ -39,21 +37,17 @@ export default async function MastersConsultantsPage({
   const departments =
     editing && !specialties.includes(editing.department) ? [...specialties, editing.department] : specialties;
 
-  const filedUnder = new Set(rows.map((r) => r.department)).size;
-
   return (
     <>
       <MastersHeader
         section="/masters/consultants"
-        subtitle={facts(
-          rows.length > 0 && `${count(rows.length, "consultant")} in ${count(filedUnder, "department")}`
-        )}
+        subtitle="Every consultant, their department, qualification and registration number"
       />
       <MastersNav active="/masters/consultants" />
 
       <MasterColumns
         list={
-          <Panel title="All Consultants" bodyClassName="p-0">
+          <Panel title={`Consultants (${rows.length})`} bodyClassName="p-0">
             {rows.length === 0 ? (
               <EmptyState
                 icon={<Stethoscope strokeWidth={1.75} />}

@@ -9,7 +9,7 @@ import { TABS } from "./nav";
  * The pieces every Masters section is built from, on the shared design system
  * (src/components/ui): the section's own title, the list and its add/edit form
  * side by side, the row's Edit link, the row being edited, the form's footer
- * and its quiet notes, and the line of facts under the title. Presentation
+ * and its quiet notes. Presentation
  * only: each page reads its rows and passes them in. Server-compatible: no
  * "use client".
  */
@@ -53,12 +53,6 @@ export function editHref(section: MastersSection, id: number): string {
 /** "1 bed", "12 beds": a count and its noun, the number in the Indian grouping. */
 export function count(n: number, one: string, many = `${one}s`): string {
   return `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
-}
-
-/** The facts under a section's title, one line with a middle dot between them; nothing when there is none. */
-export function facts(...parts: (string | false | null | undefined)[]): string | undefined {
-  const line = parts.filter(Boolean).join(" · ");
-  return line || undefined;
 }
 
 /**

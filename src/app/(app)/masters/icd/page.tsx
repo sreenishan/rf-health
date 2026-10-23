@@ -16,7 +16,6 @@ import {
   MastersHeader,
   count,
   editingRow,
-  facts,
 } from "../_lib/section";
 import { requirePageAccess } from "@/lib/auth";
 
@@ -55,7 +54,7 @@ export default async function MastersIcdPage({
 
   return (
     <>
-      <MastersHeader section="/masters/icd" subtitle={facts(shown)} />
+      <MastersHeader section="/masters/icd" subtitle={shown} />
       <MastersNav active="/masters/icd" />
       {clash && (
         <p className="mb-[16px] flex items-start gap-[8px] rounded-card border border-critical-border bg-critical-soft px-[14px] py-[10px] text-label font-medium text-critical">

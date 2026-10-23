@@ -17,9 +17,7 @@ import {
   FormFooter,
   MasterColumns,
   MastersHeader,
-  count,
   editingRow,
-  facts,
 } from "../_lib/section";
 import { requirePageAccess } from "@/lib/auth";
 
@@ -35,19 +33,14 @@ export default async function MastersDrugsPage({
   const rows = await db.select().from(drug).orderBy(asc(drug.name));
   const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
 
-  const forms = new Set(rows.map((r) => r.form)).size;
-
   return (
     <>
-      <MastersHeader
-        section="/masters/drugs"
-        subtitle={facts(rows.length > 0 && count(rows.length, "drug"), rows.length > 0 && count(forms, "form"))}
-      />
+      <MastersHeader section="/masters/drugs" subtitle="Every drug, its form, strength, rate and reorder level" />
       <MastersNav active="/masters/drugs" />
 
       <MasterColumns
         list={
-          <Panel title="All Drugs" bodyClassName="p-0">
+          <Panel title={`Drug Formulary (${rows.length})`} bodyClassName="p-0">
             {rows.length === 0 ? (
               <EmptyState
                 icon={<Pill strokeWidth={1.75} />}

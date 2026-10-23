@@ -18,7 +18,7 @@ import { pageShown, panel, rx } from "./support/ui";
  *
  *  Presentation  The sections strip below 1024px is the shared underline tabs,
  *         opened on the current section; this track's files speak the type
- *         scale and spacing tokens; a line of facts under each title; the form
+ *         scale and spacing tokens; one line under each title; the form
  *         beside the list from 2xl and pinned there, under it below; Beds take
  *         the Bed Board's tones.
  *
@@ -217,25 +217,43 @@ test.describe("Presentation: the source", () => {
 
 /* ── Presentation: in the browser ────────────────────────────────────────── */
 
-test.describe("Presentation: the facts under each title", () => {
+/*
+ * One header pattern on all eleven sections (Wave 7 integration): under the h1
+ * a line saying what the section holds, and the list's count in its Panel
+ * title ("Beds (N)"), as Services, Wards, Specialties and Users have it.
+ */
+test.describe("Presentation: the line under each title, the count in the list's title", () => {
   test.beforeEach(async ({ page }) => {
     await signInAs(page, "admin");
   });
 
-  const FACTS: { path: string; line: RegExp }[] = [
+  const LINES: { path: string; line: RegExp; list?: RegExp }[] = [
     { path: "/masters", line: /^The letterhead every printed document carries$/ },
-    { path: "/masters/beds", line: /^[\d,]+ beds? in [\d,]+ wards? · [\d,]+ vacant · [\d,]+ occupied$/ },
-    { path: "/masters/consultants", line: /^[\d,]+ consultants? in [\d,]+ departments?$/ },
-    { path: "/masters/drugs", line: /^[\d,]+ drugs? · [\d,]+ forms?$/ },
-    { path: "/masters/payers", line: /^[\d,]+ payers?( · [\d,]+ (Cash|TPA|Corporate))+$/ },
+    { path: "/masters/beds", line: /^Every bed, its ward and its state$/, list: /^Beds \(\d+\)$/ },
+    {
+      path: "/masters/consultants",
+      line: /^Every consultant, their department, qualification and registration number$/,
+      list: /^Consultants \(\d+\)$/,
+    },
+    {
+      path: "/masters/drugs",
+      line: /^Every drug, its form, strength, rate and reorder level$/,
+      list: /^Drug Formulary \(\d+\)$/,
+    },
+    {
+      path: "/masters/payers",
+      line: /^Every payer, its type, the patient's co-pay and the room rate it covers$/,
+      list: /^Payers \(\d+\)$/,
+    },
     { path: "/masters/icd", line: /^(First 80 codes, in code order|[\d,]+ codes?, in code order)$/ },
   ];
 
-  for (const f of FACTS) {
+  for (const f of LINES) {
     test(`${f.path}: one line under the h1`, async ({ page }) => {
       await page.goto(f.path);
       await pageShown(page);
       await expect(page.locator("h1 + div").first()).toHaveText(f.line);
+      if (f.list) await expect(page.getByRole("heading", { level: 2, name: f.list })).toHaveCount(1);
     });
   }
 });
