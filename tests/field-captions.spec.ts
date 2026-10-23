@@ -8,21 +8,22 @@ import { expect, test } from "@playwright/test";
  * the billing, insurance and pharmacy screens are tied to their controls.
  *
  * Those screens caption their compact forms with `Cap`, one in each module
- * (insurance/_lib/ui.tsx, pharmacy/_lib/ui.tsx, and billing/_lib/figures.tsx
+ * (billing/_lib/figures.tsx, insurance/_lib/ui.tsx and pharmacy/_lib/ui.tsx
  * until Wave 6). It rendered a `<label>` with no `htmlFor` and no control
  * inside it, so a screen reader could not name the field ("Estimated amount ₹"
  * was read as an unnamed spin button). Now `Cap` takes a required `htmlFor`
  * and the control carries the matching `id`. Since Wave 6 (UI-34, WAVE-PLAN
- * section 12) the billing screen captions the same fields with the shared
- * `Label htmlFor` (@/components/ui/field) and billing keeps no `Cap` of its
- * own; the same rule reads its `<Label>`s.
+ * section 12) the billing and insurance screens caption the same fields with
+ * the shared `Label htmlFor` (@/components/ui/field) and keep no `Cap` of
+ * their own; the same rule reads their `<Label>`s.
  *
  * This is the rule over the source, read with the TypeScript compiler (no
  * server, no browser):
  * - each `Cap` renders `<label htmlFor={htmlFor}>`, and `htmlFor` is a required prop;
- * - the billing module keeps no `Cap`: its screen uses the shared `Label`;
+ * - the billing and insurance modules keep no `Cap`: their screens use the
+ *   shared `Label`;
  * - every `<Cap>` in src/app and src/components (and every `<Label>` of the
- *   billing screen) names, in `htmlFor`, the id of
+ *   billing and insurance screens) names, in `htmlFor`, the id of
  *   the control that follows it as its next element (an input, select,
  *   textarea or output, the labelable elements these forms use), written the
  *   same way in both places;
@@ -40,15 +41,27 @@ import { expect, test } from "@playwright/test";
 const REPO = path.resolve(__dirname, "..");
 const SOURCES = [path.join(REPO, "src", "app"), path.join(REPO, "src", "components")];
 
-const CAP_MODULES = ["src/app/(app)/insurance/_lib/ui.tsx", "src/app/(app)/pharmacy/_lib/ui.tsx"];
+const CAP_MODULES = ["src/app/(app)/pharmacy/_lib/ui.tsx"];
 
 /** The billing module, whose `Cap` copy Wave 6 replaced with the shared `Label` (UI-34). */
 const BILLING_FIGURES = "src/app/(app)/billing/_lib/figures.tsx";
 
-/** The screens whose captions are the shared `<Label htmlFor>` rather than a `<Cap>`: the billing screen's. */
-const LABEL_CAPTION_FILES = new Set(["src/app/(app)/billing/[encounterId]/page.tsx"]);
+/** The insurance module, whose `Cap` copy Wave 6 replaced with the shared `Label` (UI-34). */
+const INSURANCE_UI = "src/app/(app)/insurance/_lib/ui.tsx";
 
-/** The caption element of a file: `Label` on the screens above, `Cap` everywhere else. */
+/** The billing screen, whose captions are the shared `<Label htmlFor>` (Wave 6). */
+const BILLING_LABEL_FILES = ["src/app/(app)/billing/[encounterId]/page.tsx"];
+
+/** The insurance desk's screens, whose captions are the shared `<Label htmlFor>` (Wave 6). */
+const INSURANCE_LABEL_FILES = [
+  "src/app/(app)/insurance/[encounterId]/page.tsx",
+  "src/app/(app)/insurance/claims/[encounterId]/page.tsx",
+];
+
+/** The screens whose captions are the shared `<Label htmlFor>` rather than a `<Cap>`. */
+const LABEL_CAPTION_FILES = new Set([...BILLING_LABEL_FILES, ...INSURANCE_LABEL_FILES]);
+
+/** The caption element of a file: `Label` on the billing and insurance screens, `Cap` everywhere else. */
 const captionTag = (file: string) => (LABEL_CAPTION_FILES.has(file) ? "Label" : "Cap");
 
 /** The captions of each screen, as the report counted them (22 in all). */
@@ -134,7 +147,7 @@ function nextElement(el: Jsx): Jsx | undefined {
 
 type Caption = { file: string; line: number; text: string; problem: string | null };
 
-/** Every caption (`<Cap>`, or `<Label>` on the billing screen) in a source file, each with what is wrong with it (null when it names its control). */
+/** Every caption (`<Cap>`, or `<Label>` on the billing and insurance screens) in a source file, each with what is wrong with it (null when it names its control). */
 function captionsIn(sf: ts.SourceFile, tag = captionTag(rel(sf.fileName))): Caption[] {
   const caps: Jsx[] = [];
   const ids: { text: string; template: boolean; dynamic: boolean }[] = [];
@@ -207,7 +220,18 @@ test("the billing keeps no Cap of its own: its screen captions with the shared L
   const figures = parse(path.join(REPO, BILLING_FIGURES));
   const declared = figures.statements.some((s) => ts.isFunctionDeclaration(s) && s.name?.text === "Cap");
   expect(declared, `${BILLING_FIGURES} declares no Cap`).toBe(false);
-  for (const file of LABEL_CAPTION_FILES) {
+  for (const file of BILLING_LABEL_FILES) {
+    const text = fs.readFileSync(path.join(REPO, file), "utf8");
+    expect(text, `${file}: no <Cap>`).not.toMatch(/<Cap\b/);
+    expect(text, `${file}: Label from the shared field module`).toMatch(/import \{[^}]*\bLabel\b[^}]*\} from "@\/components\/ui\/field"/);
+  }
+});
+
+test("the insurance desk keeps no Cap of its own: its screens caption with the shared Label (UI-34, Wave 6)", () => {
+  const ui = parse(path.join(REPO, INSURANCE_UI));
+  const declared = ui.statements.some((s) => ts.isFunctionDeclaration(s) && s.name?.text === "Cap");
+  expect(declared, `${INSURANCE_UI} declares no Cap`).toBe(false);
+  for (const file of INSURANCE_LABEL_FILES) {
     const text = fs.readFileSync(path.join(REPO, file), "utf8");
     expect(text, `${file}: no <Cap>`).not.toMatch(/<Cap\b/);
     expect(text, `${file}: Label from the shared field module`).toMatch(/import \{[^}]*\bLabel\b[^}]*\} from "@\/components\/ui\/field"/);
@@ -222,7 +246,7 @@ test("every caption names the control that follows it", () => {
 });
 
 test("the 22 captions of the billing, insurance and pharmacy screens are all covered", () => {
-  // The billing screen's 6 are its <Label>s (Wave 6), the other 16 are <Cap>s.
+  // The billing screen's 6 and the insurance desk's 8 are their <Label>s (Wave 6); pharmacy's 8 are <Cap>s.
   const byFile: Record<string, string[]> = {};
   for (const c of captions()) (byFile[c.file] ??= []).push(c.text);
   expect(byFile).toEqual(EXPECTED);
