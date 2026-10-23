@@ -116,7 +116,11 @@ export function editingRow(on: boolean): { "aria-current"?: "true"; className?: 
   };
 }
 
-/** The column header over the row actions: no visible title, "Actions" for screen readers. */
+/**
+ * The row-actions column, on its header cell (no visible title; srLabel
+ * "Actions" for screen readers) and on each row's cell: as narrow as its link,
+ * right-aligned.
+ */
 export const ACTIONS_CELL = "w-[1%] text-right";
 
 /** The form's footer: a hairline, then its one submit button on the right. */
