@@ -103,7 +103,7 @@ export function PatientCell({
         )}
         {trailing && <span className="relative z-[1] inline-flex shrink-0">{trailing}</span>}
       </div>
-      <div className={cn("mt-[2px] text-[12px] leading-[16px] text-ink-3", truncate && "truncate")}>
+      <div className={cn("mt-[2px] text-caption text-ink-3", truncate && "truncate")}>
         {facts.map((f, i) => (
           <React.Fragment key={i}>
             {i > 0 && (

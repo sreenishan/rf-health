@@ -126,7 +126,7 @@ export async function PatientHeader({
                 <Name className="min-w-0 break-words text-[20px] font-semibold leading-[26px] tracking-[-0.02em] text-ink">
                   {name}
                 </Name>
-                <span className="rounded-chip border border-line bg-surface-3 px-[7px] py-[2px] font-mono text-[12px] leading-[16px] text-ink-2 tnum">
+                <span className="rounded-chip border border-line bg-surface-3 px-[7px] py-[2px] font-mono text-caption text-ink-2 tnum">
                   {patient.uhid}
                 </span>
                 {location && (
@@ -141,7 +141,7 @@ export async function PatientHeader({
                         <Stethoscope strokeWidth={2.25} />
                       )
                     }
-                    className="whitespace-normal px-[8px] text-[12px] leading-[18px] font-medium"
+                    className="whitespace-normal px-[8px] text-caption leading-[18px] font-medium"
                   >
                     {location.kind === "ipd" ? (
                       <span>

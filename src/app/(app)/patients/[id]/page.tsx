@@ -443,8 +443,8 @@ export default async function PatientProfilePage({
                       <TD className="text-ink-2">{r.frequency}</TD>
                       <TD className="text-ink-2">{r.duration}</TD>
                       <TD numeric className="font-medium">{r.quantity}</TD>
-                      <TD className="whitespace-nowrap text-[13px] tnum text-ink-2">{fmtDate(r.orderedAt)}</TD>
-                      <TD className="whitespace-nowrap text-[13px] text-ink-3">
+                      <TD className="whitespace-nowrap text-body-sm tnum text-ink-2">{fmtDate(r.orderedAt)}</TD>
+                      <TD className="whitespace-nowrap text-body-sm text-ink-3">
                         {e ? `${e.department} · ${(consultantAt(e, r.orderedAt) ?? { name: e.consultantName }).name}` : "–"}
                       </TD>
                     </TR>
@@ -482,7 +482,7 @@ export default async function PatientProfilePage({
                       className={l.flags.critical > 0 ? CRITICAL_ROW : undefined}
                     >
                       <TD className="font-semibold">{l.order.testName}</TD>
-                      <TD className="whitespace-nowrap text-[13px] tnum text-ink-2">{fmtDateTime(l.order.orderedAt)}</TD>
+                      <TD className="whitespace-nowrap text-body-sm tnum text-ink-2">{fmtDateTime(l.order.orderedAt)}</TD>
                       <TD className="text-ink-2">{(consultantAt(l.encounter, l.order.orderedAt) ?? l.consultant).name}</TD>
                       <TD>
                         <span className="flex flex-wrap items-center gap-1.5">
@@ -492,7 +492,7 @@ export default async function PatientProfilePage({
                           {l.order.amendedAt && <AmendedBadge />}
                         </span>
                       </TD>
-                      <TD className="text-[13px]">
+                      <TD className="text-body-sm">
                         {l.resultCount === 0 ? (
                           <span className="text-ink-3">Awaiting results</span>
                         ) : l.abnormalCount > 0 ? (
@@ -507,13 +507,13 @@ export default async function PatientProfilePage({
                           <span className="text-ok">All {l.resultCount} within range</span>
                         )}
                         {amended.get(l.order.id)?.map((v) => (
-                          <span key={v.resultId} data-amended-value className="mt-[4px] block text-[12.5px] text-ink">
+                          <span key={v.resultId} data-amended-value className="mt-[4px] block text-label text-ink">
                             {v.analyte}: <span className="font-semibold">{v.value}{v.unit ? ` ${v.unit}` : ""}</span>
                             <OriginalValue original={v.original} unit={v.unit} wrap={!v.unit} />
                           </span>
                         ))}
                         {l.order.amendedAt && (
-                          <span className="mt-[2px] block text-[12px] text-ink-3">Amended {fmtDateTime(l.order.amendedAt)}</span>
+                          <span className="mt-[2px] block text-caption text-ink-3">Amended {fmtDateTime(l.order.amendedAt)}</span>
                         )}
                       </TD>
                       <TD className="text-right">
@@ -522,7 +522,7 @@ export default async function PatientProfilePage({
                             View report
                           </TextLink>
                         ) : (
-                          <span className="text-[13px] text-ink-3">Not released</span>
+                          <span className="text-body-sm text-ink-3">Not released</span>
                         )}
                       </TD>
                     </TR>
@@ -553,14 +553,14 @@ export default async function PatientProfilePage({
                     <TR key={r.order.id} data-imaging-order={r.order.id}>
                       <TD className="font-semibold">{r.order.studyName}</TD>
                       <TD className="text-ink-2">{r.order.modality}</TD>
-                      <TD className="whitespace-nowrap text-[13px] tnum text-ink-2">{fmtDateTime(r.order.orderedAt)}</TD>
+                      <TD className="whitespace-nowrap text-body-sm tnum text-ink-2">{fmtDateTime(r.order.orderedAt)}</TD>
                       <TD className="text-ink-2">{(consultantAt(r.encounter, r.order.orderedAt) ?? r.orderedBy).name}</TD>
                       <TD>
                         <Badge tone={RADIOLOGY_TONE[r.order.status] ?? "neutral"} dot>
                           {RADIOLOGY_STATUS[r.order.status as keyof typeof RADIOLOGY_STATUS] ?? r.order.status}
                         </Badge>
                       </TD>
-                      <TD className="max-w-[320px] text-[13px] text-ink-2">
+                      <TD className="max-w-[320px] text-body-sm text-ink-2">
                         <span className="line-clamp-2">{r.report?.impression ?? "–"}</span>
                         <AddendaList addenda={addenda.get(r.order.id) ?? []} variant="compact" />
                       </TD>
@@ -570,7 +570,7 @@ export default async function PatientProfilePage({
                             View report
                           </TextLink>
                         ) : (
-                          <span className="text-[13px] text-ink-3">Not reported</span>
+                          <span className="text-body-sm text-ink-3">Not reported</span>
                         )}
                       </TD>
                     </TR>
@@ -679,7 +679,7 @@ export default async function PatientProfilePage({
                         <span className="flex flex-wrap items-baseline gap-x-[8px] text-body font-semibold text-ink">
                           {d.kind}
                           {d.number && (
-                            <span data-document-number className="font-mono text-[12px] font-medium text-ink-2 tnum">
+                            <span data-document-number className="font-mono text-caption font-medium text-ink-2 tnum">
                               {d.number}
                             </span>
                           )}
@@ -771,7 +771,7 @@ function VisitsTable({
           const stay = stayByEnc.get(e.id);
           return (
             <TR key={e.id}>
-              <TD className="whitespace-nowrap text-[13px] tnum text-ink-2">{fmtDateTime(e.startedAt)}</TD>
+              <TD className="whitespace-nowrap text-body-sm tnum text-ink-2">{fmtDateTime(e.startedAt)}</TD>
               <TD>
                 <Badge tone={e.type === "opd" ? "neutral" : "info"}>{e.type.toUpperCase()}</Badge>
               </TD>
@@ -788,15 +788,15 @@ function VisitsTable({
                       {consultWrites ? (compact ? "Open" : "Open consultation") : compact ? "View" : "View visit"}
                     </TextLink>
                   ) : (
-                    <span className="text-[13px] text-ink-3">OPD visit</span>
+                    <span className="text-body-sm text-ink-3">OPD visit</span>
                   )
                 ) : stay ? (
-                  <span className="text-[13px] text-ink-3">
+                  <span className="text-body-sm text-ink-3">
                     Stay {fmtDate(stay.admittedAt)}
                     {stay.dischargedAt ? ` to ${fmtDate(stay.dischargedAt)}` : ", ongoing"}
                   </span>
                 ) : (
-                  <span className="text-[13px] text-ink-3">Inpatient stay</span>
+                  <span className="text-body-sm text-ink-3">Inpatient stay</span>
                 )}
               </TD>
             </TR>
@@ -985,7 +985,7 @@ function Overview({
 
         <Panel title="Registration" bodyClassName={RAIL_BODY}>
           <RailList>
-            <RailRow size="md" label="UHID" value={<span className="font-mono text-[12.5px]">{p.uhid}</span>} />
+            <RailRow size="md" label="UHID" value={<span className="font-mono text-label">{p.uhid}</span>} />
             <RailRow size="md" label="Registered" value={fmtDate(p.createdAt)} />
             <RailRow size="md" label="Age / Sex" value={`${p.age} years · ${SEX_LABEL[p.sex]}`} />
             <RailRow size="md" label="Mobile" value={p.phone} />

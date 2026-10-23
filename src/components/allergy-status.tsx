@@ -32,7 +32,7 @@ export const NOT_RECORDED = "Allergies not recorded";
  * The chip shape the banner and the quick view share: 12px type on a 20px line, the chip radius, and the
  * status tones' soft ground, hairline and text (ui/tone, the one set every status surface uses).
  */
-const CHIP = "inline-flex items-center gap-[5px] rounded-chip border px-[7px] text-[12px] leading-[20px]";
+const CHIP = "inline-flex items-center gap-[5px] rounded-chip border px-[7px] text-caption leading-[20px]";
 
 /**
  * The banner chip for the two states that have no red strip. Renders nothing
@@ -117,7 +117,7 @@ export function BloodGroupChip({ group }: { group: string }) {
   return (
     <span
       data-blood-group
-      className="inline-flex items-center rounded-chip border border-line-2 bg-surface-3 px-[6px] text-[12px] font-semibold leading-[20px] text-ink tnum"
+      className="inline-flex items-center rounded-chip border border-line-2 bg-surface-3 px-[6px] text-caption font-semibold leading-[20px] text-ink tnum"
     >
       {group}
     </span>
