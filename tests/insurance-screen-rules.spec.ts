@@ -22,7 +22,7 @@ import { expect, test } from "@playwright/test";
  *   the Raise Claim panel, the bill links, GAP-201's billing link rule.
  *
  * The approved changes on these screens have their own specs: UI-52
- * (insurance-day-runs-rules, insurance-screens), D-17's claim line
+ * (insurance-day-runs-rules, insurance-day-runs), D-17's claim line
  * (claim-outstanding-rules, insurance-screens), D-43's Submit Claim confirm
  * (claim-confirm-rules, insurance-screens).
  */

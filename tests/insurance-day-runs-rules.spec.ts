@@ -22,7 +22,7 @@ import { dayBlocks, dayOf, MIN_RUN, type DayBlock, type DayLine } from "../src/a
  *   button with aria-expanded and aria-controls naming the days' tbody, which
  *   starts hidden (also in the server HTML).
  *
- * The screen itself is driven in tests/insurance-screens.spec.ts.
+ * The screen itself is driven in tests/insurance-day-runs.spec.ts.
  */
 
 const REPO = path.resolve(__dirname, "..");
