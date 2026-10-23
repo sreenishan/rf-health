@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { generateFinalBill } from "./support/final-bill";
 import { fillRemainingRequired, pageShown, panel, rx } from "./support/ui";
 import {
   RUN,
@@ -871,7 +872,7 @@ test("after same-day moves the bill has the days of the stay without them, at th
 
   await page.getByRole("button", { name: /^Post All/ }).click();
   await expect(page.getByText("All pending charges posted to the bill.")).toBeVisible();
-  await page.getByRole("button", { name: "Generate Final Bill" }).first().click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${a!.encounterId}$`));
   // The line itself ("Room Rent · <ward> · Day 1"), not the category's heading or subtotal row.
   const printed = page.locator("tbody tr").filter({ hasText: /Room Rent · / });

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { confirmVoidBill, generateFinalBill } from "./support/final-bill";
 import { fillField, fillRemainingRequired, pageShown, panel, rowFor } from "./support/ui";
 import { RUN, bookWalkIn, noteForm, openConsultation, registerPatient, signInAs, type NewPatient } from "./support/journey";
 import { ENCOUNTER_STATUS } from "../src/lib/constants";
@@ -64,7 +65,7 @@ async function finalBill(page: Page, visit: string) {
     await postAll.first().click();
     await expect(page.getByText("All pending charges posted to the bill.").first()).toBeVisible();
   }
-  await page.getByRole("button", { name: "Generate Final Bill" }).first().click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${visit}$`));
 }
 
@@ -145,7 +146,7 @@ test("setup: three walk-ins; one consulted, billed and its bill voided", async (
   await page.goto(`/billing/${voidedVisit}`);
   await pageShown(page);
   await page.locator('select[name="reason"]').first().selectOption("Incorrect charges posted");
-  await page.getByRole("button", { name: "Void Bill" }).click();
+  await confirmVoidBill(page);
   await expect(page.getByText(/voided\. Correct the charges/).first()).toBeVisible();
 });
 
