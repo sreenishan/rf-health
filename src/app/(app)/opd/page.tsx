@@ -107,7 +107,9 @@ export default async function OpdQueuePage() {
             >
               <CalendarClock size={16} strokeWidth={2} />
             </span>
-            <p data-expected-today={expected} className="min-w-0 flex-1 text-body text-ink-2">
+            {/* A 240px basis: on a phone the link drops under the line instead
+                of squeezing it into four short lines beside the icon. */}
+            <p data-expected-today={expected} className="min-w-0 flex-1 basis-[240px] text-body text-ink-2">
               Expected by appointment today:{" "}
               <span className="font-semibold text-ink tnum">{expected.toLocaleString("en-IN")}</span> still to arrive
             </p>
