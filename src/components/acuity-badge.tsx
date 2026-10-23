@@ -1,4 +1,5 @@
 import { StatusPill } from "@/components/ui/badge";
+import { PILL } from "@/components/queue-table-classes";
 import { cn } from "@/lib/utils";
 import { acuityMeta } from "@/app/(app)/appointments/_lib/scheduling";
 
@@ -24,7 +25,7 @@ export function AcuityBadge({ level, className }: { level: string | null; classN
       data-acuity={meta.value}
       className={cn("mt-[4px] flex flex-wrap items-center gap-x-[6px] gap-y-[2px]", className)}
     >
-      <StatusPill tone={meta.tone} className="h-[22px] px-[8px] py-0 leading-none">
+      <StatusPill tone={meta.tone} className={PILL}>
         {meta.label}
       </StatusPill>
       <span className="text-[11px] font-medium leading-none text-ink-3">Casualty</span>

@@ -19,6 +19,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FigureValue, StatCell } from "@/components/ui/stat";
 import { buttonVariants } from "@/components/ui/button";
 import { PatientCell } from "@/components/patient-cell";
+import { TH } from "@/components/queue-table-classes";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +38,8 @@ export const dynamic = "force-dynamic";
  *    the facts in two columns, then Ward Chart at full width.
  *
  * Explicit ARIA roles keep the table semantics when CSS changes the display.
+ * The column header is the queues' own (TH, @/components/queue-table-classes);
+ * the rows switch at 860px, this list's breakpoint, so their classes are here.
  * Every class is written out in full so Tailwind's source scan finds it.
  */
 
@@ -64,13 +67,6 @@ const LABELLED = [
   "before:mb-[2px] before:block before:text-[11px] before:font-semibold before:uppercase before:leading-[16px] before:tracking-[0.06em] before:text-ink-3",
   "before:content-[attr(data-label)]",
   "@min-[860px]:before:content-none",
-].join(" ");
-
-/** A column header: light, uppercase micro type, pinned under the app header. */
-const TH = [
-  "sticky top-[61px] z-10 h-[40px] bg-surface-3 px-[8px] text-left align-middle",
-  "text-[11px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap text-ink-3",
-  "shadow-[inset_0_-1px_0_var(--color-line)] first:pl-[20px] last:pr-[20px]",
 ].join(" ");
 
 /**

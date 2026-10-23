@@ -21,7 +21,7 @@ import { StatusBadge, StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { PatientCell } from "@/components/patient-cell";
 import { AcuityBadge } from "@/components/acuity-badge";
-import { CELL, LABELLED, ROW, TABLE_MODE, TH } from "@/components/queue-table-classes";
+import { CELL, LABELLED, PILL, ROW, TABLE_MODE, TH } from "@/components/queue-table-classes";
 import { acuityMeta } from "@/app/(app)/appointments/_lib/scheduling";
 import {
   STILL_TO_BE_SEEN,
@@ -45,9 +45,6 @@ export const dynamic = "force-dynamic";
 
 /** Typed status key — never a loose literal in a screen. */
 const WAITING: EncounterStatus = "waiting";
-
-/** Badges on a queue row share one height so the Patient and Status columns line up (the OPD Queue's, #22). */
-const PILL = "h-[22px] px-[8px] py-0 leading-none";
 
 /**
  * A row action: full width in its column, one line, a visible keyboard focus

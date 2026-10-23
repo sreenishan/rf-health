@@ -1,10 +1,11 @@
 /**
- * The OPD queue's one responsive structure, as class lists: the shared copy for
- * every OPD queue (the doctor's #22 and the nurse's, Wave 3). The values are
- * byte for byte those of `src/app/(app)/doctor/_components/queue-table-classes.ts`
- * (released), so that file can become a named re-export of this one with no
- * visible change. Every class is written out in full so Tailwind's source scan
- * finds it.
+ * The OPD queue's one responsive structure, as class lists: the one copy for
+ * every queue table (the doctor's OPD Queue #22, whose local
+ * `doctor/_components/queue-table-classes.ts` is a named re-export of this
+ * file, the nurse's OPD queue and the casualty board; Ward Patients takes the
+ * column header). The values are byte for byte the released OPD Queue's, so
+ * the released page renders as before. Every class is written out in full so
+ * Tailwind's source scan finds it.
  *
  * The queue is always a single <table> with one <tr> per visit (tests find
  * visits by `table tbody tr` and role row, so there is never a second copy of
@@ -66,3 +67,10 @@ export const TH = [
   "text-[11px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap text-ink-3",
   "shadow-[inset_0_-1px_0_var(--color-line)] first:pl-[20px] last:pr-[20px]",
 ].join(" ");
+
+/**
+ * A pill on a queue row (status, triage, "Vitals overdue"): one 22px height,
+ * so the pills of a row line up (the OPD Queue's QueueStatusBadge and
+ * QueueTriageBadge use the same classes).
+ */
+export const PILL = "h-[22px] px-[8px] py-0 leading-none";

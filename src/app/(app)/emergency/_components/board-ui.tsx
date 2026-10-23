@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FIGURE_SIZE, FIGURE_TONE, FigureValue, StatCell } from "@/components/ui/stat";
 import { TONE_FILL } from "@/components/ui/tone";
 import { PatientCell } from "@/components/patient-cell";
+import { CELL, LABELLED, PILL, TABLE_MODE, TH } from "@/components/queue-table-classes";
 import { CloseVisitControl } from "@/components/visit-closure";
 import { acuityMeta, waitLabel } from "../../appointments/_lib/scheduling";
 import type { CasualtyRow } from "../_lib/board";
@@ -154,9 +155,10 @@ export function BoardSummary({
 /* ── The board ────────────────────────────────────────────────────────────── */
 
 /*
- * One responsive structure, as on the OPD Queue (#22): a single <table> with
- * one <tr> per arrival at every width (tests find arrivals by role row), laid
- * out by the card's own width (`@container`):
+ * One responsive structure, the OPD Queue's (#22), from the shared class lists
+ * (@/components/queue-table-classes): a single <table> with one <tr> per
+ * arrival at every width (tests find arrivals by role row), laid out by the
+ * card's own width (`@container`):
  *  - from 1080px: a real table, its light header row pinned under the app
  *    header (61px), thin separators, every cell vertically centred;
  *  - 640 to 1079px: each row a compact grid: patient and acuity on the first
@@ -166,11 +168,12 @@ export function BoardSummary({
  *    the wait and arrival side by side, then the complaint, the consultant and
  *    the stage, nothing scrolled sideways.
  * Explicit ARIA roles keep the table semantics when CSS changes the display.
+ * Only the row's grid is the board's own: its columns differ from a queue's.
  */
 
-const TABLE = "block w-full border-separate border-spacing-0 text-body @min-[1080px]:table";
-const THEAD = "hidden @min-[1080px]:table-header-group";
-const TBODY = "block divide-y divide-line @min-[1080px]:table-row-group @min-[1080px]:divide-y-0";
+const TABLE = cn("block w-full border-separate border-spacing-0 text-body", TABLE_MODE.table);
+const THEAD = cn("hidden", TABLE_MODE.thead);
+const TBODY = cn("block divide-y divide-line", TABLE_MODE.tbody);
 
 const ROW = [
   "relative grid grid-cols-2 items-start gap-x-[16px] gap-y-[10px] px-[16px] py-[14px]",
@@ -178,30 +181,6 @@ const ROW = [
   "@min-[640px]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.95fr)] @min-[640px]:gap-y-[8px] @min-[640px]:px-[20px]",
   "@min-[1080px]:table-row @min-[1080px]:p-0",
 ].join(" ");
-
-const CELL = [
-  "block min-w-0",
-  "@min-[1080px]:table-cell @min-[1080px]:px-[8px] @min-[1080px]:py-[12px] @min-[1080px]:align-middle @min-[1080px]:border-t @min-[1080px]:border-line",
-  "@min-[1080px]:first:pl-[20px] @min-[1080px]:last:pr-[20px]",
-  // The header's own line sits under the first row: no double rule.
-  "[tr:first-child>&]:border-t-0",
-].join(" ");
-
-/** A caption above a fact in the compact layouts, from the cell's `data-label` (CSS text: never in the row's text). */
-const LABELLED = [
-  "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
-  "before:content-[attr(data-label)]",
-  "@min-[1080px]:before:content-none",
-].join(" ");
-
-const TH = [
-  "sticky top-[61px] z-10 h-[40px] bg-surface-3 px-[8px] text-left align-middle",
-  "text-micro font-semibold uppercase tracking-[0.06em] whitespace-nowrap text-ink-3",
-  "shadow-[inset_0_-1px_0_var(--color-line)] first:pl-[20px] last:pr-[20px]",
-].join(" ");
-
-/** Pills on a board row share one height, as on the OPD Queue. */
-const PILL = "h-[22px] px-[8px] py-0 leading-none";
 
 /** The Close visit trigger as a quiet text chip that tints on hover (the OPD Queue's row action). */
 const CLOSE_TRIGGER = cn(
