@@ -219,7 +219,9 @@ test("Record Vitals draws no breadcrumb of its own; its title, panels and form a
   await expect(page.getByRole("heading", { level: 1, name: "Record Vitals" })).toBeVisible();
   // One breadcrumb only: the app header's (the page draws none of its own).
   await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
-  await expect(page.locator("#main-content").getByRole("link", { name: "OPD Queue" })).toHaveCount(0);
+  await expect(page.locator("#main-content").getByRole("link", { name: "OPD Queue", exact: true })).toHaveCount(0);
+  // The way back the old breadcrumb gave is the header action (Wave 3 integration).
+  await expect(page.locator("#main-content").getByRole("link", { name: "Back to OPD Queue" })).toHaveAttribute("href", "/nurse");
   await expect(page.getByText(DEPARTMENT).first()).toBeVisible();
   await expect(panel(page, /^Observations$/).locator('input[name="bp"]')).toBeVisible();
   await expect(page.getByRole("button", { name: "Save Vitals" })).toBeVisible();

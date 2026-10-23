@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, Siren } from "lucide-react";
+import { Siren } from "lucide-react";
 import { asc, eq } from "drizzle-orm";
 import { consultant, db, patient, payer, first } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
@@ -11,7 +11,7 @@ import {
   TRIAGE_LEVELS,
 } from "@/lib/constants";
 import { bookableSpecialties } from "@/lib/specialties";
-import { cn, fmtDateTime } from "@/lib/utils";
+import { fmtDateTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
@@ -24,6 +24,7 @@ import { readCasualtyComplaint } from "@/lib/casualty-draft";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 import { HeadingFacts } from "@/components/heading-facts";
+import { BackLink } from "@/components/back-link";
 import { AcuityChoice, ArrivalFooter } from "../_components/intake-ui";
 import {
   ArrivalSentence,
@@ -148,13 +149,9 @@ export default async function CasualtyIntakePage({
         title="Casualty Arrival"
         subtitle={<HeadingFacts facts={["Emergency department", `triaged ${fmtDateTime(now)}`]} />}
         actions={
-          <Link
-            href="/emergency"
-            className={cn(buttonVariants({ variant: "secondary", size: "md" }), "w-full sm:w-auto")}
-          >
-            <ArrowLeft size={14} strokeWidth={2} aria-hidden />
+          <BackLink href="/emergency" className="w-full sm:w-auto">
             Back to board
-          </Link>
+          </BackLink>
         }
       />
 

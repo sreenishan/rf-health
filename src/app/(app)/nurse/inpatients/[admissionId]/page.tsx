@@ -25,6 +25,7 @@ import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Select, Textarea } from "@/components/ui/field";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { PatientHeader } from "@/components/patient-header";
+import { BackLink } from "@/components/back-link";
 import { addNursingNote, addWardVitals } from "@/app/actions/nursing";
 import { VitalsFields, VitalsTable } from "../../_components/vitals";
 import { VitalsInstrument, vitalsTakenAt } from "../../../doctor/_lib/vitals";
@@ -60,7 +61,8 @@ function currentShift(now: Date): string {
  * cells (StatCell, FigureValue) with its facts under them (Stat), every panel
  * titled with its basis beside the title (Panel `note`), and every "last"
  * stamp dated unless it was today (fmtWhen, UI-08). The page breadcrumb is
- * gone: the header's breadcrumb leads back to Ward Patients. Presentation
+ * gone (the header's breadcrumb names Ward Patients); "Back to Ward Patients"
+ * is the header action that leads back. Presentation
  * only: what is read, the forms, their fields, order and actions are as
  * before.
  *
@@ -148,7 +150,12 @@ export default async function WardChartPage({
 
   return (
     <>
-      <PageHeader title="Ward Chart" subtitle={`${bedLabel} · Day ${day} of stay · ${row.doc.name}`} />
+      {/* The way back the old page breadcrumb gave, as the header action. */}
+      <PageHeader
+        title="Ward Chart"
+        subtitle={`${bedLabel} · Day ${day} of stay · ${row.doc.name}`}
+        actions={<BackLink href="/nurse/inpatients">Back to Ward Patients</BackLink>}
+      />
 
       <PatientHeader patient={row.pat} right={<StatusBadge status={row.enc.status} />} />
 

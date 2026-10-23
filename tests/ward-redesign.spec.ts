@@ -115,6 +115,11 @@ test("Ward Chart: no page breadcrumb, the panels and figures keep their names, t
   await expect(page.getByRole("heading", { level: 1, name: "Ward Chart" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
   await expect(page.locator("#main-content").getByRole("link", { name: "Ward Patients", exact: true })).toHaveCount(0);
+  // The way back the old breadcrumb gave is the header action (Wave 3 integration).
+  await expect(page.locator("#main-content").getByRole("link", { name: "Back to Ward Patients" })).toHaveAttribute(
+    "href",
+    "/nurse/inpatients"
+  );
 
   for (const title of [/^Latest observations$/, /^Nursing Notes$/, /^Vitals Chart$/, /^Bed Moves and Consultant Changes$/]) {
     await expect(panel(page, title)).toBeVisible();

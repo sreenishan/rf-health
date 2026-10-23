@@ -78,3 +78,22 @@ test("section 12: no local figure copy is left on the wave's screens", () => {
 test("the screens draw no page breadcrumb of their own", () => {
   for (const file of SCREENS) expect(read(file), file).not.toMatch(/breadcrumb=\{/);
 });
+
+test("one way back where a page breadcrumb led back: BackLink, the first header action, to the old crumb's list", () => {
+  const back = read("src/components/back-link.tsx");
+  expect(back).toContain('buttonVariants({ variant: "secondary", size: "md" })');
+  expect(back).toContain("<ArrowLeft size={14} strokeWidth={2} aria-hidden />");
+  for (const [file, link] of [
+    [ARRIVAL, '<BackLink href="/emergency" className="w-full sm:w-auto">'],
+    [CONSULT, '<BackLink href="/doctor">Back to OPD Queue</BackLink>'],
+    [CHART, '<BackLink href="/doctor/inpatients">Back to Inpatients</BackLink>'],
+    [WARD_CHART, '<BackLink href="/nurse/inpatients">Back to Ward Patients</BackLink>'],
+    [RECORD_VITALS, '<BackLink href="/nurse">Back to OPD Queue</BackLink>'],
+  ] as const) {
+    const src = read(file);
+    expect(src, file).toContain(link);
+    expect(src.split("<BackLink").length - 1, `${file}: one way back`).toBe(1);
+    // The arrow lives in BackLink only: no hand-built back link beside it.
+    expect(src, file).not.toContain("ArrowLeft");
+  }
+});

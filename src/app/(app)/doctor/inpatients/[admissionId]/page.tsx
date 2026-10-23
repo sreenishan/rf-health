@@ -23,6 +23,7 @@ import { findTemplate } from "@/lib/templates";
 import { dayOfStay, inr } from "@/lib/money";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
+import { BackLink } from "@/components/back-link";
 import { TemplateForm } from "@/components/template-form";
 import { NoteDraftKeeper, NoteDraftSpent } from "@/components/note-draft-keeper";
 import { TemplateView } from "@/components/template-view";
@@ -222,20 +223,24 @@ export default async function InpatientChartPage({
 
   return (
     <>
-      {/* No page breadcrumb (owner decision): the app header carries the one breadcrumb, role and section. */}
+      {/* No page breadcrumb (owner decision): the app header carries the one breadcrumb, role and section.
+          The way back the old breadcrumb gave is the first header action. */}
       <PageHeader
         title="Inpatient Chart"
         subtitle={`${place?.wardName ?? "Bed not allotted"}${place ? ` · Bed ${place.bedNumber}` : ""} · Day ${stay} of stay · ${doc.name}`}
         actions={
-          discharged && (
-            <Link
-              href={`/print/discharge-summary/${enc.id}`}
-              className={buttonVariants({ variant: "secondary", size: "md" })}
-            >
-              <Printer size={14} />
-              Print Discharge Summary
-            </Link>
-          )
+          <>
+            <BackLink href="/doctor/inpatients">Back to Inpatients</BackLink>
+            {discharged && (
+              <Link
+                href={`/print/discharge-summary/${enc.id}`}
+                className={buttonVariants({ variant: "secondary", size: "md" })}
+              >
+                <Printer size={14} />
+                Print Discharge Summary
+              </Link>
+            )}
+          </>
         }
       />
 

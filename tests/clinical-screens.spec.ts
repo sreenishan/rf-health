@@ -150,6 +150,11 @@ test("D-55 and the page breadcrumb: no Advance paid on the chart; one breadcrumb
   await expect(page.locator("#main-content")).not.toContainText("Advance paid");
   await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
   await expect(page.locator("#main-content").getByRole("link", { name: "My Inpatients" })).toHaveCount(0);
+  // The way back the old breadcrumb gave is the header action (Wave 3 integration).
+  await expect(page.locator("#main-content").getByRole("link", { name: "Back to Inpatients" })).toHaveAttribute(
+    "href",
+    "/doctor/inpatients"
+  );
 
   await page.goto("/doctor/inpatients");
   await pageShown(page);
@@ -164,6 +169,10 @@ test("D-55 and the page breadcrumb: no Advance paid on the chart; one breadcrumb
     await pageShown(page);
     await expect(page.getByRole("heading", { level: 1, name: "Consultation" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
+    await expect(page.locator("#main-content").getByRole("link", { name: "Back to OPD Queue" })).toHaveAttribute(
+      "href",
+      "/doctor"
+    );
   }
   expect(chart).toMatch(/^\/doctor\/inpatients\/\d+$/);
 });

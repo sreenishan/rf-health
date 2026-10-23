@@ -19,6 +19,7 @@ import { encounterNoteTemplate, noteSpecialtySection } from "@/lib/specialties";
 import { recorderNames, signedByText, signerOf, signersById } from "@/lib/signers";
 import { fmtDate, fmtDateTime, fmtWhen } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
+import { BackLink } from "@/components/back-link";
 import { TemplateForm } from "@/components/template-form";
 import { NoteDraftKeeper, NoteDraftSpent } from "@/components/note-draft-keeper";
 import { TemplateView } from "@/components/template-view";
@@ -172,12 +173,18 @@ export default async function ConsultationPage({
 
   return (
     <>
-      {/* No page breadcrumb (owner decision): the app header carries the one breadcrumb, role and section. */}
+      {/* No page breadcrumb (owner decision): the app header carries the one breadcrumb, role and section.
+          The way back the old breadcrumb gave is the first header action. */}
       <PageHeader
         title="Consultation"
         // UI-08: the booked stamp is dated unless it was today ("Booked 13 Oct, 5:01 pm" on a carried visit).
         subtitle={`${enc.department} · Consultant ${doc.name} · Booked ${fmtWhen(enc.startedAt, now)}`}
-        actions={printLink}
+        actions={
+          <>
+            <BackLink href="/doctor">Back to OPD Queue</BackLink>
+            {printLink}
+          </>
+        }
       />
 
       <PatientHeader patient={pt} right={<StatusBadge status={enc.status} />} />

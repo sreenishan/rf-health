@@ -4,6 +4,7 @@ import { desc, eq } from "drizzle-orm";
 import { db, consultant, encounter, patient, vitals, first } from "@/lib/db";
 import { fmtWhen } from "@/lib/utils";
 import { HeadingFacts } from "@/components/heading-facts";
+import { BackLink } from "@/components/back-link";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { StatusBadge, StatusPill } from "@/components/ui/badge";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
@@ -36,7 +37,8 @@ export const dynamic = "force-dynamic";
  * bill voided): a note says so in place of the form.
  *
  * The look is the design system's (Wave 3): the visit's facts under the title
- * (no page breadcrumb: the app header carries the one breadcrumb), panels with
+ * (no page breadcrumb: the app header carries the one breadcrumb, and "Back
+ * to OPD Queue" is the header action that leads back), panels with
  * their basis beside the title (Panel `note`), one 16px rhythm between them.
  * The booked stamp names its date unless it was today (UI-08, `fmtWhen`, as
  * the consultation and the ward chart stamp theirs). Presentation only.
@@ -110,6 +112,8 @@ export default async function RecordVitalsPage({
             ]}
           />
         }
+        // The way back the old page breadcrumb gave.
+        actions={<BackLink href="/nurse">Back to OPD Queue</BackLink>}
       />
 
       <PatientHeader patient={row.pat} right={<StatusBadge status={row.enc.status} />} />
