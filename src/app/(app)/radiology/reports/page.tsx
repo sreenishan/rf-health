@@ -7,10 +7,12 @@ import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { FigureValue } from "@/components/ui/stat";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { FigureCard } from "@/components/figure-card";
+import { ListSearch, ListSearchEmpty } from "@/components/list-search";
 import { PatientCell } from "@/components/patient-cell";
 import { addendaFor, reportedRows } from "../_lib/queries";
 import { ClampedText, StudyCell } from "../_lib/ui";
 import { requirePageAccess } from "@/lib/auth";
+import { listMatches, listQuery } from "@/lib/list-search";
 
 export const dynamic = "force-dynamic";
 
@@ -25,13 +27,27 @@ export const dynamic = "force-dynamic";
  * patient in one identity cell (UI-06), shows the impression on up to two
  * lines with the whole of it in its tooltip and the addendum badge in the
  * Study cell (UI-16), and folds the radiologist under the time it was signed.
+ *
+ * UI-37: a search over the list, a plain GET filter (`?q=`; the shared
+ * ListSearch bar and src/lib/list-search.ts, as on Released Reports and the
+ * dispensing worklist): it narrows the studies already read by the patient's
+ * name, UHID, study or modality. The figures always count the whole archive.
  */
-export default async function ReportedStudiesPage() {
+export default async function ReportedStudiesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string | string[] }>;
+}) {
   await requirePageAccess();
+  const query = listQuery((await searchParams).q);
   const now = new Date();
   const rows = await reportedRows();
   const addenda = await addendaFor(rows.map((r) => r.order.id));
   const today = rows.filter((r) => r.report && sameDay(r.report.reportedAt, now)).length;
+
+  const shown = query
+    ? rows.filter((r) => listMatches([r.patient.name, r.patient.uhid, r.order.studyName, r.order.modality], query))
+    : rows;
 
   const byModality = new Map<string, number>();
   for (const r of rows) {
@@ -92,60 +108,81 @@ export default async function ReportedStudiesPage() {
             }
           />
         ) : (
-          <Table className="min-w-[820px]">
-            <THead>
-              <tr>
-                <TH>Patient</TH>
-                <TH className="w-[26%]">Study</TH>
-                <TH>Impression</TH>
-                <TH className="w-[190px]">Reported</TH>
-                <TH className="w-[112px]" srLabel="Action" />
-              </tr>
-            </THead>
-            <TBody>
-              {rows.map((r) => {
-                const added = addenda.get(r.order.id)?.length ?? 0;
-                return (
-                  <TR key={r.order.id}>
-                    <TD className="py-[10px]">
-                      <PatientCell
-                        name={r.patient.name}
-                        href={`/radiology/report/${r.order.id}`}
-                        uhid={r.patient.uhid}
-                        age={r.patient.age}
-                        sex={r.patient.sex}
-                      />
-                    </TD>
-                    <TD className="py-[10px]">
-                      <StudyCell name={r.order.studyName} modality={r.order.modality}>
-                        {added > 0 && (
-                          <Badge tone="done">{added === 1 ? "Addendum" : `${added} addenda`}</Badge>
-                        )}
-                      </StudyCell>
-                    </TD>
-                    <TD className="py-[10px] text-label text-ink">
-                      <ClampedText text={r.report?.impression} />
-                    </TD>
-                    <TD className="py-[10px]">
-                      <div className="tnum text-label text-ink-2">{fmtDateTime(r.report?.reportedAt)}</div>
-                      <div className="mt-[2px] text-caption text-ink-3">
-                        {r.reportedBy?.name ?? "–"}
-                      </div>
-                    </TD>
-                    <TD className="text-right">
-                      <Link
-                        href={`/print/radiology-report/${r.order.id}`}
-                        className={buttonVariants({ variant: "secondary", size: "sm" })}
-                      >
-                        <Printer size={13} strokeWidth={2} aria-hidden className="text-ink-3" />
-                        Report
-                      </Link>
-                    </TD>
-                  </TR>
-                );
-              })}
-            </TBody>
-          </Table>
+          <>
+            {/* UI-37: a plain GET filter over the list (no server action, so no NoImplicitSubmit: Enter searches). */}
+            <ListSearch
+              action="/radiology/reports"
+              label="Search reported studies"
+              placeholder="Patient, UHID, study or modality"
+              query={query}
+              shown={shown.length}
+              total={rows.length}
+              noun={["study", "studies"]}
+            />
+
+            {shown.length === 0 ? (
+              <ListSearchEmpty
+                action="/radiology/reports"
+                title={`No reported study matches “${query}”`}
+                message="Search by the patient's name, UHID, study or modality."
+              />
+            ) : (
+              <Table className="min-w-[820px]">
+                <THead>
+                  <tr>
+                    <TH>Patient</TH>
+                    <TH className="w-[26%]">Study</TH>
+                    <TH>Impression</TH>
+                    <TH className="w-[190px]">Reported</TH>
+                    <TH className="w-[112px]" srLabel="Action" />
+                  </tr>
+                </THead>
+                <TBody>
+                  {shown.map((r) => {
+                    const added = addenda.get(r.order.id)?.length ?? 0;
+                    return (
+                      <TR key={r.order.id}>
+                        <TD className="py-[10px]">
+                          <PatientCell
+                            name={r.patient.name}
+                            href={`/radiology/report/${r.order.id}`}
+                            uhid={r.patient.uhid}
+                            age={r.patient.age}
+                            sex={r.patient.sex}
+                          />
+                        </TD>
+                        <TD className="py-[10px]">
+                          <StudyCell name={r.order.studyName} modality={r.order.modality}>
+                            {added > 0 && (
+                              <Badge tone="done">{added === 1 ? "Addendum" : `${added} addenda`}</Badge>
+                            )}
+                          </StudyCell>
+                        </TD>
+                        <TD className="py-[10px] text-label text-ink">
+                          <ClampedText text={r.report?.impression} />
+                        </TD>
+                        <TD className="py-[10px]">
+                          <div className="tnum text-label text-ink-2">{fmtDateTime(r.report?.reportedAt)}</div>
+                          <div className="mt-[2px] text-caption text-ink-3">
+                            {r.reportedBy?.name ?? "–"}
+                          </div>
+                        </TD>
+                        <TD className="text-right">
+                          <Link
+                            href={`/print/radiology-report/${r.order.id}`}
+                            className={buttonVariants({ variant: "secondary", size: "sm" })}
+                          >
+                            <Printer size={13} strokeWidth={2} aria-hidden className="text-ink-3" />
+                            Report
+                          </Link>
+                        </TD>
+                      </TR>
+                    );
+                  })}
+                </TBody>
+              </Table>
+            )}
+          </>
         )}
       </Panel>
     </>
