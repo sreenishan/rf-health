@@ -172,7 +172,7 @@ export default async function RadiologyWorklistPage() {
               message="Studies appear here the moment they are marked performed below."
             />
           ) : (
-            <Table className="min-w-[760px]">
+            <Table aria-label="Studies awaiting report" className="min-w-[760px]">
               <THead className="bg-warn-soft [&_th]:border-warn-border">
                 <tr>
                   <TH>Patient</TH>
@@ -237,7 +237,7 @@ export default async function RadiologyWorklistPage() {
               }
             />
           ) : (
-            <Table className="min-w-[820px]">
+            <Table aria-label="Studies to perform" className="min-w-[820px]">
               <THead>
                 <tr>
                   <TH>Patient</TH>

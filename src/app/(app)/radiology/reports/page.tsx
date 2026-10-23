@@ -61,6 +61,7 @@ export default async function ReportedStudiesPage({
         subtitle={`Imaging department · ${fmtDate(now)}`}
         actions={
           <Link href="/radiology" className={buttonVariants({ variant: "secondary" })}>
+            <ScanLine size={14} strokeWidth={2} aria-hidden />
             Worklist
           </Link>
         }
@@ -127,14 +128,14 @@ export default async function ReportedStudiesPage({
                 message="Search by the patient's name, UHID, study or modality."
               />
             ) : (
-              <Table className="min-w-[820px]">
+              <Table aria-label="Reported studies" className="min-w-[820px]">
                 <THead>
                   <tr>
                     <TH>Patient</TH>
                     <TH className="w-[26%]">Study</TH>
                     <TH>Impression</TH>
                     <TH className="w-[190px]">Reported</TH>
-                    <TH className="w-[112px]" srLabel="Action" />
+                    <TH className="w-[112px]" srLabel="Print" />
                   </tr>
                 </THead>
                 <TBody>
