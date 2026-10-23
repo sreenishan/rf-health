@@ -18,7 +18,7 @@ import { fillRemainingRequired, pageShown, panel } from "./support/ui";
  *                 chosen. Reserve Selected Bed stays formNoValidate, so a bed
  *                 can still be held before the type is known.
  *  Presentation   No page breadcrumb on Admit Patient (the header's is the one
- *                 Breadcrumb navigation; Back to requests is its header
+ *                 Breadcrumb navigation; Back to Requests is its header
  *                 action); the worklist's figures are the shared figure card
  *                 (no beds Figure strip) and each request one identity cell
  *                 (PatientCell, UI-06); the picker keeps its hooks (the bedId
@@ -236,6 +236,9 @@ test.describe("Admission Requests and Admit Patient on the shared design system"
     expect(guard).toBeGreaterThan(-1);
     expect(reserve).toBeGreaterThan(guard);
     expect(confirm).toBeGreaterThan(reserve);
+    // D8 (D-50): the way back is a button, so it reads in Title Case.
+    expect(admit).toContain("Back to Requests");
+    expect(admit).not.toContain("Back to requests");
   });
 
   test("Admission Requests: one breadcrumb, the summary card, one identity cell per request, room by ward", async ({
@@ -289,7 +292,7 @@ test.describe("Admission Requests and Admit Patient on the shared design system"
     expect(await linksBeforeTitle(page, "/admissions"), "no page breadcrumb above the title").toBe(0);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Admit Patient");
     await expect(
-      page.locator("#main-content").getByRole("link", { name: "Back to requests", exact: true })
+      page.locator("#main-content").getByRole("link", { name: "Back to Requests", exact: true })
     ).toHaveAttribute("href", "/admissions");
     // One way back: no second link to the requests in the form's footer.
     await expect(page.locator('#main-content a[href="/admissions"]')).toHaveCount(1);

@@ -83,7 +83,7 @@ export default async function PlanSurgeryPage({
             // offers the list).
             <Link href="/surgeries" className={buttonVariants({ variant: "secondary", size: "md" })}>
               <ArrowLeft size={14} strokeWidth={2} aria-hidden />
-              Back to surgery list
+              Back to Surgery List
             </Link>
           ) : undefined
         }

@@ -58,6 +58,9 @@ test("the record's source: no page breadcrumb, the shared summary card and rail 
   expect(page).not.toMatch(/function DetailRow\b/);
   // The history is the area's timeline.
   expect(page).toMatch(/<SurgeryTimeline\b/);
+  // D8 (D-50): the way back to the list is a button, in Title Case.
+  expect(page).toContain("Back to Surgery List");
+  expect(page).not.toContain("Back to surgery list");
   // Type on the tokens: no new px font sizes (UI-43), no em dash anywhere.
   for (const [file, src] of [
     [PAGE, page],
@@ -173,6 +176,11 @@ test("the record: one breadcrumb navigation, the procedure as the h1, the summar
   await pageShown(page);
 
   await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
+  // The way back is the header action (D8: Title Case), for a role that can open the list.
+  await expect(page.getByRole("main").getByRole("link", { name: "Back to Surgery List", exact: true })).toHaveAttribute(
+    "href",
+    "/surgeries"
+  );
   const h1 = page.getByRole("heading", { level: 1 });
   await expect(h1).toHaveCount(1);
   const procedure = (await h1.innerText()).trim();

@@ -112,7 +112,7 @@ function datetimeLocalValue(d: Date): string {
  * admission advance, for one visit a consultant advised admission for.
  *
  * On the shared design system (Wave 4): no page breadcrumb (the header's is
- * the one Breadcrumb navigation; Back to requests is the header action and the
+ * the one Breadcrumb navigation; Back to Requests is the header action and the
  * page's one way back), the notices on the tone panels, the bed picker's tiles
  * on the shared tones, and what the admission already knows as a rail list
  * beside the details.
@@ -182,7 +182,7 @@ export default async function AdmitPage({
   const backToRequests = (
     <Link href="/admissions" className={buttonVariants({ variant: "secondary", size: "md" })}>
       <ArrowLeft size={14} strokeWidth={2} aria-hidden />
-      Back to requests
+      Back to Requests
     </Link>
   );
 
