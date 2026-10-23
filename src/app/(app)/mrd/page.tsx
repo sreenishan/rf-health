@@ -117,7 +117,7 @@ export default async function MrdWorklistPage() {
                 </TH>
                 <TH className="min-w-[180px]">Diagnosis</TH>
                 <TH className="w-[1%]">Case Sheet</TH>
-                <TH className="w-[1%]" srLabel="Actions" />
+                <TH className="w-[1%]" srLabel="Action" />
               </tr>
             </THead>
             <TBody>

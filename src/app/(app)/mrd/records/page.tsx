@@ -106,7 +106,7 @@ export default async function CaseRecordsPage({
                 <TH className="min-w-[240px]">Primary Diagnosis</TH>
                 <TH className="min-w-[96px]">Secondary</TH>
                 <TH className="w-[1%]">Case Sheet</TH>
-                <TH className="w-[1%]" srLabel="Actions" />
+                <TH className="w-[1%]" srLabel="Action" />
               </tr>
             </THead>
             <TBody>
