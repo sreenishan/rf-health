@@ -14,6 +14,7 @@ import {
 import { Project, oneLineFields, scanFiles } from "./support/form-scan";
 import { RUN, bookWalkIn, noteForm, openConsultation, registerPatient, signInAs, type NewPatient } from "./support/journey";
 import { fillRemainingRequired, pageShown, panel, rx } from "./support/ui";
+import { generateFinalBill } from "./support/final-bill";
 
 /**
  * UI-20 (approved, "ready with no decision"): the ICD-10 coding picker on
@@ -191,17 +192,9 @@ async function billedVisit(page: Page): Promise<string> {
   const generate = page.getByRole("button", { name: "Generate Final Bill" }).first();
   await expect(generate, "everything posted: the final bill is offered").toBeVisible();
 
-  // Since D-43 (Wave 6 T2) the press asks once, inline, and Confirm prints the bill; before that (or before the
-  // page's script runs) the press prints it at once. Either way the bill is printed.
-  const printed = new RegExp(`/print/bill/${encounterId}$`);
-  const confirm = page.locator("form[data-final-bill-form]").getByRole("button", { name: "Confirm", exact: true });
-  await generate.click();
-  const next = await Promise.race([
-    page.waitForURL(printed).then(() => "printed", () => "none"),
-    confirm.waitFor({ state: "visible" }).then(() => "asked", () => "none"),
-  ]);
-  if (next === "asked") await confirm.click();
-  await page.waitForURL(printed);
+  // Since D-43 A the press asks once, inline, and Confirm prints the bill (tests/support/final-bill.ts).
+  await generateFinalBill(page);
+  await page.waitForURL(new RegExp(`/print/bill/${encounterId}$`));
   return encounterId;
 }
 

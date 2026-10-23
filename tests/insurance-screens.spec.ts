@@ -4,6 +4,7 @@ import { submitClaimPrompt } from "../src/app/(app)/insurance/_lib/confirm-promp
 import { RUN, bookWalkIn, noteForm, openConsultation, registerPatient, signInAs } from "./support/journey";
 import { fillRemainingRequired, pageShown, parseRupees, rx } from "./support/ui";
 import { submitClaimForm } from "./support/submit-claim";
+import { generateFinalBill } from "./support/final-bill";
 
 /**
  * Wave 6, track 3: the insurance desk's approved changes on the claim screen,
@@ -50,18 +51,13 @@ function fact(page: Page, label: string): Locator {
 }
 
 /**
- * Generate Final Bill on the billing screen, then the printed bill. Since Wave
- * 6 track 2 (D-43 A) the press may ask first, inline: confirm it when it does.
+ * Generate Final Bill on the billing screen, then the printed bill. Since D-43 A
+ * the press asks once, inline, and Confirm acts (tests/support/final-bill.ts,
+ * the helper every billing spec presses through).
  */
 async function finalBill(page: Page, id: string): Promise<void> {
-  const printed = new RegExp(`/print/bill/${id}$`);
-  await page.getByRole("button", { name: "Generate Final Bill", exact: true }).first().click();
-  const confirm = page.locator('[data-confirm-submit="confirming"]').getByRole("button", { name: "Confirm", exact: true });
-  await expect
-    .poll(async () => printed.test(new URL(page.url()).pathname) || (await confirm.isVisible()), { timeout: 30_000 })
-    .toBe(true);
-  if (!printed.test(new URL(page.url()).pathname)) await confirm.click();
-  await page.waitForURL(printed);
+  await generateFinalBill(page);
+  await page.waitForURL(new RegExp(`/print/bill/${id}$`));
 }
 
 /** The POSTs sent to the page's own path while `run` runs, and for a moment after. */
