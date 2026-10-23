@@ -7,6 +7,7 @@ import {
   RUN,
   bookLatestFreeSlot,
   bookWalkIn,
+  chooseArrivalPayer,
   daysFromNow,
   expectNoteStartsEmpty,
   expectNormalOnlyOnClick,
@@ -397,6 +398,7 @@ test.describe("Cardiology, added by an administrator without code changes", () =
       await expect(page.getByText(new RegExp(`^${rx(CONSULTANT.name)} · ${SPECIALTY} · `)).first()).toBeVisible();
       const status = page.getByText("Status", { exact: true }).locator("..");
       await expect(status).toContainText("Booked");
+      await chooseArrivalPayer(page);
       await page.getByRole("button", { name: "Mark Arrived", exact: true }).click();
       await expect(page.getByText(/^Arrival recorded\. The patient has joined today/).first()).toBeVisible();
       await expect(status).toContainText("Arrived");

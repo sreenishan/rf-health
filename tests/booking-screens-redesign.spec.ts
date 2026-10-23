@@ -1,0 +1,79 @@
+import fs from "node:fs";
+import path from "node:path";
+import { expect, test } from "@playwright/test";
+import { signInAs } from "./support/journey";
+import { pageShown } from "./support/ui";
+
+/**
+ * Wave 2 (front desk), the booking screens: the appointment (/appointments/[id]),
+ * the booking form (/appointments/new) and Book OPD Visit
+ * (/patients/[id]/book-opd), plus the owner-approved items that live on them.
+ *
+ *  UI-B2-PREFILL  (owner's Batch 2 "pre-fills") An appointment's arrival
+ *         "Billed to" no longer pre-selects Cash: on the appointment and on
+ *         Book OPD Visit's "Arrival billed to", the select opens on a
+ *         disabled "Choose a payer…" and stays required (UI-14). Back from an
+ *         arrival held for confirmation, the payer chosen is kept.
+ *
+ * The rules over the source run without a browser; the rest are page views.
+ * READ ONLY: sign-ins and page views (nothing is booked, arrived or changed).
+ */
+
+const REPO = path.resolve(__dirname, "..");
+const read = (p: string) => fs.readFileSync(path.join(REPO, p), "utf8");
+
+const APPOINTMENT = "src/app/(app)/appointments/[id]/page.tsx";
+const BOOK_OPD = "src/app/(app)/patients/[id]/book-opd/page.tsx";
+
+/** The JSX of the one `<form action={markArrived}>` in a source file, up to its closing tag. */
+function arrivalForms(src: string): string[] {
+  return [...src.matchAll(/<form action=\{markArrived\}[\s\S]*?<\/form>/g)].map((m) => m[0]);
+}
+
+/* ── UI-B2-PREFILL: the arrival's payer starts empty ─────────────────────── */
+
+test.describe("UI-B2-PREFILL: an appointment's arrival does not pre-select Cash", () => {
+  test("the source: both arrival forms open on 'Choose a payer…' and choose nothing (no browser)", () => {
+    for (const file of [APPOINTMENT, BOOK_OPD]) {
+      const forms = arrivalForms(read(file));
+      expect(forms, `${file}: its arrival form`).toHaveLength(1);
+      const form = forms[0];
+      expect(form, `${file}: the payer select stays required`).toMatch(/<Select name="payerId" required/);
+      expect(form, `${file}: a disabled prompt first`).toMatch(/<option value="" disabled>\s*Choose a payer…\s*<\/option>/);
+      expect(form, `${file}: no Cash default`).not.toMatch(/defaultPayer/);
+    }
+    // The appointment keeps a payer only when it comes back from a held arrival.
+    const appointment = read(APPOINTMENT);
+    expect(appointment).toMatch(/const arrivalPayer = payers\.find\(\(p\) => String\(p\.id\) === sp\.payerId\);/);
+    expect(appointment).toMatch(/defaultValue=\{arrivalPayer \? String\(arrivalPayer\.id\) : ""\}/);
+    expect(appointment, "no cash payer looked up for the arrival").not.toMatch(/type === "cash"\) \?\? payers\[0\]/);
+  });
+
+  test("in the browser: an appointment still to arrive opens its Billed to on the prompt", async ({ page }) => {
+    await signInAs(page, "front_desk");
+    await page.goto("/appointments?view=list&status=awaiting");
+    await pageShown(page);
+    const hrefs = [
+      ...new Set(
+        (await page.locator('a[href^="/appointments/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))).filter((h) =>
+          /^\/appointments\/\d+$/.test(h)
+        )
+      ),
+    ];
+    let found = false;
+    for (const h of hrefs.slice(0, 20)) {
+      await page.goto(h);
+      await pageShown(page);
+      if ((await page.getByRole("button", { name: "Mark Arrived", exact: true }).count()) === 0) continue;
+      found = true;
+      const payer = page.locator('select[name="payerId"]');
+      await expect(payer).toHaveCount(1);
+      await expect(payer).toHaveValue("");
+      await expect(payer).toHaveAttribute("required", "");
+      await expect(payer.locator("option").first()).toHaveText("Choose a payer…");
+      await expect(payer.locator("option").first()).toHaveJSProperty("disabled", true);
+      break;
+    }
+    test.skip(!found, "no appointment still to arrive in the demo data");
+  });
+});

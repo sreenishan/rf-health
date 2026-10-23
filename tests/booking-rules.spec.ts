@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fillField, loginAs, rowFor, rx, selectField } from "./support/ui";
+import { chooseArrivalPayer } from "./support/journey";
 
 /**
  * Booking and same-day visit rules (owner decisions):
@@ -349,9 +350,12 @@ test("today's appointment arriving while a walk-in with the same consultant is o
   await page.goto(`/patients/${b.id}/book-opd`);
   await expect(page.getByText("Appointment today")).toBeVisible();
   await expect(page.locator(`input[name="consultantId"][value="${walkIn!.id}"]`)).toBeDisabled();
-  await page
-    .getByRole("button", { name: new RegExp(`^Mark arrived for the .* appointment with ${rx(walkIn!.name)}$`) })
-    .click();
+  const markArrived = page.getByRole("button", {
+    name: new RegExp(`^Mark arrived for the .* appointment with ${rx(walkIn!.name)}$`),
+  });
+  // Nothing is chosen for the clerk (UI-B2-PREFILL): the arrival's payer is picked.
+  await chooseArrivalPayer(page.locator("form").filter({ has: markArrived }));
+  await markArrived.click();
   await page.waitForURL(new RegExp(`/appointments/${appointmentId}$`));
 
   await expect(page.getByText(/Arrival recorded and linked to the visit already open today/)).toBeVisible();

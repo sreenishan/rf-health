@@ -167,9 +167,10 @@ export default async function AppointmentPage({
           patientId: row.patient.id,
           reason: appt.reason ?? undefined,
         });
-  const defaultPayer = payers.find((p) => p.type === "cash") ?? payers[0];
-  // Back from an arrival held for confirmation, the payer chosen is kept.
-  const arrivalPayer = payers.find((p) => String(p.id) === sp.payerId) ?? defaultPayer;
+  // No payer is chosen for the clerk (UI-B2-PREFILL, UI-14): the arrival's
+  // "Billed to" opens on "Choose a payer…". Back from an arrival held for
+  // confirmation, the payer chosen is kept.
+  const arrivalPayer = payers.find((p) => String(p.id) === sp.payerId);
 
   // Doctors read appointments too; the desk work is the front desk's. Each
   // control is offered only to the roles its server action accepts.
@@ -403,7 +404,10 @@ export default async function AppointmentPage({
                       : "Set once, here. Every charge on this visit splits against this payer. The billing counter never asks again."
                   }
                 >
-                  <Select name="payerId" required defaultValue={String(arrivalPayer.id)}>
+                  <Select name="payerId" required defaultValue={arrivalPayer ? String(arrivalPayer.id) : ""}>
+                    <option value="" disabled>
+                      Choose a payer…
+                    </option>
                     {payers.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name} ·{" "}

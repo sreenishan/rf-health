@@ -275,7 +275,11 @@ export default async function BookOpdPage({
                     <input type="hidden" name="appointmentId" value={a.id} />
                     <label className="block min-w-0 md:w-[300px]">
                       <span className="mb-[6px] block text-label font-medium text-ink-2">Arrival billed to</span>
-                      <Select name="payerId" required defaultValue={String(defaultPayer.id)}>
+                      {/* No payer is chosen for the clerk (UI-B2-PREFILL, UI-14). */}
+                      <Select name="payerId" required defaultValue="">
+                        <option value="" disabled>
+                          Choose a payer…
+                        </option>
                         {payers.map((x) => (
                           <option key={x.id} value={x.id}>
                             {payerLabel(x)}

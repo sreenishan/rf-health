@@ -182,6 +182,19 @@ export async function bookLatestFreeSlot(
   return id;
 }
 
+/**
+ * An appointment's arrival "Billed to" opens on "Choose a payer…": nothing is
+ * chosen for the clerk (UI-B2-PREFILL). Choose the self-paying payer, the one
+ * the arrival used to pre-select, in `scope` (the appointment page, or one
+ * arrival form on Book OPD Visit).
+ */
+export async function chooseArrivalPayer(scope: Page | Locator): Promise<void> {
+  const select = scope.locator('select[name="payerId"]').first();
+  const value = await select.locator("option").filter({ hasText: /patient pays in full/ }).first().getAttribute("value");
+  expect(value, "a self-paying payer among the payers").toBeTruthy();
+  await select.selectOption(value!);
+}
+
 /* ── Consultation ────────────────────────────────────────────────────────── */
 
 /**
