@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CheckCircle2, ChevronDown, PencilLine, Printer, ShieldCheck } from "lucide-react";
+import { CheckCircle2, ChevronDown, PencilLine, Printer, ShieldCheck } from "lucide-react";
 import {
   amendLabResult,
   collectSample,
@@ -21,6 +21,7 @@ import {
   historyByResult,
   type RevisionStage,
 } from "@/lib/result-corrections";
+import { BackLink } from "@/components/back-link";
 import { ConfirmSubmit } from "@/components/confirm-submit";
 import { PatientHeader } from "@/components/patient-header";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
@@ -123,13 +124,10 @@ export default async function LabOrderPage({
         actions={
           <>
             {/* Where the page breadcrumb used to be: the way back to the bench. */}
-            <Link href="/lab/results" className={buttonVariants({ variant: "ghost" })}>
-              <ArrowLeft size={15} strokeWidth={2} aria-hidden />
-              Back to Result Entry
-            </Link>
+            <BackLink href="/lab/results">Back to Result Entry</BackLink>
             {stage === "validated" && (
               <Link href={`/print/lab-report/${order.id}`} className={buttonVariants({ variant: "secondary" })}>
-                <Printer size={15} strokeWidth={2} aria-hidden />
+                <Printer size={14} strokeWidth={2} aria-hidden />
                 Open Report
               </Link>
             )}
@@ -453,7 +451,7 @@ export default async function LabOrderPage({
                   href={`/print/lab-report/${order.id}`}
                   className={cn(buttonVariants({ variant: "primary" }), "mt-[16px] w-full")}
                 >
-                  <Printer size={15} strokeWidth={2} aria-hidden />
+                  <Printer size={14} strokeWidth={2} aria-hidden />
                   Open Report
                 </Link>
               </>

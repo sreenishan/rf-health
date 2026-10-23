@@ -5,6 +5,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { CardTitle } from "@/components/ui/card";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { BackLink } from "@/components/back-link";
 import { FigureCard } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { AmendedBadge } from "@/components/result-corrections";
@@ -233,8 +234,8 @@ export default async function ResultEntryPage({
  * dashboard and header alerts show the newest few of these one by one; this is
  * the whole list. Nothing here marks an alert as seen.
  *
- * No page breadcrumb: the header's breadcrumb is the one, and Show All Results
- * is the way back to Result Entry.
+ * No page breadcrumb: the header's breadcrumb is the one, and Back to Result
+ * Entry (the wave's one way back, BackLink) leads back to the full lists.
  */
 async function CriticalResults() {
   const now = new Date();
@@ -246,12 +247,7 @@ async function CriticalResults() {
       <PageHeader
         title="Critical Results"
         subtitle={`Laboratory · critical values entered, corrected or amended in the last ${CRITICAL_WINDOW_HOURS} hours`}
-        actions={
-          <Link href="/lab/results" className={buttonVariants({ variant: "secondary" })}>
-            <FlaskConical size={14} strokeWidth={2} aria-hidden />
-            Show All Results
-          </Link>
-        }
+        actions={<BackLink href="/lab/results">Back to Result Entry</BackLink>}
       />
 
       <Panel

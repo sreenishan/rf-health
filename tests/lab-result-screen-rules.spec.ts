@@ -135,8 +135,8 @@ test("UI-30: below 1280px the release panel is ordered straight after the result
 test("the screen's source: no page breadcrumb, the shared set, no local rail copy, type on the tokens", () => {
   const page = code(PAGE);
   expect(page, "no page breadcrumb (the app header's is the one breadcrumb navigation)").not.toContain("breadcrumb=");
-  // The way back to the bench, where the page breadcrumb's link used to be.
-  expect(page).toMatch(/<Link href="\/lab\/results" className=\{buttonVariants\(\{ variant: "ghost" \}\)\}>/);
+  // The way back to the bench, where the page breadcrumb's link used to be (the wave's one BackLink).
+  expect(page).toContain('<BackLink href="/lab/results">Back to Result Entry</BackLink>');
   // The rails are the shared rail list; the lab's local copy is gone (WAVE-PLAN 12).
   expect(page).toContain('import { RailList, RailRow } from "@/components/ui/rail-list";');
   const labUi = code("src/app/(app)/lab/_lib/ui.tsx");

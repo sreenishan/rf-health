@@ -8,6 +8,7 @@ import { ADDENDUM_REASONS } from "@/lib/constants";
 import { inr } from "@/lib/money";
 import { ADDENDUM_TEXT_MAX } from "@/lib/result-corrections";
 import { cn, fmtDateTime } from "@/lib/utils";
+import { BackLink } from "@/components/back-link";
 import { PatientHeader } from "@/components/patient-header";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { AddendaList } from "@/components/result-corrections";
@@ -46,7 +47,8 @@ export const dynamic = "force-dynamic";
  * signed, dated addendum with a reason (GAP-008), shown beneath the original
  * here, on the print, on the patient record and on the doctor's screens.
  *
- * No page breadcrumb: the app header carries the one breadcrumb navigation.
+ * No page breadcrumb: the app header carries the one breadcrumb navigation,
+ * and Back to Radiology Worklist (BackLink) is the way back.
  */
 
 /** A form's footer band: the sentence that says what the button does, then the button. */
@@ -94,15 +96,19 @@ export default async function RadiologyReportPage({
           </>
         }
         actions={
-          report ? (
-            <Link
-              href={`/print/radiology-report/${order.id}`}
-              className={buttonVariants({ variant: "secondary" })}
-            >
-              <Printer size={14} strokeWidth={2} aria-hidden />
-              Open Report
-            </Link>
-          ) : undefined
+          <>
+            {/* Where the page breadcrumb used to be: the way back to the worklist. */}
+            <BackLink href="/radiology">Back to Radiology Worklist</BackLink>
+            {report && (
+              <Link
+                href={`/print/radiology-report/${order.id}`}
+                className={buttonVariants({ variant: "secondary" })}
+              >
+                <Printer size={14} strokeWidth={2} aria-hidden />
+                Open Report
+              </Link>
+            )}
+          </>
         }
       />
 

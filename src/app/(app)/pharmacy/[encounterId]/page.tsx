@@ -17,6 +17,7 @@ import { Input, Label, Select } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { StatValue } from "@/components/ui/stat";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { BackLink } from "@/components/back-link";
 import { PatientHeader } from "@/components/patient-header";
 import {
   drugLabel,
@@ -53,7 +54,7 @@ export const dynamic = "force-dynamic";
  * the line offers no batch at all; nothing is matched by name.
  *
  * Presentation (Wave 5): no page breadcrumb (the header's breadcrumb is the
- * one, and Dispensing is in the menu); string-titled panels with their basis
+ * one, and Back to Dispensing, BackLink, is the way back); string-titled panels with their basis
  * as the note; the counter's headline figure is the shared StatValue and its
  * rails the shared RailList; the issue controls are 30px row tools. Test hooks
  * kept: the Prescription and Issued panels by their headings, each line's row
@@ -104,15 +105,16 @@ export default async function DispensePage({
           </>
         }
         actions={
-          // Only to a role that may open the billing screen (GAP-201): not the pharmacy.
-          canAccess(user.role, `/billing/${encounterId}`) ? (
-            <Link
-              href={`/billing/${encounterId}`}
-              className={buttonVariants({ variant: "secondary" })}
-            >
-              Open Bill
-            </Link>
-          ) : undefined
+          <>
+            {/* Where the page breadcrumb used to be: the way back to the worklist. */}
+            <BackLink href="/pharmacy">Back to Dispensing</BackLink>
+            {/* Only to a role that may open the billing screen (GAP-201): not the pharmacy. */}
+            {canAccess(user.role, `/billing/${encounterId}`) && (
+              <Link href={`/billing/${encounterId}`} className={buttonVariants({ variant: "secondary" })}>
+                Open Bill
+              </Link>
+            )}
+          </>
         }
       />
 

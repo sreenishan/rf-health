@@ -16,7 +16,7 @@ import { pageShown, panel } from "./support/ui";
  *    Entry the name stays the row's one link to the order;
  *  - the lab's RailRow and RailList are the shared ui/rail-list.tsx;
  *  - no page breadcrumb (the critical list had one; the header's breadcrumb is
- *    the one, and Show All Results is the way back).
+ *    the one, and Back to Result Entry is the way back).
  *
  * The rules over the source run without a browser; the rest are page views as
  * the laboratory (read only, nothing is collected or released).
@@ -122,13 +122,13 @@ test("Result Entry: the figure card, both lists, and each row's one link to its 
   }
 });
 
-test("Critical Results: no page breadcrumb; Show All Results leads back to Result Entry", async ({ page }) => {
+test("Critical Results: no page breadcrumb; Back to Result Entry leads back", async ({ page }) => {
   await signInAs(page, "lab");
   await page.goto("/lab/results?flag=critical");
   await pageShown(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Critical Results");
   expect(await linksBeforeTitle(page, "/lab/results")).toBe(0);
-  await expect(page.locator("#main-content").getByRole("link", { name: "Show All Results" })).toHaveAttribute(
+  await expect(page.locator("#main-content").getByRole("link", { name: "Back to Result Entry" })).toHaveAttribute(
     "href",
     "/lab/results"
   );

@@ -99,6 +99,8 @@ test.describe("the source", () => {
 
   test("no page breadcrumb on the study's screen; D-44: no figure takes a warn tone", () => {
     expect(read(REPORT_PAGE), "PageHeader without its breadcrumb").not.toMatch(/breadcrumb=/);
+    // The way back where the page breadcrumb was: the wave's one BackLink, first in the header's actions.
+    expect(read(REPORT_PAGE)).toContain('<BackLink href="/radiology">Back to Radiology Worklist</BackLink>');
     for (const file of [WORKLIST, REPORTS]) {
       const src = read(file);
       expect(src, `${file}: the counts stay neutral`).not.toMatch(/<FigureValue[^>]*tone=/);
@@ -180,6 +182,7 @@ for (const [width, height] of [
     // No page breadcrumb: the header's is the one breadcrumb navigation.
     await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
     expect(await worklistLinksBeforeTitle(page)).toBe(0);
+    await expect(page.getByRole("link", { name: "Back to Radiology Worklist", exact: true })).toHaveAttribute("href", "/radiology");
 
     const form = reportForm(page);
     const strip = form.locator("[data-clinical-history]");

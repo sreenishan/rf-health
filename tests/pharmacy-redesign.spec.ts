@@ -159,6 +159,8 @@ test("the dispensing sheet: no page breadcrumb, the panels by their headings, th
   await pageShown(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dispense Medicines");
   expect(await linksBeforeTitle(page, "/pharmacy")).toBe(0);
+  // The way back is the header's first action (BackLink), where the page breadcrumb was.
+  await expect(page.getByRole("link", { name: "Back to Dispensing", exact: true })).toHaveAttribute("href", "/pharmacy");
   // The header keeps the one breadcrumb navigation.
   await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
   for (const title of [/^Prescription$/, /^Issued$/, /^Counter$/, /^Charge & Payer$/]) {
