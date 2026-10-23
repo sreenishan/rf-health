@@ -26,6 +26,7 @@ import { RailList, RailRow } from "@/components/ui/rail-list";
 import { StatValue } from "@/components/ui/stat";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { claimNo, getClaim, getPreauth, recovery } from "../../_lib/data";
+import { OutstandingAfter } from "../../_lib/outstanding-after";
 import {
   ClaimBadge,
   Fact,
@@ -65,6 +66,11 @@ const RAIL_NOTE = "mt-[12px] border-t pt-[10px] text-[12px] leading-[18px]";
  * one); string-titled panels with their basis beside the title; the captions
  * are the shared `Label htmlFor` (UI-34); the rail's figure, ledger and
  * label/value rows are the shared StatValue, LedgerRow and RailList.
+ *
+ * D-17 (owner decision A): the settlement's two amounts start empty, and a
+ * live "Outstanding after this" line under them says what the claim will
+ * still be owed once the settlement is recorded with the amounts as typed
+ * (../../_lib/outstanding.ts reads them as the server will). It only shows.
  */
 export default async function ClaimRecordPage({
   params,
@@ -204,33 +210,43 @@ export default async function ClaimRecordPage({
                       outcome that uses them; a query or a rejection skips the
                       check and needs neither. */}
                   <div className="grid grid-cols-1 items-start gap-[16px] px-gutter-sm py-[16px] sm:px-gutter md:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-                    <div className="grid min-w-0 grid-cols-2 gap-[12px]">
-                      <div className="min-w-0">
-                        <Label htmlFor="claim-settled">Settled amount ₹</Label>
-                        <Input
-                          id="claim-settled"
-                          name="settledAmount"
-                          type="number"
-                          min={0}
-                          max={cl.claimedAmount}
-                          step={1}
-                          required
-                          className="tnum text-right"
-                        />
+                    <div className="grid min-w-0 gap-[12px]">
+                      <div className="grid min-w-0 grid-cols-2 gap-[12px]">
+                        <div className="min-w-0">
+                          <Label htmlFor="claim-settled">Settled amount ₹</Label>
+                          <Input
+                            id="claim-settled"
+                            name="settledAmount"
+                            type="number"
+                            min={0}
+                            max={cl.claimedAmount}
+                            step={1}
+                            required
+                            className="tnum text-right"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <Label htmlFor="claim-disallowed">Disallowed ₹</Label>
+                          <Input
+                            id="claim-disallowed"
+                            name="disallowedAmount"
+                            type="number"
+                            min={0}
+                            max={cl.claimedAmount}
+                            step={1}
+                            required
+                            className="tnum text-right"
+                          />
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <Label htmlFor="claim-disallowed">Disallowed ₹</Label>
-                        <Input
-                          id="claim-disallowed"
-                          name="disallowedAmount"
-                          type="number"
-                          min={0}
-                          max={cl.claimedAmount}
-                          step={1}
-                          required
-                          className="tnum text-right"
-                        />
-                      </div>
+                      {/* D-17: what the claim will still be owed once this
+                          settlement is recorded, live as the amounts are typed.
+                          It shows only; nothing in it is sent. */}
+                      <OutstandingAfter
+                        claimed={cl.claimedAmount}
+                        settledField="claim-settled"
+                        disallowedField="claim-disallowed"
+                      />
                     </div>
                     <div className="min-w-0">
                       <Label htmlFor="claim-remarks">Payer remarks</Label>
