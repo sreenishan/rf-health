@@ -1016,15 +1016,17 @@ function Overview({
             />
           ) : (
             <>
-              {/* The three counts as one figure strip: cells on hairline gaps, as on the OPD Queue. */}
+              {/* The three counts as one figure strip: cells on hairline gaps, as on the OPD Queue.
+                  Each number sits at the foot of its cell: in the narrow side column
+                  "Out-patient" wraps, and the three numbers still share one line. */}
               <ul className="grid grid-cols-3 gap-px border-b border-line bg-line">
-                <StatCell label="Visits">
+                <StatCell label="Visits" className="justify-between">
                   <FigureValue value={seen.length} size="md" className="mt-[6px]" />
                 </StatCell>
-                <StatCell label="Out-patient">
+                <StatCell label="Out-patient" className="justify-between">
                   <FigureValue value={opdCount} size="md" className="mt-[6px]" />
                 </StatCell>
-                <StatCell label="Inpatient">
+                <StatCell label="Inpatient" className="justify-between">
                   <FigureValue value={ipdCount} size="md" className="mt-[6px]" />
                 </StatCell>
               </ul>

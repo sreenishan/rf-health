@@ -87,8 +87,10 @@ export default async function OpdQueuePage() {
     </Link>
   );
 
-  /** One figure cell; every cell grows to fill its row, so a wrapped row never leaves a gap. */
-  const cell = "min-w-0 flex-1 basis-[150px]";
+  /** One figure cell; every cell grows to fill its row, so a wrapped row never leaves a gap.
+      The number sits at the foot of the cell, so a label that wraps to two lines
+      ("Admission Advised" on a tablet) leaves the numbers on one line. */
+  const cell = "min-w-0 flex-1 basis-[150px] justify-between";
 
   return (
     <>
