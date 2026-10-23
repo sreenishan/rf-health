@@ -1,7 +1,9 @@
 import * as React from "react";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, type LucideIcon } from "lucide-react";
 import { cn, fmtDate } from "@/lib/utils";
 import { Badge, type Tone } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { FigureValue, StatCell, type FigureTone } from "@/components/ui/stat";
 import type { BatchState, StockBatch } from "./data";
 
 /**
@@ -51,95 +53,114 @@ export function batchOptionLabel(batch: StockBatch, unit: string): string {
   return `${batch.batchNo} · ${expiry} ${fmtDate(batch.expiryAt)} · ${batch.qtyOnHand} ${unit}`;
 }
 
-/* ── Figures and rails ───────────────────────────────────────────────────── */
+/* ── Figures ─────────────────────────────────────────────────────────────── */
 
-const FIGURE_TONE = {
-  default: "text-ink",
-  muted: "text-ink-3",
-  warn: "text-warn",
-  ok: "text-ok",
-  critical: "text-critical",
-} as const;
-
-const FIGURE_SIZE = {
-  xl: "text-[27px] leading-none tracking-[-0.03em]",
-  lg: "text-[22px] leading-none tracking-[-0.025em]",
-  md: "text-[16px] leading-none tracking-[-0.015em]",
-} as const;
-
-/** A caption that recedes over a number that does not. Tabular, always. */
-export function Figure({
-  label,
-  value,
-  note,
-  tone = "default",
-  size = "lg",
-}: {
+/** One figure of a pharmacy screen's summary card. */
+export type PharmacyFigure = {
   label: string;
-  value: React.ReactNode;
+  /** A count (printed with Indian digit grouping) or an already formatted amount. */
+  value: number | string;
+  /** Decorative: the label says it in words. */
+  icon: LucideIcon;
+  /** The figure's colour; only where the state is the point, and the words say it too. */
+  tone?: FigureTone;
+  /** One line of support under the number. */
   note?: React.ReactNode;
-  tone?: keyof typeof FIGURE_TONE;
-  size?: keyof typeof FIGURE_SIZE;
-}) {
-  return (
-    <div className="min-w-0">
-      <div className="microlabel">{label}</div>
-      <div className={cn("tnum mt-1.5 font-semibold", FIGURE_SIZE[size], FIGURE_TONE[tone])}>
-        {value}
-      </div>
-      {note && <div className="mt-1 text-[11px] leading-tight text-ink-3">{note}</div>}
-    </div>
-  );
-}
+};
 
-/** Label/value line for the right rail — reads as a spec sheet. */
-export function RailRow({
-  label,
-  value,
-  tone = "default",
-}: {
-  label: React.ReactNode;
-  value: React.ReactNode;
-  tone?: "default" | "warn" | "critical" | "muted";
-}) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 py-[6px] text-[12px] leading-snug">
-      <dt className="min-w-0 text-ink-3">{label}</dt>
-      <dd
-        className={cn(
-          "tnum shrink-0 text-right font-medium",
-          tone === "warn"
-            ? "text-warn"
-            : tone === "critical"
-              ? "text-critical"
-              : tone === "muted"
-                ? "text-ink-3"
-                : "text-ink"
-        )}
-      >
-        {value}
-      </dd>
-    </div>
-  );
-}
+/** Columns of the card by how many figures it holds: two a row on a phone, one row from a wide card. */
+const GRID: Record<number, string> = {
+  3: "grid-cols-2 @min-[560px]:grid-cols-3",
+  4: "grid-cols-2 @min-[720px]:grid-cols-4",
+  5: "grid-cols-2 @min-[560px]:grid-cols-3 @min-[960px]:grid-cols-5",
+  6: "grid-cols-2 @min-[560px]:grid-cols-3 @min-[1024px]:grid-cols-6",
+};
 
-export function RailList({ children }: { children: React.ReactNode }) {
-  return <dl className="divide-y divide-line">{children}</dl>;
-}
+/** The last cell of an odd count, which would otherwise sit beside an empty slot. */
+const LAST_SPAN: Record<number, string> = {
+  3: "col-span-2 @min-[560px]:col-span-1",
+  5: "col-span-2 @min-[960px]:col-span-1",
+};
+
+/** The icon takes the figure's tone; a plain figure keeps the quiet ink. */
+const ICON_TONE: Partial<Record<FigureTone, string>> = {
+  info: "text-info",
+  ok: "text-ok",
+  warn: "text-warn",
+  critical: "text-critical",
+};
 
 /**
- * Field caption inside a compact tool — table-head weight, sitting on its
- * control, and tied to it by `htmlFor`, the control's `id` (UI-34), so a
- * screen reader names the field by its caption. The id is unique on the page:
- * a control drawn once per row carries the row's id in it.
+ * A pharmacy screen's figures on the shared figure card (the OPD Queue's look,
+ * #22): one white card of cells with hairline separators, each a micro-label, a
+ * decorative icon, the number on the shared figure scale (FigureValue, the
+ * 22px secondary step, so six figures and rupee amounts fit one row) and one
+ * line of support. Replaces the local `Figure` strip of Dispensing, Ward
+ * Indents and Stock on Hand (WAVE-PLAN section 12). Presentation only: every
+ * number is made by the page and passed in unchanged, with the tones it had.
+ *
+ * Layout (container queries on the card's own width): two cells a row on a
+ * phone, three from a 560px card, all in one row from a wide card. Test hook:
+ * each figure's `.microlabel` holds exactly its label, and its cell holds the
+ * value and the note (StatCell).
  */
-export function Cap({ htmlFor, children }: { htmlFor: string; children: React.ReactNode }) {
+export function PharmacySummary({ label, figures }: { label: string; figures: PharmacyFigure[] }) {
+  const n = figures.length;
+  // Six in a row leave a label about 17 capitals: when one is longer it wraps, so
+  // every label of that row keeps two lines and the numbers stay level.
+  const twoLineLabels = n === 6 && figures.some((f) => f.label.length > 16);
   return (
-    <label htmlFor={htmlFor} className="microlabel mb-1 block">
-      {children}
-    </label>
+    <section aria-label={label} className="@container mb-[20px]">
+      <Card as="div">
+        <ul className={cn("grid gap-px bg-line", GRID[n] ?? GRID[6])}>
+          {figures.map((f, i) => {
+            const Icon = f.icon;
+            const tone = f.tone ?? "default";
+            return (
+              <StatCell
+                key={f.label}
+                label={f.label}
+                icon={<Icon strokeWidth={2} />}
+                iconClassName={ICON_TONE[tone]}
+                className={cn(
+                  i === n - 1 && LAST_SPAN[n],
+                  twoLineLabels && "@min-[1024px]:[&>.microlabel]:min-h-[32px]"
+                )}
+              >
+                <FigureValue
+                  value={typeof f.value === "number" ? f.value.toLocaleString("en-IN") : f.value}
+                  size="md"
+                  tone={tone}
+                  className="mt-[6px]"
+                />
+                {f.note && <span className="mt-[2px] text-label text-ink-3">{f.note}</span>}
+              </StatCell>
+            );
+          })}
+        </ul>
+      </Card>
+    </section>
   );
 }
+
+/* ── Rails and captions ──────────────────────────────────────────────────── */
+
+/**
+ * The rail's label/value lines (the counter, the charge and payer, the stock
+ * notes): the shared rail list since Wave 5 (WAVE-PLAN section 12), re-exported
+ * by name so the screens' imports keep working. Same `dl > div > dt + dd`
+ * structure, 12px caption left and fact right, same tones. A row whose label
+ * is a drug name passes `wrap="label"`, so the long name wraps and the short
+ * fact holds (as this module's own copy always laid it out).
+ */
+export { RailList, RailRow } from "@/components/ui/rail-list";
+
+/*
+ * Field captions: the shared `Label htmlFor` (@/components/ui/field) since
+ * Wave 5 (UI-34, WAVE-PLAN section 12), tied to the control's `id` so a screen
+ * reader names the field by its caption. The id is unique on the page: a
+ * control drawn once per row carries the row's id in it.
+ */
 
 /* ── Refusals ────────────────────────────────────────────────────────────── */
 
@@ -150,11 +171,11 @@ export function Cap({ htmlFor, children }: { htmlFor: string; children: React.Re
  */
 export function RefusalNotice({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="mb-4 flex items-start gap-2 rounded-md border border-critical-border bg-critical-soft px-3 py-2.5">
-      <AlertTriangle size={15} strokeWidth={2.5} className="mt-px shrink-0 text-critical" />
+    <div className="mb-[20px] flex items-start gap-[12px] rounded-card border border-critical-border bg-critical-soft px-[16px] py-[12px] sm:px-gutter">
+      <AlertTriangle size={16} strokeWidth={2.25} aria-hidden className="mt-[2px] shrink-0 text-critical" />
       <div className="min-w-0">
-        <p className="text-[12.5px] font-semibold leading-tight text-critical">{title}</p>
-        <p className="mt-1 text-[12px] leading-snug text-ink-2">{children}</p>
+        <p className="text-body-sm font-semibold text-critical">{title}</p>
+        <p className="mt-[2px] text-label text-ink-2">{children}</p>
       </div>
     </div>
   );
