@@ -44,7 +44,12 @@ test.describe("the masters sections in the source", () => {
       expect(src, `${file}: surface tokens`).not.toMatch(/\bbg-white\b/);
       expect(src, `${file}: no em dash`).not.toContain("—");
       expect(src, `${file}: no page breadcrumb`).not.toContain("breadcrumb=");
+      // Inline links are the shared TextLink (ui/card.tsx), not a hand copy of its classes.
+      expect(src, `${file}: TextLink, not its classes`).not.toContain("text-accent underline-offset-2");
     }
+    // One ticked-card edge: the specialties' choice cards match Security's sign-in cards.
+    expect(read(FILES.specialties)).toContain("has-[:checked]:border-accent has-[:checked]:bg-accent-soft");
+    expect(read(FILES.security)).toContain("has-[:checked]:border-accent has-[:checked]:bg-accent-soft");
   });
 
   test("the lists keep their Panel titles, columns, Edit names and empty states with an icon", () => {

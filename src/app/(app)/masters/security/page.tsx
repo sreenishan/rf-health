@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { KeyRound, MousePointerClick } from "lucide-react";
 import { eq, sql } from "drizzle-orm";
 import { saveSecurity } from "@/app/actions/masters";
@@ -10,6 +9,7 @@ import { PASSWORD_RULE } from "@/lib/passwords";
 import { FAILURE_WINDOW_MS, MAX_FAILURES } from "@/lib/sign-in-lock";
 import { cn } from "@/lib/utils";
 import { StatusPill } from "@/components/ui/badge";
+import { TextLink } from "@/components/ui/card";
 import { Panel } from "@/components/ui/panel";
 import { MastersNav } from "../_lib/nav";
 import { MastersHeader } from "../_lib/section";
@@ -132,9 +132,7 @@ export default async function SecurityPage() {
           <p className="border-t border-line pb-[6px] pt-[10px] text-caption text-ink-3">
             A password set at setup or by an administrator must be replaced by the user at their next password sign-in.
             Set or reset passwords in{" "}
-            <Link href="/masters/users" className="font-medium text-accent underline-offset-2 hover:underline">
-              Users &amp; Roles
-            </Link>
+            <TextLink href="/masters/users">Users &amp; Roles</TextLink>
             .
           </p>
         </Panel>
@@ -154,9 +152,7 @@ export default async function SecurityPage() {
             {rule("Reset Demo", resetAllowed() ? "Available on this deployment" : "Switched off on this deployment")}
             {rule(
               "Security events",
-              <Link href="/audit?view=security" className="text-accent underline-offset-2 hover:underline">
-                Recorded in the Audit Log
-              </Link>
+              <TextLink href="/audit?view=security">Recorded in the Audit Log</TextLink>
             )}
           </ul>
         </Panel>

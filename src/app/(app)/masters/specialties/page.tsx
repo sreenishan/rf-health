@@ -16,6 +16,7 @@ import { Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD, TDCode } from "@/components/ui/table";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { buttonVariants } from "@/components/ui/button";
+import { TextLink } from "@/components/ui/card";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
 import { Badge } from "@/components/ui/badge";
@@ -43,9 +44,9 @@ function fieldShape(f: SpecialtyField): string {
   return type;
 }
 
-/** A ticked choice drawn as a card: hairline at rest, the accent ground once ticked. */
+/** A ticked choice drawn as a card: hairline at rest, the accent edge and ground once ticked (as Security's sign-in cards). */
 const CHECK_CARD =
-  "flex cursor-pointer items-start gap-[10px] rounded-control border border-line bg-surface p-[12px] hover:border-line-2 has-[:checked]:border-accent-border has-[:checked]:bg-accent-soft";
+  "flex cursor-pointer items-start gap-[10px] rounded-control border border-line bg-surface p-[12px] hover:border-line-2 has-[:checked]:border-accent has-[:checked]:bg-accent-soft";
 
 /**
  * Specialties: the departments consultants, visits and appointments are filed
@@ -228,9 +229,7 @@ export default async function MastersSpecialtiesPage({
               <FormNote>
                 A visit bills its consultation fee from the service named after the specialty, such as
                 &ldquo;{editing?.name ?? "Specialty"} Consultation&rdquo;, in{" "}
-                <Link href="/masters/services" className="font-medium text-accent underline-offset-2 hover:underline">
-                  Services &amp; Tariffs
-                </Link>
+                <TextLink href="/masters/services">Services &amp; Tariffs</TextLink>
                 . Add one for a new specialty.
                 {!editing && " Once it is added, Edit opens the fields its notes ask for beyond the template."}
               </FormNote>
