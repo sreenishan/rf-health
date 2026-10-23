@@ -78,11 +78,12 @@ export default async function PlanSurgeryPage({
               Back to patient record
             </Link>
           ) : surgeons.length > 0 && canAccess(user.role, "/surgeries") ? (
-            // The link the page breadcrumb used to carry, in the same word
-            // (with no specialty for surgery, the empty state offers the list).
+            // The link the page breadcrumb used to carry, worded as the case
+            // record's way back (with no specialty for surgery, the empty state
+            // offers the list).
             <Link href="/surgeries" className={buttonVariants({ variant: "secondary", size: "md" })}>
               <ArrowLeft size={14} strokeWidth={2} aria-hidden />
-              Surgeries
+              Back to surgery list
             </Link>
           ) : undefined
         }

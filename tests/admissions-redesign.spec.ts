@@ -17,7 +17,7 @@ import { fillRemainingRequired, pageShown, panel } from "./support/ui";
  *                 chosen. Reserve Selected Bed stays formNoValidate, so a bed
  *                 can still be held before the type is known.
  *  Presentation   No page breadcrumb on Admit Patient (the header's is the one
- *                 Breadcrumb navigation; Admission Requests is its header
+ *                 Breadcrumb navigation; Back to requests is its header
  *                 action); the worklist's figures are the shared figure card
  *                 (no beds Figure strip) and each request one identity cell
  *                 (PatientCell, UI-06); the picker keeps its hooks (the bedId
@@ -283,8 +283,10 @@ test.describe("Admission Requests and Admit Patient on the shared design system"
     expect(await linksBeforeTitle(page, "/admissions"), "no page breadcrumb above the title").toBe(0);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Admit Patient");
     await expect(
-      page.locator("#main-content").getByRole("link", { name: "Admission Requests", exact: true })
+      page.locator("#main-content").getByRole("link", { name: "Back to requests", exact: true })
     ).toHaveAttribute("href", "/admissions");
+    // One way back: no second link to the requests in the form's footer.
+    await expect(page.locator('#main-content a[href="/admissions"]')).toHaveCount(1);
 
     // The picker: its legend in words, one section per ward with its h3 and meter.
     const picker = panel(page, /^Select a Bed$/);

@@ -182,7 +182,7 @@ test("Plan Surgery: no page breadcrumb; the way back to the list is the header a
   await expect(page.getByRole("heading", { level: 1, name: "Plan Surgery", exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
   const main = page.getByRole("main");
-  const back = main.getByRole("link", { name: "Surgeries", exact: true });
+  const back = main.getByRole("link", { name: "Back to surgery list", exact: true });
   // With no specialty performing surgery the empty state offers the list instead.
   if ((await main.getByRole("heading", { name: "No specialty performs surgery" }).count()) === 0) {
     await expect(back).toHaveAttribute("href", "/surgeries");

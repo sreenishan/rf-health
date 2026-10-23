@@ -197,6 +197,10 @@ test.describe("Bed Board and a bed's page on the shared design system", () => {
 
     await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
     expect(await boardLinksBeforeTitle(page), "no page breadcrumb above the title").toBe(0);
+    // The way back is the header action, as on a free bed's page.
+    await expect(
+      page.locator("#main-content").getByRole("link", { name: "Back to Bed Board", exact: true })
+    ).toHaveAttribute("href", "/beds");
     const h1 = page.getByRole("heading", { level: 1 });
     await expect(h1).toHaveText(/^.+ · .+$/);
     const subtitle = h1.locator("xpath=following-sibling::*[1]");

@@ -10,7 +10,7 @@ import {
   sendBedToMaintenance,
 } from "@/app/actions/beds";
 import { MAINTENANCE_REASONS } from "@/lib/constants";
-import { BedDouble, CalendarClock, LogIn, LogOut, Sparkles, Unlock, Wrench, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BedDouble, CalendarClock, LogIn, LogOut, Sparkles, Unlock, Wrench, type LucideIcon } from "lucide-react";
 import { getTemplate } from "@/lib/templates";
 import { dayOfStay, inr } from "@/lib/money";
 import { fmtDateTime } from "@/lib/utils";
@@ -50,7 +50,8 @@ function noteTitle(templateKey: string, department: string): string {
  * it; an occupied bed shows the stay: the patient banner, the stay's facts,
  * the vitals history across the page (UI-48), bed moves, and the clinical and
  * nursing notes. The header breadcrumb is the one breadcrumb (no page
- * breadcrumb); "Back to Bed Board" stays as the page's action on a free bed.
+ * breadcrumb); "Back to Bed Board" is the way back on both, as the first
+ * header action (the wave's one pattern: secondary, an arrow, "Back to …").
  */
 export default async function BedDetailPage({ params }: { params: Promise<{ bedId: string }> }) {
   const user = await requirePageAccess();
@@ -74,6 +75,13 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
   const canReturn = canAct(role, "returnBedToService");
   const canAdmit = canAct(role, "admitPatient") && canAccess(role, "/admissions/0/admit");
   const canOpenAdmissions = canAccess(role, "/admissions");
+  // The way back where the page breadcrumb used to be (free and occupied bed alike).
+  const backToBoard = (
+    <Link href="/beds" className={buttonVariants({ variant: "secondary", size: "md" })}>
+      <ArrowLeft size={14} strokeWidth={2} aria-hidden />
+      Back to Bed Board
+    </Link>
+  );
   const readOnlyNote = (
     <p className="text-label text-ink-3">The front desk and ward nursing manage this bed.</p>
   );
@@ -109,11 +117,7 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
         <PageHeader
           title={`${ward.name} · ${bed.bedNumber}`}
           subtitle={`${ward.roomType} · ${inr(ward.dailyRate)} per day`}
-          actions={
-            <Link href="/beds" className={buttonVariants({ variant: "secondary", size: "md" })}>
-              Back to Bed Board
-            </Link>
-          }
+          actions={backToBoard}
         />
 
         <Panel
@@ -359,6 +363,7 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
         subtitle={`${ward.roomType} · ${inr(ward.dailyRate)} per day`}
         actions={
           <>
+            {backToBoard}
             {canAccess(role, `/nurse/inpatients/${o.admissionId}`) && (
               <Link
                 href={`/nurse/inpatients/${o.admissionId}`}

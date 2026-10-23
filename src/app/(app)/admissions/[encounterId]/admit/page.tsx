@@ -104,9 +104,10 @@ function datetimeLocalValue(d: Date): string {
  * admission advance, for one visit a consultant advised admission for.
  *
  * On the shared design system (Wave 4): no page breadcrumb (the header's is
- * the one Breadcrumb navigation; Admission Requests is the header action), the
- * notices on the tone panels, the bed picker's tiles on the shared tones, and
- * what the admission already knows as a rail list beside the details.
+ * the one Breadcrumb navigation; Back to requests is the header action and the
+ * page's one way back), the notices on the tone panels, the bed picker's tiles
+ * on the shared tones, and what the admission already knows as a rail list
+ * beside the details.
  *
  * Test hooks kept: `[data-open-stay]` and `[data-held-bed]` on the one-stay
  * refusal; each bed is a `<label>` whose direct child is the `bedId` radio and
@@ -173,7 +174,7 @@ export default async function AdmitPage({
   const backToRequests = (
     <Link href="/admissions" className={buttonVariants({ variant: "secondary", size: "md" })}>
       <ArrowLeft size={14} strokeWidth={2} aria-hidden />
-      Admission Requests
+      Back to requests
     </Link>
   );
 
@@ -191,6 +192,7 @@ export default async function AdmitPage({
       .innerJoin(wardTable, eq(wardTable.id, bedTable.wardId))
       .where(and(eq(bedTable.reservedEncounterId, encounterId), eq(bedTable.status, "reserved")));
     const canRelease = canAct(user.role, "releaseBed");
+    const openWardRecord = current.bedId !== null && canAccess(user.role, `/beds/${current.bedId}`);
     return (
       <>
         <PageHeader title="Admit Patient" subtitle="A patient holds one bed at a time" actions={backToRequests} />
@@ -226,23 +228,23 @@ export default async function AdmitPage({
                 admitted into it.{canRelease ? " Release it to give it back to the ward." : ""}
               </p>
             ))}
-            <div className="mt-[14px] flex flex-wrap gap-[8px]">
-              {canRelease &&
-                reservedHere.map((h) => (
-                  <form key={h.id} action={releaseBed}>
-                    <input type="hidden" name="bedId" value={h.id} />
-                    <SubmitButton variant="secondary">Release {h.bedNumber}</SubmitButton>
-                  </form>
-                ))}
-              {current.bedId !== null && canAccess(user.role, `/beds/${current.bedId}`) && (
-                <Link href={`/beds/${current.bedId}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
-                  Open ward record
-                </Link>
-              )}
-              <Link href="/admissions" className={buttonVariants({ variant: "secondary", size: "md" })}>
-                Back to requests
-              </Link>
-            </div>
+            {/* The way back to the requests is the header action. */}
+            {((canRelease && reservedHere.length > 0) || openWardRecord) && (
+              <div className="mt-[14px] flex flex-wrap gap-[8px]">
+                {canRelease &&
+                  reservedHere.map((h) => (
+                    <form key={h.id} action={releaseBed}>
+                      <input type="hidden" name="bedId" value={h.id} />
+                      <SubmitButton variant="secondary">Release {h.bedNumber}</SubmitButton>
+                    </form>
+                  ))}
+                {openWardRecord && (
+                  <Link href={`/beds/${current.bedId}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
+                    Open ward record
+                  </Link>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </>
@@ -434,7 +436,8 @@ export default async function AdmitPage({
 
             {/* The action row: what confirming does on the left, the buttons on
                 the right; they wrap under the words below 1024px. DOM order is
-                behaviour: Reserve Selected Bed stays the first button. */}
+                behaviour: Reserve Selected Bed stays the first button. The way
+                back to the requests is the header action. */}
             <div className="mt-section flex flex-col gap-[14px] border-t border-line pt-[18px] lg:flex-row lg:items-center lg:justify-between">
               <p className="max-w-[52ch] text-caption text-ink-3">
                 Confirming opens the stay, marks the bed occupied on the board and moves the
@@ -442,9 +445,6 @@ export default async function AdmitPage({
                 time.
               </p>
               <div className="flex flex-wrap items-center gap-[8px] lg:shrink-0 lg:justify-end">
-                <Link href="/admissions" className={buttonVariants({ variant: "ghost", size: "lg" })}>
-                  Back to requests
-                </Link>
                 <input type="hidden" name="returnTo" value={`/admissions/${encounterId}/admit`} />
                 {/* Holds the selected bed without admitting: the attendant and
                     advance are not needed yet, so the form is not validated. */}
