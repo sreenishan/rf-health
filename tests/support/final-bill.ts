@@ -1,11 +1,14 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { type Locator, type Page } from "@playwright/test";
+import { confirmSubmit } from "./confirm-submit";
 
 /**
  * The billing screen's two one-way commits (/billing/[encounterId]), as a
  * person does them since owner decision D-43 A: Generate Final Bill and Void
  * Bill ask once, inline ("Generate the final bill for ₹… (… lines, balance
  * payable ₹…)? Its charges are then final.", "Void bill RFH/B/… for ₹…? …"),
- * and Confirm acts. The control is src/components/confirm-submit.tsx.
+ * and Confirm acts. The control is src/components/confirm-submit.tsx; the
+ * press is the programme's one D-43 helper (./confirm-submit, as Wave 5's
+ * Release Report and Sign & Report press theirs).
  */
 
 /** The Generate Final Bill form (`form[data-final-bill-form]`): its hidden encounterId, and the button. */
@@ -27,21 +30,12 @@ export function confirmStep(form: Locator): Locator {
   return form.locator("[data-confirm-submit]");
 }
 
-/** Wait for the script, press `button` in `form`, see it ask, then press Confirm. */
-async function pressThenConfirm(form: Locator, button: string): Promise<void> {
-  const step = confirmStep(form);
-  await expect(step, `${button} is ready to ask`).toHaveAttribute("data-confirm-submit", "ready");
-  await form.getByRole("button", { name: button, exact: true }).click();
-  await expect(step, `${button} asks first`).toHaveAttribute("data-confirm-submit", "confirming");
-  await form.getByRole("button", { name: "Confirm", exact: true }).click();
-}
-
 /**
  * Press Generate Final Bill, then Confirm. The caller waits for what follows
  * (the printed bill, or a refusal's message).
  */
 export async function generateFinalBill(page: Page): Promise<void> {
-  await pressThenConfirm(finalBillForm(page), "Generate Final Bill");
+  await confirmSubmit(finalBillForm(page), "Generate Final Bill");
 }
 
 /**
@@ -50,5 +44,5 @@ export async function generateFinalBill(page: Page): Promise<void> {
  * follows (the "voided" message).
  */
 export async function confirmVoidBill(page: Page): Promise<void> {
-  await pressThenConfirm(voidBillForm(page), "Void Bill");
+  await confirmSubmit(voidBillForm(page), "Void Bill");
 }
