@@ -296,7 +296,7 @@ export default async function WardIndentsPage({
                 <SubmitButton className="w-full">
                   Raise Indent
                 </SubmitButton>
-                <p className="text-[12px] leading-[18px] text-ink-3">
+                <p className="text-caption text-ink-3">
                   The ward asks, the store issues. An indent moves requested → issued once and
                   stops there; ward stock is not billed to a patient.
                 </p>
@@ -377,8 +377,8 @@ export default async function WardIndentsPage({
   );
 }
 
-/** The quiet 12px line under a row's main fact. */
-const NOTE = "text-[12px] leading-[16px] text-ink-3";
+/** The quiet caption line under a row's main fact. */
+const NOTE = "text-caption text-ink-3";
 
 /** What the store would not do, and why. */
 function Refusal({

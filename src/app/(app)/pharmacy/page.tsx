@@ -240,12 +240,12 @@ export default async function DispensingWorklistPage({
                         </TD>
                         <TD className="py-[10px] text-label text-ink-2">
                           {r.consultantName}
-                          <span className="block text-[12px] leading-[16px] text-ink-3">{r.department}</span>
+                          <span className="block text-caption text-ink-3">{r.department}</span>
                         </TD>
                         <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtDate(r.waitingSince)}</TD>
                         <TD numeric className="whitespace-nowrap font-semibold text-warn">
                           {r.linesOutstanding}
-                          <span className="text-[12px] font-normal text-ink-3"> / {r.lines}</span>
+                          <span className="text-caption font-normal text-ink-3"> / {r.lines}</span>
                         </TD>
                         <TD numeric className="font-semibold">
                           {r.qtyOutstanding}

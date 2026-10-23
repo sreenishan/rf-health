@@ -12,6 +12,7 @@ import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { SubmissionToken } from "@/components/submission-token";
 import { Input, Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
+import { FigureValue } from "@/components/ui/stat";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import {
   EXPIRY_WARNING_DAYS,
@@ -176,14 +177,12 @@ export default async function StockPage() {
                         <span className="tnum">{inr(r.drug.unitRate)}</span> / {unitNoun(r.drug.form, 1)}
                       </span>
                     </TD>
-                    <TD
-                      numeric
-                      className={cn(
-                        "text-[15px] font-semibold",
-                        r.outOfStock ? "text-critical" : r.belowReorder ? "text-warn" : undefined
-                      )}
-                    >
-                      {r.onHand}
+                    <TD numeric>
+                      <FigureValue
+                        value={r.onHand}
+                        size="xs"
+                        tone={r.outOfStock ? "critical" : r.belowReorder ? "warn" : "default"}
+                      />
                     </TD>
                     <TD numeric className="text-label text-ink-3">
                       {r.drug.reorderLevel}
@@ -252,12 +251,12 @@ export default async function StockPage() {
                   <TD className="text-micro font-semibold uppercase tracking-[0.06em] text-ink">
                     {totals.drugs} stock items
                   </TD>
-                  <TD numeric className="text-[15px] font-semibold">
-                    {totals.units}
+                  <TD numeric>
+                    <FigureValue value={totals.units} size="xs" />
                   </TD>
                   <TD />
-                  <TD numeric className="whitespace-nowrap text-[15px] font-semibold">
-                    {inr(totals.value)}
+                  <TD numeric className="whitespace-nowrap">
+                    <FigureValue value={inr(totals.value)} size="xs" />
                   </TD>
                   <TD />
                 </tr>
@@ -334,7 +333,7 @@ export default async function StockPage() {
                 <SubmitButton className="w-full">
                   Receive Into Store
                 </SubmitButton>
-                <p className="text-[12px] leading-[18px] text-ink-3">
+                <p className="text-caption text-ink-3">
                   Stock only ever arrives this way and only ever leaves through an issue. Nothing
                   here is edited or written off.
                 </p>
@@ -353,8 +352,8 @@ export default async function StockPage() {
   );
 }
 
-/** The quiet 12px line under a row's main fact. */
-const NOTE = "text-[12px] leading-[16px] text-ink-3";
+/** The quiet caption line under a row's main fact. */
+const NOTE = "text-caption text-ink-3";
 
 /** The drugs below their reorder level or holding expiring or expired stock, one rail line each. */
 function NeedsAttention({ rows, now }: { rows: StockDrug[]; now: Date }) {

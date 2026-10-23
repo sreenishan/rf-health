@@ -185,7 +185,7 @@ export default async function DispensePage({
                   <TR key={line.rx.id}>
                     <TD className="py-[12px] align-top">
                       <div className="font-medium leading-[20px] text-ink">{line.rx.drugName}</div>
-                      <div className="mt-[2px] text-[12px] leading-[16px] text-ink-3">
+                      <div className="mt-[2px] text-caption text-ink-3">
                         {line.rx.dose} · {line.rx.frequency} · {line.rx.duration}
                       </div>
                       <LineIdentity line={line} />
@@ -193,13 +193,13 @@ export default async function DispensePage({
                     <TD numeric className="py-[12px] align-top text-ink-2">
                       {line.rx.quantity}
                       {line.source === "prescribed" && line.drug ? (
-                        <span className="block text-[12px] leading-[16px] font-normal text-ink-3">
+                        <span className="block text-caption font-normal text-ink-3">
                           {unitNoun(line.drug.form, line.rx.quantity)}
                         </span>
                       ) : (
                         // Written without a drug-master item, so in no stated
                         // unit: a stock item chosen later does not supply one.
-                        <span className="block text-[12px] leading-[16px] font-normal text-ink-3">
+                        <span className="block text-caption font-normal text-ink-3">
                           unit not stated by prescriber
                         </span>
                       )}
@@ -263,7 +263,7 @@ export default async function DispensePage({
             bodyClassName="p-0"
           >
             {sheet.issues.length === 0 ? (
-              <p className="px-gutter-sm py-[14px] text-[13px] text-ink-3 sm:px-gutter">
+              <p className="px-gutter-sm py-[14px] text-body-sm text-ink-3 sm:px-gutter">
                 {issues
                   ? "Choose a batch on a line above and issue against it. The batch quantity falls by exactly what goes out, the issue is recorded here, and a Pharmacy line at the drug's unit rate lands on this patient's bill."
                   : "Nothing issued yet. The pharmacy issues each line from a batch, and every issue is listed here."}
@@ -312,7 +312,7 @@ export default async function DispensePage({
                     <TD colSpan={5} className="text-micro font-semibold uppercase tracking-[0.06em] text-ink">
                       Charged to this bill as Pharmacy
                     </TD>
-                    <TD numeric className="whitespace-nowrap text-[14px] font-semibold">
+                    <TD numeric className="whitespace-nowrap text-card-title font-semibold">
                       {inr(sheet.issuedValue)}
                     </TD>
                   </tr>
@@ -364,7 +364,7 @@ export default async function DispensePage({
               />
               <RailRow label="Policy no." value={ctx.policyNo ?? "–"} />
             </RailList>
-            <p className="border-t border-line py-[10px] text-[12px] leading-[18px] text-ink-3">
+            <p className="border-t border-line py-[10px] text-caption text-ink-3">
               Issuing posts a Pharmacy line to this encounter&apos;s bill at the drug&apos;s unit
               rate, split between {payer.name} and the patient on the same co-pay terms as every
               other line.
@@ -413,8 +413,8 @@ export default async function DispensePage({
  * The issue control
  * ──────────────────────────────────────────────────────────────────────────── */
 
-/** The quiet 12px line of the issue column and the identity notes. */
-const NOTE = "text-[12px] leading-[16px] text-ink-3";
+/** The quiet caption line of the issue column and the identity notes. */
+const NOTE = "text-caption text-ink-3";
 
 /** A 30px row tool, 40px on touch, on the label type (a select or a field inside a table cell). */
 const ROW_TOOL = "h-[30px] text-label pointer-coarse:h-[40px]";
@@ -620,7 +620,7 @@ function IssueControl({
   const changeChoice =
     canMap && line.source === "mapped" && line.dispensed === 0 ? (
       <details className="mt-[8px]">
-        <summary className="w-fit cursor-pointer rounded-chip text-[12px] leading-[16px] text-ink-3 hover:text-accent">
+        <summary className="w-fit cursor-pointer rounded-chip text-caption text-ink-3 hover:text-accent">
           Change stock item
         </summary>
         <div className="mt-[8px]">
@@ -640,7 +640,7 @@ function IssueControl({
           </Badge>
           <Link
             href="/pharmacy/stock"
-            className="text-[12px] leading-[16px] text-ink-3 underline-offset-2 hover:text-accent hover:underline"
+            className="text-caption text-ink-3 underline-offset-2 hover:text-accent hover:underline"
           >
             Receive a batch →
           </Link>

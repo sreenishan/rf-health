@@ -91,7 +91,7 @@ export function CriticalMark({ count, className }: { count: number; className?: 
  * as colour, as on the report.
  */
 export function FlagSummary({ flags, abnormal, total }: { flags: FlagCounts; abnormal: number; total: number }) {
-  if (abnormal === 0) return <span className="text-[12px] text-ink-3">All within range</span>;
+  if (abnormal === 0) return <span className="text-caption text-ink-3">All within range</span>;
   const others: [string, number, string][] = [
     ["H", flags.high, "High"],
     ["L", flags.low, "Low"],
@@ -101,7 +101,7 @@ export function FlagSummary({ flags, abnormal, total }: { flags: FlagCounts; abn
     <span
       data-flag-summary
       data-critical={flags.critical}
-      className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] font-medium"
+      className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption font-medium"
     >
       {flags.critical > 0 && <CriticalMark count={flags.critical} />}
       {others
