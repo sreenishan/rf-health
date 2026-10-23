@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { asc, ilike, or } from "drizzle-orm";
+import { AlertCircle, FileCode2, Plus, Save, Search } from "lucide-react";
 import { db, icdCode } from "@/lib/db";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
@@ -8,9 +8,13 @@ import { Button } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { saveIcdCode } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
+import { ACTIONS_CELL, EditLink, FormFooter, MasterColumns, count, editingRow, facts } from "../_lib/section";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+/** The most codes the list reads at once: the query's limit below, said in the subtitle. */
+const SHOWN = 80;
 
 export default async function MastersIcdPage({
   searchParams,
@@ -28,30 +32,51 @@ export default async function MastersIcdPage({
       .limit(80);
   const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
 
+  // What the list holds: the first SHOWN codes in code order, or what a search found.
+  const shown =
+    rows.length === 0
+      ? undefined
+      : q
+        ? rows.length >= SHOWN
+          ? `First ${SHOWN} codes matching "${q}"`
+          : `${count(rows.length, "code")} matching "${q}"`
+        : rows.length >= SHOWN
+          ? `First ${SHOWN} codes, in code order`
+          : `${count(rows.length, "code")}, in code order`;
+
   return (
     <>
-      <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
+      <PageHeader title="Masters & Administration" subtitle={facts(shown)} />
       <MastersNav active="/masters/icd" />
       {clash && (
-        <p className="mb-3 rounded border border-critical-border bg-critical-soft px-2.5 py-1.5 text-[12px] font-medium text-critical">
-          {clash} already exists in the master. Codes are unique.
+        <p className="mb-[16px] flex items-start gap-[8px] rounded-card border border-critical-border bg-critical-soft px-[14px] py-[10px] text-label font-medium text-critical">
+          <AlertCircle size={16} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0" />
+          <span className="min-w-0">{clash} already exists in the master. Codes are unique.</span>
         </p>
       )}
 
-      <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-12 2xl:col-span-8">
+      <MasterColumns
+        list={
           <Panel
             title="ICD-10 Master"
             actions={
-              <form method="get" className="flex gap-1.5">
-                <Input
-                  name="q"
-                  defaultValue={q}
-                  placeholder="Search code or title…"
-                  aria-label="Search ICD-10 codes by code or title"
-                  className="h-[36px] w-56"
-                />
-                <Button type="submit" size="sm" variant="secondary">
+              <form method="get" className="flex min-w-0 gap-[8px]">
+                <span className="relative w-[180px] min-w-0 sm:w-[240px]">
+                  <Search
+                    size={15}
+                    strokeWidth={2}
+                    aria-hidden
+                    className="pointer-events-none absolute left-[10px] top-1/2 -translate-y-1/2 text-ink-3"
+                  />
+                  <Input
+                    name="q"
+                    defaultValue={q}
+                    placeholder="Search code or title…"
+                    aria-label="Search ICD-10 codes by code or title"
+                    className="pl-[32px]"
+                  />
+                </span>
+                <Button type="submit" variant="secondary" className="shrink-0">
                   Search
                 </Button>
               </form>
@@ -60,6 +85,7 @@ export default async function MastersIcdPage({
           >
             {rows.length === 0 ? (
               <EmptyState
+                icon={<FileCode2 strokeWidth={1.75} />}
                 title="No codes"
                 message={q ? `Nothing matches "${q}".` : "Add the first code with the Add ICD-10 Code form."}
               />
@@ -70,25 +96,17 @@ export default async function MastersIcdPage({
                     <TH>Code</TH>
                     <TH>Title</TH>
                     <TH>Chapter</TH>
-                    <TH>
-                      <span className="sr-only">Actions</span>
-                    </TH>
+                    <TH srLabel="Actions" className={ACTIONS_CELL} />
                   </TR>
                 </THead>
                 <TBody>
                   {rows.map((r) => (
-                    <TR key={r.id}>
+                    <TR key={r.id} {...editingRow(editing?.id === r.id)}>
                       <TD className="tnum font-semibold">{r.code}</TD>
                       <TD>{r.title}</TD>
-                      <TD className="text-ink-3">{r.chapter}</TD>
-                      <TD>
-                        <Link
-                          href={`/masters/icd?edit=${r.id}`}
-                          aria-label={`Edit ${r.code}`}
-                          className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
-                        >
-                          Edit
-                        </Link>
+                      <TD className="text-label text-ink-3">{r.chapter}</TD>
+                      <TD className={ACTIONS_CELL}>
+                        <EditLink section="/masters/icd" id={r.id} name={r.code} />
                       </TD>
                     </TR>
                   ))}
@@ -96,9 +114,8 @@ export default async function MastersIcdPage({
               </Table>
             )}
           </Panel>
-        </div>
-
-        <div className="col-span-12 max-w-[720px] 2xl:col-span-4 2xl:max-w-none">
+        }
+        form={
           <Panel title={editing ? `Edit ${editing.code}` : "Add ICD-10 Code"}>
             <form action={saveIcdCode} key={editing?.id ?? "new"}>
               {editing && <input type="hidden" name="id" value={editing.id} />}
@@ -113,13 +130,16 @@ export default async function MastersIcdPage({
                   <Input name="chapter" defaultValue={editing?.chapter} required />
                 </Field>
               </FieldGrid>
-              <div className="mt-4 flex justify-end border-t border-line pt-3">
-                <SubmitButton>{editing ? "Save Changes" : "Add Code"}</SubmitButton>
-              </div>
+              <FormFooter>
+                <SubmitButton>
+                  {editing ? <Save size={15} strokeWidth={2} aria-hidden /> : <Plus size={15} strokeWidth={2} aria-hidden />}
+                  {editing ? "Save Changes" : "Add Code"}
+                </SubmitButton>
+              </FormFooter>
             </form>
           </Panel>
-        </div>
-      </div>
+        }
+      />
     </>
   );
 }
