@@ -261,9 +261,11 @@ workstreams produce one coherent application rather than seven dialects.
   it. Errors are each a `role="alert"`; every other toast is read out through
   one always-mounted `role="status"` region beside them.
 - **Choices start empty.** Where the user must decide (a reason, a ward, a
-  role, a category, a payer's terms), a select opens on a disabled "Choose…"
-  option and stays `required`; nothing is chosen for them (UI-14).
-  Not yet converted (UI Batch 2): bed maintenance reason, admission type ('Planned'), and the consultation note templates' example placeholders.
+  role, a category, a payer's terms), a select opens on a disabled option
+  that names what to pick ("Choose a payer…", "Choose a reason…"; owner
+  decision D7 A, not a bare "Choose…") and stays `required`; nothing is
+  chosen for them (UI-14).
+  Not yet converted (UI Batch 2): bed maintenance reason, admission type ('Planned'), and the consultation note templates' example placeholders. Approved to start empty in the tidy-up release (owner decision D14): Book OPD Visit's walk-in 'Billed to' (Cash pre-selected) and the bed page's 'Reserve for an admission' (the first waiting request pre-selected).
   **Amounts start empty too** (owner decision D-17, GAP-071): the insurance
   Estimate, Amount approved, Settled and Disallowed carry no value; each is
   `required`, and a button whose outcome uses none of them is `formNoValidate`
@@ -415,7 +417,17 @@ on-brand by default.
   links and links inside a sentence keep sentence case, and so does a phrase
   a button writes into a field ("No Known Allergies" writes "No known
   allergies"). One primary button per action on a screen: a repeat of the
-  same action elsewhere on it is secondary.
+  same action elsewhere on it is secondary (owner decision D21).
+- **One way back** (owner decision D20): where a page breadcrumb used to lead
+  back, the first page-header action is a secondary "Back to <place>" with a
+  small left arrow ("Back to Patients", "Back to Patient Record"). The
+  patient record has none (it is a starting point), Edit Patient keeps its
+  Cancel, and Case Records links "Coding Worklist". Page-header actions are
+  `md`: 36px, 40px on a touch screen (D21).
+- **A patient in one cell** (owner decision D22, UI-06): a worklist shows the
+  name, UHID, age / sex and department in one `PatientCell`
+  (`@/components/patient-cell`), not in separate columns, so a patient reads
+  the same on every list and a phone does not scroll sideways.
 - Empty states always explain themselves and offer the next action
   (`<EmptyState>`). Route-level loading skeleton and error surface live in
   `app/(app)/loading.tsx` and `error.tsx`.
