@@ -10,6 +10,7 @@ import {
   type Registered,
 } from "./support/journey";
 import { pageShown, panel, rx } from "./support/ui";
+import { releaseReport } from "./support/lab-release";
 
 /**
  * UI review Batch 1a, safety cues (presentation only), in the browser:
@@ -344,7 +345,8 @@ test("UI-04: a critical value is set apart from an out-of-range one on Result En
   // Released, the same marks on Released Reports.
   for (const id of [rbsId, lytesId]) {
     await page.goto(`/lab/results/${id}`);
-    await page.getByRole("button", { name: "Release Report" }).click();
+    // Release Report asks once, inline (D-43); Confirm releases.
+    await releaseReport(page);
     await page.waitForURL(new RegExp(`/print/lab-report/${id}$`));
   }
   await page.goto("/lab/reports");

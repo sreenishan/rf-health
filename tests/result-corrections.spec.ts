@@ -12,6 +12,7 @@ import {
   type Registered,
 } from "./support/journey";
 import { secondLogin, type SecondLogin } from "./support/second-login";
+import { openRevisionForm, releaseForm, releaseReport } from "./support/lab-release";
 
 /**
  * GAP-008, owner decision of 15 Oct 2026: results are corrected, never
@@ -252,6 +253,8 @@ test("before release, a value is corrected with a reason, its history is kept, a
   // Released only later: no amendment form yet.
   await expect(page.locator('form[data-revision-form="after_release"]')).toHaveCount(0);
 
+  // The form sits behind "Correct a value before release…" (UI-30).
+  await openRevisionForm(form);
   await form.getByLabel(`New value for ${GLUCOSE}`).fill("162");
   await form.locator('select[name="reason"]').selectOption("Transcription error");
   await form.locator('input[name="note"]').fill("Read off the analyser printout again");
@@ -341,7 +344,8 @@ test("two identical corrections sent at the same moment write one change", async
   await expect(revisions(page)).toHaveCount(2);
 
   // Released: the report prints the corrected value, and is not an amended report.
-  await page.getByRole("button", { name: "Release Report" }).click();
+  // Release Report asks once, inline (D-43); Confirm releases.
+  await releaseReport(page);
   await page.waitForURL(new RegExp(`/print/lab-report/${rbsId}$`));
   const printed = resultRow(page, GLUCOSE);
   await expect(printed).toContainText("170");
@@ -368,6 +372,8 @@ test("after release, a value is amended with a reason: Amended, with the value f
   await expect(form.locator('select[name="reason"]')).toHaveValue("");
   amendField = await actionFieldOf(form, "the amendment form's action field");
 
+  // The form sits behind "Amend a released result…" (UI-30).
+  await openRevisionForm(form);
   await form.getByLabel(`New value for ${GLUCOSE}`).fill("300");
   await form.locator('select[name="reason"]').selectOption("Wrong sample tested");
   await form.locator('input[name="note"]').fill("Repeat on the correctly labelled tube");
@@ -494,7 +500,9 @@ test("a release from a page opened before a correction releases nothing; reloade
 }, testInfo) => {
   await signInAs(page, "lab");
   await openOrder(page, groupingId, GROUPING);
-  const release = page.locator("form").filter({ has: page.getByRole("button", { name: "Release Report" }) });
+  // The release form by its hook: once Release Report is pressed it asks
+  // (D-43), and the form then holds Confirm and Back instead of the button.
+  const release = releaseForm(page);
   // Drawn on the one correction made so far.
   await expect(release.locator('input[name="basis"]')).toHaveValue("1");
   const releaseField = await actionFieldOf(release, "the release form's action field");
@@ -505,6 +513,7 @@ test("a release from a page opened before a correction releases nothing; reloade
     await signInAs(other, "lab");
     await openOrder(other, groupingId, GROUPING);
     const form = other.locator('form[data-revision-form="before_release"]');
+    await openRevisionForm(form);
     await form.getByLabel("New value for ABO Blood Group").selectOption("AB");
     await form.locator('select[name="reason"]').selectOption("Transcription error");
     await form.getByRole("button", { name: "Save Correction" }).click();
@@ -515,7 +524,7 @@ test("a release from a page opened before a correction releases nothing; reloade
 
   // The first page's release: refused, nothing stamped, the corrected value now shown.
   const refusal = "Not released. The results were corrected after this page was opened: review them and release again.";
-  await release.getByRole("button", { name: "Release Report" }).click();
+  await releaseReport(page);
   await toast(page, refusal);
   await expect(page).toHaveURL(new RegExp(`/lab/results/${groupingId}$`));
   await expect(page.getByText("Not yet released", { exact: true })).toBeVisible();
@@ -527,7 +536,7 @@ test("a release from a page opened before a correction releases nothing; reloade
   await page.reload();
   await expect(valueCell(page, "ABO Blood Group")).toHaveText("AB");
   await expect(release.locator('input[name="basis"]')).toHaveValue("2");
-  await release.getByRole("button", { name: "Release Report" }).click();
+  await releaseReport(page);
   await page.waitForURL(new RegExp(`/print/lab-report/${groupingId}$`));
   await expect(valueCell(page, "ABO Blood Group")).toHaveText("AB");
 });
@@ -820,7 +829,7 @@ test("another consultant's visit: its amendment and addendum do not reach a doct
 
     // Released by the laboratory login, signed in on this page already.
     await openOrder(page, cultureId, CULTURE);
-    await page.getByRole("button", { name: "Release Report" }).click();
+    await releaseReport(page);
     await page.waitForURL(new RegExp(`/print/lab-report/${cultureId}$`));
 
     // The released reports list reads the order's largest stamp, so the report
@@ -836,6 +845,7 @@ test("another consultant's visit: its amendment and addendum do not reach a doct
     // Amended to a growth: the organism and sensitivity, blank at entry, are added.
     await openOrder(amending, cultureId, CULTURE);
     const form = amending.locator('form[data-revision-form="after_release"]');
+    await openRevisionForm(form);
     await form.getByLabel(`New value for ${CULTURE_RESULT}`).selectOption("Growth seen");
     await form.getByLabel("New value for Organism Isolated").fill(ORGANISM);
     await form.getByLabel("New value for Antibiotic Sensitivity").fill(SENSITIVITY);

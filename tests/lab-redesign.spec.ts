@@ -64,10 +64,11 @@ test("the three screens keep no local Figure, StatStrip or page breadcrumb, and 
   expect(summary).toMatch(/from "@\/components\/ui\/card"/);
 });
 
-test("the lab's rail rows are the shared rail list, re-exported by name", () => {
+test("the lab's rail rows are the shared rail list, imported where they are used", () => {
   const ui = read("src/app/(app)/lab/_lib/ui.tsx");
-  expect(ui).not.toMatch(/function RailRow\b|function RailList\b/);
-  expect(ui).toContain('export { RailList, RailRow } from "@/components/ui/rail-list";');
+  expect(ui).not.toMatch(/\bRailRow\b|\bRailList\b/);
+  const order = read("src/app/(app)/lab/results/[labOrderId]/page.tsx");
+  expect(order).toMatch(/import \{[^}]*\bRailList\b[^}]*\} from "@\/components\/ui\/rail-list";/);
 });
 
 test("the Collect form is as it was: the order, the way back, the named specimen and one Collect button", () => {

@@ -20,14 +20,6 @@ export function StageBadge({ stage }: { stage: LabStage }) {
 }
 
 /**
- * The rail's label/value lines (what was ordered, what was drawn, who released
- * it): the shared rail list since Wave 5 (WAVE-PLAN section 12), re-exported by
- * name so the order screen's imports keep working. Same `dl > div > dt + dd`
- * structure, same 12px caption left and fact right, same tones.
- */
-export { RailList, RailRow } from "@/components/ui/rail-list";
-
-/**
  * The abnormality marker.
  *
  * Colour alone would vanish on the laser printer in the ward, so the mark is a
