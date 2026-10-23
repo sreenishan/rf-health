@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ClipboardList, IndianRupee, Package, PackageCheck, PackageX } from "lucide-react";
+import { Boxes, ClipboardList, IndianRupee, Package, PackageCheck, PackageX } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { issueIndent, raiseIndent } from "@/app/actions/pharmacy";
 import { INDENT_STATUS } from "@/lib/constants";
@@ -101,6 +101,7 @@ export default async function WardIndentsPage({
         actions={
           canOpenStock ? (
             <Link href="/pharmacy/stock" className={buttonVariants({ variant: "secondary" })}>
+              <Boxes size={14} strokeWidth={2} aria-hidden />
               Stock on Hand
             </Link>
           ) : undefined

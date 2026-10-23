@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Boxes, CalendarClock, CalendarX, IndianRupee, Package, TrendingDown } from "lucide-react";
+import { Boxes, CalendarClock, CalendarX, IndianRupee, Package, Pill, TrendingDown } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { receiveBatch } from "@/app/actions/pharmacy";
 import { inr } from "@/lib/money";
@@ -97,6 +97,7 @@ export default async function StockPage() {
         }
         actions={
           <Link href="/pharmacy" className={buttonVariants({ variant: "secondary" })}>
+            <Pill size={14} strokeWidth={2} aria-hidden />
             Dispensing
           </Link>
         }
