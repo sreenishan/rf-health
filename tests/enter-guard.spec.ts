@@ -16,6 +16,7 @@ import {
   type Registered,
 } from "./support/journey";
 import { control, fillField, fillRemainingRequired, pageShown, panel, rowFor, rx, selectField } from "./support/ui";
+import { submitClaim } from "./support/submit-claim";
 
 /**
  * Owner decision, 20 Oct 2026: Enter never submits a consequential form.
@@ -399,7 +400,7 @@ test("claim outcome: Enter in Settled or Disallowed records nothing; Record Sett
   await signInAs(page, "insurance");
   const here = `/insurance/claims/${encounterId}`;
   await open(page, here);
-  await page.getByRole("button", { name: /^Submit Claim/ }).click();
+  await submitClaim(page);
   await toast(page, "Claim submitted to the payer.");
 
   const outcome = page.locator('form:has(input[name="settledAmount"])');

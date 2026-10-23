@@ -12,6 +12,7 @@ import {
   type Registered,
 } from "./support/journey";
 import { fillRemainingRequired, pageShown, parseRupees, rx } from "./support/ui";
+import { submitClaim } from "./support/submit-claim";
 
 /**
  * Owner decision D-17, option A (GAP-071; CD-7 and D3-4 in the UI Batch 2/3
@@ -189,7 +190,7 @@ test("claim: Settled and Disallowed start empty; Query and Reject need no amount
   await signInAs(page, "insurance");
   const here = `/insurance/claims/${encounterId}`;
   await open(page, here);
-  await page.getByRole("button", { name: /^Submit Claim/ }).click();
+  await submitClaim(page);
   await toast(page, "Claim submitted to the payer.");
 
   const outcome = page.locator('form:has(input[name="settledAmount"])');

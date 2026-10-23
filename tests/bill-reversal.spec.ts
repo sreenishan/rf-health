@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { control, fillField, fillRemainingRequired, pageShown, panel, selectField, settlementAmount } from "./support/ui";
 import { RUN, bookWalkIn, noteForm, openConsultation, registerPatient, signInAs, type NewPatient } from "./support/journey";
+import { submitClaim } from "./support/submit-claim";
 
 /**
  * GAP-010, owner decision: a wrong charge on a voided bill is corrected by a
@@ -608,7 +609,8 @@ test("an insured bill: the claim raised on the revised bill is the payer share n
   // The claim is raised for exactly that net payer share.
   const submit = page.getByRole("button", { name: /^Submit Claim · / });
   await expect(submit).toHaveText(new RegExp(`₹${covered.toLocaleString("en-IN")}$`));
-  await submit.click();
+  // Submit Claim asks once, inline, then Confirm submits (owner decision D-43 A).
+  await submitClaim(page);
   await expect(page.getByText("Claim submitted to the payer.")).toBeVisible();
   await expect(page.locator("main")).toContainText(`₹${covered.toLocaleString("en-IN")}`);
 

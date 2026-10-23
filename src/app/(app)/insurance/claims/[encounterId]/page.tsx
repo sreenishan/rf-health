@@ -27,6 +27,8 @@ import { StatValue } from "@/components/ui/stat";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { claimNo, getClaim, getPreauth, recovery } from "../../_lib/data";
 import { OutstandingAfter } from "../../_lib/outstanding-after";
+import { submitClaimPrompt } from "../../_lib/confirm-prompts";
+import { ConfirmSubmit } from "@/components/confirm-submit";
 import {
   ClaimBadge,
   Fact,
@@ -71,6 +73,13 @@ const RAIL_NOTE = "mt-[12px] border-t pt-[10px] text-[12px] leading-[18px]";
  * live "Outstanding after this" line under them says what the claim will
  * still be owed once the settlement is recorded with the amounts as typed
  * (../../_lib/outstanding.ts reads them as the server will). It only shows.
+ *
+ * D-43 (owner decision A): Submit Claim, a one-way commit (a bill with a claim
+ * filed against it can no longer be voided), asks once, inline, before it acts
+ * (ConfirmSubmit): the first press shows the question with the claim number,
+ * the payer, the amount and the bill; Confirm sends the same form as before.
+ * Without script the button sends at once (a convenience, not a guard); the
+ * server's own checks stand either way.
  */
 export default async function ClaimRecordPage({
   params,
@@ -105,6 +114,9 @@ export default async function ClaimRecordPage({
   // while a voided bill awaits its revision, there is none to show, and the
   // printed bill is the provisional one.
   const billNumber = isBilled ? await billNo(encounterId) : null;
+  // The number a claim raised now gets (its year is the claim's own): shown
+  // on the Raise Claim panel and named by Submit Claim's question.
+  const nextClaimNo = claimNo(encounterId, new Date());
   const isClosed = !!cl && (cl.status === "settled" || cl.status === "rejected");
   const recovered = rec.claimed > 0 ? Math.round((rec.settled / rec.claimed) * 100) : 0;
 
@@ -140,7 +152,7 @@ export default async function ClaimRecordPage({
             <Panel title="Raise Claim" note={`against ${payer.name}`} bodyClassName="p-0">
               <FactGrid>
                 {/* The number it gets if submitted now (its year is the claim's own). */}
-                <Fact label="Claim No." value={claimNo(encounterId, new Date())} />
+                <Fact label="Claim No." value={nextClaimNo} />
                 <Fact label="Bill" value={billNumber ?? "Not billed yet"} />
                 <Fact label="Bill date" value={billNumber ? fmtDate(summary.billDate) : "–"} />
                 <Fact label="Bill gross" value={inr(summary.gross)} />
@@ -154,11 +166,22 @@ export default async function ClaimRecordPage({
                   {inr(summary.patientTotal)} borne by the patient. It is read from the bill, not
                   entered here.
                 </p>
-                {isBilled && claimable > 0 ? (
-                  <form action={submitClaim}>
+                {isBilled && billNumber && claimable > 0 ? (
+                  <form action={submitClaim} data-submit-claim-form className="min-w-0 sm:max-w-[440px]">
                     <SubmissionToken />
                     <input type="hidden" name="encounterId" value={encounterId} />
-                    <SubmitButton>Submit Claim · {inr(claimable)}</SubmitButton>
+                    {/* D-43 A: the first press asks, inline, with the figures
+                        beside it; Confirm sends this same form. */}
+                    <ConfirmSubmit
+                      prompt={submitClaimPrompt({
+                        claimNo: nextClaimNo,
+                        payer: payer.name,
+                        amount: claimable,
+                        billNo: billNumber,
+                      })}
+                    >
+                      Submit Claim · {inr(claimable)}
+                    </ConfirmSubmit>
                   </form>
                 ) : (
                   <span className="shrink-0 text-label font-medium text-warn">

@@ -1,7 +1,9 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import { inr } from "../src/lib/money";
+import { submitClaimPrompt } from "../src/app/(app)/insurance/_lib/confirm-prompts";
 import { RUN, bookWalkIn, noteForm, openConsultation, registerPatient, signInAs } from "./support/journey";
 import { fillRemainingRequired, pageShown, parseRupees, rx } from "./support/ui";
+import { submitClaimForm } from "./support/submit-claim";
 
 /**
  * Wave 6, track 3: the insurance desk's approved changes, in the browser.
@@ -12,7 +14,16 @@ import { fillRemainingRequired, pageShown, parseRupees, rx } from "./support/ui"
  *     themselves folded under it until asked for. The rule over the source is
  *     tests/insurance-day-runs-rules.spec.ts. Reads the demo's open cashless
  *     stays (one is at least three days in).
- *  2. D-17, the claim line. On a submitted claim the settlement's amounts
+ *  2. D-43 (owner decision A), Submit Claim. Before the page's script runs it
+ *     is a plain submit button (the server HTML says "idle"): the confirm is a
+ *     convenience, not a guard. Then the first press, by mouse or by keyboard,
+ *     posts nothing and asks with the figures on the screen ("Submit claim
+ *     RFH/CL/… to … for ₹…? Once it is filed, bill RFH/B/… can no longer be
+ *     voided."); focus goes to Back. Back, and Escape inside the question, put
+ *     the button back with focus on it. Confirm submits the claim, with the
+ *     number and the amount the question named. The rule over the source is
+ *     tests/claim-confirm-rules.spec.ts.
+ *  3. D-17, the claim line. On the submitted claim the settlement's amounts
  *     start empty, and "Outstanding after this" under them reads the whole
  *     claim, then follows the amounts as they are typed, read as the server
  *     records them; the settlement recorded leaves exactly that outstanding.
@@ -55,6 +66,32 @@ async function finalBill(page: Page, id: string): Promise<void> {
     .toBe(true);
   if (!printed.test(new URL(page.url()).pathname)) await confirm.click();
   await page.waitForURL(printed);
+}
+
+/** The POSTs sent to the page's own path while `run` runs, and for a moment after. */
+async function postsDuring(page: Page, run: () => Promise<void>): Promise<string[]> {
+  const path = new URL(page.url()).pathname;
+  const posts: string[] = [];
+  const seen = (r: Request) => {
+    if (r.method() === "POST" && new URL(r.url()).pathname === path) posts.push(r.url());
+  };
+  page.on("request", seen);
+  try {
+    await run();
+    await page.waitForTimeout(1_500);
+  } finally {
+    page.off("request", seen);
+  }
+  return posts;
+}
+
+/** A label/value row of the rail (`dl > div > dt + dd`), by its label. */
+function railValue(page: Page, label: string): Locator {
+  return page
+    .locator("dt")
+    .filter({ hasText: new RegExp(`^${rx(label)}$`) })
+    .first()
+    .locator("xpath=following-sibling::dd[1]");
 }
 
 /** The pre-authorisation screens of the open cashless stays three or more days in, longest first. */
@@ -140,7 +177,7 @@ test("UI-52: the pre-authorisation's room-rent days are one row per run, folded 
   await expect(days).toBeHidden();
 });
 
-test("a TPA visit billed in full, its claim submitted by the insurance desk", async ({ page }) => {
+test("a TPA visit billed in full, on the insurance desk's claim screen", async ({ page }) => {
   await signInAs(page, "front_desk");
   const patient = await registerPatient(page, {
     name: `Saraswathi Natarajan ${RUN}`,
@@ -168,8 +205,79 @@ test("a TPA visit billed in full, its claim submitted by the insurance desk", as
 
   await signInAs(page, "insurance");
   await open(page, `/insurance/claims/${encounterId}`);
-  await page.getByRole("button", { name: /^Submit Claim · / }).click();
+  await expect(page.getByRole("heading", { name: "Raise Claim" })).toBeVisible();
+  await expect(submitClaimForm(page)).toHaveCount(1);
+});
+
+test("D-43: Submit Claim asks once, inline, with the screen's figures; Back and Escape return; Confirm submits", async ({
+  page,
+}) => {
+  expect(encounterId, "the bill from the previous test").not.toBe("");
+  await signInAs(page, "insurance");
+  const here = `/insurance/claims/${encounterId}`;
+
+  // Without script the button is a plain submit button: the server HTML is "idle".
+  await open(page, here);
+  const html = await page.evaluate((u) => fetch(u, { cache: "no-store" }).then((r) => r.text()), page.url());
+  expect(html).toContain('data-confirm-submit="idle"');
+  expect(html).toContain("Submit Claim");
+
+  const form = submitClaimForm(page);
+  const step = form.locator("[data-confirm-submit]");
+  const button = form.getByRole("button", { name: /^Submit Claim · ₹[\d,]+$/ });
+  const confirm = form.getByRole("button", { name: "Confirm", exact: true });
+  const back = form.getByRole("button", { name: "Back", exact: true });
+  // The figures the screen shows beside the button.
+  const claimNo = (await fact(page, "Claim No.").innerText()).trim();
+  const billNo = (await fact(page, "Bill").innerText()).trim();
+  const payer = (await railValue(page, "Payer").innerText()).trim();
+  const amount = parseRupees(await button.innerText());
+  expect(claimNo).toMatch(/^RFH\/CL\/\d{4}\/\d+$/);
+  expect(billNo).toMatch(/^RFH\/B\/\d{4}\/\d+/);
+  expect(amount, "the payer's share").toBeGreaterThan(0);
+  const question = form.getByRole("group", { name: submitClaimPrompt({ claimNo, payer, amount, billNo }), exact: true });
+  await expect(step, "the page's script has the button").toHaveAttribute("data-confirm-submit", "ready");
+
+  // The first press asks: the question with Confirm and Back, focus on Back. Nothing is posted.
+  const sent = await postsDuring(page, async () => {
+    await button.click();
+    await expect(step).toHaveAttribute("data-confirm-submit", "confirming");
+  });
+  expect(sent, "the first press sends nothing").toEqual([]);
+  await expect(question).toBeVisible();
+  await expect(confirm).toBeVisible();
+  await expect(back).toBeFocused();
+  await expect(button, "the button gives way to the question").toHaveCount(0);
+
+  // Back: the button again, with focus on it. Still nothing claimed.
+  await back.click();
+  await expect(step).toHaveAttribute("data-confirm-submit", "ready");
+  await expect(button).toBeFocused();
+  await expect(question).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Raise Claim" })).toBeVisible();
+
+  // Escape inside the question does the same.
+  await button.click();
+  await expect(back).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(step).toHaveAttribute("data-confirm-submit", "ready");
+  await expect(button).toBeFocused();
+
+  // From the keyboard the first press asks too: Enter on the button never submits at once.
+  const byKey = await postsDuring(page, async () => {
+    await button.press("Enter");
+    await expect(step).toHaveAttribute("data-confirm-submit", "confirming");
+  });
+  expect(byKey, "Enter on the button sends nothing").toEqual([]);
+  await expect(question).toBeVisible();
+
+  // Confirm submits the claim the question named.
+  await confirm.click();
   await expect(page.getByText("Claim submitted to the payer.").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Raise Claim" })).toHaveCount(0);
+  await expect(fact(page, "Claim No.")).toHaveText(claimNo);
+  await expect(fact(page, "Claimed amount")).toHaveText(inr(amount));
+  await expect(submitClaimForm(page)).toHaveCount(0);
 });
 
 test("D-17: Outstanding after this reads the whole claim, follows the amounts as typed, and is what the settlement leaves", async ({
