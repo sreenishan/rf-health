@@ -142,9 +142,9 @@ test.describe("Bed Board and a bed's page on the shared design system", () => {
     expect(board).not.toMatch(/<Figure\b|<FigureRule\b|<StatStrip\b/);
     expect(board).toContain("<StatCell");
     expect(board).toContain("<FigureValue");
-    // board-ui keeps no figure styling of its own: Figure renders StatValue, the meter renders Progress.
+    // board-ui keeps no figure of its own (no copy left behind), and the meter renders Progress.
     expect(ui).not.toMatch(/const FIGURE_TONE\b/);
-    expect(ui).toMatch(/export function Figure\([\s\S]*?<StatValue/);
+    expect(ui).not.toMatch(/function Figure(Rule)?\b/);
     expect(ui).toMatch(/export function OccupancyMeter\([\s\S]*?<Progress/);
     // UI-48: the subtitle and the banner's right side no longer repeat the day of stay.
     expect(bed).not.toMatch(/Day \$\{day\} of stay/);

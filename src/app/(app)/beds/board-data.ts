@@ -43,15 +43,6 @@ export const BED_STATES: BedState[] = [
   "maintenance",
 ];
 
-export const BED_TONE: Record<BedState, string> = {
-  vacant: "border-ok-border bg-ok-soft text-ok",
-  occupied: "border-info-border bg-info-soft text-info",
-  discharge_pending: "border-warn-border bg-warn-soft text-warn",
-  reserved: "border-done-border bg-done-soft text-done",
-  cleaning: "border-clean-border bg-clean-soft text-clean",
-  maintenance: "border-line-2 bg-surface-3 text-ink-2",
-};
-
 export const BED_STATE_LABEL: Record<BedState, string> = {
   vacant: "Vacant",
   occupied: "Occupied",

@@ -1,8 +1,6 @@
-import * as React from "react";
 import { ArrowRightLeft, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Progress } from "@/components/ui/progress";
-import { StatValue } from "@/components/ui/stat";
 import { TONE_FILL, type StatusTone } from "@/components/ui/tone";
 import { BED_STATES, BED_STATE_LABEL, type BedState, type BoardBed } from "./board-data";
 
@@ -10,8 +8,9 @@ import { BED_STATES, BED_STATE_LABEL, type BedState, type BoardBed } from "./boa
  * The visual language of the bed board, kept in one file so the wall board
  * (§5.7), the bed's own page and the screens that show ward occupancy read as
  * the same object. Built on the shared set (src/components/ui): the bed states
- * wear the shared status tones, figures are StatValue / FigureValue and every
- * occupancy meter is Progress. What stays here is the bespoke part: the tile.
+ * wear the shared status tones, the screens' figures are the shared StatCell /
+ * FigureValue card and every occupancy meter is Progress. What stays here is
+ * the bespoke part: the tile.
  */
 
 /* ── Bed states on the shared tone scale ─────────────────────────────────── */
@@ -31,43 +30,7 @@ export const BED_STATE_TONE: Record<BedState, StatusTone> = {
   maintenance: "neutral",
 };
 
-/* ── Figures and meters ──────────────────────────────────────────────────── */
-
-/**
- * The board's former local figure, now the shared StatValue (ui/stat.tsx) at the
- * secondary size: same props, no classes of its own. Kept only because the
- * admissions screen still imports it; the bed board itself uses StatCell and
- * FigureValue. `muted` is the shared `quiet` (ink-3).
- */
-export function Figure({
-  label,
-  value,
-  unit,
-  tone = "default",
-  after,
-}: {
-  label: string;
-  value: React.ReactNode;
-  unit?: string;
-  tone?: "default" | "muted" | "info" | "ok" | "warn" | "critical";
-  after?: React.ReactNode;
-}) {
-  return (
-    <StatValue
-      label={label}
-      value={value}
-      unit={unit}
-      size="md"
-      tone={tone === "muted" ? "quiet" : tone}
-      aside={after}
-    />
-  );
-}
-
-/** Hairline between readings on a strip of figures (the admissions screen's strip). */
-export function FigureRule() {
-  return <span aria-hidden className="h-8 w-px shrink-0 self-center bg-line" />;
-}
+/* ── Meters ──────────────────────────────────────────────────────────────── */
 
 /**
  * Occupancy as a proportion, not just a count: the shared Progress bar with two
