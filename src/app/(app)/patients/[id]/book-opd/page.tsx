@@ -50,10 +50,10 @@ function payerLabel(x: { name: string; type: string; copayPercent: number }): st
  *
  * The three steps read top to bottom, each a panel titled with its basis
  * beside it (Panel `note`). The middle one is the decision that actually
- * matters — who the patient sees, and how full that consultant's list already
- * is — so it is the panel with the most room. No page breadcrumb: the app
- * header carries the one breadcrumb, and Back to patient record returns to
- * the record.
+ * matters (who the patient sees, and how full that consultant's list already
+ * is), so it is the panel with the most room. No page breadcrumb: the app
+ * header carries the one breadcrumb, and Back to Patient Record in the page
+ * header returns to the record.
  */
 
 export default async function BookOpdPage({
