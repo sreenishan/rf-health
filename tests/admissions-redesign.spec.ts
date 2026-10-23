@@ -11,7 +11,8 @@ import { fillRemainingRequired, pageShown, panel } from "./support/ui";
  * plus the owner-approved item that lives on those screens.
  *
  *  UI-B2-PREFILL  The admit form no longer arrives with "Planned" chosen as
- *                 the Admission Type: the select opens on a disabled "Choose…"
+ *                 the Admission Type: the select opens on a disabled "Choose a
+ *                 type…" (the bed page's reason prompt reads "Choose a reason…")
  *                 and stays required (docs/CONVENTIONS.md, Choices start
  *                 empty), so Confirm Admission sends nothing until a type is
  *                 chosen. Reserve Selected Bed stays formNoValidate, so a bed
@@ -134,12 +135,12 @@ test.describe("UI-B2-PREFILL: the admission type starts empty", () => {
     expect(select).toContain('defaultValue=""');
     expect(select).toMatch(/\brequired\b/);
     expect(src, "Planned is no longer the default").not.toContain('defaultValue="Planned"');
-    expect(src).toMatch(/<option value="" disabled>\s*Choose…\s*<\/option>\s*\{ADMISSION_TYPES\.map/);
+    expect(src).toMatch(/<option value="" disabled>\s*Choose a type…\s*<\/option>\s*\{ADMISSION_TYPES\.map/);
     // A bed can still be held before the type is known.
     expect(src).toMatch(/formAction=\{reserveBed\} formNoValidate/);
   });
 
-  test("in the browser: Admission Type opens on Choose…, and Confirm Admission with none chosen sends nothing", async ({
+  test("in the browser: Admission Type opens on Choose a type…, and Confirm Admission with none chosen sends nothing", async ({
     page,
   }) => {
     const href = await openAdmitForm(page);
@@ -150,7 +151,7 @@ test.describe("UI-B2-PREFILL: the admission type starts empty", () => {
     await expect(type, "nothing is chosen for the clerk").toHaveValue("");
     await expect(type).toHaveAttribute("required", "");
     const prompt = type.locator("option").first();
-    await expect(prompt).toHaveText("Choose…");
+    await expect(prompt).toHaveText("Choose a type…");
     await expect(prompt).toBeDisabled();
     // Every type is still offered, in the same order.
     await expect(type.locator("option:not([disabled])")).toHaveText(ADMISSION_TYPES);

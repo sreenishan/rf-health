@@ -389,7 +389,7 @@ export default async function AdmitPage({
                 <Field label="Admission Type" required span={4}>
                   <Select name="admissionType" defaultValue="" required>
                     <option value="" disabled>
-                      Choose…
+                      Choose a type…
                     </option>
                     {ADMISSION_TYPES.map((t) => (
                       <option key={t} value={t}>
