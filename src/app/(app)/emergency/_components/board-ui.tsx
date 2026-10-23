@@ -198,7 +198,10 @@ export function BoardTable({
         }
       />
       {rows.length === 0 ? (
+        // A list empty as a normal state: the compact row in the card, as on the OPD queues and Ward Patients.
         <EmptyState
+          variant="compact"
+          className="py-[24px]"
           icon={<Siren strokeWidth={1.75} />}
           title="No casualty arrivals today"
           message={empty.message}

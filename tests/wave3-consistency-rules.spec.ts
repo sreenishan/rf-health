@@ -61,6 +61,12 @@ test("one stay summary card on the doctor's chart and the ward chart", () => {
   }
 });
 
+test("an empty worklist is the compact empty state in its card", () => {
+  for (const file of [BOARD_UI, NURSE_QUEUE, WARD_PATIENTS, INPATIENTS]) {
+    expect(read(file), file).toMatch(/<EmptyState\s+variant="compact"\s+className="py-\[24px\]"/);
+  }
+});
+
 test("the screens draw no page breadcrumb of their own", () => {
   for (const file of SCREENS) expect(read(file), file).not.toMatch(/breadcrumb=\{/);
 });

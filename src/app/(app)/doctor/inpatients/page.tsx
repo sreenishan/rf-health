@@ -143,12 +143,15 @@ export default async function InpatientsPage() {
 
       <Card>
         {list.length === 0 ? (
+          // A list empty as a normal state: the compact row in the card, as on the OPD queues and Ward Patients.
           <EmptyState
-            icon={<BedDouble />}
+            variant="compact"
+            className="py-[24px]"
+            icon={<BedDouble strokeWidth={1.75} />}
             title="No patients admitted right now"
             message="Once the front desk allots a bed against an admission you advised, the patient appears here for ward rounds and discharge."
             action={
-              <Link href="/doctor" className={buttonVariants({ variant: "primary", size: "md" })}>
+              <Link href="/doctor" className={buttonVariants({ variant: "secondary", size: "sm" })}>
                 Back to OPD queue
               </Link>
             }
