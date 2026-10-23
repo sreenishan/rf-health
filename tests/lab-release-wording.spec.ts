@@ -16,7 +16,9 @@ import { pageShown, panel } from "./support/ui";
  *    the frozen file: "Validated" became "Released". Every StageBadge reads it.
  *  - The laboratory screens' own strings: "Awaiting Validation" (Pending
  *    Samples, Result Entry's figure and its panel) became "Awaiting Release";
- *    the Released Reports panel "Validated Reports" became "Released Reports".
+ *    the Released Reports panel "Validated Reports" became "Released Reports";
+ *    the dashboard's laboratory work queue "Awaiting validation" became
+ *    "Awaiting release" (its label only).
  *  - D-39 A also says "the laboratory releases" instead of "a pathologist
  *    releases" (ui-batch23 D2-1: no pathologist role exists, GAP-006): no
  *    laboratory screen names a pathologist (the order screen's own rule is in
@@ -89,6 +91,13 @@ test("D-39: the laboratory screens say Awaiting Release and Released Reports, an
   expect(screenStrings(SCREENS["/lab"]), "Pending Samples").toContain("Awaiting Release");
   expect(screenStrings(SCREENS["/lab/results"]), "Result Entry").toContain("Awaiting Release");
   expect(screenStrings(SCREENS["/lab/reports"]), "Released Reports").toContain("Released Reports");
+});
+
+test("D-39: the dashboard's laboratory work queue says Awaiting release", () => {
+  const file = "src/app/(app)/dashboard/_components/work-queues.tsx";
+  const strings = screenStrings(file);
+  expect(strings.filter((s) => /validat/i.test(s)), "no dashboard queue says validation").toEqual([]);
+  expect(strings).toContain("Awaiting release");
 });
 
 test("D-39 A: the laboratory releases; no laboratory screen says a pathologist does", () => {

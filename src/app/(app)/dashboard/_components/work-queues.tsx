@@ -96,7 +96,7 @@ export function workQueueGroups(input: QueueInput, now: Date): QueueGroup[] {
           sub: oldest(onBench.map((r) => r.sample?.collectedAt)),
         },
         {
-          label: "Awaiting validation",
+          label: "Awaiting release",
           count: toValidate.length,
           href: "/lab/results",
           sub: oldest(toValidate.map((r) => r.enteredAt)),
