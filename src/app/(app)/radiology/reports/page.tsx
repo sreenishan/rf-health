@@ -27,6 +27,8 @@ export const dynamic = "force-dynamic";
  * patient in one identity cell (UI-06), shows the impression on up to two
  * lines with the whole of it in its tooltip and the addendum badge in the
  * Study cell (UI-16), and folds the radiologist under the time it was signed.
+ * The addendum badge takes the warn tone of the lab's "Amended" badge, which
+ * means the same (UI-24, decision D24 line 9).
  *
  * UI-37: a search over the list, a plain GET filter (`?q=`; the shared
  * ListSearch bar and src/lib/list-search.ts, as on Released Reports and the
@@ -155,7 +157,7 @@ export default async function ReportedStudiesPage({
                         <TD className="py-[10px]">
                           <StudyCell name={r.order.studyName} modality={r.order.modality}>
                             {added > 0 && (
-                              <Badge tone="done">{added === 1 ? "Addendum" : `${added} addenda`}</Badge>
+                              <Badge tone="warn">{added === 1 ? "Addendum" : `${added} addenda`}</Badge>
                             )}
                           </StudyCell>
                         </TD>

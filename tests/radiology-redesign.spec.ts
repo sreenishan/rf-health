@@ -17,7 +17,10 @@ import { reportForm, signReport } from "./support/radiology-sign";
  *                patient in one identity cell (PatientCell, UI-06); no page
  *                breadcrumb (the header's is the one Breadcrumb navigation).
  *  D-44          No waiting threshold is agreed for radiology: the counts
- *                stay neutral (no warn tone on any figure).
+ *                stay neutral (no warn tone on any figure), and so does the
+ *                Awaiting Report panel (decision D24 line 7).
+ *  UI-24         The Addendum badge on Reported Studies takes the warn tone
+ *                of the lab's Amended badge (decision D24 line 9).
  *  UI-16         The clinical question shows on up to two lines with the
  *                whole of it in its tooltip on the worklist, and the
  *                impression the same way on Reported Studies; on a study's
@@ -106,6 +109,21 @@ test.describe("the source", () => {
       expect(src, `${file}: the counts stay neutral`).not.toMatch(/<FigureValue[^>]*tone=/);
       expect(src, `${file}: no figure takes a tone`).not.toMatch(/\btone: "/);
     }
+  });
+
+  test("D24 line 7 (D-44): the Awaiting Report panel stays neutral while studies wait, as its counts do", () => {
+    const src = read(WORKLIST);
+    const awaiting = src.slice(src.indexOf('title="Awaiting Report"'), src.indexOf('title="To Perform"'));
+    expect(awaiting, "the Awaiting Report panel up to To Perform").not.toBe("");
+    expect(awaiting, "no amber border, header band or row hover").not.toMatch(/warn/);
+    // The panel's own props: no tone class on it either.
+    expect(src).toMatch(/<Panel\s+title="Awaiting Report"\s+note=/);
+  });
+
+  test("D24 line 9 (UI-24): the Addendum badge takes the warn tone, as the lab's Amended does", () => {
+    const src = read(REPORTS);
+    expect(src).toContain('<Badge tone="warn">{added === 1 ? "Addendum" : `${added} addenda`}</Badge>');
+    expect(read("src/components/result-corrections.tsx")).toMatch(/<Badge tone="warn"[^>]*>\s*Amended\s*<\/Badge>/);
   });
 
   test("UI-16: on the study's screen the clinical history comes before Technique in the report form", () => {

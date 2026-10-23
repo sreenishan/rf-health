@@ -33,8 +33,9 @@ export const dynamic = "force-dynamic";
  * desk raises one with the bar at the top, against any encounter still open.
  *
  * Presentation (Wave 5): the figures are the wave's one figure card
- * (src/components/figure-card.tsx, the OPD Queue's look); the counts stay neutral, since no waiting
- * threshold is agreed for radiology yet (D-44). Each row names the patient in
+ * (src/components/figure-card.tsx, the OPD Queue's look); the counts, and the
+ * Awaiting Report panel, stay neutral, since no waiting threshold is agreed
+ * for radiology yet (D-44; decision D24 line 7). Each row names the patient in
  * one identity cell (UI-06) and shows the clinical question on up to two
  * lines with the whole question in its tooltip (UI-16).
  */
@@ -158,8 +159,9 @@ export default async function RadiologyWorklistPage() {
         )}
 
         {/* ── Acquired, awaiting a radiologist ─────────────────────────────── */}
+        {/* D-44 (D24 line 7): neutral, as the counts are, until a waiting
+            threshold is agreed for radiology; a waiting study alone is not a warning. */}
         <Panel
-          className={toReport.length > 0 ? "border-warn-border" : undefined}
           title="Awaiting Report"
           note="performed and waiting on a radiologist; nothing prints until it is reported"
           bodyClassName="p-0"
@@ -173,7 +175,7 @@ export default async function RadiologyWorklistPage() {
             />
           ) : (
             <Table aria-label="Studies awaiting report" className="min-w-[760px]">
-              <THead className="bg-warn-soft [&_th]:border-warn-border">
+              <THead>
                 <tr>
                   <TH>Patient</TH>
                   <TH className="w-[26%]">Study</TH>
@@ -185,7 +187,7 @@ export default async function RadiologyWorklistPage() {
               </THead>
               <TBody>
                 {toReport.map((r) => (
-                  <TR key={r.order.id} clickable className="relative hover:bg-warn-soft/50">
+                  <TR key={r.order.id} clickable className="relative">
                     <TD className="py-[10px]">
                       <PatientCell
                         name={r.patient.name}
