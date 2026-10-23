@@ -210,7 +210,7 @@ export default async function PreauthWorklistPage() {
                     <CoverageBar approved={r.cover.approved} billed={r.bill.total} />
                     <span
                       className={cn(
-                        "mt-[6px] block text-[12px] leading-[16px] tnum",
+                        "mt-[6px] block text-caption tnum",
                         r.cover.over ? "font-semibold text-warn" : "text-ink-3"
                       )}
                     >

@@ -127,7 +127,7 @@ export default async function BillHistoryPage() {
                       >
                         {r.billNo}
                       </Link>
-                      <span className="mt-[2px] block text-[12px] leading-[16px] tnum text-ink-3">
+                      <span className="mt-[2px] block text-caption tnum text-ink-3">
                         {fmtDate(r.billDate)}
                       </span>
                     </TD>
@@ -204,7 +204,7 @@ export default async function BillHistoryPage() {
                   <span className={cn("block whitespace-nowrap font-semibold", due > 0 && "text-warn")}>
                     {inr(due)}
                   </span>
-                  <span className="mt-[2px] block text-[12px] leading-[16px] text-ink-3">
+                  <span className="mt-[2px] block text-caption text-ink-3">
                     {excess > 0 ? `${inr(excess)} held in excess advances` : "No excess advances"}
                   </span>
                 </TD>

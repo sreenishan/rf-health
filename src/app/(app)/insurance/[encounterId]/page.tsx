@@ -57,7 +57,7 @@ const GROUP_NOTE = "ml-[6px] font-normal normal-case tracking-normal text-ink-3"
 /** A rail panel's body: label/value rows edge to edge on the panel's gutters. */
 const RAIL_BODY = "px-gutter-sm py-[4px] sm:px-gutter";
 /** A warning or an explanation under the rail's figures. */
-const RAIL_NOTE = "mt-[12px] border-t pt-[10px] text-[12px] leading-[18px]";
+const RAIL_NOTE = "mt-[12px] border-t pt-[10px] text-caption";
 
 /**
  * §5.12 — one cashless stay's pre-authorisation.
@@ -118,7 +118,7 @@ export default async function PreauthRecordPage({
   /** A posted line's row: its number, its description (with any reversal marks), its figures. */
   const postedRow = (l: (typeof summary.lines)[number]) => (
     <TR key={l.id} data-line-id={l.id}>
-      <TD className="text-[12px] tnum text-ink-3">{serial.get(l.id)}</TD>
+      <TD className="text-caption tnum text-ink-3">{serial.get(l.id)}</TD>
       <TD className="text-ink">
         <BillLineDescription
           line={l}
@@ -127,11 +127,11 @@ export default async function PreauthRecordPage({
           reverses={reversing.get(l.id)}
         />
       </TD>
-      <TD className="text-[12px] text-ink-3">{l.category}</TD>
+      <TD className="text-caption text-ink-3">{l.category}</TD>
       <TD numeric className="text-ink-2">
         {l.qty}
       </TD>
-      <TD numeric className="text-[12px] text-ink-3">
+      <TD numeric className="text-caption text-ink-3">
         {inr(l.rate)}
       </TD>
       <TD numeric className="font-semibold">
@@ -145,11 +145,11 @@ export default async function PreauthRecordPage({
     <TR key={`${i.sourceKind}:${i.sourceId}`} className="hover:bg-warn-soft/40">
       <TD />
       <TD className="text-ink-2">{i.description}</TD>
-      <TD className="text-[12px] text-ink-3">{i.category}</TD>
+      <TD className="text-caption text-ink-3">{i.category}</TD>
       <TD numeric className="text-ink-2">
         {i.qty}
       </TD>
-      <TD numeric className="text-[12px] text-ink-3">
+      <TD numeric className="text-caption text-ink-3">
         {inr(i.rate)}
       </TD>
       <TD numeric className="font-medium text-ink-2">
@@ -164,11 +164,11 @@ export default async function PreauthRecordPage({
    */
   const runCells = (category: string, run: DayRun<unknown>, amountClass: string) => (
     <>
-      <TD className="text-[12px] text-ink-3">{category}</TD>
+      <TD className="text-caption text-ink-3">{category}</TD>
       <TD numeric className="text-ink-2">
         {run.days}
       </TD>
-      <TD numeric className="text-[12px] text-ink-3">
+      <TD numeric className="text-caption text-ink-3">
         {inr(run.rate)}
       </TD>
       <TD numeric className={amountClass}>
@@ -560,7 +560,7 @@ export default async function PreauthRecordPage({
 
             <div className="mt-[14px]">
               <CoverageBar approved={cover.approved} billed={billSoFar} />
-              <div className="mt-[8px] flex items-baseline justify-between gap-[8px] text-[12px] leading-[16px] text-ink-3">
+              <div className="mt-[8px] flex items-baseline justify-between gap-[8px] text-caption text-ink-3">
                 <span>
                   Billed <span className="font-medium text-ink tnum">{inr(billSoFar)}</span>
                 </span>

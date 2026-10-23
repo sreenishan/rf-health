@@ -52,7 +52,7 @@ const GROUP_NOTE = "ml-[6px] font-normal normal-case tracking-normal text-ink-3"
 /** A rail panel's body: label/value rows edge to edge on the panel's gutters. */
 const RAIL_BODY = "px-gutter-sm py-[4px] sm:px-gutter";
 /** A warning or an explanation under the rail's figures. */
-const RAIL_NOTE = "mt-[12px] border-t pt-[10px] text-[12px] leading-[18px]";
+const RAIL_NOTE = "mt-[12px] border-t pt-[10px] text-caption";
 
 /**
  * §5.13 — one claim against one final bill.
@@ -368,13 +368,13 @@ export default async function ClaimRecordPage({
                       <TD numeric className="h-[32px] text-label font-semibold text-ink">
                         {inr(g.payerShare)}
                       </TD>
-                      <TD numeric className="h-[32px] text-[12px] text-ink-3">
+                      <TD numeric className="h-[32px] text-caption text-ink-3">
                         {inr(g.patientShare)}
                       </TD>
                     </TR>
                     {g.lines.map((l) => (
                       <TR key={l.id} data-line-id={l.id}>
-                        <TD className="text-[12px] tnum text-ink-3">{serial.get(l.id)}</TD>
+                        <TD className="text-caption tnum text-ink-3">{serial.get(l.id)}</TD>
                         <TD className="text-ink">
                           <BillLineDescription
                             line={l}
@@ -383,7 +383,7 @@ export default async function ClaimRecordPage({
                             reverses={reversing.get(l.id)}
                           />
                         </TD>
-                        <TD className="text-[12px] text-ink-3">{l.category}</TD>
+                        <TD className="text-caption text-ink-3">{l.category}</TD>
                         <TD numeric className="text-ink-2">
                           {l.qty}
                         </TD>
@@ -393,7 +393,7 @@ export default async function ClaimRecordPage({
                         <TD numeric className="font-semibold">
                           {inr(l.payerShare)}
                         </TD>
-                        <TD numeric className="text-[12px] text-ink-3">
+                        <TD numeric className="text-caption text-ink-3">
                           {inr(l.patientShare)}
                         </TD>
                       </TR>
@@ -439,7 +439,7 @@ export default async function ClaimRecordPage({
             {cl && (
               <div className="mt-[14px]">
                 <RecoveryBar claimed={rec.claimed} settled={rec.settled} disallowed={rec.disallowed} />
-                <div className="mt-[8px] flex items-baseline justify-between gap-[8px] text-[12px] leading-[16px] text-ink-3">
+                <div className="mt-[8px] flex items-baseline justify-between gap-[8px] text-caption text-ink-3">
                   <span>
                     Recovered <span className="font-medium text-ok tnum">{recovered}%</span>
                   </span>
@@ -525,7 +525,7 @@ export default async function ClaimRecordPage({
                 <RailRow label="Decided" value={fmtDate(pa.decidedAt)} />
               </RailList>
             ) : (
-              <p className="py-[10px] text-[12px] leading-[18px] text-ink-3">
+              <p className="py-[10px] text-caption text-ink-3">
                 This stay was billed without a pre-authorisation on file. The claim stands on the
                 final bill alone, which is the usual reason a payer raises a query.
               </p>

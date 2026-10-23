@@ -46,7 +46,7 @@ export function Code({
     <span
       title={title}
       className={cn(
-        "inline-flex shrink-0 items-center whitespace-nowrap rounded-chip border border-line-2 bg-surface-3 px-[6px] py-[2px] font-mono text-[12px] font-semibold leading-[16px] tnum text-ink-2",
+        "inline-flex shrink-0 items-center whitespace-nowrap rounded-chip border border-line-2 bg-surface-3 px-[6px] py-[2px] font-mono text-caption font-semibold tnum text-ink-2",
         className
       )}
     >
@@ -123,7 +123,7 @@ function Part({ part, state }: { part: CaseSheetPart; state: PartState }) {
       data-state={state}
       title={sentence}
       className={cn(
-        "inline-flex items-center gap-[4px] whitespace-nowrap text-[12px] leading-[16px]",
+        "inline-flex items-center gap-[4px] whitespace-nowrap text-caption",
         state === "done" ? "text-ink-2" : state === "missing" ? "font-medium text-warn" : "text-ink-3"
       )}
     >
