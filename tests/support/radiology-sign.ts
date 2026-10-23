@@ -1,4 +1,5 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { confirmSubmit } from "./confirm-submit";
 
 /**
  * A study's report form (/radiology/report/[orderId]), signed as a radiologist
@@ -27,9 +28,5 @@ export function signStep(page: Page): Locator {
  * what follows (the printed report, or a refusal's message).
  */
 export async function signReport(page: Page): Promise<void> {
-  const step = signStep(page);
-  await expect(step, "Sign & Report is ready to ask").toHaveAttribute("data-confirm-submit", "ready");
-  await reportForm(page).getByRole("button", { name: "Sign & Report", exact: true }).click();
-  await expect(step, "Sign & Report asks first").toHaveAttribute("data-confirm-submit", "confirming");
-  await reportForm(page).getByRole("button", { name: "Confirm", exact: true }).click();
+  await confirmSubmit(reportForm(page), "Sign & Report");
 }

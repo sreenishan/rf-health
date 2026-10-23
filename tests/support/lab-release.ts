@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { confirmSubmit } from "./confirm-submit";
 
 /**
  * The lab result screen's release (/lab/results/[labOrderId]), as a person
@@ -27,11 +28,7 @@ export function releaseStep(page: Page): Locator {
  * for what follows (the printed report, or a refusal's message).
  */
 export async function releaseReport(page: Page): Promise<void> {
-  const step = releaseStep(page);
-  await expect(step, "the release is ready to ask").toHaveAttribute("data-confirm-submit", "ready");
-  await releaseForm(page).getByRole("button", { name: "Release Report", exact: true }).click();
-  await expect(step, "the release asks first").toHaveAttribute("data-confirm-submit", "confirming");
-  await releaseForm(page).getByRole("button", { name: "Confirm", exact: true }).click();
+  await confirmSubmit(releaseForm(page), "Release Report");
 }
 
 /**

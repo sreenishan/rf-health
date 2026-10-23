@@ -15,6 +15,7 @@ import {
   type Registered,
 } from "./support/journey";
 import { releaseReport } from "./support/lab-release";
+import { signReport } from "./support/radiology-sign";
 
 /**
  * GAP-005, owner decision: transfers during an inpatient stay, in the browser.
@@ -724,13 +725,8 @@ test("each issued document names the consultant of its own time, through two con
   await page.locator("#impression").fill(`No active lung disease (${RUN}).`);
   const signer = page.locator('select[name="reportedBy"]');
   await signer.selectOption((await signer.locator("option:not([disabled])").first().getAttribute("value"))!);
-  // Sign & Report asks once, inline (D-43): once the page's script has taken
-  // the button over, the first press asks and Confirm signs.
-  const signStep = page.locator("form[data-report-form] [data-confirm-submit]");
-  await expect(signStep).toHaveAttribute("data-confirm-submit", "ready");
-  await page.getByRole("button", { name: /Sign & Report/ }).click();
-  await expect(signStep).toHaveAttribute("data-confirm-submit", "confirming");
-  await page.getByRole("button", { name: "Confirm", exact: true }).click();
+  // Sign & Report asks once, inline (D-43); Confirm signs.
+  await signReport(page);
   await page.waitForURL(new RegExp(`/print/radiology-report/${studyId}$`));
   expect(await docField(page, "Referring Consultant")).toBe(treating.second);
 
