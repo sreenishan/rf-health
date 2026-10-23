@@ -385,7 +385,8 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
   /* ── 10 · Doctor rounds, orders once more, discharges ──────────────────── */
   await test.step("10 · Doctor: round note, one more lab, discharge", async () => {
     await switchRole(page, /Doctor/, /\/doctor$/);
-    await sidebar(page).getByRole("link", { name: "My Inpatients" }).click();
+    // D-42: the doctor's menu says "Inpatients" (it was "My Inpatients").
+    await sidebar(page).getByRole("link", { name: "Inpatients", exact: true }).click();
     await page.waitForURL(/\/doctor\/inpatients$/);
 
     await rowFor(page, uhid).getByRole("link", { name: "Open Chart" }).click();
