@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CircleCheck, ClipboardList, History, IndianRupee, ListPlus, Receipt, ReceiptText } from "lucide-react";
+import { CircleCheck, ClipboardList, Files, IndianRupee, ListPlus, Receipt, ReceiptText } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { getBillableEncounters } from "@/lib/billing";
 import { inr } from "@/lib/money";
@@ -81,7 +81,7 @@ export default async function BillingQueuePage() {
         }
         actions={
           <Link href="/billing/history" className={buttonVariants({ variant: "secondary" })}>
-            <History size={14} strokeWidth={2} aria-hidden />
+            <Files size={14} strokeWidth={2} aria-hidden />
             Bill History
           </Link>
         }

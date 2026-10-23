@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Banknote, ClipboardList, Files, IndianRupee, PiggyBank, Printer, ReceiptText, Wallet } from "lucide-react";
+import { Banknote, Files, IndianRupee, PiggyBank, Printer, Receipt, ReceiptText, Wallet } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { getBilledEncounters } from "@/lib/billing";
 import { inr } from "@/lib/money";
@@ -74,7 +74,7 @@ export default async function BillHistoryPage() {
         }
         actions={
           <Link href="/billing" className={buttonVariants({ variant: "secondary" })}>
-            <ClipboardList size={14} strokeWidth={2} aria-hidden />
+            <Receipt size={14} strokeWidth={2} aria-hidden />
             Billable Encounters
           </Link>
         }
