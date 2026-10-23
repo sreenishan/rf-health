@@ -187,8 +187,8 @@ export default async function ConsultationPage({
       {/* ── The gauge cluster. Read before the note is opened. ───────────── */}
       <Panel
         title="Vitals"
-        actions={
-          <span className="tnum text-label text-ink-3">
+        note={
+          <span className="tnum">
             {latestVitals ? vitalsTakenAt(latestVitals, vitalsRecorders) : "Nursing has not recorded a set yet"}
           </span>
         }

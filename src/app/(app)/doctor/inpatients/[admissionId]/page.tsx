@@ -301,11 +301,7 @@ export default async function InpatientChartPage({
         <div className="col-span-12 space-y-stack xl:col-span-7">
           <Panel
             title="Clinical Notes"
-            actions={
-              <span className="text-label tnum text-ink-3">
-                {notes.length} signed on this encounter
-              </span>
-            }
+            note={<span className="tnum">{notes.length} signed on this encounter</span>}
             bodyClassName="p-0"
           >
             {notes.length === 0 ? (
@@ -358,8 +354,8 @@ export default async function InpatientChartPage({
           {!discharged && writesRound && (
             <Panel
               title="Ward Round Note"
-              actions={
-                <span className="text-label tnum text-ink-3">
+              note={
+                <span className="tnum">
                   Day {stay} · {fmtDate(new Date())}
                 </span>
               }
@@ -495,9 +491,7 @@ export default async function InpatientChartPage({
         <div className="col-span-12 space-y-stack xl:col-span-5">
           <Panel
             title="Vitals"
-            actions={
-              <span className="text-label tnum text-ink-3">{vitalsTakenAt(latestVitals, recorders)}</span>
-            }
+            note={<span className="tnum">{vitalsTakenAt(latestVitals, recorders)}</span>}
             bodyClassName="p-0"
           >
             <VitalsInstrument
@@ -545,8 +539,8 @@ export default async function InpatientChartPage({
 
           <Panel
             title="Nursing Notes"
-            actions={
-              <span className="text-label tnum text-ink-3">
+            note={
+              <span className="tnum">
                 {nursing.length} {nursing.length === 1 ? "entry" : "entries"}
               </span>
             }
@@ -598,7 +592,7 @@ export default async function InpatientChartPage({
 
           <Panel
             title="Treating Consultant"
-            actions={<span className="text-label text-ink-3">{consultantLine}</span>}
+            note={consultantLine}
             bodyClassName={canHandOver ? "px-gutter py-[16px]" : "px-gutter py-[14px]"}
           >
             {canHandOver ? (
@@ -619,7 +613,7 @@ export default async function InpatientChartPage({
 
           <Panel
             title="Bed Moves and Consultant Changes"
-            actions={<span className="text-label tnum text-ink-3">{movements.length} this stay</span>}
+            note={<span className="tnum">{movements.length} this stay</span>}
             bodyClassName="p-0"
           >
             <StayMovementsList movements={movements} />

@@ -76,9 +76,9 @@ export async function InvestigationsPanel({
   return (
     <Panel
       title="Investigations"
-      actions={
+      note={
         rows.length > 0 && (
-          <span className="tnum text-label text-ink-3">
+          <span className="tnum">
             {rows.length} ordered · {inr(total)}
           </span>
         )
@@ -286,9 +286,9 @@ export async function PrescriptionPanel({
   return (
     <Panel
       title={title}
-      actions={
+      note={
         rxs.length > 0 && (
-          <span className="tnum text-label text-ink-3">
+          <span className="tnum">
             {rxs.length} drug{rxs.length === 1 ? "" : "s"}
           </span>
         )
