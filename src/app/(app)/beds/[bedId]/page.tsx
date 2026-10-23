@@ -430,7 +430,7 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
           ) : (
             <Table>
               <THead>
-                <TR>
+                <tr>
                   <TH className="w-[200px]">Recorded</TH>
                   <TH className="w-[128px]">BP</TH>
                   <TH className="w-[96px]">Pulse</TH>
@@ -438,7 +438,7 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                   <TH className="w-[120px]">SpO₂</TH>
                   <TH className="w-[96px]">Weight</TH>
                   <TH>Recorded by</TH>
-                </TR>
+                </tr>
               </THead>
               <TBody>
                 {vitalRows.map((v) => {
@@ -503,12 +503,12 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
             ) : (
               <Table>
                 <THead>
-                  <TR>
+                  <tr>
                     <TH>Recorded</TH>
                     <TH>Note</TH>
                     <TH>Author</TH>
                     <TH>Status</TH>
-                  </TR>
+                  </tr>
                 </THead>
                 <TBody>
                   {notes.map((n) => (
