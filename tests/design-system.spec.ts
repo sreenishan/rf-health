@@ -87,11 +87,23 @@ async function style(el: Locator, props: string[]): Promise<Style> {
   }, props);
 }
 
-/** Focus an element the way a keyboard user would see it (keyboard modality, so :focus-visible applies). */
+/**
+ * Focus an element the way a keyboard user would see it (keyboard modality, so :focus-visible applies),
+ * then let its focus transitions finish: the base 150ms transition fades the edge and halo in, and a
+ * read taken mid-fade sees an in-between colour.
+ */
 async function keyboardFocus(page: Page, el: Locator): Promise<void> {
   await page.keyboard.press("Tab");
   await el.focus();
   await expect.poll(() => el.evaluate((n) => n === document.activeElement && (n as Element).matches(":focus-visible"))).toBe(true);
+  await el.evaluate((n) =>
+    Promise.all(
+      (n as Element)
+        .getAnimations()
+        .filter((a) => a instanceof CSSTransition)
+        .map((a) => a.finished.catch(() => undefined))
+    )
+  );
 }
 
 const rail = (page: Page) => page.locator("#app-sidebar");
