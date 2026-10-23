@@ -1,3 +1,4 @@
+import * as React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FileText, ReceiptText, TriangleAlert } from "lucide-react";
@@ -7,8 +8,10 @@ import {
   getUnbilledItems,
   groupLinesByCategory,
   reversalsByLine,
+  ROOM_RENT,
   STATUS_BILLED,
   wardLabel,
+  type UnbilledItem,
 } from "@/lib/billing";
 import { decidePreauth, raisePreauth } from "@/app/actions/insurance";
 import { bedDays, inr } from "@/lib/money";
@@ -29,6 +32,8 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { coverage, getPreauth, noteDiagnosis, preauthNo } from "../_lib/data";
 import { CoverageBar, Fact, FactGrid, FOOTER_NOTE, FORM_FOOTER, PreauthBadge } from "../_lib/ui";
 import { UseSuggested } from "../_lib/use-suggested";
+import { dayBlocks, type DayRun } from "../_lib/day-runs";
+import { DayRunRows } from "../_lib/day-run-rows";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
@@ -69,6 +74,12 @@ const RAIL_NOTE = "mt-[12px] border-t pt-[10px] text-[12px] leading-[18px]";
  * one); string-titled panels with their basis beside the title; the captions
  * are the shared `Label htmlFor` (UI-34); the rail's figure, ledger and
  * label/value rows are the shared StatValue, LedgerRow and RailList.
+ *
+ * UI-52: in the Bill So Far, consecutive room-rent days are one row per run
+ * ("Room Rent · ICU Room · Days 1-17", the days as its quantity, the day's
+ * rate, the run's total), with the days themselves a click away
+ * (../_lib/day-runs.ts, ../_lib/day-run-rows.tsx). On this screen only: the
+ * billing screen and the printed bill list every day.
  */
 export default async function PreauthRecordPage({
   params,
@@ -102,6 +113,68 @@ export default async function PreauthRecordPage({
   const diagnosis = pa?.diagnosis ?? (await noteDiagnosis(encounterId)) ?? "";
   const stayDays = admission ? bedDays(admission.admittedAt, admission.dischargedAt ?? new Date()) : 0;
   const isDecided = !!pa && pa.status !== "requested";
+
+  /** A posted line's row: its number, its description (with any reversal marks), its figures. */
+  const postedRow = (l: (typeof summary.lines)[number]) => (
+    <TR key={l.id} data-line-id={l.id}>
+      <TD className="text-[12px] tnum text-ink-3">{serial.get(l.id)}</TD>
+      <TD className="text-ink">
+        <BillLineDescription
+          line={l}
+          serial={serial}
+          reversedBy={reversed.get(l.id)}
+          reverses={reversing.get(l.id)}
+        />
+      </TD>
+      <TD className="text-[12px] text-ink-3">{l.category}</TD>
+      <TD numeric className="text-ink-2">
+        {l.qty}
+      </TD>
+      <TD numeric className="text-[12px] text-ink-3">
+        {inr(l.rate)}
+      </TD>
+      <TD numeric className="font-semibold">
+        {inr(l.amount)}
+      </TD>
+    </TR>
+  );
+
+  /** A charge accrued but not yet posted: no line number until the billing desk posts it. */
+  const accruedRow = (i: UnbilledItem) => (
+    <TR key={`${i.sourceKind}:${i.sourceId}`} className="hover:bg-warn-soft/40">
+      <TD />
+      <TD className="text-ink-2">{i.description}</TD>
+      <TD className="text-[12px] text-ink-3">{i.category}</TD>
+      <TD numeric className="text-ink-2">
+        {i.qty}
+      </TD>
+      <TD numeric className="text-[12px] text-ink-3">
+        {inr(i.rate)}
+      </TD>
+      <TD numeric className="font-medium text-ink-2">
+        {inr(i.amount)}
+      </TD>
+    </TR>
+  );
+
+  /**
+   * UI-52: a run of room-rent days in the line's own columns: the category, the
+   * days as its quantity, the day's rate, and the run's total.
+   */
+  const runCells = (category: string, run: DayRun<unknown>, amountClass: string) => (
+    <>
+      <TD className="text-[12px] text-ink-3">{category}</TD>
+      <TD numeric className="text-ink-2">
+        {run.days}
+      </TD>
+      <TD numeric className="text-[12px] text-ink-3">
+        {inr(run.rate)}
+      </TD>
+      <TD numeric className={amountClass}>
+        {inr(run.amount)}
+      </TD>
+    </>
+  );
 
   return (
     <>
@@ -358,8 +431,8 @@ export default async function PreauthRecordPage({
                   </TR>
                 </THead>
 
-                {groups.map((g) => (
-                  <TBody key={g.category}>
+                {groups.map((g) => {
+                  const heading = (
                     <TR className={GROUP_ROW}>
                       <TD colSpan={5} className={cn(GROUP_CELL, "text-ink-2")}>
                         {g.category}
@@ -371,61 +444,76 @@ export default async function PreauthRecordPage({
                         {inr(g.amount)}
                       </TD>
                     </TR>
-                    {g.lines.map((l) => (
-                      <TR key={l.id} data-line-id={l.id}>
-                        <TD className="text-[12px] tnum text-ink-3">{serial.get(l.id)}</TD>
-                        <TD className="text-ink">
-                          <BillLineDescription
-                            line={l}
-                            serial={serial}
-                            reversedBy={reversed.get(l.id)}
-                            reverses={reversing.get(l.id)}
-                          />
-                        </TD>
-                        <TD className="text-[12px] text-ink-3">{l.category}</TD>
-                        <TD numeric className="text-ink-2">
-                          {l.qty}
-                        </TD>
-                        <TD numeric className="text-[12px] text-ink-3">
-                          {inr(l.rate)}
-                        </TD>
-                        <TD numeric className="font-semibold">
-                          {inr(l.amount)}
-                        </TD>
-                      </TR>
-                    ))}
-                  </TBody>
-                ))}
+                  );
+                  // UI-52: consecutive room-rent days as one row each run. A
+                  // reversed line and a reversal entry are never folded away.
+                  const blocks = dayBlocks(g.lines, (l) => !reversed.has(l.id) && !reversing.has(l.id));
+                  return (
+                    <React.Fragment key={g.category}>
+                      {blocks[0]?.kind === "run" && <TBody>{heading}</TBody>}
+                      {blocks.map((b, bi) =>
+                        b.kind === "lines" ? (
+                          <TBody key={bi} className={bi > 0 ? "border-t border-line" : undefined}>
+                            {bi === 0 && heading}
+                            {b.items.map(postedRow)}
+                          </TBody>
+                        ) : (
+                          <DayRunRows
+                            key={bi}
+                            id={`day-run-line-${b.run.items[0].id}`}
+                            serial={`${serial.get(b.run.items[0].id)}-${serial.get(b.run.items[b.run.items.length - 1].id)}`}
+                            label={b.run.label}
+                            days={b.run.days}
+                            cells={runCells(g.category, b.run, "font-semibold")}
+                          >
+                            {b.run.items.map(postedRow)}
+                          </DayRunRows>
+                        )
+                      )}
+                    </React.Fragment>
+                  );
+                })}
 
-                {accrued.length > 0 && (
-                  <TBody>
-                    <TR className="border-t border-warn-border bg-warn-soft/70 hover:bg-warn-soft/70">
-                      <TD colSpan={5} className={cn(GROUP_CELL, "text-warn")}>
-                        Accrued, not yet posted
-                        <span className={GROUP_NOTE}>bed-days and orders the billing desk has still to post</span>
-                      </TD>
-                      <TD numeric className="h-[32px] text-label font-semibold text-warn">
-                        {inr(accruedTotal)}
-                      </TD>
-                    </TR>
-                    {accrued.map((i) => (
-                      <TR key={`${i.sourceKind}:${i.sourceId}`} className="hover:bg-warn-soft/40">
-                        <TD />
-                        <TD className="text-ink-2">{i.description}</TD>
-                        <TD className="text-[12px] text-ink-3">{i.category}</TD>
-                        <TD numeric className="text-ink-2">
-                          {i.qty}
+                {accrued.length > 0 &&
+                  (() => {
+                    const heading = (
+                      <TR className="border-t border-warn-border bg-warn-soft/70 hover:bg-warn-soft/70">
+                        <TD colSpan={5} className={cn(GROUP_CELL, "text-warn")}>
+                          Accrued, not yet posted
+                          <span className={GROUP_NOTE}>bed-days and orders the billing desk has still to post</span>
                         </TD>
-                        <TD numeric className="text-[12px] text-ink-3">
-                          {inr(i.rate)}
-                        </TD>
-                        <TD numeric className="font-medium text-ink-2">
-                          {inr(i.amount)}
+                        <TD numeric className="h-[32px] text-label font-semibold text-warn">
+                          {inr(accruedTotal)}
                         </TD>
                       </TR>
-                    ))}
-                  </TBody>
-                )}
+                    );
+                    // UI-52, as for the posted lines: a stay's accruing days in runs.
+                    const blocks = dayBlocks(accrued);
+                    return (
+                      <>
+                        {blocks[0]?.kind === "run" && <TBody>{heading}</TBody>}
+                        {blocks.map((b, bi) =>
+                          b.kind === "lines" ? (
+                            <TBody key={`accrued-${bi}`} className={bi > 0 ? "border-t border-line" : undefined}>
+                              {bi === 0 && heading}
+                              {b.items.map(accruedRow)}
+                            </TBody>
+                          ) : (
+                            <DayRunRows
+                              key={`accrued-${bi}`}
+                              id={`day-run-accrued-${bi}`}
+                              label={b.run.label}
+                              days={b.run.days}
+                              rowClassName="hover:bg-warn-soft/40"
+                              cells={runCells(ROOM_RENT, b.run, "font-medium text-ink-2")}
+                            >
+                              {b.run.items.map(accruedRow)}
+                            </DayRunRows>
+                          )
+                        )}
+                      </>
+                    );
+                  })()}
 
                 <tfoot className="border-t-2 border-ink">
                   <TR className="hover:bg-transparent">
