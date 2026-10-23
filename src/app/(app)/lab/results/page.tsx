@@ -2,7 +2,6 @@ import Link from "next/link";
 import { AlertTriangle, ClipboardCheck, FileCheck, FlaskConical } from "lucide-react";
 import { cn, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
-import { CardTitle } from "@/components/ui/card";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
 import { BackLink } from "@/components/back-link";
@@ -106,17 +105,8 @@ export default async function ResultEntryPage({
         {/* ── Entered but not released: the queue a pathologist works ──────── */}
         <Panel
           className={toRelease.length > 0 ? "border-warn-border" : undefined}
-          title={
-            <div className="flex min-w-0 flex-1 items-start gap-[8px]">
-              {toRelease.length > 0 && (
-                <span aria-hidden className="mt-[7px] h-[6px] w-[6px] shrink-0 rounded-full bg-warn" />
-              )}
-              <CardTitle
-                title="Awaiting Release"
-                note="entered on the bench, not yet released, so these cannot be printed"
-              />
-            </div>
-          }
+          title="Awaiting Release"
+          note="entered on the bench, not yet released, so these cannot be printed"
           bodyClassName="p-0"
         >
           {toRelease.length === 0 ? (
