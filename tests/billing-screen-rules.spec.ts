@@ -130,10 +130,14 @@ test("billing keeps no copy of a shared piece: rail rows, ledger rows, split bar
   for (const copy of ["Cap", "SplitBar", "LedgerRow", "RailRow", "RailList"]) {
     expect(figures, `${FIGURES}: no ${copy}`).not.toMatch(new RegExp(`function ${copy}\\b`));
   }
-  // Figure is the shared StatValue, with no look of its own; the split is the shared Progress.
-  expect(figures).toMatch(
-    /return \(?\s*<StatValue label=\{label\} value=\{value\} note=\{note\} tone=\{tone\} size=\{FIGURE_SIZE\[size\]\} className=\{className\} \/>\s*\)?;/
-  );
+  // Figure, kept only while the worklist and the bill history import it (Wave 6 T1 moves them onto the
+  // shared set, after which it can go), is the shared StatValue with no look of its own. The split is the
+  // shared Progress.
+  if (/function Figure\b/.test(figures)) {
+    expect(figures).toMatch(
+      /return \(?\s*<StatValue label=\{label\} value=\{value\} note=\{note\} tone=\{tone\} size=\{FIGURE_SIZE\[size\]\} className=\{className\} \/>\s*\)?;/
+    );
+  }
   expect(figures).toContain('import { Progress } from "@/components/ui/progress";');
   expect(figures).toMatch(/<Progress\s+total=\{payer \+ patient\}/);
 
