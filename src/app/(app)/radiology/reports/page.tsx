@@ -3,10 +3,10 @@ import { FileCheck, Files, Printer, ScanLine } from "lucide-react";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
-import { FigureValue, StatCell } from "@/components/ui/stat";
+import { FigureValue } from "@/components/ui/stat";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { FigureCard } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { addendaFor, reportedRows } from "../_lib/queries";
 import { ClampedText, StudyCell } from "../_lib/ui";
@@ -20,8 +20,8 @@ export const dynamic = "force-dynamic";
  * the full report is one click away on the letterhead. A report with addenda
  * (GAP-008) says how many, beside its study.
  *
- * Presentation (Wave 5): the figures are the shared figure card (StatCell and
- * FigureValue), the per-modality counts one cell of it; each row names the
+ * Presentation (Wave 5): the figures are the wave's one figure card
+ * (src/components/figure-card.tsx), the per-modality counts one cell of it; each row names the
  * patient in one identity cell (UI-06), shows the impression on up to two
  * lines with the whole of it in its tooltip and the addendum badge in the
  * Study cell (UI-16), and folds the radiologist under the time it was signed.
@@ -50,39 +50,33 @@ export default async function ReportedStudiesPage() {
         }
       />
 
-      {/* ── Figures ───────────────────────────────────────────────────────
-          Reported today, on file, and the count per modality, as one card of
-          cells with hairline separators: the two counts side by side on a
-          phone with the modalities under them, one row from a 560px card. */}
+      {/* ── Figures: reported today, on file, and the count per modality (the
+          wave's one figure card; the modalities under the two counts on a
+          phone). */}
       {rows.length > 0 && (
-        <section aria-label="Reported studies summary" className="@container mb-[20px]">
-          <Card as="div">
-            <ul className="grid grid-cols-2 gap-px bg-line @min-[560px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]">
-              <StatCell label="Reported Today" icon={<FileCheck strokeWidth={2} />}>
-                <FigureValue value={today} className="mt-[6px]" />
-              </StatCell>
-              <StatCell label="Reports on File" icon={<Files strokeWidth={2} />}>
-                <FigureValue value={rows.length} className="mt-[6px]" />
-              </StatCell>
-              <StatCell
-                label="By Modality"
-                icon={<ScanLine strokeWidth={2} />}
-                className="col-span-2 @min-[560px]:col-span-1"
-              >
+        <FigureCard
+          label="Reported studies summary"
+          figures={[
+            { label: "Reported Today", value: today, icon: FileCheck },
+            { label: "Reports on File", value: rows.length, icon: Files },
+            {
+              label: "By Modality",
+              icon: ScanLine,
+              content: (
                 <dl className="mt-[8px] flex flex-wrap gap-x-[24px] gap-y-[10px]">
                   {[...byModality.entries()].map(([m, n]) => (
                     <div key={m} className="flex min-w-0 flex-col">
                       <dt className="text-label text-ink-3">{m}</dt>
                       <dd>
-                        <FigureValue value={n} size="sm" />
+                        <FigureValue value={n.toLocaleString("en-IN")} size="sm" />
                       </dd>
                     </div>
                   ))}
                 </dl>
-              </StatCell>
-            </ul>
-          </Card>
-        </section>
+              ),
+            },
+          ]}
+        />
       )}
 
       <Panel title="Signed Reports" note="newest first" bodyClassName="p-0">

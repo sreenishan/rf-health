@@ -9,6 +9,7 @@ import { TextLink } from "@/components/ui/card";
 import { Input } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import {
   getDispensingWorklist,
@@ -16,7 +17,6 @@ import {
   loadStock,
   stockTotals,
 } from "./_lib/data";
-import { PharmacySummary, type PharmacyFigure } from "./_lib/ui";
 import { WORKLIST_QUERY_MAX, worklistMatches, worklistQuery } from "./_lib/worklist-search";
 import { requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
@@ -78,7 +78,7 @@ export default async function DispensingWorklistPage({
   const shownUnits = shown.reduce((n, r) => n + r.qtyOutstanding, 0);
   const shownValue = shown.reduce((n, r) => n + r.valueOutstanding, 0);
 
-  const figures: PharmacyFigure[] = [
+  const figures: FigureCardItem[] = [
     { label: "Encounters waiting", value: rows.length, icon: Users },
     {
       label: "Lines to issue",
@@ -127,7 +127,7 @@ export default async function DispensingWorklistPage({
         }
       />
 
-      {rows.length > 0 && <PharmacySummary label="Dispensing summary" figures={figures} />}
+      {rows.length > 0 && <FigureCard label="Dispensing summary" figures={figures} size="md" />}
 
       <div className="space-y-[20px]">
         <Panel

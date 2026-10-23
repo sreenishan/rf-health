@@ -5,11 +5,11 @@ import { buttonVariants } from "@/components/ui/button";
 import { CardTitle } from "@/components/ui/card";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { FigureCard } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { AmendedBadge } from "@/components/result-corrections";
 import { CRITICAL_ROW, FlagSummary, StageBadge } from "../_lib/ui";
 import { waitedFor } from "../_lib/analytes";
-import { LabSummary } from "../_lib/summary";
 import {
   CRITICAL_WINDOW_HOURS,
   amendedValueText,
@@ -92,7 +92,7 @@ export default async function ResultEntryPage({
         }
       />
 
-      <LabSummary
+      <FigureCard
         label="Result entry summary"
         figures={[
           { label: "Samples on the Bench", value: toEnter.length, icon: FlaskConical },

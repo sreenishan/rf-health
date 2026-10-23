@@ -10,9 +10,10 @@ import { pageShown, panel } from "./support/ui";
  * and Stock on Hand (/pharmacy/stock) on the shared design system.
  * Presentation only:
  *
- *  - the local Figure strips are the shared figure card (pharmacy/_lib/ui.tsx
- *    PharmacySummary: Card, StatCell and FigureValue), labels, notes and tones
- *    unchanged; the sheet's counter figure is the shared StatValue;
+ *  - the local Figure strips are the wave's one figure card
+ *    (src/components/figure-card.tsx: Card, StatCell and FigureValue, on the
+ *    22px step here), labels, notes and tones unchanged; the sheet's counter
+ *    figure is the shared StatValue;
  *  - the pharmacy's rails are the shared ui/rail-list.tsx (imported by name), and
  *    its Cap is the shared Label (UI-34, tests/field-captions.spec.ts);
  *  - each Dispensing row's identity is one PatientCell (UI-06);
@@ -75,10 +76,9 @@ test("the pharmacy screens keep no local Figure, StatStrip, rail copy, Cap or pa
   for (const file of [PAGES.sheet, PAGES.stock]) {
     expect(read(file)).toContain('import { RailList, RailRow } from "@/components/ui/rail-list";');
   }
-  expect(ui).toMatch(/from "@\/components\/ui\/stat"/);
-  expect(ui).toMatch(/from "@\/components\/ui\/card"/);
+  expect(ui, "no figure card of the pharmacy's own").not.toMatch(/function \w*Summary\b/);
   for (const file of [PAGES.dispensing, PAGES.indents, PAGES.stock]) {
-    expect(read(file), `${file}: the shared figure card`).toMatch(/<PharmacySummary\b/);
+    expect(read(file), `${file}: the shared figure card`).toMatch(/<FigureCard\b[^>]*size="md"/);
   }
   expect(read(PAGES.dispensing), "one identity cell per row").toMatch(/<PatientCell\b/);
   expect(read(PAGES.sheet), "the counter's figure").toMatch(/<StatValue\b/);

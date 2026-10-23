@@ -22,7 +22,8 @@ import {
   type StockDrug,
 } from "../_lib/data";
 import { RailList, RailRow } from "@/components/ui/rail-list";
-import { BatchBadge, DASH, PharmacySummary, type PharmacyFigure } from "../_lib/ui";
+import { FigureCard, type FigureCardItem } from "@/components/figure-card";
+import { BatchBadge, DASH } from "../_lib/ui";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -57,7 +58,7 @@ export default async function StockPage() {
     (r) => r.belowReorder || r.expiringQty > 0 || r.expiredQty > 0
   );
 
-  const figures: PharmacyFigure[] = [
+  const figures: FigureCardItem[] = [
     { label: "Stock items", value: totals.drugs, icon: Boxes },
     { label: "Units on hand", value: totals.units, icon: Package, note: "in-date stock only" },
     { label: "Stock value", value: inr(totals.value), icon: IndianRupee },
@@ -100,7 +101,7 @@ export default async function StockPage() {
         }
       />
 
-      {rows.length > 0 && <PharmacySummary label="Stock summary" figures={figures} />}
+      {rows.length > 0 && <FigureCard label="Stock summary" figures={figures} size="md" />}
 
       {/* UI-30: the rail sits beside the ledger from xl (1280px), so at 1440 the
           Receive Batch form and Needs Attention are in view beside the ledger,

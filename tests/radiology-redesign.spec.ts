@@ -92,7 +92,7 @@ test.describe("the source", () => {
     }
     expect(read(REPORT_PAGE)).toContain('import { RailList, RailRow } from "@/components/ui/rail-list"');
     for (const file of [WORKLIST, REPORTS]) {
-      expect(read(file)).toContain('import { FigureValue, StatCell } from "@/components/ui/stat"');
+      expect(read(file)).toMatch(/import \{ FigureCard\b[^}]*\} from "@\/components\/figure-card"/);
       expect(read(file)).toContain('import { PatientCell } from "@/components/patient-cell"');
     }
   });
@@ -102,6 +102,7 @@ test.describe("the source", () => {
     for (const file of [WORKLIST, REPORTS]) {
       const src = read(file);
       expect(src, `${file}: the counts stay neutral`).not.toMatch(/<FigureValue[^>]*tone=/);
+      expect(src, `${file}: no figure takes a tone`).not.toMatch(/\btone: "/);
     }
   });
 

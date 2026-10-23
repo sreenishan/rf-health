@@ -22,7 +22,8 @@ import {
   type IndentRow,
   type RefusalCode,
 } from "../_lib/data";
-import { DASH, PharmacySummary, RefusalNotice, type PharmacyFigure } from "../_lib/ui";
+import { FigureCard, type FigureCardItem } from "@/components/figure-card";
+import { DASH, RefusalNotice } from "../_lib/ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 
@@ -74,7 +75,7 @@ export default async function WardIndentsPage({
   const issuedUnits = issued.reduce((n, r) => n + (r.qtyIssued ?? 0), 0);
   const issuedValue = issued.reduce((n, r) => n + (r.qtyIssued ?? 0) * r.drug.unitRate, 0);
 
-  const figures: PharmacyFigure[] = [
+  const figures: FigureCardItem[] = [
     { label: "Open indents", value: open.length, icon: ClipboardList, tone: open.length ? "warn" : "ok" },
     { label: "Units requested", value: unitsRequested, icon: Package },
     {
@@ -106,7 +107,7 @@ export default async function WardIndentsPage({
         }
       />
 
-      {rows.length > 0 && <PharmacySummary label="Indent summary" figures={figures} />}
+      {rows.length > 0 && <FigureCard label="Indent summary" figures={figures} size="md" />}
 
       {refused && (
         <Refusal

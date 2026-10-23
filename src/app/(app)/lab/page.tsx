@@ -10,10 +10,10 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { templateFor, waitedFor } from "./_lib/analytes";
 import { awaitingCollection, imagingAwaitingCount, labRows, STALE_MINUTES } from "./_lib/queries";
-import { LabSummary, type LabFigure } from "./_lib/summary";
 import { requirePageAccess } from "@/lib/auth";
 import { canAccess } from "@/lib/access";
 import { canAct } from "@/lib/action-roles";
@@ -72,7 +72,7 @@ export default async function PendingSamplesPage() {
     (r) => now.getTime() - r.order.orderedAt.getTime() > STALE_MINUTES * 60_000
   ).length;
 
-  const figures: LabFigure[] = [
+  const figures: FigureCardItem[] = [
     { label: "Awaiting Collection", value: pending.length, icon: TestTube },
     { label: "Collected, No Result", value: collected.length, icon: FlaskConical },
     { label: "Awaiting Release", value: awaitingRelease.length, icon: ClipboardCheck },
@@ -84,7 +84,6 @@ export default async function PendingSamplesPage() {
       value: overdue,
       icon: AlertTriangle,
       tone: "critical",
-      alert: true,
     });
   }
 
@@ -103,7 +102,7 @@ export default async function PendingSamplesPage() {
 
       <ReadOnlyNotice show={!collects} />
 
-      <LabSummary label="Bench summary" figures={figures} />
+      <FigureCard label="Bench summary" figures={figures} />
 
       <Panel
         title="Awaiting Collection"

@@ -9,9 +9,9 @@ import { pageShown, panel } from "./support/ui";
  * (/lab/results, and its critical list ?flag=critical) and Released Reports
  * (/lab/reports) on the shared design system. Presentation only:
  *
- *  - the three local Figure strips are the shared figure card
- *    (lab/_lib/summary.tsx: Card, StatCell, FigureValue), labels unchanged
- *    except D-39's Awaiting Release;
+ *  - the three local Figure strips are the wave's one figure card
+ *    (src/components/figure-card.tsx: Card, StatCell, FigureValue), labels
+ *    unchanged except D-39's Awaiting Release;
  *  - each worklist row's identity is one PatientCell (UI-06), and on Result
  *    Entry the name stays the row's one link to the order;
  *  - the lab's RailRow and RailList are the shared ui/rail-list.tsx;
@@ -56,12 +56,14 @@ test("the three screens keep no local Figure, StatStrip or page breadcrumb, and 
     expect(src, `${name}: no local Figure`).not.toMatch(/function Figure\b/);
     expect(src, `${name}: no StatStrip`).not.toMatch(/\bStatStrip\b/);
     expect(src, `${name}: no page breadcrumb`).not.toMatch(/\bbreadcrumb=/);
-    expect(src, `${name}: the shared figure card`).toMatch(/<LabSummary\b/);
+    expect(src, `${name}: the shared figure card`).toMatch(/<FigureCard\b/);
     expect(src, `${name}: one identity cell per row`).toMatch(/<PatientCell\b/);
   }
-  const summary = read("src/app/(app)/lab/_lib/summary.tsx");
-  expect(summary).toMatch(/from "@\/components\/ui\/stat"/);
-  expect(summary).toMatch(/from "@\/components\/ui\/card"/);
+  // The lab keeps no figure card of its own: the wave's one (Card, StatCell, FigureValue).
+  expect(fs.existsSync(path.join(REPO, "src/app/(app)/lab/_lib/summary.tsx"))).toBe(false);
+  const card = read("src/components/figure-card.tsx");
+  expect(card).toMatch(/from "@\/components\/ui\/stat"/);
+  expect(card).toMatch(/from "@\/components\/ui\/card"/);
 });
 
 test("the lab's rail rows are the shared rail list, imported where they are used", () => {

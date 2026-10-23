@@ -6,10 +6,10 @@ import { TextLink } from "@/components/ui/card";
 import { Input } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { FigureCard } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { AmendedBadge } from "@/components/result-corrections";
 import { CRITICAL_ROW, FlagSummary } from "../_lib/ui";
-import { LabSummary } from "../_lib/summary";
 import { labRows } from "../_lib/queries";
 import { REPORT_QUERY_MAX, reportMatches, reportQuery } from "../_lib/report-search";
 import { requirePageAccess } from "@/lib/auth";
@@ -76,7 +76,7 @@ export default async function ReleasedReportsPage({
       />
 
       {released.length > 0 && (
-        <LabSummary
+        <FigureCard
           label="Released reports summary"
           figures={[
             { label: "Released Today", value: today, icon: CalendarCheck },

@@ -7,10 +7,9 @@ import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
 import { Input, Label, Select } from "@/components/ui/field";
-import { Card } from "@/components/ui/card";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
-import { FigureValue, StatCell } from "@/components/ui/stat";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { waitedFor } from "@/app/(app)/lab/_lib/analytes";
 import { awaitingStudy, openEncounters, radiologyRows } from "./_lib/queries";
@@ -33,8 +32,8 @@ export const dynamic = "force-dynamic";
  * screen or the inpatient chart (it lands here as ordered), or the department
  * desk raises one with the bar at the top, against any encounter still open.
  *
- * Presentation (Wave 5): the figures are the shared figure card (StatCell and
- * FigureValue, as on the OPD Queue); the counts stay neutral, since no waiting
+ * Presentation (Wave 5): the figures are the wave's one figure card
+ * (src/components/figure-card.tsx, the OPD Queue's look); the counts stay neutral, since no waiting
  * threshold is agreed for radiology yet (D-44). Each row names the patient in
  * one identity cell (UI-06) and shows the clinical question on up to two
  * lines with the whole question in its tooltip (UI-16).
@@ -63,7 +62,8 @@ export default async function RadiologyWorklistPage() {
   const studies = raises ? await studyOptions() : [];
   const modalities = [...new Set(studies.map((s) => s.modality))];
 
-  const figures = [
+  // Counts only, no tone: no waiting threshold is agreed for radiology yet (D-44).
+  const figures: FigureCardItem[] = [
     { label: "To Perform", icon: ScanLine, value: toPerform.length, note: "ordered, not yet acquired" },
     { label: "Awaiting Report", icon: FileClock, value: toReport.length, note: "waiting on a radiologist" },
     { label: "Reported Today", icon: FileCheck, value: reportedToday, note: "signed today" },
@@ -82,26 +82,7 @@ export default async function RadiologyWorklistPage() {
         }
       />
 
-      {/* ── Figures ───────────────────────────────────────────────────────
-          One card of three cells with hairline separators (the OPD Queue's
-          look): two a row on a phone, three from a 480px card up. */}
-      <section aria-label="Worklist summary" className="@container mb-[20px]">
-        <Card as="div">
-          <ul className="grid grid-cols-2 gap-px bg-line @min-[480px]:grid-cols-3">
-            {figures.map(({ label, icon: Icon, value, note }, i) => (
-              <StatCell
-                key={label}
-                label={label}
-                icon={<Icon strokeWidth={2} />}
-                className={i === figures.length - 1 ? "col-span-2 @min-[480px]:col-span-1" : undefined}
-              >
-                <FigureValue value={value} className="mt-[6px]" />
-                <span className="mt-[2px] text-label text-ink-3">{note}</span>
-              </StatCell>
-            ))}
-          </ul>
-        </Card>
-      </section>
+      <FigureCard label="Worklist summary" figures={figures} />
 
       <ReadOnlyNotice show={!raises && !performs && !reports} />
 

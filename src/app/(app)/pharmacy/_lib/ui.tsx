@@ -1,9 +1,7 @@
 import * as React from "react";
-import { AlertTriangle, type LucideIcon } from "lucide-react";
-import { cn, fmtDate } from "@/lib/utils";
+import { AlertTriangle } from "lucide-react";
+import { fmtDate } from "@/lib/utils";
 import { Badge, type Tone } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
-import { FigureValue, StatCell, type FigureTone } from "@/components/ui/stat";
 import type { BatchState, StockBatch } from "./data";
 
 /**
@@ -51,96 +49,6 @@ export function BatchBadge({ batch }: { batch: Pick<StockBatch, "state" | "daysT
 export function batchOptionLabel(batch: StockBatch, unit: string): string {
   const expiry = batch.state === "expired" ? "EXPIRED" : "exp";
   return `${batch.batchNo} · ${expiry} ${fmtDate(batch.expiryAt)} · ${batch.qtyOnHand} ${unit}`;
-}
-
-/* ── Figures ─────────────────────────────────────────────────────────────── */
-
-/** One figure of a pharmacy screen's summary card. */
-export type PharmacyFigure = {
-  label: string;
-  /** A count (printed with Indian digit grouping) or an already formatted amount. */
-  value: number | string;
-  /** Decorative: the label says it in words. */
-  icon: LucideIcon;
-  /** The figure's colour; only where the state is the point, and the words say it too. */
-  tone?: FigureTone;
-  /** One line of support under the number. */
-  note?: React.ReactNode;
-};
-
-/** Columns of the card by how many figures it holds: two a row on a phone, one row from a wide card. */
-const GRID: Record<number, string> = {
-  3: "grid-cols-2 @min-[560px]:grid-cols-3",
-  4: "grid-cols-2 @min-[720px]:grid-cols-4",
-  5: "grid-cols-2 @min-[560px]:grid-cols-3 @min-[960px]:grid-cols-5",
-  6: "grid-cols-2 @min-[560px]:grid-cols-3 @min-[1024px]:grid-cols-6",
-};
-
-/** The last cell of an odd count, which would otherwise sit beside an empty slot. */
-const LAST_SPAN: Record<number, string> = {
-  3: "col-span-2 @min-[560px]:col-span-1",
-  5: "col-span-2 @min-[960px]:col-span-1",
-};
-
-/** The icon takes the figure's tone; a plain figure keeps the quiet ink. */
-const ICON_TONE: Partial<Record<FigureTone, string>> = {
-  info: "text-info",
-  ok: "text-ok",
-  warn: "text-warn",
-  critical: "text-critical",
-};
-
-/**
- * A pharmacy screen's figures on the shared figure card (the OPD Queue's look,
- * #22): one white card of cells with hairline separators, each a micro-label, a
- * decorative icon, the number on the shared figure scale (FigureValue, the
- * 22px secondary step, so six figures and rupee amounts fit one row) and one
- * line of support. Replaces the local `Figure` strip of Dispensing, Ward
- * Indents and Stock on Hand (WAVE-PLAN section 12). Presentation only: every
- * number is made by the page and passed in unchanged, with the tones it had.
- *
- * Layout (container queries on the card's own width): two cells a row on a
- * phone, three from a 560px card, all in one row from a wide card. Test hook:
- * each figure's `.microlabel` holds exactly its label, and its cell holds the
- * value and the note (StatCell).
- */
-export function PharmacySummary({ label, figures }: { label: string; figures: PharmacyFigure[] }) {
-  const n = figures.length;
-  // Six in a row leave a label about 17 capitals: when one is longer it wraps, so
-  // every label of that row keeps two lines and the numbers stay level.
-  const twoLineLabels = n === 6 && figures.some((f) => f.label.length > 16);
-  return (
-    <section aria-label={label} className="@container mb-[20px]">
-      <Card as="div">
-        <ul className={cn("grid gap-px bg-line", GRID[n] ?? GRID[6])}>
-          {figures.map((f, i) => {
-            const Icon = f.icon;
-            const tone = f.tone ?? "default";
-            return (
-              <StatCell
-                key={f.label}
-                label={f.label}
-                icon={<Icon strokeWidth={2} />}
-                iconClassName={ICON_TONE[tone]}
-                className={cn(
-                  i === n - 1 && LAST_SPAN[n],
-                  twoLineLabels && "@min-[1024px]:[&>.microlabel]:min-h-[32px]"
-                )}
-              >
-                <FigureValue
-                  value={typeof f.value === "number" ? f.value.toLocaleString("en-IN") : f.value}
-                  size="md"
-                  tone={tone}
-                  className="mt-[6px]"
-                />
-                {f.note && <span className="mt-[2px] text-label text-ink-3">{f.note}</span>}
-              </StatCell>
-            );
-          })}
-        </ul>
-      </Card>
-    </section>
-  );
 }
 
 /* ── Rails and captions ──────────────────────────────────────────────────── */
