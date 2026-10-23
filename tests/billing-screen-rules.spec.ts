@@ -125,19 +125,14 @@ test("no page breadcrumb: the way back to the worklist is the heading's action",
 });
 
 test("billing keeps no copy of a shared piece: rail rows, ledger rows, split bar and captions are the shared set", () => {
-  // The module declares only the Figure adapter and the payer split; none of the replaced copies.
+  // The module declares only the payer split; none of the replaced copies, and no Figure adapter
+  // (the worklist and the bill history use the shared figure card, so it had no caller left).
   const figures = code(FIGURES);
-  for (const copy of ["Cap", "SplitBar", "LedgerRow", "RailRow", "RailList"]) {
+  for (const copy of ["Cap", "SplitBar", "LedgerRow", "RailRow", "RailList", "Figure"]) {
     expect(figures, `${FIGURES}: no ${copy}`).not.toMatch(new RegExp(`function ${copy}\\b`));
   }
-  // Figure, kept only while the worklist and the bill history import it (Wave 6 T1 moves them onto the
-  // shared set, after which it can go), is the shared StatValue with no look of its own. The split is the
-  // shared Progress.
-  if (/function Figure\b/.test(figures)) {
-    expect(figures).toMatch(
-      /return \(?\s*<StatValue label=\{label\} value=\{value\} note=\{note\} tone=\{tone\} size=\{FIGURE_SIZE\[size\]\} className=\{className\} \/>\s*\)?;/
-    );
-  }
+  expect(figures, `${FIGURES}: no local figure sizes`).not.toMatch(/\bFIGURE_SIZE\b/);
+  // The split is the shared Progress.
   expect(figures).toContain('import { Progress } from "@/components/ui/progress";');
   expect(figures).toMatch(/<Progress\s+total=\{payer \+ patient\}/);
 
