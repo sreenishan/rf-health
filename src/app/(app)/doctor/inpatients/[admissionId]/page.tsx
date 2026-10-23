@@ -1,7 +1,7 @@
 import { asc, desc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BedDouble, CalendarDays, CheckCircle2, FileSignature, FlaskConical, Lock, Printer } from "lucide-react";
+import { BedDouble, CheckCircle2, FileSignature, FlaskConical, Hourglass, Lock, Printer } from "lucide-react";
 import {
   db,
   admission,
@@ -250,7 +250,7 @@ export default async function InpatientChartPage({
       <section aria-label="Stay summary" className="@container mb-[20px]">
         <Card as="div">
           <ul className="grid grid-cols-2 gap-px bg-line @min-[720px]:grid-cols-4">
-            <StatCell label="Day of stay" icon={<CalendarDays />}>
+            <StatCell label="Day of stay" icon={<Hourglass />}>
               <FigureValue value={`Day ${stay}`} size="md" className="mt-[6px]" />
               <span className="mt-[2px] text-label tnum text-ink-3">{fmtDate(adm.admittedAt)}</span>
             </StatCell>
@@ -269,7 +269,8 @@ export default async function InpatientChartPage({
               </span>
             </StatCell>
           </ul>
-          <div className="flex flex-wrap gap-x-[32px] gap-y-[14px] border-t border-line px-gutter py-[14px]">
+          {/* The facts on the cells' own 16/18px inset (StatCell), as on the ward chart. */}
+          <div className="grid grid-cols-1 gap-x-[24px] gap-y-[12px] border-t border-line px-[16px] py-[14px] sm:px-[18px] @min-[560px]:grid-cols-2 @min-[960px]:grid-cols-4">
             <Stat label="Admitted" value={fmtDateTime(adm.admittedAt)} />
             <Stat label="Admission type" value={adm.admissionType} />
             <Stat label="Consultant" value={consultantLine} />

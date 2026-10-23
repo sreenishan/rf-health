@@ -43,6 +43,24 @@ test("the heading facts line is the one shared component wherever a screen draws
   for (const file of [CONSULT, CHART, WARD_CHART]) expect(read(file), file).not.toContain("<HeadingFacts");
 });
 
+test("one stay summary card on the doctor's chart and the ward chart", () => {
+  const FACTS_ROW =
+    "grid grid-cols-1 gap-x-[24px] gap-y-[12px] border-t border-line px-[16px] py-[14px] sm:px-[18px] @min-[560px]:grid-cols-2 @min-[960px]:grid-cols-4";
+  for (const file of [CHART, WARD_CHART]) {
+    const src = read(file);
+    expect(src, file).toContain('<section aria-label="Stay summary" className="@container mb-[20px]">');
+    // One icon per figure: the stay is the hourglass on both charts (and on both lists' Longest stay).
+    expect(src, file).toMatch(/<StatCell label="Day of stay" icon=\{<Hourglass[ />]/);
+    expect(src, file).toMatch(/<StatCell label="Bed" icon=\{<BedDouble[ />]/);
+    // The facts under the figures sit on the cells' own inset, on one grid.
+    expect(src, file).toContain(FACTS_ROW);
+  }
+  // Both inpatient lists tone a new admission the same way.
+  for (const file of [INPATIENTS, WARD_PATIENTS]) {
+    expect(read(file), file).toContain('tone={admittedToday > 0 ? "info" : "default"}');
+  }
+});
+
 test("the screens draw no page breadcrumb of their own", () => {
   for (const file of SCREENS) expect(read(file), file).not.toMatch(/breadcrumb=\{/);
 });

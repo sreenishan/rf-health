@@ -111,10 +111,15 @@ export default async function InpatientsPage() {
               </StatCell>
               <StatCell label="Wards" icon={<Building2 />}>
                 <FigureValue value={wards.length} className="mt-[6px]" />
-                <span className="mt-[2px] text-label text-ink-3">{wards.join(" · ")}</span>
+                <span className="mt-[2px] break-words text-label text-ink-3">{wards.join(" · ")}</span>
               </StatCell>
-              <StatCell label="Admitted today" icon={<CalendarPlus />}>
-                <FigureValue value={admittedToday} className="mt-[6px]" />
+              {/* Toned as on Ward Patients: a new admission is a chart to open. */}
+              <StatCell
+                label="Admitted today"
+                icon={<CalendarPlus />}
+                iconClassName={admittedToday > 0 ? "text-info" : undefined}
+              >
+                <FigureValue value={admittedToday} tone={admittedToday > 0 ? "info" : "default"} className="mt-[6px]" />
               </StatCell>
               <StatCell label="Emergency" icon={<Siren />}>
                 <FigureValue value={emergency} className="mt-[6px]" />
@@ -123,7 +128,10 @@ export default async function InpatientsPage() {
               {longest && (
                 <StatCell label="Longest stay" icon={<Hourglass />} className="col-span-2 @min-[720px]:col-span-1">
                   <FigureValue value={`Day ${dayOfStay(longest.admittedAt)}`} className="mt-[6px]" />
-                  <span className="mt-[2px] min-w-0 text-label text-ink-3">
+                  <span
+                    className="mt-[2px] min-w-0 truncate text-label text-ink-3"
+                    title={`${longest.patientName} · ${longest.wardName ?? "no bed"}`}
+                  >
                     {`${longest.patientName} · ${longest.wardName ?? "no bed"}`}
                   </span>
                 </StatCell>
