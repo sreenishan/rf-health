@@ -36,7 +36,7 @@ const WORKLIST = `${MRD}/page.tsx`;
 const RECORDS = `${MRD}/records/page.tsx`;
 const CODING = `${MRD}/[encounterId]/page.tsx`;
 const UI = `${MRD}/_lib/ui.tsx`;
-const SUMMARY = `${MRD}/_lib/summary.tsx`;
+const SUMMARY = "src/components/figure-card.tsx";
 
 const read = (file: string) => fs.readFileSync(path.join(REPO, file), "utf8");
 const EM_DASH = "—";
@@ -103,9 +103,12 @@ test.describe("the MRD redesign uses the shared set and leaves no local copy", (
     }
     for (const file of [WORKLIST, RECORDS]) {
       const src = read(file);
-      expect(src, file).toContain("<MrdSummary");
+      expect(src, file).toMatch(/<FigureCard\b[^>]*size="md"/);
+      expect(src, file).toContain('from "@/components/figure-card"');
       expect(src, file).toContain("<PatientCell");
     }
+    // MRD keeps no figure card of its own: the programme's one (Card, StatCell, FigureValue).
+    expect(fs.existsSync(path.join(REPO, `${MRD}/_lib/summary.tsx`))).toBe(false);
     const summary = read(SUMMARY);
     for (const piece of ["<Card", "<StatCell", "<FigureValue"]) expect(summary, SUMMARY).toContain(piece);
   });

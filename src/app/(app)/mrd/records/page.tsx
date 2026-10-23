@@ -8,7 +8,7 @@ import { FilterChips } from "@/components/ui/filter-chips";
 import { PatientCell } from "@/components/patient-cell";
 import { getCaseRecords, recordChapters } from "../_lib/data";
 import { Code, DiagnosisTypeBadge, CaseSheetMark } from "../_lib/ui";
-import { MrdSummary, type MrdFigure } from "../_lib/summary";
+import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +40,7 @@ export default async function CaseRecordsPage({
   const rows = chapter ? all.filter((r) => r.codes.some((c) => c.chapter === chapter)) : all;
   const incomplete = all.filter((r) => !r.sheet.complete).length;
 
-  const figures: MrdFigure[] = [
+  const figures: FigureCardItem[] = [
     { label: "Coded Records", value: all.length, icon: FileCheck2 },
     {
       label: "Incomplete Sheets",
@@ -56,7 +56,7 @@ export default async function CaseRecordsPage({
     <>
       <PageHeader title="Case Records" subtitle={`${all.length} coded episode${all.length === 1 ? "" : "s"}`} />
 
-      <MrdSummary label="Case records summary" figures={figures} />
+      <FigureCard label="Case records summary" figures={figures} size="md" />
 
       {chapters.length > 0 && (
         <FilterChips

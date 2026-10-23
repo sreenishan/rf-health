@@ -8,7 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { PatientCell } from "@/components/patient-cell";
 import { getCodingWorklist, getCaseRecords, mrdPosition } from "./_lib/data";
 import { CaseSheetMark } from "./_lib/ui";
-import { MrdSummary, type MrdFigure } from "./_lib/summary";
+import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 
@@ -65,7 +65,7 @@ export default async function MrdWorklistPage() {
     );
   }
 
-  const figures: MrdFigure[] = [
+  const figures: FigureCardItem[] = [
     { label: "To Code", value: pos.toCode, icon: FileSearch },
     {
       label: "Incomplete Sheets",
@@ -91,7 +91,7 @@ export default async function MrdWorklistPage() {
         }
       />
 
-      <MrdSummary label="Coding summary" figures={figures} />
+      <FigureCard label="Coding summary" figures={figures} size="md" />
 
       <Panel bodyClassName="p-0">
         {worklist.length === 0 ? (

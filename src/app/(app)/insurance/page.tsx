@@ -16,9 +16,10 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { getPreauthWorklist, preauthPosition } from "./_lib/data";
-import { CoverageBar, FigureCard, PreauthBadge, type DeskFigure } from "./_lib/ui";
+import { CoverageBar, PreauthBadge } from "./_lib/ui";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -54,7 +55,7 @@ export default async function PreauthWorklistPage() {
   const rows = await getPreauthWorklist();
   const pos = preauthPosition(rows);
 
-  const figures: DeskFigure[] = [
+  const figures: FigureCardItem[] = [
     { label: "Cashless stays", value: rows.length, icon: BedDouble },
     {
       label: "No request raised",
@@ -103,7 +104,7 @@ export default async function PreauthWorklistPage() {
         }
       />
 
-      {rows.length > 0 && <FigureCard label="Pre-authorisation position" figures={figures} />}
+      {rows.length > 0 && <FigureCard label="Pre-authorisation position" figures={figures} size="md" />}
 
       <Panel bodyClassName="p-0">
         {rows.length === 0 ? (

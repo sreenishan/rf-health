@@ -8,8 +8,8 @@ import { Badge, StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
-import { BillingSummary, type BillingFigure } from "./_lib/worklist-summary";
 import { worklistAction } from "./_lib/worklist-action";
 import { requirePageAccess } from "@/lib/auth";
 
@@ -46,7 +46,7 @@ export default async function BillingQueuePage() {
   const postedValue = rows.reduce((n, r) => n + r.postedTotal, 0);
   const readyToBill = rows.filter((r) => r.unbilledCount === 0).length;
 
-  const figures: BillingFigure[] = [
+  const figures: FigureCardItem[] = [
     { label: "Encounters open", value: rows.length, icon: ClipboardList },
     {
       label: "Charges to post",
@@ -87,7 +87,7 @@ export default async function BillingQueuePage() {
         }
       />
 
-      {rows.length > 0 && <BillingSummary label="Billing summary" figures={figures} />}
+      {rows.length > 0 && <FigureCard label="Billing summary" figures={figures} size="md" />}
 
       <Panel bodyClassName="p-0">
         {rows.length === 0 ? (

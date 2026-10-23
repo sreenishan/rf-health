@@ -13,7 +13,7 @@ import { expect, test } from "@playwright/test";
  *   only to a role that may open the worklist.
  * - The shared pieces in place of the insurance module's own copies
  *   (WAVE-PLAN section 12): the worklists' figures on the shared figure card
- *   (StatCell, FigureValue), the patient in one PatientCell (UI-06), the
+ *   (@/components/figure-card), the patient in one PatientCell (UI-06), the
  *   rails' label/value rows on RailList/RailRow, the settlement stacks on
  *   LedgerRow, the rail figure on StatValue, the captions on Label htmlFor
  *   (UI-34); insurance/_lib/ui.tsx keeps none of the replaced copies.
@@ -68,13 +68,13 @@ test("the record screens' way back to their worklist is the heading's action, fo
 
 test("the insurance module keeps no copy of a shared piece", () => {
   const ui = code(UI);
-  for (const copy of ["Figure", "LedgerRow", "RailRow", "RailList", "Cap"]) {
+  for (const copy of ["Figure", "FigureCard", "LedgerRow", "RailRow", "RailList", "Cap"]) {
     expect(ui, `${UI}: no ${copy}`).not.toMatch(new RegExp(`function ${copy}\\b`));
   }
-  // What stays is the desk's own: its status pills, the worklists' figure card on the shared
-  // StatCell and FigureValue, the two bars (decorative) and the read-only facts.
-  expect(ui).toContain('import { FIGURE_TONE, FigureValue, StatCell, type FigureTone } from "@/components/ui/stat";');
-  expect(ui).toContain('import { Card } from "@/components/ui/card";');
+  expect(ui, `${UI}: no figure grid of its own`).not.toMatch(/\bLAST_SPAN\b/);
+  // What stays is the desk's own: its status pills, the two bars (decorative) and the read-only
+  // facts, whose value takes the shared figure tones.
+  expect(ui).toContain('import { FIGURE_TONE, type FigureTone } from "@/components/ui/stat";');
   // CoverageBar (its empty track and its bar) and RecoveryBar: every bar the module draws is aria-hidden.
   expect(ui.match(/<div aria-hidden className=\{cn\(BAR/g) ?? [], "both bars are decorative").toHaveLength(3);
   expect(ui.match(/className=\{cn\(BAR/g) ?? []).toHaveLength(3);
@@ -84,7 +84,8 @@ test("the screens take each piece from the shared set", () => {
   for (const file of [WORKLIST, CLAIMS]) {
     const text = code(file);
     expect(text, `${file}: the shared identity cell`).toContain('import { PatientCell } from "@/components/patient-cell";');
-    expect(text, `${file}: the figure card`).toMatch(/<FigureCard label="(Pre-authorisation|Recovery) position" figures=\{figures\} \/>/);
+    expect(text, `${file}: the shared figure card`).toContain('import { FigureCard, type FigureCardItem } from "@/components/figure-card";');
+    expect(text, `${file}: the figure card`).toMatch(/<FigureCard label="(Pre-authorisation|Recovery) position" figures=\{figures\} size="md" \/>/);
     expect(text, `${file}: no local Figure`).not.toMatch(/<Figure\b/);
     expect(text, `${file}: no StatStrip of local figures`).not.toMatch(/<StatStrip\b/);
   }

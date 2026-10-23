@@ -125,7 +125,7 @@ test.describe("D-49: the billing worklist, oldest first, one action per row", ()
 /* ── The redesign: what the new look must keep ───────────────────────────── */
 
 const HISTORY = "src/app/(app)/billing/history/page.tsx";
-const SUMMARY = "src/app/(app)/billing/_lib/worklist-summary.tsx";
+const SUMMARY = "src/components/figure-card.tsx";
 
 /** The text of each `.microlabel` in a summary card, in order. */
 async function summaryLabels(page: Page, name: string): Promise<string[]> {
@@ -150,10 +150,13 @@ test.describe("the redesign keeps every hook and uses the shared set", () => {
       expect(src, file).not.toMatch(/\bStatStrip\b/);
       expect(src, file).not.toMatch(/<Figure\b/);
       expect(src, file).not.toContain("breadcrumb=");
-      expect(src, file).toContain("<BillingSummary");
+      expect(src, file).toMatch(/<FigureCard\b[^>]*size="md"/);
+      expect(src, file).toContain('from "@/components/figure-card"');
       expect(src, file).toContain("<PatientCell");
       expect(src, file).toContain("href={`/patients/${r.patientId}`}");
     }
+    // Billing keeps no figure card of its own: the programme's one (Card, StatCell, FigureValue).
+    expect(fs.existsSync(path.join(REPO, "src/app/(app)/billing/_lib/worklist-summary.tsx"))).toBe(false);
     const summary = read(SUMMARY);
     for (const piece of ["<Card", "<StatCell", "<FigureValue"]) expect(summary).toContain(piece);
     // The bill's print link stays on the Bill History page itself (need-to-know-rules reads it there).

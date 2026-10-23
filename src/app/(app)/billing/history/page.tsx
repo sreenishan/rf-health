@@ -8,8 +8,8 @@ import { Badge, StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
-import { BillingSummary, type BillingFigure } from "../_lib/worklist-summary";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -41,7 +41,7 @@ export default async function BillHistoryPage() {
   const excess = rows.reduce((n, r) => n + Math.max(0, -r.balance), 0);
   const excessCount = rows.filter((r) => r.balance < 0).length;
 
-  const figures: BillingFigure[] = [
+  const figures: FigureCardItem[] = [
     { label: "Bills raised", value: rows.length, icon: ReceiptText },
     { label: "Gross billed", value: inr(gross), icon: IndianRupee },
     { label: "Patient share", value: inr(patientShare), icon: Wallet },
@@ -80,7 +80,7 @@ export default async function BillHistoryPage() {
         }
       />
 
-      {rows.length > 0 && <BillingSummary label="Bill history summary" figures={figures} />}
+      {rows.length > 0 && <FigureCard label="Bill history summary" figures={figures} size="md" />}
 
       <Panel bodyClassName="p-0">
         {rows.length === 0 ? (

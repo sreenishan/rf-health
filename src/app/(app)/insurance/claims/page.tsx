@@ -7,9 +7,10 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { getClaimWorklist, recoveryPosition } from "../_lib/data";
-import { ClaimBadge, FigureCard, type DeskFigure } from "../_lib/ui";
+import { ClaimBadge } from "../_lib/ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -50,7 +51,7 @@ export default async function ClaimsPage() {
   const rows = await getClaimWorklist();
   const pos = recoveryPosition(rows);
 
-  const figures: DeskFigure[] = [
+  const figures: FigureCardItem[] = [
     {
       label: "Yet to claim",
       value: inr(pos.unclaimedValue),
@@ -101,7 +102,7 @@ export default async function ClaimsPage() {
         }
       />
 
-      {rows.length > 0 && <FigureCard label="Recovery position" figures={figures} />}
+      {rows.length > 0 && <FigureCard label="Recovery position" figures={figures} size="md" />}
 
       <Panel bodyClassName="p-0">
         {rows.length === 0 ? (

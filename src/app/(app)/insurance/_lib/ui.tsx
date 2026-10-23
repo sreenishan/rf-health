@@ -1,23 +1,21 @@
 import * as React from "react";
-import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CLAIM_STATUS, PREAUTH_STATUS } from "@/lib/constants";
 import { Badge, type Tone } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
-import { FIGURE_TONE, FigureValue, StatCell, type FigureTone } from "@/components/ui/stat";
+import { FIGURE_TONE, type FigureTone } from "@/components/ui/stat";
 
 /**
  * Insurance-desk visual pieces.
  *
- * The shared primitives in @/components/ui carry the application's language and
- * every screen here uses them: the figure scale (`StatValue`, `FigureValue`,
- * `StatCell`), the rail's label/value list (`RailList`, `RailRow`), the
- * settlement stack (`LedgerRow`) and the field captions (`Label htmlFor`,
- * UI-34) replace this module's own copies (WAVE-PLAN section 12, Wave 6).
- * What stays here is what only the insurance desk needs: its status pills, the
- * figure card its two worklists open on, a bar that shows a running bill
- * against what the payer has actually sanctioned, and the read-only facts of a
- * recorded document.
+ * The shared primitives carry the application's language and every screen here
+ * uses them: the figure scale (`StatValue`, `FigureValue`), the worklists'
+ * figure card (`FigureCard`, @/components/figure-card), the rail's label/value
+ * list (`RailList`, `RailRow`), the settlement stack (`LedgerRow`) and the
+ * field captions (`Label htmlFor`, UI-34) replace this module's own copies
+ * (WAVE-PLAN section 12, Wave 6). What stays here is what only the insurance
+ * desk needs: its status pills, a bar that shows a running bill against what
+ * the payer has actually sanctioned, and the read-only facts of a recorded
+ * document.
  *
  * Nothing here computes anything. Amounts arrive already formatted with `inr()`
  * so the arithmetic lives in @/lib/money and @/lib/billing alone.
@@ -57,81 +55,6 @@ export function ClaimBadge({ status }: { status: string }) {
     <Badge tone={CLAIM_TONE[status] ?? "neutral"} dot>
       {CLAIM_STATUS[status as keyof typeof CLAIM_STATUS] ?? status}
     </Badge>
-  );
-}
-
-/* ────────────────────────────────────────────────────────────────────────────
- * The worklists' figure card
- * ──────────────────────────────────────────────────────────────────────────── */
-
-export type DeskFigure = {
-  label: string;
-  /** A count, or an amount already formatted with `inr()`. Printed as given. */
-  value: React.ReactNode;
-  /** Decorative: the label says it in words. */
-  icon: LucideIcon;
-  /** The figure's colour; only where the state is the point, and the words say it too. */
-  tone?: FigureTone;
-  /** One line of support under the number. */
-  note?: React.ReactNode;
-};
-
-/** Columns by how many figures the card holds: two a row on a phone, one row on a wide card. */
-const GRID: Record<number, string> = {
-  5: "grid-cols-2 @min-[560px]:grid-cols-3 @min-[960px]:grid-cols-5",
-  6: "grid-cols-2 @min-[560px]:grid-cols-3 @min-[1000px]:grid-cols-6",
-};
-
-/** The last cell of an odd count, which would otherwise sit beside an empty slot. */
-const LAST_SPAN: Record<number, string> = {
-  5: "col-span-2 @min-[560px]:col-span-1",
-};
-
-/** The icon takes the figure's tone; a plain figure keeps the quiet ink. */
-const ICON_TONE: Partial<Record<FigureTone, string>> = {
-  info: "text-info",
-  ok: "text-ok",
-  warn: "text-warn",
-  critical: "text-critical",
-};
-
-/**
- * The desk's position above a worklist, on the shared figure card (the OPD
- * Queue's look, #22): one white card of cells with hairline separators, each a
- * micro-label, a decorative icon, the number on the shared figure scale (the
- * 22px secondary step, so rupee amounts fit) and one line of support. Replaces
- * the strip of local `Figure`s (WAVE-PLAN section 12).
- *
- * Layout follows the card's own width (container queries): two cells a row on
- * a phone, three from a 560px card, every figure in one row on a wide card.
- * Test hook: each figure's `.microlabel` holds exactly its label, and its cell
- * holds the value and the note (StatCell).
- */
-export function FigureCard({ label, figures }: { label: string; figures: DeskFigure[] }) {
-  const n = figures.length;
-  return (
-    <section aria-label={label} className="@container mb-[20px]">
-      <Card as="div">
-        <ul className={cn("grid gap-px bg-line", GRID[n] ?? GRID[6])}>
-          {figures.map((f, i) => {
-            const Icon = f.icon;
-            const tone = f.tone ?? "default";
-            return (
-              <StatCell
-                key={f.label}
-                label={f.label}
-                icon={<Icon strokeWidth={2} />}
-                iconClassName={ICON_TONE[tone]}
-                className={i === n - 1 ? LAST_SPAN[n] : undefined}
-              >
-                <FigureValue value={f.value} size="md" tone={tone} className="mt-[6px]" />
-                {f.note && <span className="mt-[2px] text-label text-ink-3">{f.note}</span>}
-              </StatCell>
-            );
-          })}
-        </ul>
-      </Card>
-    </section>
   );
 }
 
