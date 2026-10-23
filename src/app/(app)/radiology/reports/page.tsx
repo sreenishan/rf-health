@@ -1,12 +1,15 @@
 import Link from "next/link";
-import { FileCheck, Printer } from "lucide-react";
+import { FileCheck, Files, Printer, ScanLine } from "lucide-react";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
-import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { Card } from "@/components/ui/card";
+import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
+import { FigureValue, StatCell } from "@/components/ui/stat";
+import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { PatientCell } from "@/components/patient-cell";
 import { addendaFor, reportedRows } from "../_lib/queries";
-import { ModalityTag } from "../_lib/ui";
+import { ClampedText, StudyCell } from "../_lib/ui";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +18,13 @@ export const dynamic = "force-dynamic";
  * Reported studies — every study a radiologist has signed, newest first. The
  * impression is carried in the list because it is the line a ward round wants;
  * the full report is one click away on the letterhead. A report with addenda
- * (GAP-008) says how many, beside its impression.
+ * (GAP-008) says how many, beside its study.
+ *
+ * Presentation (Wave 5): the figures are the shared figure card (StatCell and
+ * FigureValue), the per-modality counts one cell of it; each row names the
+ * patient in one identity cell (UI-06), shows the impression on up to two
+ * lines with the whole of it in its tooltip and the addendum badge in the
+ * Study cell (UI-16), and folds the radiologist under the time it was signed.
  */
 export default async function ReportedStudiesPage() {
   await requirePageAccess();
@@ -41,20 +50,45 @@ export default async function ReportedStudiesPage() {
         }
       />
 
+      {/* ── Figures ───────────────────────────────────────────────────────
+          Reported today, on file, and the count per modality, as one card of
+          cells with hairline separators: the two counts side by side on a
+          phone with the modalities under them, one row from a 560px card. */}
       {rows.length > 0 && (
-        <StatStrip className="py-3">
-          <Figure label="Reported Today" value={today} />
-          <Figure label="Reports on File" value={rows.length} />
-          {[...byModality.entries()].map(([m, n]) => (
-            <Figure key={m} label={m} value={n} />
-          ))}
-        </StatStrip>
+        <section aria-label="Reported studies summary" className="@container mb-[20px]">
+          <Card as="div">
+            <ul className="grid grid-cols-2 gap-px bg-line @min-[560px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]">
+              <StatCell label="Reported Today" icon={<FileCheck strokeWidth={2} />}>
+                <FigureValue value={today} className="mt-[6px]" />
+              </StatCell>
+              <StatCell label="Reports on File" icon={<Files strokeWidth={2} />}>
+                <FigureValue value={rows.length} className="mt-[6px]" />
+              </StatCell>
+              <StatCell
+                label="By Modality"
+                icon={<ScanLine strokeWidth={2} />}
+                className="col-span-2 @min-[560px]:col-span-1"
+              >
+                <dl className="mt-[8px] flex flex-wrap gap-x-[24px] gap-y-[10px]">
+                  {[...byModality.entries()].map(([m, n]) => (
+                    <div key={m} className="flex min-w-0 flex-col">
+                      <dt className="text-label text-ink-3">{m}</dt>
+                      <dd>
+                        <FigureValue value={n} size="sm" />
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </StatCell>
+            </ul>
+          </Card>
+        </section>
       )}
 
-      <Panel title="Signed Reports" bodyClassName="p-0">
+      <Panel title="Signed Reports" note="newest first" bodyClassName="p-0">
         {rows.length === 0 ? (
           <EmptyState
-            icon={<FileCheck size={26} strokeWidth={1.5} />}
+            icon={<FileCheck strokeWidth={1.75} />}
             title="No study has been reported yet"
             message="A study appears here once a radiologist signs its report. Performed studies waiting to be read are on the worklist."
             action={
@@ -64,78 +98,63 @@ export default async function ReportedStudiesPage() {
             }
           />
         ) : (
-          <Table>
+          <Table className="min-w-[820px]">
             <THead>
               <TR>
                 <TH>Patient</TH>
-                <TH className="w-[132px]">UHID</TH>
-                <TH className="w-[230px]">Study</TH>
-                <TH className="w-[96px]">Modality</TH>
+                <TH className="w-[26%]">Study</TH>
                 <TH>Impression</TH>
-                <TH className="w-[150px]">Reported</TH>
-                <TH className="w-[160px]">Radiologist</TH>
-                <TH className="w-[112px]" />
+                <TH className="w-[190px]">Reported</TH>
+                <TH className="w-[112px]" srLabel="Action" />
               </TR>
             </THead>
             <TBody>
-              {rows.map((r) => (
-                <TR key={r.order.id}>
-                  <TD className="whitespace-nowrap">
-                    <Link
-                      href={`/radiology/report/${r.order.id}`}
-                      className="font-semibold tracking-[-0.005em] text-ink hover:text-accent hover:underline"
-                    >
-                      {r.patient.name}
-                    </Link>
-                  </TD>
-                  <TDCode>{r.patient.uhid}</TDCode>
-                  <TD className="text-ink">{r.order.studyName}</TD>
-                  <TD>
-                    <ModalityTag modality={r.order.modality} />
-                  </TD>
-                  <TD className="max-w-0 truncate text-[12px] text-ink-2">
-                    {addenda.has(r.order.id) && (
-                      <Badge tone="done" className="mr-2">
-                        {addenda.get(r.order.id)!.length === 1
-                          ? "Addendum"
-                          : `${addenda.get(r.order.id)!.length} addenda`}
-                      </Badge>
-                    )}
-                    {r.report?.impression ?? "–"}
-                  </TD>
-                  <TD className="tnum text-[12px] text-ink-2">
-                    {fmtDateTime(r.report?.reportedAt)}
-                  </TD>
-                  <TD className="text-[12px] text-ink-2">{r.reportedBy?.name ?? "–"}</TD>
-                  <TD className="text-right">
-                    <Link
-                      href={`/print/radiology-report/${r.order.id}`}
-                      className={buttonVariants({ variant: "secondary", size: "sm" })}
-                    >
-                      <Printer size={11} strokeWidth={2.5} className="text-ink-3" />
-                      Report
-                    </Link>
-                  </TD>
-                </TR>
-              ))}
+              {rows.map((r) => {
+                const added = addenda.get(r.order.id)?.length ?? 0;
+                return (
+                  <TR key={r.order.id}>
+                    <TD className="py-[10px]">
+                      <PatientCell
+                        name={r.patient.name}
+                        href={`/radiology/report/${r.order.id}`}
+                        uhid={r.patient.uhid}
+                        age={r.patient.age}
+                        sex={r.patient.sex}
+                      />
+                    </TD>
+                    <TD className="py-[10px]">
+                      <StudyCell name={r.order.studyName} modality={r.order.modality}>
+                        {added > 0 && (
+                          <Badge tone="done">{added === 1 ? "Addendum" : `${added} addenda`}</Badge>
+                        )}
+                      </StudyCell>
+                    </TD>
+                    <TD className="py-[10px] text-label text-ink">
+                      <ClampedText text={r.report?.impression} />
+                    </TD>
+                    <TD className="py-[10px]">
+                      <div className="tnum text-label text-ink-2">{fmtDateTime(r.report?.reportedAt)}</div>
+                      <div className="mt-[2px] text-caption text-ink-3">
+                        {r.reportedBy?.name ?? "–"}
+                      </div>
+                    </TD>
+                    <TD className="text-right">
+                      <Link
+                        href={`/print/radiology-report/${r.order.id}`}
+                        className={buttonVariants({ variant: "secondary", size: "sm" })}
+                      >
+                        <Printer size={13} strokeWidth={2} aria-hidden className="text-ink-3" />
+                        Report
+                      </Link>
+                    </TD>
+                  </TR>
+                );
+              })}
             </TBody>
           </Table>
         )}
       </Panel>
     </>
-  );
-}
-
-function Figure({ label, value }: { label: string; value: number }) {
-  return (
-    <Stat
-      label={label}
-      value={
-        <span className="block text-[24px] font-semibold leading-none tracking-[-0.02em]">
-          {value}
-        </span>
-      }
-    />
   );
 }
 

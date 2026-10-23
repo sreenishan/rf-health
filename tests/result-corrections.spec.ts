@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { signReport } from "./support/radiology-sign";
 import { pageShown, panel, rx } from "./support/ui";
 import {
   RUN,
@@ -230,7 +231,8 @@ test("a visit with a blood sugar, a blood grouping and two imaging studies", asy
   const signer = page.locator('select[name="reportedBy"]');
   const first = await signer.locator("option:not([disabled])").first().getAttribute("value");
   await signer.selectOption(first!);
-  await page.getByRole("button", { name: /Sign & Report/ }).click();
+  // Sign & Report asks once, inline (D-43); Confirm signs.
+  await signReport(page);
   await page.waitForURL(new RegExp(`/print/radiology-report/${studyA}$`));
   await expect(page.getByText(IMPRESSION)).toBeVisible();
 });
@@ -609,9 +611,17 @@ test("radiology adds a signed, dated addendum beneath the unchanged report, on s
   await pageShown(page);
   // An unsigned report offers no addendum.
   await expect(page.getByRole("heading", { name: "Add Addendum" })).toHaveCount(0);
+  await expect(page.locator("[data-addendum-disclosure]")).toHaveCount(0);
 
   await page.goto(`/radiology/report/${studyA}`);
   await pageShown(page);
+  // UI-30 (Wave 5): the rare action recedes. The addendum form waits behind a
+  // closed "Add Addendum" disclosure under the signed report; opening it is
+  // one click, and the form inside is unchanged.
+  const disclosure = page.locator("[data-addendum-disclosure]");
+  await expect(disclosure).not.toHaveAttribute("open", /.*/);
+  await disclosure.locator("summary").click();
+  await expect(disclosure).toHaveAttribute("open", "");
   const form = page.locator('form:has(textarea[name="text"])');
   await expect(form.locator('select[name="reason"]')).toHaveValue("");
   await expect(form.locator('textarea[name="text"]')).toHaveValue("");
@@ -881,10 +891,12 @@ test("another consultant's visit: its amendment and addendum do not reach a doct
     await page.locator("#impression").fill(`Right lower zone consolidation (${RUN}).`);
     const reportedBy = page.locator('select[name="reportedBy"]');
     await reportedBy.selectOption((await reportedBy.locator("option:not([disabled])").first().getAttribute("value"))!);
-    await page.getByRole("button", { name: /Sign & Report/ }).click();
+    await signReport(page);
     await page.waitForURL(new RegExp(`/print/radiology-report/${studyId}$`));
     await page.goto(`/radiology/report/${studyId}`);
     await pageShown(page);
+    // The addendum form waits behind its closed disclosure (UI-30, Wave 5).
+    await page.locator("[data-addendum-disclosure] > summary").click();
     const addendum = page.locator('form:has(textarea[name="text"])');
     await addendum.locator('select[name="reason"]').selectOption("Second reading");
     await addendum.locator('textarea[name="text"]').fill(`On second reading, early consolidation in the right lower zone (${RUN}).`);
