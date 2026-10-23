@@ -8,7 +8,7 @@ import { NoteBandOffset } from "./note-band-offset";
  * the shared primitives (`@/components/ui/*`); nothing re-implements one. Sizes
  * are in px or design tokens (the root font is 13px). Figures are the shared
  * `StatCell` + `FigureValue` / `StatValue` / `Stat` (WAVE-PLAN section 12): the
- * local Figure and FigureDivider are gone.
+ * local figure and its divider are gone.
  *
  * The section-band classes below deliberately restyle `<TemplateForm>` and
  * `<TemplateView>` from the outside with descendant selectors. That renderer is
