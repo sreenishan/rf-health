@@ -14,6 +14,11 @@ import { pageShown } from "./support/ui";
  *         Book OPD Visit's "Arrival billed to", the select opens on a
  *         disabled "Choose a payer…" and stays required (UI-14). Back from an
  *         arrival held for confirmation, the payer chosen is kept.
+ *  D-50   (UI-49, approved A) Buttons in Title Case on these screens ("Back
+ *         to Day Grid", "Mark Arrived as a Second Visit", "Patient Record",
+ *         "Back to Appointments", "Back to Patient Record", "Book Second
+ *         Visit", "Change Patient"). Specs press them by name, which
+ *         Playwright matches without case.
  *
  * The rules over the source run without a browser; the rest are page views.
  * READ ONLY: sign-ins and page views (nothing is booked, arrived or changed).
@@ -23,7 +28,9 @@ const REPO = path.resolve(__dirname, "..");
 const read = (p: string) => fs.readFileSync(path.join(REPO, p), "utf8");
 
 const APPOINTMENT = "src/app/(app)/appointments/[id]/page.tsx";
+const NEW = "src/app/(app)/appointments/new/page.tsx";
 const BOOK_OPD = "src/app/(app)/patients/[id]/book-opd/page.tsx";
+const SCHEDULING_UI = "src/app/(app)/appointments/_lib/scheduling-ui.tsx";
 
 /** The JSX of the one `<form action={markArrived}>` in a source file, up to its closing tag. */
 function arrivalForms(src: string): string[] {
@@ -76,4 +83,20 @@ test.describe("UI-B2-PREFILL: an appointment's arrival does not pre-select Cash"
     }
     test.skip(!found, "no appointment still to arrive in the demo data");
   });
+});
+
+/* ── D-50 (UI-49): Title Case buttons on the booking screens ─────────────── */
+
+test("D-50: the booking screens' buttons read in Title Case; the old casings are gone (no browser)", () => {
+  const screens: [string, string[], RegExp[]][] = [
+    [APPOINTMENT, ["Back to Day Grid", "Mark Arrived as a Second Visit", "Patient Record"], [/>\s*Back to day grid\s*</, /Mark arrived as a second visit\s*<\/SubmitButton>/, />\s*Patient record\s*</]],
+    [NEW, ["Back to Day Grid", "Back to Appointments"], [/>\s*Back to day grid\s*</, />\s*Back to appointments\s*</]],
+    [BOOK_OPD, ["Back to Patient Record", "Book Second Visit"], [/>\s*Back to patient record\s*</, />\s*Book second visit\s*</]],
+    [SCHEDULING_UI, ["Change Patient"], [/>\s*Change patient\s*</]],
+  ];
+  for (const [file, now, before] of screens) {
+    const src = read(file);
+    for (const label of now) expect(src, `${file}: ${label}`).toContain(label);
+    for (const old of before) expect(src, `${file}: ${old}`).not.toMatch(old);
+  }
 });

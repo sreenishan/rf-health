@@ -104,7 +104,7 @@ export default async function BookOpdPage({
             message={`Your role can view ${p.name}'s record but cannot book a visit. Ask the front desk to book the OPD visit and the patient will join today's queue.`}
             action={
               <Link href={`/patients/${p.id}`} className={buttonVariants({ variant: "secondary" })}>
-                Back to patient record
+                Back to Patient Record
               </Link>
             }
           />
@@ -138,7 +138,7 @@ export default async function BookOpdPage({
             message="No active specialty has a consultant yet. An administrator adds them in Masters, under Specialties and Consultants."
             action={
               <Link href={`/patients/${p.id}`} className={buttonVariants({ variant: "secondary" })}>
-                Back to patient record
+                Back to Patient Record
               </Link>
             }
           />
@@ -220,7 +220,7 @@ export default async function BookOpdPage({
         actions={
           <Link href={`/patients/${p.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
             <ArrowLeft size={14} strokeWidth={2} aria-hidden />
-            Back to patient record
+            Back to Patient Record
           </Link>
         }
       />
@@ -363,7 +363,7 @@ export default async function BookOpdPage({
                     they are still the only ones open. */}
                 <input type="hidden" name="acknowledgedVisits" value={othersOpen.map((v) => v.id).join(",")} />
                 <SubmitButton name="confirmSecondVisit" value="1">
-                  Book second visit
+                  Book Second Visit
                 </SubmitButton>
               </>
             }

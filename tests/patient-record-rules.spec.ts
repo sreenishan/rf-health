@@ -66,3 +66,23 @@ test("the quick view's loading lines are the shared Skeleton", () => {
   expect(QUICK_VIEW).toMatch(/from "@\/components\/ui\/skeleton"/);
   expect(QUICK_VIEW, "no hand-made skeleton line left").not.toMatch(/\bbg-skeleton\b/);
 });
+
+test("D-50 (UI-49): one primary Book OPD Visit, in the banner; every other one is secondary", () => {
+  // The primary link is built once and placed once: in the banner's actions.
+  expect(RECORD).toMatch(/const bookOpd = canBook \? \(\s*<Link href=\{`\/patients\/\$\{p\.id\}\/book-opd`\} className=\{buttonVariants\(\{ size: "md" \}\)\}>/);
+  expect(RECORD.match(/\{bookOpd\}/g) ?? [], "the banner's actions only").toHaveLength(1);
+  expect(RECORD, "no empty state or Right Now line takes the primary").not.toMatch(/action=\{bookOpd\}|bookOpd=\{bookOpd\}/);
+  // Right Now and the empty states take the secondary one.
+  expect(RECORD).toMatch(/const emptyAction = canBook \? \(\s*<Link href=\{`\/patients\/\$\{p\.id\}\/book-opd`\} className=\{buttonVariants\(\{ variant: "secondary" \}\)\}>/);
+  expect(RECORD).toMatch(/bookAction=\{emptyAction\}/);
+});
+
+test("D-50 (UI-49): the record's and the quick view's buttons read in Title Case", () => {
+  for (const label of ["Open Follow-up List", "Open OT List", "See Visits", "Open Bill", "Ward Record", '"Open Consultation" : "View Visit"']) {
+    expect(RECORD, label).toContain(label);
+  }
+  for (const old of [/>\s*Open follow-up list\s*</, /\bOpen OT list\b/, />\s*See visits\s*</, /\bOpen bill\b/, />\s*Ward record\s*</]) {
+    expect(RECORD, String(old)).not.toMatch(old);
+  }
+  expect(QUICK_VIEW).toMatch(/>\s*Open Full Record\s*</);
+});

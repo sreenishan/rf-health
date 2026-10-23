@@ -214,7 +214,7 @@ export default async function BookAppointmentPage({
             className={buttonVariants({ variant: "secondary", size: "md" })}
           >
             <ArrowLeft size={14} strokeWidth={2} aria-hidden />
-            Back to day grid
+            Back to Day Grid
           </Link>
         }
       />
@@ -541,7 +541,7 @@ function NoConsultants() {
           message="No active specialty has a consultant yet. An administrator adds them in Masters, under Specialties and Consultants."
           action={
             <Link href="/appointments" className={buttonVariants({ variant: "secondary" })}>
-              Back to appointments
+              Back to Appointments
             </Link>
           }
         />

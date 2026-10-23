@@ -137,6 +137,19 @@ test("the rail's facts are terms and values; the counts add up", async ({ page }
   }
 });
 
+test("D-50 (UI-49): the front desk sees one primary Book OPD Visit on the record, the banner's", async ({ page }) => {
+  await signInAs(page, "front_desk");
+  const record = await firstRecord(page);
+  for (const query of ["", "?tab=visits", "?tab=documents"]) {
+    await page.goto(record + query);
+    await pageShown(page);
+    const book = page.locator(`main a[href="${record}/book-opd"]`);
+    const primaries = await book.evaluateAll((as) => as.filter((a) => a.classList.contains("bg-accent")).length);
+    expect(primaries, `one primary Book OPD Visit on ${query || "Overview"}`).toBe(1);
+    await expect(page.locator("[data-patient-banner]").locator(`a[href="${record}/book-opd"]`)).toHaveClass(/\bbg-accent\b/);
+  }
+});
+
 test("the tabs: one nav named Patient record, eight links, the current one marked", async ({ page }) => {
   await signInAs(page, "front_desk");
   const record = await firstRecord(page);

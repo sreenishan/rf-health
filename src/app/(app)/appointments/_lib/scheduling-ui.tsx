@@ -197,7 +197,7 @@ export async function PatientPicker({
               className={buttonVariants({ variant: "secondary", size: "sm" })}
             >
               <UserRoundSearch size={13} strokeWidth={2} aria-hidden />
-              Change patient
+              Change Patient
             </Link>
           }
         />

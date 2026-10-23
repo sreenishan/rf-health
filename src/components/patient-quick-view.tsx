@@ -99,7 +99,7 @@ export function PatientQuickView({ role }: { role: string }) {
 
   useEffect(() => {
     if (id !== null) close();
-    // Navigating away (e.g. "Open full record") closes the drawer.
+    // Navigating away (e.g. "Open Full Record") closes the drawer.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 
@@ -274,7 +274,7 @@ export function PatientQuickView({ role }: { role: string }) {
         {p && (
           <footer className="border-t border-line px-[20px] py-[14px]">
             <Link href={`/patients/${p.id}`} className={cn(buttonVariants({ size: "lg" }), "w-full")}>
-              Open full record
+              Open Full Record
             </Link>
           </footer>
         )}

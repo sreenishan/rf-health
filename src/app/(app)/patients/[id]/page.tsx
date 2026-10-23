@@ -290,8 +290,9 @@ export default async function PatientProfilePage({
       Book OPD Visit
     </Link>
   ) : null;
-  // The next step from an empty tab: everything on it starts with a visit.
-  // Offered only to roles that can book one.
+  // The next step from an empty tab or from Right Now: everything on it starts
+  // with a visit. Offered only to roles that can book one. Secondary, so the
+  // banner's Book OPD Visit stays the screen's one primary (D-50, UI-49).
   const emptyAction = canBook ? (
     <Link href={`/patients/${p.id}/book-opd`} className={buttonVariants({ variant: "secondary" })}>
       <CalendarPlus size={14} strokeWidth={2} aria-hidden />
@@ -351,7 +352,7 @@ export default async function PatientProfilePage({
           encounters={encounters}
           openStay={openStay}
           currentBed={currentBed}
-          bookOpd={bookOpd}
+          bookAction={emptyAction}
           canConsult={canConsult}
           consultWrites={consultWrites}
           canOpenBeds={canOpenBeds}
@@ -367,7 +368,7 @@ export default async function PatientProfilePage({
               icon={<Stethoscope strokeWidth={1.5} />}
               title="No visits on record"
               message={`${p.name} is registered but has not been seen yet. Book an OPD visit to place them in today's queue.`}
-              action={bookOpd}
+              action={emptyAction}
             />
           ) : (
             <VisitsTable
@@ -591,7 +592,7 @@ export default async function PatientProfilePage({
               action={
                 canAccess(me.role, "/follow-ups") ? (
                   <Link href="/follow-ups" className={buttonVariants({ variant: "secondary" })}>
-                    Open follow-up list
+                    Open Follow-up List
                   </Link>
                 ) : (
                   emptyAction
@@ -624,11 +625,11 @@ export default async function PatientProfilePage({
           otListAction={
             canOpenSurgeries ? (
               <Link href="/surgeries" className={buttonVariants({ variant: "secondary" })}>
-                Open OT list
+                Open OT List
               </Link>
             ) : (
               <Link href={`/patients/${p.id}?tab=visits`} className={buttonVariants({ variant: "secondary" })}>
-                See visits
+                See Visits
               </Link>
             )
           }
@@ -694,13 +695,13 @@ export default async function PatientProfilePage({
                     {d.openHref ? (
                       <Link
                         href={d.openHref}
-                        aria-label={`Open bill${d.number ? ` ${d.number}` : ""}`}
+                        aria-label={`Open Bill${d.number ? ` ${d.number}` : ""}`}
                         className={buttonVariants({ variant: "secondary", size: "sm" })}
                       >
-                        Open bill
+                        Open Bill
                       </Link>
                     ) : (
-                      // Where any row has Open bill, the others keep its width
+                      // Where any row has Open Bill, the others keep its width
                       // (unseen), so dates and Print line up down the list.
                       anyOpenBill && (
                         <span
@@ -708,7 +709,7 @@ export default async function PatientProfilePage({
                           data-open-bill-spacer
                           className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "invisible")}
                         >
-                          Open bill
+                          Open Bill
                         </span>
                       )
                     )}
@@ -811,7 +812,7 @@ function Overview({
   encounters,
   openStay,
   currentBed,
-  bookOpd,
+  bookAction,
   canConsult,
   consultWrites,
   canOpenBeds,
@@ -822,7 +823,8 @@ function Overview({
   encounters: EncounterRow[];
   openStay?: { admittedAt: Date };
   currentBed?: { bedId: number; bedNumber: string; wardName: string };
-  bookOpd: React.ReactNode;
+  /** The secondary Book OPD Visit (the banner holds the primary one), or nothing for a role that cannot book. */
+  bookAction: React.ReactNode;
   canConsult: boolean;
   consultWrites: boolean;
   canOpenBeds: boolean;
@@ -859,7 +861,7 @@ function Overview({
               action={
                 canOpenBeds && (
                   <Link href={`/beds/${currentBed.bedId}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
-                    Ward record
+                    Ward Record
                   </Link>
                 )
               }
@@ -879,7 +881,7 @@ function Overview({
               action={
                 canConsult && (
                   <Link href={`/doctor/consult/${activeOpd.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
-                    {consultWrites ? "Open consultation" : "View visit"}
+                    {consultWrites ? "Open Consultation" : "View Visit"}
                   </Link>
                 )
               }
@@ -893,7 +895,7 @@ function Overview({
               <p className="mt-[2px] text-label text-ink-3">{activeOpd.department}</p>
             </NowLine>
           ) : (
-            <NowLine tone="neutral" icon={<House strokeWidth={1.75} />} action={bookOpd}>
+            <NowLine tone="neutral" icon={<House strokeWidth={1.75} />} action={bookAction}>
               <p className="text-body font-medium text-ink">Not in the hospital right now.</p>
               {lastSeen && <p className="mt-[2px] text-label text-ink-3 tnum">Last seen {fmtDate(lastSeen)}.</p>}
             </NowLine>
@@ -916,7 +918,7 @@ function Overview({
               icon={<Stethoscope strokeWidth={1.5} />}
               title="No encounters on record"
               message={`${p.name} is registered but has not been seen yet. Book an OPD visit to place them in today's queue for a consultant.`}
-              action={bookOpd}
+              action={bookAction}
             />
           ) : (
             <VisitsTable

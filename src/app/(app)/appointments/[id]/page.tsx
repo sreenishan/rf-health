@@ -221,7 +221,7 @@ export default async function AppointmentPage({
             className={buttonVariants({ variant: "secondary", size: "md" })}
           >
             <ArrowLeft size={14} strokeWidth={2} aria-hidden />
-            Back to day grid
+            Back to Day Grid
           </Link>
         }
       />
@@ -377,7 +377,7 @@ export default async function AppointmentPage({
                           while they are still the only ones open. */}
                       <input type="hidden" name="acknowledgedVisits" value={othersOpen.map((v) => v.id).join(",")} />
                       <SubmitButton name="confirmSecondVisit" value="1">
-                        Mark arrived as a second visit
+                        Mark Arrived as a Second Visit
                       </SubmitButton>
                     </>
                   }
@@ -674,7 +674,7 @@ export default async function AppointmentPage({
               href={`/patients/${row.patient.id}`}
               className={cn(buttonVariants({ variant: "secondary", size: "md" }), "shrink-0")}
             >
-              Patient record
+              Patient Record
               <ArrowRight size={14} strokeWidth={2} />
             </Link>
           </div>

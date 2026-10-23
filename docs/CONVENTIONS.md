@@ -409,6 +409,13 @@ on-brand by default.
   set italic with `PROMPT_PLACEHOLDER` from `@/lib/placeholder`
   (UI-03).
   Not yet converted (UI Batch 2): bed maintenance reason, admission type ('Planned'), and the consultation note templates' example placeholders.
+- **Buttons in Title Case** (owner decision D-50, UI-49): "Clear Filters",
+  "Book OPD Visit", "Back to Day Grid"; after the first word, the short words
+  (a, an, the, as, to, of, for, in, on, by, and, or) stay lower case. Card
+  links and links inside a sentence keep sentence case, and so does a phrase
+  a button writes into a field ("No Known Allergies" writes "No known
+  allergies"). One primary button per action on a screen: a repeat of the
+  same action elsewhere on it is secondary.
 - Empty states always explain themselves and offer the next action
   (`<EmptyState>`). Route-level loading skeleton and error surface live in
   `app/(app)/loading.tsx` and `error.tsx`.
