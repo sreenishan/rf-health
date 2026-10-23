@@ -234,7 +234,7 @@ test("the three screens: no page breadcrumb, no local Figure; note bands stick c
   expect(ui).not.toMatch(/export function (Figure|FigureDivider)\b/);
 });
 
-test("D-55: the doctor's inpatient chart shows no advance (nor any other money figure in its stay summary)", () => {
+test("D-55: the doctor's inpatient chart shows no advance paid and no room rent (the lab total stays under Investigations)", () => {
   const chart = read(CHART);
   expect(chart).not.toContain("Advance paid");
   expect(chart).not.toContain("advanceAmount");
