@@ -50,12 +50,12 @@ export function SignInModeSubmit({ demoMode }: { demoMode: boolean }) {
           prompt={DEMO_MODE_ON_PROMPT}
           className="sm:ml-auto data-[confirm-submit=confirming]:w-full sm:data-[confirm-submit=confirming]:max-w-[520px]"
         >
-          <ShieldCheck size={15} strokeWidth={2} />
+          <ShieldCheck size={15} strokeWidth={2} aria-hidden />
           Save Sign-in Mode
         </ConfirmSubmit>
       ) : (
         <SubmitButton>
-          <ShieldCheck size={15} strokeWidth={2} />
+          <ShieldCheck size={15} strokeWidth={2} aria-hidden />
           Save Sign-in Mode
         </SubmitButton>
       )}
