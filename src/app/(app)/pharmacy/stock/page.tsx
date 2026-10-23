@@ -21,7 +21,8 @@ import {
   unitNoun,
   type StockDrug,
 } from "../_lib/data";
-import { BatchBadge, DASH, PharmacySummary, RailList, RailRow, type PharmacyFigure } from "../_lib/ui";
+import { RailList, RailRow } from "@/components/ui/rail-list";
+import { BatchBadge, DASH, PharmacySummary, type PharmacyFigure } from "../_lib/ui";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";

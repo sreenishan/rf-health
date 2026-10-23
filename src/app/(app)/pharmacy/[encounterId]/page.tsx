@@ -25,7 +25,8 @@ import {
   type DispenseLine,
   type RefusalCode,
 } from "../_lib/data";
-import { batchOptionLabel, DASH, RailList, RailRow, RefusalNotice } from "../_lib/ui";
+import { RailList, RailRow } from "@/components/ui/rail-list";
+import { batchOptionLabel, DASH, RefusalNotice } from "../_lib/ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { ReadOnlyNotice } from "@/components/read-only-notice";

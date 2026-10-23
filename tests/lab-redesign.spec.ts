@@ -66,7 +66,7 @@ test("the three screens keep no local Figure, StatStrip or page breadcrumb, and 
 
 test("the lab's rail rows are the shared rail list, imported where they are used", () => {
   const ui = read("src/app/(app)/lab/_lib/ui.tsx");
-  expect(ui).not.toMatch(/\bRailRow\b|\bRailList\b/);
+  expect(ui).not.toMatch(/function Rail(Row|List)\b|export \{[^}]*Rail(Row|List)/);
   const order = read("src/app/(app)/lab/results/[labOrderId]/page.tsx");
   expect(order).toMatch(/import \{[^}]*\bRailList\b[^}]*\} from "@\/components\/ui\/rail-list";/);
 });

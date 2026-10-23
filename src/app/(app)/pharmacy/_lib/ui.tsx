@@ -145,17 +145,13 @@ export function PharmacySummary({ label, figures }: { label: string; figures: Ph
 
 /* ── Rails and captions ──────────────────────────────────────────────────── */
 
-/**
- * The rail's label/value lines (the counter, the charge and payer, the stock
- * notes): the shared rail list since Wave 5 (WAVE-PLAN section 12), re-exported
- * by name so the screens' imports keep working. Same `dl > div > dt + dd`
- * structure, 12px caption left and fact right, same tones. A row whose label
- * is a drug name passes `wrap="label"`, so the long name wraps and the short
- * fact holds (as this module's own copy always laid it out).
- */
-export { RailList, RailRow } from "@/components/ui/rail-list";
-
 /*
+ * The rail's label/value lines (the counter, the charge and payer, the stock
+ * notes) are the shared rail list since Wave 5 (WAVE-PLAN section 12): the
+ * screens import RailList and RailRow from @/components/ui/rail-list, as the
+ * lab and radiology screens do. A row whose label is a drug name passes
+ * `wrap="label"`, so the long name wraps and the short fact holds.
+ *
  * Field captions: the shared `Label htmlFor` (@/components/ui/field) since
  * Wave 5 (UI-34, WAVE-PLAN section 12), tied to the control's `id` so a screen
  * reader names the field by its caption. The id is unique on the page: a

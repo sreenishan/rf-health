@@ -13,7 +13,7 @@ import { pageShown, panel } from "./support/ui";
  *  - the local Figure strips are the shared figure card (pharmacy/_lib/ui.tsx
  *    PharmacySummary: Card, StatCell and FigureValue), labels, notes and tones
  *    unchanged; the sheet's counter figure is the shared StatValue;
- *  - the pharmacy's RailRow and RailList are the shared ui/rail-list.tsx, and
+ *  - the pharmacy's rails are the shared ui/rail-list.tsx (imported by name), and
  *    its Cap is the shared Label (UI-34, tests/field-captions.spec.ts);
  *  - each Dispensing row's identity is one PatientCell (UI-06);
  *  - the sheet has no page breadcrumb (the header's breadcrumb is the one);
@@ -70,7 +70,11 @@ test("the pharmacy screens keep no local Figure, StatStrip, rail copy, Cap or pa
   }
   const ui = read(UI);
   expect(ui).not.toMatch(/function (Figure|RailRow|RailList|Cap)\b/);
-  expect(ui).toContain('export { RailList, RailRow } from "@/components/ui/rail-list";');
+  // The rails are the shared rail list, imported where they are used (as the lab and radiology do).
+  expect(ui).not.toMatch(/export \{[^}]*Rail(Row|List)/);
+  for (const file of [PAGES.sheet, PAGES.stock]) {
+    expect(read(file)).toContain('import { RailList, RailRow } from "@/components/ui/rail-list";');
+  }
   expect(ui).toMatch(/from "@\/components\/ui\/stat"/);
   expect(ui).toMatch(/from "@\/components\/ui\/card"/);
   for (const file of [PAGES.dispensing, PAGES.indents, PAGES.stock]) {
