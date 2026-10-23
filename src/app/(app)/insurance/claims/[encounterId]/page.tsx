@@ -45,12 +45,13 @@ import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
 export const dynamic = "force-dynamic";
 
-/** A category's heading row in the bill table: a micro-label, its line count, its subtotals. */
-const GROUP_ROW = "border-t border-line-2 bg-surface-3/70 hover:bg-surface-3/70";
-const GROUP_CELL = "h-[32px] text-micro font-semibold uppercase tracking-[0.06em] text-ink-2";
-const GROUP_NOTE = "ml-[6px] font-normal normal-case tracking-normal text-ink-3";
+/** A category's heading row in the bill table (the billing screen's band: 34px on the raised neutral
+ * ground, the category in ink-2, its line count as a caption): a micro-label, its line count, its subtotals. */
+const GROUP_ROW = "border-t border-line-2 bg-surface-3 hover:bg-surface-3";
+const GROUP_CELL = "h-[34px] text-micro font-semibold uppercase tracking-[0.06em] text-ink-2";
+const GROUP_NOTE = "ml-[8px] text-caption font-normal normal-case tracking-normal text-ink-3";
 /** A rail panel's body: label/value rows edge to edge on the panel's gutters. */
-const RAIL_BODY = "px-gutter-sm py-[4px] sm:px-gutter";
+const RAIL_BODY = "px-gutter py-[4px]";
 /** A warning or an explanation under the rail's figures. */
 const RAIL_NOTE = "mt-[12px] border-t pt-[10px] text-caption";
 
@@ -362,13 +363,13 @@ export default async function ClaimRecordPage({
                           {g.lines.length} line{g.lines.length === 1 ? "" : "s"}
                         </span>
                       </TD>
-                      <TD numeric className="h-[32px] text-label font-semibold text-ink">
+                      <TD numeric className="h-[34px] text-label font-semibold text-ink">
                         {inr(g.amount)}
                       </TD>
-                      <TD numeric className="h-[32px] text-label font-semibold text-ink">
+                      <TD numeric className="h-[34px] text-label font-semibold text-ink">
                         {inr(g.payerShare)}
                       </TD>
-                      <TD numeric className="h-[32px] text-caption text-ink-3">
+                      <TD numeric className="h-[34px] text-caption text-ink-3">
                         {inr(g.patientShare)}
                       </TD>
                     </TR>

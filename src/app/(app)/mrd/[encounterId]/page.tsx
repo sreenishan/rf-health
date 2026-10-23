@@ -228,10 +228,10 @@ export default async function CodeEncounterPage({
         </div>
 
         <div className="col-span-12 min-w-0 space-y-stack xl:col-span-4">
-          <Panel title="Case Sheet" bodyClassName="px-gutter py-[6px]">
+          <Panel title="Case Sheet" bodyClassName="px-gutter py-[4px]">
             <CaseSheetList sheet={ctx.sheet} />
           </Panel>
-          <Panel title="Episode" bodyClassName="px-gutter py-[6px]">
+          <Panel title="Episode" bodyClassName="px-gutter py-[4px]">
             <RailList>
               <RailRow label="Consultant" value={ctx.consultant.name} />
               <RailRow label="Department" value={ctx.encounter.department} />
