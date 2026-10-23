@@ -68,14 +68,37 @@ export function facts(...parts: (string | false | null | undefined)[]): string |
  * the header while the list scrolls (84px: where the Masters sections nav pins).
  * The form's column is the #edit-form anchor (UI-38); a jump to it stops 84px
  * down, clear of the 61px header.
+ *
+ *  formId     the form column's anchor: #edit-form (default), or a second
+ *             form's own on the same page (a specialty's note fields,
+ *             #field-form)
+ *  pin        false for a form taller than a 720px window (Users, Specialties):
+ *             pinned, its Save button would sit below the window's edge until
+ *             the list ran out; it then scrolls with the page like the list
+ *  className  on the grid (a second pair of columns adds its top margin)
  */
-export function MasterColumns({ list, form }: { list: React.ReactNode; form: React.ReactNode }) {
+export function MasterColumns({
+  list,
+  form,
+  formId = EDIT_FORM_ID,
+  pin = true,
+  className,
+}: {
+  list: React.ReactNode;
+  form: React.ReactNode;
+  formId?: string;
+  pin?: boolean;
+  className?: string;
+}) {
   return (
-    <div className="grid grid-cols-12 gap-stack">
+    <div className={cn("grid grid-cols-12 gap-stack", className)}>
       <div className="col-span-12 min-w-0 2xl:col-span-8">{list}</div>
       <div
-        id={EDIT_FORM_ID}
-        className="col-span-12 min-w-0 max-w-[720px] scroll-mt-[84px] 2xl:top-[84px] 2xl:col-span-4 2xl:max-w-none 2xl:self-start [@media(min-width:96rem)_and_(min-height:720px)]:sticky"
+        id={formId}
+        className={cn(
+          "col-span-12 min-w-0 max-w-[720px] scroll-mt-[84px] 2xl:col-span-4 2xl:max-w-none 2xl:self-start",
+          pin && "2xl:top-[84px] [@media(min-width:96rem)_and_(min-height:720px)]:sticky"
+        )}
       >
         {form}
       </div>
@@ -83,19 +106,18 @@ export function MasterColumns({ list, form }: { list: React.ReactNode; form: Rea
   );
 }
 
+/** The row action's look: a 30px quiet accent button (40px on touch), its label aligned with the column's edge. */
+const EDIT_ACTION =
+  "-mr-[10px] inline-flex h-[30px] items-center gap-[6px] whitespace-nowrap rounded-control px-[10px] text-label font-medium text-accent hover:bg-accent-soft active:bg-accent-soft/70 pointer-coarse:h-[40px]";
+
 /**
- * The row action: "Edit", named for the record it opens (aria-label "Edit
- * <name>", which screen readers and the tests use). It opens the record in the
- * form and jumps to it (UI-38). A 30px quiet button, 40px on touch, its label
- * aligned with the column's edge.
+ * The row action "Edit" with its own address and accessible name, for a row
+ * that is not one of the section's records (a specialty's note field, "Edit
+ * field <label>"). A record's row uses EditLink.
  */
-export function EditLink({ section, id, name }: { section: MastersSection; id: number; name: string }) {
+export function EditAction({ href, label, className }: { href: string; label: string; className?: string }) {
   return (
-    <Link
-      href={editHref(section, id)}
-      aria-label={`Edit ${name}`}
-      className="-mr-[10px] inline-flex h-[30px] items-center gap-[6px] whitespace-nowrap rounded-control px-[10px] text-label font-medium text-accent hover:bg-accent-soft active:bg-accent-soft/70 pointer-coarse:h-[40px]"
-    >
+    <Link href={href} aria-label={label} className={cn(EDIT_ACTION, className)}>
       <Pencil size={13} strokeWidth={2} aria-hidden className="shrink-0" />
       Edit
     </Link>
@@ -103,14 +125,35 @@ export function EditLink({ section, id, name }: { section: MastersSection; id: n
 }
 
 /**
- * The row whose record the form is editing: a soft accent ground and an accent
- * edge on its first cell, and `aria-current` so it is said, not only seen.
- * Spread onto the TR.
+ * The row action: "Edit", named for the record it opens (aria-label "Edit
+ * <name>", which screen readers and the tests use). It opens the record in the
+ * form and jumps to it (UI-38). `className` only adjusts its place in the cell
+ * (mr-0 when another action follows it).
  */
-export function editingRow(on: boolean): { "aria-current"?: "true"; className?: string } {
+export function EditLink({
+  section,
+  id,
+  name,
+  className,
+}: {
+  section: MastersSection;
+  id: number;
+  name: string;
+  className?: string;
+}) {
+  return <EditAction href={editHref(section, id)} label={`Edit ${name}`} className={className} />;
+}
+
+/**
+ * The row whose record the form is editing: a soft accent ground and an accent
+ * edge on its first cell, `aria-current` so it is said, not only seen, and
+ * `data-editing` (a test hook). Spread onto the TR.
+ */
+export function editingRow(on: boolean): { "aria-current"?: "true"; "data-editing"?: true; className?: string } {
   if (!on) return {};
   return {
     "aria-current": "true",
+    "data-editing": true,
     className:
       "bg-accent-soft/60 hover:bg-accent-soft/60 [&>td:first-child]:shadow-[inset_3px_0_0_var(--color-accent)]",
   };
@@ -123,9 +166,13 @@ export function editingRow(on: boolean): { "aria-current"?: "true"; className?: 
  */
 export const ACTIONS_CELL = "w-[1%] text-right";
 
-/** The form's footer: a hairline, then its one submit button on the right. */
+/** The form's footer: a hairline, then its submit button on the right (a Cancel link before it, where there is one). */
 export function FormFooter({ children }: { children: React.ReactNode }) {
-  return <div className="mt-[20px] flex justify-end border-t border-line pt-[16px]">{children}</div>;
+  return (
+    <div className="mt-[20px] flex flex-wrap items-center justify-end gap-[8px] border-t border-line pt-[16px]">
+      {children}
+    </div>
+  );
 }
 
 /** A quiet note under a form's fields: what the form does not change, or where a value goes. */

@@ -1,9 +1,8 @@
-import Link from "next/link";
 import { asc } from "drizzle-orm";
-import { Info, PencilLine, Users } from "lucide-react";
+import { Plus, Save, Users } from "lucide-react";
 import { db, appUser, consultant } from "@/lib/db";
 import { ROLE_LABEL } from "@/lib/constants";
-import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
+import { Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -11,6 +10,15 @@ import { SubmissionToken } from "@/components/submission-token";
 import { Badge } from "@/components/ui/badge";
 import { clearSignInLock, saveUser } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
+import {
+  ACTIONS_CELL,
+  EditLink,
+  FormFooter,
+  FormNote,
+  MasterColumns,
+  MastersHeader,
+  editingRow,
+} from "../_lib/section";
 import { requirePageAccess } from "@/lib/auth";
 import { PASSWORD_MIN_LENGTH, PASSWORD_RULE } from "@/lib/passwords";
 import { lockedUsernames } from "@/lib/sign-in-throttle";
@@ -19,18 +27,12 @@ export const dynamic = "force-dynamic";
 
 const ROLES = Object.keys(ROLE_LABEL);
 
-/** A row's Edit link: a quiet accent action, 30px tall (40px on touch). Its name is "Edit <name>". */
-const EDIT_LINK =
-  "-mx-[8px] inline-flex h-[30px] items-center gap-[5px] whitespace-nowrap rounded-control px-[8px] text-label font-medium text-accent hover:bg-accent-soft active:bg-accent-soft/70 pointer-coarse:h-[40px]";
-
-/** UI-38: the row whose form is open keeps the accent ground (and `data-editing`), so the edit reads as this row's. */
-const EDITING_ROW = "bg-accent-soft/60 hover:bg-accent-soft/60";
-
 /**
  * Users & Roles: every login, its role and its state (disabled, locked out of sign-in, on a password someone
- * else chose), with the Add or Edit form beside the list (the full width below 1536px). Presentation only: the
- * rows, their data-* hooks (data-username, data-user-id, data-sign-in-locked, data-must-change-password), the
- * Clear sign-in lock form, the user form, its hints and its one-time submission token are as before.
+ * else chose), then the Add or Edit form (beside the list from 2xl, not pinned: it is taller than a small
+ * window), on the Masters section pieces (_lib/section.tsx). Presentation only: the rows, their data-* hooks
+ * (data-username, data-user-id, data-sign-in-locked, data-must-change-password), the Clear sign-in lock form,
+ * the user form, its hints and its one-time submission token are as before.
  */
 export default async function MastersUsersPage({
   searchParams,
@@ -60,11 +62,12 @@ export default async function MastersUsersPage({
 
   return (
     <>
-      <PageHeader title="Users & Roles" subtitle="Every login, its role and whether it can sign in" />
+      <MastersHeader section="/masters/users" subtitle="Every login, its role and whether it can sign in" />
       <MastersNav active="/masters/users" />
 
-      <div className="grid grid-cols-12 gap-stack">
-        <div className="col-span-12 min-w-0 2xl:col-span-8">
+      <MasterColumns
+        pin={false}
+        list={
           <Panel
             title={`Logins (${rows.length})`}
             actions={
@@ -99,9 +102,7 @@ export default async function MastersUsersPage({
                     <TH>Username</TH>
                     <TH>Role</TH>
                     <TH>Linked Consultant</TH>
-                    <TH className="w-[1%]">
-                      <span className="sr-only">Actions</span>
-                    </TH>
+                    <TH srLabel="Actions" className={ACTIONS_CELL} />
                   </TR>
                 </THead>
                 <TBody>
@@ -113,8 +114,7 @@ export default async function MastersUsersPage({
                         data-username={r.username ?? undefined}
                         data-user-id={r.id}
                         data-sign-in-locked={failures}
-                        data-editing={r.id === editing?.id || undefined}
-                        className={r.id === editing?.id ? EDITING_ROW : undefined}
+                        {...editingRow(r.id === editing?.id)}
                       >
                         <TD className="font-medium">
                           <span className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px]">
@@ -148,16 +148,14 @@ export default async function MastersUsersPage({
                         <TD className="text-ink-2">
                           {r.consultantId ? (consultantName.get(r.consultantId) ?? "–") : "–"}
                         </TD>
-                        <TD>
-                          <span className="flex items-center gap-[12px]">
-                            <Link
-                              href={`/masters/users?edit=${r.id}#edit-form`}
-                              aria-label={`Edit ${r.name}`}
-                              className={EDIT_LINK}
-                            >
-                              <PencilLine size={13} strokeWidth={2} aria-hidden />
-                              Edit
-                            </Link>
+                        <TD className={ACTIONS_CELL}>
+                          <span className="flex items-center justify-end gap-[12px]">
+                            <EditLink
+                              section="/masters/users"
+                              id={r.id}
+                              name={r.name}
+                              className={failures !== undefined ? "mr-0" : undefined}
+                            />
                             {failures !== undefined && (
                               <form action={clearSignInLock}>
                                 <input type="hidden" name="id" value={r.id} />
@@ -180,10 +178,8 @@ export default async function MastersUsersPage({
               </Table>
             )}
           </Panel>
-        </div>
-
-        {/* UI-38: every Edit link lands here (#edit-form), clear of the sticky app header. */}
-        <div id="edit-form" className="col-span-12 max-w-[720px] scroll-mt-[80px] 2xl:col-span-4 2xl:max-w-none">
+        }
+        form={
           <Panel title={editing ? `Edit ${editing.name}` : "Add User"}>
             <form action={saveUser} key={editing?.id ?? "new"}>
               <SubmissionToken />
@@ -269,20 +265,20 @@ export default async function MastersUsersPage({
                   </Select>
                 </Field>
               </FieldGrid>
-              <p className="mt-[16px] flex items-start gap-[6px] text-caption text-ink-3">
-                <Info size={14} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0" />
-                <span>
-                  The role decides which screens this user can open. Passwords are stored hashed and are never
-                  shown. Every change here is recorded in the Audit Log.
-                </span>
-              </p>
-              <div className="mt-[16px] flex flex-wrap items-center justify-end gap-[8px] border-t border-line pt-[16px]">
-                <SubmitButton>{editing ? "Save Changes" : "Add User"}</SubmitButton>
-              </div>
+              <FormNote>
+                The role decides which screens this user can open. Passwords are stored hashed and are never
+                shown. Every change here is recorded in the Audit Log.
+              </FormNote>
+              <FormFooter>
+                <SubmitButton>
+                  {editing ? <Save size={15} strokeWidth={2} aria-hidden /> : <Plus size={15} strokeWidth={2} aria-hidden />}
+                  {editing ? "Save Changes" : "Add User"}
+                </SubmitButton>
+              </FormFooter>
             </form>
           </Panel>
-        </div>
-      </div>
+        }
+      />
     </>
   );
 }

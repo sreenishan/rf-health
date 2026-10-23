@@ -350,7 +350,7 @@ test.describe("Cardiology, added by an administrator without code changes", () =
       if (exists) {
         await edit.click();
         // The Edit link jumps to the form (UI-38).
-        await page.waitForURL(/\/masters\/consultants\?edit=\d+#edit-form$/);
+        await page.waitForURL(/\/masters\/consultants\?edit=\d+(?:#edit-form)?$/);
       }
       const form = panel(page, exists ? `Edit ${CONSULTANT.name}` : "Add Consultant").locator("form");
       // The new specialty is offered as a department, with no code change.

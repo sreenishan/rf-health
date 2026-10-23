@@ -10,8 +10,9 @@ import { PASSWORD_RULE } from "@/lib/passwords";
 import { FAILURE_WINDOW_MS, MAX_FAILURES } from "@/lib/sign-in-lock";
 import { cn } from "@/lib/utils";
 import { StatusPill } from "@/components/ui/badge";
-import { PageHeader, Panel } from "@/components/ui/panel";
+import { Panel } from "@/components/ui/panel";
 import { MastersNav } from "../_lib/nav";
+import { MastersHeader } from "../_lib/section";
 import { SignInModeSubmit } from "./sign-in-mode-submit";
 
 export const dynamic = "force-dynamic";
@@ -75,7 +76,10 @@ export default async function SecurityPage() {
 
   return (
     <>
-      <PageHeader title="Security" subtitle="Sign-in mode, the state of passwords and the rules every sign-in follows" />
+      <MastersHeader
+        section="/masters/security"
+        subtitle="Sign-in mode, the state of passwords and the rules every sign-in follows"
+      />
       <MastersNav active="/masters/security" />
 
       <div className="grid max-w-[880px] gap-[20px]">

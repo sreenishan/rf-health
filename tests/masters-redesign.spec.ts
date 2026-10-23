@@ -88,7 +88,8 @@ test.describe("UI-38: the source", () => {
     expect(lib).toContain('export const EDIT_FORM_ID = "edit-form";');
     expect(lib).toContain("return `${section}?edit=${id}#${EDIT_FORM_ID}`;");
     expect(lib).toContain("href={editHref(section, id)}");
-    expect(lib).toMatch(/id=\{EDIT_FORM_ID\}\s+className="[^"]*\bscroll-mt-\[84px\]/);
+    expect(lib).toContain("formId = EDIT_FORM_ID,");
+    expect(lib).toMatch(/id=\{formId\}\s+className=\{cn\(\s*"[^"]*\bscroll-mt-\[84px\]/);
     for (const s of LISTS) {
       const src = read(s.file);
       expect(src, `${s.file}: rows open the form through EditLink`).toContain(`<EditLink section="${s.path}"`);

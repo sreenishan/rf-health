@@ -16,8 +16,11 @@ import { pageShown } from "./support/ui";
  *    carries that id, clear of the sticky app header (scroll-mt), so pressing
  *    Edit on a long list (Services has more than sixty rows) shows the form
  *    instead of reloading out of sight. The row being edited is marked
- *    (`data-editing`, the accent ground). A specialty's note field Edit link
- *    lands on its own form the same way (`#field-form`).
+ *    (`data-editing` and `aria-current`, the accent ground). A specialty's
+ *    note field Edit link lands on its own form the same way (`#field-form`).
+ *  - All of it through the Masters section pieces (_lib/section.tsx) that the
+ *    other six sections use (masters-redesign.spec.ts), so the eleven sections
+ *    title, mark and jump the same way.
  *
  * The source checks need no server. The browser checks sign in as the
  * administrator and read pages only (no form is sent).
@@ -25,6 +28,7 @@ import { pageShown } from "./support/ui";
 
 const REPO = path.resolve(__dirname, "..");
 const read = (file: string) => fs.readFileSync(path.join(REPO, file), "utf8");
+const SECTION_LIB = "src/app/(app)/masters/_lib/section.tsx";
 
 const SECTIONS = [
   { path: "/masters/services", file: "src/app/(app)/masters/services/page.tsx", title: "Services & Tariffs", edits: true },
@@ -38,26 +42,37 @@ test.describe("UI-38 in the source", () => {
   test("each section's h1 is its own name, with no page breadcrumb", () => {
     for (const s of SECTIONS) {
       const src = read(s.file);
-      expect(src, s.file).toContain(`<PageHeader title="${s.title}"`);
-      expect(src, s.file).not.toContain('title="Masters & Administration"');
+      // The h1 is the section's label in the Masters sections nav (MastersHeader, as on the other six sections).
+      expect(src, s.file).toMatch(new RegExp(`<MastersHeader\\s+section="${s.path}"`));
+      expect(src, s.file).not.toContain("<PageHeader");
+      expect(src, s.file).not.toContain("Masters & Administration");
       expect(src, s.file).not.toContain("breadcrumb=");
       // The tab strip below 1024px is still drawn, marking this section.
       expect(src, s.file).toContain(`<MastersNav active="${s.path}" />`);
     }
+    const nav = read("src/app/(app)/masters/_lib/nav.tsx");
+    for (const s of SECTIONS) expect(nav, `${s.path} is "${s.title}" in the nav`).toContain(`{ href: "${s.path}", label: "${s.title}"`);
   });
 
   test("every row's Edit link jumps to #edit-form, and the form column carries that id", () => {
+    const lib = read(SECTION_LIB);
+    // One anchor, one offset and one mark for every section.
+    expect(lib).toContain("return `${section}?edit=${id}#${EDIT_FORM_ID}`;");
+    expect(lib).toMatch(/id=\{formId\}\s+className=\{cn\(\s*"[^"]*\bscroll-mt-\[84px\]/);
+    expect(lib).toContain('"aria-current": "true",');
+    expect(lib).toContain('"data-editing": true,');
     for (const s of SECTIONS.filter((x) => x.edits)) {
       const src = read(s.file);
-      expect(src, s.file).toContain(`href={\`${s.path}?edit=\${r.id}#edit-form\`}`);
-      expect(src, `${s.file}: no Edit link without the anchor`).not.toContain("?edit=${r.id}`");
-      expect(src.match(/id="edit-form"/g), `${s.file}: one #edit-form`).toHaveLength(1);
-      expect(src, `${s.file}: the form lands clear of the 61px app header`).toMatch(/id="edit-form" className="[^"]*scroll-mt-\[80px\]/);
-      expect(src, `${s.file}: the edited row is marked`).toContain("data-editing={");
+      expect(src, s.file).toContain(`<EditLink section="${s.path}" id={r.id} name={r.name}`);
+      expect(src, `${s.file}: no hand-built Edit link`).not.toContain("?edit=${r.id}");
+      expect(src, `${s.file}: the form sits in MasterColumns (the anchor)`).toContain("<MasterColumns");
+      expect(src, `${s.file}: no second #edit-form`).not.toContain('id="edit-form"');
+      expect(src, `${s.file}: the edited row is marked`).toContain("{...editingRow(r.id === editing?.id)}");
     }
     const specialties = read("src/app/(app)/masters/specialties/page.tsx");
     expect(specialties).toContain("&field=${encodeURIComponent(f.key)}#field-form`}");
-    expect(specialties.match(/id="field-form"/g)).toHaveLength(1);
+    expect(specialties.match(/formId="field-form"/g)).toHaveLength(1);
+    expect(specialties).toContain("{...editingRow(f.key === editingField?.key)}");
   });
 });
 

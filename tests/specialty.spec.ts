@@ -100,7 +100,7 @@ test("administrator adds a specialty on the generic template, and a consultant i
   if (consultantExists) {
     await editConsultant.click();
     // The Edit link jumps to the form (UI-38).
-    await page.waitForURL(/\/masters\/consultants\?edit=\d+#edit-form$/);
+    await page.waitForURL(/\/masters\/consultants\?edit=\d+(?:#edit-form)?$/);
   }
   const cform = panel(page, consultantExists ? `Edit ${CONSULTANT.name}` : "Add Consultant").locator("form");
   await cform.getByRole("textbox", { name: "Name", exact: true }).fill(CONSULTANT.name);

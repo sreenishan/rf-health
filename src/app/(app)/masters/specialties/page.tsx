@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { sql } from "drizzle-orm";
-import { ArrowDown, ArrowUp, Info, Layers, ListPlus, PencilLine } from "lucide-react";
+import { ArrowDown, ArrowUp, Info, Layers, ListPlus, Plus, Save } from "lucide-react";
 import { db, consultant } from "@/lib/db";
 import { getSpecialties } from "@/lib/specialties";
 import {
@@ -12,7 +12,7 @@ import {
   parseSpecialtyFields,
   type SpecialtyField,
 } from "@/lib/templates";
-import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
+import { Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD, TDCode } from "@/components/ui/table";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { buttonVariants } from "@/components/ui/button";
@@ -21,6 +21,16 @@ import { SubmissionToken } from "@/components/submission-token";
 import { Badge } from "@/components/ui/badge";
 import { moveSpecialtyField, saveSpecialty, saveSpecialtyField } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
+import {
+  ACTIONS_CELL,
+  EditAction,
+  EditLink,
+  FormFooter,
+  FormNote,
+  MasterColumns,
+  MastersHeader,
+  editingRow,
+} from "../_lib/section";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -33,26 +43,9 @@ function fieldShape(f: SpecialtyField): string {
   return type;
 }
 
-/** A row's Edit link: a quiet accent action, 30px tall (40px on touch). Its name is "Edit <specialty>". */
-const editLink =
-  "-mx-[8px] inline-flex h-[30px] items-center gap-[5px] whitespace-nowrap rounded-control px-[8px] text-label font-medium text-accent hover:bg-accent-soft active:bg-accent-soft/70 pointer-coarse:h-[40px]";
-
-/** UI-38: the row whose form is open keeps the accent ground (and `data-editing`), so the edit reads as this row's. */
-const EDITING_ROW = "bg-accent-soft/60 hover:bg-accent-soft/60";
-
 /** A ticked choice drawn as a card: hairline at rest, the accent ground once ticked. */
 const CHECK_CARD =
   "flex cursor-pointer items-start gap-[10px] rounded-control border border-line bg-surface p-[12px] hover:border-line-2 has-[:checked]:border-accent-border has-[:checked]:bg-accent-soft";
-
-/** The quiet line under a form, with its decorative info icon. */
-function FormNote({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="mt-[16px] flex items-start gap-[6px] text-caption text-ink-3">
-      <Info size={14} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0" />
-      <span>{children}</span>
-    </p>
-  );
-}
 
 /**
  * Specialties: the departments consultants, visits and appointments are filed
@@ -62,6 +55,8 @@ function FormNote({ children }: { children: React.ReactNode }) {
  *
  * Presentation only: the columns (Specialty, Note Template, Surgery, Status,
  * Consultants, Note Fields), the forms, their fields and actions are as before.
+ * Laid out on the Masters section pieces (_lib/section.tsx); neither form is
+ * pinned beside its list (each is taller than a small window).
  */
 export default async function MastersSpecialtiesPage({
   searchParams,
@@ -93,11 +88,15 @@ export default async function MastersSpecialtiesPage({
 
   return (
     <>
-      <PageHeader title="Specialties" subtitle="The departments consultants, visits and appointments are filed under" />
+      <MastersHeader
+        section="/masters/specialties"
+        subtitle="The departments consultants, visits and appointments are filed under"
+      />
       <MastersNav active="/masters/specialties" />
 
-      <div className="grid grid-cols-12 gap-stack">
-        <div className="col-span-12 min-w-0 2xl:col-span-8">
+      <MasterColumns
+        pin={false}
+        list={
           <Panel
             title={`Specialties (${rows.length})`}
             actions={
@@ -125,16 +124,12 @@ export default async function MastersSpecialtiesPage({
                     <TH>Status</TH>
                     <TH numeric>Consultants</TH>
                     <TH numeric>Note Fields</TH>
-                    <TH srLabel="Actions" className="w-[1%]" />
+                    <TH srLabel="Actions" className={ACTIONS_CELL} />
                   </TR>
                 </THead>
                 <TBody>
                   {rows.map((r) => (
-                    <TR
-                      key={r.id}
-                      data-editing={r.id === editing?.id || undefined}
-                      className={r.id === editing?.id ? EDITING_ROW : undefined}
-                    >
+                    <TR key={r.id} {...editingRow(r.id === editing?.id)}>
                       <TD className="font-medium">
                         <span className={r.active ? undefined : "text-ink-3"}>{r.name}</span>
                       </TD>
@@ -153,15 +148,8 @@ export default async function MastersSpecialtiesPage({
                       </TD>
                       <TD numeric>{perSpecialty.get(r.name) ?? 0}</TD>
                       <TD numeric>{parseSpecialtyFields(r.templateFields).filter((f) => f.active).length}</TD>
-                      <TD>
-                        <Link
-                          href={`/masters/specialties?edit=${r.id}#edit-form`}
-                          aria-label={`Edit ${r.name}`}
-                          className={editLink}
-                        >
-                          <PencilLine size={13} strokeWidth={2} aria-hidden />
-                          Edit
-                        </Link>
+                      <TD className={ACTIONS_CELL}>
+                        <EditLink section="/masters/specialties" id={r.id} name={r.name} />
                       </TD>
                     </TR>
                   ))}
@@ -169,10 +157,8 @@ export default async function MastersSpecialtiesPage({
               </Table>
             )}
           </Panel>
-        </div>
-
-        {/* UI-38: every Edit link lands here (#edit-form), clear of the sticky app header. */}
-        <div id="edit-form" className="col-span-12 max-w-[720px] scroll-mt-[80px] 2xl:col-span-4 2xl:max-w-none">
+        }
+        form={
           <Panel title={editing ? `Edit ${editing.name}` : "Add Specialty"}>
             <form action={saveSpecialty} key={editing?.id ?? "new"}>
               {editing && <input type="hidden" name="id" value={editing.id} />}
@@ -248,18 +234,24 @@ export default async function MastersSpecialtiesPage({
                 . Add one for a new specialty.
                 {!editing && " Once it is added, Edit opens the fields its notes ask for beyond the template."}
               </FormNote>
-              <div className="mt-[16px] flex flex-wrap items-center justify-end gap-[8px] border-t border-line pt-[16px]">
-                <SubmitButton>{editing ? "Save Changes" : "Add Specialty"}</SubmitButton>
-              </div>
+              <FormFooter>
+                <SubmitButton>
+                  {editing ? <Save size={15} strokeWidth={2} aria-hidden /> : <Plus size={15} strokeWidth={2} aria-hidden />}
+                  {editing ? "Save Changes" : "Add Specialty"}
+                </SubmitButton>
+              </FormFooter>
             </form>
           </Panel>
-        </div>
-      </div>
+        }
+      />
 
+      {/* The specialty's own note fields; a field's Edit link lands on #field-form. */}
       {editing && (
-        <div className="mt-[20px] grid grid-cols-12 gap-stack">
-          {/* ── The specialty's own note fields ─────────────────────────── */}
-          <div className="col-span-12 min-w-0 2xl:col-span-8">
+        <MasterColumns
+          className="mt-[20px]"
+          formId="field-form"
+          pin={false}
+          list={
             <Panel
               title={`${editing.name} Note Fields (${fields.length})`}
               actions={
@@ -297,16 +289,12 @@ export default async function MastersSpecialtiesPage({
                         <TH>Required</TH>
                         <TH>Status</TH>
                         <TH>Order</TH>
-                        <TH srLabel="Actions" className="w-[1%]" />
+                        <TH srLabel="Actions" className={ACTIONS_CELL} />
                       </TR>
                     </THead>
                     <TBody>
                       {fields.map((f, i) => (
-                        <TR
-                          key={f.key}
-                          data-editing={f.key === editingField?.key || undefined}
-                          className={f.key === editingField?.key ? EDITING_ROW : undefined}
-                        >
+                        <TR key={f.key} {...editingRow(f.key === editingField?.key)}>
                           <TD numeric className="text-ink-3">
                             {i + 1}
                           </TD>
@@ -349,15 +337,11 @@ export default async function MastersSpecialtiesPage({
                               ))}
                             </div>
                           </TD>
-                          <TD>
-                            <Link
+                          <TD className={ACTIONS_CELL}>
+                            <EditAction
                               href={`${fieldsHref}&field=${encodeURIComponent(f.key)}#field-form`}
-                              aria-label={`Edit field ${f.label}`}
-                              className={editLink}
-                            >
-                              <PencilLine size={13} strokeWidth={2} aria-hidden />
-                              Edit
-                            </Link>
+                              label={`Edit field ${f.label}`}
+                            />
                           </TD>
                         </TR>
                       ))}
@@ -366,10 +350,8 @@ export default async function MastersSpecialtiesPage({
                 </>
               )}
             </Panel>
-          </div>
-
-          {/* UI-38: a field's Edit link lands here (#field-form), as the specialty's lands on #edit-form. */}
-          <div id="field-form" className="col-span-12 max-w-[720px] scroll-mt-[80px] 2xl:col-span-4 2xl:max-w-none">
+          }
+          form={
             <Panel title={editingField ? `Edit Field: ${editingField.label}` : "Add Note Field"}>
               <form action={saveSpecialtyField} key={editingField?.key ?? "new-field"}>
                 <input type="hidden" name="specialtyId" value={editing.id} />
@@ -456,18 +438,21 @@ export default async function MastersSpecialtiesPage({
                     </label>
                   </div>
                 </FieldGrid>
-                <div className="mt-[20px] flex flex-wrap items-center justify-end gap-[8px] border-t border-line pt-[16px]">
+                <FormFooter>
                   {editingField && (
                     <Link href={fieldsHref} className={buttonVariants({ variant: "secondary" })}>
                       Cancel
                     </Link>
                   )}
-                  <SubmitButton>{editingField ? "Save Field" : "Add Field"}</SubmitButton>
-                </div>
+                  <SubmitButton>
+                    {editingField ? <Save size={15} strokeWidth={2} aria-hidden /> : <Plus size={15} strokeWidth={2} aria-hidden />}
+                    {editingField ? "Save Field" : "Add Field"}
+                  </SubmitButton>
+                </FormFooter>
               </form>
             </Panel>
-          </div>
-        </div>
+          }
+        />
       )}
     </>
   );

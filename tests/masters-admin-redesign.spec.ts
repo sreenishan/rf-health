@@ -60,10 +60,14 @@ test.describe("the masters sections in the source", () => {
     const users = read(FILES.users);
     expect(users).toContain("title={`Logins (${rows.length})`}");
     for (const [name, src] of Object.entries({ services, wards, specialties, users })) {
-      expect(src, `${name}: the Edit link's name`).toContain("aria-label={`Edit ${r.name}`}");
-      expect(src, `${name}: its pencil is decorative`).toContain("<PencilLine size={13} strokeWidth={2} aria-hidden />");
+      // The shared row action (masters/_lib/section.tsx), named "Edit <name>".
+      expect(src, `${name}: the Edit link's name`).toMatch(/<EditLink section="\/masters\/[a-z]+" id=\{r\.id\} name=\{r\.name\}/);
       expect(src, `${name}: the empty list says so with an icon`).toMatch(/<EmptyState\s+icon=\{/);
     }
+    const lib = read(`${DIR}/_lib/section.tsx`);
+    expect(lib, "the Edit link's name").toContain("label={`Edit ${name}`}");
+    expect(lib, "its pencil is decorative").toContain('<Pencil size={13} strokeWidth={2} aria-hidden className="shrink-0" />');
+    expect(specialties, "a note field's Edit link").toContain("label={`Edit field ${f.label}`}");
     // The users' hooks.
     for (const hook of ["data-username=", "data-user-id=", "data-sign-in-locked=", "data-must-change-password"]) {
       expect(users, hook).toContain(hook);
