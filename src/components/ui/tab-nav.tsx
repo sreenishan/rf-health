@@ -28,7 +28,9 @@ import { LinkPending } from "./link-pending";
  *    children         rendered inside the nav after the list, i.e. inside the scroller (CurrentTabInView)
  *
  * Every tab carries `focus-inset` (UI-09): the focus ring is drawn inside the tab, so the strip's scroller can
- * never clip it (ui-layout-fixes.spec.ts reads outline width + offset <= 0). Markup: nav > ul > li > a.
+ * never clip it (ui-layout-fixes.spec.ts reads outline width + offset <= 0). The hover fade names its properties
+ * (color, background, border): Tailwind v4's transition-colors also fades outline-color, which drew the focus ring
+ * from the text colour into teal instead of in the accent at once. Markup: nav > ul > li > a.
  * Server-compatible: no "use client", no hooks (LinkPending is the client island, as in SegmentedNav).
  */
 
@@ -82,7 +84,7 @@ export function TabNav({
                 href={it.href}
                 aria-current={on ? "page" : undefined}
                 className={cn(
-                  "focus-inset -mb-px flex h-[44px] items-center whitespace-nowrap border-b-2 text-body motion-safe:transition-colors",
+                  "focus-inset -mb-px flex h-[44px] items-center whitespace-nowrap border-b-2 text-body motion-safe:transition-[color,background-color,border-color]",
                   d.tab,
                   on
                     ? "border-accent font-semibold text-ink"

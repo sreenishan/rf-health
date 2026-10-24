@@ -118,10 +118,14 @@ test("one primary per action: an empty state that repeats the page's action offe
 });
 
 test("one chip size, one toolbar Clear Filters", () => {
+  // The fade names its properties: transition-colors would also fade the focus ring's outline-color.
   const size =
-    /inline-flex h-\[30px\] items-center gap-\[6px\] whitespace-nowrap rounded-full border px-\[11px\] text-label motion-safe:transition-colors pointer-coarse:h-\[36px\]/;
+    /inline-flex h-\[30px\] items-center gap-\[6px\] whitespace-nowrap rounded-full border px-\[11px\] text-label motion-safe:transition-\[color,background-color,border-color\] pointer-coarse:h-\[36px\]/;
   expect(read("src/components/ui/filter-chips.tsx")).toMatch(size);
   expect(read(SCHEDULING_UI), "ChoiceChips, class for class").toMatch(size);
+  for (const file of ["src/components/ui/filter-chips.tsx", "src/components/ui/tab-nav.tsx", SCHEDULING_UI]) {
+    expect(read(file), `${file}: no outline-color fade on focus`).not.toContain("motion-safe:transition-colors");
+  }
   // The toolbars of /patients and /follow-ups share one Clear Filters (UI-50 target, X icon).
   for (const file of [REGISTER_LIST, FOLLOW_UPS]) {
     expect(read(file), file).toContain('import { ClearFiltersLink } from "@/components/clear-filters-link";');

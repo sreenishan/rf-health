@@ -26,7 +26,9 @@ import { LinkPending } from "./link-pending";
  *    className         on the <nav> (default "min-w-0"); any data-* / aria attribute passes through to it
  *
  * Markup: nav[aria-label] > ul > li > a. Server-compatible: no "use client", no hooks (LinkPending is the
- * client island, as in SegmentedNav).
+ * client island, as in SegmentedNav). The hover fade names its properties (color, background, border):
+ * Tailwind v4's transition-colors also fades outline-color, which drew the focus ring from the text colour
+ * into teal instead of in the accent at once.
  */
 
 export type FilterChipItem = {
@@ -63,7 +65,7 @@ export function FilterChips({
                 href={it.href}
                 aria-current={current ? "page" : undefined}
                 className={cn(
-                  "inline-flex h-[30px] items-center gap-[6px] whitespace-nowrap rounded-full border px-[11px] text-label motion-safe:transition-colors pointer-coarse:h-[36px]",
+                  "inline-flex h-[30px] items-center gap-[6px] whitespace-nowrap rounded-full border px-[11px] text-label motion-safe:transition-[color,background-color,border-color] pointer-coarse:h-[36px]",
                   current
                     ? "border-accent-border bg-accent-soft font-semibold text-accent"
                     : "border-line bg-surface text-ink-2 hover:border-line-2 hover:bg-surface-3 hover:text-ink active:bg-surface-2"
