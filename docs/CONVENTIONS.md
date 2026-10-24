@@ -421,7 +421,8 @@ on-brand by default.
   same action elsewhere on it is secondary (owner decision D21).
 - **One way back** (owner decision D20): where a page breadcrumb used to lead
   back, the first page-header action is a secondary "Back to <place>" with a
-  small left arrow ("Back to Patients", "Back to Patient Record"). The
+  small left arrow ("Back to Patients", "Back to Patient Record"), drawn by
+  the shared `BackLink` (`@/components/back-link`), never by hand. The
   patient record has none (it is a starting point), Edit Patient keeps its
   Cancel, and Case Records links "Coding Worklist". Page-header actions are
   `md`: 36px, 40px on a touch screen (D21).
