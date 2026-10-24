@@ -632,7 +632,8 @@ function WardPicker({
               title={`${b.bedNumber} · ${blockedLine(b)}`}
               style={b.occupant ? blockedHatch(BED_STATE_TONE[b.state]) : undefined}
               className={cn(
-                "flex h-[54px] cursor-not-allowed flex-col rounded-chip border border-l-[3px] py-[6px] pl-[10px] pr-[8px]",
+                // 56px: the border, the padding, the bed number and two whole lines of its state (54px cut the second line's foot).
+                "flex h-[56px] cursor-not-allowed flex-col rounded-chip border border-l-[3px] py-[6px] pl-[10px] pr-[8px]",
                 blockedTile(b)
               )}
             >
@@ -665,7 +666,7 @@ function WardPicker({
               <span
                 data-interactive
                 className={cn(
-                  "flex h-[54px] cursor-pointer flex-col rounded-chip border border-l-[3px] py-[6px] pl-[10px] pr-[8px] text-ink shadow-card",
+                  "flex h-[56px] cursor-pointer flex-col rounded-chip border border-l-[3px] py-[6px] pl-[10px] pr-[8px] text-ink shadow-card",
                   TILE_FREE,
                   "hover:bg-accent-soft hover:shadow-card-hover",
                   // Selected reads as a solid accent block across a 42-tile

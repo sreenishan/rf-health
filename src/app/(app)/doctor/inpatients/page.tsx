@@ -166,10 +166,8 @@ export default async function InpatientsPage() {
               {longest && (
                 <StatCell label="Longest stay" icon={<Hourglass />} className="col-span-2 @min-[720px]:col-span-1">
                   <FigureValue value={`Day ${dayOfStay(longest.admittedAt)}`} className="mt-[6px]" />
-                  <span
-                    className="mt-[2px] min-w-0 truncate text-label text-ink-3"
-                    title={`${longest.patientName} · ${longest.wardName ?? "no bed"}`}
-                  >
+                  {/* The patient's name in full: it wraps, as the Wards line does, never cut short. */}
+                  <span className="mt-[2px] min-w-0 break-words text-label text-ink-3">
                     {`${longest.patientName} · ${longest.wardName ?? "no bed"}`}
                   </span>
                 </StatCell>
