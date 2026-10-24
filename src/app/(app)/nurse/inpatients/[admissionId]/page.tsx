@@ -23,7 +23,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Select, Textarea } from "@/components/ui/field";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
+import { STACK_640, stackCell } from "@/components/ui/stacked-table";
 import { PatientHeader } from "@/components/patient-header";
 import { BackLink } from "@/components/back-link";
 import { addNursingNote, addWardVitals } from "@/app/actions/nursing";
@@ -42,6 +43,9 @@ import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 import { vitalsOverdue } from "@/lib/vitals-due";
 
 export const dynamic = "force-dynamic";
+
+/** The Nursing Notes table: a table from 640px of card, stacked entries below. */
+const NOTES = STACK_640;
 
 /** SHIFTS runs morning → evening → night; a nurse charts on the shift they are on. */
 function currentShift(now: Date): string {
@@ -369,36 +373,61 @@ export default async function WardChartPage({
             }
           />
         ) : (
-          <Table>
-            <THead>
-              <TR>
-                <TH className="w-[104px]">Date</TH>
-                <TH className="w-[86px]">Time</TH>
-                <TH className="w-[150px]">Shift</TH>
-                <TH>Observation</TH>
-                <TH className="w-[200px]">Recorded by</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {notes.map((n) => (
-                <TR key={n.id}>
-                  <TD className="tnum whitespace-nowrap align-top text-ink-2">
-                    {fmtDate(n.recordedAt)}
-                  </TD>
-                  <TD className="tnum whitespace-nowrap align-top text-ink-2">
-                    <time dateTime={n.recordedAt.toISOString()}>{fmtTime(n.recordedAt)}</time>
-                  </TD>
-                  <TD className="whitespace-nowrap align-top">
-                    <span className="microlabel">{n.shift}</span>
-                  </TD>
-                  <TD className="align-top leading-snug">{n.note}</TD>
-                  <TD className="align-top text-caption text-ink-2">
-                    {recordedByText(recorderName(recorders, n.recordedBy))}
-                  </TD>
+          // A table from 640px of card; on a phone each entry is a stacked record
+          // (STACK_640): when and which shift, the observation in full, who wrote it.
+          <div className="@container">
+            <Table role="table" className={NOTES.table}>
+              <THead role="rowgroup" className={NOTES.head}>
+                <TR role="row">
+                  <TH role="columnheader" className="w-[104px]">Date</TH>
+                  <TH role="columnheader" className="w-[86px]">Time</TH>
+                  <TH role="columnheader" className="w-[150px]">Shift</TH>
+                  <TH role="columnheader">Observation</TH>
+                  <TH role="columnheader" className="w-[200px]">Recorded by</TH>
                 </TR>
-              ))}
-            </TBody>
-          </Table>
+              </THead>
+              <TBody role="rowgroup" className={NOTES.body}>
+                {notes.map((n) => (
+                  <TR key={n.id} role="row" className={NOTES.row}>
+                    <td
+                      role="cell"
+                      data-label="Date"
+                      className={stackCell(NOTES, { label: true }, "tnum text-ink-2 @min-[640px]:whitespace-nowrap @min-[640px]:align-top")}
+                    >
+                      {fmtDate(n.recordedAt)}
+                    </td>
+                    <td
+                      role="cell"
+                      data-label="Time"
+                      className={stackCell(NOTES, { label: true }, "tnum text-ink-2 @min-[640px]:whitespace-nowrap @min-[640px]:align-top")}
+                    >
+                      <time dateTime={n.recordedAt.toISOString()}>{fmtTime(n.recordedAt)}</time>
+                    </td>
+                    <td
+                      role="cell"
+                      data-label="Shift"
+                      className={stackCell(NOTES, { label: true }, "@min-[640px]:whitespace-nowrap @min-[640px]:align-top")}
+                    >
+                      <span className="microlabel">{n.shift}</span>
+                    </td>
+                    <td
+                      role="cell"
+                      className={stackCell(NOTES, { full: true }, "leading-snug @min-[640px]:align-top")}
+                    >
+                      {n.note}
+                    </td>
+                    <td
+                      role="cell"
+                      data-label="Recorded by"
+                      className={stackCell(NOTES, { label: true }, "text-caption text-ink-2 @min-[640px]:align-top")}
+                    >
+                      {recordedByText(recorderName(recorders, n.recordedBy))}
+                    </td>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          </div>
         )}
       </Panel>
 

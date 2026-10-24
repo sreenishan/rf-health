@@ -2,7 +2,8 @@ import type { Vitals } from "@/lib/db";
 import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { fmtDate, fmtTime } from "@/lib/utils";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
+import { STACK_640, stackCell } from "@/components/ui/stacked-table";
 import { HistoryReading, spo2Flag, tempFlag } from "../../doctor/_lib/vitals";
 
 /**
@@ -64,43 +65,60 @@ export function VitalsFields({ span = 2 }: { span?: number }) {
  * one place and not in another.
  */
 export function VitalsTable({ rows, recorders }: { rows: Vitals[]; recorders: ReadonlyMap<number, string> }) {
+  // A table from 640px of card; on a phone each reading is a stacked record
+  // (STACK_640), so no figure or flag sits behind a sideways scroll.
+  const S = STACK_640;
   return (
-    <Table>
-      <THead>
-        <TR>
-          <TH className="w-[104px]">Date</TH>
-          <TH className="w-[86px]">Time</TH>
-          <TH className="w-[104px]">BP</TH>
-          <TH className="w-[86px]">Pulse</TH>
-          <TH className="w-[86px]">Temp</TH>
-          <TH className="w-[86px]">SpO₂</TH>
-          <TH className="w-[86px]">Weight</TH>
-          <TH>Recorded by</TH>
-        </TR>
-      </THead>
-      <TBody>
-        {rows.map((v) => (
-          <TR key={v.id}>
-            <TD className="tnum whitespace-nowrap text-ink-2">{fmtDate(v.recordedAt)}</TD>
-            <TD className="tnum whitespace-nowrap text-ink-2">
-              <time dateTime={v.recordedAt.toISOString()}>{fmtTime(v.recordedAt)}</time>
-            </TD>
-            <TD className="tnum font-medium">{v.bp ?? "–"}</TD>
-            <TD className="tnum">{v.pulse ?? "–"}</TD>
-            {/* D-45: the one history renderer, as on the doctor's chart. */}
-            <TD>
-              <HistoryReading value={v.temp} flag={tempFlag(v.temp)} />
-            </TD>
-            <TD>
-              <HistoryReading value={v.spo2} flag={spo2Flag(v.spo2)} />
-            </TD>
-            <TD className="tnum text-ink-2">{v.weight ?? "–"}</TD>
-            <TD className="whitespace-nowrap text-caption text-ink-2">
-              {recordedByText(recorderName(recorders, v.recordedBy))}
-            </TD>
+    <div className="@container">
+      <Table role="table" className={S.table}>
+        <THead role="rowgroup" className={S.head}>
+          <TR role="row">
+            <TH role="columnheader" className="w-[104px]">Date</TH>
+            <TH role="columnheader" className="w-[86px]">Time</TH>
+            <TH role="columnheader" className="w-[104px]">BP</TH>
+            <TH role="columnheader" className="w-[86px]">Pulse</TH>
+            <TH role="columnheader" className="w-[86px]">Temp</TH>
+            <TH role="columnheader" className="w-[86px]">SpO₂</TH>
+            <TH role="columnheader" className="w-[86px]">Weight</TH>
+            <TH role="columnheader">Recorded by</TH>
           </TR>
-        ))}
-      </TBody>
-    </Table>
+        </THead>
+        <TBody role="rowgroup" className={S.body}>
+          {rows.map((v) => (
+            <TR key={v.id} role="row" className={S.row}>
+              <td role="cell" data-label="Date" className={stackCell(S, { label: true }, "tnum text-ink-2 @min-[640px]:whitespace-nowrap")}>
+                {fmtDate(v.recordedAt)}
+              </td>
+              <td role="cell" data-label="Time" className={stackCell(S, { label: true }, "tnum text-ink-2 @min-[640px]:whitespace-nowrap")}>
+                <time dateTime={v.recordedAt.toISOString()}>{fmtTime(v.recordedAt)}</time>
+              </td>
+              <td role="cell" data-label="BP" className={stackCell(S, { label: true }, "tnum font-medium")}>
+                {v.bp ?? "–"}
+              </td>
+              <td role="cell" data-label="Pulse" className={stackCell(S, { label: true }, "tnum")}>
+                {v.pulse ?? "–"}
+              </td>
+              {/* D-45: the one history renderer, as on the doctor's chart. */}
+              <td role="cell" data-label="Temp" className={stackCell(S, { label: true })}>
+                <HistoryReading value={v.temp} flag={tempFlag(v.temp)} />
+              </td>
+              <td role="cell" data-label="SpO₂" className={stackCell(S, { label: true })}>
+                <HistoryReading value={v.spo2} flag={spo2Flag(v.spo2)} />
+              </td>
+              <td role="cell" data-label="Weight" className={stackCell(S, { label: true }, "tnum text-ink-2")}>
+                {v.weight ?? "–"}
+              </td>
+              <td
+                role="cell"
+                data-label="Recorded by"
+                className={stackCell(S, { label: true }, "text-caption text-ink-2 @min-[640px]:whitespace-nowrap")}
+              >
+                {recordedByText(recorderName(recorders, v.recordedBy))}
+              </td>
+            </TR>
+          ))}
+        </TBody>
+      </Table>
+    </div>
   );
 }

@@ -38,7 +38,8 @@ import { Field, FieldGrid, Select } from "@/components/ui/field";
 import { PageHeader, Panel, Stat } from "@/components/ui/panel";
 import { Card } from "@/components/ui/card";
 import { FigureValue, StatCell, StatValue } from "@/components/ui/stat";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_420, stackCell } from "@/components/ui/stacked-table";
 import { dischargePatient, saveRoundNote } from "@/app/actions/clinical";
 import {
   DISCHARGE_FIELDS,
@@ -70,6 +71,9 @@ import { ChangeConsultantForm, StayMovementsList } from "@/components/stay-trans
 import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
+
+/** The side column's vitals history: a compact table from 420px of card, stacked readings below. */
+const VITALS = STACK_420;
 
 export default async function InpatientChartPage({
   params,
@@ -506,35 +510,46 @@ export default async function InpatientChartPage({
               empty="Nothing recorded on this admission yet. Nursing charts vitals from the ward."
             />
             {vitalRows.length > 1 && (
-              <div className="border-t border-line">
-                <Table density="compact">
-                  <THead>
-                    <TR>
-                      <TH className="w-[140px]">Recorded</TH>
-                      <TH>BP</TH>
-                      <TH className="w-[60px]">Pulse</TH>
-                      <TH className="w-[64px]">Temp</TH>
-                      <TH className="w-[64px]">SpO₂</TH>
+              // A compact table from 420px of card (the side column is about 480px at
+              // 1440); narrower, at 1280 and on a phone, each reading is a stacked
+              // record with its four figures on one line (STACK_420), so SpO₂ and its
+              // flag never go behind a sideways scroll.
+              <div className="@container border-t border-line">
+                <Table density="compact" role="table" className={VITALS.table}>
+                  <THead role="rowgroup" className={VITALS.head}>
+                    <TR role="row">
+                      <TH role="columnheader" className="w-[140px]">Recorded</TH>
+                      <TH role="columnheader">BP</TH>
+                      <TH role="columnheader" className="w-[60px]">Pulse</TH>
+                      <TH role="columnheader" className="w-[64px]">Temp</TH>
+                      <TH role="columnheader" className="w-[64px]">SpO₂</TH>
                     </TR>
                   </THead>
-                  <TBody>
+                  <TBody role="rowgroup" className={VITALS.body}>
                     {vitalRows.slice(0, 8).map((v) => (
-                      <TR key={v.id}>
-                        <TD className="py-[8px] tnum whitespace-nowrap text-ink-2">
+                      <TR key={v.id} role="row" className={VITALS.row}>
+                        <td
+                          role="cell"
+                          className={stackCell(VITALS, { full: true }, "tnum text-ink-2 @min-[420px]:whitespace-nowrap @min-[420px]:py-[8px]")}
+                        >
                           {fmtDate(v.recordedAt)}, {fmtTime(v.recordedAt)}
                           <span className="block text-caption text-ink-3">
                             {recordedByText(recorderName(recorders, v.recordedBy))}
                           </span>
-                        </TD>
-                        <TD className="tnum">{v.bp ?? "–"}</TD>
-                        <TD className="tnum">{v.pulse ?? "–"}</TD>
+                        </td>
+                        <td role="cell" data-label="BP" className={stackCell(VITALS, { label: true }, "tnum")}>
+                          {v.bp ?? "–"}
+                        </td>
+                        <td role="cell" data-label="Pulse" className={stackCell(VITALS, { label: true }, "tnum")}>
+                          {v.pulse ?? "–"}
+                        </td>
                         {/* D-45: Fever and Low SpO₂ as words, as the gauge flags them. */}
-                        <TD>
+                        <td role="cell" data-label="Temp" className={stackCell(VITALS, { label: true })}>
                           <HistoryReading value={v.temp} flag={tempFlag(v.temp)} />
-                        </TD>
-                        <TD>
+                        </td>
+                        <td role="cell" data-label="SpO₂" className={stackCell(VITALS, { label: true })}>
                           <HistoryReading value={v.spo2} flag={spo2Flag(v.spo2)} />
-                        </TD>
+                        </td>
                       </TR>
                     ))}
                   </TBody>
