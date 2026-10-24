@@ -1,16 +1,28 @@
 import Link from "next/link";
-import { ArrowRightLeft, CheckCircle2, LogOut } from "lucide-react";
+import {
+  ArrowRightLeft,
+  Bed,
+  BedDouble,
+  CalendarClock,
+  CheckCircle2,
+  Gauge,
+  LogOut,
+  Sparkles,
+  Wrench,
+} from "lucide-react";
 import { dayOfStay, inr } from "@/lib/money";
 import { cn, fmtDateTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
-import { PageHeader, Panel, StatStrip } from "@/components/ui/panel";
+import { Card } from "@/components/ui/card";
+import { PageHeader, Panel } from "@/components/ui/panel";
+import { TONE_SOFT, TONE_TEXT } from "@/components/ui/tone";
 import { BED_STATE_LABEL, boardTotals, loadBedBoard, type BoardBed, type BoardWard } from "./board-data";
 import {
+  BED_STATE_TONE,
   BoardLegend,
   countPending,
-  Figure,
-  FigureRule,
   OccupancyMeter,
+  SummaryFigure,
   TILE,
   TILE_BASE,
   TILE_WELL,
@@ -59,65 +71,73 @@ export default async function BedBoardPage({
       />
 
       {justAdmitted?.bed.occupant && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded border border-ok-border bg-ok-soft px-3 py-2 text-[12px] text-ok">
-          <span className="inline-flex items-center gap-1.5 font-medium">
-            <CheckCircle2 size={14} strokeWidth={2.5} />
+        <div className="mb-[20px] flex flex-wrap items-start justify-between gap-x-[16px] gap-y-[8px] rounded-card border border-ok-border bg-ok-soft px-gutter-sm py-[14px] text-body-sm text-ok sm:px-gutter">
+          <span className="inline-flex min-w-0 items-start gap-[12px] font-medium">
+            <CheckCircle2 size={16} strokeWidth={2.25} aria-hidden className="mt-[2px] shrink-0" />
             {justAdmitted.bed.occupant.patientName} admitted to {justAdmitted.ward.name} ·{" "}
             {justAdmitted.bed.bedNumber}
           </span>
           <Link
             href={`/beds/${justAdmitted.bed.id}`}
-            className="font-medium underline hover:text-accent"
+            className="font-medium underline underline-offset-2 hover:text-accent"
           >
             Open ward record
           </Link>
         </div>
       )}
 
-      {/* ── Instrument panel ───────────────────────────────────────────────
-          The four figures a ward manager asks for before anything else, at a
-          size that reads across a room, with the hospital-wide meter beside
-          the occupancy percentage and the tile legend on the right. */}
-      <StatStrip className="gap-x-6 py-2.5">
-        <Figure label="Total Beds" value={totals.total} />
-        <FigureRule />
-        <Figure label="Occupied" value={totals.occupied} />
-        <FigureRule />
-        <Figure label="Vacant" value={totals.vacant} tone={totals.vacant === 0 ? "critical" : "ok"} />
-        <FigureRule />
-        <Figure label="Reserved" value={totals.reserved} tone="muted" />
-        <FigureRule />
-        <Figure label="Cleaning" value={totals.cleaning} tone="muted" />
-        <FigureRule />
-        <Figure label="Maintenance" value={totals.maintenance} tone="muted" />
-        <FigureRule />
-        <Figure
-          label="Discharge Pending"
-          value={pendingTotal}
-          tone={pendingTotal > 0 ? "warn" : "muted"}
-        />
-        <FigureRule />
-        <Figure
-          label="Occupancy"
-          value={totals.percent}
-          unit="%"
-          tone={totals.percent >= 90 ? "critical" : "default"}
-          after={
-            <OccupancyMeter
-              occupied={totals.occupied}
-              pending={pendingTotal}
-              total={totals.total}
-              className="w-[132px]"
+      {/* ── Summary ─────────────────────────────────────────────────────────
+          The figures a ward manager asks for before anything else, on the
+          shared figure card (the OPD Queue's look, #22): occupancy with the
+          hospital-wide meter, then the counts per state, then the tile legend
+          in the card's footer band. Two cells a row on a phone, four from a
+          560px card up; the separators are the card's hairline showing
+          through a 1px gap, so they follow the cells however the grid wraps. */}
+      <section aria-label="Bed summary" className="@container mb-[20px]">
+        <Card as="div">
+          <ul className="grid grid-cols-2 gap-px bg-line @min-[560px]:grid-cols-4">
+            <SummaryFigure
+              label="Occupancy"
+              icon={Gauge}
+              value={totals.percent}
+              unit="%"
+              tone={totals.percent >= 90 ? "critical" : "default"}
+            >
+              <OccupancyMeter
+                occupied={totals.occupied}
+                pending={pendingTotal}
+                total={totals.total}
+                className="mt-[10px] w-full max-w-[220px]"
+              />
+            </SummaryFigure>
+            <SummaryFigure label="Total Beds" icon={Bed} value={totals.total} />
+            <SummaryFigure label="Occupied" icon={BedDouble} value={totals.occupied} />
+            <SummaryFigure
+              label="Vacant"
+              icon={CheckCircle2}
+              value={totals.vacant}
+              tone={totals.vacant === 0 ? "critical" : "ok"}
             />
-          }
-        />
-        <BoardLegend className="ml-auto" />
-      </StatStrip>
+            <SummaryFigure
+              label="Discharge Pending"
+              icon={LogOut}
+              value={pendingTotal}
+              tone={pendingTotal > 0 ? "warn" : "quiet"}
+            />
+            <SummaryFigure label="Reserved" icon={CalendarClock} value={totals.reserved} tone="quiet" />
+            <SummaryFigure label="Cleaning" icon={Sparkles} value={totals.cleaning} tone="quiet" />
+            <SummaryFigure label="Maintenance" icon={Wrench} value={totals.maintenance} tone="quiet" />
+          </ul>
+          <div className="border-t border-line bg-surface-3 px-gutter-sm py-[10px] sm:px-gutter">
+            <BoardLegend />
+          </div>
+        </Card>
+      </section>
 
       {/* ── Wards ─────────────────────────────────────────────────────────
           A ward of eight beds or fewer takes half the row, so the board fills
           its width instead of trailing off into empty grid. */}
-      <div className="grid grid-cols-12 gap-4">
+      <div className="grid grid-cols-12 gap-stack">
         {board.map((w) => (
           <WardSection key={w.id} ward={w} highlightBedId={justAdmitted?.bed.id} />
         ))}
@@ -130,25 +150,19 @@ function WardSection({ ward, highlightBedId }: { ward: BoardWard; highlightBedId
   const pending = countPending(ward.beds);
   return (
     <Panel
-      className={cn("overflow-hidden", ward.total > 8 ? "col-span-12" : "col-span-12 md:col-span-6")}
+      className={ward.total > 8 ? "col-span-12" : "col-span-12 md:col-span-6"}
       bodyClassName="bg-surface-2 p-[12px]"
-      title={
-        <h2 className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-[13px] font-semibold tracking-[-0.005em] text-ink">
-          {ward.name}
-          <span className="tnum text-[11px] font-normal text-ink-3">
-            {inr(ward.dailyRate)}/day
-          </span>
-        </h2>
-      }
+      title={ward.name}
+      note={<span className="tnum">{inr(ward.dailyRate)}/day</span>}
       actions={
-        <span className="flex items-center gap-2.5">
+        <span className="flex items-center gap-[10px]">
           <OccupancyMeter
             occupied={ward.occupied}
             pending={pending}
             total={ward.total}
-            className="w-[72px]"
+            className="w-[80px]"
           />
-          <span className="tnum text-[12px] font-semibold leading-none text-ink">
+          <span className="tnum text-label font-semibold text-ink">
             {ward.occupied}
             <span className="font-normal text-ink-3">/{ward.total}</span>
           </span>
@@ -156,22 +170,28 @@ function WardSection({ ward, highlightBedId }: { ward: BoardWard; highlightBedId
         </span>
       }
     >
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-1.5">
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-[6px]">
         {ward.beds.map((b) => (
-          <BedTile key={b.id} bed={b} ward={ward} highlight={b.id === highlightBedId} />
+          <li key={b.id} className="flex min-w-0 flex-col">
+            <BedTile bed={b} ward={ward} highlight={b.id === highlightBedId} />
+          </li>
         ))}
-      </div>
+      </ul>
     </Panel>
   );
 }
 
 /**
- * A bed is a tile, not a card — one fixed rectangle, four lines of hierarchy:
- * the bed number identifies it, the patient names it, the consultant qualifies
+ * A bed is a tile, not a card: one fixed rectangle, four lines of hierarchy.
+ * The bed number identifies it, the patient names it, the consultant qualifies
  * it and the day-of-stay chip times it. Occupied tiles are white and lift off
- * the board; free tiles sit flush with it and recede. Every tile opens its bed:
- * the ward record when someone is in it, otherwise the housekeeping actions
- * (reserve, mark cleaned, maintenance) for its current state.
+ * the board; free tiles sit flush with it and recede, and say their state in
+ * words. Every tile opens its bed: the ward record when someone is in it,
+ * otherwise the housekeeping actions (reserve, mark cleaned, maintenance) for
+ * its current state.
+ *
+ * Test hooks: the link's `title` ("<bed> · <state>[ detail]", or with the
+ * patient and UHID), `data-moved-in`, and the bed number as its own element.
  */
 function BedTile({
   bed,
@@ -183,6 +203,9 @@ function BedTile({
   highlight?: boolean;
 }) {
   const t = TILE[bed.state];
+  const tone = BED_STATE_TONE[bed.state];
+  // The bed just admitted into: its own ring, apart from the focus ring.
+  const ring = highlight && "ring-2 ring-accent ring-offset-2 ring-offset-surface-2";
 
   if (!bed.occupant) {
     const detail =
@@ -199,17 +222,17 @@ function BedTile({
       <Link
         href={`/beds/${bed.id}`}
         title={`${bed.bedNumber} · ${BED_STATE_LABEL[bed.state]}${detail ? ` ${detail}` : ""}`}
-        className={cn(TILE_BASE, t.shell, t.hover)}
+        className={cn(TILE_BASE, "flex-1", t.shell, t.hover, ring)}
       >
         <TileRail state={bed.state} />
-        <span className={cn("tnum shrink-0 text-[12.5px] font-semibold leading-[13px]", t.number)}>
+        <span className={cn("tnum shrink-0 text-label font-semibold leading-[16px]", t.number)}>
           {bed.bedNumber}
         </span>
         <span className={cn(TILE_WELL, "leading-[14px]")}>
-          <span className={cn("block text-[11.5px] font-medium", t.chip)}>{BED_STATE_LABEL[bed.state]}</span>
-          {detail && <span className="block truncate text-[10.5px] text-ink-3">{detail}</span>}
+          <span className={cn("block text-caption font-medium leading-[14px]", TONE_TEXT[tone])}>{BED_STATE_LABEL[bed.state]}</span>
+          {detail && <span className="block truncate text-micro leading-[14px] text-ink-3">{detail}</span>}
         </span>
-        <span className="tnum mt-[3px] shrink-0 text-[10.5px] leading-[11px] text-ink-3">
+        <span className="tnum mt-[3px] shrink-0 text-micro leading-[12px] text-ink-3">
           {inr(ward.dailyRate)}/day
         </span>
       </Link>
@@ -223,33 +246,28 @@ function BedTile({
       href={`/beds/${bed.id}`}
       title={`${bed.bedNumber} · ${BED_STATE_LABEL[bed.state]} · ${o.patientName} (${o.uhid})${movedIn ? ` · ${movedIn}` : ""}`}
       data-moved-in={o.movedIn ? o.movedIn.from : undefined}
-      className={cn(
-        TILE_BASE,
-        t.shell,
-        t.hover,
-        highlight && "outline outline-2 outline-offset-1 outline-accent"
-      )}
+      className={cn(TILE_BASE, "flex-1", t.shell, t.hover, ring)}
     >
       <TileRail state={bed.state} />
-      <span className="flex shrink-0 items-center justify-between gap-1">
-        <span className={cn("tnum text-[12.5px] font-semibold leading-[13px]", t.number)}>
+      <span className="flex h-[16px] shrink-0 items-center justify-between gap-[4px]">
+        <span className={cn("tnum text-label font-semibold leading-[16px]", t.number)}>
           {bed.bedNumber}
         </span>
         <span className="sr-only">{BED_STATE_LABEL[bed.state]}</span>
         <span
           className={cn(
-            "tnum inline-flex shrink-0 items-center gap-[3px] rounded-[3px] px-1 text-[10px] font-semibold leading-[13px]",
-            t.chip
+            "tnum inline-flex shrink-0 items-center gap-[3px] rounded-chip border px-[5px] text-micro font-semibold leading-[14px]",
+            TONE_SOFT[tone]
           )}
         >
           {/* A shape as well as a colour: discharge pending is never told by amber alone. */}
           {bed.state === "discharge_pending" && (
-            <LogOut size={10} strokeWidth={2.5} aria-hidden className="shrink-0" />
+            <LogOut size={11} strokeWidth={2.5} aria-hidden className="shrink-0" />
           )}
           {/* Came to this bed by a move during the stay (GAP-005). */}
           {movedIn && (
             <>
-              <ArrowRightLeft size={10} strokeWidth={2.5} aria-hidden className="shrink-0" />
+              <ArrowRightLeft size={11} strokeWidth={2.5} aria-hidden className="shrink-0" />
               <span className="sr-only">{movedIn}. </span>
             </>
           )}
@@ -262,12 +280,12 @@ function BedTile({
       <span
         className={cn(
           TILE_WELL,
-          "line-clamp-2 break-words text-[12px] font-medium leading-[14px] text-ink"
+          "line-clamp-2 break-words text-caption font-medium leading-[14px] text-ink"
         )}
       >
         {o.patientName}
       </span>
-      <span className="mt-[3px] shrink-0 truncate text-[10.5px] leading-[11px] text-ink-3">
+      <span className="mt-[3px] shrink-0 truncate text-micro leading-[12px] text-ink-3">
         {o.consultantName}
       </span>
     </Link>

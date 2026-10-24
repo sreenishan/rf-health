@@ -263,6 +263,8 @@ async function admittedStay(page: Page, p: NewPatient): Promise<{ patient: Regis
   await form.locator('label:has(input[name="bedId"])').first().click();
   await form.locator('input[name="attendantName"]').fill("Murali Krishnan");
   await form.locator('input[name="attendantPhone"]').fill("9840012345");
+  // The admission type starts empty and is required (UI-B2-PREFILL): chosen as the old default was.
+  await form.locator('select[name="admissionType"]').selectOption("Planned");
   await form.getByRole("button", { name: "Confirm Admission" }).click();
   await page.waitForURL(/\/beds\?admitted=\d+$/);
 
@@ -481,6 +483,8 @@ test("admission: Enter in the attendant or advance fields reserves no bed and ad
   await bed.click();
   await attendant.fill("Murali Krishnan");
   await phone.fill("9840012345");
+  // The admission type starts empty and is required (UI-B2-PREFILL): chosen as the old default was.
+  await form.locator('select[name="admissionType"]').selectOption("Planned");
   await form.getByRole("button", { name: "Confirm Admission" }).click();
   await page.waitForURL(/\/beds\?admitted=\d+$/);
   await pageShown(page);
@@ -525,6 +529,8 @@ test("admission: Enter in Admitted On (a date and time field) reserves no bed an
   await bed.click();
   await attendant.fill("Arumugam Velu");
   await phone.fill("9840054321");
+  // The admission type starts empty and is required (UI-B2-PREFILL): chosen as the old default was.
+  await form.locator('select[name="admissionType"]').selectOption("Planned");
   await form.getByRole("button", { name: "Confirm Admission" }).click();
   await page.waitForURL(/\/beds\?admitted=\d+$/);
   await pageShown(page);

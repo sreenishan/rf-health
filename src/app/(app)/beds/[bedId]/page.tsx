@@ -10,18 +10,21 @@ import {
   sendBedToMaintenance,
 } from "@/app/actions/beds";
 import { MAINTENANCE_REASONS } from "@/lib/constants";
-import { BedDouble, CalendarClock, LogIn, Sparkles, Unlock, Wrench } from "lucide-react";
+import { ArrowLeft, BedDouble, CalendarClock, LogIn, LogOut, Sparkles, Unlock, Wrench, type LucideIcon } from "lucide-react";
 import { getTemplate } from "@/lib/templates";
 import { dayOfStay, inr } from "@/lib/money";
-import { fmtDateTime } from "@/lib/utils";
-import { Badge, StatusBadge } from "@/components/ui/badge";
+import { cn, fmtDateTime } from "@/lib/utils";
+import { Badge, StatusBadge, StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { TextLink } from "@/components/ui/card";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { Select } from "@/components/ui/field";
+import { Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, Stat } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { TONE_SOFT } from "@/components/ui/tone";
 import { PatientHeader } from "@/components/patient-header";
-import { BED_STATE_LABEL, BED_TONE, findBoardBed } from "../board-data";
+import { BED_STATE_LABEL, findBoardBed } from "../board-data";
+import { BED_STATE_TONE } from "../board-ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { patientsInStay } from "@/lib/open-stay";
@@ -30,6 +33,7 @@ import { recorderNames } from "@/lib/signers";
 import { freeBedsByWard, stayMovements } from "@/lib/stay-movements";
 import { StayMovementsList, TransferBedForm } from "@/components/stay-transfers";
 import { parseId } from "@/lib/ids";
+import { vitalsReadings } from "../../doctor/_lib/vitals";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +46,14 @@ function noteTitle(templateKey: string, department: string): string {
   }
 }
 
+/**
+ * One bed's page. A free bed shows its state and the housekeeping actions for
+ * it; an occupied bed shows the stay: the patient banner, the stay's facts,
+ * the vitals history across the page (UI-48), bed moves, and the clinical and
+ * nursing notes. The header breadcrumb is the one breadcrumb (no page
+ * breadcrumb); "Back to Bed Board" is the way back on both, as the first
+ * header action (the wave's one pattern: secondary, an arrow, "Back to …").
+ */
 export default async function BedDetailPage({ params }: { params: Promise<{ bedId: string }> }) {
   const user = await requirePageAccess();
   const { bedId: raw } = await params;
@@ -64,8 +76,15 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
   const canReturn = canAct(role, "returnBedToService");
   const canAdmit = canAct(role, "admitPatient") && canAccess(role, "/admissions/0/admit");
   const canOpenAdmissions = canAccess(role, "/admissions");
+  // The way back where the page breadcrumb used to be (free and occupied bed alike).
+  const backToBoard = (
+    <Link href="/beds" className={buttonVariants({ variant: "secondary", size: "md" })}>
+      <ArrowLeft size={14} strokeWidth={2} aria-hidden />
+      Back to Bed Board
+    </Link>
+  );
   const readOnlyNote = (
-    <p className="text-[12.5px] text-ink-3">The front desk and ward nursing manage this bed.</p>
+    <p className="text-label text-ink-3">The front desk and ward nursing manage this bed.</p>
   );
 
   // ── A free bed: vacant, reserved, being cleaned or under maintenance ────
@@ -99,30 +118,17 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
         <PageHeader
           title={`${ward.name} · ${bed.bedNumber}`}
           subtitle={`${ward.roomType} · ${inr(ward.dailyRate)} per day`}
-          breadcrumb={
-            <Link href="/beds" className="hover:text-accent hover:underline">
-              Bed Board
-            </Link>
-          }
-          actions={
-            <Link href="/beds" className={buttonVariants({ variant: "secondary", size: "md" })}>
-              Back to Bed Board
-            </Link>
-          }
+          actions={backToBoard}
         />
 
         <Panel
-          bodyClassName="px-[20px] py-[20px]"
+          bodyClassName="p-gutter"
           title={
-            <span className="flex items-center gap-[10px]">
-              <span className="text-[14px] font-semibold text-ink">Bed Status</span>
-              <span
-                className={`inline-flex items-center rounded-[6px] border px-[8px] py-[2px] text-[12px] font-semibold ${BED_TONE[bed.state]}`}
-              >
-                {BED_STATE_LABEL[bed.state]}
-              </span>
-              {since && <span className="text-[12.5px] text-ink-3">since {since}</span>}
-            </span>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-[10px] gap-y-[4px]">
+              <h2 className="text-card-title font-semibold text-ink">Bed Status</h2>
+              <StatusPill tone={BED_STATE_TONE[bed.state]}>{BED_STATE_LABEL[bed.state]}</StatusPill>
+              {since && <span className="tnum text-label text-ink-3">since {since}</span>}
+            </div>
           }
         >
           {bed.state === "vacant" && !canReserve && !canMaintain && readOnlyNote}
@@ -130,36 +136,38 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
           {bed.state === "vacant" && (canReserve || canMaintain) && (
             <div className="grid gap-[24px] lg:grid-cols-2">
               {canReserve && (
-                <form action={reserveBed}>
+                <form action={reserveBed} className="min-w-0">
                   <input type="hidden" name="bedId" value={bed.id} />
-                  <h3 className="flex items-center gap-[8px] text-[13.5px] font-semibold text-ink">
-                    <CalendarClock size={16} strokeWidth={1.75} className="text-ink-3" />
-                    Reserve for an admission
-                  </h3>
-                  <p className="mt-[4px] text-[12.5px] leading-[18px] text-ink-3">
+                  <ActionHeading icon={CalendarClock}>Reserve for an admission</ActionHeading>
+                  <p className="mt-[8px] text-label text-ink-3">
                     Hold this bed for a patient a consultant has advised admission for, while they are
                     on their way to the ward. Nobody else can be admitted into it.
                   </p>
                   {requests.length === 0 ? (
-                    <p className="mt-[12px] rounded-[8px] border border-dashed border-line px-[12px] py-[10px] text-[12.5px] text-ink-3">
+                    <p className="mt-[14px] rounded-control border border-dashed border-line-2 bg-surface-3 px-[12px] py-[10px] text-label text-ink-3">
                       {advised.length > 0
                         ? "The waiting requests are for patients already admitted on another visit. A patient holds one bed at a time, so none can be given a bed until that stay is discharged."
                         : "No admission requests are waiting. Requests appear when a consultant advises admission."}
                     </p>
                   ) : (
-                    <div className="mt-[12px] flex flex-wrap items-end gap-[8px]">
-                      <label className="min-w-[240px] flex-1">
-                        <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Patient</span>
-                        <Select name="encounterId" required defaultValue={String(requests[0].encounterId)}>
+                    <div className="mt-[14px] flex flex-wrap items-end gap-[8px]">
+                      <div className="min-w-[240px] flex-1">
+                        <Label htmlFor="reserve-encounter">Patient</Label>
+                        <Select
+                          id="reserve-encounter"
+                          name="encounterId"
+                          required
+                          defaultValue={String(requests[0].encounterId)}
+                        >
                           {requests.map((r) => (
                             <option key={r.encounterId} value={r.encounterId}>
                               {r.patientName} ({r.uhid}) · {r.department}, {r.consultantName}
                             </option>
                           ))}
                         </Select>
-                      </label>
+                      </div>
                       <SubmitButton variant="outline">
-                        <CalendarClock size={15} strokeWidth={2} />
+                        <CalendarClock size={15} strokeWidth={2} aria-hidden />
                         Reserve Bed
                       </SubmitButton>
                     </div>
@@ -172,32 +180,36 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                   action={sendBedToMaintenance}
                   className={
                     canReserve
-                      ? "border-t border-line pt-[20px] lg:border-l lg:border-t-0 lg:pl-[24px] lg:pt-0"
-                      : undefined
+                      ? "min-w-0 border-t border-line pt-[20px] lg:border-l lg:border-t-0 lg:pl-[24px] lg:pt-0"
+                      : "min-w-0"
                   }
                 >
                   <input type="hidden" name="bedId" value={bed.id} />
-                  <h3 className="flex items-center gap-[8px] text-[13.5px] font-semibold text-ink">
-                    <Wrench size={16} strokeWidth={1.75} className="text-ink-3" />
-                    Take out of service
-                  </h3>
-                  <p className="mt-[4px] text-[12.5px] leading-[18px] text-ink-3">
+                  <ActionHeading icon={Wrench}>Take out of service</ActionHeading>
+                  <p className="mt-[8px] text-label text-ink-3">
                     The bed stays on the board, hatched, and cannot be allocated until it is returned
                     to service.
                   </p>
-                  <div className="mt-[12px] flex flex-wrap items-end gap-[8px]">
-                    <label className="min-w-[220px] flex-1">
-                      <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Reason</span>
-                      <Select name="reason" required defaultValue={MAINTENANCE_REASONS[0]}>
+                  <div className="mt-[14px] flex flex-wrap items-end gap-[8px]">
+                    <div className="min-w-[220px] flex-1">
+                      <Label htmlFor="maintenance-reason">Reason</Label>
+                      {/* UI-B2-PREFILL: the reason starts empty and is required, so
+                          the clerk chooses it every time (docs/CONVENTIONS.md,
+                          Choices start empty). The server still refuses any
+                          reason not on MAINTENANCE_REASONS. */}
+                      <Select id="maintenance-reason" name="reason" required defaultValue="">
+                        <option value="" disabled>
+                          Choose a reason…
+                        </option>
                         {MAINTENANCE_REASONS.map((r) => (
                           <option key={r} value={r}>
                             {r}
                           </option>
                         ))}
                       </Select>
-                    </label>
+                    </div>
                     <SubmitButton variant="secondary">
-                      <Wrench size={15} strokeWidth={2} />
+                      <Wrench size={15} strokeWidth={2} aria-hidden />
                       Send to Maintenance
                     </SubmitButton>
                   </div>
@@ -207,17 +219,20 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
           )}
 
           {bed.state === "reserved" && (
-            <div className="flex flex-wrap items-center justify-between gap-[16px]">
-              <p className="text-[13.5px] leading-[20px] text-ink-2">
+            <StateRow>
+              <p className="max-w-[680px] text-body text-ink-2">
                 Held for{" "}
                 {bed.reservedFor ? (
-                  <Link href={`/patients/${bed.reservedFor.patientId}`} className="font-semibold text-ink hover:text-accent">
+                  <Link
+                    href={`/patients/${bed.reservedFor.patientId}`}
+                    className="font-semibold text-ink underline-offset-2 hover:text-accent hover:underline"
+                  >
                     {bed.reservedFor.patientName}
                   </Link>
                 ) : (
                   "an admission request"
                 )}
-                {bed.reservedFor && <span className="text-ink-3"> ({bed.reservedFor.uhid})</span>}. Only
+                {bed.reservedFor && <span className="tnum text-ink-3"> ({bed.reservedFor.uhid})</span>}. Only
                 that admission can use this bed.
               </p>
               {!canAdmit && !canRelease ? (
@@ -229,7 +244,7 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                       href={`/admissions/${bed.reservedFor.encounterId}/admit`}
                       className={buttonVariants({ variant: "primary", size: "md" })}
                     >
-                      <LogIn size={15} strokeWidth={2} />
+                      <LogIn size={15} strokeWidth={2} aria-hidden />
                       Admit Now
                     </Link>
                   )}
@@ -237,19 +252,19 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                     <form action={releaseBed}>
                       <input type="hidden" name="bedId" value={bed.id} />
                       <SubmitButton variant="secondary">
-                        <Unlock size={15} strokeWidth={2} />
+                        <Unlock size={15} strokeWidth={2} aria-hidden />
                         Release Reservation
                       </SubmitButton>
                     </form>
                   )}
                 </div>
               )}
-            </div>
+            </StateRow>
           )}
 
           {bed.state === "cleaning" && (
-            <div className="flex flex-wrap items-center justify-between gap-[16px]">
-              <p className="text-[13.5px] leading-[20px] text-ink-2">
+            <StateRow>
+              <p className="max-w-[680px] text-body text-ink-2">
                 The last patient has left this bed (discharged or moved to another bed). Housekeeping
                 marks it ready once it has been cleaned and made up; until then it cannot be allocated.
               </p>
@@ -257,43 +272,40 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                 <form action={markBedClean}>
                   <input type="hidden" name="bedId" value={bed.id} />
                   <SubmitButton>
-                    <Sparkles size={15} strokeWidth={2} />
+                    <Sparkles size={15} strokeWidth={2} aria-hidden />
                     Mark Clean &amp; Ready
                   </SubmitButton>
                 </form>
               ) : (
                 readOnlyNote
               )}
-            </div>
+            </StateRow>
           )}
 
           {bed.state === "maintenance" && (
-            <div className="flex flex-wrap items-center justify-between gap-[16px]">
-              <p className="text-[13.5px] leading-[20px] text-ink-2">
+            <StateRow>
+              <p className="max-w-[680px] text-body text-ink-2">
                 Out of service: <span className="font-semibold text-ink">{bed.note ?? "reason not recorded"}</span>.
               </p>
               {canReturn ? (
                 <form action={returnBedToService}>
                   <input type="hidden" name="bedId" value={bed.id} />
                   <SubmitButton>
-                    <BedDouble size={15} strokeWidth={2} />
+                    <BedDouble size={15} strokeWidth={2} aria-hidden />
                     Return to Service
                   </SubmitButton>
                 </form>
               ) : (
                 readOnlyNote
               )}
-            </div>
+            </StateRow>
           )}
         </Panel>
 
         {bed.state === "vacant" && canOpenAdmissions && (
-          <p className="mt-[12px] text-[12.5px] text-ink-3">
-            To admit someone now, open{" "}
-            <Link href="/admissions" className="font-medium text-accent hover:underline">
-              Admission Requests
-            </Link>{" "}
-            and choose this bed on the board.
+          <p className="mt-[12px] text-label text-ink-3">
+            To admit someone now, open <TextLink href="/admissions">Admission Requests</TextLink> and
+            choose this bed on the board.
           </p>
         )}
       </>
@@ -345,16 +357,14 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
 
   return (
     <>
+      {/* The day of stay is said in the banner's location chip and in Stay
+          Details, nowhere else on the page (UI-48). */}
       <PageHeader
         title={`${ward.name} · ${bed.bedNumber}`}
-        subtitle={`${ward.roomType} · ${inr(ward.dailyRate)} per day · Day ${day} of stay`}
-        breadcrumb={
-          <Link href="/beds" className="hover:text-accent hover:underline">
-            Bed Board
-          </Link>
-        }
+        subtitle={`${ward.roomType} · ${inr(ward.dailyRate)} per day`}
         actions={
           <>
+            {backToBoard}
             {canAccess(role, `/nurse/inpatients/${o.admissionId}`) && (
               <Link
                 href={`/nurse/inpatients/${o.admissionId}`}
@@ -378,77 +388,128 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
       <PatientHeader
         patient={pt}
         right={
-          <div className="flex items-center gap-2">
+          <>
             {bed.state === "discharge_pending" && (
-              <Badge tone="warn">{BED_STATE_LABEL.discharge_pending}</Badge>
+              <StatusPill tone="warn" icon={<LogOut strokeWidth={2.25} />}>
+                {BED_STATE_LABEL.discharge_pending}
+              </StatusPill>
             )}
-            <Badge tone="info">Day {day}</Badge>
             <StatusBadge status={o.encounterStatus} />
-          </div>
+          </>
         }
       />
 
-      <Panel title="Stay Details" className="mb-4">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-6">
-          <Stat label="Ward" value={ward.name} />
-          <Stat label="Bed" value={<span className="tnum">{bed.bedNumber}</span>} />
-          <Stat label="Admission Type" value={o.admissionType} />
-          <Stat label="Admitted" value={fmtDateTime(o.admittedAt)} />
-          <Stat label="Day of Stay" value={<span className="tnum">Day {day}</span>} />
-          <Stat label="Room Rent" value={<span className="tnum">{inr(ward.dailyRate)}/day</span>} />
-          <Stat label="Consultant" value={o.consultantName} />
-          <Stat label="Department" value={o.department} />
-          <Stat label="Attendant" value={o.attendantName ?? "–"} />
-          <Stat
-            label="Attendant Phone"
-            value={<span className="tnum">{o.attendantPhone ?? "–"}</span>}
-          />
-          <Stat
-            label="Advance Collected"
-            value={<span className="tnum">{inr(o.advanceAmount)}</span>}
-          />
-          <Stat label="UHID" value={<span className="tnum">{o.uhid}</span>} />
-        </div>
-      </Panel>
-
-      <div className={canMove ? "mb-4 grid grid-cols-12 gap-4" : "mb-4"}>
-        {canMove && (
-          <Panel title="Move to Another Bed" className="col-span-12 xl:col-span-7" bodyClassName="px-[20px] py-[16px]">
-            <TransferBedForm
-              admissionId={o.admissionId}
-              fromBed={{ id: bed.id, bedNumber: bed.bedNumber, wardName: ward.name }}
-              freeWards={freeWards}
-              returnTo={`/beds/${bed.id}`}
+      <div className="flex flex-col gap-stack">
+        <Panel title="Stay Details" bodyClassName="@container p-gutter">
+          <div className="grid grid-cols-2 gap-x-[24px] gap-y-[18px] @min-[560px]:grid-cols-3 @min-[960px]:grid-cols-6">
+            <Stat label="Ward" value={ward.name} />
+            <Stat label="Bed" value={<span className="tnum">{bed.bedNumber}</span>} />
+            <Stat label="Admission Type" value={o.admissionType} />
+            <Stat label="Admitted" value={fmtDateTime(o.admittedAt)} />
+            <Stat label="Day of Stay" value={<span className="tnum">Day {day}</span>} />
+            <Stat label="Room Rent" value={<span className="tnum">{inr(ward.dailyRate)}/day</span>} />
+            <Stat label="Consultant" value={o.consultantName} />
+            <Stat label="Department" value={o.department} />
+            <Stat label="Attendant" value={o.attendantName ?? "–"} />
+            <Stat
+              label="Attendant Phone"
+              value={<span className="tnum">{o.attendantPhone ?? "–"}</span>}
             />
-          </Panel>
-        )}
-        <Panel
-          title="Bed Moves and Consultant Changes"
-          actions={<span className="text-[11px] tnum text-ink-3">{movements.length} this stay</span>}
-          className={canMove ? "col-span-12 xl:col-span-5" : undefined}
-          bodyClassName="p-0"
-        >
-          <StayMovementsList movements={movements} />
+            <Stat
+              label="Advance Collected"
+              value={<span className="tnum">{inr(o.advanceAmount)}</span>}
+            />
+            <Stat label="UHID" value={<span className="tnum">{o.uhid}</span>} />
+          </div>
         </Panel>
-      </div>
 
-      <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-12 xl:col-span-7">
-          <Panel title="Clinical Notes" bodyClassName="p-0">
+        {/* UI-48: the vitals history takes the page's width under the stay, so
+            every column is in view (it was clipped in the narrow side column). */}
+        <Panel title="Vitals" bodyClassName="p-0">
+          {vitalRows.length === 0 ? (
+            <EmptyState variant="line" title="No vitals recorded yet. Nursing records them from the ward chart." />
+          ) : (
+            <Table>
+              <THead>
+                <tr>
+                  <TH className="w-[200px]">Recorded</TH>
+                  <TH className="w-[128px]">BP</TH>
+                  <TH className="w-[96px]">Pulse</TH>
+                  <TH className="w-[120px]">Temp</TH>
+                  <TH className="w-[120px]">SpO₂</TH>
+                  <TH className="w-[96px]">Weight</TH>
+                  <TH>Recorded by</TH>
+                </tr>
+              </THead>
+              <TBody>
+                {vitalRows.map((v) => {
+                  // D-45: the gauge's own flags for this reading ("Fever" only from Temp, "Low" only from SpO₂).
+                  const flags = vitalsReadings(v).map((r) => r.flag);
+                  return (
+                    <TR key={v.id}>
+                      <TD className="tnum whitespace-nowrap text-ink-2">{fmtDateTime(v.recordedAt)}</TD>
+                      <TD className="tnum font-medium">{v.bp ?? "–"}</TD>
+                      <TD className="tnum">{v.pulse ?? "–"}</TD>
+                      <TD className="tnum">
+                        <FlaggedReading value={v.temp} flag={flags.includes("Fever") ? "Fever" : null} />
+                      </TD>
+                      <TD className="tnum">
+                        <FlaggedReading value={v.spo2} flag={flags.includes("Low") ? "Low SpO₂" : null} />
+                      </TD>
+                      <TD className="tnum text-ink-2">{v.weight ?? "–"}</TD>
+                      <TD className="whitespace-nowrap text-label text-ink-2">
+                        {recordedByText(recorderName(recorders, v.recordedBy))}
+                      </TD>
+                    </TR>
+                  );
+                })}
+              </TBody>
+            </Table>
+          )}
+        </Panel>
+
+        <div className={canMove ? "grid grid-cols-12 gap-stack" : undefined}>
+          {canMove && (
+            <Panel title="Move to Another Bed" className="col-span-12 xl:col-span-7" bodyClassName="px-gutter py-[16px]">
+              <TransferBedForm
+                admissionId={o.admissionId}
+                fromBed={{ id: bed.id, bedNumber: bed.bedNumber, wardName: ward.name }}
+                freeWards={freeWards}
+                returnTo={`/beds/${bed.id}`}
+              />
+            </Panel>
+          )}
+          <Panel
+            title="Bed Moves and Consultant Changes"
+            note={<span className="tnum">{movements.length} this stay</span>}
+            className={canMove ? "col-span-12 xl:col-span-5" : undefined}
+            bodyClassName="p-0"
+          >
+            <StayMovementsList movements={movements} />
+          </Panel>
+        </div>
+
+        <div className="grid grid-cols-12 gap-stack">
+          <Panel title="Clinical Notes" className="col-span-12 xl:col-span-7" bodyClassName="p-0">
             {notes.length === 0 ? (
-              <RowNote>
-                No clinical notes recorded yet. The consultant writes rounds from the doctor&rsquo;s
-                inpatient view.
-              </RowNote>
+              <EmptyState
+                variant="line"
+                title={
+                  <>
+                    No clinical notes recorded yet. The consultant writes rounds from the doctor&rsquo;s
+                    inpatient view.
+                  </>
+                }
+              />
             ) : (
               <Table>
                 <THead>
-                  <TR>
+                  <tr>
                     <TH>Recorded</TH>
                     <TH>Note</TH>
                     <TH>Author</TH>
                     <TH>Status</TH>
-                  </TR>
+                  </tr>
                 </THead>
                 <TBody>
                   {notes.map((n) => (
@@ -456,14 +517,18 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                       <TD className="tnum whitespace-nowrap text-ink-2">
                         {fmtDateTime(n.createdAt)}
                       </TD>
-                      <TD>{noteTitle(n.templateKey, o.department)}</TD>
+                      <TD className="font-medium">{noteTitle(n.templateKey, o.department)}</TD>
                       {/* The note's own author. Never the consultant of record standing in. */}
                       <TD className="text-ink-2">{n.authorName ?? "Not recorded"}</TD>
                       <TD>
                         {n.signed ? (
-                          <Badge tone="ok">Signed</Badge>
+                          <Badge tone="ok" dot>
+                            Signed
+                          </Badge>
                         ) : (
-                          <Badge tone="warn">Draft</Badge>
+                          <Badge tone="warn" dot>
+                            Draft
+                          </Badge>
                         )}
                       </TD>
                     </TR>
@@ -472,64 +537,26 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
               </Table>
             )}
           </Panel>
-        </div>
 
-        <div className="col-span-12 space-y-4 xl:col-span-5">
-          <Panel title="Vitals" bodyClassName="p-0">
-            {vitalRows.length === 0 ? (
-              <RowNote>No vitals recorded yet. Nursing records them from the ward chart.</RowNote>
-            ) : (
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Recorded</TH>
-                    <TH>BP</TH>
-                    <TH>Pulse</TH>
-                    <TH>Temp</TH>
-                    <TH>SpO₂</TH>
-                    <TH>Weight</TH>
-                    <TH>Recorded by</TH>
-                  </TR>
-                </THead>
-                <TBody>
-                  {vitalRows.map((v) => (
-                    <TR key={v.id}>
-                      <TD className="tnum whitespace-nowrap text-ink-2">
-                        {fmtDateTime(v.recordedAt)}
-                      </TD>
-                      <TD className="tnum">{v.bp ?? "–"}</TD>
-                      <TD className="tnum">{v.pulse ?? "–"}</TD>
-                      <TD className="tnum">{v.temp ?? "–"}</TD>
-                      <TD className="tnum">{v.spo2 ?? "–"}</TD>
-                      <TD className="tnum">{v.weight ?? "–"}</TD>
-                      <TD className="whitespace-nowrap text-[12px] text-ink-2">
-                        {recordedByText(recorderName(recorders, v.recordedBy))}
-                      </TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </Table>
-            )}
-          </Panel>
-
-          <Panel title="Nursing Notes" bodyClassName="p-0">
+          <Panel title="Nursing Notes" className="col-span-12 xl:col-span-5" bodyClassName="p-0">
             {nursingRows.length === 0 ? (
-              <RowNote>
-                No nursing notes yet. They are entered shift by shift from the ward chart.
-              </RowNote>
+              <EmptyState
+                variant="line"
+                title="No nursing notes yet. They are entered shift by shift from the ward chart."
+              />
             ) : (
               // A narrow side column: shift and time on one line, the note below
               // it, the way the ward chart reads (a table squeezed notes to one
               // word per line).
               <ul className="divide-y divide-line">
                 {nursingRows.map((n) => (
-                  <li key={n.id} className="px-[20px] py-[12px]">
-                    <p className="flex flex-wrap items-baseline justify-between gap-x-[12px] text-[11.5px]">
-                      <span className="font-semibold uppercase tracking-[0.05em] text-ink-2">{n.shift}</span>
-                      <span className="tnum text-ink-3">{fmtDateTime(n.recordedAt)}</span>
+                  <li key={n.id} className="px-gutter-sm py-[12px] sm:px-gutter">
+                    <p className="flex flex-wrap items-baseline justify-between gap-x-[12px] gap-y-[2px]">
+                      <span className="text-micro font-semibold uppercase tracking-[0.06em] text-ink-2">{n.shift}</span>
+                      <span className="tnum text-caption text-ink-3">{fmtDateTime(n.recordedAt)}</span>
                     </p>
-                    <p className="mt-[4px] text-[13px] leading-[19px] text-ink">{n.note}</p>
-                    <p className="mt-[4px] text-[11.5px] text-ink-3">
+                    <p className="mt-[4px] text-body-sm text-ink">{n.note}</p>
+                    <p className="mt-[4px] text-caption text-ink-3">
                       {recordedByText(recorderName(recorders, n.recordedBy))}
                     </p>
                   </li>
@@ -543,6 +570,48 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
   );
 }
 
-function RowNote({ children }: { children: React.ReactNode }) {
-  return <p className="px-3 py-3 text-[12px] leading-snug text-ink-3">{children}</p>;
+/**
+ * A vitals history figure and, when the reading is flagged (D-45, owner
+ * decision A, clinically confirmed: Temp of 100.4 °F or more "Fever", SpO₂
+ * under 94% "Low SpO₂"), its flag in words on the critical pill beside it,
+ * never by colour alone. The same look as the nurse's vitals history
+ * (nurse/_components/vitals.tsx); `data-vitals-flag` marks a flagged figure.
+ * An empty value keeps the en dash.
+ */
+function FlaggedReading({ value, flag }: { value: string | null; flag: string | null }) {
+  if (!flag) return <>{value ?? "–"}</>;
+  return (
+    <span data-vitals-flag={flag} className="inline-flex flex-wrap items-center gap-x-[6px] gap-y-[2px]">
+      <span className="font-semibold text-critical">{value}</span>
+      <StatusPill tone="critical">{flag}</StatusPill>
+    </span>
+  );
+}
+
+/**
+ * The heading of a housekeeping action on a free bed: a quiet icon tile, then
+ * the words. The same tile as the surgery record's panel titles (28px, the
+ * control radius, the neutral tone's ground from TONE_SOFT).
+ */
+function ActionHeading({ icon: Icon, children }: { icon: LucideIcon; children: React.ReactNode }) {
+  return (
+    <h3 className="flex items-center gap-[10px] text-card-title font-semibold text-ink">
+      <span
+        aria-hidden
+        className={cn("flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-control border", TONE_SOFT.neutral)}
+      >
+        <Icon size={15} strokeWidth={2} />
+      </span>
+      {children}
+    </h3>
+  );
+}
+
+/** A free bed's state in words on the left, its one or two actions on the right (stacked on a phone). */
+function StateRow({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-[16px] md:flex-row md:flex-wrap md:items-center md:justify-between">
+      {children}
+    </div>
+  );
 }

@@ -628,6 +628,8 @@ test("inpatient stays: OPD vitals, admission advised, nursing notes, ward vitals
     await page.locator('label:has(input[name="bedId"])').first().click();
     await page.locator('input[name="attendantName"]').fill("Selvi Murugesan");
     await page.locator('input[name="attendantPhone"]').fill("9840156723");
+    // The admission type starts empty and is required (UI-B2-PREFILL): chosen as the old default was.
+    await page.locator('select[name="admissionType"]').selectOption("Planned");
     await page.getByRole("button", { name: "Confirm Admission" }).click();
     await page.waitForURL(/\/beds\?admitted=\d+/);
   }
