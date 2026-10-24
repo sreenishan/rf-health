@@ -330,8 +330,12 @@ export default async function FollowUpsPage({
                       data-label="Instructions"
                       className={cn(FU_CELL, FU_LABELLED, "col-span-2 text-body-sm text-ink-2")}
                     >
-                      {/* The width cap sits on the text, not the cell: max-width on a table cell is not reliable. */}
-                      <span className="line-clamp-2 whitespace-pre-line @min-[880px]:max-w-[220px] @min-[1040px]:max-w-[340px]">
+                      {/* The width cap sits on the text, not the cell: max-width on a table cell is not reliable.
+                          The whole instruction is the clamp's tooltip (and on the follow-up's own page). */}
+                      <span
+                        className="line-clamp-2 whitespace-pre-line @min-[880px]:max-w-[220px] @min-[1040px]:max-w-[340px]"
+                        title={f.instructions}
+                      >
                         {f.instructions}
                       </span>
                     </td>
