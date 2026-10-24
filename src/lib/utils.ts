@@ -119,7 +119,11 @@ export function fmtElapsed(minutes: number): string {
 
 export const SEX_LABEL: Record<string, string> = { M: "Male", F: "Female", O: "Other" };
 
-/** "42 / M" — the compact age-sex pair used across every patient header. */
+/**
+ * "42 / M": the compact age-sex pair used across every patient header, list
+ * and print. Age is kept in whole years, so a baby under a year old is 0;
+ * that reads "<1 y / M", never "0 / M" (D-50, UI-49).
+ */
 export function ageSex(age: number, sex: string): string {
-  return `${age} / ${sex}`;
+  return `${age < 1 ? "<1 y" : age} / ${sex}`;
 }

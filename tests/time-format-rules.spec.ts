@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { fmtDate, fmtDateTime, fmtElapsed, fmtTime, fmtWhen } from "../src/lib/utils";
+import { ageSex, fmtDate, fmtDateTime, fmtElapsed, fmtTime, fmtWhen } from "../src/lib/utils";
 import { duration } from "../src/app/(app)/dashboard/_lib/format";
 
 /**
@@ -83,4 +83,13 @@ test("Wave 3's booked stamps are dated with fmtWhen: the consultation and Record
   expect(consult).not.toMatch(/Booked \$\{fmtTime\(/);
   const vitals = read("src/app/(app)/nurse/vitals/[encounterId]/page.tsx");
   expect(vitals).toContain("booked ${fmtWhen(row.enc.startedAt, now)}");
+});
+
+test("D-50 (UI-49): an age under a year reads '<1 y', never '0'; every other age is unchanged", () => {
+  // Age is kept in whole years, so a baby under one year old is 0.
+  expect(ageSex(0, "M")).toBe("<1 y / M");
+  expect(ageSex(0, "F")).toBe("<1 y / F");
+  expect(ageSex(1, "F")).toBe("1 / F");
+  expect(ageSex(42, "M")).toBe("42 / M");
+  expect(ageSex(103, "O")).toBe("103 / O");
 });
