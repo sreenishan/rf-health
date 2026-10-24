@@ -17,13 +17,14 @@ import {
   THEATRES,
   dateValue,
 } from "@/lib/surgery";
-import { fmtDate } from "@/lib/utils";
+import { cn, fmtDate } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_640, stackCell } from "@/components/ui/stacked-table";
 import { PatientCell } from "@/components/patient-cell";
 import { PatientHeader } from "@/components/patient-header";
 import { withParams } from "../../appointments/_lib/scheduling";
@@ -33,6 +34,9 @@ import { parseId } from "@/lib/ids";
 import { BackLink } from "@/components/back-link";
 
 export const dynamic = "force-dynamic";
+
+/** The patient search's matches: a table from 640px of card, stacked records on a phone. */
+const PICK = STACK_640;
 
 /**
  * Plan a surgery case: who, what, by whom. Opened from a patient's record
@@ -305,34 +309,50 @@ async function PatientSearch({ q, canRegister, canOpenRegister }: { q: string; c
       ) : (
         // One identity cell per patient (UI-06): the name, then the UHID and
         // age / sex on one quiet line. The name's link covers the whole row,
-        // so a tap anywhere on it chooses the patient.
-        <Table>
-          <THead>
-            <tr>
-              <TH>Patient</TH>
-              <TH className="w-[140px]">Phone</TH>
-              <TH className="w-[130px]">Registered</TH>
-            </tr>
-          </THead>
-          <TBody>
-            {results.map((p) => (
-              <TR key={p.id} clickable className="relative">
-                <TD className="whitespace-nowrap py-[10px]">
-                  <PatientCell
-                    name={p.name}
-                    href={withParams("/surgeries/new", { patientId: p.id, q: q || undefined })}
-                    uhid={p.uhid}
-                    age={p.age}
-                    sex={p.sex}
-                    stretch
-                  />
-                </TD>
-                <TD className="whitespace-nowrap tnum text-ink-2">{p.phone}</TD>
-                <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtDate(p.createdAt)}</TD>
-              </TR>
-            ))}
-          </TBody>
-        </Table>
+        // so a tap anywhere on it chooses the patient. A table from 640px of card;
+        // on a phone each match is a stacked record (STACK_640), so the phone and
+        // the registration date never go behind a sideways scroll.
+        <div className="@container">
+          <Table role="table" className={PICK.table}>
+            <THead role="rowgroup" className={PICK.head}>
+              <tr role="row">
+                <TH role="columnheader">Patient</TH>
+                <TH role="columnheader" className="w-[140px]">Phone</TH>
+                <TH role="columnheader" className="w-[130px]">Registered</TH>
+              </tr>
+            </THead>
+            <TBody role="rowgroup" className={PICK.body}>
+              {results.map((p) => (
+                <TR key={p.id} role="row" clickable className={cn("relative", PICK.row)}>
+                  <td role="cell" className={stackCell(PICK, { full: true }, "@min-[640px]:whitespace-nowrap @min-[640px]:py-[10px]")}>
+                    <PatientCell
+                      name={p.name}
+                      href={withParams("/surgeries/new", { patientId: p.id, q: q || undefined })}
+                      uhid={p.uhid}
+                      age={p.age}
+                      sex={p.sex}
+                      stretch
+                    />
+                  </td>
+                  <td
+                    role="cell"
+                    data-label="Phone"
+                    className={stackCell(PICK, { label: true }, "tnum text-ink-2 @min-[640px]:whitespace-nowrap")}
+                  >
+                    {p.phone}
+                  </td>
+                  <td
+                    role="cell"
+                    data-label="Registered"
+                    className={stackCell(PICK, { label: true }, "text-label tnum text-ink-2 @min-[640px]:whitespace-nowrap")}
+                  >
+                    {fmtDate(p.createdAt)}
+                  </td>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        </div>
       )}
     </Panel>
   );

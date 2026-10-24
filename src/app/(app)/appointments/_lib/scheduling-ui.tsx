@@ -7,7 +7,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { EmptyState, Panel } from "@/components/ui/panel";
 import { Progress } from "@/components/ui/progress";
-import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_640, stackCell } from "@/components/ui/stacked-table";
 import { PatientHeader } from "@/components/patient-header";
 import { ApptStatus } from "../_components/ui";
 import { withParams } from "./scheduling";
@@ -54,6 +55,9 @@ export function AppointmentBadge({ status }: { status: string }) {
 /* ── Patient picker ───────────────────────────────────────────────────────── */
 
 const RESULT_LIMIT = 8;
+
+/** The picker's matches: a table from 640px of card, stacked records on a phone. */
+const PICK = STACK_640;
 
 /**
  * Name, UHID or phone — the three things a caller actually gives the desk.
@@ -226,37 +230,58 @@ export async function PatientPicker({
           }
         />
       ) : (
-        <Table>
-          <THead>
-            <tr>
-              <TH>Patient</TH>
-              <TH className="w-[150px]">UHID</TH>
-              <TH className="w-[96px]">Age / Sex</TH>
-              <TH className="w-[132px]">Phone</TH>
-              {/* When the file was opened: the least needed fact, left to wider screens. */}
-              <TH className="w-[160px] max-md:hidden">Registered</TH>
-            </tr>
-          </THead>
-          <TBody>
-            {results.map((p) => (
-              <TR key={p.id} clickable className="relative">
-                <TD className="whitespace-nowrap">
-                  {/* The name is the row's one link, stretched over the whole row. */}
-                  <Link
-                    href={withParams(path, { ...carry, q, patientId: p.id })}
-                    className="font-semibold text-ink underline-offset-2 after:absolute after:inset-0 hover:text-accent hover:underline"
+        // A table from 640px of card; on a phone each match is a stacked record
+        // (STACK_640), so the UHID, age / sex and phone that tell two namesakes
+        // apart never go behind a sideways scroll.
+        <div className="@container">
+          <Table role="table" className={PICK.table}>
+            <THead role="rowgroup" className={PICK.head}>
+              <tr role="row">
+                <TH role="columnheader">Patient</TH>
+                <TH role="columnheader" className="w-[150px]">UHID</TH>
+                <TH role="columnheader" className="w-[96px]">Age / Sex</TH>
+                <TH role="columnheader" className="w-[132px]">Phone</TH>
+                {/* When the file was opened: the least needed fact, left to wider screens. */}
+                <TH role="columnheader" className="w-[160px] max-md:hidden">Registered</TH>
+              </tr>
+            </THead>
+            <TBody role="rowgroup" className={PICK.body}>
+              {results.map((p) => (
+                <TR key={p.id} role="row" clickable className={cn("relative", PICK.row)}>
+                  <td role="cell" className={stackCell(PICK, { full: true }, "@min-[640px]:whitespace-nowrap")}>
+                    {/* The name is the row's one link, stretched over the whole row. */}
+                    <Link
+                      href={withParams(path, { ...carry, q, patientId: p.id })}
+                      className="font-semibold text-ink underline-offset-2 after:absolute after:inset-0 hover:text-accent hover:underline"
+                    >
+                      {p.name}
+                    </Link>
+                  </td>
+                  <td
+                    role="cell"
+                    data-label="UHID"
+                    className={stackCell(PICK, { label: true }, "font-mono text-label whitespace-nowrap tnum text-ink-2")}
                   >
-                    {p.name}
-                  </Link>
-                </TD>
-                <TDCode>{p.uhid}</TDCode>
-                <TD className="tnum text-ink-2">{ageSex(p.age, p.sex)}</TD>
-                <TD className="tnum text-ink-2">{p.phone}</TD>
-                <TD className="text-label text-ink-3 max-md:hidden">{fmtDate(p.createdAt)}</TD>
-              </TR>
-            ))}
-          </TBody>
-        </Table>
+                    {p.uhid}
+                  </td>
+                  <td role="cell" data-label="Age / Sex" className={stackCell(PICK, { label: true }, "tnum text-ink-2")}>
+                    {ageSex(p.age, p.sex)}
+                  </td>
+                  <td role="cell" data-label="Phone" className={stackCell(PICK, { label: true }, "tnum text-ink-2")}>
+                    {p.phone}
+                  </td>
+                  <td
+                    role="cell"
+                    data-label="Registered"
+                    className={stackCell(PICK, { label: true }, "text-label text-ink-3 max-md:hidden")}
+                  >
+                    {fmtDate(p.createdAt)}
+                  </td>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        </div>
       )}
     </Panel>
   );
