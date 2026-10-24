@@ -24,7 +24,7 @@ import { ClearFiltersLink } from "@/components/clear-filters-link";
 import { Input, Select } from "@/components/ui/field";
 import { FilterChips } from "@/components/ui/filter-chips";
 import { EmptyState, PageHeader } from "@/components/ui/panel";
-import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
 import { isoDate, withParams } from "../appointments/_lib/scheduling";
 import { FollowUpBadges } from "./_lib/follow-up-ui";
 import { parseId } from "@/lib/ids";
@@ -32,6 +32,38 @@ import { parseId } from "@/lib/ids";
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 50;
+
+/*
+ * The worklist's one responsive structure, as class lists (written out in full so Tailwind's source scan finds
+ * every class). It is always a single <table> with one <tr> per follow-up, so tests and screen readers find the
+ * same rows at every width; explicit roles keep the table semantics when CSS changes the display. The card
+ * measures itself (`@container`), so the layout follows the menu rail as well as the window:
+ *
+ *  - from 1040px: the table, Book and Cancel side by side;
+ *  - 880 to 1039px (a 1024 or 1280 laptop): the same table, with Book and Cancel stacked in the Action cell,
+ *    the instructions narrower, and the consultant and the booking line free to wrap, so every column fits;
+ *  - under 880px (phone, tablet, a laptop with the menu open): each follow-up is a stacked row, the patient
+ *    first, the facts under their captions, then the status and the actions. Nothing scrolls sideways and no
+ *    action ever leaves the card.
+ */
+const FU_TABLE = "block @min-[880px]:table max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal";
+const FU_HEAD = "hidden @min-[880px]:table-header-group";
+const FU_BODY = "block @min-[880px]:table-row-group";
+const FU_ROW = [
+  "grid grid-flow-row-dense grid-cols-2 items-start gap-x-[16px] gap-y-[10px] px-gutter-sm py-[14px]",
+  "@min-[600px]:grid-cols-3 @min-[600px]:px-gutter",
+  "@min-[880px]:table-row @min-[880px]:p-0",
+].join(" ");
+const FU_CELL = [
+  "block min-w-0",
+  "@min-[880px]:table-cell @min-[880px]:px-[12px] @min-[880px]:py-[12px] @min-[880px]:align-top",
+  "@min-[880px]:first:pl-gutter @min-[880px]:last:pr-gutter",
+].join(" ");
+/** A small caption above a fact in the stacked rows (from the cell's `data-label`); the column header says it in the table. */
+const FU_LABELLED = [
+  "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
+  "before:content-[attr(data-label)] @min-[880px]:before:content-none",
+].join(" ");
 
 /**
  * The follow-up worklist. The first three tabs are the follow-ups still to be
@@ -154,7 +186,7 @@ export default async function FollowUpsPage({
         subtitle={`${counts.overdue} overdue · ${counts.dueToday} due today · ${counts.week} due this week${filtered ? " (filtered)" : ""}`}
       />
 
-      <Card aria-label="Follow-up list">
+      <Card aria-label="Follow-up list" className="@container">
         {/* The tabs: the shared filter chips (plain GET links, so Back and a
             shared URL keep the tab), each with its count; Overdue's count is
             drawn in the warn tone while anything is overdue. */}
@@ -224,24 +256,26 @@ export default async function FollowUpsPage({
             action={emptyAction}
           />
         ) : (
-          <Table className="min-w-[1080px]">
-            <THead>
-              <tr>
-                <TH>Patient</TH>
-                <TH>UHID</TH>
-                <TH>Consultant</TH>
-                <TH>Due</TH>
-                <TH>Instructions</TH>
-                <TH>Status</TH>
-                <TH className="text-right">Action</TH>
+          <Table role="table" className={FU_TABLE}>
+            <THead role="rowgroup" className={FU_HEAD}>
+              <tr role="row">
+                <TH role="columnheader">Patient</TH>
+                <TH role="columnheader">UHID</TH>
+                <TH role="columnheader">Consultant</TH>
+                <TH role="columnheader">Due</TH>
+                <TH role="columnheader">Instructions</TH>
+                <TH role="columnheader">Status</TH>
+                <TH role="columnheader" className="text-right">
+                  Action
+                </TH>
               </tr>
             </THead>
-            <TBody>
+            <TBody role="rowgroup" className={FU_BODY}>
               {rows.map((f) => {
                 const flags = followUpFlags(f, now);
                 return (
-                  <TR key={f.id} className="align-top">
-                    <TD className="py-[12px] align-top">
+                  <TR key={f.id} role="row" className={FU_ROW}>
+                    <td role="cell" className={cn(FU_CELL, "col-span-2")}>
                       <Link
                         href={`/patients/${f.patientId}`}
                         className="font-semibold text-ink underline-offset-2 hover:text-accent hover:underline"
@@ -258,34 +292,68 @@ export default async function FollowUpsPage({
                           {phones.get(f.patientId)}
                         </a>
                       )}
-                    </TD>
-                    <TDCode className="py-[12px] align-top">{f.uhid}</TDCode>
-                    <TD className="whitespace-nowrap py-[12px] align-top text-ink-2">{f.consultantName}</TD>
-                    <TD className="whitespace-nowrap py-[12px] align-top">
+                    </td>
+                    <td role="cell" data-label="UHID" className={cn(FU_CELL, FU_LABELLED, "whitespace-nowrap")}>
+                      <span className="font-mono text-label tnum text-ink-2">{f.uhid}</span>
+                    </td>
+                    <td
+                      role="cell"
+                      data-label="Consultant"
+                      className={cn(FU_CELL, FU_LABELLED, "text-ink-2 @min-[1040px]:whitespace-nowrap")}
+                    >
+                      {f.consultantName}
+                    </td>
+                    <td role="cell" data-label="Due" className={cn(FU_CELL, FU_LABELLED, "@min-[1040px]:whitespace-nowrap")}>
                       <Link
                         href={`/follow-ups/${f.id}`}
-                        className="font-medium tnum text-ink underline-offset-2 hover:text-accent hover:underline"
+                        className="whitespace-nowrap font-medium tnum text-ink underline-offset-2 hover:text-accent hover:underline"
                       >
                         {fmtDate(f.dueOn)}
                       </Link>
                       <span
                         className={cn("mt-[2px] block text-caption", flags.overdue ? "font-medium text-warn" : "text-ink-3")}
                       >
-                        {flags.needsBooking
-                          ? dueLabel(f.dueOn)
-                          : f.status === "booked" && f.appointmentSlotAt
-                            ? `booked ${fmtDate(f.appointmentSlotAt)}`
-                            : dueLabel(f.dueOn)}
+                        {flags.needsBooking ? (
+                          dueLabel(f.dueOn)
+                        ) : f.status === "booked" && f.appointmentSlotAt ? (
+                          <>
+                            booked <span className="whitespace-nowrap">{fmtDate(f.appointmentSlotAt)}</span>
+                          </>
+                        ) : (
+                          dueLabel(f.dueOn)
+                        )}
                       </span>
-                    </TD>
-                    <TD className="max-w-[340px] py-[12px] align-top text-body-sm text-ink-2">
-                      <span className="line-clamp-2 whitespace-pre-line">{f.instructions}</span>
-                    </TD>
-                    <TD className="py-[12px] align-top">
+                    </td>
+                    <td
+                      role="cell"
+                      data-label="Instructions"
+                      className={cn(FU_CELL, FU_LABELLED, "col-span-2 text-body-sm text-ink-2")}
+                    >
+                      {/* The width cap sits on the text, not the cell: a table cell ignores max-width. */}
+                      <span className="line-clamp-2 whitespace-pre-line @min-[880px]:max-w-[220px] @min-[1040px]:max-w-[340px]">
+                        {f.instructions}
+                      </span>
+                    </td>
+                    <td role="cell" data-label="Status" className={cn(FU_CELL, FU_LABELLED)}>
                       <FollowUpBadges f={f} now={now} />
-                    </TD>
-                    <TD className="whitespace-nowrap py-[10px] text-right align-top">
-                      <span className="inline-flex items-center justify-end gap-[8px]">
+                    </td>
+                    <td
+                      role="cell"
+                      className={cn(
+                        FU_CELL,
+                        "col-span-2 @min-[600px]:col-span-1 @min-[600px]:self-end",
+                        "@min-[880px]:py-[10px] @min-[880px]:whitespace-nowrap"
+                      )}
+                    >
+                      {/* Side by side in the stacked rows and the wide table; one above the other in the
+                          880 to 1039px table, so the Action column stays narrow enough to fit. */}
+                      <span
+                        className={cn(
+                          "flex flex-wrap items-center gap-[8px] @min-[600px]:justify-end",
+                          "@min-[880px]:flex-col @min-[880px]:flex-nowrap @min-[880px]:items-end",
+                          "@min-[1040px]:flex-row @min-[1040px]:items-center"
+                        )}
+                      >
                         {flags.needsBooking && canBook && (
                           <Link
                             href={followUpBookHref(f, now)}
@@ -316,7 +384,7 @@ export default async function FollowUpsPage({
                           )
                         )}
                       </span>
-                    </TD>
+                    </td>
                   </TR>
                 );
               })}
