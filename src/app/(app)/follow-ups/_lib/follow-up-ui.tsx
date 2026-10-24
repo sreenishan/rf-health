@@ -227,7 +227,7 @@ export function FollowUpHistoryTable({
             </TD>
             <TD className="whitespace-nowrap py-[12px] align-top text-ink-2">{f.consultantName}</TD>
             <TD className="py-[12px] align-top text-[13px] text-ink">
-              {/* The width caps sit on the text: a table cell ignores max-width. */}
+              {/* The width caps sit on the text, not the cell: max-width on a table cell is not reliable. */}
               <span className="line-clamp-3 max-w-[320px] whitespace-pre-line">{f.instructions}</span>
             </TD>
             <TD className="py-[12px] align-top">

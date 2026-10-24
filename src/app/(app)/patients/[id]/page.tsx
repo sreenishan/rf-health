@@ -447,8 +447,18 @@ export default async function PatientProfilePage({
                       <TD className="text-ink-2">{r.duration}</TD>
                       <TD numeric className="font-medium">{r.quantity}</TD>
                       <TD className="whitespace-nowrap text-body-sm tnum text-ink-2">{fmtDate(r.orderedAt)}</TD>
-                      <TD className="whitespace-nowrap text-body-sm text-ink-3">
-                        {e ? `${e.department} · ${(consultantAt(e, r.orderedAt) ?? { name: e.consultantName }).name}` : "–"}
+                      <TD className="text-body-sm text-ink-3">
+                        {/* Two units: a narrow table breaks after the department's dot, never inside a name. */}
+                        {e ? (
+                          <>
+                            <span className="whitespace-nowrap">{e.department} ·</span>{" "}
+                            <span className="whitespace-nowrap">
+                              {(consultantAt(e, r.orderedAt) ?? { name: e.consultantName }).name}
+                            </span>
+                          </>
+                        ) : (
+                          "–"
+                        )}
                       </TD>
                     </TR>
                   );
@@ -789,7 +799,8 @@ function VisitsTable({
               <TD>
                 <Badge tone={e.type === "opd" ? "neutral" : "info"}>{e.type.toUpperCase()}</Badge>
               </TD>
-              {!compact && <TD className="whitespace-nowrap text-ink-2">{e.department}</TD>}
+              {/* May wrap ("Obstetrics &" / "Gynaecology"), so a long department never widens the table past a 1024 window. */}
+              {!compact && <TD className="text-ink-2">{e.department}</TD>}
               {compact ? (
                 <TD className="py-[6px]">
                   <span className="block font-medium">{e.consultantName}</span>{" "}
