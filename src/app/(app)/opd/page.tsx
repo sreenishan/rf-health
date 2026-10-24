@@ -186,13 +186,7 @@ export default async function OpdQueuePage() {
           <EmptyState
             icon={<ClipboardList strokeWidth={1.5} />}
             title="No one has arrived for OPD yet today"
-            // The kept sentence says nobody is booked, which is only true with no appointment still to
-            // arrive; otherwise the expected-arrivals line above and Check In Appointments (N) say it.
-            message={
-              expected > 0
-                ? undefined
-                : "Nobody has been booked into out-patients yet. Register a walk-in, or open an existing patient's record and book their visit from there."
-            }
+            message="Nobody has been booked into out-patients yet. Register a walk-in, or open an existing patient's record and book their visit from there."
             action={
               <>
                 {/* UI-28: with appointments still to arrive, checking them in comes first. */}
