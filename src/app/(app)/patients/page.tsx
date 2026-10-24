@@ -231,7 +231,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
         </section>
       )}
 
-      <Card aria-label="Patient register">
+      <Card aria-label="Patient register" className="@container">
         {/* ── Toolbar: search, quick filters, result count ───────────────── */}
         <div className="flex flex-col gap-[12px] border-b border-line px-gutter-sm py-[14px] sm:px-gutter xl:flex-row xl:items-center xl:justify-between">
           <div className="flex min-w-0 flex-col gap-[12px] md:flex-row md:items-center">
@@ -332,19 +332,25 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
           <>
             {/* One identity cell per patient (UI-06): the name, then UHID and
                 age / sex on one quiet line, so the register needs no separate
-                Age / Sex column and stays narrow enough for a laptop. */}
-            <Table className="min-w-[880px]">
+                Age / Sex column. The card measures itself (@container), so
+                every column fits the card, with the menu rail open or not:
+                the short columns take their content's width; under 1040px the
+                address moves into the identity cell's quiet line (truncated,
+                the whole address in its tooltip) instead of its own column;
+                under 760px Blood steps aside too (it is on the record and the
+                quick view). Phones keep the usual sideways scroll. */}
+            <Table>
               <THead>
                 <tr>
-                  {sortHeader("Patient", "name", "min-w-[240px]")}
-                  <TH className="w-[132px]">Phone</TH>
-                  <TH className="w-[76px]">Blood</TH>
+                  {sortHeader("Patient", "name", "min-w-[200px] @min-[1040px]:min-w-[240px]")}
+                  <TH>Phone</TH>
+                  <TH className="hidden @min-[760px]:table-cell">Blood</TH>
                   {/* Two people in this register share a name; the locality is
                       what tells a clerk which one is at the counter. */}
-                  <TH>Address</TH>
-                  {sortHeader("Registered", "registered", "w-[128px]")}
-                  {sortHeader("Visits", "visits", "w-[104px]")}
-                  {sortHeader("Last Visit", "last", "w-[128px]")}
+                  <TH className="hidden @min-[1040px]:table-cell">Address</TH>
+                  {sortHeader("Registered", "registered")}
+                  {sortHeader("Visits", "visits")}
+                  {sortHeader("Last Visit", "last")}
                 </tr>
               </THead>
               <TBody>
@@ -362,13 +368,23 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
                           uhid={p.uhid}
                           age={p.age}
                           sex={p.sex}
+                          meta={
+                            p.address ? (
+                              <span title={p.address} className="inline-block max-w-[180px] truncate align-bottom">
+                                {p.address}
+                              </span>
+                            ) : undefined
+                          }
+                          metaClassName="@min-[1040px]:hidden"
                           stretch
                           trailing={<QuickViewButton patientId={p.id} name={p.name} />}
                         />
                       </TD>
                       <TD className="whitespace-nowrap tnum text-ink-2">{p.phone}</TD>
-                      <TD>{p.bloodGroup ? <BloodGroupChip group={p.bloodGroup} /> : <span className="text-ink-3">–</span>}</TD>
-                      <TD className="text-label text-ink-3">
+                      <TD className="hidden @min-[760px]:table-cell">
+                        {p.bloodGroup ? <BloodGroupChip group={p.bloodGroup} /> : <span className="text-ink-3">–</span>}
+                      </TD>
+                      <TD className="hidden text-label text-ink-3 @min-[1040px]:table-cell">
                         <span className="block max-w-[240px] truncate 2xl:max-w-[360px]" title={p.address}>
                           {p.address}
                         </span>
