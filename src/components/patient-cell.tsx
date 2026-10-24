@@ -17,11 +17,16 @@ import { ageSex, cn } from "@/lib/utils";
  *    age, sex    optional; formatted by ageSex() from @/lib/utils, the one place that wording lives
  *    department  optional; the last standard fact on the second line
  *    meta        optional; one more fact after the department (a payer, a bed)
+ *    metaClassName optional; on the meta fact and its separator together, e.g. to show it only where the
+ *                screen has no column for it (the register's locality below 1040px)
  *    trailing    optional; beside the name (the quick view button); stays clickable over a stretched link
  *    children    optional; a third line for badges (triage, flags)
  *    stretch     optional; the name link covers the whole row (the row must be `relative`, as on /opd)
  *    truncate    optional; one line each, with an ellipsis and the full name in a tooltip
  *    className   on the wrapper
+ *
+ * The second line wraps only at its separators: each fact is one unit (age and sex, the department, the meta),
+ * so a narrow column reads "RFH/2026/00103 · 46 / F ·" then "General Medicine", never "General" / "Medicine".
  *
  * Words only, no new wording: the cell prints what it is given. Test hook: `data-patient-cell` on the wrapper.
  * Server-compatible (no "use client", no hooks), so client lists can use it too.
@@ -35,6 +40,7 @@ export function PatientCell({
   sex,
   department,
   meta,
+  metaClassName,
   trailing,
   children,
   stretch = false,
@@ -49,6 +55,7 @@ export function PatientCell({
   sex?: string | null;
   department?: React.ReactNode;
   meta?: React.ReactNode;
+  metaClassName?: string;
   trailing?: React.ReactNode;
   children?: React.ReactNode;
   stretch?: boolean;
@@ -79,8 +86,19 @@ export function PatientCell({
       </span>
     );
   }
-  if (department) facts.push(<span key="department">{department}</span>);
-  if (meta) facts.push(<span key="meta">{meta}</span>);
+  // One unit each, as age and sex: the line breaks only after a separator (the <wbr> below).
+  if (department)
+    facts.push(
+      <span key="department" className="whitespace-nowrap">
+        {department}
+      </span>
+    );
+  if (meta)
+    facts.push(
+      <span key="meta" className="whitespace-nowrap">
+        {meta}
+      </span>
+    );
 
   return (
     <div data-patient-cell className={cn("min-w-0", className)}>
@@ -105,16 +123,30 @@ export function PatientCell({
         {trailing && <span className="relative z-[1] inline-flex shrink-0">{trailing}</span>}
       </div>
       <div className={cn("mt-[2px] text-caption text-ink-3", truncate && "truncate")}>
-        {facts.map((f, i) => (
-          <React.Fragment key={i}>
-            {i > 0 && (
-              <span aria-hidden className="mx-[5px]">
-                ·
-              </span>
-            )}
-            {f}
-          </React.Fragment>
-        ))}
+        {facts.map((f, i) => {
+          // The separator stays at the end of a line, never at the start of the next: the break opportunity
+          // (wbr) comes after it. The meta's separator goes with the meta, so metaClassName can hide both.
+          const fact = (
+            <>
+              {i > 0 && (
+                <>
+                  <span aria-hidden className="mx-[5px]">
+                    ·
+                  </span>
+                  <wbr />
+                </>
+              )}
+              {f}
+            </>
+          );
+          return i > 0 && metaClassName && i === facts.length - 1 && meta ? (
+            <span key={i} className={metaClassName}>
+              {fact}
+            </span>
+          ) : (
+            <React.Fragment key={i}>{fact}</React.Fragment>
+          );
+        })}
       </div>
       {children && <div className="mt-[6px] flex flex-wrap items-center gap-[6px]">{children}</div>}
     </div>
