@@ -20,12 +20,13 @@ export type Role =
 /** Nav items per role. Also the access map: a role may open what is in its menu. */
 export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: string }[]> = {
   front_desk: [
+    // D-54 A (UI-46): the desk's landing (LANDING below) heads its menu. Order only; access is unchanged.
+    { href: "/opd", label: "OPD Queue", icon: "ClipboardList" },
     { href: "/patients", label: "Patients", icon: "Users" },
     { href: "/patients/new", label: "Register Patient", icon: "UserPlus" },
     { href: "/appointments", label: "Appointments", icon: "CalendarDays" },
     { href: "/follow-ups", label: "Follow-ups", icon: "CalendarCheck" },
     { href: "/emergency", label: "Casualty", icon: "Siren" },
-    { href: "/opd", label: "OPD Queue", icon: "ClipboardList" },
     { href: "/admissions", label: "Admission Requests", icon: "BedDouble" },
     { href: "/surgeries", label: "Surgeries", icon: "Scissors" },
     { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },

@@ -1,17 +1,21 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pageShown } from "./support/ui";
+import { pageShown, panel } from "./support/ui";
 import { RUN, signInAs } from "./support/journey";
 
 /**
  * "Register Patient" in the patient picker only for a role that can open it
- * (CD-1 in ui-batch23.md; GAP-024's repro). The link appears only after a
- * search that finds nobody, which the access-matrix spec does not scan, so it
- * is searched for here:
+ * (CD-1 in ui-batch23.md; GAP-024's repro), and for that role whatever the
+ * search finds (D-46 / UI-45, owner decision A, 19 Oct 2026: always shown to
+ * the front desk). The access-matrix spec does not scan the picker, so it is
+ * checked here:
  *
  *  - a nurse on Casualty Arrival is not offered the link (it led to No
  *    access) and is told "Ask the front desk to register the patient.";
  *  - the front desk is offered it there and on Book Appointment, and it opens
- *    the registration form.
+ *    the registration form;
+ *  - with patients listed (a blank search lists the latest registrations) the
+ *    front desk still has the link, once, in the picker; a nurse still has none.
+ *    (Until D-46 the link appeared only after a search that found nobody.)
  *
  * Whether nurses may register patients is GAP-024, the owner's decision; this
  * only follows the existing access rules. Read-only.
@@ -50,4 +54,36 @@ test("the front desk is offered Register Patient on casualty intake and on Book 
   await page.getByRole("main").getByRole("link", { name: "Register Patient" }).click();
   await page.waitForURL((u) => u.pathname === "/patients/new");
   await expect(page.getByRole("heading", { level: 1, name: "Register Patient" })).toBeVisible();
+});
+
+/** The picker with its matches: a blank search lists the latest registrations, so the demo always has rows. */
+async function pickerWithMatches(page: Page, path: string) {
+  await page.goto(path);
+  await pageShown(page);
+  const picker = panel(page, /^Patient$/);
+  await expect(picker.locator("tbody tr").first()).toBeVisible();
+  return picker;
+}
+
+test("D-46: with patients listed, the front desk is still offered Register Patient in the picker, once, and it opens", async ({ page }) => {
+  await signInAs(page, "front_desk");
+  for (const path of ["/emergency/new", "/appointments/new"]) {
+    await test.step(path, async () => {
+      const picker = await pickerWithMatches(page, path);
+      await expect(picker.getByRole("link", { name: "Register Patient" })).toHaveCount(1);
+      const link = page.getByRole("main").getByRole("link", { name: "Register Patient" });
+      await expect(link).toHaveCount(1);
+      await expect(link).toHaveAttribute("href", "/patients/new");
+    });
+  }
+  await page.getByRole("main").getByRole("link", { name: "Register Patient" }).click();
+  await page.waitForURL((u) => u.pathname === "/patients/new");
+  await expect(page.getByRole("heading", { level: 1, name: "Register Patient" })).toBeVisible();
+});
+
+test("D-46: with patients listed, a nurse on casualty intake is still never offered registration", async ({ page }) => {
+  await signInAs(page, "nurse");
+  await pickerWithMatches(page, "/emergency/new");
+  await expect(page.locator('a[href="/patients/new"]')).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Register Patient" })).toHaveCount(0);
 });

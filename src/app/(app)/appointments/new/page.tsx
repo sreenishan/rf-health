@@ -1,7 +1,15 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { canAct } from "@/lib/action-roles";
-import { AlertTriangle, CalendarCheck, CalendarPlus, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CalendarDays,
+  CalendarPlus,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import { appointment, consultant, db, patient, first } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
@@ -10,9 +18,11 @@ import { SLOT_TIMES } from "@/lib/constants";
 import { bookableSpecialties, getSpecialty } from "@/lib/specialties";
 import { cn, fmtDate } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
+import { CardLink } from "@/components/ui/card";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
+import { Notice } from "@/components/ui/notice";
 import {
   HOLDS_SLOT,
   SESSIONS,
@@ -28,7 +38,7 @@ import {
   startOfDay,
   withParams,
 } from "../_lib/scheduling";
-import { PatientPicker, StepTitle } from "../_lib/scheduling-ui";
+import { ChoiceChips, FormFooter, PatientPicker } from "../_lib/scheduling-ui";
 import { chooseConsultant, chooseSlot } from "../_lib/booking-choice";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { readBookingReason } from "@/lib/booking-draft";
@@ -47,10 +57,16 @@ export const dynamic = "force-dynamic";
  * time, the back button works, and a link pasted to a colleague opens the same
  * half-filled form. Arriving from a free cell on the day grid, the consultant,
  * the day and the time are already made; only the patient is left to name.
+ *
+ * Layout: the page header (no page breadcrumb: the app header carries the one
+ * breadcrumb), any notice, then one panel per step titled with its basis beside
+ * it (Patient, Consultant, Day & Slot, Reason for Visit) and the form footer
+ * with Book Slot.
  */
 
+/** A slot as a radio card: the time over who holds it ("Free", "Passed" or the patient). */
 const CHIP =
-  "flex h-[34px] w-full flex-col items-center justify-center rounded-[4px] border px-1 leading-none";
+  "flex h-[46px] w-full flex-col items-center justify-center gap-[2px] rounded-control border px-[6px] text-center motion-safe:transition-colors";
 
 export default async function BookAppointmentPage({
   searchParams,
@@ -193,21 +209,13 @@ export default async function BookAppointmentPage({
       <PageHeader
         title="Book Appointment"
         subtitle={[dept, chosen?.name, fmtDate(day)].filter(Boolean).join(" · ")}
-        breadcrumb={
-          <>
-            <Link href="/appointments" className="hover:text-accent hover:underline">
-              Appointments
-            </Link>
-            <span className="mx-1.5">/</span>
-            <span>Book Appointment</span>
-          </>
-        }
         actions={
           <Link
             href={withParams("/appointments", { date: iso })}
             className={buttonVariants({ variant: "secondary", size: "md" })}
           >
-            Back to day grid
+            <ArrowLeft size={14} strokeWidth={2} aria-hidden />
+            Back to Day Grid
           </Link>
         }
       />
@@ -216,93 +224,82 @@ export default async function BookAppointmentPage({
           The action refuses the second booking and sends it back here saying
           exactly which slot went, and to whom. */}
       {refused && chosen && (
-        <div className="mb-4 flex items-start gap-2 rounded border border-critical-border bg-critical-soft px-3 py-2 text-[12px] text-critical">
-          <AlertTriangle size={14} strokeWidth={2.5} className="mt-px shrink-0" />
-          <span>
-            <span className="font-semibold">{slotLabel(refused)} was taken</span> while this form
+        <Notice tone="critical" className="mb-[20px]">
+          <p>
+            <span className="font-semibold text-ink">{slotLabel(refused)} was taken</span> while this form
             was open. {chosen.name} now has {taken.get(refused) ?? "another patient"} in that
             slot. Nothing has been booked. Pick another time below.
-          </span>
-        </div>
+          </p>
+        </Notice>
       )}
       {refusedPassed && (
-        <div className="mb-4 flex items-start gap-2 rounded border border-critical-border bg-critical-soft px-3 py-2 text-[12px] text-critical">
-          <AlertTriangle size={14} strokeWidth={2.5} className="mt-px shrink-0" />
-          <span>
-            <span className="font-semibold">
+        <Notice tone="critical" className="mb-[20px]">
+          <p>
+            <span className="font-semibold text-ink">
               {slotLabel(refusedPassed)} on {fmtDate(day)} has passed.
             </span>{" "}
             Nothing has been booked. Pick a later time below.
-          </span>
-        </div>
+          </p>
+        </Notice>
       )}
       {/* Asked for a slot (a cell on the day grid) that is not free any more:
           say so rather than quietly choosing another one. */}
       {unavailable && chosen && (
-        <div className="mb-4 flex items-start gap-2 rounded border border-warn-border bg-warn-soft px-3 py-2 text-[12px] text-warn">
-          <AlertTriangle size={14} strokeWidth={2.5} className="mt-px shrink-0" />
-          <span>
-            <span className="font-semibold">{slotLabel(unavailable)} is not available.</span>{" "}
+        <Notice tone="warn" className="mb-[20px]">
+          <p>
+            <span className="font-semibold text-ink">{slotLabel(unavailable)} is not available.</span>{" "}
             {taken.has(unavailable)
               ? `${chosen.name} already has ${taken.get(unavailable)} in that slot.`
               : `That time on ${fmtDate(day)} has passed.`}{" "}
             Pick another time below.
-          </span>
-        </div>
+          </p>
+        </Notice>
       )}
 
       {forFollowUp && fuFlags && (
         <Panel
-          className="mb-4"
-          bodyClassName="px-[20px] py-[14px]"
-          title={
-            <span className="flex items-center gap-[8px] text-[14px] font-semibold text-ink">
-              <CalendarCheck size={16} strokeWidth={1.75} className="text-ink-3" aria-hidden />
-              Booking a follow-up
-            </span>
-          }
+          className="mb-[20px]"
+          bodyClassName="px-gutter py-[16px]"
+          title="Booking a follow-up"
           actions={
             canAccess(user.role, `/follow-ups/${forFollowUp.id}`) ? (
-              <Link href={`/follow-ups/${forFollowUp.id}`} className="text-[12.5px] font-medium text-accent hover:underline">
-                Open follow-up
-              </Link>
+              <CardLink href={`/follow-ups/${forFollowUp.id}`}>Open follow-up</CardLink>
             ) : undefined
           }
         >
-          <p className="text-[12.5px] text-ink-3">
+          <p className="text-label text-ink-3">
             Recommended by {forFollowUp.consultantName} on {fmtDate(forFollowUp.createdAt)}, due{" "}
             <span className="font-semibold text-ink">{fmtDate(forFollowUp.dueOn)}</span>.
           </p>
-          <p className="mt-[6px] whitespace-pre-line text-[13.5px] leading-[20px] text-ink">{forFollowUp.instructions}</p>
+          <p className="mt-[6px] whitespace-pre-line text-body text-ink">{forFollowUp.instructions}</p>
           {fuClosed && (
-            <div className="mt-[12px] flex items-start gap-2 rounded border border-critical-border bg-critical-soft px-3 py-2 text-[12px] text-critical">
-              <AlertTriangle size={14} strokeWidth={2.5} className="mt-px shrink-0" />
-              <span>
-                <span className="font-semibold">
+            <Notice tone="critical" className="mt-[14px]">
+              <p>
+                <span className="font-semibold text-ink">
                   This follow-up is already {FOLLOW_UP_STATUS[forFollowUp.status as FollowUpStatus]?.toLowerCase() ?? forFollowUp.status}.
                 </span>{" "}
                 <FollowUpOutcome f={forFollowUp} canOpenAppointments={canAccess(user.role, "/appointments/0")} />. Nothing
                 can be booked against it again.
-              </span>
-            </div>
+              </p>
+            </Notice>
           )}
           {fuFlags.lapsed && (
-            <p className="mt-[10px] text-[12px] text-warn">
+            <p className="mt-[12px] flex items-start gap-[6px] text-label text-warn">
+              <AlertTriangle size={14} strokeWidth={2} aria-hidden className="mt-[2px] shrink-0" />
               Its last appointment did not take place. Booking now puts the follow-up on the new appointment.
             </p>
           )}
           {/* Its consultant cannot be booked any more: say who and why, and
               choose nobody in their place (see chooseConsultant). */}
           {followUpUnbookable && (
-            <div className="mt-[12px] flex items-start gap-2 rounded border border-warn-border bg-warn-soft px-3 py-2 text-[12px] text-warn">
-              <AlertTriangle size={14} strokeWidth={2.5} className="mt-px shrink-0" />
-              <span>
-                <span className="font-semibold">{forFollowUp.consultantName} cannot be booked.</span> {unbookableWhy}{" "}
+            <Notice tone="warn" className="mt-[14px]">
+              <p>
+                <span className="font-semibold text-ink">{forFollowUp.consultantName} cannot be booked.</span> {unbookableWhy}{" "}
                 {chosen
                   ? `This follow-up will be booked with ${chosen.name} instead. Choose a slot below.`
                   : "No other consultant has been chosen in their place. Choose the consultant for this follow-up below, then a slot."}
-              </span>
-            </div>
+              </p>
+            </Notice>
           )}
         </Panel>
       )}
@@ -313,7 +310,7 @@ export default async function BookAppointmentPage({
           path="/appointments/new"
           carry={pickerCarry}
           q={q}
-          note={`· for ${chosen ? `${chosen.name}, ` : ""}${fmtDate(day)}${wanted ? ` at ${slotLabel(wanted)}` : ""}`}
+          note={`for ${chosen ? `${chosen.name}, ` : ""}${fmtDate(day)}${wanted ? ` at ${slotLabel(wanted)}` : ""}`}
           canRegister={canRegister}
         />
       ) : (
@@ -331,101 +328,95 @@ export default async function BookAppointmentPage({
             canRegister={canRegister}
           />
 
-          {/* ── 2 · Consultant ─────────────────────────────────────────── */}
+          {/* ── Consultant: the specialty, then who in it ─────────────────── */}
           <Panel
-            className="mb-4"
-            bodyClassName="p-[16px]"
-            title={<StepTitle n={2} label="Consultant" />}
+            className="mb-[20px]"
+            title="Consultant"
             actions={
-              <span className="text-[11px] text-ink-3">
+              <span className="text-label text-ink-3 tnum">
                 {chosen
                   ? `${bookedCount} of ${SLOT_TIMES.length} slots booked with ${chosen.name} on ${fmtDate(day)}`
                   : "No consultant chosen"}
               </span>
             }
           >
-            <div className="mb-2 flex flex-wrap gap-1.5">
-              {departments.map((d) => (
-                <Link
-                  key={d}
-                  href={withParams("/appointments/new", {
-                    ...carry,
-                    consultantId: undefined,
-                    department: d,
-                    q,
-                  })}
-                  aria-current={d === dept ? "true" : undefined}
-                  className={cn(
-                    "inline-flex h-8 items-center rounded-[5px] border px-2.5 text-[12px] leading-none",
-                    d === dept
-                      ? "border-accent bg-accent-soft font-semibold text-accent"
-                      : "border-line-2 bg-white text-ink-2 shadow-[var(--shadow-card)] hover:border-ink-3/40 hover:bg-surface-3"
-                  )}
-                >
-                  {d}
-                </Link>
-              ))}
-            </div>
+            <ChoiceChips
+              className="mb-[14px]"
+              items={departments.map((d) => ({
+                href: withParams("/appointments/new", {
+                  ...carry,
+                  consultantId: undefined,
+                  department: d,
+                  q,
+                }),
+                label: d,
+                current: d === dept,
+              }))}
+            />
             {!dept && (
-              <p className="text-[12px] text-ink-3">Choose a specialty to see its consultants.</p>
+              <p className="text-label text-ink-3">Choose a specialty to see its consultants.</p>
             )}
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+            <ul className="grid grid-cols-1 gap-[8px] min-[480px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
               {inDept.map((c) => {
                 const active = c.id === chosen?.id;
                 return (
-                  <Link
-                    key={c.id}
-                    href={withParams("/appointments/new", {
-                      ...carry,
-                      consultantId: c.id,
-                      slot: undefined,
-                      q,
-                    })}
-                    aria-current={active ? "true" : undefined}
-                    className={cn(
-                      "flex min-w-0 flex-col justify-center rounded-[5px] border px-2.5 py-1.5",
-                      active
-                        ? "border-accent bg-accent-soft"
-                        : "border-line-2 bg-white shadow-[var(--shadow-card)] hover:border-ink-3/40 hover:bg-surface-3"
-                    )}
-                  >
-                    <span
+                  <li key={c.id} className="min-w-0">
+                    <Link
+                      href={withParams("/appointments/new", {
+                        ...carry,
+                        consultantId: c.id,
+                        slot: undefined,
+                        q,
+                      })}
+                      aria-current={active ? "true" : undefined}
                       className={cn(
-                        "truncate text-[12.5px] font-semibold leading-tight tracking-[-0.01em]",
-                        active ? "text-accent" : "text-ink"
+                        "flex min-w-0 items-center gap-[10px] rounded-control border px-[12px] py-[9px] motion-safe:transition-colors",
+                        active
+                          ? "border-accent bg-accent-soft shadow-[inset_0_0_0_1px_var(--color-accent)]"
+                          : "border-line-2 bg-surface shadow-card hover:border-control-border hover:bg-surface-3"
                       )}
                     >
-                      {c.name}
-                    </span>
-                    <span className="truncate text-[10.5px] leading-tight text-ink-3">
-                      {c.qualification}
-                    </span>
-                  </Link>
+                      <span className="min-w-0 flex-1">
+                        <span
+                          className={cn(
+                            "block truncate text-body font-semibold",
+                            active ? "text-accent" : "text-ink"
+                          )}
+                        >
+                          {c.name}
+                        </span>
+                        <span className="block truncate text-caption text-ink-3">{c.qualification}</span>
+                      </span>
+                      {/* The chosen consultant: a tick as well as the accent ground. */}
+                      {active && (
+                        <CheckCircle2 size={16} strokeWidth={2} aria-hidden className="shrink-0 text-accent" />
+                      )}
+                    </Link>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           </Panel>
 
-          {/* ── 3 · Day and slot ───────────────────────────────────────── */}
+          {/* ── Day and slot ──────────────────────────────────────────────── */}
           <Panel
-            className="mb-4"
-            bodyClassName="p-[16px]"
-            title={<StepTitle n={3} label="Day & Slot" />}
+            className="mb-[20px]"
+            title="Day & Slot"
             actions={<DayNav day={day} today={today} carry={carry} q={q} />}
           >
             {!chosen ? (
-              <p className="text-[12px] text-ink-3">
+              <p className="text-label text-ink-3">
                 Choose a consultant above to see their free slots on {fmtDate(day)}.
               </p>
             ) : (
               <>
                 {SESSIONS.map((session) => (
-                  <div key={session.name} className="mb-2.5 last:mb-0">
-                    <p className="microlabel mb-1.5">
+                  <div key={session.name} className="mb-[18px] last:mb-0">
+                    <p className="microlabel mb-[8px]">
                       {session.name} · {slotLabel(session.slots[0])} –{" "}
                       {slotLabel(session.slots[session.slots.length - 1])}
                     </p>
-                    <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
+                    <div className="grid grid-cols-3 gap-[6px] min-[420px]:grid-cols-4 sm:grid-cols-6 lg:grid-cols-8">
                       {session.slots.map((slot) => {
                         const holder = taken.get(slot);
                         const gone = !holder && passed(slot);
@@ -445,13 +436,18 @@ export default async function BookAppointmentPage({
                                 CHIP,
                                 holder || gone
                                   ? "cursor-not-allowed border-line bg-surface-2 text-ink-3"
-                                  : "cursor-pointer border-line-2 bg-white text-ink shadow-[var(--shadow-card)] hover:border-accent-border hover:bg-accent-soft",
-                                "peer-checked:border-accent peer-checked:bg-accent-soft peer-checked:text-accent",
+                                  : "cursor-pointer border-line-2 bg-surface text-ink shadow-card hover:border-accent-border hover:bg-accent-soft",
+                                "peer-checked:border-accent peer-checked:bg-accent-soft peer-checked:text-accent peer-checked:shadow-[inset_0_0_0_1px_var(--color-accent)]",
                                 "peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-accent"
                               )}
                             >
-                              <span className="tnum text-[12px] font-semibold">{slotLabel(slot)}</span>
-                              <span className="mt-[3px] w-full truncate text-center text-[10px] text-ink-3">
+                              <span className="tnum text-body-sm leading-[16px] font-semibold">{slotLabel(slot)}</span>
+                              <span
+                                className={cn(
+                                  "w-full truncate text-center text-micro leading-[14px]",
+                                  holder ? "text-ink-2" : "text-ink-3"
+                                )}
+                              >
                                 {holder ?? (gone ? "Passed" : "Free")}
                               </span>
                             </span>
@@ -462,7 +458,8 @@ export default async function BookAppointmentPage({
                   </div>
                 ))}
                 {free.length === 0 && (
-                  <p className="mt-1 text-[11.5px] text-warn">
+                  <p className="mt-[14px] flex items-start gap-[6px] text-label text-warn">
+                    <AlertTriangle size={14} strokeWidth={2} aria-hidden className="mt-[2px] shrink-0" />
                     {day.getTime() < startOfDay(today).getTime()
                       ? `${fmtDate(day)} has passed. Move to today or a later day.`
                       : bookedCount === SLOT_TIMES.length
@@ -474,8 +471,8 @@ export default async function BookAppointmentPage({
             )}
           </Panel>
 
-          {/* ── 4 · Reason ─────────────────────────────────────────────── */}
-          <Panel className="mb-4" bodyClassName="px-[20px] py-[16px]" title={<StepTitle n={4} label="Reason for Visit" />}>
+          {/* ── Reason for the visit ──────────────────────────────────────── */}
+          <Panel className="mb-[20px]" title="Reason for Visit">
             <FieldGrid>
               <Field
                 label="Presenting reason"
@@ -494,25 +491,28 @@ export default async function BookAppointmentPage({
             </FieldGrid>
           </Panel>
 
-          <div className="flex items-center justify-between gap-4 rounded-md border border-line bg-white px-3.5 py-2.5 shadow-[var(--shadow-card)]">
+          <FormFooter
+            action={
+              <SubmitButton size="lg" disabled={!chosen || free.length === 0 || fuClosed}>
+                <CalendarPlus size={15} strokeWidth={2} />
+                Book Slot
+              </SubmitButton>
+            }
+          >
             {chosen ? (
-              <p className="text-[11.5px] text-ink-3">
+              <p>
                 The slot is held for{" "}
                 <span className="font-semibold text-ink">{selectedPatient.name}</span> with{" "}
                 <span className="font-semibold text-ink">{chosen.name}</span>. The OPD encounter is
                 opened when they report to the desk, not now.
               </p>
             ) : (
-              <p className="text-[11.5px] text-ink-3">
+              <p>
                 Choose a consultant and a slot for{" "}
                 <span className="font-semibold text-ink">{selectedPatient.name}</span> before booking.
               </p>
             )}
-            <SubmitButton size="lg" disabled={!chosen || free.length === 0 || fuClosed}>
-              <CalendarPlus size={15} strokeWidth={2} />
-              Book Slot
-            </SubmitButton>
-          </div>
+          </FormFooter>
         </form>
       )}
     </>
@@ -542,7 +542,7 @@ function NoConsultants() {
           message="No active specialty has a consultant yet. An administrator adds them in Masters, under Specialties and Consultants."
           action={
             <Link href="/appointments" className={buttonVariants({ variant: "secondary" })}>
-              Back to appointments
+              Back to Appointments
             </Link>
           }
         />
@@ -551,7 +551,14 @@ function NoConsultants() {
   );
 }
 
-/** Day stepper for the slot picker — links only, so it can live inside the form. */
+/** One step of the previous / next pair: a square, quiet control (the Appointments header's DayNav). */
+const STEP =
+  "inline-flex h-[32px] w-[34px] items-center justify-center text-ink-2 hover:bg-surface-3 hover:text-ink active:bg-surface-2 motion-safe:transition-colors pointer-coarse:h-[38px] pointer-coarse:w-[40px]";
+
+/**
+ * Day stepper for the slot picker: previous day, the day shown, next day, in
+ * one bordered control. Links only, so it can live inside the form.
+ */
 function DayNav({
   day,
   today,
@@ -570,20 +577,23 @@ function DayNav({
       slot: undefined,
       date: isoDate(addDays(day, n)),
     });
-  const arrow =
-    "inline-flex h-7 w-7 items-center justify-center rounded-[5px] border border-line-2 bg-white text-ink-2 hover:border-ink-3/40 hover:bg-surface-3";
 
   return (
-    <span className="flex items-center gap-1.5">
-      <Link href={step(-1)} aria-label="Previous day" className={arrow}>
-        <ChevronLeft size={14} strokeWidth={2} />
+    <span className="inline-flex max-w-full items-stretch rounded-control border border-control-border bg-surface shadow-card">
+      <Link href={step(-1)} aria-label="Previous day" title="Previous day" className={cn(STEP, "rounded-l-[7px]")}>
+        <ChevronLeft size={16} strokeWidth={2} aria-hidden />
       </Link>
-      <span className="tnum min-w-[124px] text-center text-[12px] font-medium text-ink">
+      <span className="flex min-w-[128px] items-center justify-center gap-[6px] border-x border-line px-[10px] text-label font-medium text-ink tnum">
+        <CalendarDays size={14} strokeWidth={2} aria-hidden className="shrink-0 text-ink-3" />
         {fmtDate(day)}
-        {isSameDay(day, today) && <span className="ml-1.5 text-[11px] text-ink-3">today</span>}
+        {isSameDay(day, today) && (
+          <span className="inline-flex items-center rounded-chip border border-accent-border bg-accent-soft px-[6px] text-micro font-semibold text-accent">
+            today
+          </span>
+        )}
       </span>
-      <Link href={step(1)} aria-label="Next day" className={arrow}>
-        <ChevronRight size={14} strokeWidth={2} />
+      <Link href={step(1)} aria-label="Next day" title="Next day" className={cn(STEP, "rounded-r-[7px]")}>
+        <ChevronRight size={16} strokeWidth={2} aria-hidden />
       </Link>
     </span>
   );

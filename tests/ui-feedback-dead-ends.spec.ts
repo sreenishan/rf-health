@@ -402,13 +402,13 @@ test("UI-12: a raised bill's screen opens from Bill History and the record; prin
   await page.waitForURL(new RegExp(`/billing/${encounterId}$`));
   await expect(page.getByRole("heading", { name: "Void This Bill" })).toBeVisible();
 
-  // The record's Documents: the bill with its number and time, and Open bill for billing.
+  // The record's Documents: the bill with its number and time, and Open Bill for billing.
   await page.goto(`${patientHref}?tab=documents`);
   const doc = page.locator(`[data-document="bill-${encounterId}"]`);
   await expect(doc.locator("[data-document-number]")).toHaveText(billNo);
   await expect(doc).toContainText(/\d{1,2}:\d{2}\s?(am|pm)/i);
-  await expect(doc.getByRole("link", { name: /^Open bill/ })).toHaveAttribute("href", `/billing/${encounterId}`);
-  // Rows without Open bill keep its width, so every row's date and Print line up.
+  await expect(doc.getByRole("link", { name: /^Open Bill/ })).toHaveAttribute("href", `/billing/${encounterId}`);
+  // Rows without Open Bill keep its width, so every row's date and Print line up.
   const printEdges = await page
     .locator("[data-document]")
     .evaluateAll((rows) =>
@@ -424,7 +424,7 @@ test("UI-12: a raised bill's screen opens from Bill History and the record; prin
   await signInAs(page, "insurance");
   await page.goto(`${patientHref}?tab=documents`);
   await expect(page.locator(`[data-document="bill-${encounterId}"]`)).toHaveCount(1);
-  await expect(page.locator(`[data-document="bill-${encounterId}"]`).getByRole("link", { name: /^Open bill/ })).toHaveCount(0);
+  await expect(page.locator(`[data-document="bill-${encounterId}"]`).getByRole("link", { name: /^Open Bill/ })).toHaveCount(0);
   await expect(page.locator("[data-open-bill-spacer]"), "no space kept for a button this role never gets").toHaveCount(0);
   await expectEveryLinkOpens(page, "insurance");
 

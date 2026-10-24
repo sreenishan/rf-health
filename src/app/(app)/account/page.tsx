@@ -6,15 +6,32 @@ import { ROLE_LABEL } from "@/lib/constants";
 import { PASSWORD_MIN_LENGTH, PASSWORD_RULE } from "@/lib/passwords";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
+import { Notice } from "@/components/ui/notice";
 import { PageHeader, Panel, Stat } from "@/components/ui/panel";
 
 export const dynamic = "force-dynamic";
+
+/** Two letters for the monogram: the first and last word of the name, an honorific ("Dr.") skipped. */
+function initialsOf(name: string): string {
+  const words = name
+    .replace(/^(Dr|Sr|Mr|Mrs|Ms)\.\s+/i, "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const first = words[0]?.charAt(0) ?? "";
+  const last = words.length > 1 ? words[words.length - 1].charAt(0) : "";
+  return (first + last).toUpperCase();
+}
 
 /**
  * Your own account: who you are signed in as, and changing your password.
  * After a password sign-in with a password someone else chose (seeded, or set
  * by an administrator), this is the only screen that opens until the user
  * chooses their own (HMIS-018, 150).
+ *
+ * Presentation: one column of panels (a settings page reads top to bottom);
+ * the identity panel carries the same navy monogram as the patient banner.
+ * The form, its fields, their names and its one submit button are unchanged.
  */
 export default async function AccountPage() {
   await requirePageAccess();
@@ -27,27 +44,33 @@ export default async function AccountPage() {
       <PageHeader title="My Account" subtitle="Your sign-in details" />
       <div className="grid max-w-[880px] gap-[20px]">
         {passwordChangeRequired && (
-          <div
+          <Notice
+            tone="warn"
             role="alert"
             data-password-change-required
-            className="flex gap-[12px] rounded-[12px] border border-warn-border bg-warn-soft px-[16px] py-[14px] text-[13.5px] leading-[20px] text-ink"
+            icon={ShieldAlert}
+            title="Choose your own password to continue"
           >
-            <ShieldAlert size={18} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0 text-warn" />
-            <div>
-              <p className="font-semibold">Choose your own password to continue</p>
-              <p className="mt-[2px] text-ink-2">
-                Your password was set for you, by an administrator or when the system was set up. Change it below
-                before opening any other screen. Use the password you just signed in with as the current password.
-              </p>
-            </div>
-          </div>
+            <p className="mt-[2px]">
+              Your password was set for you, by an administrator or when the system was set up. Change it below
+              before opening any other screen. Use the password you just signed in with as the current password.
+            </p>
+          </Notice>
         )}
 
-        <Panel title="Signed In As" bodyClassName="px-[20px] py-[16px]">
-          <div className="flex flex-wrap gap-x-[40px] gap-y-[12px]">
-            <Stat label="Name" value={user.name} />
-            <Stat label="Username" value={user.username ?? "Not set"} />
-            <Stat label="Role" value={ROLE_LABEL[user.role] ?? user.role} />
+        <Panel title="Signed In As" bodyClassName="px-gutter py-[18px]">
+          <div className="flex flex-wrap items-center gap-x-[20px] gap-y-[14px]">
+            <span
+              aria-hidden
+              className="flex h-[48px] w-[48px] shrink-0 items-center justify-center rounded-full bg-rail text-[15px] font-semibold tracking-[0.02em] text-white"
+            >
+              {initialsOf(user.name)}
+            </span>
+            <div className="grid min-w-0 flex-1 basis-[240px] grid-cols-1 gap-x-[32px] gap-y-[12px] sm:grid-cols-3">
+              <Stat label="Name" value={user.name} />
+              <Stat label="Username" value={user.username ?? "Not set"} />
+              <Stat label="Role" value={ROLE_LABEL[user.role] ?? user.role} />
+            </div>
           </div>
         </Panel>
 

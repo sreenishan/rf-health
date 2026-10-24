@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Search, UserPlus, UserRoundSearch } from "lucide-react";
+import { FigureValue, type FigureTone } from "@/components/ui/stat";
 import { asc, desc, ilike, or, sql } from "drizzle-orm";
 import { db, patient, type Patient } from "@/lib/db";
 import { ageSex, cn, fmtDate } from "@/lib/utils";
@@ -13,27 +14,33 @@ import { ApptStatus } from "../_components/ui";
 import { withParams } from "./scheduling";
 
 /**
- * The bespoke layer the two scheduling screens share — the instrument-panel
- * figure, the numbered step head, and the patient picker that both the booking
- * form and casualty intake open with. Nothing here is general enough for
- * `@/components/ui`; it is this module's own dialect.
+ * The layer the scheduling screens share: the patient picker that the booking
+ * form and the casualty intake open with, the specialty chips and form footer
+ * of the booking forms (/appointments/new, /patients/[id]/book-opd,
+ * /appointments/[id]), and the casualty board's reading. Built from the shared
+ * design-system pieces (`@/components/ui/*`; the booking screens' notices are
+ * the shared `ui/notice.tsx`); what is left here is this module's own
+ * arrangement of them.
  */
 
-/* ── Instrument panel ─────────────────────────────────────────────────────── */
+/* ── Readings ─────────────────────────────────────────────────────────────── */
 
-const FIGURE_TONE = {
-  default: "text-ink",
-  muted: "text-ink-3",
-  info: "text-info",
-  ok: "text-ok",
-  warn: "text-warn",
-  critical: "text-critical",
-} as const;
+/** A reading's tone on the shared figure scale ("muted" is the scale's quiet ink). */
+const READING_TONE = {
+  default: "default",
+  muted: "quiet",
+  info: "info",
+  ok: "ok",
+  warn: "warn",
+  critical: "critical",
+} as const satisfies Record<string, FigureTone>;
 
 /**
- * One reading above a board: a large tabular numeral under a small uppercase
- * caption. The figure is the headline and the caption is the fine print — at a
- * counter this strip is read at arm's length, before anything else on screen.
+ * One reading in a stat strip: the shared Stat (its `.microlabel` caption) with
+ * the number on the shared figure scale (FigureValue, 22/28). Its last caller is
+ * the casualty board (/emergency), which moves onto StatValue / Stat directly in
+ * Wave 3; until then this adapter keeps that screen's API and puts it on the one
+ * figure scale. The scheduling screens use the shared pieces themselves.
  */
 export function Figure({
   label,
@@ -43,32 +50,25 @@ export function Figure({
 }: {
   label: string;
   value: React.ReactNode;
-  tone?: keyof typeof FIGURE_TONE;
+  tone?: keyof typeof READING_TONE;
   after?: React.ReactNode;
 }) {
   return (
     <Stat
       label={label}
       value={
-        <span className="flex items-baseline gap-2.5">
-          <span
-            className={cn(
-              "text-[24px] font-semibold leading-none tracking-[-0.03em]",
-              FIGURE_TONE[tone]
-            )}
-          >
-            {value}
-          </span>
-          {after && <span className="self-center">{after}</span>}
+        <span className="flex flex-wrap items-center gap-x-[10px] gap-y-[4px]">
+          <FigureValue value={value} size="md" tone={READING_TONE[tone]} />
+          {after}
         </span>
       }
     />
   );
 }
 
-/** Hairline between readings — a strip of figures, not a row of cards. */
+/** The hairline between groups of readings in a stat strip (with Figure, for /emergency until Wave 3). */
 export function FigureRule() {
-  return <span aria-hidden className="h-8 w-px shrink-0 self-center bg-line" />;
+  return <span aria-hidden className="h-[32px] w-px shrink-0 self-center bg-line" />;
 }
 
 /** How much of the day is spoken for. Flat and square-ended, like the ward meter. */
@@ -93,7 +93,11 @@ export function FillMeter({
 
 /* ── Forms ────────────────────────────────────────────────────────────────── */
 
-/** Numbered step head. Neutral, not accent: a sequence marker is not an action. */
+/**
+ * Numbered step head. The scheduling screens title their steps with Panel's
+ * string title and `note` instead; this stays only for the casualty intake
+ * (/emergency/new), which moves to Panel `note` in Wave 3.
+ */
 export function StepTitle({ n, label, note }: { n: number; label: string; note?: string }) {
   return (
     <span className="flex min-w-0 items-center gap-2">
@@ -143,19 +147,26 @@ export async function searchPatients(q: string): Promise<Patient[]> {
 /** In place of "Register Patient" for a role that cannot open it (CD-1; GAP-024 is the owner's). */
 export const ASK_FRONT_DESK = "Ask the front desk to register the patient.";
 
+
 /**
  * Step 1 on both scheduling forms. Once a patient is chosen the search
  * collapses to the standard identity strip, so the rest of the form is filled
  * in with the patient's allergies and blood group already on screen.
  *
- * A search that finds nobody offers "Register Patient" only to a role that may
- * open /patients/new (`canRegister`: canAccess for the signed-in role, as every
- * link to another module's screen is checked); any other role (a nurse at the
- * casualty intake) is told to ask the front desk instead of being sent to No
- * access (CD-1).
+ * "Register Patient" is on offer whenever the search is open, whatever it
+ * finds (D-46 / UI-45), but only to a role that may open /patients/new
+ * (`canRegister`: canAccess for the signed-in role, as every link to another
+ * module's screen is checked): in the panel header beside the matches, or as
+ * the empty state's action when nothing matches, so it shows once. Any other
+ * role (a nurse at the casualty intake) is never offered it: a search that
+ * finds nobody tells them to ask the front desk instead of sending them to No
+ * access (CD-1). D-46's return to the form after registering needs the
+ * registration form and its action to carry a return address; not built here.
+ *
+ * Titled "Patient" with the caller's `note` beside it (Panel `note`); the
+ * search sits on a tinted band above the matches.
  */
 export async function PatientPicker({
-  step,
   path,
   carry,
   q,
@@ -163,6 +174,7 @@ export async function PatientPicker({
   note,
   canRegister,
 }: {
+  /** The step's place in the form (1 on both forms). Kept for the callers; the panels' order says it. */
   step: number;
   /** The form's own route — the search posts back to it as a GET. */
   path: string;
@@ -184,8 +196,8 @@ export async function PatientPicker({
               href={withParams(path, { ...carry, q })}
               className={buttonVariants({ variant: "secondary", size: "sm" })}
             >
-              <UserRoundSearch size={13} strokeWidth={2} />
-              Change patient
+              <UserRoundSearch size={13} strokeWidth={2} aria-hidden />
+              Change Patient
             </Link>
           }
         />
@@ -195,43 +207,62 @@ export async function PatientPicker({
   }
 
   const results = await searchPatients(q);
+  // The basis beside the title. The callers' notes were written for the old
+  // numbered head ("· for Dr ..."); the panel title sets its note apart
+  // itself, so a leading separator is dropped.
+  const basis = note?.replace(/^\s*·\s*/, "") || undefined;
 
   return (
     <Panel
-      className="mb-4"
+      className="mb-[20px]"
       bodyClassName="p-0"
-      title={<StepTitle n={step} label="Patient" note={note} />}
+      title="Patient"
+      note={basis}
       actions={
-        <span className="text-[11px] text-ink-3">
-          {q ? `${results.length} matching “${q}”` : "Most recent registrations"}
-        </span>
+        <>
+          <span className="text-label text-ink-3">
+            {q ? `${results.length} matching “${q}”` : "Most recent registrations"}
+          </span>
+          {/* D-46: on offer while the search lists patients too (with no match it
+              is the empty state's action below instead). */}
+          {canRegister && results.length > 0 && (
+            <Link href="/patients/new" className={buttonVariants({ variant: "outline", size: "sm" })}>
+              <UserPlus size={13} strokeWidth={2} aria-hidden />
+              Register Patient
+            </Link>
+          )}
+        </>
       }
     >
       {/* GET, not client state: the search term becomes `?q=` and everything
           already chosen rides along in hidden fields, so a search never loses
           the slot the clerk came in from. */}
-      <form method="get" action={path} className="flex items-center gap-2 border-b border-line p-2.5">
+      <form
+        method="get"
+        action={path}
+        className="flex items-center gap-[8px] border-b border-line bg-surface-3 px-gutter-sm py-[12px] sm:px-gutter"
+      >
         {Object.entries(carry).map(([k, v]) =>
           v === undefined || String(v).trim() === "" ? null : (
             <input key={k} type="hidden" name={k} value={String(v)} />
           )
         )}
-        <span className="relative flex-1">
+        <span className="relative min-w-0 flex-1">
           <Search
-            size={13}
+            size={15}
             strokeWidth={2}
             aria-hidden
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3"
+            className="pointer-events-none absolute left-[11px] top-1/2 -translate-y-1/2 text-ink-3"
           />
           <Input
             name="q"
             defaultValue={q}
             aria-label="Search patients by name, UHID or phone"
             placeholder="Name, UHID or phone, e.g. Meenakshi Iyer, RFH/2026/00042, 98450…"
-            className="pl-7"
+            className="pl-[34px]"
           />
         </span>
-        <button type="submit" className={buttonVariants({ variant: "secondary", size: "md" })}>
+        <button type="submit" className={cn(buttonVariants({ variant: "secondary", size: "md" }), "shrink-0")}>
           Search
         </button>
       </form>
@@ -248,11 +279,11 @@ export async function PatientPicker({
           action={
             canRegister ? (
               <Link href="/patients/new" className={buttonVariants({ size: "md" })}>
-                <UserPlus size={14} strokeWidth={2} />
+                <UserPlus size={14} strokeWidth={2} aria-hidden />
                 Register Patient
               </Link>
             ) : (
-              <p data-register-hint className="text-[13px] font-medium leading-[20px] text-ink-2">
+              <p data-register-hint className="text-body font-medium text-ink-2">
                 {ASK_FRONT_DESK}
               </p>
             )
@@ -263,19 +294,21 @@ export async function PatientPicker({
           <THead>
             <tr>
               <TH>Patient</TH>
-              <TH className="w-[136px]">UHID</TH>
-              <TH className="w-[82px]">Age / Sex</TH>
-              <TH className="w-[124px]">Phone</TH>
-              <TH className="w-[150px]">Registered</TH>
+              <TH className="w-[150px]">UHID</TH>
+              <TH className="w-[96px]">Age / Sex</TH>
+              <TH className="w-[132px]">Phone</TH>
+              {/* When the file was opened: the least needed fact, left to wider screens. */}
+              <TH className="w-[160px] max-md:hidden">Registered</TH>
             </tr>
           </THead>
           <TBody>
             {results.map((p) => (
               <TR key={p.id} clickable className="relative">
                 <TD className="whitespace-nowrap">
+                  {/* The name is the row's one link, stretched over the whole row. */}
                   <Link
                     href={withParams(path, { ...carry, q, patientId: p.id })}
-                    className="font-semibold tracking-[-0.005em] text-ink after:absolute after:inset-0 hover:text-accent"
+                    className="font-semibold text-ink underline-offset-2 after:absolute after:inset-0 hover:text-accent hover:underline"
                   >
                     {p.name}
                   </Link>
@@ -283,12 +316,90 @@ export async function PatientPicker({
                 <TDCode>{p.uhid}</TDCode>
                 <TD className="tnum text-ink-2">{ageSex(p.age, p.sex)}</TD>
                 <TD className="tnum text-ink-2">{p.phone}</TD>
-                <TD className="text-[12px] text-ink-2">{fmtDate(p.createdAt)}</TD>
+                <TD className="text-label text-ink-3 max-md:hidden">{fmtDate(p.createdAt)}</TD>
               </TR>
             ))}
           </TBody>
         </Table>
       )}
     </Panel>
+  );
+}
+
+/* ── Booking form pieces ──────────────────────────────────────────────────── */
+
+/** One specialty chip: its link, its word, whether it is the one shown, and an optional count. */
+export type ChoiceChip = { href: string; label: string; current: boolean; count?: number };
+
+/**
+ * The specialty chips of the booking forms: one link per specialty, the
+ * current one marked. The look and size of the shared FilterChips
+ * (ui/filter-chips.tsx, class for class), with the two differences the
+ * booking screens and their tests rely on: the current chip carries
+ * aria-current="true" (a choice inside a form, not the page's own filter),
+ * and every link is named by its label alone (aria-label), so a count beside
+ * it stays supplementary. Once FilterChips takes an aria-current option and
+ * a label-only name (an edit to a Wave 1 file), the booking screens can use
+ * it and this copy goes.
+ */
+export function ChoiceChips({ items, className }: { items: ChoiceChip[]; className?: string }) {
+  return (
+    <ul className={cn("flex flex-wrap gap-[6px]", className)}>
+      {items.map((it) => (
+        <li key={it.href}>
+          <Link
+            href={it.href}
+            aria-current={it.current ? "true" : undefined}
+            aria-label={it.label}
+            className={cn(
+              "inline-flex h-[30px] items-center gap-[6px] whitespace-nowrap rounded-full border px-[11px] text-label motion-safe:transition-colors pointer-coarse:h-[36px]",
+              it.current
+                ? "border-accent-border bg-accent-soft font-semibold text-accent"
+                : "border-line bg-surface text-ink-2 hover:border-line-2 hover:bg-surface-3 hover:text-ink active:bg-surface-2"
+            )}
+          >
+            {it.label}
+            {it.count !== undefined && (
+              <span
+                aria-hidden
+                className={cn(
+                  "min-w-[20px] rounded-full px-[6px] text-center text-micro font-semibold tnum",
+                  it.current ? "bg-surface text-accent" : it.count ? "bg-surface-2 text-ink-2" : "text-ink-3"
+                )}
+              >
+                {it.count.toLocaleString("en-IN")}
+              </span>
+            )}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * The last row of a booking form: what submitting does, in a sentence, and the
+ * one primary button (the full width on a phone). On the card surface, so it
+ * reads as the form's conclusion rather than another step.
+ */
+export function FormFooter({
+  children,
+  action,
+  className,
+}: {
+  children: React.ReactNode;
+  action: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex flex-col gap-[12px] rounded-card border border-line bg-surface px-gutter-sm py-[14px] shadow-card sm:flex-row sm:items-center sm:justify-between sm:px-gutter",
+        className
+      )}
+    >
+      <div className="min-w-0 text-label text-ink-3">{children}</div>
+      <div className="flex shrink-0 flex-col sm:flex-row">{action}</div>
+    </div>
   );
 }
