@@ -112,6 +112,9 @@ const RADIOLOGY_TONE: Record<string, Tone> = { ordered: "neutral", performed: "i
 /** The side rail's panel body: its rail list sits on the panel's gutters. */
 const RAIL_BODY = "px-gutter-sm py-[4px] sm:px-gutter";
 
+/** A Visit Summary count cell: 14px sides (18px elsewhere) and a label that never wraps ("OUT-PATIENT"). */
+const VISIT_COUNT_CELL = "justify-between px-[14px] sm:px-[14px] [&_.microlabel]:whitespace-nowrap";
+
 export default async function PatientProfilePage({
   params,
   searchParams,
@@ -1043,16 +1046,18 @@ function Overview({
           ) : (
             <>
               {/* The three counts as one figure strip: cells on hairline gaps, as on the OPD Queue.
-                  Each number sits at the foot of its cell: in the narrow side column
-                  "Out-patient" wraps, and the three numbers still share one line. */}
-              <ul className="grid grid-cols-3 gap-px border-b border-line bg-line">
-                <StatCell label="Visits" className="justify-between">
+                  In the narrow side column (about 300px at 1280) equal thirds broke "Out-patient"
+                  at its hyphen, so each column takes its label's width (labels never wrap) and
+                  shares out the rest, on slightly tighter cell padding. Each number still sits at
+                  the foot of its cell, on one line with the others. */}
+              <ul className="grid grid-cols-[repeat(3,auto)] gap-px border-b border-line bg-line">
+                <StatCell label="Visits" className={VISIT_COUNT_CELL}>
                   <FigureValue value={seen.length} size="md" className="mt-[6px]" />
                 </StatCell>
-                <StatCell label="Out-patient" className="justify-between">
+                <StatCell label="Out-patient" className={VISIT_COUNT_CELL}>
                   <FigureValue value={opdCount} size="md" className="mt-[6px]" />
                 </StatCell>
-                <StatCell label="Inpatient" className="justify-between">
+                <StatCell label="Inpatient" className={VISIT_COUNT_CELL}>
                   <FigureValue value={ipdCount} size="md" className="mt-[6px]" />
                 </StatCell>
               </ul>
