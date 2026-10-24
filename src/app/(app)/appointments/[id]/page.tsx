@@ -75,6 +75,7 @@ import { isClosedVisit } from "@/lib/visit-closure";
 import { recorderNames } from "@/lib/signers";
 import { VisitClosedPanel } from "@/components/visit-closure";
 import { FollowUpBadges } from "../../follow-ups/_lib/follow-up-ui";
+import { DateDotUnits, DateTimeUnits, HeldName, TimeUnit } from "@/components/nowrap-units";
 import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
@@ -229,16 +230,25 @@ export default async function AppointmentPage({
 
       {/* The booking at a glance: one card of facts with hairline separators,
           each value on the shared figure scale (FigureValue xs, a record-header
-          reading), as on the follow-up record. Test hook: the "Status"
-          micro-label's parent holds the appointment's status pill. */}
-      <section aria-label="Appointment summary" className="mb-[20px]">
+          reading), as on the follow-up record. Two rows of three until the
+          card is wide enough for six cells with every value on one line
+          (1400px, measured on the card); dates, times and a consultant's
+          title and first name are no-wrap units, so a value that must wrap
+          breaks between them ("24 Oct 2026," / "7:13 am"), never inside one.
+          Test hook: the "Status" micro-label's parent holds the appointment's
+          status pill. */}
+      <section aria-label="Appointment summary" className="@container mb-[20px]">
         <Card as="div">
-          <ul className="grid grid-cols-2 gap-px bg-line md:grid-cols-3 xl:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.5fr)_repeat(2,minmax(0,1fr))]">
+          <ul className="grid grid-cols-2 gap-px bg-line md:grid-cols-3 @min-[1400px]:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.5fr)_repeat(2,minmax(0,1fr))]">
             <StatCell label="Slot" icon={<CalendarClock />}>
-              <FigureValue value={`${fmtDate(appt.slotAt)} · ${fmtTime(appt.slotAt)}`} size="xs" className="mt-[6px]" />
+              <FigureValue
+                value={<DateDotUnits at={appt.slotAt} then={<TimeUnit at={appt.slotAt} />} />}
+                size="xs"
+                className="mt-[6px]"
+              />
             </StatCell>
             <StatCell label="Consultant" icon={<Stethoscope />}>
-              <FigureValue value={row.consultant.name} size="xs" className="mt-[6px]" />
+              <FigureValue value={<HeldName name={row.consultant.name} />} size="xs" className="mt-[6px]" />
             </StatCell>
             <StatCell label="Department" icon={<Building2 />}>
               <FigureValue value={appt.department} size="xs" className="mt-[6px]" />
@@ -252,7 +262,7 @@ export default async function AppointmentPage({
               />
             </StatCell>
             <StatCell label="Booked" icon={<CalendarPlus />}>
-              <FigureValue value={fmtDateTime(appt.createdAt)} size="xs" className="mt-[6px]" />
+              <FigureValue value={<DateTimeUnits at={appt.createdAt} />} size="xs" className="mt-[6px]" />
             </StatCell>
             <StatCell label="Status" icon={<BadgeCheck />}>
               <span className="mt-[8px] flex">
@@ -302,7 +312,7 @@ export default async function AppointmentPage({
               <FigureValue value={`#${visit.encounter.id}`} size="xs" className="mt-[6px]" />
             </StatCell>
             <StatCell label="Opened">
-              <FigureValue value={fmtDateTime(visit.encounter.startedAt)} size="xs" className="mt-[6px]" />
+              <FigureValue value={<DateTimeUnits at={visit.encounter.startedAt} />} size="xs" className="mt-[6px]" />
             </StatCell>
             <StatCell label="Billed to">
               <FigureValue

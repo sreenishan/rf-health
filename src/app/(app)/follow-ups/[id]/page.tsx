@@ -7,7 +7,8 @@ import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { auditEntries } from "@/lib/audit";
 import { followUpBookHref, followUpById, followUpFlags } from "@/lib/follow-up";
-import { fmtDate, fmtDateTime } from "@/lib/utils";
+import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
+import { DateDotUnits, HeldName } from "@/components/nowrap-units";
 import { AuditTrail } from "@/components/audit-trail";
 import { PatientHeader } from "@/components/patient-header";
 import { buttonVariants } from "@/components/ui/button";
@@ -103,11 +104,13 @@ export default async function FollowUpPage({ params }: { params: Promise<{ id: s
               <FigureValue value={fmtDate(f.dueOn)} size="xs" className="mt-[6px]" />
             </StatCell>
             <StatCell label="Consultant" icon={<Stethoscope strokeWidth={2} />} className={CELL}>
-              <FigureValue value={f.consultantName} size="xs" className="mt-[6px]" />
+              <FigureValue value={<HeldName name={f.consultantName} />} size="xs" className="mt-[6px]" />
             </StatCell>
-            <StatCell label="Recommended" icon={<UserRound strokeWidth={2} />} className={CELL}>
+            {/* The longest value ("30 Sept 2026 · Dr. Ramesh Varma") takes a larger share of the row, so it
+                reads on one line at 1440; narrower, it breaks after the date's dot, never inside the name. */}
+            <StatCell label="Recommended" icon={<UserRound strokeWidth={2} />} className={cn(CELL, "grow-[1.6]")}>
               <FigureValue
-                value={`${fmtDate(f.createdAt)}${f.createdByName ? ` · ${f.createdByName}` : ""}`}
+                value={<DateDotUnits at={f.createdAt} then={f.createdByName ?? undefined} />}
                 size="xs"
                 className="mt-[6px]"
               />

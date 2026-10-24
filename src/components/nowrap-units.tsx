@@ -1,0 +1,58 @@
+import * as React from "react";
+import { fmtDate, fmtTime } from "@/lib/utils";
+
+/**
+ * Values that must not break mid-unit on a figure card or in a narrow cell. Each renders the same text as the
+ * plain string it replaces (tests read the text), only grouped into no-wrap units, so a narrow line breaks
+ * between units, never inside one: "24 Oct 2026," then "7:13 am", never "7:13" then "am".
+ *
+ * Server-compatible: no "use client", no hooks.
+ */
+
+/** "24 Oct 2026, 7:13 am" (fmtDateTime's text), as a date unit and a time unit. */
+export function DateTimeUnits({ at }: { at: Date | null | undefined }) {
+  if (!at) return <>{fmtDate(at)}</>;
+  return (
+    <>
+      <span className="whitespace-nowrap">{fmtDate(at)},</span> <span className="whitespace-nowrap">{fmtTime(at)}</span>
+    </>
+  );
+}
+
+/**
+ * "24 Oct 2026 · 5:45 pm", or "30 Sept 2026 · Dr. Ramesh Varma": a date, a dot and what follows. The dot stays
+ * with the date, so a wrapped line never starts with it.
+ */
+export function DateDotUnits({ at, then }: { at: Date | null | undefined; then?: React.ReactNode }) {
+  return (
+    <>
+      <span className="whitespace-nowrap">
+        {fmtDate(at)}
+        {then ? " ·" : ""}
+      </span>
+      {then ? <> {typeof then === "string" ? <HeldName name={then} /> : then}</> : null}
+    </>
+  );
+}
+
+/** A time ("5:45 pm") as one unit. */
+export function TimeUnit({ at }: { at: Date | null | undefined }) {
+  return <span className="whitespace-nowrap">{fmtTime(at)}</span>;
+}
+
+/**
+ * A name with a title ("Dr. Anitha Reddy"): the title and the next word are one unit, so a narrow line never
+ * ends on "Dr.". The text is unchanged.
+ */
+export function HeldName({ name }: { name: string }) {
+  const m = /^(\S+\.)\s+(\S+)([\s\S]*)$/.exec(name);
+  if (!m) return <>{name}</>;
+  return (
+    <>
+      <span className="whitespace-nowrap">
+        {m[1]} {m[2]}
+      </span>
+      {m[3]}
+    </>
+  );
+}
