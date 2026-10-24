@@ -16,11 +16,11 @@ import {
 } from "@/lib/surgery";
 import { cn, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientCell } from "@/components/patient-cell";
-import { STACK_860 } from "@/components/ui/stacked-table";
+import { STACK_860, stackCell } from "@/components/ui/stacked-table";
 import { Badge } from "@/components/ui/badge";
 import { TextLink } from "@/components/ui/card";
 import { EmptyState, Panel } from "@/components/ui/panel";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
 import { TONE_FILL } from "@/components/ui/tone";
 import type { PatientOrder, SurgeryEventRow, SurgeryRow } from "./queries";
 
@@ -110,54 +110,45 @@ export function SurgeriesTable({
   showReason?: boolean;
   now?: Date;
 }) {
-  // The surgery list (with the patient column) is a 900px table. Without the patient column (the patient
-  // record's Surgeries tab, full width) it is a table from 860px of card, a 1024 window giving it about 900px,
-  // and stacked records below (STACK_860), so the status and Open never go behind a sideways scroll.
-  const stack = !showPatient;
+  // One table on both: the surgery list (with the patient column) and the patient record's Surgeries tab. A
+  // table from 860px of card (a 1024 window gives it about 900px), stacked records below (STACK_860), so the
+  // status and Open never go behind a sideways scroll; on the list the patient leads each stacked record. The
+  // table sets no minimum width of its own, and the cancellation line is capped on its text (a table cell
+  // ignores max-width), so a long reason cannot push the status and Open past the card.
   const S = STACK_860;
-  /** A body cell: the shared TD on the list; on the record, a cell that stacks (with its caption, when labelled). */
+  /** A body cell that stacks (with its caption, when labelled). */
   const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
-    stack ? cn(S.cell, o.label && S.labelled, o.full && S.full, o.end && S.end, className) : cn(TD_LOOK, className);
-  const nowrap = stack ? "@min-[860px]:whitespace-nowrap" : "whitespace-nowrap";
+    stackCell(S, o, className);
+  const nowrap = "@min-[860px]:whitespace-nowrap";
   // Two-line cells sit on 10px of padding in the table (wave 4); a stacked record sets its own rhythm.
-  const roomy = stack ? "@min-[860px]:py-[10px]" : "py-[10px]";
-  const table = (
-      <Table
-        role={stack ? "table" : undefined}
-        className={stack ? S.table : "min-w-[900px]"}
-      >
-        <THead role={stack ? "rowgroup" : undefined} className={stack ? S.head : undefined}>
-          <tr role={stack ? "row" : undefined}>
-            <TH role={stack ? "columnheader" : undefined} className="w-[170px]">
+  const roomy = "@min-[860px]:py-[10px]";
+  return (
+    <div className="@container">
+      <Table role="table" className={S.table}>
+        <THead role="rowgroup" className={S.head}>
+          <tr role="row">
+            <TH role="columnheader" className="w-[170px]">
               When
             </TH>
-            <TH role={stack ? "columnheader" : undefined} className="w-[120px]">
+            <TH role="columnheader" className="w-[120px]">
               Theatre
             </TH>
-            {showPatient && <TH>Patient</TH>}
-            <TH role={stack ? "columnheader" : undefined}>Procedure</TH>
-            <TH role={stack ? "columnheader" : undefined}>Surgeon</TH>
-            <TH role={stack ? "columnheader" : undefined} className="w-[160px]">
+            {showPatient && <TH role="columnheader">Patient</TH>}
+            <TH role="columnheader">Procedure</TH>
+            <TH role="columnheader">Surgeon</TH>
+            <TH role="columnheader" className="w-[160px]">
               Status
             </TH>
-            {canOpen && <TH role={stack ? "columnheader" : undefined} className="w-[88px]" srLabel="Open" />}
+            {canOpen && <TH role="columnheader" className="w-[88px]" srLabel="Open" />}
           </tr>
         </THead>
-        <TBody role={stack ? "rowgroup" : undefined} className={stack ? S.body : undefined}>
+        <TBody role="rowgroup" className={S.body}>
           {rows.map((r) => (
-            <TR key={r.id} role={stack ? "row" : undefined} className={stack ? S.row : undefined}>
-              <td
-                role={stack ? "cell" : undefined}
-                data-label={stack ? "When" : undefined}
-                className={cell(cn(nowrap, roomy), { label: true })}
-              >
+            <TR key={r.id} role="row" className={S.row}>
+              <td role="cell" data-label="When" className={cell(cn(nowrap, roomy), { label: true })}>
                 <When row={r} now={now} />
               </td>
-              <td
-                role={stack ? "cell" : undefined}
-                data-label={stack ? "Theatre" : undefined}
-                className={cell(cn(nowrap, "text-ink-2"), { label: true })}
-              >
+              <td role="cell" data-label="Theatre" className={cell(cn(nowrap, "text-ink-2"), { label: true })}>
                 {r.theatre ?? (r.preferredTheatre ? (
                   <>
                     {r.preferredTheatre}
@@ -168,48 +159,44 @@ export function SurgeriesTable({
                 ))}
               </td>
               {showPatient && (
-                <TD className="py-[10px]">
+                // First in a stacked record (order applies to the grid only; a table row keeps its columns).
+                <td role="cell" className={cell(cn(roomy, "order-first @min-[860px]:order-none"), { full: true })}>
                   <PatientCell
                     name={r.patientName}
                     href={`/patients/${r.patientId}`}
                     uhid={r.uhid}
                     age={r.age}
                     sex={r.sex}
-                    className="whitespace-nowrap"
+                    className={nowrap}
                   />
-                </TD>
+                </td>
               )}
-              <td
-                role={stack ? "cell" : undefined}
-                data-label={stack ? "Procedure" : undefined}
-                className={cell(cn(stack ? undefined : "max-w-[300px]", roomy), { label: true, full: true })}
-              >
-                <span className={cn("block font-medium text-ink", stack && "@min-[860px]:max-w-[300px]")}>{r.procedureName}</span>
+              <td role="cell" data-label="Procedure" className={cell(roomy, { label: true, full: true })}>
+                <span className="block font-medium text-ink @min-[860px]:max-w-[300px]">{r.procedureName}</span>
                 {showReason && r.status === CANCELLED && r.statusReason && (
-                  <span className="mt-[2px] block truncate text-caption text-ink-3" title={r.statusReason}>
+                  <span
+                    className="mt-[2px] block truncate text-caption text-ink-3 @min-[860px]:max-w-[300px]"
+                    title={r.statusReason}
+                  >
                     Cancelled{r.statusAt ? ` ${fmtDateTime(r.statusAt)}` : ""}: {r.statusReason}
                   </span>
                 )}
               </td>
-              <td
-                role={stack ? "cell" : undefined}
-                data-label={stack ? "Surgeon" : undefined}
-                className={cell(cn(nowrap, roomy, "text-ink-2"), { label: true })}
-              >
+              <td role="cell" data-label="Surgeon" className={cell(cn(nowrap, roomy, "text-ink-2"), { label: true })}>
                 {r.surgeonName}
                 <span className="mt-[2px] block text-caption text-ink-3">{r.specialty}</span>
               </td>
-              <td role={stack ? "cell" : undefined} data-label={stack ? "Status" : undefined} className={cell(undefined, { label: true })}>
+              <td role="cell" data-label="Status" className={cell(undefined, { label: true })}>
                 <SurgeryBadge status={r.status} />
               </td>
               {canOpen && (
-                <td role={stack ? "cell" : undefined} className={cell(stack ? undefined : "text-right", { end: true })}>
+                <td role="cell" className={cell(undefined, { end: true })}>
                   <Link
                     href={`/surgeries/${r.id}`}
                     className={cn(
                       "inline-flex min-h-[32px] items-center gap-[2px] whitespace-nowrap rounded-control px-[8px] text-label font-medium text-accent hover:bg-accent-soft active:bg-accent-soft/70 pointer-coarse:min-h-[40px]",
                       // The text lines up with the cell's edge: the right edge in the table, the left in a stacked record.
-                      stack ? "-ml-[8px] @min-[860px]:ml-0 @min-[860px]:-mr-[8px]" : "-mr-[8px]"
+                      "-ml-[8px] @min-[860px]:ml-0 @min-[860px]:-mr-[8px]"
                     )}
                     aria-label={`Open surgery: ${r.procedureName}`}
                   >
@@ -222,12 +209,9 @@ export function SurgeriesTable({
           ))}
         </TBody>
       </Table>
+    </div>
   );
-  return stack ? <div className="@container">{table}</div> : table;
 }
-
-/** The shared TD's own look (default density), for the list's cells written as plain <td>. */
-const TD_LOOK = "h-[48px] px-[12px] align-middle text-ink first:pl-gutter last:pr-gutter";
 
 /** The Surgeries tab of a patient record: every case, newest first. */
 export function PatientSurgeries({

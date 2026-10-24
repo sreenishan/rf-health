@@ -16,8 +16,8 @@
  *
  * One set per breakpoint, every class written out in full so Tailwind's source scan finds it:
  *  - STACK_860: the patient record's full-width tabs (Visits, Prescriptions, Laboratory, Imaging, Follow-ups,
- *    Surgeries) and the Admission Requests queue. Their tables need 730 to 860px; a 1024 window gives the tab about
- *    900px.
+ *    Surgeries), the surgery list and the Admission Requests queue. Their tables need 730 to 880px; a 1024 window
+ *    gives the card about 900px.
  *  - STACK_560: the record Overview's Recent Visits (compact, about 530px; the Overview column is about 610px at 1280).
  *  - STACK_640: the shorter worklist and history tables of the clinical and ward screens (the patient picker, the
  *    vitals and notes histories, the bed page's clinical notes). They need 420 to 640px, so they stay tables on a
