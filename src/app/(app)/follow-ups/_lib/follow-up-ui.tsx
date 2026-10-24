@@ -197,8 +197,11 @@ export function FollowUpHistoryTable({
   canOpenAppointments: boolean;
   canOpenFollowUps: boolean;
 }) {
+  // 760px: the patient record's tab is full width, so the table fits a 1024 window (about 900px) and only
+  // scrolls on phones. The long cells wrap: the instructions and the outcome in place, the recommendation
+  // between its date and the consultant's name.
   return (
-    <Table className="min-w-[960px]">
+    <Table className="min-w-[760px]">
       <THead>
         <tr>
           <TH>Due</TH>
@@ -222,18 +225,29 @@ export function FollowUpHistoryTable({
               )}
             </TD>
             <TD className="whitespace-nowrap py-[12px] align-top text-ink-2">{f.consultantName}</TD>
-            <TD className="max-w-[320px] py-[12px] align-top text-[13px] text-ink">
-              <span className="line-clamp-3 whitespace-pre-line">{f.instructions}</span>
+            <TD className="py-[12px] align-top text-[13px] text-ink">
+              {/* The width caps sit on the text: a table cell ignores max-width. */}
+              <span className="line-clamp-3 max-w-[320px] whitespace-pre-line">{f.instructions}</span>
             </TD>
             <TD className="py-[12px] align-top">
               <FollowUpBadges f={f} now={now} />
             </TD>
-            <TD className="max-w-[300px] py-[12px] align-top text-[13px]">
-              <FollowUpOutcome f={f} canOpenAppointments={canOpenAppointments} />
+            <TD className="py-[12px] align-top text-[13px]">
+              <span className="block max-w-[300px]">
+                <FollowUpOutcome f={f} canOpenAppointments={canOpenAppointments} />
+              </span>
             </TD>
-            <TD className="whitespace-nowrap py-[12px] align-top text-[13px] text-ink-3">
-              {fmtDate(f.createdAt)}
-              {f.createdByName ? ` · ${f.createdByName}` : ""}
+            <TD className="py-[12px] align-top text-[13px] text-ink-3">
+              <span className="whitespace-nowrap">
+                {fmtDate(f.createdAt)}
+                {f.createdByName ? " ·" : ""}
+              </span>
+              {f.createdByName ? (
+                <>
+                  {" "}
+                  <span className="whitespace-nowrap">{f.createdByName}</span>
+                </>
+              ) : null}
             </TD>
           </TR>
         ))}

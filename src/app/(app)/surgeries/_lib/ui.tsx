@@ -94,7 +94,9 @@ export function SurgeriesTable({
   now?: Date;
 }) {
   return (
-    <Table className="min-w-[900px]">
+    // Without the patient column (the patient record's Surgeries tab) the table needs less: 760px fits a 1024
+    // window (about 900px) without scrolling.
+    <Table className={showPatient ? "min-w-[900px]" : "min-w-[760px]"}>
       <THead>
         <tr>
           <TH className="w-[170px]">When</TH>

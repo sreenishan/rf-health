@@ -536,7 +536,8 @@ export default async function PatientProfilePage({
             {imaging.length === 0 ? (
               <EmptyState icon={<ScanLine strokeWidth={1.5} />} title="No imaging ordered" message="X-rays, ultrasound, CT, MRI, ECG and echo studies appear here with their report." action={emptyAction} />
             ) : (
-              <Table className="min-w-[900px]">
+              // 820px, as Laboratory: the tab is full width, so this fits a 1024 window (about 900px) without scrolling.
+              <Table className="min-w-[820px]">
                 <THead>
                   <tr>
                     <TH>Study</TH>
