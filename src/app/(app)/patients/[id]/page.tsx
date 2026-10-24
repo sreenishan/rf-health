@@ -633,7 +633,7 @@ export default async function PatientProfilePage({
                       <td
                         role="cell"
                         data-label="Impression"
-                        className={cn(STACK_860.cell, STACK_860.labelled, STACK_860.full, "text-body-sm text-ink-2")}
+                        className={cn(STACK_860.cell, STACK_860.labelled, "col-span-2 text-body-sm text-ink-2")}
                       >
                         {/* The cap sits on the text (max-width on a table cell is not reliable); the whole impression is its tooltip. */}
                         <span className="line-clamp-2 @min-[860px]:max-w-[320px]" title={r.report?.impression ?? undefined}>

@@ -34,7 +34,7 @@ export type StackClasses = {
   labelled: string;
   /** With `cell`: the record's main fact, the full width of the stacked record. */
   full: string;
-  /** With `cell`: the action cell, the full width of the stacked record; right-aligned in the table. */
+  /** With `cell`: the action cell, last in the stacked record (left-aligned there); right-aligned in the table. */
   end: string;
 };
 
@@ -57,7 +57,8 @@ export const STACK_860: StackClasses = {
     "before:content-[attr(data-label)] @min-[860px]:before:content-none",
   ].join(" "),
   full: "col-span-2 @min-[600px]:col-span-3",
-  end: "col-span-2 text-left @min-[600px]:col-span-3 @min-[860px]:text-right",
+  // Full width in two columns; one of the three from 600px, so it sits beside the last facts instead of alone.
+  end: "col-span-2 text-left @min-[600px]:col-span-1 @min-[860px]:text-right",
 };
 
 export const STACK_560: StackClasses = {
