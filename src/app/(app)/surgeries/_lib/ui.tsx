@@ -13,7 +13,8 @@ import {
   surgeryStatusLabel,
   type SurgeryStatus,
 } from "@/lib/surgery";
-import { ageSex, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
+import { ageSex, cn, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
+import { STACK_860 } from "@/components/ui/stacked-table";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -93,79 +94,111 @@ export function SurgeriesTable({
   showReason?: boolean;
   now?: Date;
 }) {
-  return (
-    // Without the patient column (the patient record's Surgeries tab) the table needs less: 760px fits a 1024
-    // window (about 900px) without scrolling.
-    <Table className={showPatient ? "min-w-[900px]" : "min-w-[760px]"}>
-      <THead>
-        <tr>
-          <TH className="w-[170px]">When</TH>
-          <TH className="w-[120px]">Theatre</TH>
-          {showPatient && <TH>Patient</TH>}
-          <TH>Procedure</TH>
-          <TH>Surgeon</TH>
-          <TH className="w-[160px]">Status</TH>
-          {canOpen && <TH className="w-[72px]" srLabel="Open" />}
-        </tr>
-      </THead>
-      <TBody>
-        {rows.map((r) => (
-          <TR key={r.id}>
-            <TD className="whitespace-nowrap">
-              <When row={r} now={now} />
-            </TD>
-            <TD className="whitespace-nowrap text-ink-2">
-              {r.theatre ?? (r.preferredTheatre ? (
-                <>
-                  {r.preferredTheatre}
-                  <span className="block text-[12px] text-ink-3">Preferred</span>
-                </>
-              ) : (
-                "–"
-              ))}
-            </TD>
-            {showPatient && (
-              <TD>
-                <Link href={`/patients/${r.patientId}`} className="block whitespace-nowrap font-semibold text-ink hover:text-accent">
-                  {r.patientName}
-                </Link>
-                <span className="block font-mono text-[11.5px] text-ink-3 tnum">
-                  {r.uhid} · {ageSex(r.age, r.sex)}
-                </span>
-              </TD>
-            )}
-            <TD className="max-w-[300px]">
-              <span className="block font-medium text-ink">{r.procedureName}</span>
-              {showReason && r.status === CANCELLED && r.statusReason && (
-                <span className="block truncate text-[12px] text-ink-3" title={r.statusReason}>
-                  Cancelled{r.statusAt ? ` ${fmtDateTime(r.statusAt)}` : ""}: {r.statusReason}
-                </span>
+  // The surgery list (with the patient column) is unchanged: a 900px table. Without the patient column (the
+  // patient record's Surgeries tab, full width) it is a table from 860px of card, a 1024 window giving it about
+  // 900px, and stacked records below (STACK_860), so the status and Open never go behind a sideways scroll.
+  const stack = !showPatient;
+  const S = STACK_860;
+  /** A body cell: the shared TD on the list; on the record, a cell that stacks (with its caption, when labelled). */
+  const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+    stack ? cn(S.cell, o.label && S.labelled, o.full && S.full, o.end && S.end, className) : cn(TD_LOOK, className);
+  const nowrap = stack ? "@min-[860px]:whitespace-nowrap" : "whitespace-nowrap";
+  const table = (
+      <Table
+        role={stack ? "table" : undefined}
+        className={stack ? S.table : "min-w-[900px]"}
+      >
+        <THead role={stack ? "rowgroup" : undefined} className={stack ? S.head : undefined}>
+          <tr role={stack ? "row" : undefined}>
+            <TH role={stack ? "columnheader" : undefined} className="w-[170px]">
+              When
+            </TH>
+            <TH role={stack ? "columnheader" : undefined} className="w-[120px]">
+              Theatre
+            </TH>
+            {showPatient && <TH>Patient</TH>}
+            <TH role={stack ? "columnheader" : undefined}>Procedure</TH>
+            <TH role={stack ? "columnheader" : undefined}>Surgeon</TH>
+            <TH role={stack ? "columnheader" : undefined} className="w-[160px]">
+              Status
+            </TH>
+            {canOpen && <TH role={stack ? "columnheader" : undefined} className="w-[72px]" srLabel="Open" />}
+          </tr>
+        </THead>
+        <TBody role={stack ? "rowgroup" : undefined} className={stack ? S.body : undefined}>
+          {rows.map((r) => (
+            <TR key={r.id} role={stack ? "row" : undefined} className={stack ? S.row : undefined}>
+              <td role={stack ? "cell" : undefined} data-label={stack ? "When" : undefined} className={cell(nowrap, { label: true })}>
+                <When row={r} now={now} />
+              </td>
+              <td
+                role={stack ? "cell" : undefined}
+                data-label={stack ? "Theatre" : undefined}
+                className={cell(cn(nowrap, "text-ink-2"), { label: true })}
+              >
+                {r.theatre ?? (r.preferredTheatre ? (
+                  <>
+                    {r.preferredTheatre}
+                    <span className="block text-[12px] text-ink-3">Preferred</span>
+                  </>
+                ) : (
+                  "–"
+                ))}
+              </td>
+              {showPatient && (
+                <TD>
+                  <Link href={`/patients/${r.patientId}`} className="block whitespace-nowrap font-semibold text-ink hover:text-accent">
+                    {r.patientName}
+                  </Link>
+                  <span className="block font-mono text-[11.5px] text-ink-3 tnum">
+                    {r.uhid} · {ageSex(r.age, r.sex)}
+                  </span>
+                </TD>
               )}
-            </TD>
-            <TD className="whitespace-nowrap text-ink-2">
-              {r.surgeonName}
-              <span className="block text-[12px] text-ink-3">{r.specialty}</span>
-            </TD>
-            <TD>
-              <SurgeryBadge status={r.status} />
-            </TD>
-            {canOpen && (
-              <TD className="text-right">
-                <Link
-                  href={`/surgeries/${r.id}`}
-                  className="text-[13px] font-medium text-accent hover:underline"
-                  aria-label={`Open surgery: ${r.procedureName}`}
-                >
-                  Open
-                </Link>
-              </TD>
-            )}
-          </TR>
-        ))}
-      </TBody>
-    </Table>
+              <td
+                role={stack ? "cell" : undefined}
+                data-label={stack ? "Procedure" : undefined}
+                className={cell(stack ? undefined : "max-w-[300px]", { label: true, full: true })}
+              >
+                <span className={cn("block font-medium text-ink", stack && "@min-[860px]:max-w-[300px]")}>{r.procedureName}</span>
+                {showReason && r.status === CANCELLED && r.statusReason && (
+                  <span className="block truncate text-[12px] text-ink-3" title={r.statusReason}>
+                    Cancelled{r.statusAt ? ` ${fmtDateTime(r.statusAt)}` : ""}: {r.statusReason}
+                  </span>
+                )}
+              </td>
+              <td
+                role={stack ? "cell" : undefined}
+                data-label={stack ? "Surgeon" : undefined}
+                className={cell(cn(nowrap, "text-ink-2"), { label: true })}
+              >
+                {r.surgeonName}
+                <span className="block text-[12px] text-ink-3">{r.specialty}</span>
+              </td>
+              <td role={stack ? "cell" : undefined} data-label={stack ? "Status" : undefined} className={cell(undefined, { label: true })}>
+                <SurgeryBadge status={r.status} />
+              </td>
+              {canOpen && (
+                <td role={stack ? "cell" : undefined} className={cell(stack ? undefined : "text-right", { end: true })}>
+                  <Link
+                    href={`/surgeries/${r.id}`}
+                    className="text-[13px] font-medium text-accent hover:underline"
+                    aria-label={`Open surgery: ${r.procedureName}`}
+                  >
+                    Open
+                  </Link>
+                </td>
+              )}
+            </TR>
+          ))}
+        </TBody>
+      </Table>
   );
+  return stack ? <div className="@container">{table}</div> : table;
 }
+
+/** The shared TD's own look (default density), for the list's cells written as plain <td>. */
+const TD_LOOK = "h-[48px] px-[12px] align-middle text-ink first:pl-gutter last:pr-gutter";
 
 /** The Surgeries tab of a patient record: every case, newest first. */
 export function PatientSurgeries({

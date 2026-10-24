@@ -46,7 +46,7 @@ import { FigureValue, StatCell } from "@/components/ui/stat";
 import { RailBlock, RailList, RailRow } from "@/components/ui/rail-list";
 import { TabNav } from "@/components/ui/tab-nav";
 import { TONE_SOFT, type StatusTone } from "@/components/ui/tone";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
 import { Badge, StatusBadge, type Tone } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn, fmtDate, fmtDateTime, fmtTime, SEX_LABEL } from "@/lib/utils";
@@ -66,7 +66,8 @@ import { VisitClosureLine } from "@/components/visit-closure";
 import { consultantsOfRecord, stayMovements, type StayMovement } from "@/lib/stay-movements";
 import { StayMovementsList } from "@/components/stay-transfers";
 import { parseId } from "@/lib/ids";
-import { HeldName } from "@/components/nowrap-units";
+import { DateTimeUnits, HeldName } from "@/components/nowrap-units";
+import { STACK_560, STACK_860 } from "@/components/ui/stacked-table";
 
 export const dynamic = "force-dynamic";
 
@@ -425,47 +426,69 @@ export default async function PatientProfilePage({
               action={emptyAction}
             />
           ) : (
-            <Table className="min-w-[860px]">
-              <THead>
-                <tr>
-                  <TH>Drug</TH>
-                  <TH>Dose</TH>
-                  <TH>Frequency</TH>
-                  <TH>Duration</TH>
-                  <TH numeric>Qty</TH>
-                  <TH>Prescribed</TH>
-                  <TH>Visit</TH>
-                </tr>
-              </THead>
-              <TBody>
-                {rx.map((r) => {
-                  const e = encById.get(r.encounterId);
-                  return (
-                    <TR key={r.id}>
-                      <TD className="font-semibold">{r.drugName}</TD>
-                      <TD className="text-ink-2">{r.dose}</TD>
-                      <TD className="text-ink-2">{r.frequency}</TD>
-                      <TD className="text-ink-2">{r.duration}</TD>
-                      <TD numeric className="font-medium">{r.quantity}</TD>
-                      <TD className="whitespace-nowrap text-body-sm tnum text-ink-2">{fmtDate(r.orderedAt)}</TD>
-                      <TD className="text-body-sm text-ink-3">
-                        {/* Two units: a narrow table breaks after the department's dot, never inside a name. */}
-                        {e ? (
-                          <>
-                            <span className="whitespace-nowrap">{e.department} ·</span>{" "}
-                            <span className="whitespace-nowrap">
-                              {(consultantAt(e, r.orderedAt) ?? { name: e.consultantName }).name}
-                            </span>
-                          </>
-                        ) : (
-                          "–"
-                        )}
-                      </TD>
-                    </TR>
-                  );
-                })}
-              </TBody>
-            </Table>
+            // Stacked records below 860px of card (STACK_860), so a phone or tablet never scrolls it sideways.
+            <div className="@container">
+              <Table role="table" className={STACK_860.table}>
+                <THead role="rowgroup" className={STACK_860.head}>
+                  <tr role="row">
+                    <TH role="columnheader">Drug</TH>
+                    <TH role="columnheader">Dose</TH>
+                    <TH role="columnheader">Frequency</TH>
+                    <TH role="columnheader">Duration</TH>
+                    <TH role="columnheader" numeric>
+                      Qty
+                    </TH>
+                    <TH role="columnheader">Prescribed</TH>
+                    <TH role="columnheader">Visit</TH>
+                  </tr>
+                </THead>
+                <TBody role="rowgroup" className={STACK_860.body}>
+                  {rx.map((r) => {
+                    const e = encById.get(r.encounterId);
+                    const S = STACK_860;
+                    return (
+                      <TR key={r.id} role="row" className={S.row}>
+                        <td role="cell" className={cn(S.cell, S.full, "font-semibold")}>
+                          {r.drugName}
+                        </td>
+                        <td role="cell" data-label="Dose" className={cn(S.cell, S.labelled, "text-ink-2")}>
+                          {r.dose}
+                        </td>
+                        <td role="cell" data-label="Frequency" className={cn(S.cell, S.labelled, "text-ink-2")}>
+                          {r.frequency}
+                        </td>
+                        <td role="cell" data-label="Duration" className={cn(S.cell, S.labelled, "text-ink-2")}>
+                          {r.duration}
+                        </td>
+                        <td
+                          role="cell"
+                          data-label="Qty"
+                          className={cn(S.cell, S.labelled, "font-medium tnum tabular-nums @min-[860px]:text-right")}
+                        >
+                          {r.quantity}
+                        </td>
+                        <td role="cell" data-label="Prescribed" className={cn(S.cell, S.labelled, "whitespace-nowrap text-body-sm tnum text-ink-2")}>
+                          {fmtDate(r.orderedAt)}
+                        </td>
+                        <td role="cell" data-label="Visit" className={cn(S.cell, S.labelled, "text-body-sm text-ink-3")}>
+                          {/* Two units: a narrow table breaks after the department's dot, never inside a name. */}
+                          {e ? (
+                            <>
+                              <span className="whitespace-nowrap">{e.department} ·</span>{" "}
+                              <span className="whitespace-nowrap">
+                                {(consultantAt(e, r.orderedAt) ?? { name: e.consultantName }).name}
+                              </span>
+                            </>
+                          ) : (
+                            "–"
+                          )}
+                        </td>
+                      </TR>
+                    );
+                  })}
+                </TBody>
+              </Table>
+            </div>
           )}
         </Panel>
       )}
@@ -476,37 +499,52 @@ export default async function PatientProfilePage({
             {labs.length === 0 ? (
               <EmptyState icon={<FlaskConical strokeWidth={1.5} />} title="No lab tests ordered" message="Tests a consultant orders appear here as they move from sample to released report." action={emptyAction} />
             ) : (
-              <Table className="min-w-[820px]">
-                <THead>
-                  <tr>
-                    <TH>Test</TH>
-                    <TH>Ordered</TH>
-                    <TH>Consultant</TH>
-                    <TH>Stage</TH>
-                    <TH>Findings</TH>
-                    <TH className="text-right">Report</TH>
+              // Stacked records below 860px of card (STACK_860): the stage and View report never go behind a sideways scroll.
+              <div className="@container">
+              <Table role="table" className={STACK_860.table}>
+                <THead role="rowgroup" className={STACK_860.head}>
+                  <tr role="row">
+                    <TH role="columnheader">Test</TH>
+                    <TH role="columnheader">Ordered</TH>
+                    <TH role="columnheader">Consultant</TH>
+                    <TH role="columnheader">Stage</TH>
+                    <TH role="columnheader">Findings</TH>
+                    <TH role="columnheader" className="text-right">
+                      Report
+                    </TH>
                   </tr>
                 </THead>
-                <TBody>
+                <TBody role="rowgroup" className={STACK_860.body}>
                   {labs.map((l) => (
                     <TR
                       key={l.order.id}
+                      role="row"
                       data-lab-order={l.order.id}
                       data-critical-row={l.flags.critical > 0 || undefined}
-                      className={l.flags.critical > 0 ? CRITICAL_ROW : undefined}
+                      className={cn(STACK_860.row, l.flags.critical > 0 && cn(CRITICAL_ROW, "shadow-[inset_3px_0_0_var(--color-critical)] @min-[860px]:shadow-none"))}
                     >
-                      <TD className="font-semibold">{l.order.testName}</TD>
-                      <TD className="whitespace-nowrap text-body-sm tnum text-ink-2">{fmtDateTime(l.order.orderedAt)}</TD>
-                      <TD className="text-ink-2">{(consultantAt(l.encounter, l.order.orderedAt) ?? l.consultant).name}</TD>
-                      <TD>
+                      <td role="cell" className={cn(STACK_860.cell, STACK_860.full, "font-semibold")}>
+                        {l.order.testName}
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Ordered"
+                        className={cn(STACK_860.cell, STACK_860.labelled, "text-body-sm tnum text-ink-2 @min-[860px]:whitespace-nowrap")}
+                      >
+                        <DateTimeUnits at={l.order.orderedAt} />
+                      </td>
+                      <td role="cell" data-label="Consultant" className={cn(STACK_860.cell, STACK_860.labelled, "text-ink-2")}>
+                        {(consultantAt(l.encounter, l.order.orderedAt) ?? l.consultant).name}
+                      </td>
+                      <td role="cell" data-label="Stage" className={cn(STACK_860.cell, STACK_860.labelled)}>
                         <span className="flex flex-wrap items-center gap-1.5">
                           <Badge tone={LAB_STAGE_TONE[l.stage]} dot>
                             {LAB_ORDER_STATUS[l.stage]}
                           </Badge>
                           {l.order.amendedAt && <AmendedBadge />}
                         </span>
-                      </TD>
-                      <TD className="text-body-sm">
+                      </td>
+                      <td role="cell" data-label="Findings" className={cn(STACK_860.cell, STACK_860.labelled, "text-body-sm")}>
                         {l.resultCount === 0 ? (
                           <span className="whitespace-nowrap text-ink-3">Awaiting results</span>
                         ) : l.abnormalCount > 0 ? (
@@ -529,8 +567,8 @@ export default async function PatientProfilePage({
                         {l.order.amendedAt && (
                           <span className="mt-[2px] block text-caption text-ink-3">Amended {fmtDateTime(l.order.amendedAt)}</span>
                         )}
-                      </TD>
-                      <TD className="text-right">
+                      </td>
+                      <td role="cell" data-label="Report" className={cn(STACK_860.cell, STACK_860.labelled, STACK_860.end)}>
                         {l.stage === "validated" ? (
                           <TextLink href={`/print/lab-report/${l.order.id}`} className="whitespace-nowrap">
                             View report
@@ -538,11 +576,12 @@ export default async function PatientProfilePage({
                         ) : (
                           <span className="whitespace-nowrap text-body-sm text-ink-3">Not released</span>
                         )}
-                      </TD>
+                      </td>
                     </TR>
                   ))}
                 </TBody>
               </Table>
+              </div>
             )}
           </Panel>
 
@@ -550,36 +589,59 @@ export default async function PatientProfilePage({
             {imaging.length === 0 ? (
               <EmptyState icon={<ScanLine strokeWidth={1.5} />} title="No imaging ordered" message="X-rays, ultrasound, CT, MRI, ECG and echo studies appear here with their report." action={emptyAction} />
             ) : (
-              // 820px, as Laboratory: the tab is full width, so this fits a 1024 window (about 900px) without scrolling.
-              <Table className="min-w-[820px]">
-                <THead>
-                  <tr>
-                    <TH>Study</TH>
-                    <TH>Modality</TH>
-                    <TH>Ordered</TH>
-                    <TH>Consultant</TH>
-                    <TH>Stage</TH>
-                    <TH>Impression</TH>
-                    <TH className="text-right">Report</TH>
+              // As Laboratory: a table from 860px of card (a 1024 window gives the tab about 900px), stacked records
+              // below (STACK_860), so the stage and View report never go behind a sideways scroll.
+              <div className="@container">
+              <Table role="table" className={STACK_860.table}>
+                <THead role="rowgroup" className={STACK_860.head}>
+                  <tr role="row">
+                    <TH role="columnheader">Study</TH>
+                    <TH role="columnheader">Modality</TH>
+                    <TH role="columnheader">Ordered</TH>
+                    <TH role="columnheader">Consultant</TH>
+                    <TH role="columnheader">Stage</TH>
+                    <TH role="columnheader">Impression</TH>
+                    <TH role="columnheader" className="text-right">
+                      Report
+                    </TH>
                   </tr>
                 </THead>
-                <TBody>
+                <TBody role="rowgroup" className={STACK_860.body}>
                   {imaging.map((r) => (
-                    <TR key={r.order.id} data-imaging-order={r.order.id}>
-                      <TD className="font-semibold">{r.order.studyName}</TD>
-                      <TD className="text-ink-2">{r.order.modality}</TD>
-                      <TD className="whitespace-nowrap text-body-sm tnum text-ink-2">{fmtDateTime(r.order.orderedAt)}</TD>
-                      <TD className="text-ink-2">{(consultantAt(r.encounter, r.order.orderedAt) ?? r.orderedBy).name}</TD>
-                      <TD>
+                    <TR key={r.order.id} role="row" data-imaging-order={r.order.id} className={STACK_860.row}>
+                      <td role="cell" className={cn(STACK_860.cell, STACK_860.full, "font-semibold")}>
+                        {r.order.studyName}
+                      </td>
+                      <td role="cell" data-label="Modality" className={cn(STACK_860.cell, STACK_860.labelled, "text-ink-2")}>
+                        {r.order.modality}
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Ordered"
+                        className={cn(STACK_860.cell, STACK_860.labelled, "text-body-sm tnum text-ink-2 @min-[860px]:whitespace-nowrap")}
+                      >
+                        <DateTimeUnits at={r.order.orderedAt} />
+                      </td>
+                      <td role="cell" data-label="Consultant" className={cn(STACK_860.cell, STACK_860.labelled, "text-ink-2")}>
+                        {(consultantAt(r.encounter, r.order.orderedAt) ?? r.orderedBy).name}
+                      </td>
+                      <td role="cell" data-label="Stage" className={cn(STACK_860.cell, STACK_860.labelled)}>
                         <Badge tone={RADIOLOGY_TONE[r.order.status] ?? "neutral"} dot>
                           {RADIOLOGY_STATUS[r.order.status as keyof typeof RADIOLOGY_STATUS] ?? r.order.status}
                         </Badge>
-                      </TD>
-                      <TD className="max-w-[320px] text-body-sm text-ink-2">
-                        <span className="line-clamp-2">{r.report?.impression ?? "–"}</span>
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Impression"
+                        className={cn(STACK_860.cell, STACK_860.labelled, STACK_860.full, "text-body-sm text-ink-2")}
+                      >
+                        {/* The cap sits on the text (max-width on a table cell is not reliable); the whole impression is its tooltip. */}
+                        <span className="line-clamp-2 @min-[860px]:max-w-[320px]" title={r.report?.impression ?? undefined}>
+                          {r.report?.impression ?? "–"}
+                        </span>
                         <AddendaList addenda={addenda.get(r.order.id) ?? []} variant="compact" />
-                      </TD>
-                      <TD className="text-right">
+                      </td>
+                      <td role="cell" data-label="Report" className={cn(STACK_860.cell, STACK_860.labelled, STACK_860.end)}>
                         {r.report ? (
                           <TextLink href={`/print/radiology-report/${r.order.id}`} className="whitespace-nowrap">
                             View report
@@ -587,11 +649,12 @@ export default async function PatientProfilePage({
                         ) : (
                           <span className="whitespace-nowrap text-body-sm text-ink-3">Not reported</span>
                         )}
-                      </TD>
+                      </td>
                     </TR>
                   ))}
                 </TBody>
               </Table>
+              </div>
             )}
           </Panel>
         </div>
@@ -772,81 +835,100 @@ function VisitsTable({
   // The Overview's narrow column (about 610px at 1280) holds five columns, not six: the department is the
   // consultant's second, quieter line (it also shows in Right Now and Visit Summary), the date sits above the
   // time, and a long name may wrap. So the Record column, with the doctor's Open link, never leaves the panel.
+  // Narrower than the table needs (a phone; a tablet for the full Visits tab), each visit is a stacked record
+  // (STACK_560 / STACK_860), so the status and the Open link are never out of view behind a sideways scroll.
+  const S = compact ? STACK_560 : STACK_860;
   return (
-    <Table density={compact ? "compact" : "default"} className={compact ? undefined : "min-w-[860px]"}>
-      <THead>
-        <tr>
-          <TH>Date &amp; Time</TH>
-          <TH>Type</TH>
-          {!compact && <TH>Department</TH>}
-          <TH>Consultant</TH>
-          <TH>Status</TH>
-          <TH className="text-right">Record</TH>
-        </tr>
-      </THead>
-      <TBody>
-        {encounters.map((e) => {
-          const stay = stayByEnc.get(e.id);
-          return (
-            <TR key={e.id}>
-              {compact ? (
-                <TD className="py-[6px] text-body-sm tnum text-ink-2">
-                  <span className="block whitespace-nowrap">{fmtDate(e.startedAt)},</span>{" "}
-                  <span className="block whitespace-nowrap text-caption text-ink-3">{fmtTime(e.startedAt)}</span>
-                </TD>
-              ) : (
-                <TD className="whitespace-nowrap text-body-sm tnum text-ink-2">{fmtDateTime(e.startedAt)}</TD>
-              )}
-              <TD>
-                <Badge tone={e.type === "opd" ? "neutral" : "info"}>{e.type.toUpperCase()}</Badge>
-              </TD>
-              {/* May wrap ("Obstetrics &" / "Gynaecology"), so a long department never widens the table past a 1024 window. */}
-              {!compact && <TD className="text-ink-2">{e.department}</TD>}
-              {compact ? (
-                <TD className="py-[6px]">
-                  <span className="block font-medium">
-                    <HeldName name={e.consultantName} />
-                  </span>{" "}
-                  <span className="block text-caption text-ink-3">{e.department}</span>
-                </TD>
-              ) : (
-                <TD className="whitespace-nowrap font-medium">{e.consultantName}</TD>
-              )}
-              <TD className={isClosedVisit(e.status) ? "py-[8px]" : undefined}>
-                <StatusBadge status={e.status} />
-                <VisitClosureLine c={e} className="mt-[4px] max-w-[320px] whitespace-normal" />
-              </TD>
-              <TD className="whitespace-nowrap text-right">
-                {e.type === "opd" ? (
-                  canConsult ? (
-                    <TextLink href={`/doctor/consult/${e.id}`}>
-                      {consultWrites ? (compact ? "Open" : "Open consultation") : compact ? "View" : "View visit"}
-                    </TextLink>
-                  ) : (
-                    <span className="text-body-sm text-ink-3">OPD visit</span>
-                  )
-                ) : stay ? (
-                  // Two units, so a narrow column breaks between the dates, never inside one.
-                  <span className="whitespace-normal text-body-sm text-ink-3">
-                    <span className="whitespace-nowrap">Stay {fmtDate(stay.admittedAt)}</span>
-                    {stay.dischargedAt ? (
-                      <>
-                        {" "}
-                        <span className="whitespace-nowrap">to {fmtDate(stay.dischargedAt)}</span>
-                      </>
-                    ) : (
-                      ", ongoing"
-                    )}
-                  </span>
+    <div className="@container">
+      <Table role="table" density={compact ? "compact" : "default"} className={S.table}>
+        <THead role="rowgroup" className={S.head}>
+          <tr role="row">
+            <TH role="columnheader">Date &amp; Time</TH>
+            <TH role="columnheader">Type</TH>
+            {!compact && <TH role="columnheader">Department</TH>}
+            <TH role="columnheader">Consultant</TH>
+            <TH role="columnheader">Status</TH>
+            <TH role="columnheader" className="text-right">
+              Record
+            </TH>
+          </tr>
+        </THead>
+        <TBody role="rowgroup" className={S.body}>
+          {encounters.map((e) => {
+            const stay = stayByEnc.get(e.id);
+            return (
+              <TR key={e.id} role="row" className={S.row}>
+                {compact ? (
+                  <td role="cell" data-label="Date & Time" className={cn(S.cell, S.labelled, "@min-[560px]:py-[6px] text-body-sm tnum text-ink-2")}>
+                    <span className="block whitespace-nowrap">{fmtDate(e.startedAt)},</span>{" "}
+                    <span className="block whitespace-nowrap text-caption text-ink-3">{fmtTime(e.startedAt)}</span>
+                  </td>
                 ) : (
-                  <span className="text-body-sm text-ink-3">Inpatient stay</span>
+                  <td role="cell" data-label="Date & Time" className={cn(S.cell, S.labelled, "text-body-sm tnum text-ink-2 @min-[860px]:whitespace-nowrap")}>
+                    <DateTimeUnits at={e.startedAt} />
+                  </td>
                 )}
-              </TD>
-            </TR>
-          );
-        })}
-      </TBody>
-    </Table>
+                <td role="cell" data-label="Type" className={cn(S.cell, S.labelled)}>
+                  <Badge tone={e.type === "opd" ? "neutral" : "info"}>{e.type.toUpperCase()}</Badge>
+                </td>
+                {/* May wrap ("Obstetrics &" / "Gynaecology"), so a long department never widens the table past a 1024 window. */}
+                {!compact && (
+                  <td role="cell" data-label="Department" className={cn(S.cell, S.labelled, "text-ink-2")}>
+                    {e.department}
+                  </td>
+                )}
+                {compact ? (
+                  <td role="cell" data-label="Consultant" className={cn(S.cell, S.labelled, "@min-[560px]:py-[6px]")}>
+                    <span className="block font-medium">
+                      <HeldName name={e.consultantName} />
+                    </span>{" "}
+                    <span className="block text-caption text-ink-3">{e.department}</span>
+                  </td>
+                ) : (
+                  <td role="cell" data-label="Consultant" className={cn(S.cell, S.labelled, "font-medium @min-[860px]:whitespace-nowrap")}>
+                    <HeldName name={e.consultantName} />
+                  </td>
+                )}
+                <td
+                  role="cell"
+                  data-label="Status"
+                  className={cn(S.cell, S.labelled, isClosedVisit(e.status) && (compact ? "@min-[560px]:py-[8px]" : "@min-[860px]:py-[8px]"))}
+                >
+                  <StatusBadge status={e.status} />
+                  <VisitClosureLine c={e} className="mt-[4px] max-w-[320px] whitespace-normal" />
+                </td>
+                <td role="cell" data-label="Record" className={cn(S.cell, S.labelled, S.end, "whitespace-nowrap")}>
+                  {e.type === "opd" ? (
+                    canConsult ? (
+                      <TextLink href={`/doctor/consult/${e.id}`}>
+                        {consultWrites ? (compact ? "Open" : "Open consultation") : compact ? "View" : "View visit"}
+                      </TextLink>
+                    ) : (
+                      <span className="text-body-sm text-ink-3">OPD visit</span>
+                    )
+                  ) : stay ? (
+                    // Two units, so a narrow column breaks between the dates, never inside one.
+                    <span className="whitespace-normal text-body-sm text-ink-3">
+                      <span className="whitespace-nowrap">Stay {fmtDate(stay.admittedAt)}</span>
+                      {stay.dischargedAt ? (
+                        <>
+                          {" "}
+                          <span className="whitespace-nowrap">to {fmtDate(stay.dischargedAt)}</span>
+                        </>
+                      ) : (
+                        ", ongoing"
+                      )}
+                    </span>
+                  ) : (
+                    <span className="text-body-sm text-ink-3">Inpatient stay</span>
+                  )}
+                </td>
+              </TR>
+            );
+          })}
+        </TBody>
+      </Table>
+    </div>
   );
 }
 

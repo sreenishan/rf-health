@@ -11,12 +11,14 @@ import {
   type FollowUpStatus,
 } from "@/lib/follow-up";
 import { ENTERED_IN_ERROR } from "@/lib/visit-closure";
-import { fmtDate, fmtDateTime } from "@/lib/utils";
+import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { Input } from "@/components/ui/field";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { HeldName } from "@/components/nowrap-units";
+import { STACK_860 } from "@/components/ui/stacked-table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
 
 /**
  * The follow-up module's shared pieces: the status badge with its derived
@@ -198,61 +200,71 @@ export function FollowUpHistoryTable({
   canOpenAppointments: boolean;
   canOpenFollowUps: boolean;
 }) {
-  // 760px: the patient record's tab is full width, so the table fits a 1024 window (about 900px) and only
-  // scrolls on phones. The long cells wrap: the instructions and the outcome in place, the recommendation
-  // between its date and the consultant's name.
+  // The patient record's tab is full width: a table from 860px of card (a 1024 window gives it about 900px),
+  // stacked records below (STACK_860), so the status and the outcome's links never go behind a sideways
+  // scroll. The long cells wrap: the instructions and the outcome in place, the recommendation between its
+  // date and the consultant's name.
+  const S = STACK_860;
+  const top = "@min-[860px]:py-[12px] @min-[860px]:align-top";
   return (
-    <Table className="min-w-[760px]">
-      <THead>
-        <tr>
-          <TH>Due</TH>
-          <TH>Consultant</TH>
-          <TH>Instructions</TH>
-          <TH>Status</TH>
-          <TH>Outcome</TH>
-          <TH>Recommended</TH>
-        </tr>
-      </THead>
-      <TBody>
-        {rows.map((f) => (
-          <TR key={f.id} className="align-top">
-            <TD className="whitespace-nowrap py-[12px] align-top font-medium tnum">
-              {canOpenFollowUps ? (
-                <Link href={`/follow-ups/${f.id}`} className="text-ink hover:text-accent hover:underline">
-                  {fmtDate(f.dueOn)}
-                </Link>
-              ) : (
-                fmtDate(f.dueOn)
-              )}
-            </TD>
-            <TD className="whitespace-nowrap py-[12px] align-top text-ink-2">{f.consultantName}</TD>
-            <TD className="py-[12px] align-top text-[13px] text-ink">
-              {/* The width caps sit on the text, not the cell: max-width on a table cell is not reliable. */}
-              <span className="line-clamp-3 max-w-[320px] whitespace-pre-line">{f.instructions}</span>
-            </TD>
-            <TD className="py-[12px] align-top">
-              <FollowUpBadges f={f} now={now} />
-            </TD>
-            <TD className="py-[12px] align-top text-[13px]">
-              <span className="block max-w-[300px]">
-                <FollowUpOutcome f={f} canOpenAppointments={canOpenAppointments} />
-              </span>
-            </TD>
-            <TD className="py-[12px] align-top text-[13px] text-ink-3">
-              <span className="whitespace-nowrap">
-                {fmtDate(f.createdAt)}
-                {f.createdByName ? " ·" : ""}
-              </span>
-              {f.createdByName ? (
-                <>
-                  {" "}
-                  <span className="whitespace-nowrap">{f.createdByName}</span>
-                </>
-              ) : null}
-            </TD>
-          </TR>
-        ))}
-      </TBody>
-    </Table>
+    <div className="@container">
+      <Table role="table" className={S.table}>
+        <THead role="rowgroup" className={S.head}>
+          <tr role="row">
+            <TH role="columnheader">Due</TH>
+            <TH role="columnheader">Consultant</TH>
+            <TH role="columnheader">Instructions</TH>
+            <TH role="columnheader">Status</TH>
+            <TH role="columnheader">Outcome</TH>
+            <TH role="columnheader">Recommended</TH>
+          </tr>
+        </THead>
+        <TBody role="rowgroup" className={S.body}>
+          {rows.map((f) => (
+            <TR key={f.id} role="row" className={S.row}>
+              <td role="cell" data-label="Due" className={cn(S.cell, S.labelled, top, "whitespace-nowrap font-medium tnum")}>
+                {canOpenFollowUps ? (
+                  <Link href={`/follow-ups/${f.id}`} className="text-ink hover:text-accent hover:underline">
+                    {fmtDate(f.dueOn)}
+                  </Link>
+                ) : (
+                  fmtDate(f.dueOn)
+                )}
+              </td>
+              <td role="cell" data-label="Consultant" className={cn(S.cell, S.labelled, top, "text-ink-2 @min-[860px]:whitespace-nowrap")}>
+                <HeldName name={f.consultantName} />
+              </td>
+              <td role="cell" data-label="Instructions" className={cn(S.cell, S.labelled, S.full, top, "text-[13px] text-ink")}>
+                {/* The width caps sit on the text, not the cell: max-width on a table cell is not reliable. The whole
+                    instruction is the clamp's tooltip. */}
+                <span className="line-clamp-3 whitespace-pre-line @min-[860px]:max-w-[320px]" title={f.instructions}>
+                  {f.instructions}
+                </span>
+              </td>
+              <td role="cell" data-label="Status" className={cn(S.cell, S.labelled, top)}>
+                <FollowUpBadges f={f} now={now} />
+              </td>
+              <td role="cell" data-label="Outcome" className={cn(S.cell, S.labelled, top, "text-[13px]")}>
+                <span className="block max-w-[300px]">
+                  <FollowUpOutcome f={f} canOpenAppointments={canOpenAppointments} />
+                </span>
+              </td>
+              <td role="cell" data-label="Recommended" className={cn(S.cell, S.labelled, top, "text-[13px] text-ink-3")}>
+                <span className="whitespace-nowrap">
+                  {fmtDate(f.createdAt)}
+                  {f.createdByName ? " ·" : ""}
+                </span>
+                {f.createdByName ? (
+                  <>
+                    {" "}
+                    <span className="whitespace-nowrap">{f.createdByName}</span>
+                  </>
+                ) : null}
+              </td>
+            </TR>
+          ))}
+        </TBody>
+      </Table>
+    </div>
   );
 }
