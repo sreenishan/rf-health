@@ -33,7 +33,7 @@ import { recorderNames } from "@/lib/signers";
 import { freeBedsByWard, stayMovements } from "@/lib/stay-movements";
 import { StayMovementsList, TransferBedForm } from "@/components/stay-transfers";
 import { parseId } from "@/lib/ids";
-import { vitalsReadings } from "../../doctor/_lib/vitals";
+import { HistoryReading, spo2Flag, tempFlag } from "../../doctor/_lib/vitals";
 import { BackLink } from "@/components/back-link";
 
 export const dynamic = "force-dynamic";
@@ -440,27 +440,24 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                 </tr>
               </THead>
               <TBody>
-                {vitalRows.map((v) => {
-                  // D-45: the gauge's own flags for this reading ("Fever" only from Temp, "Low" only from SpO₂).
-                  const flags = vitalsReadings(v).map((r) => r.flag);
-                  return (
-                    <TR key={v.id}>
-                      <TD className="tnum whitespace-nowrap text-ink-2">{fmtDateTime(v.recordedAt)}</TD>
-                      <TD className="tnum font-medium">{v.bp ?? "–"}</TD>
-                      <TD className="tnum">{v.pulse ?? "–"}</TD>
-                      <TD className="tnum">
-                        <FlaggedReading value={v.temp} flag={flags.includes("Fever") ? "Fever" : null} />
-                      </TD>
-                      <TD className="tnum">
-                        <FlaggedReading value={v.spo2} flag={flags.includes("Low") ? "Low SpO₂" : null} />
-                      </TD>
-                      <TD className="tnum text-ink-2">{v.weight ?? "–"}</TD>
-                      <TD className="whitespace-nowrap text-label text-ink-2">
-                        {recordedByText(recorderName(recorders, v.recordedBy))}
-                      </TD>
-                    </TR>
-                  );
-                })}
+                {vitalRows.map((v) => (
+                  <TR key={v.id}>
+                    <TD className="tnum whitespace-nowrap text-ink-2">{fmtDateTime(v.recordedAt)}</TD>
+                    <TD className="tnum font-medium">{v.bp ?? "–"}</TD>
+                    <TD className="tnum">{v.pulse ?? "–"}</TD>
+                    {/* D-45: Fever and Low SpO₂ as words, by Wave 3's one renderer for every vitals history. */}
+                    <TD className="tnum">
+                      <HistoryReading value={v.temp} flag={tempFlag(v.temp)} />
+                    </TD>
+                    <TD className="tnum">
+                      <HistoryReading value={v.spo2} flag={spo2Flag(v.spo2)} />
+                    </TD>
+                    <TD className="tnum text-ink-2">{v.weight ?? "–"}</TD>
+                    <TD className="whitespace-nowrap text-label text-ink-2">
+                      {recordedByText(recorderName(recorders, v.recordedBy))}
+                    </TD>
+                  </TR>
+                ))}
               </TBody>
             </Table>
           )}
@@ -565,24 +562,6 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
         </div>
       </div>
     </>
-  );
-}
-
-/**
- * A vitals history figure and, when the reading is flagged (D-45, owner
- * decision A, clinically confirmed: Temp of 100.4 °F or more "Fever", SpO₂
- * under 94% "Low SpO₂"), its flag in words on the critical pill beside it,
- * never by colour alone. The same look as the nurse's vitals history
- * (nurse/_components/vitals.tsx); `data-vitals-flag` marks a flagged figure.
- * An empty value keeps the en dash.
- */
-function FlaggedReading({ value, flag }: { value: string | null; flag: string | null }) {
-  if (!flag) return <>{value ?? "–"}</>;
-  return (
-    <span data-vitals-flag={flag} className="inline-flex flex-wrap items-center gap-x-[6px] gap-y-[2px]">
-      <span className="font-semibold text-critical">{value}</span>
-      <StatusPill tone="critical">{flag}</StatusPill>
-    </span>
   );
 }
 

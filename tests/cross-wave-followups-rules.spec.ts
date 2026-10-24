@@ -16,6 +16,11 @@ import { expect, test } from "@playwright/test";
  *     …" buttons to Wave 3's shared BackLink. Same look (secondary md, the
  *     14px left arrow), same words and addresses; no screen keeps its own
  *     arrow link. (Wave 2's are also held by front-desk-consistency-rules.)
+ *  3. D-45 on a bed's page (release step 3): the Vitals history draws Fever
+ *     and Low SpO₂ through Wave 3's one renderer (HistoryReading with
+ *     tempFlag / spo2Flag), as the doctor's chart and the nurse's table do;
+ *     the bed page's own FlaggedReading copy is gone. bed-vitals-flags.spec
+ *     holds the words and the data-vitals-flag hook in the browser.
  */
 
 const REPO = path.resolve(__dirname, "..");
@@ -81,4 +86,18 @@ test("one way back: Waves 2 and 4 use the shared BackLink, with their words and 
   const shared = read("src/components/back-link.tsx");
   expect(shared).toContain('<Link href={href} className={cn(buttonVariants({ variant: "secondary", size: "md" }), className)}>');
   expect(shared).toContain("<ArrowLeft size={14} strokeWidth={2} aria-hidden />");
+});
+
+test("D-45 on the bed page: one vitals-history renderer, HistoryReading, as on both charts", () => {
+  const bed = read(`${APP}/beds/[bedId]/page.tsx`);
+  expect(bed).toContain('import { HistoryReading, spo2Flag, tempFlag } from "../../doctor/_lib/vitals";');
+  expect(bed).toContain("<HistoryReading value={v.temp} flag={tempFlag(v.temp)} />");
+  expect(bed).toContain("<HistoryReading value={v.spo2} flag={spo2Flag(v.spo2)} />");
+  expect(bed, "no local copy").not.toMatch(/function FlaggedReading\b|data-vitals-flag=/);
+  // The renderer keeps the hook and the words the browser spec reads.
+  const vitals = read(`${APP}/doctor/_lib/vitals.tsx`);
+  expect(vitals).toMatch(/<span data-vitals-flag=\{flag\}/);
+  const flags = read(`${APP}/doctor/_lib/vitals-flags.ts`);
+  expect(flags).toContain('export const FEVER = "Fever";');
+  expect(flags).toContain('export const LOW_SPO2 = "Low SpO₂";');
 });
