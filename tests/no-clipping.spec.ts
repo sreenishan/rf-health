@@ -174,6 +174,123 @@ async function someAppointment(page: Page): Promise<string | null> {
   return null;
 }
 
+/** The first link on a page whose href matches `shape` (a record of a list), or null when the list is empty. */
+async function firstLink(page: Page, listPath: string, shape: RegExp, selector = '#main-content a[href^="/"]'): Promise<string | null> {
+  await page.goto(listPath);
+  await pageShown(page);
+  const hrefs = await page.locator(selector).evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
+  return hrefs.find((h) => shape.test(h)) ?? null;
+}
+
+/** Rules 1 to 3 at every laptop width, the 1024 window with the labelled rail open, and a tablet and a phone. */
+async function everyWidth(page: Page, context: BrowserContext, path: string): Promise<Check> {
+  const problems: string[] = [];
+  let checked = 0;
+  for (const w of [...LAPTOPS, ...TABLET_AND_PHONE]) {
+    // From 1024 no table may scroll sideways; below it the tables stack (STACK_640, STACK_420, STACK_860).
+    const r = await check(page, path, w, true);
+    problems.push(...r.problems);
+    checked += r.checked;
+  }
+  await keepRailOpen(context, page);
+  const narrow = await check(page, path, 1024, true);
+  problems.push(...narrow.problems.map((p) => `${p} (rail kept open)`));
+  await context.clearCookies({ name: SIDEBAR_COOKIE });
+  return { checked: checked + narrow.checked, problems };
+}
+
+/**
+ * Waves 3 and 4 (the clinical, ward, bed, admission and surgery screens): the clip probe found their tables
+ * scrolling sideways with data or a control behind the scroll (Admission Requests at 768 and 390, the doctor's
+ * chart Vitals at 1280, the bed page's and the ward chart's histories and the patient pickers at 390). Each now
+ * fits from 1024 and stacks its records below it; this locks that at 1440, 1280, 1024 (also with the rail open),
+ * 768 and 390. READ ONLY.
+ */
+test.describe("nothing in a clinical or ward table is cut off", () => {
+  test("/admissions: the wait, the status and Admit stay in view; on a phone each request is a stacked record", async ({
+    page,
+    context,
+  }) => {
+    await signInAs(page, "front_desk");
+    await page.goto("/admissions");
+    await pageShown(page);
+    test.skip((await page.locator("#main-content tbody tr").count()) === 0, "no admission request in the current demo data");
+
+    const { checked, problems } = await everyWidth(page, context, "/admissions");
+    expect(checked, "Admit and the status badges were found to check").toBeGreaterThan(0);
+    expect(problems).toEqual([]);
+
+    await page.setViewportSize({ width: PHONE, height: HEIGHT });
+    await page.goto("/admissions");
+    await pageShown(page);
+    const requests = page.getByRole("table", { name: "Admission requests" });
+    await expect(requests.locator("thead")).toBeHidden();
+    const admit = requests.getByRole("link", { name: "Admit", exact: true }).first();
+    await admit.scrollIntoViewIfNeeded();
+    await expect(admit).toBeInViewport({ ratio: 1 });
+  });
+
+  test("/beds/[id], occupied: the vitals and the clinical notes fit or stack", async ({ page, context }) => {
+    await signInAs(page, "nurse");
+    // An occupied tile's title names the patient and the UHID in brackets.
+    const bed = await firstLink(page, "/beds", /^\/beds\/\d+$/, '#main-content a[href^="/beds/"][title*="("]');
+    test.skip(!bed, "no occupied bed in the current demo data");
+    const { problems } = await everyWidth(page, context, bed!);
+    expect(problems).toEqual([]);
+  });
+
+  test("/nurse/inpatients/[id]: the Nursing Notes and the Vitals Chart fit or stack", async ({ page, context }) => {
+    await signInAs(page, "nurse");
+    const chart = await firstLink(page, "/nurse/inpatients", /^\/nurse\/inpatients\/\d+$/);
+    test.skip(!chart, "no patient in the wards in the current demo data");
+    const { problems } = await everyWidth(page, context, chart!);
+    expect(problems).toEqual([]);
+  });
+
+  test("/doctor/inpatients/[id]: the side column's vitals history keeps SpO₂ in view at 1280", async ({ page, context }) => {
+    await signInAs(page, "doctor");
+    const chart = await firstLink(page, "/doctor/inpatients", /^\/doctor\/inpatients\/\d+$/);
+    test.skip(!chart, "no inpatient for the doctor in the current demo data");
+    const { problems } = await everyWidth(page, context, chart!);
+    expect(problems).toEqual([]);
+  });
+
+  test("/surgeries: every list keeps the status and Open in view, a cancelled case's reason included", async ({ page, context }) => {
+    await signInAs(page, "doctor");
+    const problems: string[] = [];
+    let lists = 0;
+    for (const tab of ["scheduled", "ready", "awaiting", "pending", "completed", "closed"]) {
+      const path = `/surgeries?tab=${tab}`;
+      await page.goto(path);
+      await pageShown(page);
+      if ((await page.locator("#main-content tbody tr").count()) === 0) continue;
+      lists += 1;
+      problems.push(...(await everyWidth(page, context, path)).problems);
+    }
+    test.skip(lists === 0, "no surgery case in the current demo data");
+    expect(problems).toEqual([]);
+  });
+
+  // The patient pickers: Casualty Arrival and Book Appointment share Wave 2's PatientPicker; Plan Surgery has its own.
+  for (const [role, path] of [
+    ["nurse", "/emergency/new"],
+    ["doctor", "/surgeries/new"],
+    ["front_desk", "/appointments/new"],
+  ] as const) {
+    test(`${path}: the patient picker keeps every match's facts in view; on a phone each match is a stacked record`, async ({
+      page,
+      context,
+    }) => {
+      await signInAs(page, role);
+      await page.goto(path);
+      await pageShown(page);
+      test.skip((await page.locator("#main-content tbody tr").count()) === 0, "no patient listed by the picker");
+      const { problems } = await everyWidth(page, context, path);
+      expect(problems).toEqual([]);
+    });
+  }
+});
+
 test.describe("nothing in a table is cut off", () => {
   test("/follow-ups: Book, Cancel, Open and the status stay inside the card, from a phone to 1440", async ({ page, context }) => {
     await signInAs(page, "front_desk");
