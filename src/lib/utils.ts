@@ -103,9 +103,10 @@ export function fmtWhen(d: Date | null | undefined, now: Date = new Date()): str
  * "18 min", "5 h 05 m", "5 d 19 h" ("5 d" on the whole day). Past a day the
  * minutes are noise. Floors, never rounds up and never goes negative, so it
  * never overstates a wait; a value that is not a number reads "0 min". The
- * one duration format: the same words as the dashboard's duration() (#20),
- * which the other local formatters (waitLabel, the admissions elapsed, the
- * lab waitedFor, the header's ago) move to as their screens are redesigned.
+ * one duration format: the same words as the dashboard's duration() (#20).
+ * The casualty board and Admission Requests use it (D12); the other local
+ * formatters (the lab waitedFor, the header's ago) move to it as their
+ * screens are redesigned.
  */
 export function fmtElapsed(minutes: number): string {
   const m = Number.isFinite(minutes) ? Math.max(0, Math.floor(minutes)) : 0;

@@ -106,8 +106,9 @@ test.describe("Casualty board: one acuity label (D-41)", () => {
     expect(board).not.toContain('label.split(": ")[0]');
     // The pill prints the level's full label.
     expect(board).toMatch(/<StatusPill tone=\{meta\.tone\}[^>]*>\s*\{meta\.label\}\s*<\/StatusPill>/);
-    // Waiting is said in words beside the wait.
-    expect(board).toMatch(/data-waiting[\s\S]{0,400}>\s*Waiting\s*<[\s\S]{0,800}\{waitLabel\(r\.minutes\)\}/);
+    // Waiting is said in words beside the wait, in the one duration format (D12: "5 d 19 h", not "139 h 34 m").
+    expect(board).toMatch(/data-waiting[\s\S]{0,400}>\s*Waiting\s*<[\s\S]{0,800}\{fmtElapsed\(r\.minutes\)\}/);
+    expect(board).not.toContain("waitLabel");
     // The page breadcrumb is gone from the intake (the header carries the one breadcrumb).
     expect(read(PAGE)).not.toContain("breadcrumb={");
   });

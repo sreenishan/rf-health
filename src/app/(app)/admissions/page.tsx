@@ -4,7 +4,7 @@ import { eq, inArray } from "drizzle-orm";
 import { clinicalNote, consultant, db, encounter, patient } from "@/lib/db";
 import type { EncounterStatus } from "@/lib/constants";
 import { inr } from "@/lib/money";
-import { fmtDateTime } from "@/lib/utils";
+import { fmtDateTime, fmtElapsed } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -20,12 +20,12 @@ export const dynamic = "force-dynamic";
 
 const ADVISED: EncounterStatus = "admission_advised";
 
-/** "3h 40m" / "2d 04h": how long a request has been sitting in the queue. */
+/**
+ * How long a request has been sitting in the queue, in the one duration format
+ * (D12, UI-08: "45 min", "3 h 40 m", "2 d 4 h"; it was "3h 40m" / "2d 04h").
+ */
 function elapsed(from: Date, now: Date): string {
-  const mins = Math.max(0, Math.round((now.getTime() - from.getTime()) / 60_000));
-  const h = Math.floor(mins / 60);
-  if (h < 24) return `${h}h ${String(mins % 60).padStart(2, "0")}m`;
-  return `${Math.floor(h / 24)}d ${String(h % 24).padStart(2, "0")}h`;
+  return fmtElapsed((now.getTime() - from.getTime()) / 60_000);
 }
 
 /**

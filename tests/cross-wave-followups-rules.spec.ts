@@ -21,6 +21,10 @@ import { expect, test } from "@playwright/test";
  *     tempFlag / spo2Flag), as the doctor's chart and the nurse's table do;
  *     the bed page's own FlaggedReading copy is gone. bed-vitals-flags.spec
  *     holds the words and the data-vitals-flag hook in the browser.
+ *  4. D12 (one format for waiting times, a follow-up after Waves 3 and 4):
+ *     the casualty board's waits and Admission Requests' waits use fmtElapsed,
+ *     so "139 h 34 m" reads "5 d 19 h" and "3h 40m" reads "3 h 40 m". The
+ *     board's own waitLabel has no caller left and is gone.
  */
 
 const REPO = path.resolve(__dirname, "..");
@@ -100,4 +104,21 @@ test("D-45 on the bed page: one vitals-history renderer, HistoryReading, as on b
   const flags = read(`${APP}/doctor/_lib/vitals-flags.ts`);
   expect(flags).toContain('export const FEVER = "Fever";');
   expect(flags).toContain('export const LOW_SPO2 = "Low SpO₂";');
+});
+
+test("D12: the casualty board and Admission Requests say waits in the one duration format", () => {
+  const board = read(`${APP}/emergency/_components/board-ui.tsx`);
+  expect(board).toContain('import { cn, fmtDate, fmtElapsed, fmtTime } from "@/lib/utils";');
+  expect(board.split("{fmtElapsed(r.minutes)}").length - 1, "the waiting and the seen row").toBe(2);
+  expect(board).toContain("longest {fmtElapsed(longest)} since");
+  expect(board).not.toContain("waitLabel");
+
+  const requests = read(`${APP}/admissions/page.tsx`);
+  expect(requests).toMatch(/function elapsed\(from: Date, now: Date\): string \{\s*return fmtElapsed\(\(now\.getTime\(\) - from\.getTime\(\)\) \/ 60_000\);\s*\}/);
+  expect(requests, "no local 'h'/'d' format left").not.toMatch(/`\$\{h\}h |d \$\{String/);
+  // Both callers of elapsed() stay: the Longest Wait figure and the Waiting column.
+  expect(requests.split("elapsed(queue[0].advisedAt, now)").length - 1).toBe(1);
+  expect(requests.split("{elapsed(r.advisedAt, now)}").length - 1).toBe(1);
+
+  for (const [file, src] of sources()) expect(src, file).not.toMatch(/\bwaitLabel\b/);
 });

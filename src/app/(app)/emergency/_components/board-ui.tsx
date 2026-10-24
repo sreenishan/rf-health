@@ -1,7 +1,7 @@
 import * as React from "react";
 import { CalendarClock, Hourglass, Siren, TriangleAlert } from "lucide-react";
 import { TRIAGE_LEVELS, type VisitClosure } from "@/lib/constants";
-import { cn, fmtDate, fmtTime } from "@/lib/utils";
+import { cn, fmtDate, fmtElapsed, fmtTime } from "@/lib/utils";
 import { StatusBadge, StatusPill } from "@/components/ui/badge";
 import { Card, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -10,7 +10,7 @@ import { TONE_FILL } from "@/components/ui/tone";
 import { PatientCell } from "@/components/patient-cell";
 import { CELL, LABELLED, PILL, TABLE_MODE, TH } from "@/components/queue-table-classes";
 import { CloseVisitControl } from "@/components/visit-closure";
-import { acuityMeta, waitLabel } from "../../appointments/_lib/scheduling";
+import { acuityMeta } from "../../appointments/_lib/scheduling";
 import type { CasualtyRow } from "../_lib/board";
 
 /**
@@ -36,7 +36,7 @@ export function RedWaitingAlert({ count, longest }: { count: number; longest: nu
       <p className="flex min-w-0 items-start gap-[10px] text-body font-semibold text-critical">
         <TriangleAlert size={18} strokeWidth={2.25} aria-hidden className="mt-[1px] shrink-0" />
         <span className="min-w-0 tnum">
-          {count === 1 ? "1 red case waiting" : `${count} red cases waiting`} · longest {waitLabel(longest)} since
+          {count === 1 ? "1 red case waiting" : `${count} red cases waiting`} · longest {fmtElapsed(longest)} since
           arrival
         </span>
       </p>
@@ -299,11 +299,11 @@ function BoardRow({ r, justArrived, offered }: { r: CasualtyRow; justArrived: bo
                 critical ? cn(FIGURE_SIZE.xs, FIGURE_TONE.critical) : FIGURE_TONE.default
               )}
             >
-              {waitLabel(r.minutes)}
+              {fmtElapsed(r.minutes)}
             </span>
           </span>
         ) : (
-          <span className="block font-semibold tnum text-ink-3">{waitLabel(r.minutes)}</span>
+          <span className="block font-semibold tnum text-ink-3">{fmtElapsed(r.minutes)}</span>
         )}
       </td>
 
