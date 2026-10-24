@@ -13,7 +13,9 @@ import { pageShown } from "./support/ui";
  * patient record at 1280 the Recent Visits Record column, with the doctor's
  * Open link to the consultation, was out of view. This locks the fix on the
  * front desk's lists and the patient record, at 1024, 1280 and 1440 (and 390
- * for /opd and /follow-ups, where D22 says phones stop scrolling sideways):
+ * for /opd and /follow-ups, where D22 says phones stop scrolling sideways;
+ * and 768 and 390 for the register and every tab of the record, whose rows
+ * become stacked records there, so Open and View report stay on screen):
  *
  *  1. every interactive element (link, button, field, summary) and every
  *     status badge (the rounded-chip pill) inside a table sits wholly inside
@@ -36,6 +38,8 @@ import { pageShown } from "./support/ui";
 
 const LAPTOPS = [1024, 1280, 1440] as const;
 const PHONE = 390;
+/** Where the record and the register stack their rows (or, for the register at 768, still fit as a table). */
+const TABLET_AND_PHONE = [768, PHONE] as const;
 const HEIGHT = 900;
 
 /** The patient record's tabs, as its `?tab=` takes them ("" is the Overview). */
@@ -268,6 +272,58 @@ test.describe("nothing in a table is cut off", () => {
     const box = (await recent.boundingBox())!;
     const th = (await header.boundingBox())!;
     expect(th.x + th.width, "the Record column ends inside the panel").toBeLessThanOrEqual(box.x + box.width + 0.5);
+  });
+
+  test("/patients/[id] on a tablet and a phone: every tab's rows are stacked records, nothing behind a sideways scroll", async ({
+    page,
+  }) => {
+    await signInAs(page, "doctor");
+    const record = await busiestRecord(page);
+    test.skip(!record, "no patient with a visit in the current demo data");
+
+    const problems: string[] = [];
+    let checked = 0;
+    for (const w of TABLET_AND_PHONE) {
+      for (const tab of RECORD_TABS) {
+        const r = await check(page, tab ? `${record}?tab=${tab}` : record!, w, true);
+        problems.push(...r.problems);
+        checked += r.checked;
+      }
+    }
+    expect(checked, "links and badges in the record's tables were found to check").toBeGreaterThan(0);
+    expect(problems).toEqual([]);
+
+    // The finding at 390: the Overview's Recent Visits keeps the doctor's Open link on screen, with no column titles
+    // (each visit is a stacked record).
+    await page.setViewportSize({ width: PHONE, height: HEIGHT });
+    await page.goto(record!);
+    await pageShown(page);
+    const recent = page.locator("section").filter({ has: page.getByRole("heading", { name: "Recent Visits" }) }).first();
+    await expect(recent.locator("thead")).toBeHidden();
+    const open = recent.getByRole("link", { name: /^(Open|View)$/ });
+    if ((await open.count()) > 0) {
+      await open.first().scrollIntoViewIfNeeded();
+      await expect(open.first()).toBeInViewport({ ratio: 1 });
+    }
+  });
+
+  test("/patients on a tablet and a phone: the register fits or stacks, and its sort links stay in view", async ({ page }) => {
+    await signInAs(page, "front_desk");
+    await page.goto("/patients");
+    await pageShown(page);
+    test.skip((await page.locator("#main-content tbody tr").count()) === 0, "no patient in the current demo data");
+
+    const problems: string[] = [];
+    for (const w of TABLET_AND_PHONE) problems.push(...(await check(page, "/patients", w, true)).problems);
+    expect(problems).toEqual([]);
+
+    // At 390 each patient is a stacked record; the four sorting titles stay above the list as links, all on screen.
+    await page.setViewportSize({ width: PHONE, height: HEIGHT });
+    await page.goto("/patients");
+    await pageShown(page);
+    const sorts = page.locator("#main-content thead a");
+    await expect(sorts).toHaveText([/^Patient/, /^Registered/, /^Visits/, /^Last Visit/]);
+    for (const link of await sorts.all()) await expect(link).toBeInViewport({ ratio: 1 });
   });
 
   test("/patients/[id]: the Overview as the front desk", async ({ page }) => {
