@@ -72,8 +72,9 @@ export function PatientCell({
     ),
   ];
   if (age != null && sex) {
+    // One unit: in a narrow column "46 / F" never splits into "46 /" and "F".
     facts.push(
-      <span key="age" className="tnum">
+      <span key="age" className="tnum whitespace-nowrap">
         {ageSex(age, sex)}
       </span>
     );
