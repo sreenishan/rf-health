@@ -32,7 +32,8 @@ import {
   prescription,
   ward, first } from "@/lib/db";
 import { BloodGroupChip, NIL_KNOWN, NOT_RECORDED, allergyState } from "@/components/allergy-status";
-import { LAB_ORDER_STATUS, RADIOLOGY_STATUS } from "@/lib/constants";
+import { ENCOUNTER_STATUS_ORDER, LAB_ORDER_STATUS, RADIOLOGY_STATUS, type EncounterStatus } from "@/lib/constants";
+import { OpenConsultationLink } from "@/components/open-consultation-link";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { auditEntries } from "@/lib/audit";
@@ -270,6 +271,8 @@ export default async function PatientProfilePage({
   const canConsult = canAccess(me.role, "/doctor/consult/0");
   // The administrator opens the consultation read-only: its link says "View visit" (UI-11).
   const consultWrites = canAct(me.role, "saveConsultationNote");
+  // The OPD Queue offers Open Consultation on the same check (doctor/page.tsx, D-36).
+  const opensConsultation = canAct(me.role, "openConsultation");
   const canOpenBeds = canAccess(me.role, "/beds/0");
   const surgeries = await patientSurgeries(p.id);
   // Planning also needs a consultant in a specialty that performs surgery
@@ -360,6 +363,7 @@ export default async function PatientProfilePage({
           bookAction={emptyAction}
           canConsult={canConsult}
           consultWrites={consultWrites}
+          opensConsultation={opensConsultation}
           canOpenBeds={canOpenBeds}
           canEdit={canEdit}
           consent={consent}
@@ -932,6 +936,13 @@ function VisitsTable({
   );
 }
 
+/** A visit at Consulted or later: the consultation is done (the OPD Queue's `done`). */
+function pastConsultation(status: string): boolean {
+  return (
+    ENCOUNTER_STATUS_ORDER.indexOf(status as EncounterStatus) >= ENCOUNTER_STATUS_ORDER.indexOf("consulted")
+  );
+}
+
 function Overview({
   p,
   encounters,
@@ -940,6 +951,7 @@ function Overview({
   bookAction,
   canConsult,
   consultWrites,
+  opensConsultation,
   canOpenBeds,
   canEdit,
   consent,
@@ -952,6 +964,8 @@ function Overview({
   bookAction: React.ReactNode;
   canConsult: boolean;
   consultWrites: boolean;
+  /** May run openConsultation (the doctor): Open Consultation then marks the visit In Consultation (D-36). */
+  opensConsultation: boolean;
   canOpenBeds: boolean;
   /** May open Edit Patient: a blank allergy field then offers "Update". */
   canEdit: boolean;
@@ -1005,9 +1019,17 @@ function Overview({
               icon={<Stethoscope strokeWidth={1.75} />}
               action={
                 canConsult && (
-                  <Link href={`/doctor/consult/${activeOpd.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
+                  // D-36 (owner decision A), the record's half: for the doctor, on a visit
+                  // before Consulted, Open Consultation marks it In Consultation and opens
+                  // it, as the OPD Queue's button and the queue's name do; otherwise
+                  // (the administrator's View Visit, a visit already seen) it only opens it.
+                  <OpenConsultationLink
+                    encounterId={activeOpd.id}
+                    marksInConsultation={opensConsultation && !pastConsultation(activeOpd.status)}
+                    className={buttonVariants({ variant: "secondary", size: "md" })}
+                  >
                     {consultWrites ? "Open Consultation" : "View Visit"}
-                  </Link>
+                  </OpenConsultationLink>
                 )
               }
             >
