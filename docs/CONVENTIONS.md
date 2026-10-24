@@ -399,8 +399,11 @@ on-brand by default.
 - **Tables** for lists. Default rows are 48px; pass `density="compact"` for
   secondary tables in narrow panels. Identifiers go in `<TDCode>` (monospace).
 - **Responsive.** Two-column pages stack below `xl` (`col-span-12
-  xl:col-span-8`); inline form rows stack below `md`. Tables scroll sideways
-  inside their panel. The shell switches to a drawer below 1024px, and content
+  xl:col-span-8`); inline form rows stack below `md`. A table that would not
+  fit its card stacks its rows into small records below a card width
+  (`@/components/ui/stacked-table`, the card measuring itself), so no
+  control, status or reading sits behind a sideways scroll; from 1024px no
+  table scrolls sideways. The shell switches to a drawer below 1024px, and content
   is capped at 1680px (2000px on very wide screens).
 - **Motion.** 150–200ms colour/transform transitions only. No entrance
   animations, no blur over data.
