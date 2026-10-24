@@ -116,7 +116,7 @@ export default async function InpatientsPage() {
   return (
     <>
       <PageHeader
-        title="My Inpatients"
+        title="Inpatients"
         // The list's one fact, as Ward Patients says its own (the OPD Queue's heading line).
         subtitle={
           <HeadingFacts
@@ -190,7 +190,7 @@ export default async function InpatientsPage() {
             message="Once the front desk allots a bed against an admission you advised, the patient appears here for ward rounds and discharge."
             action={
               <Link href="/doctor" className={buttonVariants({ variant: "secondary", size: "sm" })}>
-                Back to OPD queue
+                Back to OPD Queue
               </Link>
             }
           />

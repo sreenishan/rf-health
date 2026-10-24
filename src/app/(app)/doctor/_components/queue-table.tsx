@@ -64,7 +64,7 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
           message="Visits booked by the front desk land here the moment they are created, with the nurse's vitals alongside so you can read them before opening the note."
           action={
             <Link href="/doctor/inpatients" className={buttonVariants({ variant: "primary", size: "md" })}>
-              Go to my inpatients
+              Go to Inpatients
             </Link>
           }
         />

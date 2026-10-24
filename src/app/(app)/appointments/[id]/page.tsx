@@ -207,7 +207,7 @@ export default async function AppointmentPage({
   const queue = canAccess(role, "/opd")
     ? { href: "/opd", label: "OPD Queue", open: "Open OPD queue" }
     : canAccess(role, "/doctor")
-      ? { href: "/doctor", label: "My Queue", open: "Open my queue" }
+      ? { href: "/doctor", label: "OPD Queue", open: "Open OPD queue" }
       : null;
 
   return (
