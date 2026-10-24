@@ -52,28 +52,28 @@ export function ChartCarryOver({ heading, groups }: { heading: string; groups: C
   };
 
   return (
-    <div ref={rootRef} className="border-b border-line bg-surface-3 px-3.5 py-3">
+    <div ref={rootRef} className="border-b border-line bg-surface-3 px-gutter py-[14px]">
       <p className="microlabel">{heading}</p>
-      <p className="mt-0.5 text-[11.5px] leading-snug text-ink-3">
+      <p className="mt-[2px] text-caption text-ink-3">
         For reference. Nothing here is in the summary unless you add it, one line at a time.
       </p>
       {groups.map((g) => (
-        <section key={g.field} className="mt-2.5">
-          <h4 className="text-[11.5px] font-semibold text-ink-2">
+        <section key={g.field} className="mt-[12px]">
+          <h4 className="text-caption font-semibold text-ink-2">
             {g.title}
             <span className="font-normal text-ink-3"> · Add puts a line into {g.fieldLabel}</span>
           </h4>
-          <ul className="mt-1 divide-y divide-line rounded-[6px] border border-line bg-white">
+          <ul className="mt-[6px] divide-y divide-line overflow-clip rounded-control border border-line bg-surface shadow-card">
             {g.lines.map((l) => {
               const done = added.has(l.key);
               return (
                 <li
                   key={l.key}
-                  className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5 px-2.5 py-2"
+                  className="flex flex-wrap items-start justify-between gap-x-[12px] gap-y-[6px] px-[12px] py-[10px]"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="whitespace-pre-wrap text-[12.5px] leading-snug text-ink">{l.text}</p>
-                    <p className="mt-0.5 text-[11px] tnum text-ink-3">{l.caption}</p>
+                    <p className="whitespace-pre-wrap text-label text-ink">{l.text}</p>
+                    <p className="mt-[2px] text-caption tnum text-ink-3">{l.caption}</p>
                   </div>
                   <Button
                     type="button"

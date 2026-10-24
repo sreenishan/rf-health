@@ -12,6 +12,7 @@ import {
 } from "@/lib/templates/specialty-fields";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
+import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
 /**
  * The one generic renderer that reads a template's sections and fields (§3).
@@ -51,7 +52,7 @@ export function TemplateForm({
           key={section.title}
           className="border-t border-line pt-3 first:border-t-0 first:pt-0"
         >
-          <h3 className="mb-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+          <h3 className="mb-2.5 text-micro font-semibold uppercase tracking-wide text-ink-3">
             {section.title}
           </h3>
           <FieldGrid>
@@ -67,7 +68,7 @@ export function TemplateForm({
           key="specialty-fields"
           className="border-t border-line pt-3 first:border-t-0 first:pt-0"
         >
-          <h3 className="mb-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+          <h3 className="mb-2.5 text-micro font-semibold uppercase tracking-wide text-ink-3">
             {specialty.title}
           </h3>
           <input type="hidden" name={SHOWN_FIELDS_INPUT} value={shownFieldsValue(specialty.fields)} />
@@ -111,6 +112,8 @@ function TemplateControl({ field: f }: { field: TemplateField }) {
         name={name}
         required={f.required}
         placeholder={f.placeholder}
+        // A template's placeholder is a prompt, never an example value (UI-B2-PREFILL, UI-03).
+        className={PROMPT_PLACEHOLDER}
         rows={3}
       />
     ) : f.type === "select" ? (
@@ -132,6 +135,7 @@ function TemplateControl({ field: f }: { field: TemplateField }) {
         inputMode={f.type === "number" ? "decimal" : undefined}
         required={f.required}
         placeholder={f.placeholder}
+        className={PROMPT_PLACEHOLDER}
       />
     );
 
@@ -233,7 +237,7 @@ function InsertText({
     >
       {confirming ? (
         <>
-          <span id={promptId} className="text-[12px] leading-[16px] text-ink-2">
+          <span id={promptId} className="text-caption text-ink-2">
             {prompt}
           </span>
           <Button

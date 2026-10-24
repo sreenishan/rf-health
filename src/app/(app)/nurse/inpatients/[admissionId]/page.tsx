@@ -1,6 +1,5 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Activity, ArrowLeft, NotebookPen } from "lucide-react";
+import { Activity, BedDouble, Hourglass, NotebookPen } from "lucide-react";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import {
   db,
@@ -15,19 +14,22 @@ import {
   ward, first } from "@/lib/db";
 import { SHIFTS } from "@/lib/constants";
 import { dayOfStay } from "@/lib/money";
-import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
-import { PageHeader, Panel, EmptyState, Stat, StatStrip } from "@/components/ui/panel";
-import { StatusBadge } from "@/components/ui/badge";
+import { fmtDate, fmtDateTime, fmtTime, fmtWhen } from "@/lib/utils";
+import { PageHeader, Panel, EmptyState, Stat } from "@/components/ui/panel";
+import { Card } from "@/components/ui/card";
+import { FigureValue, StatCell } from "@/components/ui/stat";
+import { StatusBadge, StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Select, Textarea } from "@/components/ui/field";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { PatientHeader } from "@/components/patient-header";
+import { BackLink } from "@/components/back-link";
 import { addNursingNote, addWardVitals } from "@/app/actions/nursing";
 import { VitalsFields, VitalsTable } from "../../_components/vitals";
 import { VitalsInstrument, vitalsTakenAt } from "../../../doctor/_lib/vitals";
-import { Figure, FigureDivider, NoteActionBar } from "../../../doctor/_lib/clinical-ui";
+import { NoteActionBar } from "../../../doctor/_lib/clinical-ui";
 import { requirePageAccess } from "@/lib/auth";
 import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { recorderNames } from "@/lib/signers";
@@ -37,6 +39,7 @@ import { freeBedsByWard, stayMovements } from "@/lib/stay-movements";
 import { StayMovementsList, TransferBedForm } from "@/components/stay-transfers";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
+import { vitalsOverdue } from "@/lib/vitals-due";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +56,20 @@ function currentShift(now: Date): string {
  * this one screen: chart an observation, and record a set of vitals. Everything
  * already on file sits underneath, newest first, because the previous shift's
  * entries are exactly the context the next entry is written against.
+ *
+ * The look is the redesigned queues' (#22): the stay's figures as one card of
+ * cells (StatCell, FigureValue) with its facts under them (Stat), every panel
+ * titled with its basis beside the title (Panel `note`), and every "last"
+ * stamp dated unless it was today (fmtWhen, UI-08). The page breadcrumb is
+ * gone (the header's breadcrumb names Ward Patients); "Back to Ward Patients"
+ * is the header action that leads back. Presentation
+ * only: what is read, the forms, their fields, order and actions are as
+ * before.
+ *
+ * Test hooks to keep: `#note-form` and `#vitals-form`; the panels titled
+ * "Latest observations" (its header says who recorded the reading), "Nursing
+ * Notes", "Vitals Chart", "Move to Another Bed" ("Now in <ward> · <bed>") and
+ * "Bed Moves and Consultant Changes"; one `tbody tr` per note and reading.
  */
 export default async function WardChartPage({
   params,
@@ -109,7 +126,16 @@ export default async function WardChartPage({
     : "Not allotted";
   const lastNote = notes[0];
   const lastReading = readings[0];
-  const shift = currentShift(new Date());
+  // One clock for the page: the shift, and every "last" stamp read against it.
+  const now = new Date();
+  const shift = currentShift(now);
+  // D-44 (owner decision A, UI-08: the existing 8-hour rule, one number): the
+  // patient is in a bed and the last reading on the chart (or, with none yet,
+  // the admission) is more than 8 hours old. The same facts and comparison as
+  // the dashboard's and the header bell's "Vitals overdue" alert for this
+  // patient, said here in the alert's own words.
+  const vitalsDue =
+    !!place && !row.adm.dischargedAt && vitalsOverdue(lastReading?.recordedAt ?? row.adm.admittedAt, now);
 
   // Bed moves and consultant changes during this stay (GAP-005). A move is
   // offered while the stay is open and the patient is in a bed.
@@ -124,56 +150,69 @@ export default async function WardChartPage({
 
   return (
     <>
+      {/* The way back the old page breadcrumb gave, as the header action. */}
       <PageHeader
         title="Ward Chart"
         subtitle={`${bedLabel} · Day ${day} of stay · ${row.doc.name}`}
-        breadcrumb={
-          <Link
-            href="/nurse/inpatients"
-            className="inline-flex items-center gap-1 hover:text-accent"
-          >
-            <ArrowLeft size={12} />
-            Ward Patients
-          </Link>
-        }
+        actions={<BackLink href="/nurse/inpatients">Back to Ward Patients</BackLink>}
       />
 
       <PatientHeader patient={row.pat} right={<StatusBadge status={row.enc.status} />} />
 
       <ReadOnlyNotice show={!charts && !takesVitals} />
 
-      <StatStrip>
-        <Figure label="Day of stay" value={`Day ${day}`} hint={fmtDate(row.adm.admittedAt)} />
-        <Figure label="Bed" value={place?.bedNumber ?? "–"} hint={bedHint} />
-        <Figure
-          label="Readings charted"
-          value={readings.length}
-          hint={lastReading ? `last ${fmtTime(lastReading.recordedAt)}` : "none yet"}
-        />
-        <Figure
-          label="Notes charted"
-          value={notes.length}
-          hint={lastNote ? `last ${lastNote.shift.split(" ")[0]}` : "none yet"}
-        />
-        <FigureDivider />
-        <Stat label="Consultant" value={`${row.doc.name} · ${row.enc.department}`} />
-        <Stat label="Admitted" value={fmtDateTime(row.adm.admittedAt)} />
-        <Stat label="Admission" value={row.adm.admissionType} />
-        <Stat
-          label="Attendant"
-          value={
-            row.adm.attendantName
-              ? `${row.adm.attendantName}${row.adm.attendantPhone ? ` · ${row.adm.attendantPhone}` : ""}`
-              : "–"
-          }
-        />
-      </StatStrip>
+      {/* The stay at a glance: four figures as one card of cells (two a row on a
+          phone, one row from 720px), the stay's facts under them. */}
+      <section aria-label="Stay summary" className="@container mb-[20px]">
+        <Card as="div">
+          <ul className="grid grid-cols-2 gap-px bg-line @min-[720px]:grid-cols-4">
+            <StatCell label="Day of stay" icon={<Hourglass strokeWidth={2} />}>
+              <FigureValue value={`Day ${day}`} size="md" className="mt-[6px]" />
+              <span className="mt-[2px] text-label tnum text-ink-3">{fmtDate(row.adm.admittedAt)}</span>
+            </StatCell>
+            <StatCell label="Bed" icon={<BedDouble strokeWidth={2} />}>
+              <FigureValue value={place?.bedNumber ?? "–"} size="md" className="mt-[6px]" />
+              <span className="mt-[2px] break-words text-label text-ink-3">{bedHint}</span>
+            </StatCell>
+            <StatCell
+              label="Readings charted"
+              icon={<Activity strokeWidth={2} />}
+              iconClassName={vitalsDue ? "text-warn" : undefined}
+            >
+              <FigureValue value={readings.length} size="md" className="mt-[6px]" />
+              <span className="mt-[2px] text-label tnum text-ink-3">
+                {lastReading ? `last ${fmtWhen(lastReading.recordedAt, now)}` : "none yet"}
+              </span>
+            </StatCell>
+            <StatCell label="Notes charted" icon={<NotebookPen strokeWidth={2} />}>
+              <FigureValue value={notes.length} size="md" className="mt-[6px]" />
+              <span className="mt-[2px] text-label tnum text-ink-3">
+                {lastNote ? `last ${fmtWhen(lastNote.recordedAt, now)}` : "none yet"}
+              </span>
+            </StatCell>
+          </ul>
+          <div className="grid grid-cols-1 gap-x-[24px] gap-y-[12px] border-t border-line px-[16px] py-[14px] sm:px-[18px] @min-[560px]:grid-cols-2 @min-[960px]:grid-cols-4">
+            <Stat label="Consultant" value={`${row.doc.name} · ${row.enc.department}`} />
+            <Stat label="Admitted" value={fmtDateTime(row.adm.admittedAt)} />
+            <Stat label="Admission" value={row.adm.admissionType} />
+            <Stat
+              label="Attendant"
+              value={
+                row.adm.attendantName
+                  ? `${row.adm.attendantName}${row.adm.attendantPhone ? ` · ${row.adm.attendantPhone}` : ""}`
+                  : "–"
+              }
+            />
+          </div>
+        </Card>
+      </section>
 
       {/* Where the patient is now, before anything new is charted against it. */}
       <Panel
         title="Latest observations"
-        actions={<span className="text-[11px] tnum text-ink-3">{vitalsTakenAt(lastReading, recorders)}</span>}
-        className="mb-4"
+        note={<span className="tnum">{vitalsTakenAt(lastReading, recorders)}</span>}
+        actions={vitalsDue ? <StatusPill tone="warn">Vitals overdue</StatusPill> : undefined}
+        className="mb-stack"
         bodyClassName="p-0"
       >
         <VitalsInstrument
@@ -187,14 +226,14 @@ export default async function WardChartPage({
       </Panel>
 
       {(charts || takesVitals) && (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-stack xl:grid-cols-2">
           {charts && (
             <div id="note-form" className="scroll-mt-[80px] lg:scroll-mt-[220px]">
               <Panel
                 title="Chart an Observation"
-                actions={
-                  <span className="text-[11px] tnum text-ink-3">
-                    {lastNote ? `Last charted ${fmtDateTime(lastNote.recordedAt)}` : "First entry"}
+                note={
+                  <span className="tnum">
+                    {lastNote ? `Last charted ${fmtWhen(lastNote.recordedAt, now)}` : "First entry"}
                   </span>
                 }
                 className="h-full"
@@ -203,7 +242,7 @@ export default async function WardChartPage({
                 <form action={addNursingNote}>
                   <SubmissionToken />
                   <input type="hidden" name="admissionId" value={row.adm.id} />
-                  <div className="px-3.5 py-4">
+                  <div className="px-gutter py-[16px]">
                     <FieldGrid>
                       <Field label="Shift" required span={6}>
                         <Select name="shift" defaultValue={shift} required>
@@ -229,7 +268,7 @@ export default async function WardChartPage({
                     sticky={false}
                     note={
                       <>
-                        <NotebookPen size={12} className="shrink-0" />
+                        <NotebookPen size={12} aria-hidden className="shrink-0" />
                         Filed against {shift.split(" ")[0].toLowerCase()} shift and read by the
                         consultant on the round.
                       </>
@@ -246,25 +285,21 @@ export default async function WardChartPage({
             <div id="vitals-form" className="scroll-mt-[80px] lg:scroll-mt-[220px]">
               <Panel
                 title="Record Vitals"
-                actions={
-                  <span className="text-[11px] tnum text-ink-3">
-                    {readings.length} on chart
-                  </span>
-                }
+                note={<span className="tnum">{readings.length} on chart</span>}
                 className="h-full"
                 bodyClassName="p-0"
               >
                 <form action={addWardVitals}>
                   <SubmissionToken />
                   <input type="hidden" name="admissionId" value={row.adm.id} />
-                  <div className="px-3.5 py-4">
+                  <div className="px-gutter py-[16px]">
                     <VitalsFields span={6} />
                   </div>
                   <NoteActionBar
                     sticky={false}
                     note={
                       <>
-                        <Activity size={12} className="shrink-0" />
+                        <Activity size={12} aria-hidden className="shrink-0" />
                         Added to the running chart. Earlier readings are never replaced. Leave a
                         box empty if it was not measured.
                       </>
@@ -279,13 +314,17 @@ export default async function WardChartPage({
         </div>
       )}
 
-      <div className={canMove ? "mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2" : "mt-4"}>
+      <div className={canMove ? "mt-stack grid grid-cols-1 gap-stack xl:grid-cols-2" : "mt-stack"}>
         {canMove && place && (
           <Panel
             title="Move to Another Bed"
-            actions={<span className="text-[11px] text-ink-3">Now in {place.wardName} · {place.bedNumber}</span>}
+            note={
+              <>
+                Now in {place.wardName} · {place.bedNumber}
+              </>
+            }
             className="h-full"
-            bodyClassName="px-3.5 py-4"
+            bodyClassName="px-gutter py-[16px]"
           >
             <TransferBedForm
               admissionId={row.adm.id}
@@ -297,11 +336,7 @@ export default async function WardChartPage({
         )}
         <Panel
           title="Bed Moves and Consultant Changes"
-          actions={
-            <span className="text-[11px] tnum text-ink-3">
-              {movements.length} this stay
-            </span>
-          }
+          note={<span className="tnum">{movements.length} this stay</span>}
           className="h-full"
           bodyClassName="p-0"
         >
@@ -311,12 +346,12 @@ export default async function WardChartPage({
 
       <Panel
         title="Nursing Notes"
-        actions={
-          <span className="text-[11px] tnum text-ink-3">
+        note={
+          <span className="tnum">
             {notes.length} {notes.length === 1 ? "entry" : "entries"} this admission
           </span>
         }
-        className="mt-4"
+        className="mt-stack"
         bodyClassName="p-0"
       >
         {notes.length === 0 ? (
@@ -357,7 +392,7 @@ export default async function WardChartPage({
                     <span className="microlabel">{n.shift}</span>
                   </TD>
                   <TD className="align-top leading-snug">{n.note}</TD>
-                  <TD className="align-top text-[12px] text-ink-2">
+                  <TD className="align-top text-caption text-ink-2">
                     {recordedByText(recorderName(recorders, n.recordedBy))}
                   </TD>
                 </TR>
@@ -369,12 +404,12 @@ export default async function WardChartPage({
 
       <Panel
         title="Vitals Chart"
-        actions={
-          <span className="text-[11px] tnum text-ink-3">
+        note={
+          <span className="tnum">
             {readings.length} {readings.length === 1 ? "reading" : "readings"} this visit
           </span>
         }
-        className="mt-4"
+        className="mt-stack"
         bodyClassName="p-0"
       >
         {readings.length === 0 ? (

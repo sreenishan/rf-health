@@ -1,7 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, BedDouble, CalendarCheck, CheckCircle2, Lock, PenLine, Printer } from "lucide-react";
+import { BedDouble, CalendarCheck, CheckCircle2, Lock, PenLine, Printer } from "lucide-react";
 import {
   db,
   clinicalNote,
@@ -17,8 +17,9 @@ import { voidCount } from "@/lib/billing";
 import { VisitClosedPanel } from "@/components/visit-closure";
 import { encounterNoteTemplate, noteSpecialtySection } from "@/lib/specialties";
 import { recorderNames, signedByText, signerOf, signersById } from "@/lib/signers";
-import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
+import { fmtDate, fmtDateTime, fmtWhen } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
+import { BackLink } from "@/components/back-link";
 import { TemplateForm } from "@/components/template-form";
 import { NoteDraftKeeper, NoteDraftSpent } from "@/components/note-draft-keeper";
 import { TemplateView } from "@/components/template-view";
@@ -31,6 +32,7 @@ import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
+import { CardLink } from "@/components/ui/card";
 import { adviseAdmission, saveConsultationNote } from "@/app/actions/clinical";
 import { recommendFollowUp } from "@/app/actions/follow-up";
 import {
@@ -171,16 +173,18 @@ export default async function ConsultationPage({
 
   return (
     <>
+      {/* No page breadcrumb (owner decision): the app header carries the one breadcrumb, role and section.
+          The way back the old breadcrumb gave is the first header action. */}
       <PageHeader
-        breadcrumb={
-          <Link href="/doctor" className="inline-flex items-center gap-1 hover:text-accent">
-            <ArrowLeft size={12} />
-            OPD Queue
-          </Link>
-        }
         title="Consultation"
-        subtitle={`${enc.department} · Consultant ${doc.name} · Booked ${fmtTime(enc.startedAt)}`}
-        actions={printLink}
+        // UI-08: the booked stamp is dated unless it was today ("Booked 13 Oct, 5:01 pm" on a carried visit).
+        subtitle={`${enc.department} · Consultant ${doc.name} · Booked ${fmtWhen(enc.startedAt, now)}`}
+        actions={
+          <>
+            <BackLink href="/doctor">Back to OPD Queue</BackLink>
+            {printLink}
+          </>
+        }
       />
 
       <PatientHeader patient={pt} right={<StatusBadge status={enc.status} />} />
@@ -190,18 +194,18 @@ export default async function ConsultationPage({
       {/* ── The gauge cluster. Read before the note is opened. ───────────── */}
       <Panel
         title="Vitals"
-        actions={
-          <span className="tnum text-[11px] text-ink-3">
+        note={
+          <span className="tnum">
             {latestVitals ? vitalsTakenAt(latestVitals, vitalsRecorders) : "Nursing has not recorded a set yet"}
           </span>
         }
-        className="mb-4"
+        className="mb-[20px]"
         bodyClassName="p-0"
       >
         <VitalsInstrument v={latestVitals} />
       </Panel>
 
-      <div className="grid grid-cols-12 gap-4">
+      <div className="grid grid-cols-12 gap-stack">
         {/* ── Clinical note ─────────────────────────────────────────────── */}
         <div className="col-span-12 xl:col-span-7">
           {closed && !signedNote ? (
@@ -312,7 +316,7 @@ export default async function ConsultationPage({
         </div>
 
         {/* ── Order pad ─────────────────────────────────────────────────── */}
-        <div className="col-span-12 xl:col-span-5 space-y-4">
+        <div className="col-span-12 space-y-stack xl:col-span-5">
           <InvestigationsPanel
             encounterId={enc.id}
             returnTo={here}
@@ -343,27 +347,23 @@ export default async function ConsultationPage({
           <Panel
             title="Follow-up"
             actions={
-              canOpenFollowUps ? (
-                <Link href="/follow-ups" className="text-[11px] font-medium text-accent hover:underline">
-                  All follow-ups
-                </Link>
-              ) : undefined
+              canOpenFollowUps ? <CardLink href="/follow-ups">All follow-ups</CardLink> : undefined
             }
             bodyClassName="p-0"
           >
             {openFollowUp ? (
               <PadList>
                 <PadRow>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[12.5px] font-semibold text-ink tnum">
+                  <div className="flex flex-wrap items-center justify-between gap-[8px]">
+                    <span className="text-body-sm font-semibold text-ink tnum">
                       Due {fmtDate(openFollowUp.dueOn)}
                     </span>
                     <FollowUpBadges f={openFollowUp} now={now} />
                   </div>
-                  <p className="mt-1 whitespace-pre-line text-[12.5px] leading-snug text-ink">
+                  <p className="mt-[4px] whitespace-pre-line text-label text-ink">
                     {openFollowUp.instructions}
                   </p>
-                  <p className="mt-1 text-[11.5px] text-ink-3">
+                  <p className="mt-[4px] text-caption text-ink-3">
                     <FollowUpOutcome f={openFollowUp} canOpenAppointments={canOpenAppointments} />
                     {canOpenFollowUps && (
                       <>
@@ -388,27 +388,27 @@ export default async function ConsultationPage({
 
             {earlierFollowUps.length > 0 && (
               <div className="border-t border-line">
-                <p className="microlabel px-3 pb-1 pt-2.5">
+                <p className="microlabel px-gutter pb-[4px] pt-[12px]">
                   {openFollowUp ? "Other follow-ups" : "Previous follow-ups"} of this patient
                 </p>
                 <PadList>
                   {earlierFollowUps.slice(0, 6).map((f) => (
                     <PadRow key={f.id}>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[12px] font-medium text-ink tnum">
+                      <div className="flex flex-wrap items-center justify-between gap-[8px]">
+                        <span className="text-label font-medium text-ink tnum">
                           Due {fmtDate(f.dueOn)} · {f.consultantName}
                         </span>
                         <FollowUpBadges f={f} now={now} />
                       </div>
-                      <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-ink-2">{f.instructions}</p>
-                      <p className="mt-0.5 text-[11px] text-ink-3">
+                      <p className="mt-[2px] line-clamp-2 text-caption text-ink-2">{f.instructions}</p>
+                      <p className="mt-[2px] text-caption text-ink-3">
                         <FollowUpOutcome f={f} canOpenAppointments={canOpenAppointments} />
                       </p>
                     </PadRow>
                   ))}
                 </PadList>
                 {earlierFollowUps.length > 6 && (
-                  <p className="px-3 pb-2.5 text-[11.5px] text-ink-3">
+                  <p className="px-gutter pb-[12px] text-caption text-ink-3">
                     {earlierFollowUps.length - 6} more on the{" "}
                     <Link href={`/patients/${pt.id}?tab=follow-ups`} className="font-medium text-accent hover:underline">
                       patient record
@@ -434,7 +434,7 @@ export default async function ConsultationPage({
               <form action={recommendFollowUp}>
                 <input type="hidden" name="encounterId" value={enc.id} />
                 <RaiseBlock title="Recommend a follow-up">
-                  <FieldGrid className="gap-y-3">
+                  <FieldGrid className="gap-y-[12px]">
                     <Field label="Due in" span={6} required>
                       <Select name="dueIn" defaultValue="" required>
                         <option value="" disabled>

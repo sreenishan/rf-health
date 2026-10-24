@@ -3,6 +3,7 @@ import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { fmtDate, fmtTime } from "@/lib/utils";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { HistoryReading, spo2Flag, tempFlag } from "../../doctor/_lib/vitals";
 
 /**
  * The five observations a nurse records, in the order they are actually taken.
@@ -52,6 +53,15 @@ export function VitalsFields({ span = 2 }: { span?: number }) {
  * sit in tabular columns a nurse can compare straight down. The last column
  * names who recorded each set (`recorders`: login names by id, from
  * `recorderNames` in @/lib/signers).
+ *
+ * D-45 (owner decision A, clinically confirmed): a temperature of 100.4 °F or
+ * more says "Fever" and an SpO₂ under 94% says "Low SpO₂" beside the figure,
+ * as words on the critical pill, never by colour alone. The cells render
+ * through the one history renderer (`HistoryReading` with `tempFlag` /
+ * `spo2Flag`, doctor/_lib/vitals.tsx), the doctor's chart history's too, and
+ * the flags come from the vitals gauge's own rule (./vitals-flags, which also
+ * reads a value typed with its unit, "101.4 °F"), so a reading never flags in
+ * one place and not in another.
  */
 export function VitalsTable({ rows, recorders }: { rows: Vitals[]; recorders: ReadonlyMap<number, string> }) {
   return (
@@ -77,10 +87,15 @@ export function VitalsTable({ rows, recorders }: { rows: Vitals[]; recorders: Re
             </TD>
             <TD className="tnum font-medium">{v.bp ?? "–"}</TD>
             <TD className="tnum">{v.pulse ?? "–"}</TD>
-            <TD className="tnum">{v.temp ?? "–"}</TD>
-            <TD className="tnum">{v.spo2 ?? "–"}</TD>
+            {/* D-45: the one history renderer, as on the doctor's chart. */}
+            <TD>
+              <HistoryReading value={v.temp} flag={tempFlag(v.temp)} />
+            </TD>
+            <TD>
+              <HistoryReading value={v.spo2} flag={spo2Flag(v.spo2)} />
+            </TD>
             <TD className="tnum text-ink-2">{v.weight ?? "–"}</TD>
-            <TD className="whitespace-nowrap text-[12px] text-ink-2">
+            <TD className="whitespace-nowrap text-caption text-ink-2">
               {recordedByText(recorderName(recorders, v.recordedBy))}
             </TD>
           </TR>
@@ -88,10 +103,4 @@ export function VitalsTable({ rows, recorders }: { rows: Vitals[]; recorders: Re
       </TBody>
     </Table>
   );
-}
-
-/** One-line form of a reading for a queue row: "120/80 · 78 · 98.6 · 98". */
-export function vitalsSummary(v: Vitals | undefined): string {
-  if (!v) return "";
-  return [v.bp, v.pulse, v.temp, v.spo2].filter(Boolean).join(" · ");
 }

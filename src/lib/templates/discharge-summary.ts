@@ -29,7 +29,7 @@ export const DISCHARGE_TEMPLATE: ClinicalTemplate = {
           type: "textarea",
           span: 12,
           required: true,
-          placeholder: "e.g. Dengue fever with thrombocytopenia, recovered",
+          placeholder: "The diagnosis the stay ends on, and how it resolved",
         },
         {
           key: "procedures",

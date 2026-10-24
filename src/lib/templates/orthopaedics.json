@@ -12,14 +12,14 @@
           "type": "textarea",
           "span": 12,
           "required": true,
-          "placeholder": "e.g. Pain and swelling over right ankle following a two-wheeler skid, since yesterday evening"
+          "placeholder": "Each complaint with its duration and how the injury happened, in the patient's own words"
         },
         {
           "key": "duration",
           "label": "Duration",
           "type": "text",
           "span": 4,
-          "placeholder": "e.g. 1 day"
+          "placeholder": "How long, as the patient gives it"
         },
         {
           "key": "mechanism",
@@ -42,7 +42,7 @@
           "label": "Pain Score (VAS 0–10)",
           "type": "number",
           "span": 4,
-          "placeholder": "e.g. 7"
+          "placeholder": "As the patient rates it"
         }
       ]
     },
@@ -122,21 +122,21 @@
           "label": "X-Ray Findings",
           "type": "textarea",
           "span": 12,
-          "placeholder": "e.g. X-ray right ankle AP and lateral: oblique fracture of distal fibula above the syndesmosis, medial clear space widened, talus laterally shifted"
+          "placeholder": "Views taken, and the fracture or other findings as seen"
         },
         {
           "key": "other_imaging",
           "label": "CT / MRI / USG",
           "type": "text",
           "span": 6,
-          "placeholder": "e.g. MRI right knee: complete ACL tear with grade II MCL sprain"
+          "placeholder": "Study, region and its findings"
         },
         {
           "key": "investigations",
           "label": "Investigations Advised",
           "type": "text",
           "span": 6,
-          "placeholder": "e.g. CBP, RBS, PT-INR, HIV / HBsAg: pre-operative workup"
+          "placeholder": "Tests to be done, and why"
         }
       ]
     },
@@ -149,7 +149,7 @@
           "type": "textarea",
           "span": 12,
           "required": true,
-          "placeholder": "e.g. Closed oblique fracture of right distal fibula (Weber B) with mortise widening"
+          "placeholder": "Working diagnosis: side, bone or joint, type of injury and its classification"
         },
         {
           "key": "line_of_management",
@@ -206,9 +206,9 @@
           "label": "Subjective / Complaints Today",
           "type": "textarea",
           "span": 12,
-          "placeholder": "e.g. Pain over operated site tolerable on oral analgesia, slept well, passed urine, no fever"
+          "placeholder": "Pain, sleep, urine and bowels, fever since the last round"
         },
-        { "key": "pain_score", "label": "Pain Score (VAS 0–10)", "type": "number", "span": 4, "placeholder": "e.g. 3" },
+        { "key": "pain_score", "label": "Pain Score (VAS 0–10)", "type": "number", "span": 4, "placeholder": "As the patient rates it" },
         { "key": "general_condition", "label": "General Condition", "type": "select", "span": 4, "options": ["Improving", "Stable", "Static", "Deteriorating"] },
         { "key": "febrile_status", "label": "Febrile Status", "type": "select", "span": 4, "options": ["Afebrile", "Febrile"] }
       ]
@@ -267,13 +267,13 @@
             "Independent ambulation"
           ]
         },
-        { "key": "physiotherapy", "label": "Physiotherapy", "type": "text", "span": 6, "placeholder": "e.g. Static quadriceps, ankle pump and deep breathing exercises" },
+        { "key": "physiotherapy", "label": "Physiotherapy", "type": "text", "span": 6, "placeholder": "Exercises done or advised today" },
         {
           "key": "plan",
           "label": "Plan for Today",
           "type": "textarea",
           "span": 12,
-          "placeholder": "Continue analgesia and antibiotics, check X-ray of operated limb, dressing on alternate day, discharge with POP care advice and review after 2 weeks"
+          "placeholder": "Treatment changes, investigations, wound or cast care, discharge and review planning"
         }
       ]
     }

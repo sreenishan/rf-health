@@ -16,6 +16,7 @@ import {
   type Registered,
 } from "./support/journey";
 import { control, fillField, fillRemainingRequired, pageShown, panel, rowFor, selectField } from "./support/ui";
+import { chooseReceiverAndMode } from "./support/casualty";
 
 /**
  * Closing a visit without a consultation (GAP-004, GAP-009; owner decision),
@@ -330,6 +331,8 @@ test("a red casualty arrival closed as Left Without Being Seen leaves the board 
   const intake = page.locator('form:has(input[name="level"])');
   await intake.locator("label").filter({ hasText: "Red: immediate" }).click();
   await intake.locator('input[name="complaint"]').fill("Breathlessness at rest since the morning, lips bluish");
+  // The consultant and the arrival mode start empty (D-35, CR-P1).
+  await chooseReceiverAndMode(intake);
   await page.getByRole("button", { name: "Register Arrival" }).click();
   await page.waitForURL(/\/emergency\?arrived=\d+$/);
   const triageId = new URL(page.url()).searchParams.get("arrived") ?? "";

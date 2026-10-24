@@ -61,7 +61,7 @@ export function RxFields({
   const form = chosen?.form ?? null;
 
   return (
-    <FieldGrid className="gap-y-3">
+    <FieldGrid className="gap-y-[12px]">
       <Field label="Drug" span={12} required>
         <Select name="drugId" value={choice} onChange={(e) => setChoice(e.target.value)} required>
           <option value="" disabled>
@@ -146,11 +146,11 @@ export function RxFields({
         />
       </Field>
       {duplicate && (
-        <div className="col-span-12 rounded-[8px] border border-warn-border bg-warn-soft px-3 py-2">
-          <p className="text-[12px] leading-snug text-ink-2">
+        <div className="col-span-12 rounded-control border border-warn-border bg-warn-soft px-[12px] py-[8px]">
+          <p className="text-caption text-ink-2">
             {duplicate.drugName} is already on this prescription.
           </p>
-          <label className="mt-[6px] flex cursor-pointer items-start gap-[8px] text-[12.5px] font-medium text-ink">
+          <label className="mt-[6px] flex cursor-pointer items-start gap-[8px] text-label font-medium text-ink">
             <input
               type="checkbox"
               name="confirmDuplicate"

@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { pageShown } from "./support/ui";
 import { RUN, registerPatient, signInAs, type NewPatient, type Registered } from "./support/journey";
+import { chooseReceiverAndMode } from "./support/casualty";
 
 /**
  * The casualty complaint never travels in a URL (HMIS-106 residual, CR-D2;
@@ -11,15 +12,17 @@ import { RUN, registerPatient, signInAs, type NewPatient, type Registered } from
  *
  * Each refusal is forced with a post the way a form without JavaScript (or a
  * crafted request) sends it, the arrival form's own fields with one changed:
- * an acuity off the list, a consultant that does not exist, a patient that
- * does not exist. For each: no `complaint` in the redirect; on the page it
- * leads to, the complaint is back in its box and in no link, hidden field or
- * address. A department chosen after the refusal keeps it; another patient's
- * intake never gets it; a successful arrival clears it.
+ * an acuity off the list, a consultant that does not exist, an arrival mode
+ * off the list (CR-P1), a patient that does not exist. For each: no
+ * `complaint` in the redirect; on the page it leads to, the complaint is back
+ * in its box and in no link, hidden field or address. A department chosen
+ * after the refusal keeps it (since D-35 it is chosen on the page, with no
+ * reload and nothing in the address); another patient's intake never gets it;
+ * a successful arrival clears it.
  *
  * Not forced here: the inactive-specialty refusal (it needs a specialty
  * deactivated with a consultant in it, which other specs would see) and the
- * deadlock retry; both go back through the same backToIntake as the three
+ * deadlock retry; both go back through the same backToIntake as the four
  * forced here.
  *
  * WRITES DATA (two patients, one casualty arrival): run it against a
@@ -63,13 +66,15 @@ async function send(page: Page, fields: Fields): Promise<string> {
   return res.headers()["location"] ?? "";
 }
 
-/** The intake for `p`, filled: acuity Red, the complaint typed. */
+/** The intake for `p`, filled: acuity Red, the complaint typed, a consultant and the arrival mode chosen. */
 async function filledArrival(page: Page, p: Registered): Promise<Locator> {
   await page.goto(`/emergency/new?patientId=${p.id}`);
   await pageShown(page);
   const form = page.locator('form:has(input[name="level"])');
   await form.locator("label").filter({ hasText: "Red: immediate" }).click();
   await form.locator('input[name="complaint"]').fill(COMPLAINT);
+  // Both start empty since D-35 and CR-P1.
+  await chooseReceiverAndMode(form);
   return form;
 }
 
@@ -109,9 +114,15 @@ test("each forced refusal comes back without the complaint in any address, and w
   const fields = await fieldsOf(await filledArrival(page, arrival));
   expect(fields).toContainEqual(["complaint", COMPLAINT]);
 
+  expect(fields.map(([k]) => k), "the form sends the consultant and the arrival mode chosen").toEqual(
+    expect.arrayContaining(["consultantId", "arrivalMode"])
+  );
+
   const refusals: [string, Fields][] = [
     ["an acuity off the list", withValue(fields, "level", "purple")],
     ["a consultant that does not exist", withValue(fields, "consultantId", "987654")],
+    // CR-P1 (with D-35): refused, never recorded as a walk-in.
+    ["an arrival mode off the list", withValue(fields, "arrivalMode", "Ambulancee")],
   ];
   for (const [what, crafted] of refusals) {
     await test.step(what, async () => {
@@ -150,10 +161,16 @@ test("after a refusal, choosing another department keeps the complaint; another 
   await pageShown(page);
   await expect(complaintBox(page)).toHaveValue(COMPLAINT);
 
-  const chip = page.locator('a[href^="/emergency/new?"][href*="department="]:not([aria-current])').first();
+  // D-35: a department is chosen on the page, never by a link that reloads it.
+  await expect(page.locator('a[href^="/emergency/new?"][href*="department="]')).toHaveCount(0);
+  const before = page.url();
+  const departments = page.getByRole("group", { name: "Department" });
+  // The first department after "All departments".
+  const name = (await departments.getByRole("button").nth(1).innerText()).trim();
+  const chip = departments.getByRole("button", { name, exact: true });
   await chip.click();
-  await page.waitForURL((u) => u.searchParams.has("department"));
-  await pageShown(page);
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  expect(page.url(), "no reload, nothing added to the address").toBe(before);
   await expect(complaintBox(page)).toHaveValue(COMPLAINT);
   await expectNotInAnyAddress(page);
 

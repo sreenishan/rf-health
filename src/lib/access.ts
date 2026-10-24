@@ -32,8 +32,11 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },
   ],
   doctor: [
-    { href: "/doctor", label: "My Queue", icon: "ClipboardList" },
-    { href: "/doctor/inpatients", label: "My Inpatients", icon: "BedDouble" },
+    // D-42 (owner decision A): both lists show every consultant's patients (by
+    // owner decision), so the names promise no personal filter. The doctor's
+    // own rows say "You" instead.
+    { href: "/doctor", label: "OPD Queue", icon: "ClipboardList" },
+    { href: "/doctor/inpatients", label: "Inpatients", icon: "BedDouble" },
     // Read only: the board, never the intake (NARROWER below; HMIS-004).
     { href: "/emergency", label: "Casualty", icon: "Siren" },
     { href: "/surgeries", label: "Surgeries", icon: "Scissors" },

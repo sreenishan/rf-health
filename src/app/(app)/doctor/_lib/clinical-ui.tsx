@@ -1,82 +1,41 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import { NoteBandOffset } from "./note-band-offset";
 
 /**
- * Bespoke chrome for the clinical screens — the doctor's consultation and ward
- * chart, and the nurse's queue and ward chart. Everything here composes the
- * shared primitives; nothing re-implements one.
+ * Bespoke chrome for the clinical screens: the doctor's consultation and ward
+ * chart, and the nurse's Record Vitals and ward chart. Everything here composes
+ * the shared primitives (`@/components/ui/*`); nothing re-implements one. Sizes
+ * are in px or design tokens (the root font is 13px). Figures are the shared
+ * `StatCell` + `FigureValue` / `StatValue` / `Stat` (WAVE-PLAN section 12): the
+ * local figure and its divider are gone.
  *
  * The section-band classes below deliberately restyle `<TemplateForm>` and
  * `<TemplateView>` from the outside with descendant selectors. That renderer is
- * shared and frozen, and it must stay the single generic renderer for all four
- * specialty templates — so the clinical note earns its structure here, in one
- * place, rather than by growing per-specialty markup.
+ * shared, and it must stay the single generic renderer for all the specialty
+ * templates, so the clinical note earns its structure here, in one place,
+ * rather than by growing per-specialty markup.
  */
-
-/* ── Instrument figures ──────────────────────────────────────────────────── */
-
-/**
- * A figure meant to be read across a room: large, tabular, with its caption
- * receding to a micro-label and its unit riding small alongside. `Stat` stays
- * the right choice for a record header; this is for a gauge.
- */
-export function Figure({
-  label,
-  value,
-  unit,
-  hint,
-  tone = "default",
-}: {
-  label: string;
-  value: React.ReactNode;
-  unit?: string;
-  hint?: string;
-  tone?: "default" | "ok" | "info" | "warn" | "critical";
-}) {
-  return (
-    <div className="min-w-0">
-      <div className="microlabel">{label}</div>
-      <div className="mt-1 flex items-baseline gap-1">
-        <span
-          className={cn(
-            "tnum text-[19px] font-semibold leading-none tracking-[-0.02em]",
-            tone === "ok" && "text-ok",
-            tone === "info" && "text-info",
-            tone === "warn" && "text-warn",
-            tone === "critical" && "text-critical",
-            tone === "default" && "text-ink"
-          )}
-        >
-          {value}
-        </span>
-        {unit && <span className="text-[11px] font-medium leading-none text-ink-3">{unit}</span>}
-      </div>
-      {hint && <div className="mt-1 whitespace-nowrap text-[11px] leading-none text-ink-3">{hint}</div>}
-    </div>
-  );
-}
-
-/** A hairline between two groups of figures inside a strip. */
-export function FigureDivider() {
-  return <span aria-hidden className="h-7 w-px shrink-0 bg-line" />;
-}
 
 /* ── Clinical note bands ─────────────────────────────────────────────────── */
 
 /**
- * `<TemplateForm>` emits `section > h3 + div.grid`. Banding those headers — a
- * tinted full-bleed strip that sticks under the app header while its own
- * section is on screen — is what turns one endless column of fields into a note
- * a consultant can land on "Examination" in. Descendant selectors out-specify
- * the renderer's own utilities, so nothing in the shared component changes.
+ * `<TemplateForm>` emits `section > h3 + div.grid`. Banding those headers (a
+ * tinted full-bleed strip that sticks while its own section is on screen) is
+ * what turns one endless column of fields into a note a consultant can land on
+ * "Examination" in. Descendant selectors out-specify the renderer's own
+ * utilities, so nothing in the shared component changes.
  *
- * Use inside a panel whose body carries no padding.
+ * UI-35: a band sticks where the pinned chrome above it ends (`--note-band-top`,
+ * kept by NoteBandOffset: under the app header, or under the patient banner
+ * while the banner is pinned), one layer below the banner, so the two never
+ * collide. Use inside a panel whose body carries no padding.
  */
 const BAND =
-  "[&_section>h3]:sticky [&_section>h3]:top-[52px] [&_section>h3]:z-10 [&_section>h3]:mb-0 " +
+  "[&_section>h3]:sticky [&_section>h3]:top-[var(--note-band-top,61px)] [&_section>h3]:z-[9] [&_section>h3]:mb-0 " +
   "[&_section>h3]:flex [&_section>h3]:items-center [&_section>h3]:justify-between " +
   "[&_section>h3]:border-y [&_section>h3]:border-line [&_section>h3]:bg-surface-3 " +
-  "[&_section>h3]:px-3.5 [&_section>h3]:py-[7px] [&_section>h3]:text-[11px] " +
+  "[&_section>h3]:px-gutter [&_section>h3]:py-[8px] [&_section>h3]:text-micro " +
   "[&_section>h3]:tracking-[0.07em] [&_section>h3]:text-ink-2 " +
   "[&_section:first-child>h3]:border-t-0";
 
@@ -94,12 +53,13 @@ export function NoteBands({
         // rhythm here instead, so that margin is cancelled.
         "[&_section]:my-0 [&_section]:border-t-0 [&_section]:pt-0",
         BAND,
-        // The field block. Roomier row rhythm than a filing form — this one is
+        // The field block. Roomier row rhythm than a filing form: this one is
         // typed into while a patient is talking.
-        "[&_section>div]:gap-y-4 [&_section>div]:px-3.5 [&_section>div]:py-4",
+        "[&_section>div]:gap-y-[16px] [&_section>div]:px-gutter [&_section>div]:py-[16px]",
         className
       )}
     >
+      <NoteBandOffset />
       {children}
     </div>
   );
@@ -121,12 +81,12 @@ export function NoteReadBands({
       className={cn(
         "[&_section]:my-0",
         "[&_section>h4]:mb-0 [&_section>h4]:border-y [&_section>h4]:border-line",
-        "[&_section>h4]:bg-surface-3 [&_section>h4]:px-3.5 [&_section>h4]:py-[6px]",
-        "[&_section>h4]:text-[11px] [&_section>h4]:tracking-[0.07em] [&_section>h4]:text-ink-2",
+        "[&_section>h4]:bg-surface-3 [&_section>h4]:px-gutter [&_section>h4]:py-[6px]",
+        "[&_section>h4]:text-micro [&_section>h4]:tracking-[0.07em] [&_section>h4]:text-ink-2",
         "[&_section:first-child>h4]:border-t-0",
-        "[&_section>dl]:gap-y-3 [&_section>dl]:px-3.5 [&_section>dl]:py-3",
-        "[&_dt]:text-[10px] [&_dt]:font-semibold [&_dt]:uppercase [&_dt]:tracking-[0.06em]",
-        "[&_dd]:mt-0.5 [&_dd]:text-[12.5px] [&_dd]:leading-[1.5]",
+        "[&_section>dl]:gap-y-[12px] [&_section>dl]:px-gutter [&_section>dl]:py-[12px]",
+        "[&_dt]:text-micro [&_dt]:font-semibold [&_dt]:uppercase [&_dt]:tracking-[0.06em]",
+        "[&_dd]:mt-[2px] [&_dd]:text-body-sm [&_dd]:leading-[1.5]",
         className
       )}
     >
@@ -157,27 +117,22 @@ export function NoteActionBar({
     <div
       data-sticky-action-bar={sticky ? "" : undefined}
       className={cn(
-        "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-b-[5px]",
-        "border-t border-line bg-surface-3 px-3.5 py-2.5",
+        "flex flex-wrap items-center justify-between gap-x-[16px] gap-y-[8px]",
+        "border-t border-line bg-surface-3 px-gutter py-[12px]",
         sticky && "sticky bottom-0 z-10"
       )}
     >
-      <p className="flex items-center gap-1.5 text-[11px] leading-snug text-ink-3">{note}</p>
-      <div className="flex flex-wrap items-center gap-2">{children}</div>
+      <p className="flex min-w-0 items-center gap-[6px] text-caption text-ink-3">{note}</p>
+      <div className="flex flex-wrap items-center gap-[8px]">{children}</div>
     </div>
   );
-}
-
-/** The hairline that separates a destructive-feeling final action from the rest. */
-export function ActionSplit() {
-  return <span aria-hidden className="mx-0.5 h-5 w-px bg-line-2" />;
 }
 
 /* ── Order pad ───────────────────────────────────────────────────────────── */
 
 /**
  * What has been raised reads as a list on white; what raises another sits in a
- * tinted well beneath it. The split is the whole point of an order pad — a
+ * tinted well beneath it. The split is the whole point of an order pad: a
  * consultant should never have to work out which half of the panel is a record
  * and which half is an input.
  */
@@ -195,9 +150,9 @@ export function PadRow({
   className?: string;
 }) {
   return (
-    <li className={cn("flex gap-2.5 px-3 py-2", className)}>
+    <li className={cn("flex gap-[10px] px-gutter py-[10px]", className)}>
       {index !== undefined && (
-        <span className="microlabel w-3.5 shrink-0 pt-[3px] text-right tnum">{index}</span>
+        <span className="microlabel w-[14px] shrink-0 pt-[3px] text-right tnum">{index}</span>
       )}
       <div className="min-w-0 flex-1">{children}</div>
     </li>
@@ -215,8 +170,8 @@ export function RaiseBlock({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-b-[5px] border-t border-line bg-surface-3 px-[20px] py-2.5">
-      <div className="mb-2 flex items-center justify-between gap-2">
+    <div className="border-t border-line bg-surface-3 px-gutter py-[14px]">
+      <div className="mb-[10px] flex items-center justify-between gap-[8px]">
         <span className="microlabel">{title}</span>
         {action}
       </div>
@@ -225,15 +180,15 @@ export function RaiseBlock({
   );
 }
 
-/** A quiet line where a table would be overkill — a rail panel with nothing in it. */
+/** A quiet line where a table would be overkill: a rail panel with nothing in it. */
 export function PadEmpty({ children }: { children: React.ReactNode }) {
-  return <p className="px-3 py-3 text-[12px] leading-snug text-ink-3">{children}</p>;
+  return <p className="px-gutter py-[14px] text-label text-pretty text-ink-3">{children}</p>;
 }
 
-/** The prescribing shorthand — 1-0-1, SOS, STAT — set as a token, not prose. */
+/** The prescribing shorthand (1-0-1, SOS, STAT) set as a token, not prose. */
 export function SigToken({ children }: { children: React.ReactNode }) {
   return (
-    <span className="rounded border border-line bg-surface-3 px-1.5 py-px text-[11px] font-medium tnum text-ink-2">
+    <span className="rounded-chip border border-line bg-surface-3 px-[6px] py-px text-micro font-medium tnum text-ink-2">
       {children}
     </span>
   );

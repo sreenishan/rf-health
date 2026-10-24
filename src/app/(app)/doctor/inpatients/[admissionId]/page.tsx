@@ -1,7 +1,7 @@
 import { asc, desc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Lock, Printer } from "lucide-react";
+import { BedDouble, CheckCircle2, FileSignature, FlaskConical, Hourglass, Lock, Printer } from "lucide-react";
 import {
   db,
   admission,
@@ -23,6 +23,7 @@ import { findTemplate } from "@/lib/templates";
 import { dayOfStay, inr } from "@/lib/money";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
+import { BackLink } from "@/components/back-link";
 import { TemplateForm } from "@/components/template-form";
 import { NoteDraftKeeper, NoteDraftSpent } from "@/components/note-draft-keeper";
 import { TemplateView } from "@/components/template-view";
@@ -34,7 +35,9 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Select } from "@/components/ui/field";
-import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
+import { PageHeader, Panel, Stat } from "@/components/ui/panel";
+import { Card } from "@/components/ui/card";
+import { FigureValue, StatCell, StatValue } from "@/components/ui/stat";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { dischargePatient, saveRoundNote } from "@/app/actions/clinical";
 import {
@@ -47,15 +50,16 @@ import {
   rxLine,
 } from "../../_lib/notes";
 import { ChartCarryOver, type CarryGroup } from "../../_lib/chart-carry-over";
-import { VitalsInstrument, latestByEncounter, vitalsTakenAt } from "../../_lib/vitals";
+import { StartDischarge } from "../../_lib/start-discharge";
 import {
-  Figure,
-  FigureDivider,
-  NoteActionBar,
-  NoteBands,
-  NoteReadBands,
-  PadEmpty,
-} from "../../_lib/clinical-ui";
+  HistoryReading,
+  VitalsInstrument,
+  latestByEncounter,
+  spo2Flag,
+  tempFlag,
+  vitalsTakenAt,
+} from "../../_lib/vitals";
+import { NoteActionBar, NoteBands, NoteReadBands, PadEmpty } from "../../_lib/clinical-ui";
 import { encounterInvestigations } from "../../_lib/investigations";
 import { InvestigationsPanel, PrescriptionPanel, investigationsTotal } from "../../_lib/order-pad";
 import { requirePageAccess } from "@/lib/auth";
@@ -219,28 +223,24 @@ export default async function InpatientChartPage({
 
   return (
     <>
+      {/* No page breadcrumb (owner decision): the app header carries the one breadcrumb, role and section.
+          The way back the old breadcrumb gave is the first header action. */}
       <PageHeader
-        breadcrumb={
-          <Link
-            href="/doctor/inpatients"
-            className="inline-flex items-center gap-1 hover:text-accent"
-          >
-            <ArrowLeft size={12} />
-            My Inpatients
-          </Link>
-        }
         title="Inpatient Chart"
         subtitle={`${place?.wardName ?? "Bed not allotted"}${place ? ` · Bed ${place.bedNumber}` : ""} · Day ${stay} of stay · ${doc.name}`}
         actions={
-          discharged && (
-            <Link
-              href={`/print/discharge-summary/${enc.id}`}
-              className={buttonVariants({ variant: "secondary", size: "md" })}
-            >
-              <Printer size={14} />
-              Print Discharge Summary
-            </Link>
-          )
+          <>
+            <BackLink href="/doctor/inpatients">Back to Inpatients</BackLink>
+            {discharged && (
+              <Link
+                href={`/print/discharge-summary/${enc.id}`}
+                className={buttonVariants({ variant: "secondary", size: "md" })}
+              >
+                <Printer size={14} />
+                Print Discharge Summary
+              </Link>
+            )}
+          </>
         }
       />
 
@@ -248,60 +248,66 @@ export default async function InpatientChartPage({
 
       <ReadOnlyNotice show={!writesRound} />
 
-      {/* ── Stay context. Figures first, the facts that carry them after. ── */}
-      <StatStrip>
-        <Figure label="Day of stay" value={`Day ${stay}`} hint={fmtDate(adm.admittedAt)} />
-        <Figure
-          label="Bed"
-          value={place?.bedNumber ?? "–"}
-          hint={place?.wardName ?? "Not allotted"}
-        />
-        <Figure
-          label="Advance paid"
-          value={inr(adm.advanceAmount)}
-          hint={place ? `${inr(place.dailyRate)} room rent / day` : undefined}
-        />
-        <Figure label="Notes signed" value={notes.length} hint="on this encounter" />
-        <Figure
-          label="Investigations"
-          value={investigations.length}
-          hint={investigations.length ? inr(labTotal) : "none ordered"}
-        />
-        <FigureDivider />
-        <Stat label="Admitted" value={fmtDateTime(adm.admittedAt)} />
-        <Stat label="Admission type" value={adm.admissionType} />
-        <Stat label="Consultant" value={consultantLine} />
-        <Stat
-          label="Attendant"
-          value={
-            adm.attendantName
-              ? `${adm.attendantName}${adm.attendantPhone ? ` · ${adm.attendantPhone}` : ""}`
-              : "–"
-          }
-        />
-        {adm.dischargedAt && (
-          <Stat
-            label="Discharged"
-            value={
-              <>
-                <time dateTime={adm.dischargedAt.toISOString()}>{fmtDateTime(adm.dischargedAt)}</time>
-                {` · ${adm.dischargeType ?? ""}`}
-              </>
-            }
-          />
-        )}
-      </StatStrip>
+      {/* ── Stay context. Figures first (one card of cells with hairline
+          separators, as on the OPD Queue), the facts that carry them after.
+          No money on the clinical chart (D-55): the advance stays on the bed
+          detail and billing screens. ── */}
+      <section aria-label="Stay summary" className="@container mb-[20px]">
+        <Card as="div">
+          <ul className="grid grid-cols-2 gap-px bg-line @min-[720px]:grid-cols-4">
+            <StatCell label="Day of stay" icon={<Hourglass />}>
+              <FigureValue value={`Day ${stay}`} size="md" className="mt-[6px]" />
+              <span className="mt-[2px] text-label tnum text-ink-3">{fmtDate(adm.admittedAt)}</span>
+            </StatCell>
+            <StatCell label="Bed" icon={<BedDouble />}>
+              <FigureValue value={place?.bedNumber ?? "–"} size="md" className="mt-[6px]" />
+              <span className="mt-[2px] text-label text-ink-3">{place?.wardName ?? "Not allotted"}</span>
+            </StatCell>
+            <StatCell label="Notes signed" icon={<FileSignature />}>
+              <FigureValue value={notes.length} size="md" className="mt-[6px]" />
+              <span className="mt-[2px] text-label text-ink-3">on this encounter</span>
+            </StatCell>
+            <StatCell label="Investigations" icon={<FlaskConical />}>
+              <FigureValue value={investigations.length} size="md" className="mt-[6px]" />
+              <span className="mt-[2px] text-label tnum text-ink-3">
+                {investigations.length ? inr(labTotal) : "none ordered"}
+              </span>
+            </StatCell>
+          </ul>
+          {/* The facts on the cells' own 16/18px inset (StatCell), as on the ward chart. */}
+          <div className="grid grid-cols-1 gap-x-[24px] gap-y-[12px] border-t border-line px-[16px] py-[14px] sm:px-[18px] @min-[560px]:grid-cols-2 @min-[960px]:grid-cols-4">
+            <Stat label="Admitted" value={fmtDateTime(adm.admittedAt)} />
+            <Stat label="Admission type" value={adm.admissionType} />
+            <Stat label="Consultant" value={consultantLine} />
+            <Stat
+              label="Attendant"
+              value={
+                adm.attendantName
+                  ? `${adm.attendantName}${adm.attendantPhone ? ` · ${adm.attendantPhone}` : ""}`
+                  : "–"
+              }
+            />
+            {adm.dischargedAt && (
+              <Stat
+                label="Discharged"
+                value={
+                  <>
+                    <time dateTime={adm.dischargedAt.toISOString()}>{fmtDateTime(adm.dischargedAt)}</time>
+                    {` · ${adm.dischargeType ?? ""}`}
+                  </>
+                }
+              />
+            )}
+          </div>
+        </Card>
+      </section>
 
-      <div className="grid grid-cols-12 gap-4">
+      <div className="grid grid-cols-12 gap-stack">
         {/* ── Chart ─────────────────────────────────────────────────────── */}
-        <div className="col-span-12 xl:col-span-7 space-y-4">
+        <div className="col-span-12 space-y-stack xl:col-span-7">
           <Panel
             title="Clinical Notes"
-            actions={
-              <span className="text-[11px] tnum text-ink-3">
-                {notes.length} signed on this encounter
-              </span>
-            }
+            note={<span className="tnum">{notes.length} signed on this encounter</span>}
             bodyClassName="p-0"
           >
             {notes.length === 0 ? (
@@ -323,18 +329,16 @@ export default async function InpatientChartPage({
                     : t.title;
                 return (
                   <article key={n.id} className="border-t border-line first:border-t-0">
-                    <header className="flex flex-wrap items-baseline justify-between gap-2 px-3.5 py-2">
+                    <header className="flex flex-wrap items-baseline justify-between gap-x-[12px] gap-y-[6px] px-gutter py-[12px]">
                       <div className="min-w-0">
-                        <h3 className="text-[13px] font-semibold tracking-[-0.005em] text-ink">
-                          {heading}
-                        </h3>
+                        <h3 className="text-card-title font-semibold text-ink">{heading}</h3>
                         {n.signed && (
-                          <p className="mt-0.5 text-[11.5px] text-ink-2">
+                          <p className="mt-[2px] text-caption text-ink-2">
                             {signedByText(signerOf(signers, n.authoredBy))}
                           </p>
                         )}
                       </div>
-                      <span className="flex items-center gap-2 text-[11px] tnum text-ink-3">
+                      <span className="flex items-center gap-[8px] text-caption tnum text-ink-3">
                         {fmtDateTime(n.createdAt)}
                         {n.signed && (
                           <Badge tone="ok" dot>
@@ -356,8 +360,8 @@ export default async function InpatientChartPage({
           {!discharged && writesRound && (
             <Panel
               title="Ward Round Note"
-              actions={
-                <span className="text-[11px] text-ink-3">
+              note={
+                <span className="tnum">
                   Day {stay} · {fmtDate(new Date())}
                 </span>
               }
@@ -398,49 +402,52 @@ export default async function InpatientChartPage({
               }
               bodyClassName="p-0"
             >
-              <form action={dischargePatient}>
-                <NoImplicitSubmit />
-                <SubmissionToken />
-                <input type="hidden" name="admissionId" value={adm.id} />
-                {/* Keeps the summary through an order raised meanwhile or a refused discharge. */}
-                <NoteDraftKeeper draftKey={dischargeDraftKey} />
-                <div className="border-b border-line px-3.5 py-3">
-                  <FieldGrid>
-                    <Field label="Discharge Type" span={5} required>
-                      <Select name="dischargeType" defaultValue="" required>
-                        <option value="" disabled>
-                          Select…
-                        </option>
-                        {DISCHARGE_TYPES.map((d) => (
-                          <option key={d} value={d}>
-                            {d}
+              {/* D-43: behind "Start discharge" (opens itself when a discharge draft is put back). */}
+              <StartDischarge>
+                <form action={dischargePatient}>
+                  <NoImplicitSubmit />
+                  <SubmissionToken />
+                  <input type="hidden" name="admissionId" value={adm.id} />
+                  {/* Keeps the summary through an order raised meanwhile or a refused discharge. */}
+                  <NoteDraftKeeper draftKey={dischargeDraftKey} />
+                  <div className="border-b border-line px-gutter py-[14px]">
+                    <FieldGrid>
+                      <Field label="Discharge Type" span={5} required>
+                        <Select name="dischargeType" defaultValue="" required>
+                          <option value="" disabled>
+                            Select…
                           </option>
-                        ))}
-                      </Select>
-                    </Field>
-                  </FieldGrid>
-                </div>
-                {chartReference.length > 0 && (
-                  <ChartCarryOver heading="On the chart" groups={chartReference} />
-                )}
-                <NoteBands>
-                  <TemplateForm template={DISCHARGE_TEMPLATE} />
-                </NoteBands>
-                <NoteActionBar
-                  note={
-                    <>
-                      <Lock size={12} className="shrink-0" />
-                      Completing discharge releases {place ? `bed ${place.bedNumber}` : "the bed"}
-                      {" "}and closes the encounter for billing.
-                    </>
-                  }
-                >
-                  <SubmitButton size="lg">
-                    <Printer size={14} />
-                    Complete Discharge &amp; Print Summary
-                  </SubmitButton>
-                </NoteActionBar>
-              </form>
+                          {DISCHARGE_TYPES.map((d) => (
+                            <option key={d} value={d}>
+                              {d}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+                    </FieldGrid>
+                  </div>
+                  {chartReference.length > 0 && (
+                    <ChartCarryOver heading="On the chart" groups={chartReference} />
+                  )}
+                  <NoteBands>
+                    <TemplateForm template={DISCHARGE_TEMPLATE} />
+                  </NoteBands>
+                  <NoteActionBar
+                    note={
+                      <>
+                        <Lock size={12} className="shrink-0" />
+                        Completing discharge releases {place ? `bed ${place.bedNumber}` : "the bed"}
+                        {" "}and closes the encounter for billing.
+                      </>
+                    }
+                  >
+                    <SubmitButton size="lg">
+                      <Printer size={14} />
+                      Complete Discharge &amp; Print Summary
+                    </SubmitButton>
+                  </NoteActionBar>
+                </form>
+              </StartDischarge>
             </Panel>
           )}
 
@@ -448,17 +455,19 @@ export default async function InpatientChartPage({
             <Panel title="Discharged" bodyClassName="p-0">
               <NoteDraftSpent draftKey={roundDraftKey} />
               {ownDischarge && <NoteDraftSpent draftKey={dischargeDraftKey} />}
-              <div className="flex flex-wrap items-center gap-x-8 gap-y-3 px-3.5 py-3">
-                <Figure
+              <div className="flex flex-wrap items-start gap-x-[32px] gap-y-[16px] px-gutter py-[16px]">
+                <StatValue
                   label="Length of stay"
                   value={`${stay} day${stay === 1 ? "" : "s"}`}
-                  hint={`${fmtDate(adm.admittedAt)} to ${fmtDate(adm.dischargedAt)}`}
+                  size="sm"
+                  note={`${fmtDate(adm.admittedAt)} to ${fmtDate(adm.dischargedAt)}`}
                 />
-                <Figure label="Notes on chart" value={notes.length} hint="all signed" />
-                <Figure
+                <StatValue label="Notes on chart" value={notes.length} size="sm" note="all signed" />
+                <StatValue
                   label="Investigations"
                   value={investigations.length}
-                  hint={investigations.length ? inr(labTotal) : "none ordered"}
+                  size="sm"
+                  note={investigations.length ? inr(labTotal) : "none ordered"}
                 />
                 <Stat label="Discharge type" value={adm.dischargeType ?? "–"} />
               </div>
@@ -485,12 +494,10 @@ export default async function InpatientChartPage({
         </div>
 
         {/* ── Ward observations and orders ──────────────────────────────── */}
-        <div className="col-span-12 xl:col-span-5 space-y-4">
+        <div className="col-span-12 space-y-stack xl:col-span-5">
           <Panel
             title="Vitals"
-            actions={
-              <span className="text-[11px] tnum text-ink-3">{vitalsTakenAt(latestVitals, recorders)}</span>
-            }
+            note={<span className="tnum">{vitalsTakenAt(latestVitals, recorders)}</span>}
             bodyClassName="p-0"
           >
             <VitalsInstrument
@@ -500,29 +507,34 @@ export default async function InpatientChartPage({
             />
             {vitalRows.length > 1 && (
               <div className="border-t border-line">
-                <Table>
+                <Table density="compact">
                   <THead>
                     <TR>
-                      <TH className="w-[132px]">Recorded</TH>
+                      <TH className="w-[140px]">Recorded</TH>
                       <TH>BP</TH>
-                      <TH className="w-[56px]">Pulse</TH>
-                      <TH className="w-[58px]">Temp</TH>
-                      <TH className="w-[56px]">SpO₂</TH>
+                      <TH className="w-[60px]">Pulse</TH>
+                      <TH className="w-[64px]">Temp</TH>
+                      <TH className="w-[64px]">SpO₂</TH>
                     </TR>
                   </THead>
                   <TBody>
                     {vitalRows.slice(0, 8).map((v) => (
                       <TR key={v.id}>
-                        <TD className="tnum whitespace-nowrap text-ink-2">
+                        <TD className="py-[8px] tnum whitespace-nowrap text-ink-2">
                           {fmtDate(v.recordedAt)}, {fmtTime(v.recordedAt)}
-                          <span className="block text-[11px] text-ink-3">
+                          <span className="block text-caption text-ink-3">
                             {recordedByText(recorderName(recorders, v.recordedBy))}
                           </span>
                         </TD>
                         <TD className="tnum">{v.bp ?? "–"}</TD>
                         <TD className="tnum">{v.pulse ?? "–"}</TD>
-                        <TD className="tnum">{v.temp ?? "–"}</TD>
-                        <TD className="tnum">{v.spo2 ?? "–"}</TD>
+                        {/* D-45: Fever and Low SpO₂ as words, as the gauge flags them. */}
+                        <TD>
+                          <HistoryReading value={v.temp} flag={tempFlag(v.temp)} />
+                        </TD>
+                        <TD>
+                          <HistoryReading value={v.spo2} flag={spo2Flag(v.spo2)} />
+                        </TD>
                       </TR>
                     ))}
                   </TBody>
@@ -533,8 +545,8 @@ export default async function InpatientChartPage({
 
           <Panel
             title="Nursing Notes"
-            actions={
-              <span className="text-[11px] tnum text-ink-3">
+            note={
+              <span className="tnum">
                 {nursing.length} {nursing.length === 1 ? "entry" : "entries"}
               </span>
             }
@@ -545,17 +557,17 @@ export default async function InpatientChartPage({
             ) : (
               <ul className="divide-y divide-line">
                 {nursing.map((n) => (
-                  <li key={n.id} className="px-3.5 py-2">
-                    <div className="flex items-baseline justify-between gap-3">
+                  <li key={n.id} className="px-gutter py-[12px]">
+                    <div className="flex items-baseline justify-between gap-[12px]">
                       <span className="microlabel">{n.shift}</span>
-                      <span className="text-[11px] tnum text-ink-3">
+                      <span className="text-caption tnum text-ink-3">
                         {fmtDateTime(n.recordedAt)}
                       </span>
                     </div>
-                    <p className="mt-1 whitespace-pre-wrap text-[12px] leading-snug text-ink">
+                    <p className="mt-[4px] whitespace-pre-wrap break-words text-label text-ink">
                       {n.note}
                     </p>
-                    <p className="mt-1 text-[11px] text-ink-3">
+                    <p className="mt-[4px] text-caption text-ink-3">
                       {recordedByText(recorderName(recorders, n.recordedBy))}
                     </p>
                   </li>
@@ -586,8 +598,8 @@ export default async function InpatientChartPage({
 
           <Panel
             title="Treating Consultant"
-            actions={<span className="text-[11px] text-ink-3">{consultantLine}</span>}
-            bodyClassName={canHandOver ? "px-3.5 py-4" : "px-3.5 py-3"}
+            note={consultantLine}
+            bodyClassName={canHandOver ? "px-gutter py-[16px]" : "px-gutter py-[14px]"}
           >
             {canHandOver ? (
               <ChangeConsultantForm
@@ -597,7 +609,7 @@ export default async function InpatientChartPage({
                 returnTo={here}
               />
             ) : (
-              <p className="text-[12.5px] leading-[18px] text-ink-3">
+              <p className="text-label text-ink-3">
                 {chartOpen
                   ? "A doctor hands the stay to another consultant from this chart."
                   : "This stay has ended, so its consultant no longer changes."}
@@ -607,7 +619,7 @@ export default async function InpatientChartPage({
 
           <Panel
             title="Bed Moves and Consultant Changes"
-            actions={<span className="text-[11px] tnum text-ink-3">{movements.length} this stay</span>}
+            note={<span className="tnum">{movements.length} this stay</span>}
             bodyClassName="p-0"
           >
             <StayMovementsList movements={movements} />
