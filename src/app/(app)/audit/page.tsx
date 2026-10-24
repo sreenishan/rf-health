@@ -16,6 +16,7 @@ import {
 import { cn, fmtDateTime } from "@/lib/utils";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { ClearFiltersLink } from "@/components/clear-filters-link";
 import { Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -231,11 +232,8 @@ async function Corrections({ sp, users }: { sp: SearchParams; users: UserOption[
         <button type="submit" className={buttonVariants({ variant: "secondary" })}>
           Apply
         </button>
-        {(userId || entity) && (
-          <Link href="/audit" className="text-[13px] font-medium text-accent hover:underline">
-            Clear filters
-          </Link>
-        )}
+        {/* D-50 (UI-49): the shared Clear Filters, one at a time (the empty state's when nothing matches). */}
+        {(userId || entity) && rows.length > 0 && <ClearFiltersLink href="/audit" />}
         <span className="ml-auto text-[13px] text-ink-3">
           <span className="font-semibold text-ink tnum">{total}</span> {total === 1 ? "change" : "changes"}
         </span>
@@ -253,7 +251,7 @@ async function Corrections({ sp, users }: { sp: SearchParams; users: UserOption[
           action={
             userId || entity ? (
               <Link href="/audit" className={buttonVariants({ variant: "secondary" })}>
-                Clear filters
+                Clear Filters
               </Link>
             ) : undefined
           }
@@ -375,11 +373,7 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
         <button type="submit" className={buttonVariants({ variant: "secondary" })}>
           Apply
         </button>
-        {filtered && (
-          <Link href="/audit?view=security" className="text-[13px] font-medium text-accent hover:underline">
-            Clear filters
-          </Link>
-        )}
+        {filtered && rows.length > 0 && <ClearFiltersLink href="/audit?view=security" />}
         <span className="ml-auto text-[13px] text-ink-3">
           <span className="font-semibold text-ink tnum" data-security-event-total={total}>
             {total}
@@ -400,7 +394,7 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
           action={
             filtered ? (
               <Link href="/audit?view=security" className={buttonVariants({ variant: "secondary" })}>
-                Clear filters
+                Clear Filters
               </Link>
             ) : undefined
           }
