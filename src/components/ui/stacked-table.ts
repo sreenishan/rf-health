@@ -16,9 +16,29 @@
  *
  * One set per breakpoint, every class written out in full so Tailwind's source scan finds it:
  *  - STACK_860: the patient record's full-width tabs (Visits, Prescriptions, Laboratory, Imaging, Follow-ups,
- *    Surgeries). Their tables need 760 to 860px; a 1024 window gives the tab about 900px.
+ *    Surgeries) and the Admission Requests queue. Their tables need 730 to 860px; a 1024 window gives the tab about
+ *    900px.
  *  - STACK_560: the record Overview's Recent Visits (compact, about 530px; the Overview column is about 610px at 1280).
+ *  - STACK_640: the shorter worklist and history tables of the clinical and ward screens (the patient picker, the
+ *    vitals and notes histories, the bed page's clinical notes). They need 420 to 640px, so they stay tables on a
+ *    tablet and stack on a phone.
+ *  - STACK_420: the compact vitals history in the inpatient chart's side column (about 380px at 1280); stacked,
+ *    a reading's four figures share one line.
  */
+import { cn } from "@/lib/utils";
+
+/**
+ * A body cell's classes in a stacked table: the set's cell, plus its caption (`label`, with `data-label` on the
+ * cell), the record's full width (`full`) or the action's place (`end`), then the caller's own classes.
+ */
+export function stackCell(
+  S: StackClasses,
+  o: { label?: boolean; full?: boolean; end?: boolean } = {},
+  className?: string
+): string {
+  return cn(S.cell, o.label && S.labelled, o.full && S.full, o.end && S.end, className);
+}
+
 export type StackClasses = {
   /** On the Table (with role="table"). */
   table: string;
@@ -80,4 +100,48 @@ export const STACK_560: StackClasses = {
   ].join(" "),
   full: "col-span-2",
   end: "col-span-2 text-left @min-[560px]:text-right",
+};
+
+export const STACK_640: StackClasses = {
+  table: "block @min-[640px]:table max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal",
+  head: "hidden @min-[640px]:table-header-group",
+  body: "block @min-[640px]:table-row-group",
+  row: [
+    "grid grid-cols-2 items-start gap-x-[16px] gap-y-[10px] px-gutter-sm py-[14px] sm:px-gutter",
+    "@min-[480px]:grid-cols-3",
+    "@min-[640px]:table-row @min-[640px]:p-0",
+  ].join(" "),
+  cell: [
+    "block min-w-0 text-ink",
+    "@min-[640px]:table-cell @min-[640px]:h-[48px] @min-[640px]:px-[12px] @min-[640px]:align-middle",
+    "@min-[640px]:first:pl-gutter @min-[640px]:last:pr-gutter",
+  ].join(" "),
+  labelled: [
+    "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
+    "before:content-[attr(data-label)] @min-[640px]:before:content-none",
+  ].join(" "),
+  full: "col-span-2 @min-[480px]:col-span-3",
+  end: "col-span-2 text-left @min-[480px]:col-span-1 @min-[640px]:text-right",
+};
+
+export const STACK_420: StackClasses = {
+  table: "block @min-[420px]:table max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal",
+  head: "hidden @min-[420px]:table-header-group",
+  body: "block @min-[420px]:table-row-group",
+  row: [
+    "grid grid-cols-2 items-start gap-x-[12px] gap-y-[8px] px-gutter-sm py-[12px]",
+    "@min-[340px]:grid-cols-4",
+    "@min-[420px]:table-row @min-[420px]:p-0",
+  ].join(" "),
+  cell: [
+    "block min-w-0 text-ink",
+    "@min-[420px]:table-cell @min-[420px]:h-[36px] @min-[420px]:px-[10px] @min-[420px]:align-middle",
+    "@min-[420px]:first:pl-gutter-sm @min-[420px]:last:pr-gutter-sm",
+  ].join(" "),
+  labelled: [
+    "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
+    "before:content-[attr(data-label)] @min-[420px]:before:content-none",
+  ].join(" "),
+  full: "col-span-2 @min-[340px]:col-span-4",
+  end: "col-span-2 text-left @min-[340px]:col-span-4 @min-[420px]:text-right",
 };

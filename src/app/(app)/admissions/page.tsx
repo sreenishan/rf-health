@@ -10,7 +10,8 @@ import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { FigureValue } from "@/components/ui/stat";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_860, stackCell } from "@/components/ui/stacked-table";
 import { PatientCell } from "@/components/patient-cell";
 import { boardTotals, loadBedBoard } from "../beds/board-data";
 import { countPending, OccupancyMeter, SummaryFigure } from "../beds/board-ui";
@@ -19,6 +20,7 @@ import { requirePageAccess } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 const ADVISED: EncounterStatus = "admission_advised";
+const S = STACK_860;
 
 /**
  * How long a request has been sitting in the queue, in the one duration format
@@ -171,59 +173,80 @@ export default async function AdmissionsPage() {
               }
             />
           ) : (
-            <Table aria-label="Admission requests">
-              <THead>
-                <tr>
-                  <TH>Patient</TH>
-                  <TH>Consultant</TH>
-                  <TH>Advised</TH>
-                  <TH numeric>Waiting</TH>
-                  <TH>Status</TH>
-                  <TH className="text-right">Action</TH>
-                </tr>
-              </THead>
-              <TBody>
-                {queue.map((r) => (
-                  <TR key={r.encounterId}>
-                    <TD className="py-[10px]">
-                      {/* One identity cell (UI-06): the name opens the record; the
-                          UHID, age / sex and the advising department under it. */}
-                      <PatientCell
-                        name={r.patientName}
-                        href={`/patients/${r.patientId}`}
-                        uhid={r.uhid}
-                        age={r.age}
-                        sex={r.sex}
-                        department={r.department}
-                      />
-                    </TD>
-                    <TD className="text-ink-2">{r.consultantName}</TD>
-                    <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtDateTime(r.advisedAt)}</TD>
-                    <TD numeric className="whitespace-nowrap font-semibold">
-                      {elapsed(r.advisedAt, now)}
-                    </TD>
-                    <TD>
-                      <span className="flex flex-wrap items-center gap-[6px]">
-                        <StatusBadge status={r.status} />
-                        {heldBed.has(r.encounterId) && (
-                          <Badge tone="done" icon={<CalendarClock strokeWidth={2.25} />}>
-                            Bed {heldBed.get(r.encounterId)} reserved
-                          </Badge>
-                        )}
-                      </span>
-                    </TD>
-                    <TD className="text-right">
-                      <Link
-                        href={`/admissions/${r.encounterId}/admit`}
-                        className={buttonVariants({ variant: "primary", size: "sm" })}
+            // A table from 860px of card (a 1024 window gives it about 900px); below
+            // that each request is a stacked record (STACK_860), so the wait, the
+            // status and Admit never go behind a sideways scroll on a tablet or phone.
+            <div className="@container">
+              <Table aria-label="Admission requests" role="table" className={S.table}>
+                <THead role="rowgroup" className={S.head}>
+                  <tr role="row">
+                    <TH role="columnheader">Patient</TH>
+                    <TH role="columnheader">Consultant</TH>
+                    <TH role="columnheader">Advised</TH>
+                    <TH role="columnheader" numeric>
+                      Waiting
+                    </TH>
+                    <TH role="columnheader">Status</TH>
+                    <TH role="columnheader" className="text-right">
+                      Action
+                    </TH>
+                  </tr>
+                </THead>
+                <TBody role="rowgroup" className={S.body}>
+                  {queue.map((r) => (
+                    <TR key={r.encounterId} role="row" className={S.row}>
+                      <td role="cell" className={stackCell(S, { full: true }, "@min-[860px]:py-[10px]")}>
+                        {/* One identity cell (UI-06): the name opens the record; the
+                            UHID, age / sex and the advising department under it. */}
+                        <PatientCell
+                          name={r.patientName}
+                          href={`/patients/${r.patientId}`}
+                          uhid={r.uhid}
+                          age={r.age}
+                          sex={r.sex}
+                          department={r.department}
+                        />
+                      </td>
+                      <td role="cell" data-label="Consultant" className={stackCell(S, { label: true }, "text-ink-2")}>
+                        {r.consultantName}
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Advised"
+                        className={stackCell(S, { label: true }, "text-label tnum text-ink-2 @min-[860px]:whitespace-nowrap")}
                       >
-                        Admit
-                      </Link>
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
+                        {fmtDateTime(r.advisedAt)}
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Waiting"
+                        className={stackCell(S, { label: true }, "tnum font-semibold @min-[860px]:whitespace-nowrap @min-[860px]:text-right")}
+                      >
+                        {elapsed(r.advisedAt, now)}
+                      </td>
+                      <td role="cell" data-label="Status" className={stackCell(S, { label: true })}>
+                        <span className="flex flex-wrap items-center gap-[6px]">
+                          <StatusBadge status={r.status} />
+                          {heldBed.has(r.encounterId) && (
+                            <Badge tone="done" icon={<CalendarClock strokeWidth={2.25} />}>
+                              Bed {heldBed.get(r.encounterId)} reserved
+                            </Badge>
+                          )}
+                        </span>
+                      </td>
+                      <td role="cell" className={stackCell(S, { end: true })}>
+                        <Link
+                          href={`/admissions/${r.encounterId}/admit`}
+                          className={buttonVariants({ variant: "primary", size: "sm" })}
+                        >
+                          Admit
+                        </Link>
+                      </td>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </div>
           )}
         </Panel>
 
