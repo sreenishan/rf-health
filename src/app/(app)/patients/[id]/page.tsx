@@ -49,7 +49,7 @@ import { TONE_SOFT, type StatusTone } from "@/components/ui/tone";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Badge, StatusBadge, type Tone } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { cn, fmtDate, fmtDateTime, SEX_LABEL } from "@/lib/utils";
+import { cn, fmtDate, fmtDateTime, fmtTime, SEX_LABEL } from "@/lib/utils";
 import { dayOfStay } from "@/lib/money";
 import { LAB_STAGE_TONE, amendmentsFor, labRows } from "../../lab/_lib/queries";
 import { CRITICAL_ROW, CriticalMark } from "../../lab/_lib/ui";
@@ -754,13 +754,16 @@ function VisitsTable({
   /** False for a read-only viewer (the administrator): the link says "View visit". */
   consultWrites: boolean;
 }) {
+  // The Overview's narrow column (about 610px at 1280) holds five columns, not six: the department is the
+  // consultant's second, quieter line (it also shows in Right Now and Visit Summary), the date sits above the
+  // time, and a long name may wrap. So the Record column, with the doctor's Open link, never leaves the panel.
   return (
     <Table density={compact ? "compact" : "default"} className={compact ? undefined : "min-w-[860px]"}>
       <THead>
         <tr>
           <TH>Date &amp; Time</TH>
           <TH>Type</TH>
-          <TH>Department</TH>
+          {!compact && <TH>Department</TH>}
           <TH>Consultant</TH>
           <TH>Status</TH>
           <TH className="text-right">Record</TH>
@@ -771,12 +774,26 @@ function VisitsTable({
           const stay = stayByEnc.get(e.id);
           return (
             <TR key={e.id}>
-              <TD className="whitespace-nowrap text-body-sm tnum text-ink-2">{fmtDateTime(e.startedAt)}</TD>
+              {compact ? (
+                <TD className="py-[6px] text-body-sm tnum text-ink-2">
+                  <span className="block whitespace-nowrap">{fmtDate(e.startedAt)},</span>{" "}
+                  <span className="block whitespace-nowrap text-caption text-ink-3">{fmtTime(e.startedAt)}</span>
+                </TD>
+              ) : (
+                <TD className="whitespace-nowrap text-body-sm tnum text-ink-2">{fmtDateTime(e.startedAt)}</TD>
+              )}
               <TD>
                 <Badge tone={e.type === "opd" ? "neutral" : "info"}>{e.type.toUpperCase()}</Badge>
               </TD>
-              <TD className="whitespace-nowrap text-ink-2">{e.department}</TD>
-              <TD className="whitespace-nowrap font-medium">{e.consultantName}</TD>
+              {!compact && <TD className="whitespace-nowrap text-ink-2">{e.department}</TD>}
+              {compact ? (
+                <TD className="py-[6px]">
+                  <span className="block font-medium">{e.consultantName}</span>{" "}
+                  <span className="block text-caption text-ink-3">{e.department}</span>
+                </TD>
+              ) : (
+                <TD className="whitespace-nowrap font-medium">{e.consultantName}</TD>
+              )}
               <TD className={isClosedVisit(e.status) ? "py-[8px]" : undefined}>
                 <StatusBadge status={e.status} />
                 <VisitClosureLine c={e} className="mt-[4px] max-w-[320px] whitespace-normal" />
@@ -791,9 +808,17 @@ function VisitsTable({
                     <span className="text-body-sm text-ink-3">OPD visit</span>
                   )
                 ) : stay ? (
-                  <span className="text-body-sm text-ink-3">
-                    Stay {fmtDate(stay.admittedAt)}
-                    {stay.dischargedAt ? ` to ${fmtDate(stay.dischargedAt)}` : ", ongoing"}
+                  // Two units, so a narrow column breaks between the dates, never inside one.
+                  <span className="whitespace-normal text-body-sm text-ink-3">
+                    <span className="whitespace-nowrap">Stay {fmtDate(stay.admittedAt)}</span>
+                    {stay.dischargedAt ? (
+                      <>
+                        {" "}
+                        <span className="whitespace-nowrap">to {fmtDate(stay.dischargedAt)}</span>
+                      </>
+                    ) : (
+                      ", ongoing"
+                    )}
                   </span>
                 ) : (
                   <span className="text-body-sm text-ink-3">Inpatient stay</span>
