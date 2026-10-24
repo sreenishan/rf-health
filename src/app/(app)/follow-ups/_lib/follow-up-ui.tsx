@@ -171,7 +171,8 @@ export function CancelFollowUpForm({
             ))}
           </datalist>
         </div>
-        <SubmitButton variant="danger">
+        {/* An outline danger button, as Cancel Appointment (UI-14): final, but not the loudest control on the screen. */}
+        <SubmitButton variant="danger-outline">
           <XCircle size={15} strokeWidth={2} />
           Cancel Follow-up
         </SubmitButton>
