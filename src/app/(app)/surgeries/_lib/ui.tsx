@@ -113,8 +113,8 @@ export function SurgeriesTable({
   // One table on both: the surgery list (with the patient column) and the patient record's Surgeries tab. A
   // table from 860px of card (a 1024 window gives it about 900px), stacked records below (STACK_860), so the
   // status and Open never go behind a sideways scroll; on the list the patient leads each stacked record. The
-  // table sets no minimum width of its own, and the cancellation line is capped on its text (a table cell
-  // ignores max-width), so a long reason cannot push the status and Open past the card.
+  // table sets no minimum width of its own, the surgeon may wrap, and the cancellation line takes the cell's
+  // width without counting towards it, so a long reason cannot push the status and Open past the card.
   const S = STACK_860;
   /** A body cell that stacks (with its caption, when labelled). */
   const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
@@ -174,15 +174,15 @@ export function SurgeriesTable({
               <td role="cell" data-label="Procedure" className={cell(roomy, { label: true, full: true })}>
                 <span className="block font-medium text-ink @min-[860px]:max-w-[300px]">{r.procedureName}</span>
                 {showReason && r.status === CANCELLED && r.statusReason && (
-                  <span
-                    className="mt-[2px] block truncate text-caption text-ink-3 @min-[860px]:max-w-[300px]"
-                    title={r.statusReason}
-                  >
+                  // w-0 min-w-full: the line takes the cell's width without widening the column (a nowrap
+                  // line would count in full, so a long reason pushed the status and Open past the card).
+                  <span className="mt-[2px] block w-0 min-w-full truncate text-caption text-ink-3" title={r.statusReason}>
                     Cancelled{r.statusAt ? ` ${fmtDateTime(r.statusAt)}` : ""}: {r.statusReason}
                   </span>
                 )}
               </td>
-              <td role="cell" data-label="Surgeon" className={cell(cn(nowrap, roomy, "text-ink-2"), { label: true })}>
+              {/* Free to wrap: a long name or specialty takes a second line at 1024 rather than widening the table. */}
+              <td role="cell" data-label="Surgeon" className={cell(cn(roomy, "text-ink-2"), { label: true })}>
                 {r.surgeonName}
                 <span className="mt-[2px] block text-caption text-ink-3">{r.specialty}</span>
               </td>
