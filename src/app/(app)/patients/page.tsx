@@ -20,7 +20,7 @@ import { Card } from "@/components/ui/card";
 import { FigureValue, StatCell } from "@/components/ui/stat";
 import { SegmentedNav } from "@/components/ui/segmented-nav";
 import { Input } from "@/components/ui/field";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
 import { buttonVariants } from "@/components/ui/button";
 import { cn, fmtDate } from "@/lib/utils";
 import { PatientCell } from "@/components/patient-cell";
@@ -61,6 +61,39 @@ const SORTS = {
 type SortKey = keyof typeof SORTS;
 
 type Params = { q?: string; filter?: string; sort?: string; dir?: string; page?: string };
+
+/*
+ * The register on a phone (D22: phones stop scrolling sideways). The card measures itself (@container): from
+ * 680px the register is the table (it needs about 630px once Address and Blood step aside); below, each patient
+ * is a stacked record: the patient cell at full width, then Phone, Blood, Registered, Visits and Last Visit under
+ * small captions (the cell's `data-label`, the column's own title, drawn by CSS). The column titles that sort
+ * (Patient, Registered, Visits, Last Visit) stay above the list as one wrapping row of the same sort links, so
+ * sorting works on a phone too. One <table>, one <tr> per patient at every width, with explicit roles so the
+ * table semantics survive the display change. Class lists are written out in full for Tailwind's source scan.
+ */
+const REG_TABLE = "block @min-[680px]:table max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal";
+const REG_HEAD = "block @min-[680px]:table-header-group";
+const REG_HEAD_ROW = [
+  "flex flex-wrap items-center gap-x-[20px] border-b border-line px-gutter-sm",
+  "@min-[680px]:table-row @min-[680px]:border-0 @min-[680px]:px-0",
+].join(" ");
+/** On a sorting column title: in the stacked layout, one link in the wrapping row (no cell box). */
+const REG_TH_STACK = "@max-[679px]:h-[36px] @max-[679px]:min-w-0 @max-[679px]:border-0 @max-[679px]:px-0 @max-[679px]:first:pl-0 @max-[679px]:last:pr-0";
+const REG_BODY = "block @min-[680px]:table-row-group";
+const REG_ROW = [
+  "grid grid-cols-2 items-start gap-x-[16px] gap-y-[10px] px-gutter-sm py-[12px]",
+  "@min-[480px]:grid-cols-3",
+  "@min-[680px]:table-row @min-[680px]:p-0",
+].join(" ");
+const REG_CELL = [
+  "block min-w-0 text-ink",
+  "@min-[680px]:table-cell @min-[680px]:h-[48px] @min-[680px]:px-[12px] @min-[680px]:align-middle",
+  "@min-[680px]:first:pl-gutter @min-[680px]:last:pr-gutter",
+].join(" ");
+const REG_LABELLED = [
+  "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
+  "before:content-[attr(data-label)] @min-[680px]:before:content-none",
+].join(" ");
 
 /**
  * Step 1 of the walkthrough: the master patient index. Search, quick filters,
@@ -164,6 +197,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
     const nextDir = activeSort ? (dir === "asc" ? "desc" : "asc") : k === "name" ? "asc" : "desc";
     return (
       <TH
+        role="columnheader"
         numeric={numeric}
         className={className}
         aria-sort={activeSort ? (dir === "asc" ? "ascending" : "descending") : undefined}
@@ -231,7 +265,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
         </section>
       )}
 
-      <Card aria-label="Patient register">
+      <Card aria-label="Patient register" className="@container">
         {/* ── Toolbar: search, quick filters, result count ───────────────── */}
         <div className="flex flex-col gap-[12px] border-b border-line px-gutter-sm py-[14px] sm:px-gutter xl:flex-row xl:items-center xl:justify-between">
           <div className="flex min-w-0 flex-col gap-[12px] md:flex-row md:items-center">
@@ -332,49 +366,84 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
           <>
             {/* One identity cell per patient (UI-06): the name, then UHID and
                 age / sex on one quiet line, so the register needs no separate
-                Age / Sex column and stays narrow enough for a laptop. */}
-            <Table className="min-w-[880px]">
-              <THead>
-                <tr>
-                  {sortHeader("Patient", "name", "min-w-[240px]")}
-                  <TH className="w-[132px]">Phone</TH>
-                  <TH className="w-[76px]">Blood</TH>
+                Age / Sex column. The card measures itself (@container), so
+                every column fits the card, with the menu rail open or not:
+                the short columns take their content's width; under 1040px the
+                address moves into the identity cell's quiet line (truncated,
+                the whole address in its tooltip) instead of its own column;
+                under 760px Blood steps aside too (it is on the record and the
+                quick view). Phones keep the usual sideways scroll. */}
+            <Table role="table" className={REG_TABLE}>
+              <THead role="rowgroup" className={REG_HEAD}>
+                <tr role="row" className={REG_HEAD_ROW}>
+                  {sortHeader("Patient", "name", cn("min-w-[200px] @min-[1040px]:min-w-[240px]", REG_TH_STACK))}
+                  <TH role="columnheader" className="hidden @min-[680px]:table-cell">
+                    Phone
+                  </TH>
+                  <TH role="columnheader" className="hidden @min-[760px]:table-cell">
+                    Blood
+                  </TH>
                   {/* Two people in this register share a name; the locality is
                       what tells a clerk which one is at the counter. */}
-                  <TH>Address</TH>
-                  {sortHeader("Registered", "registered", "w-[128px]")}
-                  {sortHeader("Visits", "visits", "w-[104px]")}
-                  {sortHeader("Last Visit", "last", "w-[128px]")}
+                  <TH role="columnheader" className="hidden @min-[1040px]:table-cell">
+                    Address
+                  </TH>
+                  {sortHeader("Registered", "registered", REG_TH_STACK)}
+                  {sortHeader("Visits", "visits", REG_TH_STACK)}
+                  {sortHeader("Last Visit", "last", REG_TH_STACK)}
                 </tr>
               </THead>
-              <TBody>
+              <TBody role="rowgroup" className={REG_BODY}>
                 {rows.map((p) => {
                   const v = visits.get(p.id);
                   return (
                     // `relative` + the stretched name link makes the whole row a
                     // target without shipping a client component; the quick
                     // view button sits above it and opens the drawer instead.
-                    <TR key={p.id} clickable className="relative">
-                      <TD className="py-[8px]">
+                    <TR key={p.id} role="row" clickable className={cn("relative", REG_ROW)}>
+                      <td role="cell" className={cn(REG_CELL, "col-span-2 @min-[480px]:col-span-3 @min-[680px]:py-[8px]")}>
                         <PatientCell
                           name={p.name}
                           href={`/patients/${p.id}`}
                           uhid={p.uhid}
                           age={p.age}
                           sex={p.sex}
+                          meta={
+                            p.address ? (
+                              <span title={p.address} className="inline-block max-w-[180px] truncate align-bottom">
+                                {p.address}
+                              </span>
+                            ) : undefined
+                          }
+                          metaClassName="@min-[1040px]:hidden"
                           stretch
                           trailing={<QuickViewButton patientId={p.id} name={p.name} />}
                         />
-                      </TD>
-                      <TD className="whitespace-nowrap tnum text-ink-2">{p.phone}</TD>
-                      <TD>{p.bloodGroup ? <BloodGroupChip group={p.bloodGroup} /> : <span className="text-ink-3">–</span>}</TD>
-                      <TD className="text-label text-ink-3">
+                      </td>
+                      <td role="cell" data-label="Phone" className={cn(REG_CELL, REG_LABELLED, "whitespace-nowrap tnum text-ink-2")}>
+                        {p.phone}
+                      </td>
+                      {/* A stacked record has room for Blood; the table shows it from 760px. */}
+                      <td
+                        role="cell"
+                        data-label="Blood"
+                        className={cn(REG_CELL, REG_LABELLED, "@min-[680px]:hidden @min-[760px]:table-cell")}
+                      >
+                        {p.bloodGroup ? <BloodGroupChip group={p.bloodGroup} /> : <span className="text-ink-3">–</span>}
+                      </td>
+                      <td role="cell" className={cn(REG_CELL, "hidden text-label text-ink-3 @min-[680px]:hidden @min-[1040px]:table-cell")}>
                         <span className="block max-w-[240px] truncate 2xl:max-w-[360px]" title={p.address}>
                           {p.address}
                         </span>
-                      </TD>
-                      <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtDate(p.createdAt)}</TD>
-                      <TD>
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Registered"
+                        className={cn(REG_CELL, REG_LABELLED, "whitespace-nowrap text-label tnum text-ink-2")}
+                      >
+                        {fmtDate(p.createdAt)}
+                      </td>
+                      <td role="cell" data-label="Visits" className={cn(REG_CELL, REG_LABELLED)}>
                         {v ? (
                           <span className="inline-flex items-center whitespace-nowrap rounded-chip border border-line bg-surface-3 px-[7px] py-[1px] text-label font-medium text-ink-2 tnum">
                             {v.n} {v.n === 1 ? "visit" : "visits"}
@@ -382,10 +451,14 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
                         ) : (
                           <span className="text-label text-ink-3">None</span>
                         )}
-                      </TD>
-                      <TD className={cn("whitespace-nowrap text-label tnum", v ? "text-ink-2" : "text-ink-3")}>
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Last Visit"
+                        className={cn(REG_CELL, REG_LABELLED, "whitespace-nowrap text-label tnum", v ? "text-ink-2" : "text-ink-3")}
+                      >
                         {v ? fmtDate(v.last) : "No visits yet"}
-                      </TD>
+                      </td>
                     </TR>
                   );
                 })}

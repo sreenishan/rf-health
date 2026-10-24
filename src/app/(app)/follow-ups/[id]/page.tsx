@@ -7,7 +7,8 @@ import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { auditEntries } from "@/lib/audit";
 import { followUpBookHref, followUpById, followUpFlags } from "@/lib/follow-up";
-import { fmtDate, fmtDateTime } from "@/lib/utils";
+import { cn, fmtDate } from "@/lib/utils";
+import { DateDotUnits, DateTimeUnits, HeldName } from "@/components/nowrap-units";
 import { AuditTrail } from "@/components/audit-trail";
 import { PatientHeader } from "@/components/patient-header";
 import { buttonVariants } from "@/components/ui/button";
@@ -103,11 +104,13 @@ export default async function FollowUpPage({ params }: { params: Promise<{ id: s
               <FigureValue value={fmtDate(f.dueOn)} size="xs" className="mt-[6px]" />
             </StatCell>
             <StatCell label="Consultant" icon={<Stethoscope strokeWidth={2} />} className={CELL}>
-              <FigureValue value={f.consultantName} size="xs" className="mt-[6px]" />
+              <FigureValue value={<HeldName name={f.consultantName} />} size="xs" className="mt-[6px]" />
             </StatCell>
-            <StatCell label="Recommended" icon={<UserRound strokeWidth={2} />} className={CELL}>
+            {/* The longest value ("30 Sept 2026 · Dr. Ramesh Varma") takes a larger share of the row, so it
+                reads on one line at 1440; narrower, it breaks after the date's dot, never inside the name. */}
+            <StatCell label="Recommended" icon={<UserRound strokeWidth={2} />} className={cn(CELL, "grow-[1.6]")}>
               <FigureValue
-                value={`${fmtDate(f.createdAt)}${f.createdByName ? ` · ${f.createdByName}` : ""}`}
+                value={<DateDotUnits at={f.createdAt} then={f.createdByName ?? undefined} />}
                 size="xs"
                 className="mt-[6px]"
               />
@@ -125,9 +128,15 @@ export default async function FollowUpPage({ params }: { params: Promise<{ id: s
         <div className="col-span-12 space-y-[20px] xl:col-span-8">
           <Panel title="Instructions" bodyClassName="px-gutter py-[16px]">
             <p className="whitespace-pre-line text-body text-ink">{f.instructions}</p>
-            <p className="mt-[14px] flex flex-wrap items-center gap-x-[8px] gap-y-[4px] border-t border-line pt-[12px] text-label text-ink-3">
-              <Stethoscope size={14} strokeWidth={1.75} aria-hidden />
-              Recorded at the consultation of {fmtDateTime(f.visitAt)}
+            {/* The icon and the sentence are one row that never splits (on a phone the icon stayed alone on
+                its line); only the link wraps under them. The time is one unit, so "am" is never orphaned. */}
+            <p className="mt-[14px] flex flex-wrap items-start gap-x-[8px] gap-y-[4px] border-t border-line pt-[12px] text-label text-ink-3">
+              <span className="flex min-w-0 items-start gap-[8px]">
+                <Stethoscope size={14} strokeWidth={1.75} aria-hidden className="mt-[2px] shrink-0" />
+                <span className="min-w-0">
+                  Recorded at the consultation of <DateTimeUnits at={f.visitAt} />
+                </span>
+              </span>
               {canOpenConsult && (
                 <TextLink href={`/doctor/consult/${f.encounterId}`}>
                   {consultWrites ? "Open consultation" : "View visit"}

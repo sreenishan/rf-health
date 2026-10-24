@@ -183,8 +183,9 @@ test.describe("the redesign keeps every hook and uses the shared set", () => {
     expect(opd).not.toMatch(/const Divider\b/);
     expect(opd).toContain('import { FigureValue, StatCell } from "@/components/ui/stat";');
     expect(opd).toContain("<PatientCell");
-    // The row is still one stretched link to the record, with the quick view and Close visit above it.
-    expect(opd).toMatch(/<TR key=\{r\.id\} clickable className="relative">/);
+    // The row is still one stretched link to the record, with the quick view and Close visit above it
+    // (a relative row; on phones it also takes the stacked row's classes, D22).
+    expect(opd).toMatch(/<TR key=\{r\.id\} clickable className=\{cn\("relative", STACK_ROW\)\} role="row">/);
     expect(opd).toContain("stretch");
     expect(opd).toContain("<CloseVisitControl");
 

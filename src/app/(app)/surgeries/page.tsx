@@ -7,6 +7,7 @@ import { canAct } from "@/lib/action-roles";
 import { parsePositiveId } from "@/lib/surgery";
 import { cn, fmtDate } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
+import { ClearFiltersLink } from "@/components/clear-filters-link";
 import { Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { isoDate, parseIsoDate, withParams } from "../appointments/_lib/scheduling";
@@ -102,9 +103,11 @@ export default async function SurgeriesPage({
     </Link>
   ) : null;
 
+  // D-50 (UI-49): Title Case, and one Clear Filters at a time: the empty
+  // state's when nothing matches, the filter row's while there are rows.
   const emptyAction = filtered ? (
     <Link href={clearHref} className={buttonVariants({ variant: "secondary" })}>
-      Clear filters
+      Clear Filters
     </Link>
   ) : canPlan && tab === "awaiting" ? (
     <Link href="/surgeries/new" className={buttonVariants({ variant: "secondary" })}>
@@ -177,11 +180,7 @@ export default async function SurgeriesPage({
           <button type="submit" className={buttonVariants({ variant: "secondary" })}>
             Apply
           </button>
-          {filtered && (
-            <Link href={clearHref} className="self-center text-[13px] font-medium text-accent hover:underline">
-              Clear filters
-            </Link>
-          )}
+          {filtered && rows.length > 0 && <ClearFiltersLink href={clearHref} className="self-center" />}
           <span className="self-center text-[13px] text-ink-3 sm:ml-auto">{TAB_RANGE_LABEL[tab]}</span>
         </form>
 

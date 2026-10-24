@@ -1,0 +1,83 @@
+/**
+ * Stacked rows for a data table that would not fit its card: below a card width the table's rows become small
+ * stacked records instead of a table that scrolls sideways, so no column, status or action is ever out of view
+ * (the follow-up list and the OPD Queue do the same with their own breakpoints).
+ *
+ * The markup stays one <table> with one <tr> per record at every width, so tests and screen readers find the
+ * same rows; explicit ARIA roles (table, rowgroup, row, columnheader, cell) keep the table semantics when CSS
+ * changes the display. The card's body measures itself (put `@container` on it), so the switch follows the
+ * menu rail as well as the window:
+ *
+ *  - from the breakpoint: the shared Table's look (48px rows, or 36px compact; 12px cell sides, the gutter at
+ *    the row's ends);
+ *  - below it: each record is a two-column grid on the card's gutters, its main fact first at full width (`full`),
+ *    the other facts under small captions (`labelled`: the cell's `data-label`, the column's own title, drawn by
+ *    CSS so it adds no words to the row's text), and its action last (`end`), left-aligned at full width.
+ *
+ * One set per breakpoint, every class written out in full so Tailwind's source scan finds it:
+ *  - STACK_860: the patient record's full-width tabs (Visits, Prescriptions, Laboratory, Imaging, Follow-ups,
+ *    Surgeries). Their tables need 760 to 860px; a 1024 window gives the tab about 900px.
+ *  - STACK_560: the record Overview's Recent Visits (compact, about 530px; the Overview column is about 610px at 1280).
+ */
+export type StackClasses = {
+  /** On the Table (with role="table"). */
+  table: string;
+  /** On THead (role="rowgroup"): the column titles step aside while the rows are stacked. */
+  head: string;
+  /** On TBody (role="rowgroup"). */
+  body: string;
+  /** On each body TR (role="row"). */
+  row: string;
+  /** On every body cell, a plain <td role="cell"> (not TD: its table padding and height would apply when stacked). */
+  cell: string;
+  /** With `cell`: a fact with its caption above it while stacked (give the cell `data-label`). */
+  labelled: string;
+  /** With `cell`: the record's main fact, the full width of the stacked record. */
+  full: string;
+  /** With `cell`: the action cell, last in the stacked record (left-aligned there); right-aligned in the table. */
+  end: string;
+};
+
+export const STACK_860: StackClasses = {
+  table: "block @min-[860px]:table max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal",
+  head: "hidden @min-[860px]:table-header-group",
+  body: "block @min-[860px]:table-row-group",
+  row: [
+    "grid grid-cols-2 items-start gap-x-[16px] gap-y-[10px] px-gutter-sm py-[14px] sm:px-gutter",
+    "@min-[600px]:grid-cols-3",
+    "@min-[860px]:table-row @min-[860px]:p-0",
+  ].join(" "),
+  cell: [
+    "block min-w-0 text-ink",
+    "@min-[860px]:table-cell @min-[860px]:h-[48px] @min-[860px]:px-[12px] @min-[860px]:align-middle",
+    "@min-[860px]:first:pl-gutter @min-[860px]:last:pr-gutter",
+  ].join(" "),
+  labelled: [
+    "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
+    "before:content-[attr(data-label)] @min-[860px]:before:content-none",
+  ].join(" "),
+  full: "col-span-2 @min-[600px]:col-span-3",
+  // Full width in two columns; one of the three from 600px, so it sits beside the last facts instead of alone.
+  end: "col-span-2 text-left @min-[600px]:col-span-1 @min-[860px]:text-right",
+};
+
+export const STACK_560: StackClasses = {
+  table: "block @min-[560px]:table max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal",
+  head: "hidden @min-[560px]:table-header-group",
+  body: "block @min-[560px]:table-row-group",
+  row: [
+    "grid grid-cols-2 items-start gap-x-[16px] gap-y-[10px] px-gutter-sm py-[12px]",
+    "@min-[560px]:table-row @min-[560px]:p-0",
+  ].join(" "),
+  cell: [
+    "block min-w-0 text-ink",
+    "@min-[560px]:table-cell @min-[560px]:h-[36px] @min-[560px]:px-[10px] @min-[560px]:align-middle",
+    "@min-[560px]:first:pl-gutter-sm @min-[560px]:last:pr-gutter-sm",
+  ].join(" "),
+  labelled: [
+    "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
+    "before:content-[attr(data-label)] @min-[560px]:before:content-none",
+  ].join(" "),
+  full: "col-span-2",
+  end: "col-span-2 text-left @min-[560px]:text-right",
+};

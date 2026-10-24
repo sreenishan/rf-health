@@ -352,7 +352,7 @@ export function ChoiceChips({ items, className }: { items: ChoiceChip[]; classNa
             aria-current={it.current ? "true" : undefined}
             aria-label={it.label}
             className={cn(
-              "inline-flex h-[30px] items-center gap-[6px] whitespace-nowrap rounded-full border px-[11px] text-label motion-safe:transition-colors pointer-coarse:h-[36px]",
+              "inline-flex h-[30px] items-center gap-[6px] whitespace-nowrap rounded-full border px-[11px] text-label motion-safe:transition-[color,background-color,border-color] pointer-coarse:h-[36px]",
               it.current
                 ? "border-accent-border bg-accent-soft font-semibold text-accent"
                 : "border-line bg-surface text-ink-2 hover:border-line-2 hover:bg-surface-3 hover:text-ink active:bg-surface-2"

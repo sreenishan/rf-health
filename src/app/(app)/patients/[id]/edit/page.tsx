@@ -107,8 +107,9 @@ export default async function EditPatientPage({ params }: { params: Promise<{ id
             <FieldGrid>
               <Field label="Reason" required span={12} hint="Recorded on the patient's history with your name and the time.">
                 <Select name="reason" required defaultValue="">
+                  {/* D7 A: an empty choice says what to pick, as the appointment's reasons do. */}
                   <option value="" disabled>
-                    Select a reason
+                    Choose a reason…
                   </option>
                   {EDIT_REASONS.map((r) => (
                     <option key={r} value={r}>
