@@ -1,4 +1,3 @@
-import * as React from "react";
 import { CheckCircle2 } from "lucide-react";
 import { TRIAGE_LEVELS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -78,19 +77,5 @@ export function AcuityChoice({ chosen }: { chosen: string | undefined }) {
         })}
       </div>
     </fieldset>
-  );
-}
-
-/**
- * The last row of the intake: what registering does, in a sentence, and the
- * one primary button (the full width on a phone). On the card surface, so it
- * reads as the form's conclusion rather than another step.
- */
-export function ArrivalFooter({ children, action }: { children: React.ReactNode; action: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-[12px] rounded-card border border-line bg-surface px-gutter-sm py-[14px] shadow-card sm:flex-row sm:items-center sm:justify-between sm:px-gutter">
-      <div className="min-w-0 text-label text-ink-3">{children}</div>
-      <div className="flex shrink-0 flex-col sm:flex-row">{action}</div>
-    </div>
   );
 }

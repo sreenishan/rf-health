@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { Search, UserPlus, UserRoundSearch } from "lucide-react";
-import { FigureValue, type FigureTone } from "@/components/ui/stat";
 import { asc, desc, ilike, or, sql } from "drizzle-orm";
 import { db, patient, type Patient } from "@/lib/db";
 import { ageSex, cn, fmtDate } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
-import { EmptyState, Panel, Stat } from "@/components/ui/panel";
+import { EmptyState, Panel } from "@/components/ui/panel";
 import { Progress } from "@/components/ui/progress";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
 import { PatientHeader } from "@/components/patient-header";
@@ -17,59 +16,13 @@ import { withParams } from "./scheduling";
  * The layer the scheduling screens share: the patient picker that the booking
  * form and the casualty intake open with, the specialty chips and form footer
  * of the booking forms (/appointments/new, /patients/[id]/book-opd,
- * /appointments/[id]), and the casualty board's reading. Built from the shared
+ * /appointments/[id]), and the booking day's fill meter. Built from the shared
  * design-system pieces (`@/components/ui/*`; the booking screens' notices are
  * the shared `ui/notice.tsx`); what is left here is this module's own
  * arrangement of them.
  */
 
 /* ── Readings ─────────────────────────────────────────────────────────────── */
-
-/** A reading's tone on the shared figure scale ("muted" is the scale's quiet ink). */
-const READING_TONE = {
-  default: "default",
-  muted: "quiet",
-  info: "info",
-  ok: "ok",
-  warn: "warn",
-  critical: "critical",
-} as const satisfies Record<string, FigureTone>;
-
-/**
- * One reading in a stat strip: the shared Stat (its `.microlabel` caption) with
- * the number on the shared figure scale (FigureValue, 22/28). Its last caller is
- * the casualty board (/emergency), which moves onto StatValue / Stat directly in
- * Wave 3; until then this adapter keeps that screen's API and puts it on the one
- * figure scale. The scheduling screens use the shared pieces themselves.
- */
-export function Figure({
-  label,
-  value,
-  tone = "default",
-  after,
-}: {
-  label: string;
-  value: React.ReactNode;
-  tone?: keyof typeof READING_TONE;
-  after?: React.ReactNode;
-}) {
-  return (
-    <Stat
-      label={label}
-      value={
-        <span className="flex flex-wrap items-center gap-x-[10px] gap-y-[4px]">
-          <FigureValue value={value} size="md" tone={READING_TONE[tone]} />
-          {after}
-        </span>
-      }
-    />
-  );
-}
-
-/** The hairline between groups of readings in a stat strip (with Figure, for /emergency until Wave 3). */
-export function FigureRule() {
-  return <span aria-hidden className="h-[32px] w-px shrink-0 self-center bg-line" />;
-}
 
 /** How much of the day is spoken for. Flat and square-ended, like the ward meter. */
 export function FillMeter({
@@ -92,23 +45,6 @@ export function FillMeter({
 }
 
 /* ── Forms ────────────────────────────────────────────────────────────────── */
-
-/**
- * Numbered step head. The scheduling screens title their steps with Panel's
- * string title and `note` instead; this stays only for the casualty intake
- * (/emergency/new), which moves to Panel `note` in Wave 3.
- */
-export function StepTitle({ n, label, note }: { n: number; label: string; note?: string }) {
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      <span className="tnum flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-ink text-[10px] font-semibold leading-none text-white">
-        {n}
-      </span>
-      <span className="text-[12px] font-semibold tracking-[-0.005em] text-ink">{label}</span>
-      {note && <span className="truncate text-[11px] text-ink-3">{note}</span>}
-    </span>
-  );
-}
 
 /** A booked slot's own status: the same pill as the Appointments views (icon and word). */
 export function AppointmentBadge({ status }: { status: string }) {
@@ -378,9 +314,10 @@ export function ChoiceChips({ items, className }: { items: ChoiceChip[]; classNa
 }
 
 /**
- * The last row of a booking form: what submitting does, in a sentence, and the
- * one primary button (the full width on a phone). On the card surface, so it
- * reads as the form's conclusion rather than another step.
+ * The last row of a booking form and of the casualty intake (/emergency/new):
+ * what submitting does, in a sentence, and the one primary button (the full
+ * width on a phone). On the card surface, so it reads as the form's conclusion
+ * rather than another step.
  */
 export function FormFooter({
   children,

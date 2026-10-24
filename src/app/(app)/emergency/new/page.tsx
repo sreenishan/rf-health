@@ -18,14 +18,14 @@ import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { InpatientNotice } from "@/components/inpatient-notice";
-import { PatientPicker } from "../../appointments/_lib/scheduling-ui";
+import { FormFooter, PatientPicker } from "../../appointments/_lib/scheduling-ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { readCasualtyComplaint } from "@/lib/casualty-draft";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 import { HeadingFacts } from "@/components/heading-facts";
 import { BackLink } from "@/components/back-link";
-import { AcuityChoice, ArrivalFooter } from "../_components/intake-ui";
+import { AcuityChoice } from "../_components/intake-ui";
 import {
   ArrivalSentence,
   ReceivingConsultantChoice,
@@ -252,7 +252,7 @@ export default async function CasualtyIntakePage({
               </FieldGrid>
             </Panel>
 
-            <ArrivalFooter
+            <FormFooter
               action={
                 <SubmitButton size="lg" className="w-full sm:w-auto">
                   <Siren size={15} strokeWidth={2} />
@@ -264,7 +264,7 @@ export default async function CasualtyIntakePage({
                 patientName={selectedPatient.name}
                 status={ENCOUNTER_STATUS[ENCOUNTER_STATUS_ORDER[0]]}
               />
-            </ArrivalFooter>
+            </FormFooter>
           </ReceivingConsultantChoice>
         </form>
       )}
