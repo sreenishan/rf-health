@@ -10,7 +10,7 @@ import {
   sendBedToMaintenance,
 } from "@/app/actions/beds";
 import { MAINTENANCE_REASONS } from "@/lib/constants";
-import { ArrowLeft, BedDouble, CalendarClock, LogIn, LogOut, Sparkles, Unlock, Wrench, type LucideIcon } from "lucide-react";
+import { BedDouble, CalendarClock, LogIn, LogOut, Sparkles, Unlock, Wrench, type LucideIcon } from "lucide-react";
 import { getTemplate } from "@/lib/templates";
 import { dayOfStay, inr } from "@/lib/money";
 import { cn, fmtDateTime } from "@/lib/utils";
@@ -34,6 +34,7 @@ import { freeBedsByWard, stayMovements } from "@/lib/stay-movements";
 import { StayMovementsList, TransferBedForm } from "@/components/stay-transfers";
 import { parseId } from "@/lib/ids";
 import { vitalsReadings } from "../../doctor/_lib/vitals";
+import { BackLink } from "@/components/back-link";
 
 export const dynamic = "force-dynamic";
 
@@ -78,10 +79,7 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
   const canOpenAdmissions = canAccess(role, "/admissions");
   // The way back where the page breadcrumb used to be (free and occupied bed alike).
   const backToBoard = (
-    <Link href="/beds" className={buttonVariants({ variant: "secondary", size: "md" })}>
-      <ArrowLeft size={14} strokeWidth={2} aria-hidden />
-      Back to Bed Board
-    </Link>
+    <BackLink href="/beds">Back to Bed Board</BackLink>
   );
   const readOnlyNote = (
     <p className="text-label text-ink-3">The front desk and ward nursing manage this bed.</p>

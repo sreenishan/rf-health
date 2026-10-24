@@ -12,6 +12,10 @@ import { expect, test } from "@playwright/test";
  *     of its own copy, and the scheduling layer's pieces with no caller left
  *     (Figure, FigureRule, StepTitle) are gone. The picker step is Wave 2's
  *     PatientPicker, titled "Patient" (D23: no "1 · Patient").
+ *  2. One way back (D20): Waves 2 and 4 move their hand-built header "Back to
+ *     …" buttons to Wave 3's shared BackLink. Same look (secondary md, the
+ *     14px left arrow), same words and addresses; no screen keeps its own
+ *     arrow link. (Wave 2's are also held by front-desk-consistency-rules.)
  */
 
 const REPO = path.resolve(__dirname, "..");
@@ -49,4 +53,32 @@ test("Casualty Arrival ends on the shared FormFooter; the scheduling layer keeps
     );
     expect(src, `${file}: no numbered step head`).not.toMatch(/<StepTitle\b/);
   }
+});
+
+test("one way back: Waves 2 and 4 use the shared BackLink, with their words and addresses", () => {
+  const backs: [string, string][] = [
+    [`${APP}/appointments/[id]/page.tsx`, '<BackLink href={withParams("/appointments", { date: iso })}>Back to Day Grid</BackLink>'],
+    [`${APP}/appointments/new/page.tsx`, '<BackLink href={withParams("/appointments", { date: iso })}>Back to Day Grid</BackLink>'],
+    [`${APP}/patients/[id]/book-opd/page.tsx`, "<BackLink href={`/patients/${p.id}`}>Back to Patient Record</BackLink>"],
+    [`${APP}/follow-ups/[id]/page.tsx`, '<BackLink href="/follow-ups">Back to Follow-ups</BackLink>'],
+    [`${APP}/patients/new/page.tsx`, '<BackLink href="/patients">Back to Patients</BackLink>'],
+    [`${APP}/admissions/[encounterId]/admit/page.tsx`, '<BackLink href="/admissions">Back to Requests</BackLink>'],
+    [`${APP}/beds/[bedId]/page.tsx`, '<BackLink href="/beds">Back to Bed Board</BackLink>'],
+    [`${APP}/surgeries/new/page.tsx`, "<BackLink href={`/patients/${selected.id}`}>Back to Patient Record</BackLink>"],
+    [`${APP}/surgeries/new/page.tsx`, '<BackLink href="/surgeries">Back to Surgery List</BackLink>'],
+    [`${APP}/surgeries/[id]/page.tsx`, '<BackLink href="/surgeries">Back to Surgery List</BackLink>'],
+  ];
+  for (const [file, back] of backs) {
+    const src = read(file);
+    expect(src, file).toContain('import { BackLink } from "@/components/back-link";');
+    expect(src, file).toContain(back);
+  }
+  // Waves 2, 3 and 4 draw no arrow link of their own: the arrow lives in BackLink.
+  const WAVES_2_TO_4 = /^src\/app\/\(app\)\/(patients|appointments\/(new|\[id\])|follow-ups|opd|account|emergency|nurse|doctor\/(consult|inpatients)|beds|admissions|surgeries)\//;
+  for (const [file, src] of sources("src/app")) {
+    if (WAVES_2_TO_4.test(file)) expect(src, `${file}: no hand-built back arrow`).not.toMatch(/<ArrowLeft size=\{14\}/);
+  }
+  const shared = read("src/components/back-link.tsx");
+  expect(shared).toContain('<Link href={href} className={cn(buttonVariants({ variant: "secondary", size: "md" }), className)}>');
+  expect(shared).toContain("<ArrowLeft size={14} strokeWidth={2} aria-hidden />");
 });

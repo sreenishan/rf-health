@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarCheck, CalendarPlus, LogIn } from "lucide-react";
+import { CalendarCheck, CalendarPlus, LogIn } from "lucide-react";
 import { and, asc, eq, gte, lt, notInArray, sql } from "drizzle-orm";
 import { db, patient, consultant, encounter, payer, first } from "@/lib/db";
 import { bookOpdVisit } from "@/app/actions/patients";
@@ -25,6 +25,7 @@ import { AppointmentBadge, ChoiceChips, FormFooter } from "@/app/(app)/appointme
 import { cn, fmtDate, fmtTime } from "@/lib/utils";
 import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
+import { BackLink } from "@/components/back-link";
 
 export const dynamic = "force-dynamic";
 
@@ -214,10 +215,7 @@ export default async function BookOpdPage({
         title="Book OPD Visit"
         subtitle={`Out-patient department · ${fmtDate(now)}`}
         actions={
-          <Link href={`/patients/${p.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
-            <ArrowLeft size={14} strokeWidth={2} aria-hidden />
-            Back to Patient Record
-          </Link>
+          <BackLink href={`/patients/${p.id}`}>Back to Patient Record</BackLink>
         }
       />
 

@@ -14,7 +14,9 @@ import { expect, test } from "@playwright/test";
  *  One way back  The page breadcrumbs are gone and the app header's names
  *         the section without a link, so every detail screen that lost one
  *         says the way back in its page header, the same way: a secondary
- *         "Back to …" button with a left arrow. The edit form keeps its own
+ *         "Back to …" button with a left arrow, the shared BackLink (Wave 3's
+ *         @/components/back-link, adopted once both waves were in; D20). The
+ *         edit form keeps its own
  *         Cancel; the patient record is the hub (the menu's Patients).
  *  Page header actions  One size, md, as on the released Appointments.
  *  One primary per action  A screen's page header (or the patient banner)
@@ -82,9 +84,9 @@ test("one way back: every detail screen that lost its page breadcrumb says it in
     const header = inPageHeader(src, label);
     expect(header, `${file}: ${label} in the page header`).not.toBe("");
     expect(header, `${file}: to ${href}`).toContain(href);
-    expect(header, `${file}: a secondary md button with a left arrow`).toMatch(
-      /buttonVariants\(\{ variant: "secondary", size: "md" \}\)\}\s*>\s*<ArrowLeft size=\{14\} strokeWidth=\{2\} aria-hidden \/>\s*[A-Z]/
-    );
+    // The shared BackLink (Wave 3, D20): the secondary md button with the 14px left arrow.
+    expect(header, `${file}: the shared BackLink`).toContain(`<BackLink ${href}>${label}</BackLink>`);
+    expect(src, `${file}: no hand-built back arrow`).not.toContain("<ArrowLeft");
   }
   // The edit form's way back is its Cancel; no page breadcrumb there either.
   const edit = read(EDIT);

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { AlertTriangle, ArrowLeft, CalendarClock, Check, LogOut } from "lucide-react";
+import { AlertTriangle, CalendarClock, Check, LogOut } from "lucide-react";
 import { and, desc, eq } from "drizzle-orm";
 import {
   admission,
@@ -33,6 +33,7 @@ import { canAccess, requirePageAccess } from "@/lib/auth";
 import { describeStay, openStays } from "@/lib/open-stay";
 import { buttonVariants } from "@/components/ui/button";
 import { parseId } from "@/lib/ids";
+import { BackLink } from "@/components/back-link";
 
 export const dynamic = "force-dynamic";
 
@@ -180,10 +181,7 @@ export default async function AdmitPage({
 
   // The way back to the worklist, where the page breadcrumb used to be.
   const backToRequests = (
-    <Link href="/admissions" className={buttonVariants({ variant: "secondary", size: "md" })}>
-      <ArrowLeft size={14} strokeWidth={2} aria-hidden />
-      Back to Requests
-    </Link>
+    <BackLink href="/admissions">Back to Requests</BackLink>
   );
 
   // The patient already holds a bed on another encounter: say where, and offer

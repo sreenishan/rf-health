@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, ClipboardPlus, Scissors, Search, UserPlus, UserRoundSearch, Users } from "lucide-react";
+import { ClipboardPlus, Scissors, Search, UserPlus, UserRoundSearch, Users } from "lucide-react";
 import { desc, eq } from "drizzle-orm";
 import { db, encounter, first, patient } from "@/lib/db";
 import { planSurgery } from "@/app/actions/surgery";
@@ -30,6 +30,7 @@ import { withParams } from "../../appointments/_lib/scheduling";
 import { searchPatients } from "../../appointments/_lib/scheduling-ui";
 import { plannableSurgeons } from "../_lib/queries";
 import { parseId } from "@/lib/ids";
+import { BackLink } from "@/components/back-link";
 
 export const dynamic = "force-dynamic";
 
@@ -73,18 +74,12 @@ export default async function PlanSurgeryPage({
         subtitle={selected ? `${selected.name} · ${selected.uhid}` : "Choose the patient first"}
         actions={
           selected && fromRecord ? (
-            <Link href={`/patients/${selected.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
-              <ArrowLeft size={14} strokeWidth={2} aria-hidden />
-              Back to Patient Record
-            </Link>
+            <BackLink href={`/patients/${selected.id}`}>Back to Patient Record</BackLink>
           ) : surgeons.length > 0 && canAccess(user.role, "/surgeries") ? (
             // The link the page breadcrumb used to carry, worded as the case
             // record's way back (with no specialty for surgery, the empty state
             // offers the list).
-            <Link href="/surgeries" className={buttonVariants({ variant: "secondary", size: "md" })}>
-              <ArrowLeft size={14} strokeWidth={2} aria-hidden />
-              Back to Surgery List
-            </Link>
+            <BackLink href="/surgeries">Back to Surgery List</BackLink>
           ) : undefined
         }
       />

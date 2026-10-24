@@ -2,7 +2,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   AlertTriangle,
-  ArrowLeft,
   Ban,
   CalendarCheck,
   CalendarClock,
@@ -95,6 +94,7 @@ import {
 } from "../_lib/queries";
 import { readSurgeryReason } from "../_lib/draft";
 import { LinkedOrders, SurgeryBadge, SurgeryTimeline } from "../_lib/ui";
+import { BackLink } from "@/components/back-link";
 
 export const dynamic = "force-dynamic";
 
@@ -345,10 +345,7 @@ export default async function SurgeryPage({
         subtitle={`Surgery #${s.id} · ${row.surgeon.name} · ${s.specialty}`}
         actions={
           canOpenList ? (
-            <Link href="/surgeries" className={buttonVariants({ variant: "secondary", size: "md" })}>
-              <ArrowLeft size={14} strokeWidth={2} aria-hidden />
-              Back to Surgery List
-            </Link>
+            <BackLink href="/surgeries">Back to Surgery List</BackLink>
           ) : undefined
         }
       />

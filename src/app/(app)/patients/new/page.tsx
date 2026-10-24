@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, ArrowLeft, UserPlus } from "lucide-react";
+import { AlertTriangle, UserPlus } from "lucide-react";
 import { eq } from "drizzle-orm";
 import { db, patient, first } from "@/lib/db";
 import { registerPatient } from "@/app/actions/patients";
@@ -18,6 +18,7 @@ import { readRegistrationDraft } from "@/lib/registration-draft";
 import { REGISTRATION_CONSENT } from "@/lib/consent";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
+import { BackLink } from "@/components/back-link";
 
 export const dynamic = "force-dynamic";
 
@@ -71,10 +72,7 @@ export default async function NewPatientPage({
         subtitle="A UHID is allocated on save and stays with the patient for life"
         actions={
           canAccess(user.role, "/patients") ? (
-            <Link href="/patients" className={buttonVariants({ variant: "secondary", size: "md" })}>
-              <ArrowLeft size={14} strokeWidth={2} aria-hidden />
-              Back to Patients
-            </Link>
+            <BackLink href="/patients">Back to Patients</BackLink>
           ) : undefined
         }
       />
