@@ -27,6 +27,7 @@ import { EmptyState, PageHeader } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
 import { isoDate, withParams } from "../appointments/_lib/scheduling";
 import { FollowUpBadges } from "./_lib/follow-up-ui";
+import { HeldName } from "@/components/nowrap-units";
 import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
@@ -301,7 +302,7 @@ export default async function FollowUpsPage({
                       data-label="Consultant"
                       className={cn(FU_CELL, FU_LABELLED, "text-ink-2 @min-[1040px]:whitespace-nowrap")}
                     >
-                      {f.consultantName}
+                      <HeldName name={f.consultantName} />
                     </td>
                     <td role="cell" data-label="Due" className={cn(FU_CELL, FU_LABELLED, "@min-[1040px]:whitespace-nowrap")}>
                       <Link

@@ -66,6 +66,7 @@ import { VisitClosureLine } from "@/components/visit-closure";
 import { consultantsOfRecord, stayMovements, type StayMovement } from "@/lib/stay-movements";
 import { StayMovementsList } from "@/components/stay-transfers";
 import { parseId } from "@/lib/ids";
+import { HeldName } from "@/components/nowrap-units";
 
 export const dynamic = "force-dynamic";
 
@@ -803,7 +804,9 @@ function VisitsTable({
               {!compact && <TD className="text-ink-2">{e.department}</TD>}
               {compact ? (
                 <TD className="py-[6px]">
-                  <span className="block font-medium">{e.consultantName}</span>{" "}
+                  <span className="block font-medium">
+                    <HeldName name={e.consultantName} />
+                  </span>{" "}
                   <span className="block text-caption text-ink-3">{e.department}</span>
                 </TD>
               ) : (
