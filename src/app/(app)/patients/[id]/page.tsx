@@ -497,7 +497,7 @@ export default async function PatientProfilePage({
                       </TD>
                       <TD className="text-body-sm">
                         {l.resultCount === 0 ? (
-                          <span className="text-ink-3">Awaiting results</span>
+                          <span className="whitespace-nowrap text-ink-3">Awaiting results</span>
                         ) : l.abnormalCount > 0 ? (
                           // Red only for a critical value (UI-04); out of range is warn.
                           <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
@@ -525,7 +525,7 @@ export default async function PatientProfilePage({
                             View report
                           </TextLink>
                         ) : (
-                          <span className="text-body-sm text-ink-3">Not released</span>
+                          <span className="whitespace-nowrap text-body-sm text-ink-3">Not released</span>
                         )}
                       </TD>
                     </TR>
@@ -574,7 +574,7 @@ export default async function PatientProfilePage({
                             View report
                           </TextLink>
                         ) : (
-                          <span className="text-body-sm text-ink-3">Not reported</span>
+                          <span className="whitespace-nowrap text-body-sm text-ink-3">Not reported</span>
                         )}
                       </TD>
                     </TR>
