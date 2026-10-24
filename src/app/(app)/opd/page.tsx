@@ -15,7 +15,7 @@ import {
   STATUS_TONE,
   type EncounterStatus,
 } from "@/lib/constants";
-import { fmtDate, fmtTime } from "@/lib/utils";
+import { cn, fmtDate, fmtTime } from "@/lib/utils";
 import { QuickViewButton } from "@/components/patient-quick-view";
 import { CloseVisitControl } from "@/components/visit-closure";
 import { canAccess, requirePageAccess } from "@/lib/auth";
@@ -25,6 +25,30 @@ import { todaysOpdVisits } from "./_lib/queue";
 import { TO_ARRIVE_HREF, appointmentsToArriveToday } from "./_lib/expected";
 
 export const dynamic = "force-dynamic";
+
+/*
+ * Phones and narrow windows (D22: phones stop scrolling sideways). Under 700px of card, each visit is one
+ * stacked row instead of a table row that scrolls: the token beside the patient, the consultant and the booking
+ * time as captioned facts beneath, then the status and Close visit. From 700px the same rows are the table.
+ * One <tr> per visit at every width, with explicit roles so the table semantics survive the display change;
+ * the panel measures itself (@container), so the switch follows the menu rail too. Class lists are written out
+ * in full so Tailwind's source scan finds them.
+ */
+const STACK_TABLE = "@max-[700px]:block max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal";
+const STACK_HEAD = "@max-[700px]:hidden";
+const STACK_BODY = "@max-[700px]:block";
+const STACK_ROW = [
+  "@max-[700px]:grid @max-[700px]:grid-cols-[auto_minmax(0,1fr)_auto] @max-[700px]:items-start",
+  "@max-[700px]:gap-x-[12px] @max-[700px]:gap-y-[8px] @max-[700px]:px-gutter-sm @max-[700px]:py-[12px]",
+].join(" ");
+const STACK_CELL =
+  "@max-[700px]:block @max-[700px]:h-auto @max-[700px]:min-w-0 @max-[700px]:p-0 @max-[700px]:first:pl-0 @max-[700px]:last:pr-0";
+/** A small caption above a fact in the stacked row (from the cell's `data-label`); the column header says it in the table. */
+const STACK_LABELLED = [
+  "@max-[700px]:before:mb-[2px] @max-[700px]:before:block @max-[700px]:before:text-micro @max-[700px]:before:font-semibold",
+  "@max-[700px]:before:uppercase @max-[700px]:before:tracking-[0.06em] @max-[700px]:before:text-ink-3",
+  "@max-[700px]:before:content-[attr(data-label)]",
+].join(" ");
 
 /**
  * The front desk's working screen: everyone booked into OPD today, in the order
@@ -156,7 +180,7 @@ export default async function OpdQueuePage() {
             <span className="tnum">{waiting} still waiting · sorted by stage, token is booking order</span>
           ) : undefined
         }
-        bodyClassName="p-0"
+        bodyClassName="p-0 @container"
       >
         {ordered.length === 0 ? (
           <EmptyState
@@ -188,25 +212,36 @@ export default async function OpdQueuePage() {
             }
           />
         ) : (
-          <Table aria-label="Today's out-patients">
-            <THead>
-              <tr>
-                <TH className="w-[72px]" numeric>
+          <Table role="table" aria-label="Today's out-patients" className={STACK_TABLE}>
+            <THead role="rowgroup" className={STACK_HEAD}>
+              <tr role="row">
+                <TH role="columnheader" className="w-[72px]" numeric>
                   Token
                 </TH>
-                <TH>Patient</TH>
-                <TH className="w-[200px]">Consultant</TH>
-                <TH className="w-[96px]">Booked</TH>
-                <TH className="w-[168px]">Status</TH>
+                <TH role="columnheader">Patient</TH>
+                {/* 200px from a 900px card; narrower, the name may wrap, so the table still fits from 700px. */}
+                <TH role="columnheader" className="@min-[900px]:w-[200px]">
+                  Consultant
+                </TH>
+                <TH role="columnheader" className="w-[96px]">
+                  Booked
+                </TH>
+                <TH role="columnheader" className="w-[168px]">
+                  Status
+                </TH>
               </tr>
             </THead>
-            <TBody>
+            <TBody role="rowgroup" className={STACK_BODY}>
               {ordered.map((r) => (
-                <TR key={r.id} clickable className="relative">
-                  <TD numeric className="text-card-title font-semibold text-ink">
+                <TR key={r.id} clickable className={cn("relative", STACK_ROW)} role="row">
+                  <TD
+                    role="cell"
+                    numeric
+                    className={cn("text-card-title font-semibold text-ink", STACK_CELL, "@max-[700px]:row-span-3")}
+                  >
                     {String(r.token).padStart(2, "0")}
                   </TD>
-                  <TD className="py-[10px]">
+                  <TD role="cell" className={cn("py-[10px]", STACK_CELL, "@max-[700px]:col-span-2")}>
                     {/* The name opens the record and covers the row; the quick
                         view and Close visit stay clickable above it. */}
                     <PatientCell
@@ -220,9 +255,17 @@ export default async function OpdQueuePage() {
                       stretch
                     />
                   </TD>
-                  <TD className="text-ink-2">{r.consultantName}</TD>
-                  <TD className="text-label tnum text-ink-2">{fmtTime(r.startedAt)}</TD>
-                  <TD className={closes ? "py-[8px]" : undefined}>
+                  <TD role="cell" data-label="Consultant" className={cn("text-ink-2", STACK_CELL, STACK_LABELLED)}>
+                    {r.consultantName}
+                  </TD>
+                  <TD
+                    role="cell"
+                    data-label="Booked"
+                    className={cn("text-label tnum text-ink-2", STACK_CELL, STACK_LABELLED, "@max-[700px]:text-right")}
+                  >
+                    {fmtTime(r.startedAt)}
+                  </TD>
+                  <TD role="cell" className={cn(closes ? "py-[8px]" : undefined, STACK_CELL, "@max-[700px]:col-span-2")}>
                     <StatusBadge status={r.status} />
                     <CloseVisitControl
                       encounterId={r.id}
