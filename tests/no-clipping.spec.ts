@@ -367,7 +367,10 @@ test.describe("nothing in a table is cut off", () => {
           const c = cell.getBoundingClientRect();
           const r = u.getBoundingClientRect();
           const text = (u.textContent ?? "").trim();
-          if (u.getClientRects().length > 1) out.push(`"${text}" breaks across lines`);
+          // One box per text node, not per line (a unit such as "24 Oct 2026 ·" is two text nodes on one line):
+          // the unit breaks only when its boxes sit on different lines.
+          const tops = [...u.getClientRects()].filter((b) => b.width > 0).map((b) => b.top);
+          if (tops.length > 1 && Math.max(...tops) - Math.min(...tops) > 4) out.push(`"${text}" breaks across lines`);
           if (r.right > c.right + 0.5 || r.left < c.left - 0.5) out.push(`"${text}" runs past its cell`);
         }
         return out;
