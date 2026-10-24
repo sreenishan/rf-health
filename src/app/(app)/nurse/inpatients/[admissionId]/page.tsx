@@ -228,7 +228,7 @@ export default async function WardChartPage({
       {(charts || takesVitals) && (
         <div className="grid grid-cols-1 gap-stack xl:grid-cols-2">
           {charts && (
-            <div id="note-form" className="scroll-mt-[80px] lg:scroll-mt-[220px]">
+            <div id="note-form" className="scroll-mt-[80px] lg:scroll-mt-0">
               <Panel
                 title="Chart an Observation"
                 note={
@@ -282,7 +282,7 @@ export default async function WardChartPage({
           )}
 
           {takesVitals && (
-            <div id="vitals-form" className="scroll-mt-[80px] lg:scroll-mt-[220px]">
+            <div id="vitals-form" className="scroll-mt-[80px] lg:scroll-mt-0">
               <Panel
                 title="Record Vitals"
                 note={<span className="tnum">{readings.length} on chart</span>}

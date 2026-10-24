@@ -8,6 +8,7 @@ import { ENCOUNTER_STATUS, type EncounterStatus } from "@/lib/constants";
 import { dayOfStay } from "@/lib/money";
 import { ageSex, fmtDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { PinnedBannerClearance } from "@/components/pinned-banner-clearance";
 
 export type Location =
   | { kind: "ipd"; ward: string; bed: string; day: number }
@@ -68,7 +69,10 @@ export async function currentLocation(patientId: number): Promise<Location> {
  * pinned at one offset: flush under the app header's 61px (its 60px row and
  * hairline), on an opaque collar of the page ground. The collar keeps the
  * banner's resting place (3px under the header) and hides whatever scrolls
- * beneath it, at the gap and behind the rounded corners alike.
+ * beneath it, at the gap and behind the rounded corners alike. While it is
+ * pinned, the page's scroll padding clears it (PinnedBannerClearance), so an
+ * anchor or a focused field never lands beneath it, and a consultation's
+ * sticky note bands stick under it (NoteBandOffset reads the collar).
  *
  * `nameAs`: the name's heading level. "h1" where the banner is the page's own
  * title (the patient record, UI-25); "h2" (the default) on every other screen,
@@ -112,6 +116,7 @@ export async function PatientHeader({
     // The collar: pinned at the header's height (lg), the page ground above and
     // behind the card. The negative margin cancels its 3px at rest.
     <div className="mb-[20px] lg:sticky lg:top-[61px] lg:z-10 lg:-mt-[3px] lg:bg-canvas lg:pt-[3px]">
+      <PinnedBannerClearance />
       <div data-patient-banner className="overflow-hidden rounded-card border border-line bg-surface shadow-card">
         <div className="flex flex-col gap-[16px] px-gutter-sm py-[16px] sm:px-gutter md:flex-row md:items-center md:justify-between">
           <div className="flex min-w-0 items-center gap-[14px]">
