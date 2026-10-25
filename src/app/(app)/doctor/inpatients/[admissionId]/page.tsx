@@ -515,16 +515,18 @@ export default async function InpatientChartPage({
               // 1280, 445px at 1440) and on a phone each reading is a stacked record
               // with its four figures on one line (STACK_500): with a Fever or Low SpO₂
               // pill the table needs about 480px, so SpO₂ and its flag never go behind
-              // a sideways scroll. The recorder's name may wrap under the time.
+              // a sideways scroll. The recorder's name may wrap under the time. When
+              // and who take the card's spare width; the figure columns are set, Temp
+              // and SpO₂ wide enough for a reading and its pill on one line.
               <div className="@container border-t border-line">
                 <Table density="compact" role="table" className={VITALS.table}>
                   <THead role="rowgroup" className={VITALS.head}>
                     <TR role="row">
-                      <TH role="columnheader" className="w-[140px]">Recorded</TH>
-                      <TH role="columnheader">BP</TH>
+                      <TH role="columnheader">Recorded</TH>
+                      <TH role="columnheader" className="w-[88px]">BP</TH>
                       <TH role="columnheader" className="w-[60px]">Pulse</TH>
-                      <TH role="columnheader" className="w-[64px]">Temp</TH>
-                      <TH role="columnheader" className="w-[64px]">SpO₂</TH>
+                      <TH role="columnheader" className="w-[128px]">Temp</TH>
+                      <TH role="columnheader" className="w-[128px]">SpO₂</TH>
                     </TR>
                   </THead>
                   <TBody role="rowgroup" className={VITALS.body}>
