@@ -107,7 +107,7 @@ async function editOwnLogin(page: Page): Promise<Locator> {
   await page.goto("/masters/users");
   await page.getByRole("link", { name: "Edit Hospital Administrator" }).click();
   // The edit form replaces the add form (keyed by the user); wait for it.
-  await page.waitForURL(/\/masters\/users\?edit=\d+$/);
+  await page.waitForURL(/\/masters\/users\?edit=\d+(?:#edit-form)?$/);
   const form = panel(page, "Edit Hospital Administrator").locator("form");
   await expect(form.getByRole("button", { name: "Save Changes" })).toBeVisible();
   return form;

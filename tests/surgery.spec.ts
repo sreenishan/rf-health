@@ -61,7 +61,7 @@ let secondUrl = "";
 async function setOrthopaedicsSurgery(page: Page, on: boolean) {
   await page.goto("/masters/specialties");
   await page.getByRole("link", { name: "Edit Orthopaedics", exact: true }).click();
-  await page.waitForURL(/\/masters\/specialties\?edit=\d+$/);
+  await page.waitForURL(/\/masters\/specialties\?edit=\d+(?:#edit-form)?$/);
   const form = panel(page, "Edit Orthopaedics").locator("form");
   const box = form.getByLabel(/^Performs surgery/);
   if (on) await box.check();

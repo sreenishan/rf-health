@@ -1,18 +1,32 @@
-import Link from "next/link";
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, sql } from "drizzle-orm";
+import { Hotel, Plus, Save } from "lucide-react";
 import { db, ward, bed } from "@/lib/db";
 import { inr } from "@/lib/money";
-import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
+import { Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
 import { saveWard } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
+import {
+  ACTIONS_CELL,
+  EditLink,
+  FormFooter,
+  FormNote,
+  MasterColumns,
+  MastersHeader,
+  editingRow,
+} from "../_lib/section";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * Wards: each ward's room type, its daily bed rate and how many beds it holds. The list, then the Add or Edit
+ * form (beside it from 2xl), on the Masters section pieces (_lib/section.tsx). Presentation only: the rows, the
+ * form, its fields and its one-time submission token are as before.
+ */
 export default async function MastersWardsPage({
   searchParams,
 }: {
@@ -30,14 +44,18 @@ export default async function MastersWardsPage({
 
   return (
     <>
-      <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
+      <MastersHeader section="/masters/wards" subtitle="Each ward's room type, daily rate and beds" />
       <MastersNav active="/masters/wards" />
 
-      <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-12 2xl:col-span-8">
+      <MasterColumns
+        list={
           <Panel title={`Wards (${rows.length})`} bodyClassName="p-0">
             {rows.length === 0 ? (
-              <EmptyState title="No wards" message="Add the first ward with the Add Ward form." />
+              <EmptyState
+                icon={<Hotel strokeWidth={1.75} />}
+                title="No wards"
+                message="Add the first ward with the Add Ward form."
+              />
             ) : (
               <Table>
                 <THead>
@@ -46,26 +64,22 @@ export default async function MastersWardsPage({
                     <TH>Room Type</TH>
                     <TH numeric>Daily Rate</TH>
                     <TH numeric>Beds</TH>
-                    <TH>
-                      <span className="sr-only">Actions</span>
-                    </TH>
+                    <TH srLabel="Actions" className={ACTIONS_CELL} />
                   </TR>
                 </THead>
                 <TBody>
                   {rows.map((r) => (
-                    <TR key={r.id}>
+                    <TR key={r.id} {...editingRow(r.id === editing?.id)}>
                       <TD className="font-medium">{r.name}</TD>
-                      <TD>{r.roomType}</TD>
-                      <TD numeric>{inr(r.dailyRate)}</TD>
-                      <TD numeric>{counts.get(r.id) ?? 0}</TD>
-                      <TD>
-                        <Link
-                          href={`/masters/wards?edit=${r.id}`}
-                          aria-label={`Edit ${r.name}`}
-                          className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
-                        >
-                          Edit
-                        </Link>
+                      <TD className="text-ink-2">{r.roomType}</TD>
+                      <TD numeric className="font-medium">
+                        {inr(r.dailyRate)}
+                      </TD>
+                      <TD numeric className="text-ink-2">
+                        {counts.get(r.id) ?? 0}
+                      </TD>
+                      <TD className={ACTIONS_CELL}>
+                        <EditLink section="/masters/wards" id={r.id} name={r.name} />
                       </TD>
                     </TR>
                   ))}
@@ -73,9 +87,8 @@ export default async function MastersWardsPage({
               </Table>
             )}
           </Panel>
-        </div>
-
-        <div className="col-span-12 max-w-[720px] 2xl:col-span-4 2xl:max-w-none">
+        }
+        form={
           <Panel title={editing ? `Edit ${editing.name}` : "Add Ward"}>
             <form action={saveWard} key={editing?.id ?? "new"}>
               <SubmissionToken />
@@ -91,16 +104,17 @@ export default async function MastersWardsPage({
                   <Input name="dailyRate" type="number" min={0} defaultValue={editing?.dailyRate} required />
                 </Field>
               </FieldGrid>
-              <p className="mt-2 text-[11px] text-ink-3">
-                A rate change applies to the next bed-day posted, never to a charge already billed.
-              </p>
-              <div className="mt-3 flex justify-end border-t border-line pt-3">
-                <SubmitButton>{editing ? "Save Changes" : "Add Ward"}</SubmitButton>
-              </div>
+              <FormNote>A rate change applies to the next bed-day posted, never to a charge already billed.</FormNote>
+              <FormFooter>
+                <SubmitButton>
+                  {editing ? <Save size={15} strokeWidth={2} aria-hidden /> : <Plus size={15} strokeWidth={2} aria-hidden />}
+                  {editing ? "Save Changes" : "Add Ward"}
+                </SubmitButton>
+              </FormFooter>
             </form>
           </Panel>
-        </div>
-      </div>
+        }
+      />
     </>
   );
 }

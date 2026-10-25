@@ -150,7 +150,7 @@ test("a new login must change the password the administrator gave it; common and
     // Leave no extra active login (and one-click card) behind.
     await page.goto("/masters/users");
     await row.getByRole("link", { name: /^Edit / }).click();
-    await page.waitForURL(/\/masters\/users\?edit=\d+$/);
+    await page.waitForURL(/\/masters\/users\?edit=\d+(?:#edit-form)?$/);
     await expect(page.getByRole("button", { name: "Save Changes" })).toBeVisible();
     await page.locator('select[name="active"]').selectOption("disabled");
     await page.getByRole("button", { name: "Save Changes" }).click();

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signInAs } from "./support/journey";
 import { ensurePassword, signInAsAdmin, signInWithPassword } from "./support/passwords";
+import { saveSignInMode } from "./support/sign-in-mode";
 
 /**
  * Switching demo mode off ends every one-click session (GAP-088), the
@@ -12,10 +13,10 @@ import { ensurePassword, signInAsAdmin, signInWithPassword } from "./support/pas
  * administrator's and the front desk's passwords are set (support/passwords).
  */
 
-async function saveMode(page: Page, mode: RegExp): Promise<void> {
+async function saveMode(page: Page, mode: "Demo mode" | "Passwords required"): Promise<void> {
   await page.goto("/masters/security");
-  await page.getByLabel(mode).first().check();
-  await page.getByRole("button", { name: "Save Sign-in Mode" }).click();
+  // D-43: switching demo mode on asks once, inline; saveSignInMode presses Confirm then.
+  await saveSignInMode(page, mode);
 }
 
 test("switching demo mode off signs out every one-click session, the administrator's own included, and says so", async ({ browser }) => {
@@ -32,7 +33,7 @@ test("switching demo mode off signs out every one-click session, the administrat
   // The administrator, signed in with one click, switches demo mode off.
   const admin = await (await browser.newContext()).newPage();
   await signInAsAdmin(admin);
-  await saveMode(admin, /Passwords required/);
+  await saveMode(admin, "Passwords required");
   try {
     // Their own session ended with the rest: back at sign-in, told why.
     await admin.waitForURL(/\/login/);
@@ -61,7 +62,7 @@ test("switching demo mode off signs out every one-click session, the administrat
       await signInWithPassword(admin, "admin", adminPassword);
       await admin.waitForURL(/\/dashboard/);
     }
-    await saveMode(admin, /Demo mode/);
+    await saveMode(admin, "Demo mode");
     await expect(admin.getByText("Demo mode is on")).toBeVisible();
   }
 });

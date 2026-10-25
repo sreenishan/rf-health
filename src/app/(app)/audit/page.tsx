@@ -13,13 +13,15 @@ import {
   isSecurityCategory,
   type SecurityCategory,
 } from "@/lib/security-events";
-import { cn, fmtDateTime } from "@/lib/utils";
+import { cn, fmtDate, fmtTime } from "@/lib/utils";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { ClearFiltersLink } from "@/components/clear-filters-link";
-import { Select } from "@/components/ui/field";
+import { Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
+import { TabNav } from "@/components/ui/tab-nav";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { PatientCell } from "@/components/patient-cell";
 import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
 
@@ -53,6 +55,16 @@ type SearchParams = { view?: string; user?: string; entity?: string; type?: stri
  *   and role changes, passwords set or changed, demo mode, Reset Demo and every
  *   masters change, with who did it, which login it was about, and where the
  *   request came from. Never a password.
+ *
+ * Laid out on the shared set: the views are the underline tabs (TabNav), each
+ * view one panel with its filters and total on top, then the rows, then the
+ * pages. Test hooks (keep): the nav "Audit Log views"; select[name=user],
+ * select[name=entity], select[name=type] and Apply; the corrections total as
+ * `<span class="... tnum">N</span> changes` (access-matrix.spec.ts reads that
+ * markup from the HTML, so the span carries no other attribute and the number
+ * is unformatted); `data-security-event-total`; `tr[data-security-event]` with
+ * its `[data-actor]` cell (the name alone) and `[data-target]` cell; the nav
+ * "Pagination".
  */
 export default async function AuditLogPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await requirePageAccess();
@@ -70,31 +82,14 @@ export default async function AuditLogPage({ searchParams }: { searchParams: Pro
             : "Every correction to a record: who, when, what changed and why"
         }
       />
-      <nav aria-label="Audit Log views" className="-mx-[4px] mb-[20px] overflow-x-auto px-[4px]">
-        <ul className="flex min-w-max gap-[4px] border-b border-line">
-          {[
-            { key: "corrections", label: "Record Corrections", href: "/audit", Icon: History },
-            { key: "security", label: "Security Events", href: "/audit?view=security", Icon: ShieldCheck },
-          ].map(({ key, label, href, Icon }) => {
-            const on = view === key;
-            return (
-              <li key={key}>
-                <Link
-                  href={href}
-                  aria-current={on ? "page" : undefined}
-                  className={cn(
-                    "-mb-px flex h-[44px] items-center gap-[8px] border-b-2 px-[14px] text-[13.5px] whitespace-nowrap",
-                    on ? "border-accent font-semibold text-ink" : "border-transparent text-ink-2 hover:text-ink"
-                  )}
-                >
-                  <Icon size={16} strokeWidth={1.75} className={on ? "text-accent" : "text-ink-3"} />
-                  {label}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+      <TabNav
+        label="Audit Log views"
+        pendingIndicator
+        items={[
+          { href: "/audit", label: "Record Corrections", icon: History, current: view === "corrections" },
+          { href: "/audit?view=security", label: "Security Events", icon: ShieldCheck, current: view === "security" },
+        ]}
+      />
       {view === "security" ? <SecurityEvents sp={sp} users={users} /> : <Corrections sp={sp} users={users} />}
     </>
   );
@@ -105,14 +100,18 @@ type UserOption = { id: number; name: string };
 /** Newer / Older links; at either end the control is plain text, not a dead link. */
 function Pagination({ page, pages, href }: { page: number; pages: number; href: (p: number) => string }) {
   if (pages <= 1) return null;
+  const off = cn(buttonVariants({ variant: "secondary", size: "sm" }), "pointer-events-none opacity-50 shadow-none");
   return (
-    <nav aria-label="Pagination" className="flex items-center justify-between border-t border-line px-[20px] py-[12px] text-[13px] text-ink-3">
-      <span>
+    <nav
+      aria-label="Pagination"
+      className="flex flex-wrap items-center justify-between gap-x-[16px] gap-y-[8px] border-t border-line px-gutter-sm py-[12px] text-label text-ink-3 sm:px-gutter"
+    >
+      <span className="tnum">
         Page {page} of {pages}
       </span>
-      <span className="flex gap-[6px]">
+      <span className="flex gap-[8px]">
         {page === 1 ? (
-          <span aria-disabled="true" className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "opacity-40")}>
+          <span aria-disabled="true" className={off}>
             <ChevronLeft size={14} strokeWidth={2} aria-hidden />
             Newer
           </span>
@@ -123,7 +122,7 @@ function Pagination({ page, pages, href }: { page: number; pages: number; href: 
           </Link>
         )}
         {page === pages ? (
-          <span aria-disabled="true" className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "opacity-40")}>
+          <span aria-disabled="true" className={off}>
             Older
             <ChevronRight size={14} strokeWidth={2} aria-hidden />
           </span>
@@ -142,7 +141,7 @@ function Pagination({ page, pages, href }: { page: number; pages: number; href: 
 function ChangeList({ changes }: { changes: Change[] }) {
   if (changes.length === 0) return null;
   return (
-    <ul className="mt-[4px] space-y-[2px] text-[12.5px] text-ink-3">
+    <ul className="mt-[6px] space-y-[2px] text-label text-ink-3">
       {changes.map((c, i) => (
         <li key={i} className="break-words">
           {c.field}: <span className="line-through">{c.from ?? "empty"}</span> to{" "}
@@ -155,9 +154,9 @@ function ChangeList({ changes }: { changes: Change[] }) {
 
 function UserFilter({ users, userId }: { users: UserOption[]; userId: number | undefined }) {
   return (
-    <label className="w-full sm:w-[240px]">
-      <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">User</span>
-      <Select name="user" defaultValue={userId ? String(userId) : ""}>
+    <div className="w-full sm:w-[240px]">
+      <Label htmlFor="audit-user">User</Label>
+      <Select id="audit-user" name="user" defaultValue={userId ? String(userId) : ""}>
         <option value="">All users</option>
         {users.map((u) => (
           <option key={u.id} value={u.id}>
@@ -165,7 +164,31 @@ function UserFilter({ users, userId }: { users: UserOption[]; userId: number | u
           </option>
         ))}
       </Select>
-    </label>
+    </div>
+  );
+}
+
+/**
+ * A view's filter bar: the filters, Apply, Clear Filters, and the total at the end. The bar sets the 13px body
+ * size its links and total inherit (labels, fields and buttons keep their own), so no size token goes through
+ * cn() beside a colour.
+ */
+const FILTER_BAR =
+  "flex flex-wrap items-end gap-[12px] border-b border-line px-gutter-sm py-[14px] text-body-sm sm:px-gutter";
+
+/** Clear Filters: the shared ClearFiltersLink, as tall as the controls beside it. */
+const CLEAR_LINK = "inline-flex h-[36px] items-center";
+
+/** The total at the bar's end; the number itself keeps `font-semibold text-ink tnum`. */
+const TOTAL = "ml-auto inline-flex h-[36px] items-center gap-[4px] whitespace-nowrap text-ink-3";
+
+/** When: the date, and the time under it. */
+function When({ at }: { at: Date }) {
+  return (
+    <>
+      <span className="block text-body-sm text-ink-2">{fmtDate(at)}</span>
+      <span className="mt-[2px] block text-caption text-ink-3">{fmtTime(at)}</span>
+    </>
   );
 }
 
@@ -216,11 +239,11 @@ async function Corrections({ sp, users }: { sp: SearchParams; users: UserOption[
 
   return (
     <Panel bodyClassName="p-0">
-      <form method="get" className="flex flex-wrap items-end gap-[12px] border-b border-line px-[20px] py-[14px]">
+      <form method="get" className={FILTER_BAR}>
         <UserFilter users={users} userId={userId} />
-        <label className="w-full sm:w-[220px]">
-          <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Record type</span>
-          <Select name="entity" defaultValue={entity ?? ""}>
+        <div className="w-full sm:w-[220px]">
+          <Label htmlFor="audit-entity">Record type</Label>
+          <Select id="audit-entity" name="entity" defaultValue={entity ?? ""}>
             <option value="">All records</option>
             {Object.entries(ENTITY_LABEL).map(([k, v]) => (
               <option key={k} value={k}>
@@ -228,20 +251,20 @@ async function Corrections({ sp, users }: { sp: SearchParams; users: UserOption[
               </option>
             ))}
           </Select>
-        </label>
+        </div>
         <button type="submit" className={buttonVariants({ variant: "secondary" })}>
           Apply
         </button>
         {/* D-50 (UI-49): the shared Clear Filters, one at a time (the empty state's when nothing matches). */}
-        {(userId || entity) && rows.length > 0 && <ClearFiltersLink href="/audit" />}
-        <span className="ml-auto text-[13px] text-ink-3">
+        {(userId || entity) && rows.length > 0 && <ClearFiltersLink href="/audit" className={CLEAR_LINK} />}
+        <span className={TOTAL}>
           <span className="font-semibold text-ink tnum">{total}</span> {total === 1 ? "change" : "changes"}
         </span>
       </form>
 
       {rows.length === 0 ? (
         <EmptyState
-          icon={<History strokeWidth={1.5} />}
+          icon={<History strokeWidth={1.75} />}
           title="No changes recorded"
           message={
             userId || entity
@@ -257,13 +280,13 @@ async function Corrections({ sp, users }: { sp: SearchParams; users: UserOption[
           }
         />
       ) : (
-        <Table className="min-w-[980px]">
+        <Table className="min-w-[980px]" aria-label="Record corrections">
           <THead>
             <tr>
-              <TH>When</TH>
+              <TH className="w-[1%]">When</TH>
               <TH>User</TH>
               <TH>Record</TH>
-              <TH>Patient</TH>
+              <TH className="min-w-[180px]">Patient</TH>
               <TH>What Changed</TH>
               <TH>Reason</TH>
             </tr>
@@ -271,29 +294,34 @@ async function Corrections({ sp, users }: { sp: SearchParams; users: UserOption[
           <TBody>
             {rows.map((r) => (
               <TR key={r.id} className="align-top">
-                <TD className="whitespace-nowrap py-[12px] align-top text-[13px] tnum text-ink-2">{fmtDateTime(r.at)}</TD>
+                <TD className="whitespace-nowrap py-[12px] align-top tnum">
+                  <When at={r.at} />
+                </TD>
                 <TD className="py-[12px] align-top font-medium">{r.userName ?? "Unknown"}</TD>
                 <TD className="py-[12px] align-top">
-                  <span className="flex flex-col items-start gap-[4px]">
+                  <span className="flex flex-col items-start gap-[6px]">
                     <Badge tone={ACTION_TONE[r.action] ?? "neutral"}>{ACTION_LABEL[r.action] ?? r.action}</Badge>
-                    <span className="text-[12.5px] text-ink-3">{ENTITY_LABEL[r.entity] ?? r.entity}</span>
+                    <span className="text-caption text-ink-3">{ENTITY_LABEL[r.entity] ?? r.entity}</span>
                   </span>
                 </TD>
                 <TD className="py-[12px] align-top">
                   {r.patientId ? (
-                    <Link href={`/patients/${r.patientId}?tab=history`} className="font-medium text-ink hover:text-accent">
-                      {r.patientName}
-                      <span className="block font-mono text-[11.5px] font-normal text-ink-3">{r.uhid}</span>
-                    </Link>
+                    <PatientCell
+                      name={r.patientName ?? ""}
+                      href={`/patients/${r.patientId}?tab=history`}
+                      uhid={r.uhid ?? ""}
+                    />
                   ) : (
-                    "–"
+                    <span className="text-ink-3">–</span>
                   )}
                 </TD>
-                <TD className="max-w-[420px] py-[12px] align-top text-[13px]">
-                  <p className="text-ink">{r.summary}</p>
+                <TD className="max-w-[420px] py-[12px] align-top">
+                  <p className="text-body-sm text-ink">{r.summary}</p>
                   <ChangeList changes={r.changes as Change[]} />
                 </TD>
-                <TD className="py-[12px] align-top text-[13px] text-ink-2">{r.reason ?? "–"}</TD>
+                <TD className="py-[12px] align-top">
+                  <span className="text-body-sm text-ink-2">{r.reason ?? "–"}</span>
+                </TD>
               </TR>
             ))}
           </TBody>
@@ -356,12 +384,12 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
 
   return (
     <Panel bodyClassName="p-0">
-      <form method="get" className="flex flex-wrap items-end gap-[12px] border-b border-line px-[20px] py-[14px]">
+      <form method="get" className={FILTER_BAR}>
         <input type="hidden" name="view" value="security" />
         <UserFilter users={users} userId={userId} />
-        <label className="w-full sm:w-[260px]">
-          <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Event type</span>
-          <Select name="type" defaultValue={type ?? ""}>
+        <div className="w-full sm:w-[260px]">
+          <Label htmlFor="audit-type">Event type</Label>
+          <Select id="audit-type" name="type" defaultValue={type ?? ""}>
             <option value="">All events</option>
             {Object.entries(SECURITY_CATEGORY_LABEL).map(([k, v]) => (
               <option key={k} value={k}>
@@ -369,12 +397,12 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
               </option>
             ))}
           </Select>
-        </label>
+        </div>
         <button type="submit" className={buttonVariants({ variant: "secondary" })}>
           Apply
         </button>
-        {filtered && rows.length > 0 && <ClearFiltersLink href="/audit?view=security" />}
-        <span className="ml-auto text-[13px] text-ink-3">
+        {filtered && rows.length > 0 && <ClearFiltersLink href="/audit?view=security" className={CLEAR_LINK} />}
+        <span className={TOTAL}>
           <span className="font-semibold text-ink tnum" data-security-event-total={total}>
             {total}
           </span>{" "}
@@ -384,7 +412,7 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
 
       {rows.length === 0 ? (
         <EmptyState
-          icon={<ShieldCheck strokeWidth={1.5} />}
+          icon={<ShieldCheck strokeWidth={1.75} />}
           title="No security events recorded"
           message={
             filtered
@@ -400,10 +428,10 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
           }
         />
       ) : (
-        <Table className="min-w-[1080px]">
+        <Table className="min-w-[1080px]" aria-label="Security events">
           <THead>
             <tr>
-              <TH>When</TH>
+              <TH className="w-[1%]">When</TH>
               <TH>Event</TH>
               <TH>Done By</TH>
               <TH>Login</TH>
@@ -416,11 +444,13 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
               const meta = isSecurityAction(r.action) ? SECURITY_ACTIONS[r.action] : null;
               return (
                 <TR key={r.id} className="align-top" data-security-event={r.action}>
-                  <TD className="whitespace-nowrap py-[12px] align-top text-[13px] tnum text-ink-2">{fmtDateTime(r.at)}</TD>
+                  <TD className="whitespace-nowrap py-[12px] align-top tnum">
+                    <When at={r.at} />
+                  </TD>
                   <TD className="py-[12px] align-top">
-                    <span className="flex flex-col items-start gap-[4px]">
+                    <span className="flex flex-col items-start gap-[6px]">
                       <Badge tone={meta?.tone ?? "neutral"}>{meta?.label ?? r.action}</Badge>
-                      {r.entity && <span className="text-[12.5px] text-ink-3">{MASTER_LABEL[r.entity] ?? r.entity}</span>}
+                      {r.entity && <span className="text-caption text-ink-3">{MASTER_LABEL[r.entity] ?? r.entity}</span>}
                     </span>
                   </TD>
                   <TD className="py-[12px] align-top font-medium" data-actor>
@@ -430,20 +460,22 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
                     {r.targetName ? (
                       <>
                         {r.targetName}
-                        {r.targetUsername && <span className="block font-mono text-[11.5px] text-ink-3">{r.targetUsername}</span>}
+                        {r.targetUsername && (
+                          <span className="mt-[2px] block font-mono text-caption text-ink-3">{r.targetUsername}</span>
+                        )}
                       </>
                     ) : (
-                      "–"
+                      <span className="text-ink-3">–</span>
                     )}
                   </TD>
-                  <TD className="max-w-[420px] py-[12px] align-top text-[13px]">
-                    <p className="text-ink">{r.summary}</p>
+                  <TD className="max-w-[420px] py-[12px] align-top">
+                    <p className="text-body-sm text-ink">{r.summary}</p>
                     <ChangeList changes={r.changes} />
                   </TD>
-                  <TD className="max-w-[220px] py-[12px] align-top text-[12px] text-ink-3">
-                    <span className="block font-mono text-ink-2">{r.ip ?? "Address not reported"}</span>
+                  <TD className="max-w-[220px] py-[12px] align-top">
+                    <span className="block font-mono text-caption text-ink-2">{r.ip ?? "Address not reported"}</span>
                     {r.userAgent && (
-                      <span className="mt-[2px] block break-words" title={r.userAgent}>
+                      <span className="mt-[2px] block break-words text-caption text-ink-3" title={r.userAgent}>
                         {r.userAgent.length > 80 ? `${r.userAgent.slice(0, 80)}…` : r.userAgent}
                       </span>
                     )}
