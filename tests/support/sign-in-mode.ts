@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { confirmSubmit } from "./confirm-submit";
 
 /**
  * Masters > Security: choose a sign-in mode and save it, on the page already open.
@@ -19,10 +20,7 @@ export async function saveSignInMode(page: Page, mode: "Demo mode" | "Passwords 
     await save.click();
     return;
   }
-  // The confirm step takes the button over once the page's script runs.
-  await expect(page.locator("[data-confirm-submit]")).toHaveAttribute("data-confirm-submit", "ready");
-  await save.click();
-  const question = page.getByRole("group", { name: /^Switch demo mode on\?/ });
-  await expect(question).toBeVisible();
-  await question.getByRole("button", { name: "Confirm", exact: true }).click();
+  // The confirm step takes the button over once the page's script runs; the programme's one D-43 helper
+  // (./confirm-submit) waits for it, presses, sees it ask and presses Confirm.
+  await confirmSubmit(page.locator("form").filter({ has: save }), "Save Sign-in Mode");
 }

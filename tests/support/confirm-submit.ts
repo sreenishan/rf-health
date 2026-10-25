@@ -11,14 +11,17 @@ import { expect, type Locator } from "@playwright/test";
  * sending the form, and checks that it asks ("confirming"). The caller waits
  * for what follows (the next page, or a refusal's message).
  *
- * One helper for every D-43 confirm: Release Report (lab-release.ts) and Sign
- * & Report (radiology-sign.ts) are thin wrappers, and the later waves' confirms
- * (Final Bill, Submit Claim, Void) can be too.
+ * One helper for every D-43 confirm: Release Report (lab-release.ts), Sign &
+ * Report (radiology-sign.ts), Generate Final Bill and Void Bill
+ * (final-bill.ts), Submit Claim (submit-claim.ts) and switching demo mode on
+ * (sign-in-mode.ts) are thin wrappers. `button` is the button's exact name,
+ * or a pattern when the name carries a figure ("Submit Claim · ₹…").
  */
-export async function confirmSubmit(form: Locator, button: string): Promise<void> {
+export async function confirmSubmit(form: Locator, button: string | RegExp): Promise<void> {
   const step = form.locator("[data-confirm-submit]");
-  await expect(step, `${button} is ready to ask`).toHaveAttribute("data-confirm-submit", "ready");
-  await form.getByRole("button", { name: button, exact: true }).click();
-  await expect(step, `${button} asks first`).toHaveAttribute("data-confirm-submit", "confirming");
+  const what = typeof button === "string" ? button : String(button);
+  await expect(step, `${what} is ready to ask`).toHaveAttribute("data-confirm-submit", "ready");
+  await form.getByRole("button", typeof button === "string" ? { name: button, exact: true } : { name: button }).click();
+  await expect(step, `${what} asks first`).toHaveAttribute("data-confirm-submit", "confirming");
   await form.getByRole("button", { name: "Confirm", exact: true }).click();
 }

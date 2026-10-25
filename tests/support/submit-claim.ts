@@ -1,4 +1,5 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { type Locator, type Page } from "@playwright/test";
+import { confirmSubmit } from "./confirm-submit";
 
 /**
  * The claim screen's one-way commit (/insurance/claims/[encounterId]), as a
@@ -15,14 +16,11 @@ export function submitClaimForm(page: Page): Locator {
 
 /**
  * Wait for the page's script (before it, a press sends the form at once, as
- * without JavaScript), press Submit Claim, see it ask, then press Confirm. The
- * caller waits for what follows ("Claim submitted to the payer.").
+ * without JavaScript), press Submit Claim, see it ask, then press Confirm,
+ * through the programme's one D-43 helper (./confirm-submit). The button's
+ * name carries the amount ("Submit Claim · ₹…"), so it is found by its start.
+ * The caller waits for what follows ("Claim submitted to the payer.").
  */
 export async function submitClaim(page: Page): Promise<void> {
-  const form = submitClaimForm(page);
-  const step = form.locator("[data-confirm-submit]");
-  await expect(step, "Submit Claim is ready to ask").toHaveAttribute("data-confirm-submit", "ready");
-  await form.getByRole("button", { name: /^Submit Claim · / }).click();
-  await expect(step, "Submit Claim asks first").toHaveAttribute("data-confirm-submit", "confirming");
-  await form.getByRole("button", { name: "Confirm", exact: true }).click();
+  await confirmSubmit(submitClaimForm(page), /^Submit Claim · /);
 }
