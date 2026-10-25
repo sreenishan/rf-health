@@ -337,11 +337,12 @@ function BoardRow({ r, justArrived, offered }: { r: CasualtyRow; justArrived: bo
           LABELLED,
           "col-span-2 row-start-3",
           "@min-[640px]:col-span-3 @min-[640px]:col-start-1 @min-[640px]:row-start-3",
-          // In the table it takes the room left over, on one line, the whole of it in the tooltip.
-          "@min-[1080px]:max-w-0 @min-[1080px]:truncate"
+          // In the table it takes the room left over and wraps there: the whole complaint is read, never cut
+          // (the Arrival cell beside it is three lines, so two or three lines here keep the row's height).
+          "@min-[1080px]:max-w-0"
         )}
       >
-        <span className="block break-words text-ink-2 @min-[1080px]:inline">{r.complaint}</span>
+        <span className="block break-words text-ink-2">{r.complaint}</span>
       </td>
 
       <td
