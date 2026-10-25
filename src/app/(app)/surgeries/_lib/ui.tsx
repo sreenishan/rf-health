@@ -122,21 +122,24 @@ export function SurgeriesTable({
   const nowrap = "@min-[860px]:whitespace-nowrap";
   // Two-line cells sit on 10px of padding in the table (wave 4); a stacked record sets its own rhythm.
   const roomy = "@min-[860px]:py-[10px]";
+  // The When, Theatre and Status columns are set wide only from 1080px of card (a 1440 window). Below it
+  // (1024 and 1280) they take their contents' width, so the procedure and the surgeon get the room instead
+  // of wrapping a word to a line.
   return (
     <div className="@container">
       <Table role="table" className={S.table}>
         <THead role="rowgroup" className={S.head}>
           <tr role="row">
-            <TH role="columnheader" className="w-[170px]">
+            <TH role="columnheader" className="@min-[1080px]:w-[170px]">
               When
             </TH>
-            <TH role="columnheader" className="w-[120px]">
+            <TH role="columnheader" className="@min-[1080px]:w-[120px]">
               Theatre
             </TH>
             {showPatient && <TH role="columnheader">Patient</TH>}
             <TH role="columnheader">Procedure</TH>
             <TH role="columnheader">Surgeon</TH>
-            <TH role="columnheader" className="w-[160px]">
+            <TH role="columnheader" className="@min-[1080px]:w-[160px]">
               Status
             </TH>
             {canOpen && <TH role="columnheader" className="w-[88px]" srLabel="Open" />}
