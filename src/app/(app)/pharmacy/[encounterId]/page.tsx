@@ -6,15 +6,18 @@ import { dispenseLine, mapPrescriptionDrug } from "@/app/actions/pharmacy";
 import { DRUG_FORMS } from "@/lib/constants";
 import type { Drug } from "@/lib/db";
 import { inr } from "@/lib/money";
-import { fmtDate, fmtDateTime } from "@/lib/utils";
-import { Badge, StatusBadge } from "@/components/ui/badge";
+import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
+import { Badge, StatusBadge, StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { Card, CardLink } from "@/components/ui/card";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { SubmissionToken } from "@/components/submission-token";
-import { Input, Select } from "@/components/ui/field";
+import { Input, Label, Select } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
+import { StatValue } from "@/components/ui/stat";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { BackLink } from "@/components/back-link";
 import { PatientHeader } from "@/components/patient-header";
 import {
   drugLabel,
@@ -23,7 +26,8 @@ import {
   type DispenseLine,
   type RefusalCode,
 } from "../_lib/data";
-import { batchOptionLabel, Cap, DASH, Figure, RailList, RailRow, RefusalNotice } from "../_lib/ui";
+import { RailList, RailRow } from "@/components/ui/rail-list";
+import { batchOptionLabel, DASH, RefusalNotice } from "../_lib/ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
@@ -48,6 +52,14 @@ export const dynamic = "force-dynamic";
  * the prescriber chose, or, for an older or free-text line, the item a
  * pharmacist chose for it here (shown with who chose it and when). Until then
  * the line offers no batch at all; nothing is matched by name.
+ *
+ * Presentation (Wave 5): no page breadcrumb (the header's breadcrumb is the
+ * one, and Back to Dispensing, BackLink, is the way back); string-titled panels with their basis
+ * as the note; the counter's headline figure is the shared StatValue and its
+ * rails the shared RailList; the issue controls are 30px row tools. Test hooks
+ * kept: the Prescription and Issued panels by their headings, each line's row
+ * with the written drug name as the first cell's first div and the columns in
+ * their order (Drug, Rx, Issued, Due, Issue), and every form, name and label.
  */
 export default async function DispensePage({
   params,
@@ -80,14 +92,12 @@ export default async function DispensePage({
     .filter((l) => l.stock && (l.stock.belowReorder || l.stock.expiringQty > 0 || l.stock.expiredQty > 0))
     .filter((l, i, all) => all.findIndex((o) => o.stock?.drug.id === l.stock?.drug.id) === i);
 
+  const outstanding = !done && !isBilled;
+  const lineCount = `${sheet.lines.length} line${sheet.lines.length === 1 ? "" : "s"}`;
+
   return (
     <>
       <PageHeader
-        breadcrumb={
-          <Link href="/pharmacy" className="hover:text-accent hover:underline">
-            Dispensing
-          </Link>
-        }
         title="Dispense Medicines"
         subtitle={
           <>
@@ -95,15 +105,16 @@ export default async function DispensePage({
           </>
         }
         actions={
-          // Only to a role that may open the billing screen (GAP-201): not the pharmacy.
-          canAccess(user.role, `/billing/${encounterId}`) ? (
-            <Link
-              href={`/billing/${encounterId}`}
-              className={buttonVariants({ variant: "secondary" })}
-            >
-              Open Bill
-            </Link>
-          ) : undefined
+          <>
+            {/* Where the page breadcrumb used to be: the way back to the worklist. */}
+            <BackLink href="/pharmacy">Back to Dispensing</BackLink>
+            {/* Only to a role that may open the billing screen (GAP-201): not the pharmacy. */}
+            {canAccess(user.role, `/billing/${encounterId}`) && (
+              <Link href={`/billing/${encounterId}`} className={buttonVariants({ variant: "secondary" })}>
+                Open Bill
+              </Link>
+            )}
+          </>
         }
       />
 
@@ -121,101 +132,88 @@ export default async function DispensePage({
         />
       )}
 
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px] items-start gap-4">
+      <div className="grid grid-cols-1 items-start gap-stack xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]">
         {/* ── Work surface ─────────────────────────────────────────────────── */}
-        <div className="min-w-0 space-y-4">
+        <div className="min-w-0 space-y-stack">
           {isBilled && (
-            <Panel bodyClassName="px-[20px] py-[14px]">
-              <p className="flex items-center gap-2 text-[12.5px] text-ink-2">
-                <CheckCircle2 size={15} strokeWidth={2} className="shrink-0 text-ok" />
+            <Card as="div" className="flex items-start gap-[12px] px-gutter-sm py-[14px] sm:px-gutter">
+              <CheckCircle2 size={16} strokeWidth={2} aria-hidden className="mt-[2px] shrink-0 text-ok" />
+              <p className="text-body-sm text-ink-2">
                 This encounter has been billed. Medicines are not issued against a closed bill; the
                 lines below are the record of what was prescribed and what went out.
               </p>
-            </Panel>
+            </Card>
           )}
 
           <Panel
-            className={!done && !isBilled ? "border-warn-border" : undefined}
-            title={
-              <div className="flex items-baseline gap-2">
-                <h2 className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
-                  {!done && !isBilled && <span className="h-1.5 w-1.5 rounded-full bg-warn" />}
-                  Prescription
-                </h2>
-                <span className="text-[11px] text-ink-3">
-                  {done
-                    ? `all ${sheet.lines.length} line${sheet.lines.length === 1 ? "" : "s"} fully issued`
-                    : `${sheet.linesOutstanding} of ${sheet.lines.length} line${sheet.lines.length === 1 ? "" : "s"} still to issue`}
-                </span>
-              </div>
+            className={outstanding ? "border-warn-border" : undefined}
+            title="Prescription"
+            note={
+              done
+                ? `all ${lineCount} fully issued`
+                : `${sheet.linesOutstanding} of ${lineCount} still to issue`
             }
             actions={
               !done ? (
-                <span className="tnum text-[13px] font-semibold text-warn">
+                <span className="tnum text-body-sm font-semibold text-warn">
                   {sheet.qtyOutstanding} units due
                 </span>
               ) : (
-                <Badge tone="ok" dot>
-                  Complete
-                </Badge>
+                <StatusPill tone="ok">Complete</StatusPill>
               )
             }
             bodyClassName="p-0"
           >
-            <Table>
-              <THead className={!done && !isBilled ? "bg-warn-soft [&_th]:border-warn-border" : ""}>
-                <TR>
-                  <TH>Drug · dose, frequency, duration</TH>
-                  <TH numeric className="w-[52px]">
+            <Table aria-label="Prescription lines">
+              <THead className={outstanding ? "bg-warn-soft [&_th]:border-warn-border" : undefined}>
+                <tr>
+                  <TH className="min-w-[200px]">Drug · dose, frequency, duration</TH>
+                  <TH numeric className="w-[1%]">
                     Rx
                   </TH>
-                  <TH numeric className="w-[58px]">
+                  <TH numeric className="w-[1%]">
                     Issued
                   </TH>
-                  <TH numeric className="w-[52px]">
+                  <TH numeric className="w-[1%]">
                     Due
                   </TH>
-                  <TH className="w-[336px]">{issues ? "Issue from batch" : "Issue"}</TH>
-                </TR>
+                  <TH className="w-[320px]">{issues ? "Issue from batch" : "Issue"}</TH>
+                </tr>
               </THead>
               <TBody>
                 {sheet.lines.map((line) => (
-                  <TR key={line.rx.id} className="align-top">
-                    <TD className="py-2">
-                      <div className="text-[13px] font-medium leading-tight text-ink">
-                        {line.rx.drugName}
-                      </div>
-                      <div className="mt-0.5 text-[11px] leading-tight text-ink-3">
+                  <TR key={line.rx.id}>
+                    <TD className="py-[12px] align-top">
+                      <div className="font-medium leading-[20px] text-ink">{line.rx.drugName}</div>
+                      <div className="mt-[2px] text-caption text-ink-3">
                         {line.rx.dose} · {line.rx.frequency} · {line.rx.duration}
                       </div>
                       <LineIdentity line={line} />
                     </TD>
-                    <TD numeric className="text-ink-2">
+                    <TD numeric className="py-[12px] align-top text-ink-2">
                       {line.rx.quantity}
                       {line.source === "prescribed" && line.drug ? (
-                        <span className="block text-[10.5px] font-normal text-ink-3">
+                        <span className="block text-caption font-normal text-ink-3">
                           {unitNoun(line.drug.form, line.rx.quantity)}
                         </span>
                       ) : (
                         // Written without a drug-master item, so in no stated
                         // unit: a stock item chosen later does not supply one.
-                        <span className="block text-[10.5px] font-normal leading-tight text-ink-3">
+                        <span className="block text-caption font-normal text-ink-3">
                           unit not stated by prescriber
                         </span>
                       )}
                     </TD>
-                    <TD numeric className={line.dispensed > 0 ? "font-medium text-ok" : ""}>
+                    <TD numeric className={cn("py-[12px] align-top", line.dispensed > 0 && "font-medium text-ok")}>
                       {line.dispensed > 0 ? line.dispensed : DASH}
                     </TD>
                     <TD
                       numeric
-                      className={
-                        line.outstanding > 0 ? "text-[13.5px] font-semibold text-warn" : ""
-                      }
+                      className={cn("py-[12px] align-top", line.outstanding > 0 && "font-semibold text-warn")}
                     >
                       {line.outstanding > 0 ? line.outstanding : DASH}
                     </TD>
-                    <TD className="py-2">
+                    <TD className="py-[10px] align-top">
                       <IssueControl
                         line={line}
                         drugs={sheet.drugs}
@@ -229,10 +227,8 @@ export default async function DispensePage({
                 ))}
               </TBody>
               <tfoot className="border-t-2 border-ink">
-                <TR className="hover:bg-transparent">
-                  <TD className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink">
-                    Total units
-                  </TD>
+                <tr>
+                  <TD className="text-micro font-semibold uppercase tracking-[0.06em] text-ink">Total units</TD>
                   <TD numeric className="font-semibold">
                     {sheet.qtyPrescribed}
                   </TD>
@@ -243,94 +239,83 @@ export default async function DispensePage({
                     {sheet.qtyOutstanding}
                   </TD>
                   <TD />
-                </TR>
+                </tr>
               </tfoot>
             </Table>
           </Panel>
 
           {/* ── What has gone out ──────────────────────────────────────────── */}
           <Panel
-            title={
-              <div className="flex items-baseline gap-2">
-                <h2 className="text-[12px] font-semibold text-ink">Issued</h2>
-                <span className="text-[11px] text-ink-3">
-                  {sheet.issues.length
-                    ? "each issue decremented its batch and posted a Pharmacy line to the bill"
-                    : "nothing issued yet"}
-                </span>
-              </div>
+            title="Issued"
+            note={
+              sheet.issues.length
+                ? "each issue decremented its batch and posted a Pharmacy line to the bill"
+                : "nothing issued yet"
             }
             actions={
               sheet.issues.length ? (
-                <span className="text-[11px] text-ink-3">
+                <span className="text-label text-ink-3">
                   Charged{" "}
-                  <span className="tnum text-[13px] font-semibold text-ink">
-                    {inr(sheet.issuedValue)}
-                  </span>
+                  <span className="tnum text-body-sm font-semibold text-ink">{inr(sheet.issuedValue)}</span>
                 </span>
               ) : null
             }
             bodyClassName="p-0"
           >
             {sheet.issues.length === 0 ? (
-              <p className="px-3 py-4 text-[12px] leading-relaxed text-ink-3">
+              <p className="px-gutter-sm py-[14px] text-body-sm text-ink-3 sm:px-gutter">
                 {issues
                   ? "Choose a batch on a line above and issue against it. The batch quantity falls by exactly what goes out, the issue is recorded here, and a Pharmacy line at the drug's unit rate lands on this patient's bill."
                   : "Nothing issued yet. The pharmacy issues each line from a batch, and every issue is listed here."}
               </p>
             ) : (
-              <Table>
+              <Table aria-label="Medicines issued on this encounter">
                 <THead>
-                  <TR>
-                    <TH className="w-[150px]">Issued</TH>
-                    <TH>Drug</TH>
-                    <TH className="w-[190px]">Batch</TH>
-                    <TH numeric className="w-[56px]">
+                  <tr>
+                    <TH className="w-[1%]">Issued</TH>
+                    <TH className="min-w-[160px]">Drug</TH>
+                    <TH className="w-[1%]">Batch</TH>
+                    <TH numeric className="w-[1%]">
                       Qty
                     </TH>
-                    <TH numeric className="w-[78px]">
+                    <TH numeric className="w-[1%]">
                       Rate
                     </TH>
-                    <TH numeric className="w-[96px]">
+                    <TH numeric className="w-[1%]">
                       Amount
                     </TH>
-                  </TR>
+                  </tr>
                 </THead>
                 <TBody>
                   {sheet.issues.map((i) => (
                     <TR key={i.id}>
-                      <TD className="tnum whitespace-nowrap text-[12px] text-ink-2">
-                        {fmtDateTime(i.dispensedAt)}
-                      </TD>
-                      <TD className="text-[12.5px]">{i.drugName}</TD>
-                      <TDCode className="whitespace-nowrap">
+                      <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtDateTime(i.dispensedAt)}</TD>
+                      <TD className="text-body-sm">{i.drugName}</TD>
+                      <TDCode>
                         {i.batchNo ?? "–"}
                         {i.expiryAt && <span className="text-ink-3"> · exp {fmtDate(i.expiryAt)}</span>}
                       </TDCode>
                       <TD numeric className="font-medium">
                         {i.qty}
                       </TD>
-                      <TD numeric className="text-[12px] text-ink-2">
+                      <TD numeric className="whitespace-nowrap text-label text-ink-2">
                         {inr(i.rate)}
                       </TD>
-                      <TD numeric className="text-[13px] font-semibold">
+                      <TD numeric className="whitespace-nowrap font-semibold">
                         {inr(i.amount)}
                       </TD>
                     </TR>
                   ))}
                 </TBody>
                 <tfoot className="border-t-2 border-ink">
-                  <TR className="hover:bg-transparent">
-                    <TD
-                      colSpan={5}
-                      className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink"
-                    >
+                  <tr>
+                    <TD colSpan={5} className="text-micro font-semibold uppercase tracking-[0.06em] text-ink">
                       Charged to this bill as Pharmacy
                     </TD>
-                    <TD numeric className="text-[14px] font-semibold">
+                    <TD numeric className="whitespace-nowrap text-card-title font-semibold">
                       {inr(sheet.issuedValue)}
                     </TD>
-                  </TR>
+                  </tr>
                 </tfoot>
               </Table>
             )}
@@ -338,44 +323,37 @@ export default async function DispensePage({
         </div>
 
         {/* ── The instrument ───────────────────────────────────────────────── */}
-        <aside className="space-y-3">
+        <aside className="min-w-0 space-y-stack">
           <Panel
-            title={<h2 className="text-[12px] font-semibold text-ink">Counter</h2>}
+            title="Counter"
             actions={
               done ? (
-                <Badge tone="ok" dot>
-                  Nothing due
-                </Badge>
+                <StatusPill tone="ok">Nothing due</StatusPill>
               ) : (
-                <Badge tone="warn" dot>
-                  {sheet.linesOutstanding} to issue
-                </Badge>
+                <StatusPill tone="warn">{sheet.linesOutstanding} to issue</StatusPill>
               )
             }
-            bodyClassName="px-[20px] pb-[16px] pt-[14px]"
+            bodyClassName="px-gutter-sm pb-[14px] pt-[16px] sm:px-gutter"
           >
-            <Figure
+            <StatValue
               label="Units still to issue"
               value={sheet.qtyOutstanding}
-              size="xl"
               tone={sheet.qtyOutstanding > 0 ? "warn" : "ok"}
-              note={`of ${sheet.qtyPrescribed} prescribed across ${sheet.lines.length} line${sheet.lines.length === 1 ? "" : "s"}`}
+              note={`of ${sheet.qtyPrescribed} prescribed across ${lineCount}`}
             />
-            <div className="mt-3 border-t border-line pt-1.5">
-              <RailList>
-                <RailRow label="Units issued" value={sheet.qtyDispensed} />
-                <RailRow
-                  label="Lines outstanding"
-                  value={`${sheet.linesOutstanding} of ${sheet.lines.length}`}
-                  tone={sheet.linesOutstanding > 0 ? "warn" : "default"}
-                />
-                <RailRow label="Issues recorded" value={sheet.issues.length} />
-              </RailList>
-            </div>
+            <RailList className="mt-[14px] border-t border-line">
+              <RailRow label="Units issued" value={sheet.qtyDispensed} />
+              <RailRow
+                label="Lines outstanding"
+                value={`${sheet.linesOutstanding} of ${sheet.lines.length}`}
+                tone={sheet.linesOutstanding > 0 ? "warn" : "default"}
+              />
+              <RailRow label="Issues recorded" value={sheet.issues.length} />
+            </RailList>
           </Panel>
 
           {/* ── Where the money goes ───────────────────────────────────────── */}
-          <Panel title="Charge & Payer" bodyClassName="px-[20px] py-[4px]">
+          <Panel title="Charge & Payer" bodyClassName="px-gutter-sm py-[4px] sm:px-gutter">
             <RailList>
               <RailRow label="Pharmacy charged" value={inr(sheet.issuedValue)} />
               <RailRow label="Payer" value={payer.name} />
@@ -386,7 +364,7 @@ export default async function DispensePage({
               />
               <RailRow label="Policy no." value={ctx.policyNo ?? "–"} />
             </RailList>
-            <p className="border-t border-line py-2 text-[11px] leading-relaxed text-ink-3">
+            <p className="border-t border-line py-[10px] text-caption text-ink-3">
               Issuing posts a Pharmacy line to this encounter&apos;s bill at the drug&apos;s unit
               rate, split between {payer.name} and the patient on the same co-pay terms as every
               other line.
@@ -395,13 +373,14 @@ export default async function DispensePage({
 
           {/* ── Stock facts about these drugs ──────────────────────────────── */}
           {notes.length > 0 && (
-            <Panel title="Stock Notes" bodyClassName="px-[20px] py-[4px]">
+            <Panel title="Stock Notes" bodyClassName="px-gutter-sm py-[4px] sm:px-gutter">
               <RailList>
                 {notes.map((l) => {
                   const s = l.stock!;
                   return (
                     <RailRow
                       key={s.drug.id}
+                      wrap="label"
                       label={s.drug.name}
                       value={
                         s.outOfStock
@@ -417,13 +396,10 @@ export default async function DispensePage({
                   );
                 })}
               </RailList>
-              <div className="border-t border-line py-2">
-                <Link
-                  href="/pharmacy/stock"
-                  className="text-[11.5px] text-ink-3 hover:text-accent hover:underline"
-                >
-                  Open stock on hand →
-                </Link>
+              <div className="border-t border-line py-[6px]">
+                <CardLink href="/pharmacy/stock" className="-ml-[8px]">
+                  Open stock on hand
+                </CardLink>
               </div>
             </Panel>
           )}
@@ -436,6 +412,12 @@ export default async function DispensePage({
 /* ────────────────────────────────────────────────────────────────────────────
  * The issue control
  * ──────────────────────────────────────────────────────────────────────────── */
+
+/** The quiet caption line of the issue column and the identity notes. */
+const NOTE = "text-caption text-ink-3";
+
+/** A 30px row tool, 40px on touch, on the label type (a select or a field inside a table cell). */
+const ROW_TOOL = "h-[30px] text-label pointer-coarse:h-[40px]";
 
 /**
  * Which stock item a line is issued from, said under the prescribed text: the
@@ -454,10 +436,8 @@ function LineIdentity({ line }: { line: DispenseLine }) {
   if (line.source === "prescribed" && line.drug) {
     if (line.masterChanged) {
       return (
-        <div className="mt-1 space-y-1 text-[11px] leading-tight text-ink-3">
-          <Badge tone="critical" dot>
-            Drug-master item changed since prescribing
-          </Badge>
+        <div className={cn("mt-[6px] space-y-[4px]", NOTE)}>
+          <StatusPill tone="critical">Drug-master item changed since prescribing</StatusPill>
           <p>
             Its item now reads <span className="font-medium text-ink-2">{line.masterChanged}</span>. Nothing is
             issued against this line; ask the prescriber to prescribe it again from the drug list.
@@ -466,7 +446,7 @@ function LineIdentity({ line }: { line: DispenseLine }) {
       );
     }
     return (
-      <div className="mt-1 text-[11px] leading-tight text-ink-3">
+      <div className={cn("mt-[6px]", NOTE)}>
         Prescribed from the drug master: <span className="font-medium text-ink-2">{drugLabel(line.drug)}</span>
         {rate}
       </div>
@@ -475,7 +455,7 @@ function LineIdentity({ line }: { line: DispenseLine }) {
 
   if (line.source === "mapped" && line.drug) {
     return (
-      <div className="mt-1 text-[11px] leading-tight text-ink-3">
+      <div className={cn("mt-[6px]", NOTE)}>
         Stock item: <span className="font-medium text-ink-2">{drugLabel(line.drug)}</span>
         {rate}
         <span className="block">
@@ -491,16 +471,14 @@ function LineIdentity({ line }: { line: DispenseLine }) {
   return (
     <>
       {line.dispensed > 0 && line.issues[0] && (
-        <div className="mt-1 text-[11px] leading-tight text-ink-3">
+        <div className={cn("mt-[6px]", NOTE)}>
           Issued as <span className="font-medium text-ink-2">{line.issues[0].drugName}</span>, before stock items
           were recorded on prescriptions.
         </div>
       )}
       {line.outstanding > 0 && (
-        <div className="mt-1">
-          <Badge tone="warn" dot>
-            No stock item chosen
-          </Badge>
+        <div className="mt-[6px]">
+          <StatusPill tone="warn">No stock item chosen</StatusPill>
         </div>
       )}
     </>
@@ -533,7 +511,7 @@ function StockItemForm({
 }) {
   const exact = change ? null : line.exactCandidate;
   return (
-    <form action={mapPrescriptionDrug} className="space-y-1.5">
+    <form action={mapPrescriptionDrug} className="space-y-[8px]">
       <input type="hidden" name="encounterId" value={encounterId} />
       <input type="hidden" name="prescriptionId" value={line.rx.id} />
       <Select
@@ -541,7 +519,7 @@ function StockItemForm({
         defaultValue=""
         required
         aria-label={`Stock item for ${line.rx.drugName}`}
-        className="text-[12px]"
+        className={ROW_TOOL}
       >
         <option value="" disabled>
           {change ? "Choose the new stock item…" : "Choose the stock item…"}
@@ -563,19 +541,19 @@ function StockItemForm({
       </Select>
       {change && (
         <div>
-          <Cap htmlFor={`stock-item-reason-${line.rx.id}`}>Reason for the change</Cap>
+          <Label htmlFor={`stock-item-reason-${line.rx.id}`}>Reason for the change</Label>
           <Input
             id={`stock-item-reason-${line.rx.id}`}
             name="reason"
             required
             maxLength={200}
             autoComplete="off"
-            className="text-[12px]"
+            className={ROW_TOOL}
           />
         </div>
       )}
-      <div className="flex items-start justify-between gap-2">
-        <p className="min-w-0 text-[11px] leading-snug text-ink-3">
+      <div className="flex items-start justify-between gap-[8px]">
+        <p className={cn("min-w-0", NOTE)}>
           {change
             ? "Allowed until something is issued. The change and its reason go to the audit trail."
             : exact
@@ -617,8 +595,8 @@ function IssueControl({
 }) {
   if (line.outstanding === 0) {
     return (
-      <span className="flex items-center gap-1.5 text-[11.5px] text-ink-3">
-        <CheckCircle2 size={13} strokeWidth={2} className="shrink-0 text-ok" />
+      <span className={cn("flex items-center gap-[6px]", NOTE)}>
+        <CheckCircle2 size={14} strokeWidth={2} aria-hidden className="shrink-0 text-ok" />
         Fully issued
         {line.issues[0]?.batchNo && <span className="tnum">· batch {line.issues[0].batchNo}</span>}
       </span>
@@ -626,24 +604,26 @@ function IssueControl({
   }
 
   if (disabled) {
-    return <span className="text-[11.5px] text-ink-3">Bill closed, not issuable</span>;
+    return <span className={NOTE}>Bill closed, not issuable</span>;
   }
 
   if (line.source === "unmapped" || !line.drug) {
-    if (!canMap) return <span className="text-[11.5px] text-ink-3">The pharmacy chooses the stock item</span>;
+    if (!canMap) return <span className={NOTE}>The pharmacy chooses the stock item</span>;
     return <StockItemForm line={line} drugs={drugs} encounterId={encounterId} change={false} />;
   }
 
   if (line.masterChanged) {
-    return <span className="text-[11.5px] text-ink-3">Not issuable as prescribed</span>;
+    return <span className={NOTE}>Not issuable as prescribed</span>;
   }
 
   // A pharmacist's choice can be changed while nothing has gone out against it.
   const changeChoice =
     canMap && line.source === "mapped" && line.dispensed === 0 ? (
-      <details className="mt-1.5">
-        <summary className="cursor-pointer text-[11.5px] text-ink-3 hover:text-accent">Change stock item</summary>
-        <div className="mt-1.5">
+      <details className="mt-[8px]">
+        <summary className="w-fit cursor-pointer rounded-chip text-caption text-ink-3 hover:text-accent">
+          Change stock item
+        </summary>
+        <div className="mt-[8px]">
           <StockItemForm line={line} drugs={drugs} encounterId={encounterId} change />
         </div>
       </details>
@@ -653,14 +633,14 @@ function IssueControl({
     const expiredOnly = (line.stock?.expiredQty ?? 0) > 0;
     return (
       <div>
-        <span className="flex items-center gap-2">
+        <span className="flex flex-wrap items-center gap-x-[10px] gap-y-[4px]">
           <Badge tone="critical" dot>
             <PackageX size={11} strokeWidth={2.5} />
             {expiredOnly ? "Only expired stock" : "Out of stock"}
           </Badge>
           <Link
             href="/pharmacy/stock"
-            className="text-[11.5px] text-ink-3 hover:text-accent hover:underline"
+            className="text-caption text-ink-3 underline-offset-2 hover:text-accent hover:underline"
           >
             Receive a batch →
           </Link>
@@ -670,16 +650,16 @@ function IssueControl({
     );
   }
 
-  if (!canIssue) return <span className="text-[11.5px] text-ink-3">Awaiting issue at the pharmacy counter</span>;
+  if (!canIssue) return <span className={NOTE}>Awaiting issue at the pharmacy counter</span>;
 
   const unit = unitNoun(line.drug.form);
 
   return (
     <div>
-      <p className="mb-1 text-[11px] leading-tight text-ink-3">
+      <p className={cn("mb-[6px]", NOTE)}>
         Batches of <span className="font-medium text-ink-2">{drugLabel(line.drug)}</span>
       </p>
-      <form action={dispenseLine} className="flex items-center gap-1.5">
+      <form action={dispenseLine} className="flex items-center gap-[6px]">
         <NoImplicitSubmit />
         <SubmissionToken />
         <input type="hidden" name="encounterId" value={encounterId} />
@@ -689,7 +669,7 @@ function IssueControl({
           defaultValue={line.suggested.batch.id}
           required
           aria-label={`Batch for ${line.rx.drugName}`}
-          className="min-w-0 flex-1 text-[12px]"
+          className={cn("min-w-0 flex-1", ROW_TOOL)}
         >
           {line.batches.map((b) => (
             <option key={b.id} value={b.id}>
@@ -707,7 +687,7 @@ function IssueControl({
           // many of the chosen item to issue is the pharmacist's to enter.
           defaultValue={line.source === "prescribed" ? line.suggested.qty : undefined}
           aria-label={`Quantity of ${line.rx.drugName}`}
-          className="tnum w-[58px] shrink-0 px-1.5 text-right"
+          className={cn("tnum w-[58px] shrink-0 px-[6px] text-right", ROW_TOOL)}
         />
         <SubmitButton size="sm" className="shrink-0">
           Issue

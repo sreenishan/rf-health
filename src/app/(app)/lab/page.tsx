@@ -1,14 +1,17 @@
 import Link from "next/link";
-import { FlaskConical, ScanLine, TestTube } from "lucide-react";
+import { AlertTriangle, ClipboardCheck, FileCheck, FlaskConical, ScanLine, TestTube } from "lucide-react";
 import { collectSample } from "@/app/actions/diagnostics";
 import { SPECIMENS, type EncounterStatus } from "@/lib/constants";
-import { ageSex, fmtDate, fmtTime } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { cn, fmtDate, fmtTime } from "@/lib/utils";
+import { StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { Card, CardLink } from "@/components/ui/card";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Select } from "@/components/ui/field";
-import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
+import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { FigureCard, type FigureCardItem } from "@/components/figure-card";
+import { PatientCell } from "@/components/patient-cell";
 import { templateFor, waitedFor } from "./_lib/analytes";
 import { awaitingCollection, imagingAwaitingCount, labRows, STALE_MINUTES } from "./_lib/queries";
 import { requirePageAccess } from "@/lib/auth";
@@ -34,22 +37,13 @@ export const dynamic = "force-dynamic";
  * exception is a visit closed without a consultation (Entered in Error, Left
  * Without Being Seen): its orders not yet drawn leave the bench
  * (`awaitingCollection`); one already collected stays on Result Entry.
+ *
+ * Laid out as the released worklists are (#20-#22): the bench's figures on the
+ * shared figure card, then the worklist with one identity cell per row
+ * (PatientCell, UI-06: name, UHID and age / sex), so the specimen and Collect
+ * stay in reach. Test hooks: one row per order holding the UHID, the test name,
+ * "Visit closed" where it applies and the Collect form (`labOrderId`).
  */
-
-function Figure({ label, value }: { label: string; value: number }) {
-  return (
-    <Stat
-      label={label}
-      value={
-        <span className="block text-[24px] font-semibold leading-none tracking-[-0.02em]">
-          {value}
-        </span>
-      }
-    />
-  );
-}
-
-const Divider = () => <span aria-hidden className="h-8 w-px shrink-0 bg-line" />;
 
 const STATUS_BILLED: EncounterStatus = "billed";
 
@@ -67,7 +61,7 @@ export default async function PendingSamplesPage() {
   // unless the visit was closed without a consultation.
   const pending = rows.filter(awaitingCollection);
   const collected = rows.filter((r) => r.stage === "collected");
-  const awaitingValidation = rows.filter((r) => r.stage === "resulted");
+  const awaitingRelease = rows.filter((r) => r.stage === "resulted");
   const released = rows.filter((r) => r.stage === "validated");
   const imaging = await imagingAwaitingCount();
   // Collection is the laboratory's; anyone else (the administrator, D-09)
@@ -78,6 +72,21 @@ export default async function PendingSamplesPage() {
     (r) => now.getTime() - r.order.orderedAt.getTime() > STALE_MINUTES * 60_000
   ).length;
 
+  const figures: FigureCardItem[] = [
+    { label: "Awaiting Collection", value: pending.length, icon: TestTube },
+    { label: "Collected, No Result", value: collected.length, icon: FlaskConical },
+    { label: "Awaiting Release", value: awaitingRelease.length, icon: ClipboardCheck },
+    { label: "Released", value: released.length, icon: FileCheck },
+  ];
+  if (overdue > 0) {
+    figures.push({
+      label: `Waiting Over ${STALE_MINUTES / 60} Hours`,
+      value: overdue,
+      icon: AlertTriangle,
+      tone: "critical",
+    });
+  }
+
   return (
     <>
       <PageHeader
@@ -85,7 +94,7 @@ export default async function PendingSamplesPage() {
         subtitle={`Laboratory · ${fmtDate(now)}`}
         actions={
           <Link href="/lab/results" className={buttonVariants({ variant: "secondary" })}>
-            <FlaskConical size={14} strokeWidth={2} />
+            <FlaskConical size={14} strokeWidth={2} aria-hidden />
             Result Entry
           </Link>
         }
@@ -93,40 +102,16 @@ export default async function PendingSamplesPage() {
 
       <ReadOnlyNotice show={!collects} />
 
-      <StatStrip className="py-3">
-        <Figure label="Awaiting Collection" value={pending.length} />
-        <Divider />
-        <Figure label="Collected, No Result" value={collected.length} />
-        <Figure label="Awaiting Validation" value={awaitingValidation.length} />
-        <Figure label="Released" value={released.length} />
-        {overdue > 0 && (
-          <>
-            <Divider />
-            <Stat
-              label={`Waiting Over ${STALE_MINUTES / 60} Hours`}
-              tone="critical"
-              value={
-                <span className="block text-[24px] font-semibold leading-none tracking-[-0.02em]">
-                  {overdue}
-                </span>
-              }
-            />
-          </>
-        )}
-      </StatStrip>
+      <FigureCard label="Bench summary" figures={figures} />
 
       <Panel
         title="Awaiting Collection"
-        actions={
-          pending.length > 0 ? (
-            <span className="text-[11px] text-ink-3">longest wait first</span>
-          ) : undefined
-        }
+        note={pending.length > 0 ? "longest wait first" : undefined}
         bodyClassName="p-0"
       >
         {pending.length === 0 ? (
           <EmptyState
-            icon={<TestTube size={26} strokeWidth={1.5} />}
+            icon={<TestTube strokeWidth={1.75} />}
             title="Every sample has been collected"
             message="No investigation is waiting for a phlebotomist. Results for the samples already on the bench are entered from the result entry screen."
             action={
@@ -136,17 +121,16 @@ export default async function PendingSamplesPage() {
             }
           />
         ) : (
-          <Table>
+          <Table aria-label="Samples awaiting collection">
             <THead>
-              <TR>
-                <TH>Patient</TH>
-                <TH className="w-[68px] whitespace-nowrap">Age / Sex</TH>
-                <TH className="w-[264px]">Investigation</TH>
-                <TH className="w-[168px]">Consultant</TH>
-                <TH className="w-[78px]">Ordered</TH>
-                <TH className="w-[92px]">Waiting</TH>
-                {collects && <TH className="w-[300px]">Collect Sample</TH>}
-              </TR>
+              <tr>
+                <TH className="min-w-[200px]">Patient</TH>
+                <TH className="min-w-[200px]">Investigation</TH>
+                <TH>Consultant</TH>
+                <TH className="w-[1%]">Ordered</TH>
+                <TH className="w-[1%]">Waiting</TH>
+                {collects && <TH className="w-[1%]">Collect Sample</TH>}
+              </tr>
             </THead>
             <TBody>
               {pending.map((r) => {
@@ -156,45 +140,42 @@ export default async function PendingSamplesPage() {
                 const stale = waitMins > STALE_MINUTES;
                 return (
                   <TR key={r.order.id}>
-                    <TD className="whitespace-nowrap">
-                      <Link
+                    <TD className="py-[10px]">
+                      {/* One identity cell (UI-06): the name opens the record; the UHID and age / sex under it. */}
+                      <PatientCell
+                        name={r.patient.name}
                         href={`/patients/${r.patient.id}`}
-                        className="font-semibold tracking-[-0.005em] text-ink hover:text-accent hover:underline"
-                      >
-                        {r.patient.name}
-                      </Link>
-                      <span className="block font-mono text-[11.5px] font-normal tnum text-ink-3">{r.patient.uhid}</span>
+                        uhid={r.patient.uhid}
+                        age={r.patient.age}
+                        sex={r.patient.sex}
+                      />
                     </TD>
-                    <TD className="tnum text-[12px] text-ink-2">
-                      {ageSex(r.patient.age, r.patient.sex)}
-                    </TD>
-                    <TD className="text-ink">
-                      {r.order.testName}
+                    <TD className="py-[10px]">
+                      <span className="block font-medium text-ink">{r.order.testName}</span>
                       {visitClosed(r.encounter) && (
-                        <Badge tone="done" className="mt-1 flex w-fit px-1.5 py-0 text-[11px]">
+                        <StatusPill tone="done" className="mt-[6px] flex w-fit">
                           Visit closed
-                        </Badge>
+                        </StatusPill>
                       )}
                     </TD>
-                    <TD className="text-[12px] text-ink-2">{r.consultant.name}</TD>
-                    <TD className="tnum text-[12px] text-ink-2">{fmtTime(r.order.orderedAt)}</TD>
+                    <TD className="text-label text-ink-2">{r.consultant.name}</TD>
+                    <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtTime(r.order.orderedAt)}</TD>
                     <TD
-                      className={
-                        stale
-                          ? "tnum text-[12px] font-semibold text-critical"
-                          : "tnum text-[12px] text-ink-2"
-                      }
+                      className={cn(
+                        "whitespace-nowrap py-[10px] text-label tnum",
+                        stale ? "font-semibold text-critical" : "text-ink-2"
+                      )}
                     >
                       {waitedFor(r.order.orderedAt, now)}
                       {stale && (
-                        <Badge tone="critical" className="mt-1 flex w-fit px-1.5 py-0 text-[11px]">
+                        <StatusPill tone="critical" className="mt-[6px] flex w-fit">
                           Overdue
-                        </Badge>
+                        </StatusPill>
                       )}
                     </TD>
                     {collects && (
-                      <TD>
-                        <form action={collectSample} className="flex items-center gap-1.5">
+                      <TD className="py-[8px]">
+                        <form action={collectSample} className="flex items-center gap-[8px]">
                           <input type="hidden" name="labOrderId" value={r.order.id} />
                           <input type="hidden" name="returnTo" value="/lab" />
                           <label className="sr-only" htmlFor={`specimen-${r.order.id}`}>
@@ -204,7 +185,7 @@ export default async function PendingSamplesPage() {
                             id={`specimen-${r.order.id}`}
                             name="specimen"
                             defaultValue={templateFor(r.order.testName).specimen}
-                            className="h-[32px] pointer-coarse:h-[36px] w-[188px] text-[12px]"
+                            className="h-[30px] w-[176px] text-label pointer-coarse:h-[40px]"
                           >
                             {SPECIMENS.map((s) => (
                               <option key={s} value={s}>
@@ -227,20 +208,29 @@ export default async function PendingSamplesPage() {
       </Panel>
 
       {imaging > 0 && (
-        <Panel className="mt-3" bodyClassName="px-[20px] py-[14px]">
-          <p className="flex items-center gap-2 text-[12px] text-ink-2">
-            <ScanLine size={14} strokeWidth={2} className="shrink-0 text-ink-3" />
-            {imaging} imaging stud{imaging === 1 ? "y is" : "ies are"} waiting at Radiology.
-            Imaging ordered from a consultation goes to the radiology worklist, not this bench:
-            chest films, ultrasound and ECG carry no specimen and are performed and reported by
-            Radiology.
+        <Card as="div" className="mt-stack flex items-start gap-[12px] px-gutter-sm py-[14px] sm:px-gutter">
+          <span
+            aria-hidden
+            className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-control border border-line bg-surface-3 text-ink-3"
+          >
+            <ScanLine size={16} strokeWidth={2} />
+          </span>
+          <div className="min-w-0 text-label">
+            <p className="font-medium text-ink">
+              {imaging} imaging stud{imaging === 1 ? "y is" : "ies are"} waiting at Radiology.
+            </p>
+            <p className="mt-[2px] text-ink-3">
+              Imaging ordered from a consultation goes to the radiology worklist, not this bench:
+              chest films, ultrasound and ECG carry no specimen and are performed and reported by
+              Radiology.
+            </p>
             {canAccess(user.role, "/radiology") && (
-              <Link href="/radiology" className="font-medium text-accent hover:underline">
+              <CardLink href="/radiology" className="-ml-[8px] mt-[4px]">
                 Open the radiology worklist
-              </Link>
+              </CardLink>
             )}
-          </p>
-        </Panel>
+          </div>
+        </Card>
       )}
     </>
   );

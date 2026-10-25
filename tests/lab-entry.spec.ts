@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { panel, rx } from "./support/ui";
+import { releaseReport } from "./support/lab-release";
 import {
   RUN,
   bookWalkIn,
@@ -256,7 +257,7 @@ test("a culture with growth is refused without its organism and sensitivity, and
   await form.locator('input[name="v_1"]').fill("Klebsiella pneumoniae");
   await form.locator('input[name="v_2"]').fill("Sensitive to Meropenem, Amikacin");
   await form.getByRole("button", { name: "Save Results" }).click();
-  await expect(page.getByText("Results saved. The report now awaits pathologist release.")).toBeVisible();
+  await expect(page.getByText("Results saved. The report now awaits release by the laboratory.")).toBeVisible();
   const results = panel(page, /^Results$/);
   await expect(results.getByRole("row").filter({ hasText: "Culture, Aerobic (48 hours)" })).toContainText("Growth seen");
   await expect(results.getByRole("row").filter({ hasText: "Organism Isolated" })).toContainText("Klebsiella pneumoniae");
@@ -272,7 +273,7 @@ test("a completed form stores exactly what was chosen, and the released report p
   await form.locator('select[name="v_0"]').selectOption("B");
   await form.locator('select[name="v_1"]').selectOption("Negative");
   await form.getByRole("button", { name: "Save Results" }).click();
-  await expect(page.getByText("Results saved. The report now awaits pathologist release.")).toBeVisible();
+  await expect(page.getByText("Results saved. The report now awaits release by the laboratory.")).toBeVisible();
 
   const results = panel(page, /^Results$/);
   await expect(results.getByRole("row").filter({ hasText: "ABO Blood Group" })).toContainText("B");
@@ -280,7 +281,8 @@ test("a completed form stores exactly what was chosen, and the released report p
   await expect(results.getByRole("row").filter({ hasText: "Rh (D) Typing" })).toContainText("Negative");
   await expect(results.getByRole("row").filter({ hasText: "Rh (D) Typing" })).not.toContainText("Positive");
 
-  await page.getByRole("button", { name: "Release Report" }).click();
+  // Release Report asks once, inline (D-43); Confirm releases.
+  await releaseReport(page);
   await page.waitForURL(new RegExp(`/print/lab-report/${orders.get(GROUPING)}$`));
   const abo = page.getByRole("row").filter({ hasText: "ABO Blood Group" });
   await expect(abo).toContainText("B");
@@ -293,7 +295,7 @@ test("a completed form stores exactly what was chosen, and the released report p
   const rbs = entryForm(page);
   await rbs.locator('input[name="v_0"]').fill("260");
   await rbs.getByRole("button", { name: "Save Results" }).click();
-  await expect(page.getByText("Results saved. The report now awaits pathologist release.")).toBeVisible();
+  await expect(page.getByText("Results saved. The report now awaits release by the laboratory.")).toBeVisible();
   const row = panel(page, /^Results$/).getByRole("row").filter({ hasText: "Blood Glucose, Random" });
   await expect(row).toContainText("260");
   await expect(row).not.toContainText("Normal");

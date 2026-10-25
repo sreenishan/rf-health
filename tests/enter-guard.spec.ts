@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import { CLAIM_STATUS, PREAUTH_STATUS } from "../src/lib/constants";
 import { inr } from "../src/lib/money";
+import { openRevisionForm, releaseReport } from "./support/lab-release";
 import {
   RUN,
   bookWalkIn,
@@ -349,7 +350,7 @@ async function enteredBloodSugar(page: Page, p: NewPatient): Promise<string> {
   const entry = page.locator('form:has(input[name="labOrderId"]):has([name^="v_"])');
   await entry.locator('input[name="v_0"]').fill("126");
   await entry.getByRole("button", { name: "Save Results" }).click();
-  await toast(page, "Results saved. The report now awaits pathologist release.");
+  await toast(page, "Results saved. The report now awaits release by the laboratory.");
   await expect(resultRow(page, GLUCOSE)).toContainText("126");
   return id;
 }
@@ -739,6 +740,8 @@ test("lab correction before release: Enter in the new value or the note saves no
   const box = form.getByLabel(`New value for ${GLUCOSE}`);
   const reason = form.locator('select[name="reason"]');
   const note = form.locator('input[name="note"]');
+  // The form sits behind "Correct a value before release…" (UI-30).
+  await openRevisionForm(form);
   await box.fill("162");
   await reason.selectOption("Transcription error");
   await enterSendsNothing(page, box, "the new value");
@@ -752,6 +755,7 @@ test("lab correction before release: Enter in the new value or the note saves no
   await expect(revisions(page)).toHaveCount(0);
 
   // Save Correction, clicked, saves it as before.
+  await openRevisionForm(form);
   await box.fill("162");
   await reason.selectOption("Transcription error");
   await note.fill("Read off the analyser printout again");
@@ -763,7 +767,8 @@ test("lab correction before release: Enter in the new value or the note saves no
 
 test("lab amendment after release: Enter in the new value or the note amends nothing; Amend Result amends it", async ({ page }) => {
   const id = await enteredBloodSugar(page, person("Kamala Subramaniam", "Female", "63", "No. 9, Kutchery Road, Mylapore, Chennai 600004"));
-  await page.getByRole("button", { name: "Release Report" }).click();
+  // Release Report asks once, inline (D-43); Confirm releases.
+  await releaseReport(page);
   await page.waitForURL(new RegExp(`/print/lab-report/${id}$`));
   await openOrder(page, id);
 
@@ -772,6 +777,8 @@ test("lab amendment after release: Enter in the new value or the note amends not
   const box = form.getByLabel(`New value for ${GLUCOSE}`);
   const reason = form.locator('select[name="reason"]');
   const note = form.locator('input[name="note"]');
+  // The form sits behind "Amend a released result…" (UI-30).
+  await openRevisionForm(form);
   await box.fill("300");
   await reason.selectOption("Wrong sample tested");
   await enterSendsNothing(page, box, "the new value");
@@ -785,6 +792,7 @@ test("lab amendment after release: Enter in the new value or the note amends not
   await expect(revisions(page)).toHaveCount(0);
 
   // Amend Result, clicked, amends it as before.
+  await openRevisionForm(form);
   await box.fill("300");
   await reason.selectOption("Wrong sample tested");
   await note.fill("Repeat on the correctly labelled tube");

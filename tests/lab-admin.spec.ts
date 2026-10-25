@@ -302,7 +302,8 @@ test("a billed visit's uncollected order stays on the lab bench and is collected
 test("a printed lab report's Lab No is the stored sample number the laboratory lists", async ({ page }) => {
   await loginAs(page, /, Laboratory$/, /\/lab$/);
   await page.goto("/lab/reports");
-  const rows = panel(page, "Validated Reports")
+  // D-39 (UI-24): the list's panel says Released, as the page and the menu do.
+  const rows = panel(page, "Released Reports")
     .getByRole("row")
     .filter({ has: page.locator('a[href^="/print/lab-report/"]') });
   // count() does not wait: let the streamed table appear before counting its rows.

@@ -1,26 +1,46 @@
 import Link from "next/link";
-import { FileCheck, Printer } from "lucide-react";
+import { CalendarCheck, FileCheck, FileWarning, FlaskConical, Printer } from "lucide-react";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
-import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
+import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { FigureCard } from "@/components/figure-card";
+import { ListSearch, ListSearchEmpty } from "@/components/list-search";
+import { PatientCell } from "@/components/patient-cell";
 import { AmendedBadge } from "@/components/result-corrections";
 import { CRITICAL_ROW, FlagSummary } from "../_lib/ui";
 import { labRows } from "../_lib/queries";
+import { listMatches, listQuery } from "@/lib/list-search";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Released reports — the only laboratory work that exists outside the
- * laboratory. Everything listed here has a pathologist's release stamped on
+ * laboratory. Everything listed here has the laboratory's release stamped on
  * every analyte row, which is precisely what makes it printable.
  *
  * Newest first: a released report is looked up, not worked through. A report
  * amended after release (GAP-008) is marked Amended.
+ *
+ * Laid out as the released worklists are (#20-#22): the figures on the shared
+ * figure card, then the list with one identity cell per row (PatientCell,
+ * UI-06). Test hooks: the columns keep their order (Patient, Investigation,
+ * Sample No., Released, Released By, Abnormal, the print link), each row holds
+ * the UHID and one link to /print/lab-report/<id>.
+ *
+ * UI-37: a search over the list, a plain GET filter (`?q=`; the shared
+ * ListSearch bar and src/lib/list-search.ts): it narrows the rows already read
+ * by the patient's name, UHID, investigation or sample number. The figures
+ * always count the whole archive.
  */
-export default async function ReleasedReportsPage() {
+export default async function ReleasedReportsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string | string[] }>;
+}) {
   await requirePageAccess();
+  const query = listQuery((await searchParams).q);
   const now = new Date();
   const released = (await labRows())
     .filter((r) => r.stage === "validated")
@@ -28,6 +48,11 @@ export default async function ReleasedReportsPage() {
 
   const today = released.filter((r) => r.validatedAt && sameDay(r.validatedAt, now)).length;
   const withAbnormal = released.filter((r) => r.abnormalCount > 0).length;
+  const shown = query
+    ? released.filter((r) =>
+        listMatches([r.patient.name, r.patient.uhid, r.order.testName, r.sample?.sampleNo], query)
+      )
+    : released;
 
   return (
     <>
@@ -36,25 +61,29 @@ export default async function ReleasedReportsPage() {
         subtitle={`Laboratory · ${fmtDate(now)}`}
         actions={
           <Link href="/lab/results" className={buttonVariants({ variant: "secondary" })}>
+            <FlaskConical size={14} strokeWidth={2} aria-hidden />
             Result Entry
           </Link>
         }
       />
 
       {released.length > 0 && (
-        <StatStrip className="py-3">
-          <Figure label="Released Today" value={today} />
-          <Figure label="Reports on File" value={released.length} />
-          <Figure label="With Abnormal Values" value={withAbnormal} />
-        </StatStrip>
+        <FigureCard
+          label="Released reports summary"
+          figures={[
+            { label: "Released Today", value: today, icon: CalendarCheck },
+            { label: "Reports on File", value: released.length, icon: FileCheck },
+            { label: "With Abnormal Values", value: withAbnormal, icon: FileWarning },
+          ]}
+        />
       )}
 
-      <Panel title="Validated Reports" bodyClassName="p-0">
+      <Panel title="Released Reports" note={released.length > 0 ? "newest first" : undefined} bodyClassName="p-0">
         {released.length === 0 ? (
           <EmptyState
-            icon={<FileCheck size={26} strokeWidth={1.5} />}
+            icon={<FileCheck strokeWidth={1.75} />}
             title="No report has been released yet"
-            message="A report appears here once a pathologist releases the entered results. Until then it stays inside the laboratory and cannot be printed."
+            message="A report appears here once the laboratory releases the entered results. Until then it stays inside the laboratory and cannot be printed."
             action={
               <Link href="/lab/results" className={buttonVariants({ size: "md" })}>
                 Go to Result Entry
@@ -62,73 +91,82 @@ export default async function ReleasedReportsPage() {
             }
           />
         ) : (
-          <Table>
-            <THead>
-              <TR>
-                <TH>Patient</TH>
-                <TH className="w-[252px]">Investigation</TH>
-                <TH className="w-[136px]">Sample No.</TH>
-                <TH className="w-[164px]">Released</TH>
-                <TH className="w-[150px]">Released By</TH>
-                <TH className="w-[158px]">Abnormal</TH>
-                <TH className="w-[112px]" />
-              </TR>
-            </THead>
-            <TBody>
-              {released.map((r) => (
-                <TR
-                  key={r.order.id}
-                  data-critical-row={r.flags.critical > 0 || undefined}
-                  className={r.flags.critical > 0 ? CRITICAL_ROW : undefined}
-                >
-                  <TD className="whitespace-nowrap">
-                    <Link
-                      href={`/lab/results/${r.order.id}`}
-                      className="font-semibold tracking-[-0.005em] text-ink hover:text-accent hover:underline"
+          <>
+            {/* UI-37: a plain GET filter over the list (no server action, so no NoImplicitSubmit: Enter searches). */}
+            <ListSearch
+              action="/lab/reports"
+              label="Search released reports"
+              placeholder="Patient, UHID, investigation or sample no."
+              query={query}
+              shown={shown.length}
+              total={released.length}
+              noun={["report", "reports"]}
+            />
+
+            {shown.length === 0 ? (
+              <ListSearchEmpty
+                action="/lab/reports"
+                title={`No released report matches “${query}”`}
+                message="Search by the patient's name, UHID, investigation or sample number."
+              />
+            ) : (
+              <Table aria-label="Released laboratory reports">
+                <THead>
+                  <tr>
+                    <TH className="min-w-[200px]">Patient</TH>
+                    <TH className="min-w-[180px]">Investigation</TH>
+                    <TH className="w-[1%]">Sample No.</TH>
+                    <TH className="w-[1%]">Released</TH>
+                    <TH>Released By</TH>
+                    <TH className="min-w-[150px]">Abnormal</TH>
+                    <TH className="w-[1%]" srLabel="Print" />
+                  </tr>
+                </THead>
+                <TBody>
+                  {shown.map((r) => (
+                    <TR
+                      key={r.order.id}
+                      data-critical-row={r.flags.critical > 0 || undefined}
+                      className={r.flags.critical > 0 ? CRITICAL_ROW : undefined}
                     >
-                      {r.patient.name}
-                    </Link>
-                    <span className="block font-mono text-[11.5px] font-normal tnum text-ink-3">{r.patient.uhid}</span>
-                  </TD>
-                  <TD className="text-ink">
-                    {r.order.testName}
-                    {r.order.amendedAt && <AmendedBadge className="ml-2" />}
-                  </TD>
-                  <TDCode>{r.sample?.sampleNo ?? "–"}</TDCode>
-                  <TD className="tnum whitespace-nowrap text-[12px] text-ink-2">{fmtDateTime(r.validatedAt)}</TD>
-                  <TD className="text-[12px] text-ink-2">{r.validatedByName ?? "–"}</TD>
-                  <TD>
-                    <FlagSummary flags={r.flags} abnormal={r.abnormalCount} total={r.resultCount} />
-                  </TD>
-                  <TD className="text-right">
-                    <Link
-                      href={`/print/lab-report/${r.order.id}`}
-                      className={buttonVariants({ variant: "secondary", size: "sm" })}
-                    >
-                      <Printer size={11} strokeWidth={2.5} className="text-ink-3" />
-                      Report
-                    </Link>
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
+                      <TD className="py-[10px]">
+                        {/* One identity cell (UI-06): the name opens the order; the UHID and age / sex under it. */}
+                        <PatientCell
+                          name={r.patient.name}
+                          href={`/lab/results/${r.order.id}`}
+                          uhid={r.patient.uhid}
+                          age={r.patient.age}
+                          sex={r.patient.sex}
+                        />
+                      </TD>
+                      <TD className="py-[10px]">
+                        <span className="font-medium text-ink">{r.order.testName}</span>
+                        {r.order.amendedAt && <AmendedBadge className="ml-[8px]" />}
+                      </TD>
+                      <TDCode>{r.sample?.sampleNo ?? "–"}</TDCode>
+                      <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtDateTime(r.validatedAt)}</TD>
+                      <TD className="text-label text-ink-2">{r.validatedByName ?? "–"}</TD>
+                      <TD>
+                        <FlagSummary flags={r.flags} abnormal={r.abnormalCount} total={r.resultCount} />
+                      </TD>
+                      <TD className="text-right">
+                        <Link
+                          href={`/print/lab-report/${r.order.id}`}
+                          className={buttonVariants({ variant: "secondary", size: "sm" })}
+                        >
+                          <Printer size={13} strokeWidth={2} aria-hidden className="text-ink-3" />
+                          Report
+                        </Link>
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            )}
+          </>
         )}
       </Panel>
     </>
-  );
-}
-
-function Figure({ label, value }: { label: string; value: number }) {
-  return (
-    <Stat
-      label={label}
-      value={
-        <span className="block text-[24px] font-semibold leading-none tracking-[-0.02em]">
-          {value}
-        </span>
-      }
-    />
   );
 }
 
