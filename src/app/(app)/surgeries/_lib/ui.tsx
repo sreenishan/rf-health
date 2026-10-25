@@ -178,8 +178,9 @@ export function SurgeriesTable({
                 <span className="block font-medium text-ink @min-[860px]:max-w-[300px]">{r.procedureName}</span>
                 {showReason && r.status === CANCELLED && r.statusReason && (
                   // w-0 min-w-full: the line takes the cell's width without widening the column (a nowrap
-                  // line would count in full, so a long reason pushed the status and Open past the card).
-                  <span className="mt-[2px] block w-0 min-w-full truncate text-caption text-ink-3" title={r.statusReason}>
+                  // line would count in full, so a long reason pushed the status and Open past the card). It
+                  // wraps there: the reason is what the Closed list is read for, so it is never cut.
+                  <span className="mt-[2px] block w-0 min-w-full break-words text-caption text-ink-3">
                     Cancelled{r.statusAt ? ` ${fmtDateTime(r.statusAt)}` : ""}: {r.statusReason}
                   </span>
                 )}
