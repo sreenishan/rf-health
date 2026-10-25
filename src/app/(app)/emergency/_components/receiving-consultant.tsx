@@ -134,14 +134,15 @@ export function ReceivingConsultantPanel({
                             "peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-accent"
                           )}
                         >
+                          {/* Name and qualification wrap, never cut: the tile has no title to carry the rest. */}
                           <span className="min-w-0 flex-1">
                             <span
                               data-consultant-name
-                              className={cn("block truncate text-body font-semibold", active ? "text-accent" : "text-ink")}
+                              className={cn("block break-words text-body font-semibold", active ? "text-accent" : "text-ink")}
                             >
                               {c.name}
                             </span>
-                            <span className="block truncate text-caption text-ink-3">{c.qualification}</span>
+                            <span className="block break-words text-caption text-ink-3">{c.qualification}</span>
                           </span>
                           {/* The chosen consultant: a tick as well as the accent ground. */}
                           {active && (
