@@ -9,7 +9,8 @@ import { Card, CardLink } from "@/components/ui/card";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_1080, stackCell } from "@/components/ui/stacked-table";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { templateFor, waitedFor } from "./_lib/analytes";
@@ -46,6 +47,18 @@ export const dynamic = "force-dynamic";
  */
 
 const STATUS_BILLED: EncounterStatus = "billed";
+
+/**
+ * The worklist needs about 1,000px with its Collect form, so it is a table from 1080px of card (a 1440 window)
+ * and stacked records below it (STACK_1080): the specimen, Collect, the wait and its Overdue pill never go
+ * behind a sideways scroll.
+ */
+const S = STACK_1080;
+const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(S, o, className);
+/** Two-line cells sit on 10px of padding in the table (8px for the Collect form); a stacked record sets its own. */
+const ROOMY = "@min-[1080px]:py-[10px]";
+const TIGHT = "@min-[1080px]:py-[8px]";
 
 /** Billed, or ended (discharged): no new orders land on it, but its own still get collected. */
 function visitClosed(enc: { status: string; endedAt: Date | null }): boolean {
@@ -121,89 +134,115 @@ export default async function PendingSamplesPage() {
             }
           />
         ) : (
-          <Table aria-label="Samples awaiting collection">
-            <THead>
-              <tr>
-                <TH className="min-w-[200px]">Patient</TH>
-                <TH className="min-w-[200px]">Investigation</TH>
-                <TH>Consultant</TH>
-                <TH className="w-[1%]">Ordered</TH>
-                <TH className="w-[1%]">Waiting</TH>
-                {collects && <TH className="w-[1%]">Collect Sample</TH>}
-              </tr>
-            </THead>
-            <TBody>
-              {pending.map((r) => {
-                const waitMins = Math.floor(
-                  (now.getTime() - r.order.orderedAt.getTime()) / 60_000
-                );
-                const stale = waitMins > STALE_MINUTES;
-                return (
-                  <TR key={r.order.id}>
-                    <TD className="py-[10px]">
-                      {/* One identity cell (UI-06): the name opens the record; the UHID and age / sex under it. */}
-                      <PatientCell
-                        name={r.patient.name}
-                        href={`/patients/${r.patient.id}`}
-                        uhid={r.patient.uhid}
-                        age={r.patient.age}
-                        sex={r.patient.sex}
-                      />
-                    </TD>
-                    <TD className="py-[10px]">
-                      <span className="block font-medium text-ink">{r.order.testName}</span>
-                      {visitClosed(r.encounter) && (
-                        <StatusPill tone="done" className="mt-[6px] flex w-fit">
-                          Visit closed
-                        </StatusPill>
+          // A table where the card is wide enough (STACK), stacked records below it: the specimen and Collect
+          // never go behind a sideways scroll. The card's body measures itself (@container).
+          <div className="@container">
+            <Table role="table" aria-label="Samples awaiting collection" className={S.table}>
+              <THead role="rowgroup" className={S.head}>
+                <tr role="row">
+                  <TH role="columnheader" className="min-w-[200px]">
+                    Patient
+                  </TH>
+                  <TH role="columnheader" className="min-w-[200px]">
+                    Investigation
+                  </TH>
+                  <TH role="columnheader">Consultant</TH>
+                  <TH role="columnheader" className="w-[1%]">
+                    Ordered
+                  </TH>
+                  <TH role="columnheader" className="w-[1%]">
+                    Waiting
+                  </TH>
+                  {collects && (
+                    <TH role="columnheader" className="w-[1%]">
+                      Collect Sample
+                    </TH>
+                  )}
+                </tr>
+              </THead>
+              <TBody role="rowgroup" className={S.body}>
+                {pending.map((r) => {
+                  const waitMins = Math.floor(
+                    (now.getTime() - r.order.orderedAt.getTime()) / 60_000
+                  );
+                  const stale = waitMins > STALE_MINUTES;
+                  return (
+                    <TR key={r.order.id} role="row" className={S.row}>
+                      <td role="cell" className={cell(ROOMY, { full: true })}>
+                        {/* One identity cell (UI-06): the name opens the record; the UHID and age / sex under it. */}
+                        <PatientCell
+                          name={r.patient.name}
+                          href={`/patients/${r.patient.id}`}
+                          uhid={r.patient.uhid}
+                          age={r.patient.age}
+                          sex={r.patient.sex}
+                        />
+                      </td>
+                      <td role="cell" data-label="Investigation" className={cell(ROOMY, { label: true, full: true })}>
+                        <span className="block font-medium text-ink">{r.order.testName}</span>
+                        {visitClosed(r.encounter) && (
+                          <StatusPill tone="done" className="mt-[6px] flex w-fit">
+                            Visit closed
+                          </StatusPill>
+                        )}
+                      </td>
+                      <td role="cell" data-label="Consultant" className={cell("text-label text-ink-2", { label: true })}>
+                        {r.consultant.name}
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Ordered"
+                        className={cell("whitespace-nowrap text-label tnum text-ink-2", { label: true })}
+                      >
+                        {fmtTime(r.order.orderedAt)}
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Waiting"
+                        className={cell(
+                          cn("whitespace-nowrap text-label tnum", ROOMY, stale ? "font-semibold text-critical" : "text-ink-2"),
+                          { label: true }
+                        )}
+                      >
+                        {waitedFor(r.order.orderedAt, now)}
+                        {stale && (
+                          <StatusPill tone="critical" className="mt-[6px] flex w-fit">
+                            Overdue
+                          </StatusPill>
+                        )}
+                      </td>
+                      {collects && (
+                        <td role="cell" className={cell(TIGHT, { full: true })}>
+                          <form action={collectSample} className="flex items-center gap-[8px]">
+                            <input type="hidden" name="labOrderId" value={r.order.id} />
+                            <input type="hidden" name="returnTo" value="/lab" />
+                            <label className="sr-only" htmlFor={`specimen-${r.order.id}`}>
+                              Specimen for {r.order.testName}
+                            </label>
+                            <Select
+                              id={`specimen-${r.order.id}`}
+                              name="specimen"
+                              defaultValue={templateFor(r.order.testName).specimen}
+                              className="h-[30px] w-[176px] min-w-0 shrink text-label pointer-coarse:h-[40px]"
+                            >
+                              {SPECIMENS.map((s) => (
+                                <option key={s} value={s}>
+                                  {s}
+                                </option>
+                              ))}
+                            </Select>
+                            <SubmitButton size="sm">
+                              Collect
+                            </SubmitButton>
+                          </form>
+                        </td>
                       )}
-                    </TD>
-                    <TD className="text-label text-ink-2">{r.consultant.name}</TD>
-                    <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtTime(r.order.orderedAt)}</TD>
-                    <TD
-                      className={cn(
-                        "whitespace-nowrap py-[10px] text-label tnum",
-                        stale ? "font-semibold text-critical" : "text-ink-2"
-                      )}
-                    >
-                      {waitedFor(r.order.orderedAt, now)}
-                      {stale && (
-                        <StatusPill tone="critical" className="mt-[6px] flex w-fit">
-                          Overdue
-                        </StatusPill>
-                      )}
-                    </TD>
-                    {collects && (
-                      <TD className="py-[8px]">
-                        <form action={collectSample} className="flex items-center gap-[8px]">
-                          <input type="hidden" name="labOrderId" value={r.order.id} />
-                          <input type="hidden" name="returnTo" value="/lab" />
-                          <label className="sr-only" htmlFor={`specimen-${r.order.id}`}>
-                            Specimen for {r.order.testName}
-                          </label>
-                          <Select
-                            id={`specimen-${r.order.id}`}
-                            name="specimen"
-                            defaultValue={templateFor(r.order.testName).specimen}
-                            className="h-[30px] w-[176px] text-label pointer-coarse:h-[40px]"
-                          >
-                            {SPECIMENS.map((s) => (
-                              <option key={s} value={s}>
-                                {s}
-                              </option>
-                            ))}
-                          </Select>
-                          <SubmitButton size="sm">
-                            Collect
-                          </SubmitButton>
-                        </form>
-                      </TD>
-                    )}
-                  </TR>
-                );
-              })}
-            </TBody>
-          </Table>
+                    </TR>
+                  );
+                })}
+              </TBody>
+            </Table>
+          </div>
         )}
       </Panel>
 

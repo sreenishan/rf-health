@@ -3,7 +3,8 @@ import { AlertTriangle, ClipboardCheck, FileCheck, FlaskConical } from "lucide-r
 import { cn, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
-import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_1080, stackCell } from "@/components/ui/stacked-table";
 import { BackLink } from "@/components/back-link";
 import { FigureCard } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
@@ -41,12 +42,27 @@ export const dynamic = "force-dynamic";
  */
 
 /**
+ * The lists are tables where the card is wide enough and stacked records below it (STACK_1080: about 1,000px
+ * with the action), so the abnormal summary, the stage and the action never go behind a sideways scroll.
+ */
+const S = STACK_1080;
+const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(S, o, className);
+/** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
+const ROOMY = "@min-[1080px]:py-[10px]";
+/** Short facts (times, counts) keep to one line in the table. */
+const ONE_LINE = "@min-[1080px]:whitespace-nowrap";
+/** The identifier cell (sample no.), as TDCode draws it. */
+const CODE = "font-mono text-label whitespace-nowrap tnum text-ink-2";
+
+/**
  * The row's identity cell: the name, stretched over the whole row as its one
- * link to the order, the UHID and age / sex under it.
+ * link to the order, the UHID and age / sex under it. First, at full width, in
+ * a stacked record.
  */
 function PatientCellTD({ row }: { row: LabRow }) {
   return (
-    <TD className="py-[10px]">
+    <td role="cell" className={cell(ROOMY, { full: true })}>
       <PatientCell
         name={row.patient.name}
         href={`/lab/results/${row.order.id}`}
@@ -55,7 +71,7 @@ function PatientCellTD({ row }: { row: LabRow }) {
         sex={row.patient.sex}
         stretch
       />
-    </TD>
+    </td>
   );
 }
 
@@ -117,50 +133,75 @@ export default async function ResultEntryPage({
               message="Every panel entered so far has been released and is printable from the released reports screen."
             />
           ) : (
-            <Table aria-label="Results awaiting release">
-              <THead className="bg-warn-soft [&_th]:border-warn-border">
-                <tr>
-                  <TH className="min-w-[200px]">Patient</TH>
-                  <TH className="min-w-[180px]">Investigation</TH>
-                  <TH className="w-[1%]">Sample No.</TH>
-                  <TH numeric className="w-[1%]">
-                    Analytes
-                  </TH>
-                  <TH className="min-w-[150px]">Abnormal</TH>
-                  <TH className="w-[1%]">Entered</TH>
-                  <TH className="w-[1%]" srLabel="Action" />
-                </tr>
-              </THead>
-              <TBody>
-                {toRelease.map((r) => (
-                  <TR
-                    key={r.order.id}
-                    clickable
-                    data-critical-row={r.flags.critical > 0 || undefined}
-                    className={cn("relative hover:bg-warn-soft/50", r.flags.critical > 0 && CRITICAL_ROW)}
-                  >
-                    <PatientCellTD row={r} />
-                    <TD className="font-medium text-ink">{r.order.testName}</TD>
-                    <TDCode>{r.sample?.sampleNo ?? "–"}</TDCode>
-                    <TD numeric className="text-ink-2">
-                      {r.resultCount}
-                    </TD>
-                    <TD>
-                      <FlagSummary flags={r.flags} abnormal={r.abnormalCount} total={r.resultCount} />
-                    </TD>
-                    <TD className="whitespace-nowrap text-label tnum text-ink-2">
-                      {r.enteredAt ? fmtTime(r.enteredAt) : "–"}
-                    </TD>
-                    <TD className="text-right">
-                      {/* The row's name link opens the order; this only shows where it leads. */}
-                      <span aria-hidden className={buttonVariants({ variant: "secondary", size: "sm" })}>
-                        {releases ? "Review & Release" : "View"}
-                      </span>
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
+            <div className="@container">
+              <Table role="table" aria-label="Results awaiting release" className={S.table}>
+                <THead role="rowgroup" className={cn(S.head, "bg-warn-soft [&_th]:border-warn-border")}>
+                  <tr role="row">
+                    <TH role="columnheader" className="min-w-[200px]">
+                      Patient
+                    </TH>
+                    <TH role="columnheader" className="min-w-[180px]">
+                      Investigation
+                    </TH>
+                    <TH role="columnheader" className="w-[1%]">
+                      Sample No.
+                    </TH>
+                    <TH role="columnheader" numeric className="w-[1%]">
+                      Analytes
+                    </TH>
+                    <TH role="columnheader" className="min-w-[150px]">
+                      Abnormal
+                    </TH>
+                    <TH role="columnheader" className="w-[1%]">
+                      Entered
+                    </TH>
+                    <TH role="columnheader" className="w-[1%]" srLabel="Action" />
+                  </tr>
+                </THead>
+                <TBody role="rowgroup" className={S.body}>
+                  {toRelease.map((r) => (
+                    <TR
+                      key={r.order.id}
+                      role="row"
+                      clickable
+                      data-critical-row={r.flags.critical > 0 || undefined}
+                      className={cn(S.row, "relative hover:bg-warn-soft/50", r.flags.critical > 0 && CRITICAL_ROW)}
+                    >
+                      <PatientCellTD row={r} />
+                      <td role="cell" data-label="Investigation" className={cell("font-medium text-ink", { label: true, full: true })}>
+                        {r.order.testName}
+                      </td>
+                      <td role="cell" data-label="Sample No." className={cell(CODE, { label: true })}>
+                        {r.sample?.sampleNo ?? "–"}
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Analytes"
+                        className={cell("tnum tabular-nums text-ink-2 @min-[1080px]:text-right", { label: true })}
+                      >
+                        {r.resultCount}
+                      </td>
+                      <td role="cell" data-label="Abnormal" className={cell(undefined, { label: true })}>
+                        <FlagSummary flags={r.flags} abnormal={r.abnormalCount} total={r.resultCount} />
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Entered"
+                        className={cell(cn("text-label tnum text-ink-2", ONE_LINE), { label: true })}
+                      >
+                        {r.enteredAt ? fmtTime(r.enteredAt) : "–"}
+                      </td>
+                      <td role="cell" className={cell(undefined, { end: true })}>
+                        {/* The row's name link opens the order; this only shows where it leads. */}
+                        <span aria-hidden className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                          {releases ? "Review & Release" : "View"}
+                        </span>
+                      </td>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </div>
           )}
         </Panel>
 
@@ -178,40 +219,66 @@ export default async function ResultEntryPage({
               }
             />
           ) : (
-            <Table aria-label="Samples on the bench">
-              <THead>
-                <tr>
-                  <TH className="min-w-[200px]">Patient</TH>
-                  <TH className="min-w-[180px]">Investigation</TH>
-                  <TH className="w-[1%]">Sample No.</TH>
-                  <TH>Specimen</TH>
-                  <TH className="w-[1%]">Collected</TH>
-                  <TH className="w-[1%]">On Bench</TH>
-                  <TH className="w-[1%]" srLabel="Action" />
-                </tr>
-              </THead>
-              <TBody>
-                {toEnter.map((r) => (
-                  <TR key={r.order.id} clickable className="relative">
-                    <PatientCellTD row={r} />
-                    <TD className="font-medium text-ink">{r.order.testName}</TD>
-                    <TDCode>{r.sample?.sampleNo ?? "–"}</TDCode>
-                    <TD className="text-label text-ink-2">{r.sample?.specimen ?? "–"}</TD>
-                    <TD className="whitespace-nowrap text-label tnum text-ink-2">
-                      {r.sample ? fmtTime(r.sample.collectedAt) : "–"}
-                    </TD>
-                    <TD className="whitespace-nowrap text-label tnum text-ink-2">
-                      {r.sample ? waitedFor(r.sample.collectedAt, now) : "–"}
-                    </TD>
-                    <TD className="text-right">
-                      <span aria-hidden className={buttonVariants({ size: "sm" })}>
-                        {enters ? "Enter Results" : "View"}
-                      </span>
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
+            <div className="@container">
+              <Table role="table" aria-label="Samples on the bench" className={S.table}>
+                <THead role="rowgroup" className={S.head}>
+                  <tr role="row">
+                    <TH role="columnheader" className="min-w-[200px]">
+                      Patient
+                    </TH>
+                    <TH role="columnheader" className="min-w-[180px]">
+                      Investigation
+                    </TH>
+                    <TH role="columnheader" className="w-[1%]">
+                      Sample No.
+                    </TH>
+                    <TH role="columnheader">Specimen</TH>
+                    <TH role="columnheader" className="w-[1%]">
+                      Collected
+                    </TH>
+                    <TH role="columnheader" className="w-[1%]">
+                      On Bench
+                    </TH>
+                    <TH role="columnheader" className="w-[1%]" srLabel="Action" />
+                  </tr>
+                </THead>
+                <TBody role="rowgroup" className={S.body}>
+                  {toEnter.map((r) => (
+                    <TR key={r.order.id} role="row" clickable className={cn(S.row, "relative")}>
+                      <PatientCellTD row={r} />
+                      <td role="cell" data-label="Investigation" className={cell("font-medium text-ink", { label: true, full: true })}>
+                        {r.order.testName}
+                      </td>
+                      <td role="cell" data-label="Sample No." className={cell(CODE, { label: true })}>
+                        {r.sample?.sampleNo ?? "–"}
+                      </td>
+                      <td role="cell" data-label="Specimen" className={cell("text-label text-ink-2", { label: true })}>
+                        {r.sample?.specimen ?? "–"}
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Collected"
+                        className={cell(cn("text-label tnum text-ink-2", ONE_LINE), { label: true })}
+                      >
+                        {r.sample ? fmtTime(r.sample.collectedAt) : "–"}
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="On Bench"
+                        className={cell(cn("text-label tnum text-ink-2", ONE_LINE), { label: true })}
+                      >
+                        {r.sample ? waitedFor(r.sample.collectedAt, now) : "–"}
+                      </td>
+                      <td role="cell" className={cell(undefined, { end: true })}>
+                        <span aria-hidden className={buttonVariants({ size: "sm" })}>
+                          {enters ? "Enter Results" : "View"}
+                        </span>
+                      </td>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </div>
           )}
         </Panel>
       </div>
@@ -263,48 +330,66 @@ async function CriticalResults() {
             }
           />
         ) : (
-          <Table aria-label="Orders with critical values">
-            <THead>
-              <tr>
-                <TH className="min-w-[200px]">Patient</TH>
-                <TH className="min-w-[180px]">Investigation</TH>
-                <TH className="min-w-[220px]">Critical Values</TH>
-                <TH className="w-[1%]">Recorded</TH>
-                <TH className="w-[1%]">Stage</TH>
-              </tr>
-            </THead>
-            <TBody>
-              {orders.map((o) => (
-                <TR key={o.orderId} clickable className="relative">
-                  <TD className="py-[10px]">
-                    <PatientCell name={o.patientName} href={`/lab/results/${o.orderId}`} uhid={o.uhid} stretch />
-                  </TD>
-                  <TD className="py-[10px]">
-                    <span className="font-medium text-ink">{o.testName}</span>
-                    {o.amended && <AmendedBadge className="ml-[8px]" />}
-                  </TD>
-                  <TD>
-                    <ul className="flex flex-col gap-[4px] py-[8px]">
-                      {o.values.map((v, i) => (
-                        <li
-                          key={i}
-                          className="flex items-start gap-[6px] text-label font-medium tnum text-critical"
-                        >
-                          <AlertTriangle size={13} strokeWidth={2.25} aria-hidden className="mt-[2px] shrink-0" />
-                          <span>{v.amended ? amendedValueText(v) : criticalValueText(v)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </TD>
-                  <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtDateTime(o.at)}</TD>
-                  <TD>
-                    {/* Results are on file, so the order is entered or released. */}
-                    <StageBadge stage={o.released ? "validated" : "resulted"} />
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
+          <div className="@container">
+            <Table role="table" aria-label="Orders with critical values" className={S.table}>
+              <THead role="rowgroup" className={S.head}>
+                <tr role="row">
+                  <TH role="columnheader" className="min-w-[200px]">
+                    Patient
+                  </TH>
+                  <TH role="columnheader" className="min-w-[180px]">
+                    Investigation
+                  </TH>
+                  <TH role="columnheader" className="min-w-[220px]">
+                    Critical Values
+                  </TH>
+                  <TH role="columnheader" className="w-[1%]">
+                    Recorded
+                  </TH>
+                  <TH role="columnheader" className="w-[1%]">
+                    Stage
+                  </TH>
+                </tr>
+              </THead>
+              <TBody role="rowgroup" className={S.body}>
+                {orders.map((o) => (
+                  <TR key={o.orderId} role="row" clickable className={cn(S.row, "relative")}>
+                    <td role="cell" className={cell(ROOMY, { full: true })}>
+                      <PatientCell name={o.patientName} href={`/lab/results/${o.orderId}`} uhid={o.uhid} stretch />
+                    </td>
+                    <td role="cell" data-label="Investigation" className={cell(ROOMY, { label: true, full: true })}>
+                      <span className="font-medium text-ink">{o.testName}</span>
+                      {o.amended && <AmendedBadge className="ml-[8px]" />}
+                    </td>
+                    <td role="cell" data-label="Critical Values" className={cell(undefined, { label: true, full: true })}>
+                      <ul className="flex flex-col gap-[4px] @min-[1080px]:py-[8px]">
+                        {o.values.map((v, i) => (
+                          <li
+                            key={i}
+                            className="flex items-start gap-[6px] text-label font-medium tnum text-critical"
+                          >
+                            <AlertTriangle size={13} strokeWidth={2.25} aria-hidden className="mt-[2px] shrink-0" />
+                            <span>{v.amended ? amendedValueText(v) : criticalValueText(v)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </td>
+                    <td
+                      role="cell"
+                      data-label="Recorded"
+                      className={cell(cn("text-label tnum text-ink-2", ONE_LINE), { label: true })}
+                    >
+                      {fmtDateTime(o.at)}
+                    </td>
+                    <td role="cell" data-label="Stage" className={cell(undefined, { label: true })}>
+                      {/* Results are on file, so the order is entered or released. */}
+                      <StageBadge stage={o.released ? "validated" : "resulted"} />
+                    </td>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          </div>
         )}
       </Panel>
     </>

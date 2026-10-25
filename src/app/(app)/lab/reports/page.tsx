@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { CalendarCheck, FileCheck, FileWarning, FlaskConical, Printer } from "lucide-react";
-import { fmtDate, fmtDateTime } from "@/lib/utils";
+import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
-import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_1080, stackCell } from "@/components/ui/stacked-table";
 import { FigureCard } from "@/components/figure-card";
 import { ListSearch, ListSearchEmpty } from "@/components/list-search";
 import { PatientCell } from "@/components/patient-cell";
@@ -14,6 +15,13 @@ import { listMatches, listQuery } from "@/lib/list-search";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+/** The list needs about 1,000px: a table from 1080px of card, stacked records below it (STACK_1080). */
+const S = STACK_1080;
+const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(S, o, className);
+/** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
+const ROOMY = "@min-[1080px]:py-[10px]";
 
 /**
  * Released reports — the only laboratory work that exists outside the
@@ -110,58 +118,87 @@ export default async function ReleasedReportsPage({
                 message="Search by the patient's name, UHID, investigation or sample number."
               />
             ) : (
-              <Table aria-label="Released laboratory reports">
-                <THead>
-                  <tr>
-                    <TH className="min-w-[200px]">Patient</TH>
-                    <TH className="min-w-[180px]">Investigation</TH>
-                    <TH className="w-[1%]">Sample No.</TH>
-                    <TH className="w-[1%]">Released</TH>
-                    <TH>Released By</TH>
-                    <TH className="min-w-[150px]">Abnormal</TH>
-                    <TH className="w-[1%]" srLabel="Print" />
-                  </tr>
-                </THead>
-                <TBody>
-                  {shown.map((r) => (
-                    <TR
-                      key={r.order.id}
-                      data-critical-row={r.flags.critical > 0 || undefined}
-                      className={r.flags.critical > 0 ? CRITICAL_ROW : undefined}
-                    >
-                      <TD className="py-[10px]">
-                        {/* One identity cell (UI-06): the name opens the order; the UHID and age / sex under it. */}
-                        <PatientCell
-                          name={r.patient.name}
-                          href={`/lab/results/${r.order.id}`}
-                          uhid={r.patient.uhid}
-                          age={r.patient.age}
-                          sex={r.patient.sex}
-                        />
-                      </TD>
-                      <TD className="py-[10px]">
-                        <span className="font-medium text-ink">{r.order.testName}</span>
-                        {r.order.amendedAt && <AmendedBadge className="ml-[8px]" />}
-                      </TD>
-                      <TDCode>{r.sample?.sampleNo ?? "–"}</TDCode>
-                      <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtDateTime(r.validatedAt)}</TD>
-                      <TD className="text-label text-ink-2">{r.validatedByName ?? "–"}</TD>
-                      <TD>
-                        <FlagSummary flags={r.flags} abnormal={r.abnormalCount} total={r.resultCount} />
-                      </TD>
-                      <TD className="text-right">
-                        <Link
-                          href={`/print/lab-report/${r.order.id}`}
-                          className={buttonVariants({ variant: "secondary", size: "sm" })}
+              // A table where the card is wide enough, stacked records below it (STACK_1080): the abnormal summary
+              // and the Report link never go behind a sideways scroll.
+              <div className="@container">
+                <Table role="table" aria-label="Released laboratory reports" className={S.table}>
+                  <THead role="rowgroup" className={S.head}>
+                    <tr role="row">
+                      <TH role="columnheader" className="min-w-[200px]">
+                        Patient
+                      </TH>
+                      <TH role="columnheader" className="min-w-[180px]">
+                        Investigation
+                      </TH>
+                      <TH role="columnheader" className="w-[1%]">
+                        Sample No.
+                      </TH>
+                      <TH role="columnheader" className="w-[1%]">
+                        Released
+                      </TH>
+                      <TH role="columnheader">Released By</TH>
+                      <TH role="columnheader" className="min-w-[150px]">
+                        Abnormal
+                      </TH>
+                      <TH role="columnheader" className="w-[1%]" srLabel="Print" />
+                    </tr>
+                  </THead>
+                  <TBody role="rowgroup" className={S.body}>
+                    {shown.map((r) => (
+                      <TR
+                        key={r.order.id}
+                        role="row"
+                        data-critical-row={r.flags.critical > 0 || undefined}
+                        className={cn(S.row, r.flags.critical > 0 && CRITICAL_ROW)}
+                      >
+                        <td role="cell" className={cell(ROOMY, { full: true })}>
+                          {/* One identity cell (UI-06): the name opens the order; the UHID and age / sex under it. */}
+                          <PatientCell
+                            name={r.patient.name}
+                            href={`/lab/results/${r.order.id}`}
+                            uhid={r.patient.uhid}
+                            age={r.patient.age}
+                            sex={r.patient.sex}
+                          />
+                        </td>
+                        <td role="cell" data-label="Investigation" className={cell(ROOMY, { label: true, full: true })}>
+                          <span className="font-medium text-ink">{r.order.testName}</span>
+                          {r.order.amendedAt && <AmendedBadge className="ml-[8px]" />}
+                        </td>
+                        <td
+                          role="cell"
+                          data-label="Sample No."
+                          className={cell("font-mono text-label whitespace-nowrap tnum text-ink-2", { label: true })}
                         >
-                          <Printer size={13} strokeWidth={2} aria-hidden className="text-ink-3" />
-                          Report
-                        </Link>
-                      </TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </Table>
+                          {r.sample?.sampleNo ?? "–"}
+                        </td>
+                        <td
+                          role="cell"
+                          data-label="Released"
+                          className={cell("text-label tnum text-ink-2 @min-[1080px]:whitespace-nowrap", { label: true })}
+                        >
+                          {fmtDateTime(r.validatedAt)}
+                        </td>
+                        <td role="cell" data-label="Released By" className={cell("text-label text-ink-2", { label: true })}>
+                          {r.validatedByName ?? "–"}
+                        </td>
+                        <td role="cell" data-label="Abnormal" className={cell(undefined, { label: true })}>
+                          <FlagSummary flags={r.flags} abnormal={r.abnormalCount} total={r.resultCount} />
+                        </td>
+                        <td role="cell" className={cell(undefined, { end: true })}>
+                          <Link
+                            href={`/print/lab-report/${r.order.id}`}
+                            className={buttonVariants({ variant: "secondary", size: "sm" })}
+                          >
+                            <Printer size={13} strokeWidth={2} aria-hidden className="text-ink-3" />
+                            Report
+                          </Link>
+                        </td>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </div>
             )}
           </>
         )}
