@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { generateFinalBill } from "./support/final-bill";
 import { fillField, fillRemainingRequired, loginAs, panel, selectField, switchRole } from "./support/ui";
 import {
   formatBillNo,
@@ -263,7 +264,7 @@ test("a billed visit's uncollected order stays on the lab bench and is collected
     await page.goto(`/billing/${encounterId}`);
     await page.getByRole("button", { name: /^Post All/ }).click();
     await expect(page.getByText("Everything is posted")).toBeVisible();
-    await page.getByRole("button", { name: "Generate Final Bill" }).first().click();
+    await generateFinalBill(page);
     await page.waitForURL(new RegExp(`/print/bill/${encounterId}$`));
   });
 

@@ -2,15 +2,20 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { CLAIM_STATUS, PREAUTH_STATUS } from "@/lib/constants";
 import { Badge, type Tone } from "@/components/ui/badge";
+import { FIGURE_TONE, type FigureTone } from "@/components/ui/stat";
 
 /**
  * Insurance-desk visual pieces.
  *
- * The shared primitives in @/components/ui carry the application's language and
- * every screen here uses them. These extras carry the two things the insurance
- * desk needs that no other screen does: money set large enough to be compared
- * at a glance against another number, and a bar that shows a running bill
- * against what the payer has actually sanctioned.
+ * The shared primitives carry the application's language and every screen here
+ * uses them: the figure scale (`StatValue`, `FigureValue`), the worklists'
+ * figure card (`FigureCard`, @/components/figure-card), the rail's label/value
+ * list (`RailList`, `RailRow`), the settlement stack (`LedgerRow`) and the
+ * field captions (`Label htmlFor`, UI-34) replace this module's own copies
+ * (WAVE-PLAN section 12, Wave 6). What stays here is what only the insurance
+ * desk needs: its status pills, a bar that shows a running bill against what
+ * the payer has actually sanctioned, and the read-only facts of a recorded
+ * document.
  *
  * Nothing here computes anything. Amounts arrive already formatted with `inr()`
  * so the arithmetic lives in @/lib/money and @/lib/billing alone.
@@ -54,74 +59,35 @@ export function ClaimBadge({ status }: { status: string }) {
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
- * Figures
+ * Bars
+ * Both are drawn on the shared Progress geometry (a 6px rounded bar on the
+ * hairline track, ui/progress.tsx) but keep their own two-step colouring, so
+ * they stay here. Decorative: the words beside each bar say the same thing.
  * ──────────────────────────────────────────────────────────────────────────── */
 
-const FIGURE_TONE = {
-  default: "text-ink",
-  muted: "text-ink-2",
-  warn: "text-warn",
-  ok: "text-ok",
-  info: "text-info",
-  critical: "text-critical",
-} as const;
-
-const FIGURE_SIZE = {
-  /** The one number the desk watches: sanctioned against billed. */
-  xl: "text-[27px] leading-none tracking-[-0.03em]",
-  lg: "text-[19px] leading-none tracking-[-0.02em]",
-  md: "text-[16px] leading-none tracking-[-0.015em]",
-} as const;
-
-/**
- * A caption that recedes over a number that does not. Tabular by default —
- * every figure on these screens is one a reader compares against another.
- */
-export function Figure({
-  label,
-  value,
-  note,
-  tone = "default",
-  size = "lg",
-  className,
-}: {
-  label: string;
-  value: React.ReactNode;
-  note?: React.ReactNode;
-  tone?: keyof typeof FIGURE_TONE;
-  size?: keyof typeof FIGURE_SIZE;
-  className?: string;
-}) {
-  return (
-    <div className={cn("min-w-0", className)}>
-      <div className="microlabel">{label}</div>
-      <div className={cn("tnum mt-1.5 font-semibold", FIGURE_SIZE[size], FIGURE_TONE[tone])}>
-        {value}
-      </div>
-      {note && <div className="mt-1 text-[11px] leading-tight text-ink-3">{note}</div>}
-    </div>
-  );
-}
+const BAR = "flex h-[6px] w-full overflow-hidden rounded-full bg-line";
 
 /**
  * The running bill against the sanctioned amount.
  *
- * Under approval the consumed part is green on a light track, and the track
- * that remains is the headroom left to spend. Once the bill passes the
- * sanction the whole bar re-reads in amber and the part beyond the approval
- * sets solid — the excess is the only thing on the bar that matters then.
+ * Under approval the consumed part is green on the track, and the track that
+ * remains is the headroom left to spend. Once the bill passes the sanction the
+ * part within the approval fades to a light amber and the part beyond it sets
+ * solid amber: the excess is the only thing on the bar that matters then.
  */
 export function CoverageBar({
   approved,
   billed,
+  className,
 }: {
   approved: number | null;
   billed: number;
+  className?: string;
 }) {
   // Nothing sanctioned yet: an empty track, so the row still has its shape and
   // a reader can see at a glance which stays are running unauthorised.
   if (approved === null || approved <= 0) {
-    return <div className="h-1.5 w-full rounded-full bg-surface-2 ring-1 ring-inset ring-line" />;
+    return <div aria-hidden className={cn(BAR, className)} />;
   }
 
   const denom = Math.max(approved, billed, 1);
@@ -129,11 +95,8 @@ export function CoverageBar({
   const excess = (Math.max(0, billed - approved) / denom) * 100;
 
   return (
-    <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-surface-2 ring-1 ring-inset ring-line">
-      <div
-        className={cn("h-full", excess > 0 ? "bg-warn/40" : "bg-ok")}
-        style={{ width: `${within}%` }}
-      />
+    <div aria-hidden className={cn(BAR, className)}>
+      <div className={cn("h-full", excess > 0 ? "bg-warn/40" : "bg-ok")} style={{ width: `${within}%` }} />
       {excess > 0 && <div className="h-full bg-warn" style={{ width: `${excess}%` }} />}
     </div>
   );
@@ -141,173 +104,55 @@ export function CoverageBar({
 
 /**
  * Where a claim's money actually went: settled, disallowed, and the part still
- * outstanding. Three semantic colours on one track — green recovered, red
- * written off, amber still owed — so a claim that was paid in full and one that
- * was half disallowed never look alike at a glance.
+ * outstanding. Three semantic colours on one track (green recovered, red
+ * written off, a light amber still owed), so a claim that was paid in full and
+ * one that was half disallowed never look alike at a glance.
  */
 export function RecoveryBar({
   claimed,
   settled,
   disallowed,
+  className,
 }: {
   claimed: number;
   settled: number;
   disallowed: number;
+  className?: string;
 }) {
   const denom = Math.max(claimed, 1);
   const paid = (Math.min(settled, claimed) / denom) * 100;
   const cut = (Math.min(disallowed, Math.max(0, claimed - settled)) / denom) * 100;
 
   return (
-    <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-warn/40 ring-1 ring-inset ring-line">
+    <div aria-hidden className={cn(BAR, "bg-warn/40", className)}>
       <div className="h-full bg-ok" style={{ width: `${paid}%` }} />
       <div className="h-full bg-critical" style={{ width: `${cut}%` }} />
     </div>
   );
 }
 
-/**
- * One line of a settlement stack. The variants are the steps of the sum:
- * a plain line, the subtotal it lands on, an indented note that explains part
- * of a figure above it, and the terminal number.
- */
-export function LedgerRow({
-  label,
-  value,
-  variant = "line",
-  tone = "default",
-}: {
-  label: React.ReactNode;
-  value: React.ReactNode;
-  variant?: "line" | "sub" | "note" | "total";
-  tone?: "default" | "warn" | "ok" | "critical";
-}) {
-  const toneClass =
-    tone === "warn"
-      ? "text-warn"
-      : tone === "ok"
-        ? "text-ok"
-        : tone === "critical"
-          ? "text-critical"
-          : null;
+/* ────────────────────────────────────────────────────────────────────────────
+ * Facts
+ * ──────────────────────────────────────────────────────────────────────────── */
 
-  if (variant === "note") {
-    return (
-      <div className="flex items-baseline justify-between gap-3 pb-1 pl-3 text-[11px] leading-snug text-ink-3">
-        <span className="min-w-0">{label}</span>
-        <span className={cn("tnum shrink-0", toneClass)}>{value}</span>
-      </div>
-    );
-  }
+export type FactTone = "default" | "warn" | "ok" | "critical" | "muted";
 
-  if (variant === "total") {
-    return (
-      <div className="mt-1.5 flex items-baseline justify-between gap-3 border-t-2 border-ink pt-2">
-        <span className="text-[10.5px] font-semibold uppercase leading-tight tracking-[0.07em] text-ink">
-          {label}
-        </span>
-        <span
-          className={cn(
-            "tnum shrink-0 text-[21px] font-semibold leading-none tracking-[-0.03em]",
-            toneClass ?? "text-ink"
-          )}
-        >
-          {value}
-        </span>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      className={cn(
-        "flex items-baseline justify-between gap-3 py-[5px] text-[12px] leading-snug",
-        variant === "sub" && "mt-0.5 border-t border-line-2 pt-1.5"
-      )}
-    >
-      <span className={cn("min-w-0", variant === "sub" ? "font-semibold text-ink" : "text-ink-2")}>
-        {label}
-      </span>
-      <span
-        className={cn(
-          "tnum shrink-0",
-          variant === "sub" ? "text-[13.5px] font-semibold" : "",
-          toneClass ?? (variant === "sub" ? "text-ink" : "text-ink-2")
-        )}
-      >
-        {value}
-      </span>
-    </div>
-  );
-}
+/** A fact's value colour, on the figure scale's tones (ui/stat.tsx). */
+const FACT_TONE: Record<FactTone, FigureTone> = {
+  default: "default",
+  warn: "warn",
+  ok: "ok",
+  critical: "critical",
+  muted: "quiet",
+};
 
 /**
- * Label/value line for the reference cards in the right rail — payer terms,
- * policy, stay dates. Reads as a spec sheet: caption left, fact right, hairline
- * between, everything numeric on the same right edge.
- */
-export function RailRow({
-  label,
-  value,
-  tone = "default",
-}: {
-  label: string;
-  value: React.ReactNode;
-  tone?: "default" | "warn" | "ok" | "critical" | "muted";
-}) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 py-[6px] text-[12px] leading-snug">
-      <dt className="shrink-0 text-ink-3">{label}</dt>
-      <dd
-        className={cn(
-          "tnum min-w-0 text-right font-medium",
-          tone === "warn"
-            ? "text-warn"
-            : tone === "ok"
-              ? "text-ok"
-              : tone === "critical"
-                ? "text-critical"
-                : tone === "muted"
-                  ? "text-ink-3"
-                  : "text-ink"
-        )}
-      >
-        {value}
-      </dd>
-    </div>
-  );
-}
-
-/** The hairline-divided list the rail rows sit in. */
-export function RailList({ children }: { children: React.ReactNode }) {
-  return <dl className="divide-y divide-line">{children}</dl>;
-}
-
-/**
- * Field caption inside a compact tool — a table-head-weight label sitting on
- * its control. A real `<label>` immediately before the control it names, and
- * tied to it by `htmlFor`, the control's `id` (UI-34), so a screen reader
- * names the field by its caption. The id is unique on the page.
- */
-export function Cap({
-  htmlFor,
-  children,
-  className,
-}: {
-  htmlFor: string;
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <label htmlFor={htmlFor} className={cn("microlabel mb-1 block", className)}>
-      {children}
-    </label>
-  );
-}
-
-/**
- * A read-only fact on a recorded document — request number, decision date,
+ * A read-only fact on a recorded document: request number, decision date,
  * settled amount. The value carries the weight; the caption recedes.
+ *
+ * Test hook (tests/insurance-amounts.spec.ts, enter-guard.spec.ts): a
+ * `.microlabel` holding exactly the caption, followed by its value as the next
+ * sibling `div`.
  */
 export function Fact({
   label,
@@ -317,7 +162,7 @@ export function Fact({
 }: {
   label: string;
   value: React.ReactNode;
-  tone?: "default" | "warn" | "ok" | "critical" | "muted";
+  tone?: FactTone;
   className?: string;
 }) {
   return (
@@ -325,16 +170,9 @@ export function Fact({
       <div className="microlabel">{label}</div>
       <div
         className={cn(
-          "tnum mt-1 text-[13px] font-medium leading-snug",
-          tone === "warn"
-            ? "text-warn"
-            : tone === "ok"
-              ? "text-ok"
-              : tone === "critical"
-                ? "text-critical"
-                : tone === "muted"
-                  ? "text-ink-3"
-                  : "text-ink"
+          "mt-[4px] break-words text-card-title tnum",
+          tone === "muted" ? "font-medium" : "font-semibold",
+          FIGURE_TONE[FACT_TONE[tone]]
         )}
       >
         {value}
@@ -342,3 +180,27 @@ export function Fact({
     </div>
   );
 }
+
+/** A grid of facts: two a row on a phone, four from 768px, with the panel's gutters. */
+export function FactGrid({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <div
+      className={cn(
+        "grid grid-cols-2 gap-x-[16px] gap-y-[14px] px-gutter-sm py-[16px] sm:px-gutter md:grid-cols-4",
+        className
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** The quiet line under a compact form or a fact grid: what the buttons beside it will do. */
+export const FOOTER_NOTE = "text-label text-ink-3";
+
+/**
+ * A form's footer bar: the note on the left, the buttons on the right, wrapping
+ * under it on a narrow screen. On the raised neutral ground, under a hairline.
+ */
+export const FORM_FOOTER =
+  "flex flex-col gap-[12px] border-t border-line bg-surface-3 px-gutter-sm py-[12px] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-gutter";

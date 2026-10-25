@@ -17,9 +17,10 @@ import { pageShown, rx } from "./support/ui";
  * Every visible caption in `caps` points at exactly one control, whose
  * accessible name is the caption. Returns the captions seen. By default the
  * captions are the `Cap`s (a `label.microlabel`) in the page's main content;
- * the pharmacy forms caption with the shared `Label` since Wave 5 (UI-34), so
- * their check passes the form's own labels. (A caption inside a closed
- * disclosure, such as a line's Reverse form, is left to the static rule.)
+ * the billing Add Charge form (Wave 6) and the pharmacy forms (Wave 5) caption
+ * with the shared `Label` (UI-34), so their checks pass the form's own labels.
+ * (A caption inside a closed disclosure, such as a line's Reverse form, is
+ * left to the static rule.)
  */
 async function captionsNameTheirControls(
   page: Page,
@@ -65,8 +66,8 @@ test("billing: the Add Charge captions name their fields", async ({ page }) => {
   await expect(form.getByLabel("Category", { exact: true })).toHaveAttribute("name", "category");
   await expect(form.getByLabel("Qty", { exact: true })).toHaveAttribute("name", "qty");
   await expect(form.getByLabel("Rate ₹", { exact: true })).toHaveAttribute("name", "rate");
-  const seen = await captionsNameTheirControls(page, "the billing screen");
-  expect(seen).toEqual(expect.arrayContaining(["Description", "Category", "Qty", "Rate ₹"]));
+  const seen = await captionsNameTheirControls(page, "the billing screen", form.locator("label:visible"));
+  expect(seen).toEqual(["Description", "Category", "Qty", "Rate ₹"]);
 });
 
 test("pharmacy: the Receive Batch and Raise an Indent captions name their fields", async ({ page }) => {

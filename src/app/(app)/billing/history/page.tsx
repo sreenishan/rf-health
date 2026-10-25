@@ -1,19 +1,33 @@
 import Link from "next/link";
-import { Files, Printer } from "lucide-react";
+import { Banknote, Files, IndianRupee, PiggyBank, Printer, Receipt, ReceiptText, Wallet } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { getBilledEncounters } from "@/lib/billing";
 import { inr } from "@/lib/money";
-import { fmtDate } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { cn, fmtDate } from "@/lib/utils";
+import { Badge, StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
-import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
-import { Figure } from "../_lib/figures";
+import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
+import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { FigureCard, type FigureCardItem } from "@/components/figure-card";
+import { PatientCell } from "@/components/patient-cell";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-/** Every bill this hospital has raised, newest first, each one re-printable. */
+/**
+ * Every bill this hospital has raised, newest first, each one re-printable.
+ *
+ * Laid out as the released worklists are (#20-#22): the totals on the shared
+ * figure card, then one row per bill: the bill (its number, which opens the
+ * bill's own screen, UI-12, and its date), one identity cell for the patient
+ * (PatientCell, UI-06: the name opens the record, the visit type beside it, the
+ * UHID and the payer under it), the amounts, and the settlement under the
+ * balance it describes, so Print stays in view at 1024px.
+ *
+ * Test hooks: in each row the first link to /billing/<id> is the bill number
+ * (its text exactly the number), a link to /patients/<id>, and the print link
+ * named "Print bill <number>" to /print/bill/<id>.
+ */
 export default async function BillHistoryPage() {
   await requirePageAccess();
   await ensureSeeded();
@@ -27,6 +41,28 @@ export default async function BillHistoryPage() {
   const excess = rows.reduce((n, r) => n + Math.max(0, -r.balance), 0);
   const excessCount = rows.filter((r) => r.balance < 0).length;
 
+  const figures: FigureCardItem[] = [
+    { label: "Bills raised", value: rows.length, icon: ReceiptText },
+    { label: "Gross billed", value: inr(gross), icon: IndianRupee },
+    { label: "Patient share", value: inr(patientShare), icon: Wallet },
+    {
+      label: "Balance payable",
+      value: inr(due),
+      icon: Banknote,
+      tone: due > 0 ? "warn" : "default",
+      note: "collectable at the counter",
+    },
+    {
+      label: "Advance in excess",
+      value: inr(excess),
+      icon: PiggyBank,
+      tone: excess > 0 ? "ok" : "default",
+      note: excessCount
+        ? `on ${excessCount} bill${excessCount === 1 ? "" : "s"}, nothing to collect`
+        : "none",
+    },
+  ];
+
   return (
     <>
       <PageHeader
@@ -38,142 +74,106 @@ export default async function BillHistoryPage() {
         }
         actions={
           <Link href="/billing" className={buttonVariants({ variant: "secondary" })}>
+            <Receipt size={14} strokeWidth={2} aria-hidden />
             Billable Encounters
           </Link>
         }
       />
 
-      {rows.length > 0 && (
-        <StatStrip>
-          <Figure label="Bills raised" value={rows.length} />
-          <Figure label="Gross billed" value={inr(gross)} size="xl" />
-          <Figure label="Patient share" value={inr(patientShare)} />
-          <Figure
-            label="Balance payable"
-            value={inr(due)}
-            tone={due > 0 ? "warn" : "default"}
-            note="collectable at the counter"
-          />
-          <Figure
-            label="Advance in excess"
-            value={inr(excess)}
-            tone={excess > 0 ? "ok" : "default"}
-            note={
-              excessCount
-                ? `on ${excessCount} bill${excessCount === 1 ? "" : "s"}, nothing to collect`
-                : "none"
-            }
-          />
-        </StatStrip>
-      )}
+      {rows.length > 0 && <FigureCard label="Bill history summary" figures={figures} size="md" />}
 
       <Panel bodyClassName="p-0">
         {rows.length === 0 ? (
           <EmptyState
-            icon={<Files size={28} strokeWidth={1.5} />}
+            icon={<Files strokeWidth={1.75} />}
             title="No bills raised yet"
             message="A bill lands here the moment a clerk finalises one from the billing worklist. Everything already posted stays editable-free and re-printable from this list."
             action={
-              <Link href="/billing" className={buttonVariants({ variant: "primary" })}>
-                Go to billable encounters
+              <Link href="/billing" className={buttonVariants({ variant: "secondary" })}>
+                Go to Billable Encounters
               </Link>
             }
           />
         ) : (
-          <Table>
+          <Table aria-label="Bills raised">
             <THead>
-              <TR>
-                <TH className="w-[136px]">Bill No.</TH>
-                <TH>Patient / UHID</TH>
-                <TH className="w-[90px]">Bill Date</TH>
-                <TH className="w-[158px]">Payer</TH>
-                <TH numeric className="w-[100px]">
+              <tr>
+                <TH className="w-[1%]">Bill No.</TH>
+                <TH className="min-w-[210px]">Patient</TH>
+                <TH numeric className="w-[1%]">
                   Gross
                 </TH>
-                <TH numeric className="w-[120px]">
+                <TH numeric className="w-[1%]">
                   Patient Share
                 </TH>
-                <TH numeric className="w-[116px]">
+                <TH numeric className="w-[1%]">
                   Balance
                 </TH>
-                <TH className="w-[132px]">Settlement</TH>
-                <TH className="w-[86px]" srLabel="Print" />
-              </TR>
+                <TH className="w-[1%]" srLabel="Print" />
+              </tr>
             </THead>
             <TBody>
               {rows.map((r) => {
                 const excessOnBill = r.balance < 0;
                 return (
                   <TR key={r.encounterId}>
-                    <TDCode className="whitespace-nowrap font-medium text-ink">
+                    <TD className="whitespace-nowrap py-[10px]">
                       {/* The bill's own screen, where it can be voided and its
-                          history read (UI-12); the print is beside it. */}
+                          history read (UI-12); the print is at the row's end. */}
                       <Link
                         href={`/billing/${r.encounterId}`}
                         title="Open this bill: its charges, void and history"
-                        className="text-accent hover:underline"
+                        className="font-mono text-label font-medium tnum text-accent underline-offset-2 hover:underline"
                       >
                         {r.billNo}
                       </Link>
-                      <span className="mt-[3px] block">
-                        <Badge tone="neutral">{r.type.toUpperCase()}</Badge>
+                      <span className="mt-[2px] block text-caption tnum text-ink-3">
+                        {fmtDate(r.billDate)}
                       </span>
-                    </TDCode>
-                    <TD className="whitespace-nowrap">
-                      <Link
+                    </TD>
+                    <TD className="py-[10px]">
+                      {/* One identity cell (UI-06): the name opens the record, the
+                          visit type beside it, the UHID and the payer under it. */}
+                      <PatientCell
+                        name={r.patientName}
                         href={`/patients/${r.patientId}`}
-                        className="font-medium hover:text-accent hover:underline"
-                      >
-                        {r.patientName}
-                      </Link>
-                      <span className="tnum block text-[11px] leading-tight text-ink-3">
-                        {r.uhid}
-                      </span>
+                        uhid={r.uhid}
+                        meta={r.payerName}
+                        trailing={<Badge tone="neutral">{r.type.toUpperCase()}</Badge>}
+                      />
                     </TD>
-                    <TD className="tnum whitespace-nowrap text-[12px] text-ink-2">
-                      {fmtDate(r.billDate)}
-                    </TD>
-                    <TD className="whitespace-nowrap text-[12px] text-ink-2">{r.payerName}</TD>
-                    <TD numeric className="text-[13.5px] font-medium">
+                    <TD numeric className="whitespace-nowrap font-medium">
                       {inr(r.gross)}
                     </TD>
-                    <TD numeric className="text-[12.5px] text-ink-2">
+                    <TD numeric className="whitespace-nowrap text-label text-ink-2">
                       {inr(r.patientShare)}
                     </TD>
                     {/* An over-paid advance is a credit, never a minus sign that
                         reads as a broken figure: it shows its own magnitude with
-                        the accounting Cr marker beside it. */}
-                    <TD
-                      numeric
-                      className={
-                        excessOnBill
-                          ? "text-[13.5px] font-semibold text-ok"
-                          : r.balance > 0
-                            ? "text-[14px] font-semibold"
-                            : "text-[12.5px] text-ink-3"
-                      }
-                    >
-                      {inr(Math.abs(r.balance))}
-                      {excessOnBill && (
-                        <span className="ml-1 text-[10.5px] font-semibold tracking-[0.04em] text-ok/80">
-                          Cr
-                        </span>
-                      )}
-                    </TD>
-                    <TD>
-                      {excessOnBill ? (
-                        <Badge tone="ok" dot>
-                          Advance in excess
-                        </Badge>
-                      ) : r.balance > 0 ? (
-                        <Badge tone="warn" dot>
-                          Balance payable
-                        </Badge>
-                      ) : (
-                        <Badge tone="ok" dot>
-                          Settled in full
-                        </Badge>
-                      )}
+                        the accounting Cr marker beside it. The settlement says
+                        the same in words under the amount. */}
+                    <TD numeric className="whitespace-nowrap py-[10px]">
+                      <span
+                        className={
+                          excessOnBill
+                            ? "block font-semibold text-ok"
+                            : r.balance > 0
+                              ? "block font-semibold text-ink"
+                              : "block text-label text-ink-3"
+                        }
+                      >
+                        {inr(Math.abs(r.balance))}
+                        {excessOnBill && <span className="ml-[3px] text-micro font-semibold text-ok">Cr</span>}
+                      </span>
+                      <span className="mt-[4px] flex justify-end">
+                        {excessOnBill ? (
+                          <StatusPill tone="ok">Advance in excess</StatusPill>
+                        ) : r.balance > 0 ? (
+                          <StatusPill tone="warn">Balance payable</StatusPill>
+                        ) : (
+                          <StatusPill tone="ok">Settled in full</StatusPill>
+                        )}
+                      </span>
                     </TD>
                     <TD className="text-right">
                       <Link
@@ -190,26 +190,26 @@ export default async function BillHistoryPage() {
               })}
             </TBody>
             <tfoot className="border-t-2 border-ink">
-              <TR className="hover:bg-transparent">
-                <TD
-                  colSpan={4}
-                  className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink"
-                >
+              <tr>
+                <TD colSpan={2} className="text-micro font-semibold uppercase tracking-[0.06em] text-ink">
                   Total across {rows.length} bill{rows.length === 1 ? "" : "s"}
                 </TD>
-                <TD numeric className="text-[14px] font-semibold">
+                <TD numeric className="whitespace-nowrap font-semibold">
                   {inr(gross)}
                 </TD>
-                <TD numeric className="text-[12.5px] font-semibold text-ink-2">
+                <TD numeric className="whitespace-nowrap text-label font-semibold text-ink-2">
                   {inr(patientShare)}
                 </TD>
-                <TD numeric className="text-[14px] font-semibold text-warn">
-                  {inr(due)}
+                <TD numeric className="py-[10px]">
+                  <span className={cn("block whitespace-nowrap font-semibold", due > 0 && "text-warn")}>
+                    {inr(due)}
+                  </span>
+                  <span className="mt-[2px] block text-caption text-ink-3">
+                    {excess > 0 ? `${inr(excess)} held in excess advances` : "No excess advances"}
+                  </span>
                 </TD>
-                <TD colSpan={2} className="text-[11px] text-ink-3">
-                  {excess > 0 ? `${inr(excess)} held in excess advances` : "No excess advances"}
-                </TD>
-              </TR>
+                <TD />
+              </tr>
             </tfoot>
           </Table>
         )}

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { confirmVoidBill, generateFinalBill } from "./support/final-bill";
 import { bookLatestFreeSlot, loginName, signInAs } from "./support/journey";
 import { pageShown } from "./support/ui";
 
@@ -166,11 +167,11 @@ test("bill: void with a reason, then reissue as a revision", async ({ page }) =>
   const priorVoids = Number(heading?.match(/\((\d+)\)/)?.[1] ?? 0);
 
   await page.locator('select[name="reason"]').selectOption("Incorrect charges posted");
-  await page.getByRole("button", { name: "Void Bill" }).click();
+  await confirmVoidBill(page);
   await expect(page.getByText(/voided\. Correct the charges/)).toBeVisible();
   await expect(page.getByText(`Voided Bills (${priorVoids + 1})`)).toBeVisible();
 
-  await page.getByRole("button", { name: "Generate Final Bill" }).click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${voided}$`));
   await expect(page.getByText(`-R${priorVoids + 1}`).first()).toBeVisible();
 });

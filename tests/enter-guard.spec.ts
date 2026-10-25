@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
+import { confirmVoidBill, generateFinalBill } from "./support/final-bill";
 import { CLAIM_STATUS, PREAUTH_STATUS } from "../src/lib/constants";
 import { inr } from "../src/lib/money";
 import { openRevisionForm, releaseReport } from "./support/lab-release";
@@ -27,6 +28,7 @@ import {
   selectField,
   startDischarge,
 } from "./support/ui";
+import { submitClaim } from "./support/submit-claim";
 
 /**
  * Owner decision, 20 Oct 2026: Enter never submits a consequential form.
@@ -406,13 +408,13 @@ test("claim outcome: Enter in Settled or Disallowed records nothing; Record Sett
   await open(page, `/billing/${encounterId}`);
   await page.getByRole("button", { name: /^Post All/ }).click();
   await toast(page, "All pending charges posted to the bill.");
-  await page.getByRole("button", { name: "Generate Final Bill" }).first().click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${encounterId}$`));
 
   await signInAs(page, "insurance");
   const here = `/insurance/claims/${encounterId}`;
   await open(page, here);
-  await page.getByRole("button", { name: /^Submit Claim/ }).click();
+  await submitClaim(page);
   await toast(page, "Claim submitted to the payer.");
 
   const outcome = page.locator('form:has(input[name="settledAmount"])');
@@ -849,11 +851,11 @@ test("reverse a charge on a voided bill: Enter in the note reverses nothing; Rev
   await control(addCharge, /^Rate/).fill("450");
   await addCharge.getByRole("button", { name: "Add Charge" }).click();
   await expect(lines(description)).toHaveCount(1);
-  await page.getByRole("button", { name: "Generate Final Bill" }).first().click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${encounterId}$`));
   await open(page, here);
   await page.locator('select[name="reason"]').selectOption("Incorrect charges posted");
-  await page.getByRole("button", { name: "Void Bill" }).click();
+  await confirmVoidBill(page);
   await toast(page, /voided\. Correct the charges/);
 
   const row = lines(description);

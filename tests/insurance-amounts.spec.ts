@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
+import { generateFinalBill } from "./support/final-bill";
 import { CLAIM_STATUS, PREAUTH_STATUS } from "../src/lib/constants";
 import { inr } from "../src/lib/money";
 import {
@@ -12,6 +13,7 @@ import {
   type Registered,
 } from "./support/journey";
 import { fillRemainingRequired, pageShown, parseRupees, rx } from "./support/ui";
+import { submitClaim } from "./support/submit-claim";
 
 /**
  * Owner decision D-17, option A (GAP-071; CD-7 and D3-4 in the UI Batch 2/3
@@ -183,13 +185,13 @@ test("claim: Settled and Disallowed start empty; Query and Reject need no amount
   await open(page, `/billing/${encounterId}`);
   await page.getByRole("button", { name: /^Post All/ }).click();
   await toast(page, "All pending charges posted to the bill.");
-  await page.getByRole("button", { name: "Generate Final Bill" }).first().click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${encounterId}$`));
 
   await signInAs(page, "insurance");
   const here = `/insurance/claims/${encounterId}`;
   await open(page, here);
-  await page.getByRole("button", { name: /^Submit Claim/ }).click();
+  await submitClaim(page);
   await toast(page, "Claim submitted to the payer.");
 
   const outcome = page.locator('form:has(input[name="settledAmount"])');

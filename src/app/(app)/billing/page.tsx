@@ -1,14 +1,16 @@
 import Link from "next/link";
-import { Receipt } from "lucide-react";
+import { CircleCheck, ClipboardList, Files, IndianRupee, ListPlus, Receipt, ReceiptText } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { getBillableEncounters } from "@/lib/billing";
 import { inr } from "@/lib/money";
-import { fmtDate } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { cn, fmtDate } from "@/lib/utils";
+import { Badge, StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
+import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { Figure } from "./_lib/figures";
+import { FigureCard, type FigureCardItem } from "@/components/figure-card";
+import { PatientCell } from "@/components/patient-cell";
+import { worklistAction } from "./_lib/worklist-action";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -16,8 +18,22 @@ export const dynamic = "force-dynamic";
 /**
  * §5.10 — the billing clerk's worklist. Discharged inpatients and consulted
  * outpatients, with what is still waiting to be posted on each and what it is
- * worth. The strip above the table is the desk's own position: how much work is
- * outstanding, and how much money is sitting un-invoiced behind it.
+ * worth. The figures above the table are the desk's own position: how much work
+ * is outstanding, and how much money is sitting un-invoiced behind it.
+ *
+ * Laid out as the released worklists are (#20-#22): the figures on the shared
+ * figure card, then the worklist with one identity cell per row (PatientCell,
+ * UI-06: the name opens the record, the visit type beside it, the UHID and the
+ * payer under it), so the amounts and the row's action stay in view at 1024px.
+ * Each row's state ("N to post" or "All posted") sits under its To Post amount.
+ *
+ * Oldest waiting first, by the Closed date (D-49, in getBillableEncounters).
+ * Each row has one action, named for the next step and primary only where a
+ * final bill is ready (D-49 / UI-40, ./_lib/worklist-action.ts).
+ *
+ * Test hooks: each row's links to /patients/<id> and /billing/<encounterId>;
+ * `data-closed-at` on each row (its Closed instant, ISO); the summary's
+ * "Encounters open" label followed by the row count.
  */
 export default async function BillingQueuePage() {
   await requirePageAccess();
@@ -30,157 +46,145 @@ export default async function BillingQueuePage() {
   const postedValue = rows.reduce((n, r) => n + r.postedTotal, 0);
   const readyToBill = rows.filter((r) => r.unbilledCount === 0).length;
 
+  const figures: FigureCardItem[] = [
+    { label: "Encounters open", value: rows.length, icon: ClipboardList },
+    {
+      label: "Charges to post",
+      value: pendingItems,
+      icon: ListPlus,
+      tone: pendingItems > 0 ? "warn" : "default",
+      note: `across ${rows.length - readyToBill} encounter${rows.length - readyToBill === 1 ? "" : "s"}`,
+    },
+    {
+      label: "Value to post",
+      value: inr(pendingValue),
+      icon: IndianRupee,
+      tone: pendingValue > 0 ? "warn" : "default",
+    },
+    { label: "Posted, not yet billed", value: inr(postedValue), icon: ReceiptText },
+    {
+      label: "Fully posted",
+      value: `${readyToBill} of ${rows.length}`,
+      icon: CircleCheck,
+      note: "ready for a final bill",
+    },
+  ];
+
   return (
     <>
       <PageHeader
         title="Billable Encounters"
         subtitle={
           rows.length
-            ? "Discharged inpatients and consulted outpatients waiting to be invoiced"
+            ? "Discharged inpatients and consulted outpatients waiting to be invoiced, oldest first"
             : "Nothing waiting to be billed"
         }
         actions={
           <Link href="/billing/history" className={buttonVariants({ variant: "secondary" })}>
+            <Files size={14} strokeWidth={2} aria-hidden />
             Bill History
           </Link>
         }
       />
 
-      {rows.length > 0 && (
-        <StatStrip>
-          <Figure label="Encounters open" value={rows.length} />
-          <Figure
-            label="Charges to post"
-            value={pendingItems}
-            tone={pendingItems > 0 ? "warn" : "default"}
-            note={`across ${rows.length - readyToBill} encounter${rows.length - readyToBill === 1 ? "" : "s"}`}
-          />
-          <Figure
-            label="Value to post"
-            value={inr(pendingValue)}
-            tone={pendingValue > 0 ? "warn" : "default"}
-          />
-          <Figure label="Posted, not yet billed" value={inr(postedValue)} />
-          <Figure
-            label="Fully posted"
-            value={`${readyToBill} of ${rows.length}`}
-            note="ready for a final bill"
-          />
-        </StatStrip>
-      )}
+      {rows.length > 0 && <FigureCard label="Billing summary" figures={figures} size="md" />}
 
       <Panel bodyClassName="p-0">
         {rows.length === 0 ? (
           <EmptyState
-            icon={<Receipt size={28} strokeWidth={1.5} />}
+            icon={<Receipt strokeWidth={1.75} />}
             title="No encounters awaiting billing"
             message="Encounters appear here once an inpatient is discharged or an outpatient consultation is complete. Bills already raised stay available in the history."
             action={
-              <Link href="/billing/history" className={buttonVariants({ variant: "primary" })}>
-                View bill history
+              <Link href="/billing/history" className={buttonVariants({ variant: "secondary" })}>
+                View Bill History
               </Link>
             }
           />
         ) : (
-          <Table>
+          <Table aria-label="Billable encounters">
             <THead>
-              <TR>
-                <TH>Patient / UHID</TH>
-                <TH className="w-[54px]">Type</TH>
-                <TH className="w-[170px]">Consultant</TH>
-                <TH className="w-[92px]">Closed</TH>
-                <TH className="w-[158px]">Payer</TH>
-                <TH className="w-[104px]">Status</TH>
-                <TH numeric className="w-[92px]">
+              <tr>
+                <TH className="min-w-[210px]">Patient</TH>
+                <TH className="min-w-[150px]">Consultant</TH>
+                <TH className="w-[1%]">Closed</TH>
+                <TH numeric className="w-[1%]">
                   To Post
                 </TH>
-                <TH numeric className="w-[96px]">
+                <TH numeric className="w-[1%]">
                   Posted
                 </TH>
-                <TH className="w-[104px]" />
-              </TR>
+                <TH className="w-[1%]" srLabel="Action" />
+              </tr>
             </THead>
             <TBody>
-              {rows.map((r) => (
-                <TR key={r.encounterId}>
-                  <TD className="whitespace-nowrap">
-                    <Link
-                      href={`/patients/${r.patientId}`}
-                      className="font-medium hover:text-accent hover:underline"
+              {rows.map((r) => {
+                const action = worklistAction(r);
+                return (
+                  <TR key={r.encounterId} data-closed-at={r.closedAt.toISOString()}>
+                    <TD className="py-[10px]">
+                      {/* One identity cell (UI-06): the name opens the record, the
+                          visit type beside it, the UHID and the payer under it. */}
+                      <PatientCell
+                        name={r.patientName}
+                        href={`/patients/${r.patientId}`}
+                        uhid={r.uhid}
+                        meta={r.payerName}
+                        trailing={<Badge tone="neutral">{r.type.toUpperCase()}</Badge>}
+                      />
+                    </TD>
+                    <TD className="py-[10px] text-label text-ink-2">
+                      {r.consultantName}
+                      <span className="block text-caption text-ink-3">{r.department}</span>
+                    </TD>
+                    <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtDate(r.closedAt)}</TD>
+                    <TD numeric className="whitespace-nowrap py-[10px]">
+                      {r.unbilledAmount > 0 ? (
+                        <span className="block font-semibold text-warn">{inr(r.unbilledAmount)}</span>
+                      ) : (
+                        <span className="block text-label text-ink-3">–</span>
+                      )}
+                      <span className="mt-[4px] flex justify-end">
+                        {r.unbilledCount > 0 ? (
+                          <StatusPill tone="warn">{r.unbilledCount} to post</StatusPill>
+                        ) : (
+                          <StatusPill tone="ok">All posted</StatusPill>
+                        )}
+                      </span>
+                    </TD>
+                    <TD
+                      numeric
+                      className={
+                        r.postedTotal > 0 ? "whitespace-nowrap font-semibold" : "text-label text-ink-3"
+                      }
                     >
-                      {r.patientName}
-                    </Link>
-                    <span className="tnum block text-[11px] leading-tight text-ink-3">
-                      {r.uhid}
-                    </span>
-                  </TD>
-                  <TD>
-                    <Badge tone="neutral">{r.type.toUpperCase()}</Badge>
-                  </TD>
-                  <TD className="whitespace-nowrap text-[12.5px] text-ink-2">
-                    {r.consultantName}
-                    <span className="block text-[11.5px] text-ink-3">{r.department}</span>
-                  </TD>
-                  <TD className="tnum whitespace-nowrap text-[12px] text-ink-2">
-                    {fmtDate(r.closedAt)}
-                  </TD>
-                  <TD className="whitespace-nowrap text-[12px] text-ink-2">{r.payerName}</TD>
-                  <TD>
-                    {r.unbilledCount > 0 ? (
-                      <Badge tone="warn" dot>
-                        {r.unbilledCount} to post
-                      </Badge>
-                    ) : (
-                      <Badge tone="ok" dot>
-                        All posted
-                      </Badge>
-                    )}
-                  </TD>
-                  <TD
-                    numeric
-                    className={
-                      r.unbilledAmount > 0
-                        ? "text-[13.5px] font-semibold text-warn"
-                        : "text-[12px] text-ink-3"
-                    }
-                  >
-                    {r.unbilledAmount > 0 ? inr(r.unbilledAmount) : "–"}
-                  </TD>
-                  <TD
-                    numeric
-                    className={
-                      r.postedTotal > 0 ? "text-[13.5px] font-semibold" : "text-[12px] text-ink-3"
-                    }
-                  >
-                    {r.postedTotal > 0 ? inr(r.postedTotal) : "–"}
-                  </TD>
-                  <TD className="text-right">
-                    <Link
-                      href={`/billing/${r.encounterId}`}
-                      className={buttonVariants({ variant: "primary", size: "sm" })}
-                    >
-                      Post Charges
-                    </Link>
-                  </TD>
-                </TR>
-              ))}
+                      {r.postedTotal > 0 ? inr(r.postedTotal) : "–"}
+                    </TD>
+                    <TD className="text-right">
+                      <Link
+                        href={`/billing/${r.encounterId}`}
+                        className={buttonVariants({ variant: action.primary ? "primary" : "secondary", size: "sm" })}
+                      >
+                        {action.label}
+                      </Link>
+                    </TD>
+                  </TR>
+                );
+              })}
             </TBody>
             <tfoot className="border-t-2 border-ink">
-              <TR className="hover:bg-transparent">
-                <TD
-                  colSpan={6}
-                  className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink"
-                >
+              <tr>
+                <TD colSpan={3} className="text-micro font-semibold uppercase tracking-[0.06em] text-ink">
                   Total across {rows.length} encounter{rows.length === 1 ? "" : "s"}
                 </TD>
-                <TD numeric className="text-[14px] font-semibold text-warn">
+                <TD numeric className={cn("whitespace-nowrap font-semibold", pendingValue > 0 && "text-warn")}>
                   {inr(pendingValue)}
                 </TD>
-                <TD numeric className="text-[14px] font-semibold">
+                <TD numeric className="whitespace-nowrap font-semibold">
                   {inr(postedValue)}
                 </TD>
                 <TD />
-              </TR>
+              </tr>
             </tfoot>
           </Table>
         )}

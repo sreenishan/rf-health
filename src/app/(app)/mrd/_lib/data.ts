@@ -69,6 +69,16 @@ export async function searchIcd(query: string, limit = 40): Promise<IcdCode[]> {
       .limit(limit);
 }
 
+/**
+ * The master's codes with these ids: the coder's choices carried through a new
+ * search (UI-20), so they come back ticked. An id the master does not hold
+ * drops out; no ids, no query.
+ */
+export async function icdCodesByIds(ids: number[]): Promise<IcdCode[]> {
+  if (ids.length === 0) return [];
+  return await db.select().from(icdCode).where(inArray(icdCode.id, ids));
+}
+
 /** Every chapter in the master, with how many codes sit in it. */
 export async function icdChapters(): Promise<{ chapter: string; codes: number }[]> {
   return await db
