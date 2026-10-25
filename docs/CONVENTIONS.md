@@ -265,7 +265,7 @@ workstreams produce one coherent application rather than seven dialects.
   that names what to pick ("Choose a payer…", "Choose a reason…"; owner
   decision D7 A, not a bare "Choose…") and stays `required`; nothing is
   chosen for them (UI-14).
-  Not yet converted (UI Batch 2): bed maintenance reason, admission type ('Planned'). Approved to start empty in the tidy-up release (owner decision D14): Book OPD Visit's walk-in 'Billed to' (Cash pre-selected) and the bed page's 'Reserve for an admission' (the first waiting request pre-selected).
+  Not yet converted: Book OPD Visit's walk-in 'Billed to' (Cash pre-selected) and the bed page's 'Reserve for an admission' (the first waiting request pre-selected), both approved to start empty in the tidy-up release (owner decision D14). The bed maintenance reason ("Choose a reason…") and the admission type ("Choose a type…") start empty since Wave 4.
   **Amounts start empty too** (owner decision D-17, GAP-071): the insurance
   Estimate, Amount approved, Settled and Disallowed carry no value; each is
   `required`, and a button whose outcome uses none of them is `formNoValidate`
@@ -414,7 +414,6 @@ on-brand by default.
   set italic with `PROMPT_PLACEHOLDER` from `@/lib/placeholder`
   (UI-03). The note templates and the discharge summary ask with prompts,
   set italic by TemplateForm (UI-B2-PREFILL, Wave 3).
-  Not yet converted (UI Batch 2): bed maintenance reason, admission type ('Planned').
 - **Buttons in Title Case** (owner decision D-50, UI-49): "Clear Filters",
   "Book OPD Visit", "Back to Day Grid"; after the first word, the short words
   (a, an, the, as, to, of, for, in, on, by, and, or) stay lower case. Card
