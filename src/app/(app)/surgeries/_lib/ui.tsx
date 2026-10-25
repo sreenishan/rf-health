@@ -58,12 +58,14 @@ function When({ row, now }: { row: SurgeryRow; now: Date }) {
       const at = row.scheduledAt;
       if (!at) return line("Not scheduled");
       const notClosed = row.status === SCHEDULED && at.getTime() < now.getTime();
+      // The warning takes a line of its own: on the time's line (nowrap in the table) it widened the When
+      // column by about 120px, enough at 1024 to push Open past the card behind a sideways scroll.
       return line(
         fmtDate(at),
         <>
           {fmtTime(at)}
           {row.durationMinutes ? ` · ${durationLabel(row.durationMinutes)}` : null}
-          {notClosed ? <span className="font-medium text-warn"> · started, not closed</span> : null}
+          {notClosed ? <span className="block font-medium text-warn">Started, not closed</span> : null}
         </>
       );
     }

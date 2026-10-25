@@ -77,6 +77,14 @@ test("the source: shared filter chips, the role's opening list, the planners as 
   }
 });
 
+test("the source: a scheduled case past its start says so on a line of its own, so the When column stays narrow", () => {
+  // On the time's line (nowrap in the table) "started, not closed" widened When by about 120px: at 1024 the
+  // Scheduled list then ran 20px past its card and Open went behind a sideways scroll.
+  const ui = read("src/app/(app)/surgeries/_lib/ui.tsx");
+  expect(ui).toContain('<span className="block font-medium text-warn">Started, not closed</span>');
+  expect(ui).not.toContain("· started, not closed");
+});
+
 /* ── D-53: the list each role opens on ───────────────────────────────────── */
 
 for (const role of ["front_desk", "nurse"] as Role[]) {
