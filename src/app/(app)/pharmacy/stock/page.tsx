@@ -13,7 +13,8 @@ import { SubmissionToken } from "@/components/submission-token";
 import { Input, Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { FigureValue } from "@/components/ui/stat";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_640, STACK_640_FOOT, stackCell } from "@/components/ui/stacked-table";
 import {
   EXPIRY_WARNING_DAYS,
   earliestReceivableExpiry,
@@ -28,6 +29,22 @@ import { BatchBadge, DASH } from "../_lib/ui";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * The ledger needs about 680px: a table from 640px of card (beside the rail at 1440, under it at 1024 and on a
+ * tablet) and stacked records below it (STACK_640: beside the rail at 1280, and on a phone), so a batch's
+ * quantity, value and state never go behind a sideways scroll. A drug and each of its batches are records of
+ * their own, the drug's tinted as its row is.
+ */
+const S = STACK_640;
+const FOOT = STACK_640_FOOT;
+const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(S, o, className);
+/** A figure: right-aligned in the table column, under its caption in a stacked record. */
+const NUM = "tnum tabular-nums @min-[640px]:text-right";
+/** A batch row is 44px in the table; its first cell is indented under the drug. */
+const BATCH = "@min-[640px]:h-[44px]";
+const BATCH_FIRST = "@min-[640px]:h-[44px] @min-[640px]:py-[6px] @min-[640px]:first:pl-[40px]";
 
 /**
  * Stock on hand — the drug master with every batch under it.
@@ -136,27 +153,34 @@ export default async function StockPage() {
               }
             />
           ) : (
-            <Table aria-label="Drug master and batches">
-              <THead>
-                <tr>
-                  <TH className="min-w-[200px]">Drug / Batch</TH>
-                  <TH numeric className="w-[1%]">
+            <div className="@container">
+            <Table role="table" aria-label="Drug master and batches" className={S.table}>
+              <THead role="rowgroup" className={S.head}>
+                <tr role="row">
+                  <TH role="columnheader" className="min-w-[200px]">
+                    Drug / Batch
+                  </TH>
+                  <TH role="columnheader" numeric className="w-[1%]">
                     On Hand
                   </TH>
-                  <TH numeric className="w-[1%]">
+                  <TH role="columnheader" numeric className="w-[1%]">
                     Reorder
                   </TH>
-                  <TH numeric className="w-[1%]">
+                  <TH role="columnheader" numeric className="w-[1%]">
                     Value
                   </TH>
-                  <TH className="w-[1%] min-w-[150px]">State</TH>
+                  <TH role="columnheader" className="w-[1%]">
+                    State
+                  </TH>
                 </tr>
               </THead>
 
               {rows.map((r) => (
-                <TBody key={r.drug.id}>
+                <TBody key={r.drug.id} role="rowgroup" className={S.body}>
                   <TR
+                    role="row"
                     className={cn(
+                      S.row,
                       "border-t border-line-2",
                       r.outOfStock
                         ? "bg-critical-soft/50 hover:bg-critical-soft/60"
@@ -165,7 +189,7 @@ export default async function StockPage() {
                           : "bg-surface-3/70 hover:bg-surface-3"
                     )}
                   >
-                    <TD className="py-[10px]">
+                    <td role="cell" className={cell("@min-[640px]:py-[10px]", { full: true })}>
                       <span className="font-semibold text-ink">{r.drug.name}</span>
                       {r.drug.scheduleClass && (
                         <span className="ml-[6px] text-micro font-semibold uppercase tracking-[0.06em] text-ink-3">
@@ -177,21 +201,21 @@ export default async function StockPage() {
                         {r.drug.strength ? ` · ${r.drug.strength}` : ""} ·{" "}
                         <span className="tnum">{inr(r.drug.unitRate)}</span> / {unitNoun(r.drug.form, 1)}
                       </span>
-                    </TD>
-                    <TD numeric>
+                    </td>
+                    <td role="cell" data-label="On Hand" className={cell(NUM, { label: true })}>
                       <FigureValue
                         value={r.onHand}
                         size="xs"
                         tone={r.outOfStock ? "critical" : r.belowReorder ? "warn" : "default"}
                       />
-                    </TD>
-                    <TD numeric className="text-label text-ink-3">
+                    </td>
+                    <td role="cell" data-label="Reorder" className={cell(cn(NUM, "text-label text-ink-3"), { label: true })}>
                       {r.drug.reorderLevel}
-                    </TD>
-                    <TD numeric className="whitespace-nowrap text-label font-medium text-ink">
+                    </td>
+                    <td role="cell" data-label="Value" className={cell(cn(NUM, "whitespace-nowrap text-label font-medium text-ink"), { label: true })}>
                       {inr(r.value)}
-                    </TD>
-                    <TD className="py-[10px]">
+                    </td>
+                    <td role="cell" data-label="State" className={cell("@min-[640px]:min-w-[150px] @min-[640px]:py-[10px]", { label: true })}>
                       <span className="flex flex-wrap items-center gap-[4px]">
                         {r.outOfStock ? (
                           <StatusPill tone="critical">Out of stock</StatusPill>
@@ -206,19 +230,19 @@ export default async function StockPage() {
                           </StatusPill>
                         )}
                       </span>
-                    </TD>
+                    </td>
                   </TR>
 
                   {r.batches.length === 0 ? (
-                    <TR>
-                      <TD colSpan={5} className={cn("h-[36px] first:pl-[40px]", NOTE)}>
+                    <TR role="row" className={S.row}>
+                      <td role="cell" colSpan={5} className={cell(cn("@min-[640px]:h-[36px] @min-[640px]:first:pl-[40px]", NOTE), { full: true })}>
                         No batch has ever been received for this item.
-                      </TD>
+                      </td>
                     </TR>
                   ) : (
                     r.batches.map((b) => (
-                      <TR key={b.id}>
-                        <TD className="h-[44px] py-[6px] first:pl-[40px]">
+                      <TR key={b.id} role="row" className={S.row}>
+                        <td role="cell" className={cell(BATCH_FIRST, { full: true })}>
                           <span className="tnum text-body-sm font-medium text-ink">{b.batchNo}</span>
                           <span className="tnum text-body-sm text-ink-3"> · exp {fmtDate(b.expiryAt)}</span>
                           <span className={cn("block", NOTE)}>
@@ -226,43 +250,46 @@ export default async function StockPage() {
                               ? "fully issued"
                               : `${b.qtyOnHand} ${unitNoun(r.drug.form, b.qtyOnHand)} on the shelf`}
                           </span>
-                        </TD>
-                        <TD
-                          numeric
-                          className={cn(
-                            "h-[44px] text-body-sm",
-                            b.state === "expired" ? "text-critical line-through" : "text-ink"
+                        </td>
+                        <td
+                          role="cell"
+                          data-label="On Hand"
+                          className={cell(
+                            cn(BATCH, NUM, "text-body-sm", b.state === "expired" ? "text-critical line-through" : "text-ink"),
+                            { label: true }
                           )}
                         >
                           {b.qtyOnHand}
-                        </TD>
-                        <TD className="h-[44px]" />
-                        <TD numeric className="h-[44px] whitespace-nowrap text-label text-ink-3">
+                        </td>
+                        {/* No reorder level of its own: the drug's row above carries it. */}
+                        <td role="cell" className={cell(cn(BATCH, "hidden @min-[640px]:table-cell"))} />
+                        <td role="cell" data-label="Value" className={cell(cn(BATCH, NUM, "whitespace-nowrap text-label text-ink-3"), { label: true })}>
                           {b.state === "expired" ? DASH : inr(b.qtyOnHand * r.drug.unitRate)}
-                        </TD>
-                        <TD className="h-[44px]">{b.qtyOnHand > 0 ? <BatchBadge batch={b} /> : null}</TD>
+                        </td>
+                        <td role="cell" data-label={b.qtyOnHand > 0 ? "State" : undefined} className={cell(BATCH, { label: b.qtyOnHand > 0 })}>
+                          {b.qtyOnHand > 0 ? <BatchBadge batch={b} /> : null}
+                        </td>
                       </TR>
                     ))
                   )}
                 </TBody>
               ))}
 
-              <tfoot className="border-t-2 border-ink">
-                <tr>
-                  <TD className="text-micro font-semibold uppercase tracking-[0.06em] text-ink">
-                    {totals.drugs} stock items
-                  </TD>
-                  <TD numeric>
+              <tfoot className={FOOT.foot}>
+                <tr className={FOOT.row}>
+                  <td className={cn(FOOT.cell, FOOT.title)}>{totals.drugs} stock items</td>
+                  <td data-label="On Hand" className={cn(FOOT.cell, FOOT.figure)}>
                     <FigureValue value={totals.units} size="xs" />
-                  </TD>
-                  <TD />
-                  <TD numeric className="whitespace-nowrap">
+                  </td>
+                  <td className={cn(FOOT.cell, "hidden @min-[640px]:table-cell")} />
+                  <td data-label="Value" className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap")}>
                     <FigureValue value={inr(totals.value)} size="xs" />
-                  </TD>
-                  <TD />
+                  </td>
+                  <td className={cn(FOOT.cell, "hidden @min-[640px]:table-cell")} />
                 </tr>
               </tfoot>
             </Table>
+            </div>
           )}
         </Panel>
 

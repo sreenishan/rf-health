@@ -16,7 +16,8 @@ import { SubmissionToken } from "@/components/submission-token";
 import { Input, Label, Select } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { StatValue } from "@/components/ui/stat";
-import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_860, STACK_860_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { BackLink } from "@/components/back-link";
 import { PatientHeader } from "@/components/patient-header";
 import {
@@ -34,6 +35,21 @@ import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { parseId } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * The prescription (with its 320px Issue column) and the issue log need about 840 and 780px. The rail beside
+ * them from 1280px leaves the main column about 600 to 760px, so they are tables from 860px of card (a 1024
+ * window, where the rail stacks under them) and stacked records below it (STACK_860): the batch, the quantity,
+ * Issue and the totals never go behind a sideways scroll.
+ */
+const S = STACK_860;
+const FOOT = STACK_860_FOOT;
+const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(S, o, className);
+/** The prescription's cells sit on 12px of padding, from the top, in the table; a stacked record sets its own. */
+const TOP = "@min-[860px]:py-[12px] @min-[860px]:align-top";
+/** A figure: right-aligned in the table column, under its caption in a stacked record. */
+const NUM = "tnum tabular-nums @min-[860px]:text-right";
 
 /**
  * The dispensing sheet for one encounter.
@@ -164,84 +180,95 @@ export default async function DispensePage({
             }
             bodyClassName="p-0"
           >
-            <Table aria-label="Prescription lines">
-              <THead className={outstanding ? "bg-warn-soft [&_th]:border-warn-border" : undefined}>
-                <tr>
-                  <TH className="min-w-[200px]">Drug · dose, frequency, duration</TH>
-                  <TH numeric className="w-[1%]">
-                    Rx
-                  </TH>
-                  <TH numeric className="w-[1%]">
-                    Issued
-                  </TH>
-                  <TH numeric className="w-[1%]">
-                    Due
-                  </TH>
-                  <TH className="w-[320px]">{issues ? "Issue from batch" : "Issue"}</TH>
-                </tr>
-              </THead>
-              <TBody>
-                {sheet.lines.map((line) => (
-                  <TR key={line.rx.id}>
-                    <TD className="py-[12px] align-top">
-                      <div className="font-medium leading-[20px] text-ink">{line.rx.drugName}</div>
-                      <div className="mt-[2px] text-caption text-ink-3">
-                        {line.rx.dose} · {line.rx.frequency} · {line.rx.duration}
-                      </div>
-                      <LineIdentity line={line} />
-                    </TD>
-                    <TD numeric className="py-[12px] align-top text-ink-2">
-                      {line.rx.quantity}
-                      {line.source === "prescribed" && line.drug ? (
-                        <span className="block text-caption font-normal text-ink-3">
-                          {unitNoun(line.drug.form, line.rx.quantity)}
-                        </span>
-                      ) : (
-                        // Written without a drug-master item, so in no stated
-                        // unit: a stock item chosen later does not supply one.
-                        <span className="block text-caption font-normal text-ink-3">
-                          unit not stated by prescriber
-                        </span>
-                      )}
-                    </TD>
-                    <TD numeric className={cn("py-[12px] align-top", line.dispensed > 0 && "font-medium text-ok")}>
-                      {line.dispensed > 0 ? line.dispensed : DASH}
-                    </TD>
-                    <TD
-                      numeric
-                      className={cn("py-[12px] align-top", line.outstanding > 0 && "font-semibold text-warn")}
-                    >
-                      {line.outstanding > 0 ? line.outstanding : DASH}
-                    </TD>
-                    <TD className="py-[10px] align-top">
-                      <IssueControl
-                        line={line}
-                        drugs={sheet.drugs}
-                        encounterId={encounterId}
-                        disabled={isBilled}
-                        canIssue={issues}
-                        canMap={maps}
-                      />
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-              <tfoot className="border-t-2 border-ink">
-                <tr>
-                  <TD className="text-micro font-semibold uppercase tracking-[0.06em] text-ink">Total units</TD>
-                  <TD numeric className="font-semibold">
-                    {sheet.qtyPrescribed}
-                  </TD>
-                  <TD numeric className="font-semibold text-ok">
-                    {sheet.qtyDispensed}
-                  </TD>
-                  <TD numeric className="font-semibold text-warn">
-                    {sheet.qtyOutstanding}
-                  </TD>
-                  <TD />
-                </tr>
-              </tfoot>
-            </Table>
+            <div className="@container">
+              <Table role="table" aria-label="Prescription lines" className={S.table}>
+                <THead role="rowgroup" className={cn(S.head, outstanding && "bg-warn-soft [&_th]:border-warn-border")}>
+                  <tr role="row">
+                    <TH role="columnheader" className="min-w-[200px]">
+                      Drug · dose, frequency, duration
+                    </TH>
+                    <TH role="columnheader" numeric className="w-[1%]">
+                      Rx
+                    </TH>
+                    <TH role="columnheader" numeric className="w-[1%]">
+                      Issued
+                    </TH>
+                    <TH role="columnheader" numeric className="w-[1%]">
+                      Due
+                    </TH>
+                    <TH role="columnheader" className="w-[320px]">
+                      {issues ? "Issue from batch" : "Issue"}
+                    </TH>
+                  </tr>
+                </THead>
+                <TBody role="rowgroup" className={S.body}>
+                  {sheet.lines.map((line) => (
+                    <TR key={line.rx.id} role="row" className={S.row}>
+                      <td role="cell" className={cell(TOP, { full: true })}>
+                        <div className="font-medium leading-[20px] text-ink">{line.rx.drugName}</div>
+                        <div className="mt-[2px] text-caption text-ink-3">
+                          {line.rx.dose} · {line.rx.frequency} · {line.rx.duration}
+                        </div>
+                        <LineIdentity line={line} />
+                      </td>
+                      <td role="cell" data-label="Rx" className={cell(cn(TOP, NUM, "text-ink-2"), { label: true })}>
+                        {line.rx.quantity}
+                        {line.source === "prescribed" && line.drug ? (
+                          <span className="block text-caption font-normal text-ink-3">
+                            {unitNoun(line.drug.form, line.rx.quantity)}
+                          </span>
+                        ) : (
+                          // Written without a drug-master item, so in no stated
+                          // unit: a stock item chosen later does not supply one.
+                          <span className="block text-caption font-normal text-ink-3">
+                            unit not stated by prescriber
+                          </span>
+                        )}
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Issued"
+                        className={cell(cn(TOP, NUM, line.dispensed > 0 && "font-medium text-ok"), { label: true })}
+                      >
+                        {line.dispensed > 0 ? line.dispensed : DASH}
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Due"
+                        className={cell(cn(TOP, NUM, line.outstanding > 0 && "font-semibold text-warn"), { label: true })}
+                      >
+                        {line.outstanding > 0 ? line.outstanding : DASH}
+                      </td>
+                      <td role="cell" className={cell("@min-[860px]:py-[10px] @min-[860px]:align-top", { full: true })}>
+                        <IssueControl
+                          line={line}
+                          drugs={sheet.drugs}
+                          encounterId={encounterId}
+                          disabled={isBilled}
+                          canIssue={issues}
+                          canMap={maps}
+                        />
+                      </td>
+                    </TR>
+                  ))}
+                </TBody>
+                <tfoot className={FOOT.foot}>
+                  <tr className={FOOT.row}>
+                    <td className={cn(FOOT.cell, FOOT.title)}>Total units</td>
+                    <td data-label="Rx" className={cn(FOOT.cell, FOOT.figure, "font-semibold")}>
+                      {sheet.qtyPrescribed}
+                    </td>
+                    <td data-label="Issued" className={cn(FOOT.cell, FOOT.figure, "font-semibold text-ok")}>
+                      {sheet.qtyDispensed}
+                    </td>
+                    <td data-label="Due" className={cn(FOOT.cell, FOOT.figure, "font-semibold text-warn")}>
+                      {sheet.qtyOutstanding}
+                    </td>
+                    <td className={cn(FOOT.cell, "hidden @min-[860px]:table-cell")} />
+                  </tr>
+                </tfoot>
+              </Table>
+            </div>
           </Panel>
 
           {/* ── What has gone out ──────────────────────────────────────────── */}
@@ -269,55 +296,76 @@ export default async function DispensePage({
                   : "Nothing issued yet. The pharmacy issues each line from a batch, and every issue is listed here."}
               </p>
             ) : (
-              <Table aria-label="Medicines issued on this encounter">
-                <THead>
-                  <tr>
-                    <TH className="w-[1%]">Issued</TH>
-                    <TH className="min-w-[160px]">Drug</TH>
-                    <TH className="w-[1%]">Batch</TH>
-                    <TH numeric className="w-[1%]">
-                      Qty
-                    </TH>
-                    <TH numeric className="w-[1%]">
-                      Rate
-                    </TH>
-                    <TH numeric className="w-[1%]">
-                      Amount
-                    </TH>
-                  </tr>
-                </THead>
-                <TBody>
-                  {sheet.issues.map((i) => (
-                    <TR key={i.id}>
-                      <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtDateTime(i.dispensedAt)}</TD>
-                      <TD className="text-body-sm">{i.drugName}</TD>
-                      <TDCode>
-                        {i.batchNo ?? "–"}
-                        {i.expiryAt && <span className="text-ink-3"> · exp {fmtDate(i.expiryAt)}</span>}
-                      </TDCode>
-                      <TD numeric className="font-medium">
-                        {i.qty}
-                      </TD>
-                      <TD numeric className="whitespace-nowrap text-label text-ink-2">
-                        {inr(i.rate)}
-                      </TD>
-                      <TD numeric className="whitespace-nowrap font-semibold">
-                        {inr(i.amount)}
-                      </TD>
-                    </TR>
-                  ))}
-                </TBody>
-                <tfoot className="border-t-2 border-ink">
-                  <tr>
-                    <TD colSpan={5} className="text-micro font-semibold uppercase tracking-[0.06em] text-ink">
-                      Charged to this bill as Pharmacy
-                    </TD>
-                    <TD numeric className="whitespace-nowrap text-card-title font-semibold">
-                      {inr(sheet.issuedValue)}
-                    </TD>
-                  </tr>
-                </tfoot>
-              </Table>
+              <div className="@container">
+                <Table role="table" aria-label="Medicines issued on this encounter" className={S.table}>
+                  <THead role="rowgroup" className={S.head}>
+                    <tr role="row">
+                      <TH role="columnheader" className="w-[1%]">
+                        Issued
+                      </TH>
+                      <TH role="columnheader" className="min-w-[160px]">
+                        Drug
+                      </TH>
+                      <TH role="columnheader" className="w-[1%]">
+                        Batch
+                      </TH>
+                      <TH role="columnheader" numeric className="w-[1%]">
+                        Qty
+                      </TH>
+                      <TH role="columnheader" numeric className="w-[1%]">
+                        Rate
+                      </TH>
+                      <TH role="columnheader" numeric className="w-[1%]">
+                        Amount
+                      </TH>
+                    </tr>
+                  </THead>
+                  <TBody role="rowgroup" className={S.body}>
+                    {sheet.issues.map((i) => (
+                      <TR key={i.id} role="row" className={S.row}>
+                        <td
+                          role="cell"
+                          data-label="Issued"
+                          className={cell("whitespace-nowrap text-label tnum text-ink-2", { label: true })}
+                        >
+                          {fmtDateTime(i.dispensedAt)}
+                        </td>
+                        {/* The drug leads a stacked record (order applies to the grid only). */}
+                        <td role="cell" className={cell("order-first text-body-sm @min-[860px]:order-none", { full: true })}>
+                          {i.drugName}
+                        </td>
+                        <td
+                          role="cell"
+                          data-label="Batch"
+                          className={cell("font-mono text-label tnum text-ink-2 @min-[860px]:whitespace-nowrap", { label: true })}
+                        >
+                          {i.batchNo ?? "–"}
+                          {i.expiryAt && <span className="text-ink-3"> · exp {fmtDate(i.expiryAt)}</span>}
+                        </td>
+                        <td role="cell" data-label="Qty" className={cell(cn(NUM, "font-medium"), { label: true })}>
+                          {i.qty}
+                        </td>
+                        <td role="cell" data-label="Rate" className={cell(cn(NUM, "whitespace-nowrap text-label text-ink-2"), { label: true })}>
+                          {inr(i.rate)}
+                        </td>
+                        <td role="cell" data-label="Amount" className={cell(cn(NUM, "whitespace-nowrap font-semibold"), { label: true })}>
+                          {inr(i.amount)}
+                        </td>
+                      </TR>
+                    ))}
+                  </TBody>
+                  <tfoot className={FOOT.foot}>
+                    <tr className={FOOT.row}>
+                      <td colSpan={5} className={cn(FOOT.cell, FOOT.title)}>
+                        Charged to this bill as Pharmacy
+                      </td>
+                      <td className={cn(FOOT.cell, "tnum tabular-nums whitespace-nowrap text-card-title font-semibold @min-[860px]:text-right")}>
+                        {inr(sheet.issuedValue)}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </Table>
+              </div>
             )}
           </Panel>
         </div>

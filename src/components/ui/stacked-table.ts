@@ -174,3 +174,74 @@ export const STACK_1080: StackClasses = {
   // Full width in two columns; one of three (or four) from 600px, beside the last facts.
   end: "col-span-2 text-left @min-[600px]:col-span-1 @min-[1080px]:text-right",
 };
+
+/** A totals row (`<tfoot>`) under a stacked table: its cells, its title and its captioned figures. */
+export type StackFootClasses = {
+  /** On the tfoot. */
+  foot: string;
+  /** On its one tr: a table row from the breakpoint, one wrapping line of figures below it. */
+  row: string;
+  /** On every cell. */
+  cell: string;
+  /** With `cell`: the row's title ("Outstanding across 3 encounters"), a line of its own while stacked. */
+  title: string;
+  /** With `cell`: a figure, right-aligned in the table, under its caption (`data-label`) while stacked. */
+  figure: string;
+};
+
+export const STACK_640_FOOT: StackFootClasses = {
+  foot: "block border-t-2 border-ink @min-[640px]:table-footer-group",
+  row: [
+    "flex flex-wrap items-end gap-x-[24px] gap-y-[8px] px-gutter-sm py-[12px] sm:px-gutter",
+    "@min-[640px]:table-row @min-[640px]:p-0",
+  ].join(" "),
+  cell: [
+    "block text-ink",
+    "@min-[640px]:table-cell @min-[640px]:h-[48px] @min-[640px]:px-[12px] @min-[640px]:align-middle",
+    "@min-[640px]:first:pl-gutter @min-[640px]:last:pr-gutter",
+  ].join(" "),
+  title: "basis-full text-micro font-semibold uppercase tracking-[0.06em] text-ink",
+  figure: [
+    "tnum tabular-nums @min-[640px]:text-right",
+    "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
+    "before:content-[attr(data-label)] @min-[640px]:before:content-none",
+  ].join(" "),
+};
+
+export const STACK_860_FOOT: StackFootClasses = {
+  foot: "block border-t-2 border-ink @min-[860px]:table-footer-group",
+  row: [
+    "flex flex-wrap items-end gap-x-[24px] gap-y-[8px] px-gutter-sm py-[12px] sm:px-gutter",
+    "@min-[860px]:table-row @min-[860px]:p-0",
+  ].join(" "),
+  cell: [
+    "block text-ink",
+    "@min-[860px]:table-cell @min-[860px]:h-[48px] @min-[860px]:px-[12px] @min-[860px]:align-middle",
+    "@min-[860px]:first:pl-gutter @min-[860px]:last:pr-gutter",
+  ].join(" "),
+  title: "basis-full text-micro font-semibold uppercase tracking-[0.06em] text-ink",
+  figure: [
+    "tnum tabular-nums @min-[860px]:text-right",
+    "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
+    "before:content-[attr(data-label)] @min-[860px]:before:content-none",
+  ].join(" "),
+};
+
+export const STACK_1080_FOOT: StackFootClasses = {
+  foot: "block border-t-2 border-ink @min-[1080px]:table-footer-group",
+  row: [
+    "flex flex-wrap items-end gap-x-[24px] gap-y-[8px] px-gutter-sm py-[12px] sm:px-gutter",
+    "@min-[1080px]:table-row @min-[1080px]:p-0",
+  ].join(" "),
+  cell: [
+    "block text-ink",
+    "@min-[1080px]:table-cell @min-[1080px]:h-[48px] @min-[1080px]:px-[12px] @min-[1080px]:align-middle",
+    "@min-[1080px]:first:pl-gutter @min-[1080px]:last:pr-gutter",
+  ].join(" "),
+  title: "basis-full text-micro font-semibold uppercase tracking-[0.06em] text-ink",
+  figure: [
+    "tnum tabular-nums @min-[1080px]:text-right",
+    "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
+    "before:content-[attr(data-label)] @min-[1080px]:before:content-none",
+  ].join(" "),
+};

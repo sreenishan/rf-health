@@ -2,11 +2,12 @@ import Link from "next/link";
 import { AlertTriangle, Boxes, IndianRupee, ListChecks, PackageX, Pill, Users } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { inr } from "@/lib/money";
-import { fmtDate, fmtDateTime } from "@/lib/utils";
+import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
 import { StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
-import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_1080, STACK_1080_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { ListSearch, ListSearchEmpty } from "@/components/list-search";
 import { PatientCell } from "@/components/patient-cell";
@@ -21,6 +22,19 @@ import { requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * Both lists need about 1,000px: tables from 1080px of card (a 1440 window), stacked records below it
+ * (STACK_1080), so the shelf state, Dispense and the totals never go behind a sideways scroll.
+ */
+const S = STACK_1080;
+const FOOT = STACK_1080_FOOT;
+const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(S, o, className);
+/** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
+const ROOMY = "@min-[1080px]:py-[10px]";
+/** A figure: right-aligned in the table column, under its caption in a stacked record. */
+const NUM = "tnum tabular-nums @min-[1080px]:text-right";
 
 /**
  * The dispensing counter's worklist: every encounter carrying a prescription
@@ -172,90 +186,107 @@ export default async function DispensingWorklistPage({
                   message="Search by the patient's name or UHID."
                 />
               ) : (
-                <Table aria-label="Encounters awaiting issue">
-                  <THead className="bg-warn-soft [&_th]:border-warn-border">
-                    <tr>
-                      <TH className="min-w-[200px]">Patient</TH>
-                      <TH className="min-w-[160px]">Consultant</TH>
-                      <TH className="w-[1%]">Prescribed</TH>
-                      <TH numeric className="w-[1%]">
-                        Lines
-                      </TH>
-                      <TH numeric className="w-[1%]">
-                        Units
-                      </TH>
-                      <TH numeric className="w-[1%]">
-                        Value
-                      </TH>
-                      <TH className="w-[1%]">Shelf</TH>
-                      <TH className="w-[1%]" srLabel="Action" />
-                    </tr>
-                  </THead>
-                  <TBody>
-                    {shown.map((r) => (
-                      <TR key={r.encounterId} className="hover:bg-warn-soft/40">
-                        <TD className="py-[10px]">
-                          {/* One identity cell (UI-06): the name opens the record; the UHID and the visit type under it. */}
-                          <PatientCell
-                            name={r.patientName}
-                            href={`/patients/${r.patientId}`}
-                            uhid={r.uhid}
-                            meta={r.type.toUpperCase()}
-                          />
-                        </TD>
-                        <TD className="py-[10px] text-label text-ink-2">
-                          {r.consultantName}
-                          <span className="block text-caption text-ink-3">{r.department}</span>
-                        </TD>
-                        <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtDate(r.waitingSince)}</TD>
-                        <TD numeric className="whitespace-nowrap font-semibold text-warn">
-                          {r.linesOutstanding}
-                          <span className="text-caption font-normal text-ink-3"> / {r.lines}</span>
-                        </TD>
-                        <TD numeric className="font-semibold">
-                          {r.qtyOutstanding}
-                        </TD>
-                        <TD numeric className="whitespace-nowrap text-label text-ink-2">
-                          {inr(r.valueOutstanding)}
-                        </TD>
-                        <TD className="py-[10px]">
-                          <span className="flex flex-col items-start gap-[4px]">
-                            {r.blockedLines > 0 && <StatusPill tone="critical">{r.blockedLines} without stock</StatusPill>}
-                            {r.unmappedLines > 0 && <StatusPill tone="warn">{r.unmappedLines} not mapped</StatusPill>}
-                            {r.blockedLines === 0 && r.unmappedLines === 0 && (
-                              <StatusPill tone="ok">Stock available</StatusPill>
-                            )}
-                          </span>
-                        </TD>
-                        <TD className="text-right">
-                          <Link
-                            href={`/pharmacy/${r.encounterId}`}
-                            className={buttonVariants({ variant: dispenses ? "primary" : "secondary", size: "sm" })}
+                <div className="@container">
+                  <Table role="table" aria-label="Encounters awaiting issue" className={S.table}>
+                    <THead role="rowgroup" className={cn(S.head, "bg-warn-soft [&_th]:border-warn-border")}>
+                      <tr role="row">
+                        <TH role="columnheader" className="min-w-[200px]">
+                          Patient
+                        </TH>
+                        <TH role="columnheader" className="min-w-[160px]">
+                          Consultant
+                        </TH>
+                        <TH role="columnheader" className="w-[1%]">
+                          Prescribed
+                        </TH>
+                        <TH role="columnheader" numeric className="w-[1%]">
+                          Lines
+                        </TH>
+                        <TH role="columnheader" numeric className="w-[1%]">
+                          Units
+                        </TH>
+                        <TH role="columnheader" numeric className="w-[1%]">
+                          Value
+                        </TH>
+                        <TH role="columnheader" className="w-[1%]">
+                          Shelf
+                        </TH>
+                        <TH role="columnheader" className="w-[1%]" srLabel="Action" />
+                      </tr>
+                    </THead>
+                    <TBody role="rowgroup" className={S.body}>
+                      {shown.map((r) => (
+                        <TR key={r.encounterId} role="row" className={cn(S.row, "hover:bg-warn-soft/40")}>
+                          <td role="cell" className={cell(ROOMY, { full: true })}>
+                            {/* One identity cell (UI-06): the name opens the record; the UHID and the visit type under it. */}
+                            <PatientCell
+                              name={r.patientName}
+                              href={`/patients/${r.patientId}`}
+                              uhid={r.uhid}
+                              meta={r.type.toUpperCase()}
+                            />
+                          </td>
+                          <td role="cell" data-label="Consultant" className={cell(cn(ROOMY, "text-label text-ink-2"), { label: true })}>
+                            {r.consultantName}
+                            <span className="block text-caption text-ink-3">{r.department}</span>
+                          </td>
+                          <td
+                            role="cell"
+                            data-label="Prescribed"
+                            className={cell("whitespace-nowrap text-label tnum text-ink-2", { label: true })}
                           >
-                            {dispenses ? "Dispense" : "View"}
-                          </Link>
-                        </TD>
-                      </TR>
-                    ))}
-                  </TBody>
-                  <tfoot className="border-t-2 border-ink">
-                    <tr>
-                      <TD colSpan={3} className="text-micro font-semibold uppercase tracking-[0.06em] text-ink">
-                        Outstanding across {shown.length} encounter{shown.length === 1 ? "" : "s"}
-                      </TD>
-                      <TD numeric className="font-semibold text-warn">
-                        {shownLines}
-                      </TD>
-                      <TD numeric className="font-semibold">
-                        {shownUnits}
-                      </TD>
-                      <TD numeric className="whitespace-nowrap font-semibold">
-                        {inr(shownValue)}
-                      </TD>
-                      <TD colSpan={2} />
-                    </tr>
-                  </tfoot>
-                </Table>
+                            {fmtDate(r.waitingSince)}
+                          </td>
+                          <td role="cell" data-label="Lines" className={cell(cn(NUM, "whitespace-nowrap font-semibold text-warn"), { label: true })}>
+                            {r.linesOutstanding}
+                            <span className="text-caption font-normal text-ink-3"> / {r.lines}</span>
+                          </td>
+                          <td role="cell" data-label="Units" className={cell(cn(NUM, "font-semibold"), { label: true })}>
+                            {r.qtyOutstanding}
+                          </td>
+                          <td role="cell" data-label="Value" className={cell(cn(NUM, "whitespace-nowrap text-label text-ink-2"), { label: true })}>
+                            {inr(r.valueOutstanding)}
+                          </td>
+                          <td role="cell" data-label="Shelf" className={cell(ROOMY, { label: true })}>
+                            <span className="flex flex-col items-start gap-[4px]">
+                              {r.blockedLines > 0 && <StatusPill tone="critical">{r.blockedLines} without stock</StatusPill>}
+                              {r.unmappedLines > 0 && <StatusPill tone="warn">{r.unmappedLines} not mapped</StatusPill>}
+                              {r.blockedLines === 0 && r.unmappedLines === 0 && (
+                                <StatusPill tone="ok">Stock available</StatusPill>
+                              )}
+                            </span>
+                          </td>
+                          <td role="cell" className={cell(undefined, { end: true })}>
+                            <Link
+                              href={`/pharmacy/${r.encounterId}`}
+                              className={buttonVariants({ variant: dispenses ? "primary" : "secondary", size: "sm" })}
+                            >
+                              {dispenses ? "Dispense" : "View"}
+                            </Link>
+                          </td>
+                        </TR>
+                      ))}
+                    </TBody>
+                    {/* The totals: a table row from 1080px of card, one line of captioned figures in a stacked list. */}
+                    <tfoot className={FOOT.foot}>
+                      <tr className={FOOT.row}>
+                        <td colSpan={3} className={cn(FOOT.cell, FOOT.title)}>
+                          Outstanding across {shown.length} encounter{shown.length === 1 ? "" : "s"}
+                        </td>
+                        <td data-label="Lines" className={cn(FOOT.cell, FOOT.figure, "font-semibold text-warn")}>
+                          {shownLines}
+                        </td>
+                        <td data-label="Units" className={cn(FOOT.cell, FOOT.figure, "font-semibold")}>
+                          {shownUnits}
+                        </td>
+                        <td data-label="Value" className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap font-semibold")}>
+                          {inr(shownValue)}
+                        </td>
+                        <td colSpan={2} className={cn(FOOT.cell, "hidden @min-[1080px]:table-cell")} />
+                      </tr>
+                    </tfoot>
+                  </Table>
+                </div>
               )}
             </>
           )}
@@ -275,50 +306,73 @@ export default async function DispensingWorklistPage({
               title="Nothing has been issued yet. Open an encounter above, choose a batch and issue against a prescription line: the issue appears here, the batch quantity falls by what went out, and the charge lands on that patient's bill."
             />
           ) : (
-            <Table aria-label="Recently issued medicines">
-              <THead>
-                <tr>
-                  <TH className="w-[1%]">Issued</TH>
-                  <TH className="min-w-[180px]">Patient</TH>
-                  <TH className="min-w-[160px]">Drug</TH>
-                  <TH className="w-[1%]">Batch</TH>
-                  <TH numeric className="w-[1%]">
-                    Qty
-                  </TH>
-                  <TH numeric className="w-[1%]">
-                    Rate
-                  </TH>
-                  <TH numeric className="w-[1%]">
-                    Amount
-                  </TH>
-                </tr>
-              </THead>
-              <TBody>
-                {recent.map((i) => (
-                  <TR key={i.id}>
-                    <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtDateTime(i.dispensedAt)}</TD>
-                    <TD className="py-[10px]">
-                      {/* The name opens the encounter's dispensing sheet; the UHID under it. */}
-                      <PatientCell name={i.patientName} href={`/pharmacy/${i.encounterId}`} uhid={i.uhid} />
-                    </TD>
-                    <TD className="text-body-sm">{i.drugName}</TD>
-                    <TDCode>
-                      {i.batchNo ?? "–"}
-                      {i.expiryAt && <span className="text-ink-3"> · exp {fmtDate(i.expiryAt)}</span>}
-                    </TDCode>
-                    <TD numeric className="font-medium">
-                      {i.qty}
-                    </TD>
-                    <TD numeric className="whitespace-nowrap text-label text-ink-2">
-                      {inr(i.rate)}
-                    </TD>
-                    <TD numeric className="whitespace-nowrap font-semibold">
-                      {inr(i.amount)}
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
+            <div className="@container">
+              <Table role="table" aria-label="Recently issued medicines" className={S.table}>
+                <THead role="rowgroup" className={S.head}>
+                  <tr role="row">
+                    <TH role="columnheader" className="w-[1%]">
+                      Issued
+                    </TH>
+                    <TH role="columnheader" className="min-w-[180px]">
+                      Patient
+                    </TH>
+                    <TH role="columnheader" className="min-w-[160px]">
+                      Drug
+                    </TH>
+                    <TH role="columnheader" className="w-[1%]">
+                      Batch
+                    </TH>
+                    <TH role="columnheader" numeric className="w-[1%]">
+                      Qty
+                    </TH>
+                    <TH role="columnheader" numeric className="w-[1%]">
+                      Rate
+                    </TH>
+                    <TH role="columnheader" numeric className="w-[1%]">
+                      Amount
+                    </TH>
+                  </tr>
+                </THead>
+                <TBody role="rowgroup" className={S.body}>
+                  {recent.map((i) => (
+                    <TR key={i.id} role="row" className={S.row}>
+                      <td
+                        role="cell"
+                        data-label="Issued"
+                        className={cell("whitespace-nowrap text-label tnum text-ink-2", { label: true })}
+                      >
+                        {fmtDateTime(i.dispensedAt)}
+                      </td>
+                      {/* First in a stacked record (order applies to the grid only; a table row keeps its columns). */}
+                      <td role="cell" className={cell(cn(ROOMY, "order-first @min-[1080px]:order-none"), { full: true })}>
+                        {/* The name opens the encounter's dispensing sheet; the UHID under it. */}
+                        <PatientCell name={i.patientName} href={`/pharmacy/${i.encounterId}`} uhid={i.uhid} />
+                      </td>
+                      <td role="cell" data-label="Drug" className={cell("text-body-sm", { label: true })}>
+                        {i.drugName}
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Batch"
+                        className={cell("font-mono text-label tnum text-ink-2 @min-[1080px]:whitespace-nowrap", { label: true })}
+                      >
+                        {i.batchNo ?? "–"}
+                        {i.expiryAt && <span className="text-ink-3"> · exp {fmtDate(i.expiryAt)}</span>}
+                      </td>
+                      <td role="cell" data-label="Qty" className={cell(cn(NUM, "font-medium"), { label: true })}>
+                        {i.qty}
+                      </td>
+                      <td role="cell" data-label="Rate" className={cell(cn(NUM, "whitespace-nowrap text-label text-ink-2"), { label: true })}>
+                        {inr(i.rate)}
+                      </td>
+                      <td role="cell" data-label="Amount" className={cell(cn(NUM, "whitespace-nowrap font-semibold"), { label: true })}>
+                        {inr(i.amount)}
+                      </td>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </div>
           )}
         </Panel>
       </div>
