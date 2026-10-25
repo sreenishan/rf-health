@@ -20,7 +20,8 @@ import { ClearFiltersLink } from "@/components/clear-filters-link";
 import { Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { TabNav } from "@/components/ui/tab-nav";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_1080, stackCell } from "@/components/ui/stacked-table";
 import { PatientCell } from "@/components/patient-cell";
 import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
@@ -179,6 +180,16 @@ const FILTER_BAR =
 /** Clear Filters: the shared ClearFiltersLink, as tall as the controls beside it. */
 const CLEAR_LINK = "inline-flex h-[36px] items-center";
 
+/**
+ * Both views' tables need 980 to 1,080px: tables from 1080px of card (a 1440 window), stacked records below it
+ * (STACK_1080), so the badge, the patient and what changed never go behind a sideways scroll.
+ */
+const S = STACK_1080;
+const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(S, o, className);
+/** Rows read from the top, on 12px of padding, in the table; a stacked record sets its own rhythm. */
+const TOP = "@min-[1080px]:py-[12px] @min-[1080px]:align-top";
+
 /** The total at the bar's end; the number itself keeps `font-semibold text-ink tnum`. */
 const TOTAL = "ml-auto inline-flex h-[36px] items-center gap-[4px] whitespace-nowrap text-ink-3";
 
@@ -280,52 +291,60 @@ async function Corrections({ sp, users }: { sp: SearchParams; users: UserOption[
           }
         />
       ) : (
-        <Table className="min-w-[980px]" aria-label="Record corrections">
-          <THead>
-            <tr>
-              <TH className="w-[1%]">When</TH>
-              <TH>User</TH>
-              <TH>Record</TH>
-              <TH className="min-w-[180px]">Patient</TH>
-              <TH>What Changed</TH>
-              <TH>Reason</TH>
-            </tr>
-          </THead>
-          <TBody>
-            {rows.map((r) => (
-              <TR key={r.id} className="align-top">
-                <TD className="whitespace-nowrap py-[12px] align-top tnum">
-                  <When at={r.at} />
-                </TD>
-                <TD className="py-[12px] align-top font-medium">{r.userName ?? "Unknown"}</TD>
-                <TD className="py-[12px] align-top">
-                  <span className="flex flex-col items-start gap-[6px]">
-                    <Badge tone={ACTION_TONE[r.action] ?? "neutral"}>{ACTION_LABEL[r.action] ?? r.action}</Badge>
-                    <span className="text-caption text-ink-3">{ENTITY_LABEL[r.entity] ?? r.entity}</span>
-                  </span>
-                </TD>
-                <TD className="py-[12px] align-top">
-                  {r.patientId ? (
-                    <PatientCell
-                      name={r.patientName ?? ""}
-                      href={`/patients/${r.patientId}?tab=history`}
-                      uhid={r.uhid ?? ""}
-                    />
-                  ) : (
-                    <span className="text-ink-3">–</span>
-                  )}
-                </TD>
-                <TD className="max-w-[420px] py-[12px] align-top">
-                  <p className="text-body-sm text-ink">{r.summary}</p>
-                  <ChangeList changes={r.changes as Change[]} />
-                </TD>
-                <TD className="py-[12px] align-top">
-                  <span className="text-body-sm text-ink-2">{r.reason ?? "–"}</span>
-                </TD>
-              </TR>
-            ))}
-          </TBody>
-        </Table>
+        <div className="@container">
+          <Table role="table" className={cn(S.table, "@min-[1080px]:min-w-[980px]")} aria-label="Record corrections">
+            <THead role="rowgroup" className={S.head}>
+              <tr role="row">
+                <TH role="columnheader" className="w-[1%]">
+                  When
+                </TH>
+                <TH role="columnheader">User</TH>
+                <TH role="columnheader">Record</TH>
+                <TH role="columnheader" className="min-w-[180px]">
+                  Patient
+                </TH>
+                <TH role="columnheader">What Changed</TH>
+                <TH role="columnheader">Reason</TH>
+              </tr>
+            </THead>
+            <TBody role="rowgroup" className={S.body}>
+              {rows.map((r) => (
+                <TR key={r.id} role="row" className={cn(S.row, "align-top")}>
+                  <td role="cell" data-label="When" className={cell(cn(TOP, "whitespace-nowrap tnum"), { label: true })}>
+                    <When at={r.at} />
+                  </td>
+                  <td role="cell" data-label="User" className={cell(cn(TOP, "font-medium"), { label: true })}>
+                    {r.userName ?? "Unknown"}
+                  </td>
+                  <td role="cell" data-label="Record" className={cell(TOP, { label: true })}>
+                    <span className="flex flex-col items-start gap-[6px]">
+                      <Badge tone={ACTION_TONE[r.action] ?? "neutral"}>{ACTION_LABEL[r.action] ?? r.action}</Badge>
+                      <span className="text-caption text-ink-3">{ENTITY_LABEL[r.entity] ?? r.entity}</span>
+                    </span>
+                  </td>
+                  <td role="cell" data-label="Patient" className={cell(TOP, { label: true })}>
+                    {r.patientId ? (
+                      <PatientCell
+                        name={r.patientName ?? ""}
+                        href={`/patients/${r.patientId}?tab=history`}
+                        uhid={r.uhid ?? ""}
+                      />
+                    ) : (
+                      <span className="text-ink-3">–</span>
+                    )}
+                  </td>
+                  <td role="cell" data-label="What Changed" className={cell(cn(TOP, "@min-[1080px]:max-w-[420px]"), { label: true, full: true })}>
+                    <p className="text-body-sm text-ink">{r.summary}</p>
+                    <ChangeList changes={r.changes as Change[]} />
+                  </td>
+                  <td role="cell" data-label="Reason" className={cell(TOP, { label: true, full: true })}>
+                    <span className="text-body-sm text-ink-2">{r.reason ?? "–"}</span>
+                  </td>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        </div>
       )}
 
       <Pagination page={page} pages={pages} href={href} />
@@ -428,63 +447,67 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
           }
         />
       ) : (
-        <Table className="min-w-[1080px]" aria-label="Security events">
-          <THead>
-            <tr>
-              <TH className="w-[1%]">When</TH>
-              <TH>Event</TH>
-              <TH>Done By</TH>
-              <TH>Login</TH>
-              <TH>Details</TH>
-              <TH>Source</TH>
-            </tr>
-          </THead>
-          <TBody>
-            {rows.map((r) => {
-              const meta = isSecurityAction(r.action) ? SECURITY_ACTIONS[r.action] : null;
-              return (
-                <TR key={r.id} className="align-top" data-security-event={r.action}>
-                  <TD className="whitespace-nowrap py-[12px] align-top tnum">
-                    <When at={r.at} />
-                  </TD>
-                  <TD className="py-[12px] align-top">
-                    <span className="flex flex-col items-start gap-[6px]">
-                      <Badge tone={meta?.tone ?? "neutral"}>{meta?.label ?? r.action}</Badge>
-                      {r.entity && <span className="text-caption text-ink-3">{MASTER_LABEL[r.entity] ?? r.entity}</span>}
-                    </span>
-                  </TD>
-                  <TD className="py-[12px] align-top font-medium" data-actor>
-                    {r.actorName ?? <span className="font-normal text-ink-3">Not signed in</span>}
-                  </TD>
-                  <TD className="py-[12px] align-top" data-target>
-                    {r.targetName ? (
-                      <>
-                        {r.targetName}
-                        {r.targetUsername && (
-                          <span className="mt-[2px] block font-mono text-caption text-ink-3">{r.targetUsername}</span>
-                        )}
-                      </>
-                    ) : (
-                      <span className="text-ink-3">–</span>
-                    )}
-                  </TD>
-                  <TD className="max-w-[420px] py-[12px] align-top">
-                    <p className="text-body-sm text-ink">{r.summary}</p>
-                    <ChangeList changes={r.changes} />
-                  </TD>
-                  <TD className="max-w-[220px] py-[12px] align-top">
-                    <span className="block font-mono text-caption text-ink-2">{r.ip ?? "Address not reported"}</span>
-                    {r.userAgent && (
-                      <span className="mt-[2px] block break-words text-caption text-ink-3" title={r.userAgent}>
-                        {r.userAgent.length > 80 ? `${r.userAgent.slice(0, 80)}…` : r.userAgent}
+        <div className="@container">
+          <Table role="table" className={cn(S.table, "@min-[1080px]:min-w-[1080px]")} aria-label="Security events">
+            <THead role="rowgroup" className={S.head}>
+              <tr role="row">
+                <TH role="columnheader" className="w-[1%]">
+                  When
+                </TH>
+                <TH role="columnheader">Event</TH>
+                <TH role="columnheader">Done By</TH>
+                <TH role="columnheader">Login</TH>
+                <TH role="columnheader">Details</TH>
+                <TH role="columnheader">Source</TH>
+              </tr>
+            </THead>
+            <TBody role="rowgroup" className={S.body}>
+              {rows.map((r) => {
+                const meta = isSecurityAction(r.action) ? SECURITY_ACTIONS[r.action] : null;
+                return (
+                  <TR key={r.id} role="row" className={cn(S.row, "align-top")} data-security-event={r.action}>
+                    <td role="cell" data-label="When" className={cell(cn(TOP, "whitespace-nowrap tnum"), { label: true })}>
+                      <When at={r.at} />
+                    </td>
+                    <td role="cell" data-label="Event" className={cell(TOP, { label: true })}>
+                      <span className="flex flex-col items-start gap-[6px]">
+                        <Badge tone={meta?.tone ?? "neutral"}>{meta?.label ?? r.action}</Badge>
+                        {r.entity && <span className="text-caption text-ink-3">{MASTER_LABEL[r.entity] ?? r.entity}</span>}
                       </span>
-                    )}
-                  </TD>
-                </TR>
-              );
-            })}
-          </TBody>
-        </Table>
+                    </td>
+                    <td role="cell" data-label="Done By" className={cell(cn(TOP, "font-medium"), { label: true })} data-actor>
+                      {r.actorName ?? <span className="font-normal text-ink-3">Not signed in</span>}
+                    </td>
+                    <td role="cell" data-label="Login" className={cell(TOP, { label: true })} data-target>
+                      {r.targetName ? (
+                        <>
+                          {r.targetName}
+                          {r.targetUsername && (
+                            <span className="mt-[2px] block font-mono text-caption text-ink-3">{r.targetUsername}</span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-ink-3">–</span>
+                      )}
+                    </td>
+                    <td role="cell" data-label="Details" className={cell(cn(TOP, "@min-[1080px]:max-w-[420px]"), { label: true, full: true })}>
+                      <p className="text-body-sm text-ink">{r.summary}</p>
+                      <ChangeList changes={r.changes} />
+                    </td>
+                    <td role="cell" data-label="Source" className={cell(cn(TOP, "@min-[1080px]:max-w-[220px]"), { label: true, full: true })}>
+                      <span className="block font-mono text-caption text-ink-2">{r.ip ?? "Address not reported"}</span>
+                      {r.userAgent && (
+                        <span className="mt-[2px] block break-words text-caption text-ink-3" title={r.userAgent}>
+                          {r.userAgent.length > 80 ? `${r.userAgent.slice(0, 80)}…` : r.userAgent}
+                        </span>
+                      )}
+                    </td>
+                  </TR>
+                );
+              })}
+            </TBody>
+          </Table>
+        </div>
       )}
 
       <Pagination page={page} pages={pages} href={href} />
