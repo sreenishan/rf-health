@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { FileCheck2, FileSearch, FileWarning, Files, Layers } from "lucide-react";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
+import { STACK_1080, stackCell } from "@/components/ui/stacked-table";
+import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { FilterChips } from "@/components/ui/filter-chips";
@@ -12,6 +14,13 @@ import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+/** The list needs about 1,000px: a table from 1080px of card (a 1440 window), stacked records below (STACK_1080). */
+const S = STACK_1080;
+const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(S, o, className);
+/** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
+const ROOMY = "@min-[1080px]:py-[10px]";
 
 /**
  * The coded register. Every episode medical records has already coded,
@@ -108,23 +117,34 @@ export default async function CaseRecordsPage({
             }
           />
         ) : (
-          <Table aria-label="Case records">
-            <THead>
-              <tr>
-                <TH className="min-w-[220px]">Patient</TH>
-                <TH numeric className="w-[1%]">
+          // A table where the card is wide enough, stacked records below it (STACK_1080): the codes, the case
+          // sheet and View never go behind a sideways scroll.
+          <div className="@container">
+          <Table role="table" aria-label="Case records" className={S.table}>
+            <THead role="rowgroup" className={S.head}>
+              <tr role="row">
+                <TH role="columnheader" className="min-w-[220px]">
+                  Patient
+                </TH>
+                <TH role="columnheader" numeric className="w-[1%]">
                   Stay
                 </TH>
-                <TH className="min-w-[240px]">Primary Diagnosis</TH>
-                <TH className="min-w-[96px]">Secondary</TH>
-                <TH className="w-[1%]">Case Sheet</TH>
-                <TH className="w-[1%]" srLabel="Action" />
+                <TH role="columnheader" className="min-w-[240px]">
+                  Primary Diagnosis
+                </TH>
+                <TH role="columnheader" className="min-w-[96px]">
+                  Secondary
+                </TH>
+                <TH role="columnheader" className="w-[1%]">
+                  Case Sheet
+                </TH>
+                <TH role="columnheader" className="w-[1%]" srLabel="Action" />
               </tr>
             </THead>
-            <TBody>
+            <TBody role="rowgroup" className={S.body}>
               {rows.map((r) => (
-                <TR key={r.encounterId}>
-                  <TD className="py-[10px]">
+                <TR key={r.encounterId} role="row" className={S.row}>
+                  <td role="cell" className={cell(ROOMY, { full: true })}>
                     {/* One identity cell (UI-06): the visit type beside the name; UHID, age/sex and department under it. */}
                     <PatientCell
                       name={r.patientName}
@@ -134,11 +154,11 @@ export default async function CaseRecordsPage({
                       department={r.department}
                       trailing={<Badge tone="neutral">{r.encounterType.toUpperCase()}</Badge>}
                     />
-                  </TD>
-                  <TD numeric className="whitespace-nowrap text-label text-ink-2">
+                  </td>
+                  <td role="cell" data-label="Stay" className={cell("tnum tabular-nums whitespace-nowrap text-label text-ink-2 @min-[1080px]:text-right", { label: true })}>
                     {r.stayDays > 0 ? `${r.stayDays} d` : "–"}
-                  </TD>
-                  <TD className="py-[10px]">
+                  </td>
+                  <td role="cell" data-label="Primary Diagnosis" className={cell(ROOMY, { label: true, full: true })}>
                     {r.primary ? (
                       <span className="flex min-w-0 items-start gap-[6px]">
                         <DiagnosisTypeBadge type="primary" />
@@ -155,8 +175,8 @@ export default async function CaseRecordsPage({
                     ) : (
                       "–"
                     )}
-                  </TD>
-                  <TD className="py-[10px] text-label text-ink-3">
+                  </td>
+                  <td role="cell" data-label="Secondary" className={cell(cn(ROOMY, "text-label text-ink-3"), { label: true })}>
                     {/* UI-39: the secondary codes themselves, not a "+N" count; each title in its tooltip. */}
                     {r.secondaries.length > 0 ? (
                       <ul data-secondary-codes className="flex max-w-[200px] flex-wrap gap-[4px]">
@@ -172,11 +192,11 @@ export default async function CaseRecordsPage({
                     ) : (
                       "–"
                     )}
-                  </TD>
-                  <TD>
+                  </td>
+                  <td role="cell" data-label="Case Sheet" className={cell(undefined, { label: true })}>
                     <CaseSheetMark sheet={r.sheet} />
-                  </TD>
-                  <TD className="text-right">
+                  </td>
+                  <td role="cell" className={cell(undefined, { end: true })}>
                     {/* UI-39: a record opens its coded case, read-only (coding happens once). */}
                     <Link
                       href={`/mrd/${r.encounterId}`}
@@ -185,11 +205,12 @@ export default async function CaseRecordsPage({
                     >
                       View
                     </Link>
-                  </TD>
+                  </td>
                 </TR>
               ))}
             </TBody>
           </Table>
+          </div>
         )}
       </Panel>
     </>

@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { BookOpenText, FileCheck2, FileSearch, FileWarning, Files } from "lucide-react";
-import { fmtDate } from "@/lib/utils";
+import { cn, fmtDate } from "@/lib/utils";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
+import { STACK_1080, stackCell } from "@/components/ui/stacked-table";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { PatientCell } from "@/components/patient-cell";
@@ -13,6 +14,13 @@ import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 
 export const dynamic = "force-dynamic";
+
+/** The worklist needs about 1,000px: a table from 1080px of card (a 1440 window), stacked records below (STACK_1080). */
+const S = STACK_1080;
+const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(S, o, className);
+/** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
+const ROOMY = "@min-[1080px]:py-[10px]";
 
 /**
  * The coding backlog: finished episodes with no ICD-10 code against them yet,
@@ -106,63 +114,87 @@ export default async function MrdWorklistPage() {
             }
           />
         ) : (
-          <Table aria-label="Coding worklist">
-            <THead>
-              <tr>
-                <TH className="min-w-[200px]">Patient</TH>
-                <TH className="min-w-[150px]">Consultant</TH>
-                <TH className="w-[1%]">Closed</TH>
-                <TH numeric className="w-[1%]">
-                  Stay
-                </TH>
-                <TH className="min-w-[180px]">Diagnosis</TH>
-                <TH className="w-[1%]">Case Sheet</TH>
-                <TH className="w-[1%]" srLabel="Action" />
-              </tr>
-            </THead>
-            <TBody>
-              {worklist.map((r) => (
-                <TR key={r.encounterId}>
-                  <TD className="py-[10px]">
-                    {/* One identity cell (UI-06): the visit type beside the name, the UHID and age/sex under it. */}
-                    <PatientCell
-                      name={r.patientName}
-                      uhid={r.uhid}
-                      age={r.age}
-                      sex={r.sex}
-                      trailing={<Badge tone="neutral">{r.encounterType.toUpperCase()}</Badge>}
-                    />
-                  </TD>
-                  <TD className="py-[10px] text-label text-ink-2">
-                    {r.consultantName}
-                    <span className="block text-caption text-ink-3">{r.department}</span>
-                  </TD>
-                  <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtDate(r.closedAt)}</TD>
-                  <TD numeric className="whitespace-nowrap text-label text-ink-2">
-                    {r.stayDays > 0 ? `${r.stayDays} d` : "–"}
-                  </TD>
-                  <TD className="max-w-[300px] py-[10px] text-label text-ink-2">
-                    {/* UI-39: two lines, then the full diagnosis in a tooltip (the coder triages on it). */}
-                    <span data-diagnosis className="line-clamp-2 whitespace-normal" title={r.diagnosis ?? undefined}>
-                      {r.diagnosis ?? "–"}
-                    </span>
-                  </TD>
-                  <TD>
-                    <CaseSheetMark sheet={r.sheet} />
-                  </TD>
-                  <TD className="text-right">
-                    <Link
-                      href={`/mrd/${r.encounterId}`}
-                      aria-label={`${codes ? "Code" : "View"} ${r.patientName}, ${r.uhid}`}
-                      className={buttonVariants({ size: "sm", variant: "secondary" })}
+          // A table where the card is wide enough, stacked records below it (STACK_1080): the case sheet and
+          // Code never go behind a sideways scroll.
+          <div className="@container">
+            <Table role="table" aria-label="Coding worklist" className={S.table}>
+              <THead role="rowgroup" className={S.head}>
+                <tr role="row">
+                  <TH role="columnheader" className="min-w-[200px]">
+                    Patient
+                  </TH>
+                  <TH role="columnheader" className="min-w-[150px]">
+                    Consultant
+                  </TH>
+                  <TH role="columnheader" className="w-[1%]">
+                    Closed
+                  </TH>
+                  <TH role="columnheader" numeric className="w-[1%]">
+                    Stay
+                  </TH>
+                  <TH role="columnheader" className="min-w-[180px]">
+                    Diagnosis
+                  </TH>
+                  <TH role="columnheader" className="w-[1%]">
+                    Case Sheet
+                  </TH>
+                  <TH role="columnheader" className="w-[1%]" srLabel="Action" />
+                </tr>
+              </THead>
+              <TBody role="rowgroup" className={S.body}>
+                {worklist.map((r) => (
+                  <TR key={r.encounterId} role="row" className={S.row}>
+                    <td role="cell" className={cell(ROOMY, { full: true })}>
+                      {/* One identity cell (UI-06): the visit type beside the name, the UHID and age/sex under it. */}
+                      <PatientCell
+                        name={r.patientName}
+                        uhid={r.uhid}
+                        age={r.age}
+                        sex={r.sex}
+                        trailing={<Badge tone="neutral">{r.encounterType.toUpperCase()}</Badge>}
+                      />
+                    </td>
+                    <td role="cell" data-label="Consultant" className={cell(cn(ROOMY, "text-label text-ink-2"), { label: true })}>
+                      {r.consultantName}
+                      <span className="block text-caption text-ink-3">{r.department}</span>
+                    </td>
+                    <td role="cell" data-label="Closed" className={cell("whitespace-nowrap text-label tnum text-ink-2", { label: true })}>
+                      {fmtDate(r.closedAt)}
+                    </td>
+                    <td
+                      role="cell"
+                      data-label="Stay"
+                      className={cell("tnum tabular-nums whitespace-nowrap text-label text-ink-2 @min-[1080px]:text-right", { label: true })}
                     >
-                      {codes ? "Code" : "View"}
-                    </Link>
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
+                      {r.stayDays > 0 ? `${r.stayDays} d` : "–"}
+                    </td>
+                    <td
+                      role="cell"
+                      data-label="Diagnosis"
+                      className={cell(cn(ROOMY, "text-label text-ink-2 @min-[1080px]:max-w-[300px]"), { label: true, full: true })}
+                    >
+                      {/* UI-39: two lines, then the full diagnosis in a tooltip (the coder triages on it). */}
+                      <span data-diagnosis className="line-clamp-2 whitespace-normal" title={r.diagnosis ?? undefined}>
+                        {r.diagnosis ?? "–"}
+                      </span>
+                    </td>
+                    <td role="cell" data-label="Case Sheet" className={cell(undefined, { label: true })}>
+                      <CaseSheetMark sheet={r.sheet} />
+                    </td>
+                    <td role="cell" className={cell(undefined, { end: true })}>
+                      <Link
+                        href={`/mrd/${r.encounterId}`}
+                        aria-label={`${codes ? "Code" : "View"} ${r.patientName}, ${r.uhid}`}
+                        className={buttonVariants({ size: "sm", variant: "secondary" })}
+                      >
+                        {codes ? "Code" : "View"}
+                      </Link>
+                    </td>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          </div>
         )}
       </Panel>
     </>

@@ -7,13 +7,24 @@ import { cn, fmtDate } from "@/lib/utils";
 import { Badge, StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_1080, STACK_1080_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { worklistAction } from "./_lib/worklist-action";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+/** The worklist needs about 940px: a table from 1080px of card (a 1440 window), stacked records below (STACK_1080). */
+const S = STACK_1080;
+const FOOT = STACK_1080_FOOT;
+const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(S, o, className);
+/** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
+const ROOMY = "@min-[1080px]:py-[10px]";
+/** A figure: right-aligned in the table column, under its caption in a stacked record. */
+const NUM = "tnum tabular-nums @min-[1080px]:text-right";
 
 /**
  * §5.10 — the billing clerk's worklist. Discharged inpatients and consulted
@@ -102,91 +113,105 @@ export default async function BillingQueuePage() {
             }
           />
         ) : (
-          <Table aria-label="Billable encounters">
-            <THead>
-              <tr>
-                <TH className="min-w-[210px]">Patient</TH>
-                <TH className="min-w-[150px]">Consultant</TH>
-                <TH className="w-[1%]">Closed</TH>
-                <TH numeric className="w-[1%]">
-                  To Post
-                </TH>
-                <TH numeric className="w-[1%]">
-                  Posted
-                </TH>
-                <TH className="w-[1%]" srLabel="Action" />
-              </tr>
-            </THead>
-            <TBody>
-              {rows.map((r) => {
-                const action = worklistAction(r);
-                return (
-                  <TR key={r.encounterId} data-closed-at={r.closedAt.toISOString()}>
-                    <TD className="py-[10px]">
-                      {/* One identity cell (UI-06): the name opens the record, the
-                          visit type beside it, the UHID and the payer under it. */}
-                      <PatientCell
-                        name={r.patientName}
-                        href={`/patients/${r.patientId}`}
-                        uhid={r.uhid}
-                        meta={r.payerName}
-                        trailing={<Badge tone="neutral">{r.type.toUpperCase()}</Badge>}
-                      />
-                    </TD>
-                    <TD className="py-[10px] text-label text-ink-2">
-                      {r.consultantName}
-                      <span className="block text-caption text-ink-3">{r.department}</span>
-                    </TD>
-                    <TD className="whitespace-nowrap text-label tnum text-ink-2">{fmtDate(r.closedAt)}</TD>
-                    <TD numeric className="whitespace-nowrap py-[10px]">
-                      {r.unbilledAmount > 0 ? (
-                        <span className="block font-semibold text-warn">{inr(r.unbilledAmount)}</span>
-                      ) : (
-                        <span className="block text-label text-ink-3">–</span>
-                      )}
-                      <span className="mt-[4px] flex justify-end">
-                        {r.unbilledCount > 0 ? (
-                          <StatusPill tone="warn">{r.unbilledCount} to post</StatusPill>
+          // A table where the card is wide enough, stacked records below it (STACK_1080): the amounts, their
+          // pills and the row's one action never go behind a sideways scroll.
+          <div className="@container">
+            <Table role="table" aria-label="Billable encounters" className={S.table}>
+              <THead role="rowgroup" className={S.head}>
+                <tr role="row">
+                  <TH role="columnheader" className="min-w-[210px]">
+                    Patient
+                  </TH>
+                  <TH role="columnheader" className="min-w-[150px]">
+                    Consultant
+                  </TH>
+                  <TH role="columnheader" className="w-[1%]">
+                    Closed
+                  </TH>
+                  <TH role="columnheader" numeric className="w-[1%]">
+                    To Post
+                  </TH>
+                  <TH role="columnheader" numeric className="w-[1%]">
+                    Posted
+                  </TH>
+                  <TH role="columnheader" className="w-[1%]" srLabel="Action" />
+                </tr>
+              </THead>
+              <TBody role="rowgroup" className={S.body}>
+                {rows.map((r) => {
+                  const action = worklistAction(r);
+                  return (
+                    <TR key={r.encounterId} role="row" data-closed-at={r.closedAt.toISOString()} className={S.row}>
+                      <td role="cell" className={cell(ROOMY, { full: true })}>
+                        {/* One identity cell (UI-06): the name opens the record, the
+                            visit type beside it, the UHID and the payer under it. */}
+                        <PatientCell
+                          name={r.patientName}
+                          href={`/patients/${r.patientId}`}
+                          uhid={r.uhid}
+                          meta={r.payerName}
+                          trailing={<Badge tone="neutral">{r.type.toUpperCase()}</Badge>}
+                        />
+                      </td>
+                      <td role="cell" data-label="Consultant" className={cell(cn(ROOMY, "text-label text-ink-2"), { label: true })}>
+                        {r.consultantName}
+                        <span className="block text-caption text-ink-3">{r.department}</span>
+                      </td>
+                      <td role="cell" data-label="Closed" className={cell("whitespace-nowrap text-label tnum text-ink-2", { label: true })}>
+                        {fmtDate(r.closedAt)}
+                      </td>
+                      <td role="cell" data-label="To Post" className={cell(cn(NUM, ROOMY, "whitespace-nowrap"), { label: true })}>
+                        {r.unbilledAmount > 0 ? (
+                          <span className="block font-semibold text-warn">{inr(r.unbilledAmount)}</span>
                         ) : (
-                          <StatusPill tone="ok">All posted</StatusPill>
+                          <span className="block text-label text-ink-3">–</span>
                         )}
-                      </span>
-                    </TD>
-                    <TD
-                      numeric
-                      className={
-                        r.postedTotal > 0 ? "whitespace-nowrap font-semibold" : "text-label text-ink-3"
-                      }
-                    >
-                      {r.postedTotal > 0 ? inr(r.postedTotal) : "–"}
-                    </TD>
-                    <TD className="text-right">
-                      <Link
-                        href={`/billing/${r.encounterId}`}
-                        className={buttonVariants({ variant: action.primary ? "primary" : "secondary", size: "sm" })}
+                        <span className="mt-[4px] flex @min-[1080px]:justify-end">
+                          {r.unbilledCount > 0 ? (
+                            <StatusPill tone="warn">{r.unbilledCount} to post</StatusPill>
+                          ) : (
+                            <StatusPill tone="ok">All posted</StatusPill>
+                          )}
+                        </span>
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Posted"
+                        className={cell(
+                          cn(NUM, r.postedTotal > 0 ? "whitespace-nowrap font-semibold" : "text-label text-ink-3"),
+                          { label: true }
+                        )}
                       >
-                        {action.label}
-                      </Link>
-                    </TD>
-                  </TR>
-                );
-              })}
-            </TBody>
-            <tfoot className="border-t-2 border-ink">
-              <tr>
-                <TD colSpan={3} className="text-micro font-semibold uppercase tracking-[0.06em] text-ink">
-                  Total across {rows.length} encounter{rows.length === 1 ? "" : "s"}
-                </TD>
-                <TD numeric className={cn("whitespace-nowrap font-semibold", pendingValue > 0 && "text-warn")}>
-                  {inr(pendingValue)}
-                </TD>
-                <TD numeric className="whitespace-nowrap font-semibold">
-                  {inr(postedValue)}
-                </TD>
-                <TD />
-              </tr>
-            </tfoot>
-          </Table>
+                        {r.postedTotal > 0 ? inr(r.postedTotal) : "–"}
+                      </td>
+                      <td role="cell" className={cell(undefined, { end: true })}>
+                        <Link
+                          href={`/billing/${r.encounterId}`}
+                          className={buttonVariants({ variant: action.primary ? "primary" : "secondary", size: "sm" })}
+                        >
+                          {action.label}
+                        </Link>
+                      </td>
+                    </TR>
+                  );
+                })}
+              </TBody>
+              <tfoot className={FOOT.foot}>
+                <tr className={FOOT.row}>
+                  <td colSpan={3} className={cn(FOOT.cell, FOOT.title)}>
+                    Total across {rows.length} encounter{rows.length === 1 ? "" : "s"}
+                  </td>
+                  <td data-label="To Post" className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap font-semibold", pendingValue > 0 && "text-warn")}>
+                    {inr(pendingValue)}
+                  </td>
+                  <td data-label="Posted" className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap font-semibold")}>
+                    {inr(postedValue)}
+                  </td>
+                  <td className={cn(FOOT.cell, "hidden @min-[1080px]:table-cell")} />
+                </tr>
+              </tfoot>
+            </Table>
+          </div>
         )}
       </Panel>
     </>

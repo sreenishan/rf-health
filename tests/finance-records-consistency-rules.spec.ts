@@ -224,10 +224,11 @@ test("D-50 / D8: the wave's empty-state buttons and the coding save read in Titl
 });
 
 test("one row-action column: named Action for a screen reader on the five lists with a row action", () => {
+  // A list that stacks its records on a narrow card names its header cells' role (the shared stacked-table helper).
   for (const file of LISTS.filter((f) => f !== HISTORY)) {
-    expect(read(file), `${file}: the row action's column`).toContain('<TH className="w-[1%]" srLabel="Action" />');
+    expect(read(file), `${file}: the row action's column`).toMatch(/<TH (role="columnheader" )?className="w-\[1%\]" srLabel="Action" \/>/);
   }
   // Bill History's last column is the bill's print, and says so.
-  expect(read(HISTORY)).toContain('<TH className="w-[1%]" srLabel="Print" />');
+  expect(read(HISTORY)).toMatch(/<TH (role="columnheader" )?className="w-\[1%\]" srLabel="Print" \/>/);
   for (const file of LISTS) expect(read(file), `${file}: one name for it`).not.toContain('srLabel="Actions"');
 });

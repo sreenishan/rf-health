@@ -30,6 +30,10 @@
  *    (seven to ten columns, 900 to 1080px). A 1440 window gives a full-width card about 1090px, so they are tables
  *    there and stacked records at 1280 and 1024 (cards of about 935 and 900px); stacked, a record lays its facts
  *    out four to a line from 860px of card.
+ *  - STACK_1400: the insurance desk's two ten-column worklists (about 1,300 to 1,450px), stacked at every common
+ *    window and a table only on a very wide screen; stacked, five facts to a line from 1080px of card.
+ *  - The `_FOOT` sets: a totals row under a stacked table, one wrapping line of captioned figures below the
+ *    breakpoint.
  */
 import { cn } from "@/lib/utils";
 
@@ -175,6 +179,28 @@ export const STACK_1080: StackClasses = {
   end: "col-span-2 text-left @min-[600px]:col-span-1 @min-[1080px]:text-right",
 };
 
+export const STACK_1400: StackClasses = {
+  table: "block @min-[1400px]:table max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal",
+  head: "hidden @min-[1400px]:table-header-group",
+  body: "block @min-[1400px]:table-row-group",
+  row: [
+    "grid grid-cols-2 items-start gap-x-[16px] gap-y-[10px] px-gutter-sm py-[14px] sm:px-gutter",
+    "@min-[600px]:grid-cols-3 @min-[860px]:grid-cols-4 @min-[1080px]:grid-cols-5",
+    "@min-[1400px]:table-row @min-[1400px]:p-0",
+  ].join(" "),
+  cell: [
+    "block min-w-0 text-ink",
+    "@min-[1400px]:table-cell @min-[1400px]:h-[48px] @min-[1400px]:px-[12px] @min-[1400px]:align-middle",
+    "@min-[1400px]:first:pl-gutter @min-[1400px]:last:pr-gutter",
+  ].join(" "),
+  labelled: [
+    "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
+    "before:content-[attr(data-label)] @min-[1400px]:before:content-none",
+  ].join(" "),
+  full: "col-span-2 @min-[600px]:col-span-3 @min-[860px]:col-span-4 @min-[1080px]:col-span-5",
+  end: "col-span-2 text-left @min-[600px]:col-span-1 @min-[1400px]:text-right",
+};
+
 /** A totals row (`<tfoot>`) under a stacked table: its cells, its title and its captioned figures. */
 export type StackFootClasses = {
   /** On the tfoot. */
@@ -224,6 +250,25 @@ export const STACK_860_FOOT: StackFootClasses = {
     "tnum tabular-nums @min-[860px]:text-right",
     "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
     "before:content-[attr(data-label)] @min-[860px]:before:content-none",
+  ].join(" "),
+};
+
+export const STACK_1400_FOOT: StackFootClasses = {
+  foot: "block border-t-2 border-ink @min-[1400px]:table-footer-group",
+  row: [
+    "flex flex-wrap items-end gap-x-[24px] gap-y-[8px] px-gutter-sm py-[12px] sm:px-gutter",
+    "@min-[1400px]:table-row @min-[1400px]:p-0",
+  ].join(" "),
+  cell: [
+    "block text-ink",
+    "@min-[1400px]:table-cell @min-[1400px]:h-[48px] @min-[1400px]:px-[12px] @min-[1400px]:align-middle",
+    "@min-[1400px]:first:pl-gutter @min-[1400px]:last:pr-gutter",
+  ].join(" "),
+  title: "basis-full text-micro font-semibold uppercase tracking-[0.06em] text-ink",
+  figure: [
+    "tnum tabular-nums @min-[1400px]:text-right",
+    "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
+    "before:content-[attr(data-label)] @min-[1400px]:before:content-none",
   ].join(" "),
 };
 

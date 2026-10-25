@@ -7,12 +7,23 @@ import { cn, fmtDate } from "@/lib/utils";
 import { Badge, StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_1080, STACK_1080_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+/** The list needs about 900px: a table from 1080px of card (a 1440 window), stacked records below (STACK_1080). */
+const S = STACK_1080;
+const FOOT = STACK_1080_FOOT;
+const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(S, o, className);
+/** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
+const ROOMY = "@min-[1080px]:py-[10px]";
+/** A figure: right-aligned in the table column, under its caption in a stacked record. */
+const NUM = "tnum tabular-nums @min-[1080px]:text-right";
 
 /**
  * Every bill this hospital has raised, newest first, each one re-printable.
@@ -95,29 +106,36 @@ export default async function BillHistoryPage() {
             }
           />
         ) : (
-          <Table aria-label="Bills raised">
-            <THead>
-              <tr>
-                <TH className="w-[1%]">Bill No.</TH>
-                <TH className="min-w-[210px]">Patient</TH>
-                <TH numeric className="w-[1%]">
+          // A table where the card is wide enough, stacked records below it (STACK_1080): the balance, its
+          // settlement and Print never go behind a sideways scroll.
+          <div className="@container">
+          <Table role="table" aria-label="Bills raised" className={S.table}>
+            <THead role="rowgroup" className={S.head}>
+              <tr role="row">
+                <TH role="columnheader" className="w-[1%]">
+                  Bill No.
+                </TH>
+                <TH role="columnheader" className="min-w-[210px]">
+                  Patient
+                </TH>
+                <TH role="columnheader" numeric className="w-[1%]">
                   Gross
                 </TH>
-                <TH numeric className="w-[1%]">
+                <TH role="columnheader" numeric className="w-[1%]">
                   Patient Share
                 </TH>
-                <TH numeric className="w-[1%]">
+                <TH role="columnheader" numeric className="w-[1%]">
                   Balance
                 </TH>
-                <TH className="w-[1%]" srLabel="Print" />
+                <TH role="columnheader" className="w-[1%]" srLabel="Print" />
               </tr>
             </THead>
-            <TBody>
+            <TBody role="rowgroup" className={S.body}>
               {rows.map((r) => {
                 const excessOnBill = r.balance < 0;
                 return (
-                  <TR key={r.encounterId}>
-                    <TD className="whitespace-nowrap py-[10px]">
+                  <TR key={r.encounterId} role="row" className={S.row}>
+                    <td role="cell" data-label="Bill No." className={cell(cn(ROOMY, "whitespace-nowrap"), { label: true })}>
                       {/* The bill's own screen, where it can be voided and its
                           history read (UI-12); the print is at the row's end. */}
                       <Link
@@ -130,8 +148,9 @@ export default async function BillHistoryPage() {
                       <span className="mt-[2px] block text-caption tnum text-ink-3">
                         {fmtDate(r.billDate)}
                       </span>
-                    </TD>
-                    <TD className="py-[10px]">
+                    </td>
+                    {/* The patient leads a stacked record (order applies to the grid only; a table row keeps its columns). */}
+                    <td role="cell" className={cell(cn(ROOMY, "order-first @min-[1080px]:order-none"), { full: true })}>
                       {/* One identity cell (UI-06): the name opens the record, the
                           visit type beside it, the UHID and the payer under it. */}
                       <PatientCell
@@ -141,18 +160,18 @@ export default async function BillHistoryPage() {
                         meta={r.payerName}
                         trailing={<Badge tone="neutral">{r.type.toUpperCase()}</Badge>}
                       />
-                    </TD>
-                    <TD numeric className="whitespace-nowrap font-medium">
+                    </td>
+                    <td role="cell" data-label="Gross" className={cell(cn(NUM, "whitespace-nowrap font-medium"), { label: true })}>
                       {inr(r.gross)}
-                    </TD>
-                    <TD numeric className="whitespace-nowrap text-label text-ink-2">
+                    </td>
+                    <td role="cell" data-label="Patient Share" className={cell(cn(NUM, "whitespace-nowrap text-label text-ink-2"), { label: true })}>
                       {inr(r.patientShare)}
-                    </TD>
+                    </td>
                     {/* An over-paid advance is a credit, never a minus sign that
                         reads as a broken figure: it shows its own magnitude with
                         the accounting Cr marker beside it. The settlement says
                         the same in words under the amount. */}
-                    <TD numeric className="whitespace-nowrap py-[10px]">
+                    <td role="cell" data-label="Balance" className={cell(cn(NUM, ROOMY, "whitespace-nowrap"), { label: true })}>
                       <span
                         className={
                           excessOnBill
@@ -165,7 +184,7 @@ export default async function BillHistoryPage() {
                         {inr(Math.abs(r.balance))}
                         {excessOnBill && <span className="ml-[3px] text-micro font-semibold text-ok">Cr</span>}
                       </span>
-                      <span className="mt-[4px] flex justify-end">
+                      <span className="mt-[4px] flex @min-[1080px]:justify-end">
                         {excessOnBill ? (
                           <StatusPill tone="ok">Advance in excess</StatusPill>
                         ) : r.balance > 0 ? (
@@ -174,8 +193,8 @@ export default async function BillHistoryPage() {
                           <StatusPill tone="ok">Settled in full</StatusPill>
                         )}
                       </span>
-                    </TD>
-                    <TD className="text-right">
+                    </td>
+                    <td role="cell" className={cell(undefined, { end: true })}>
                       <Link
                         href={`/print/bill/${r.encounterId}`}
                         aria-label={`Print bill ${r.billNo}`}
@@ -184,34 +203,35 @@ export default async function BillHistoryPage() {
                         <Printer size={12} strokeWidth={2} aria-hidden className="text-ink-3" />
                         Print
                       </Link>
-                    </TD>
+                    </td>
                   </TR>
                 );
               })}
             </TBody>
-            <tfoot className="border-t-2 border-ink">
-              <tr>
-                <TD colSpan={2} className="text-micro font-semibold uppercase tracking-[0.06em] text-ink">
+            <tfoot className={FOOT.foot}>
+              <tr className={FOOT.row}>
+                <td colSpan={2} className={cn(FOOT.cell, FOOT.title)}>
                   Total across {rows.length} bill{rows.length === 1 ? "" : "s"}
-                </TD>
-                <TD numeric className="whitespace-nowrap font-semibold">
+                </td>
+                <td data-label="Gross" className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap font-semibold")}>
                   {inr(gross)}
-                </TD>
-                <TD numeric className="whitespace-nowrap text-label font-semibold text-ink-2">
+                </td>
+                <td data-label="Patient Share" className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap text-label font-semibold text-ink-2")}>
                   {inr(patientShare)}
-                </TD>
-                <TD numeric className="py-[10px]">
+                </td>
+                <td data-label="Balance" className={cn(FOOT.cell, FOOT.figure, "@min-[1080px]:py-[10px]")}>
                   <span className={cn("block whitespace-nowrap font-semibold", due > 0 && "text-warn")}>
                     {inr(due)}
                   </span>
                   <span className="mt-[2px] block text-caption text-ink-3">
                     {excess > 0 ? `${inr(excess)} held in excess advances` : "No excess advances"}
                   </span>
-                </TD>
-                <TD />
+                </td>
+                <td className={cn(FOOT.cell, "hidden @min-[1080px]:table-cell")} />
               </tr>
             </tfoot>
           </Table>
+          </div>
         )}
       </Panel>
     </>

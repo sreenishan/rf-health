@@ -109,9 +109,10 @@ test("every hook the other specs read is kept", () => {
   expect(code(UI)).toMatch(/<div className="microlabel">\{label\}<\/div>\s*<div/);
   // Both bill tables keep one row per posted line with its id (bill-reversal).
   for (const file of [PREAUTH, CLAIM]) expect(code(file), file).toContain("<TR key={l.id} data-line-id={l.id}>");
-  // The tables' names and the panels other specs look for.
-  expect(code(WORKLIST)).toContain('<Table aria-label="Cashless stays">');
-  expect(code(CLAIMS)).toContain('<Table aria-label="Cashless bills">');
+  // The tables' names and the panels other specs look for (the two worklists also name their role, as a list
+  // that stacks its records on a narrower card does: the shared stacked-table helper).
+  expect(code(WORKLIST)).toMatch(/<Table (role="table" )?aria-label="Cashless stays"[ >]/);
+  expect(code(CLAIMS)).toMatch(/<Table (role="table" )?aria-label="Cashless bills"[ >]/);
   expect(code(PREAUTH)).toContain('<Table aria-label="Bill so far">');
   expect(code(CLAIM)).toContain('<Table aria-label="Final bill">');
   expect(code(CLAIM)).toContain('<Panel title="Raise Claim" note={`against ${payer.name}`} bodyClassName="p-0">');
