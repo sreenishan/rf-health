@@ -207,6 +207,24 @@ test("D-45: the gauge and every vitals history use the one rule and the one rend
   expect(nurse).not.toMatch(/function Flagged\b|data-vitals-flag=/);
 });
 
+test("D-45 pills fit: a flagged vitals history stacks where its table would not fit, and the recorder may wrap", () => {
+  // With a Fever or Low SpO₂ pill and a named recorder (full suite, 25 Oct) the Ward Chart's and the bed page's
+  // tables needed about 760px (card 694px at 1024 with the menu open, 718px on a tablet) and the doctor's
+  // side-column table 482px (445px at 1440): SpO₂ and its pill went behind a sideways scroll.
+  const nurse = read("src/app/(app)/nurse/_components/vitals.tsx");
+  expect(nurse).toContain("const S = STACK_860;");
+  expect(nurse).not.toMatch(/"text-caption text-ink-2 @min-\[\d+px\]:whitespace-nowrap"/);
+  const bed = read("src/app/(app)/beds/[bedId]/page.tsx");
+  expect(bed).toContain("const VS = STACK_860;");
+  expect(bed).toContain("<Table role=\"table\" className={VS.table}>");
+  expect(bed).not.toMatch(/"text-label text-ink-2 @min-\[\d+px\]:whitespace-nowrap"/);
+  const chart = read(CHART);
+  expect(chart).toContain("const VITALS = STACK_500;");
+  const stacks = read("src/components/ui/stacked-table.ts");
+  expect(stacks).toContain('table: "block @min-[500px]:table');
+  expect(stacks).not.toContain("STACK_420");
+});
+
 const INPATIENTS = "src/app/(app)/doctor/inpatients/page.tsx";
 const CLINICAL_UI = "src/app/(app)/doctor/_lib/clinical-ui.tsx";
 

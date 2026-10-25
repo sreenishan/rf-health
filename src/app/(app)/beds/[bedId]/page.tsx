@@ -21,7 +21,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, Stat } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_640, stackCell } from "@/components/ui/stacked-table";
+import { STACK_640, STACK_860, stackCell } from "@/components/ui/stacked-table";
 import { TONE_SOFT } from "@/components/ui/tone";
 import { PatientHeader } from "@/components/patient-header";
 import { BED_STATE_LABEL, findBoardBed } from "../board-data";
@@ -39,8 +39,13 @@ import { BackLink } from "@/components/back-link";
 
 export const dynamic = "force-dynamic";
 
-/** The stay's two history tables: tables from 640px of card, stacked records below. */
+/** The stay's clinical notes: a table from 640px of card, stacked records below. */
 const S = STACK_640;
+/**
+ * The stay's vitals: a table from 860px of card, stacked records below. With a Fever or Low SpO₂ pill and a
+ * named recorder it needs about 760px, more than a tablet's card or a 1024 window's with the menu open.
+ */
+const VS = STACK_860;
 
 /** A template key that predates a template file must not take the page down. */
 function noteTitle(templateKey: string, department: string): string {
@@ -431,11 +436,12 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
           {vitalRows.length === 0 ? (
             <EmptyState variant="line" title="No vitals recorded yet. Nursing records them from the ward chart." />
           ) : (
-            // A table from 640px of card, stacked readings on a phone (STACK_640),
-            // so no reading or flag sits behind a sideways scroll.
+            // A table from 860px of card, stacked readings on a tablet and a phone
+            // (STACK_860, as VS), so no reading or flag sits behind a sideways
+            // scroll. The recorder's name may wrap.
             <div className="@container">
-              <Table role="table" className={S.table}>
-                <THead role="rowgroup" className={S.head}>
+              <Table role="table" className={VS.table}>
+                <THead role="rowgroup" className={VS.head}>
                   <tr role="row">
                     <TH role="columnheader" className="w-[200px]">Recorded</TH>
                     <TH role="columnheader" className="w-[128px]">BP</TH>
@@ -446,32 +452,32 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                     <TH role="columnheader">Recorded by</TH>
                   </tr>
                 </THead>
-                <TBody role="rowgroup" className={S.body}>
+                <TBody role="rowgroup" className={VS.body}>
                   {vitalRows.map((v) => (
-                    <TR key={v.id} role="row" className={S.row}>
-                      <td role="cell" className={stackCell(S, { full: true }, "tnum text-ink-2 @min-[640px]:whitespace-nowrap")}>
+                    <TR key={v.id} role="row" className={VS.row}>
+                      <td role="cell" className={stackCell(VS, { full: true }, "tnum text-ink-2 @min-[860px]:whitespace-nowrap")}>
                         {fmtDateTime(v.recordedAt)}
                       </td>
-                      <td role="cell" data-label="BP" className={stackCell(S, { label: true }, "tnum font-medium")}>
+                      <td role="cell" data-label="BP" className={stackCell(VS, { label: true }, "tnum font-medium")}>
                         {v.bp ?? "–"}
                       </td>
-                      <td role="cell" data-label="Pulse" className={stackCell(S, { label: true }, "tnum")}>
+                      <td role="cell" data-label="Pulse" className={stackCell(VS, { label: true }, "tnum")}>
                         {v.pulse ?? "–"}
                       </td>
                       {/* D-45: Fever and Low SpO₂ as words, by Wave 3's one renderer for every vitals history. */}
-                      <td role="cell" data-label="Temp" className={stackCell(S, { label: true }, "tnum")}>
+                      <td role="cell" data-label="Temp" className={stackCell(VS, { label: true }, "tnum")}>
                         <HistoryReading value={v.temp} flag={tempFlag(v.temp)} />
                       </td>
-                      <td role="cell" data-label="SpO₂" className={stackCell(S, { label: true }, "tnum")}>
+                      <td role="cell" data-label="SpO₂" className={stackCell(VS, { label: true }, "tnum")}>
                         <HistoryReading value={v.spo2} flag={spo2Flag(v.spo2)} />
                       </td>
-                      <td role="cell" data-label="Weight" className={stackCell(S, { label: true }, "tnum text-ink-2")}>
+                      <td role="cell" data-label="Weight" className={stackCell(VS, { label: true }, "tnum text-ink-2")}>
                         {v.weight ?? "–"}
                       </td>
                       <td
                         role="cell"
                         data-label="Recorded by"
-                        className={stackCell(S, { label: true }, "text-label text-ink-2 @min-[640px]:whitespace-nowrap")}
+                        className={stackCell(VS, { label: true }, "text-label text-ink-2")}
                       >
                         {recordedByText(recorderName(recorders, v.recordedBy))}
                       </td>

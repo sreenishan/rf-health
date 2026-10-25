@@ -187,7 +187,7 @@ async function everyWidth(page: Page, context: BrowserContext, path: string): Pr
   const problems: string[] = [];
   let checked = 0;
   for (const w of [...LAPTOPS, ...TABLET_AND_PHONE]) {
-    // From 1024 no table may scroll sideways; below it the tables stack (STACK_640, STACK_420, STACK_860).
+    // From 1024 no table may scroll sideways; below it the tables stack (STACK_640, STACK_500, STACK_860).
     const r = await check(page, path, w, true);
     problems.push(...r.problems);
     checked += r.checked;

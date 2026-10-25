@@ -16,14 +16,16 @@
  *
  * One set per breakpoint, every class written out in full so Tailwind's source scan finds it:
  *  - STACK_860: the patient record's full-width tabs (Visits, Prescriptions, Laboratory, Imaging, Follow-ups,
- *    Surgeries), the surgery list and the Admission Requests queue. Their tables need 730 to 880px; a 1024 window
- *    gives the card about 900px.
+ *    Surgeries), the surgery list, the Admission Requests queue and the full-width vitals histories (the Ward
+ *    Chart, Record Vitals and the bed page). Their tables need 730 to 880px (a vitals history about 760px once a
+ *    reading carries its Fever or Low SpO₂ pill); a 1024 window gives the card about 900px.
  *  - STACK_560: the record Overview's Recent Visits (compact, about 530px; the Overview column is about 610px at 1280).
  *  - STACK_640: the shorter worklist and history tables of the clinical and ward screens (the patient picker, the
- *    vitals and notes histories, the bed page's clinical notes). They need 420 to 640px, so they stay tables on a
- *    tablet and stack on a phone.
- *  - STACK_420: the compact vitals history in the inpatient chart's side column (about 380px at 1280); stacked,
- *    a reading's four figures share one line.
+ *    notes histories, the bed page's clinical notes). They need 420 to 640px, so they stay tables on a tablet and
+ *    stack on a phone.
+ *  - STACK_500: the compact vitals history in the inpatient chart's side column (about 380px at 1280 and 445px at
+ *    1440; with a flag it needs about 480px), so it stacks there and is a table only where the chart takes the
+ *    page's width; stacked, a reading's four figures share one line.
  */
 import { cn } from "@/lib/utils";
 
@@ -124,24 +126,24 @@ export const STACK_640: StackClasses = {
   end: "col-span-2 text-left @min-[480px]:col-span-1 @min-[640px]:text-right",
 };
 
-export const STACK_420: StackClasses = {
-  table: "block @min-[420px]:table max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal",
-  head: "hidden @min-[420px]:table-header-group",
-  body: "block @min-[420px]:table-row-group",
+export const STACK_500: StackClasses = {
+  table: "block @min-[500px]:table max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal",
+  head: "hidden @min-[500px]:table-header-group",
+  body: "block @min-[500px]:table-row-group",
   row: [
     "grid grid-cols-2 items-start gap-x-[12px] gap-y-[8px] px-gutter-sm py-[12px]",
     "@min-[340px]:grid-cols-4",
-    "@min-[420px]:table-row @min-[420px]:p-0",
+    "@min-[500px]:table-row @min-[500px]:p-0",
   ].join(" "),
   cell: [
     "block min-w-0 text-ink",
-    "@min-[420px]:table-cell @min-[420px]:h-[36px] @min-[420px]:px-[10px] @min-[420px]:align-middle",
-    "@min-[420px]:first:pl-gutter-sm @min-[420px]:last:pr-gutter-sm",
+    "@min-[500px]:table-cell @min-[500px]:h-[36px] @min-[500px]:px-[10px] @min-[500px]:align-middle",
+    "@min-[500px]:first:pl-gutter-sm @min-[500px]:last:pr-gutter-sm",
   ].join(" "),
   labelled: [
     "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
-    "before:content-[attr(data-label)] @min-[420px]:before:content-none",
+    "before:content-[attr(data-label)] @min-[500px]:before:content-none",
   ].join(" "),
   full: "col-span-2 @min-[340px]:col-span-4",
-  end: "col-span-2 text-left @min-[340px]:col-span-4 @min-[420px]:text-right",
+  end: "col-span-2 text-left @min-[340px]:col-span-4 @min-[500px]:text-right",
 };

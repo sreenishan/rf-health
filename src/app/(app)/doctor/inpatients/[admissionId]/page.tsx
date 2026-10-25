@@ -39,7 +39,7 @@ import { PageHeader, Panel, Stat } from "@/components/ui/panel";
 import { Card } from "@/components/ui/card";
 import { FigureValue, StatCell, StatValue } from "@/components/ui/stat";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_420, stackCell } from "@/components/ui/stacked-table";
+import { STACK_500, stackCell } from "@/components/ui/stacked-table";
 import { dischargePatient, saveRoundNote } from "@/app/actions/clinical";
 import {
   DISCHARGE_FIELDS,
@@ -73,7 +73,7 @@ import { parseId } from "@/lib/ids";
 export const dynamic = "force-dynamic";
 
 /** The side column's vitals history: a compact table from 420px of card, stacked readings below. */
-const VITALS = STACK_420;
+const VITALS = STACK_500;
 
 export default async function InpatientChartPage({
   params,
@@ -510,10 +510,12 @@ export default async function InpatientChartPage({
               empty="Nothing recorded on this admission yet. Nursing charts vitals from the ward."
             />
             {vitalRows.length > 1 && (
-              // A compact table from 420px of card (the side column is about 480px at
-              // 1440); narrower, at 1280 and on a phone, each reading is a stacked
-              // record with its four figures on one line (STACK_420), so SpO₂ and its
-              // flag never go behind a sideways scroll.
+              // A compact table from 500px of card, that is where the chart takes the
+              // page's width (1024 and the tablet). In the side column (about 380px at
+              // 1280, 445px at 1440) and on a phone each reading is a stacked record
+              // with its four figures on one line (STACK_500): with a Fever or Low SpO₂
+              // pill the table needs about 480px, so SpO₂ and its flag never go behind
+              // a sideways scroll. The recorder's name may wrap under the time.
               <div className="@container border-t border-line">
                 <Table density="compact" role="table" className={VITALS.table}>
                   <THead role="rowgroup" className={VITALS.head}>
@@ -528,11 +530,10 @@ export default async function InpatientChartPage({
                   <TBody role="rowgroup" className={VITALS.body}>
                     {vitalRows.slice(0, 8).map((v) => (
                       <TR key={v.id} role="row" className={VITALS.row}>
-                        <td
-                          role="cell"
-                          className={stackCell(VITALS, { full: true }, "tnum text-ink-2 @min-[420px]:whitespace-nowrap @min-[420px]:py-[8px]")}
-                        >
-                          {fmtDate(v.recordedAt)}, {fmtTime(v.recordedAt)}
+                        <td role="cell" className={stackCell(VITALS, { full: true }, "tnum text-ink-2 @min-[500px]:py-[8px]")}>
+                          <span className="@min-[500px]:whitespace-nowrap">
+                            {fmtDate(v.recordedAt)}, {fmtTime(v.recordedAt)}
+                          </span>
                           <span className="block text-caption text-ink-3">
                             {recordedByText(recorderName(recorders, v.recordedBy))}
                           </span>

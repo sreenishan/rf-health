@@ -3,7 +3,7 @@ import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { fmtDate, fmtTime } from "@/lib/utils";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
-import { STACK_640, stackCell } from "@/components/ui/stacked-table";
+import { STACK_860, stackCell } from "@/components/ui/stacked-table";
 import { HistoryReading, spo2Flag, tempFlag } from "../../doctor/_lib/vitals";
 
 /**
@@ -65,9 +65,12 @@ export function VitalsFields({ span = 2 }: { span?: number }) {
  * one place and not in another.
  */
 export function VitalsTable({ rows, recorders }: { rows: Vitals[]; recorders: ReadonlyMap<number, string> }) {
-  // A table from 640px of card; on a phone each reading is a stacked record
-  // (STACK_640), so no figure or flag sits behind a sideways scroll.
-  const S = STACK_640;
+  // A table from 860px of card (1280 and wider, and 1024 with the menu folded to icons);
+  // narrower, on a tablet and a phone, each reading is a stacked record
+  // (STACK_860). With a Fever or Low SpO₂ pill and a named recorder the table
+  // needs about 760px, so no figure or flag sits behind a sideways scroll. The
+  // recorder's name may wrap.
+  const S = STACK_860;
   return (
     <div className="@container">
       <Table role="table" className={S.table}>
@@ -86,10 +89,10 @@ export function VitalsTable({ rows, recorders }: { rows: Vitals[]; recorders: Re
         <TBody role="rowgroup" className={S.body}>
           {rows.map((v) => (
             <TR key={v.id} role="row" className={S.row}>
-              <td role="cell" data-label="Date" className={stackCell(S, { label: true }, "tnum text-ink-2 @min-[640px]:whitespace-nowrap")}>
+              <td role="cell" data-label="Date" className={stackCell(S, { label: true }, "tnum text-ink-2 @min-[860px]:whitespace-nowrap")}>
                 {fmtDate(v.recordedAt)}
               </td>
-              <td role="cell" data-label="Time" className={stackCell(S, { label: true }, "tnum text-ink-2 @min-[640px]:whitespace-nowrap")}>
+              <td role="cell" data-label="Time" className={stackCell(S, { label: true }, "tnum text-ink-2 @min-[860px]:whitespace-nowrap")}>
                 <time dateTime={v.recordedAt.toISOString()}>{fmtTime(v.recordedAt)}</time>
               </td>
               <td role="cell" data-label="BP" className={stackCell(S, { label: true }, "tnum font-medium")}>
@@ -111,7 +114,7 @@ export function VitalsTable({ rows, recorders }: { rows: Vitals[]; recorders: Re
               <td
                 role="cell"
                 data-label="Recorded by"
-                className={stackCell(S, { label: true }, "text-caption text-ink-2 @min-[640px]:whitespace-nowrap")}
+                className={stackCell(S, { label: true }, "text-caption text-ink-2")}
               >
                 {recordedByText(recorderName(recorders, v.recordedBy))}
               </td>
