@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { FileCheck, Files, Printer, ScanLine } from "lucide-react";
-import { fmtDate, fmtDateTime } from "@/lib/utils";
+import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { FigureValue } from "@/components/ui/stat";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_860, stackCell } from "@/components/ui/stacked-table";
 import { FigureCard } from "@/components/figure-card";
 import { ListSearch, ListSearchEmpty } from "@/components/list-search";
 import { PatientCell } from "@/components/patient-cell";
@@ -15,6 +16,13 @@ import { requirePageAccess } from "@/lib/auth";
 import { listMatches, listQuery } from "@/lib/list-search";
 
 export const dynamic = "force-dynamic";
+
+/** The list needs about 820px: a table from 860px of card, stacked records below it (STACK_860). */
+const S = STACK_860;
+const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(S, o, className);
+/** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
+const ROOMY = "@min-[860px]:py-[10px]";
 
 /**
  * Reported studies — every study a radiologist has signed, newest first. The
@@ -130,60 +138,68 @@ export default async function ReportedStudiesPage({
                 message="Search by the patient's name, UHID, study or modality."
               />
             ) : (
-              <Table aria-label="Reported studies" className="min-w-[820px]">
-                <THead>
-                  <tr>
-                    <TH>Patient</TH>
-                    <TH className="w-[26%]">Study</TH>
-                    <TH>Impression</TH>
-                    <TH className="w-[190px]">Reported</TH>
-                    <TH className="w-[112px]" srLabel="Print" />
-                  </tr>
-                </THead>
-                <TBody>
-                  {shown.map((r) => {
-                    const added = addenda.get(r.order.id)?.length ?? 0;
-                    return (
-                      <TR key={r.order.id}>
-                        <TD className="py-[10px]">
-                          <PatientCell
-                            name={r.patient.name}
-                            href={`/radiology/report/${r.order.id}`}
-                            uhid={r.patient.uhid}
-                            age={r.patient.age}
-                            sex={r.patient.sex}
-                          />
-                        </TD>
-                        <TD className="py-[10px]">
-                          <StudyCell name={r.order.studyName} modality={r.order.modality}>
-                            {added > 0 && (
-                              <Badge tone="warn">{added === 1 ? "Addendum" : `${added} addenda`}</Badge>
-                            )}
-                          </StudyCell>
-                        </TD>
-                        <TD className="py-[10px] text-label text-ink">
-                          <ClampedText text={r.report?.impression} />
-                        </TD>
-                        <TD className="py-[10px]">
-                          <div className="tnum text-label text-ink-2">{fmtDateTime(r.report?.reportedAt)}</div>
-                          <div className="mt-[2px] text-caption text-ink-3">
-                            {r.reportedBy?.name ?? "–"}
-                          </div>
-                        </TD>
-                        <TD className="text-right">
-                          <Link
-                            href={`/print/radiology-report/${r.order.id}`}
-                            className={buttonVariants({ variant: "secondary", size: "sm" })}
-                          >
-                            <Printer size={13} strokeWidth={2} aria-hidden className="text-ink-3" />
-                            Report
-                          </Link>
-                        </TD>
-                      </TR>
-                    );
-                  })}
-                </TBody>
-              </Table>
+              // A table from 860px of card (the list needs about 820px), stacked records below it (STACK_860):
+              // the Addendum badge and the Report link never go behind a sideways scroll on a tablet or a phone.
+              <div className="@container">
+                <Table role="table" aria-label="Reported studies" className={cn(S.table, "@min-[860px]:min-w-[820px]")}>
+                  <THead role="rowgroup" className={S.head}>
+                    <tr role="row">
+                      <TH role="columnheader">Patient</TH>
+                      <TH role="columnheader" className="w-[26%]">
+                        Study
+                      </TH>
+                      <TH role="columnheader">Impression</TH>
+                      <TH role="columnheader" className="w-[190px]">
+                        Reported
+                      </TH>
+                      <TH role="columnheader" className="w-[112px]" srLabel="Print" />
+                    </tr>
+                  </THead>
+                  <TBody role="rowgroup" className={S.body}>
+                    {shown.map((r) => {
+                      const added = addenda.get(r.order.id)?.length ?? 0;
+                      return (
+                        <TR key={r.order.id} role="row" className={S.row}>
+                          <td role="cell" className={cell(ROOMY, { full: true })}>
+                            <PatientCell
+                              name={r.patient.name}
+                              href={`/radiology/report/${r.order.id}`}
+                              uhid={r.patient.uhid}
+                              age={r.patient.age}
+                              sex={r.patient.sex}
+                            />
+                          </td>
+                          <td role="cell" data-label="Study" className={cell(ROOMY, { label: true })}>
+                            <StudyCell name={r.order.studyName} modality={r.order.modality}>
+                              {added > 0 && (
+                                <Badge tone="warn">{added === 1 ? "Addendum" : `${added} addenda`}</Badge>
+                              )}
+                            </StudyCell>
+                          </td>
+                          <td role="cell" data-label="Impression" className={cell(cn(ROOMY, "text-label text-ink"), { label: true })}>
+                            <ClampedText text={r.report?.impression} />
+                          </td>
+                          <td role="cell" data-label="Reported" className={cell(ROOMY, { label: true })}>
+                            <div className="tnum text-label text-ink-2">{fmtDateTime(r.report?.reportedAt)}</div>
+                            <div className="mt-[2px] text-caption text-ink-3">
+                              {r.reportedBy?.name ?? "–"}
+                            </div>
+                          </td>
+                          <td role="cell" className={cell(undefined, { end: true })}>
+                            <Link
+                              href={`/print/radiology-report/${r.order.id}`}
+                              className={buttonVariants({ variant: "secondary", size: "sm" })}
+                            >
+                              <Printer size={13} strokeWidth={2} aria-hidden className="text-ink-3" />
+                              Report
+                            </Link>
+                          </td>
+                        </TR>
+                      );
+                    })}
+                  </TBody>
+                </Table>
+              </div>
             )}
           </>
         )}

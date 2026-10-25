@@ -2,13 +2,14 @@ import Link from "next/link";
 import { FileCheck, FileClock, ScanLine } from "lucide-react";
 import { markStudyPerformed, raiseRadiologyOrder } from "@/app/actions/diagnostics";
 import { inr } from "@/lib/money";
-import { ageSex, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
+import { ageSex, cn, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
 import { Input, Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_860, stackCell } from "@/components/ui/stacked-table";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { waitedFor } from "@/app/(app)/lab/_lib/analytes";
@@ -42,6 +43,17 @@ export const dynamic = "force-dynamic";
 
 /** Cell text one step under the body size, for the facts beside the identity and the study. */
 const FACT = "text-label text-ink-2";
+
+/**
+ * Both lists need 760 to 820px: tables from 860px of card (a 1024 window gives the card about 900px), stacked
+ * records below it (STACK_860), so the wait and Mark Performed never go behind a sideways scroll on a tablet or
+ * a phone.
+ */
+const S = STACK_860;
+const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(S, o, className);
+/** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
+const ROOMY = "@min-[860px]:py-[10px]";
 
 export default async function RadiologyWorklistPage() {
   const user = await requirePageAccess();
@@ -174,50 +186,60 @@ export default async function RadiologyWorklistPage() {
               message="Studies appear here the moment they are marked performed below."
             />
           ) : (
-            <Table aria-label="Studies awaiting report" className="min-w-[760px]">
-              <THead>
-                <tr>
-                  <TH>Patient</TH>
-                  <TH className="w-[26%]">Study</TH>
-                  <TH>Clinical History</TH>
-                  <TH className="w-[150px]">Performed</TH>
-                  <TH className="w-[96px]">Waiting</TH>
-                  <TH className="w-[92px]" srLabel="Action" />
-                </tr>
-              </THead>
-              <TBody>
-                {toReport.map((r) => (
-                  <TR key={r.order.id} clickable className="relative">
-                    <TD className="py-[10px]">
-                      <PatientCell
-                        name={r.patient.name}
-                        href={`/radiology/report/${r.order.id}`}
-                        stretch
-                        uhid={r.patient.uhid}
-                        age={r.patient.age}
-                        sex={r.patient.sex}
-                      />
-                    </TD>
-                    <TD className="py-[10px]">
-                      <StudyCell name={r.order.studyName} modality={r.order.modality} />
-                    </TD>
-                    <TD className={`py-[10px] ${FACT}`}>
-                      <ClampedText text={r.order.clinicalHistory} />
-                    </TD>
-                    <TD className={`tnum ${FACT}`}>{fmtDateTime(r.order.performedAt)}</TD>
-                    <TD className={`tnum ${FACT}`}>
-                      {r.order.performedAt ? waitedFor(r.order.performedAt, now) : "–"}
-                    </TD>
-                    <TD className="text-right">
-                      {/* The row's name link opens the study; this only shows where it leads. */}
-                      <span aria-hidden className={buttonVariants({ size: "sm" })}>
-                        {reports ? "Report" : "View"}
-                      </span>
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
+            <div className="@container">
+              <Table role="table" aria-label="Studies awaiting report" className={cn(S.table, "@min-[860px]:min-w-[760px]")}>
+                <THead role="rowgroup" className={S.head}>
+                  <tr role="row">
+                    <TH role="columnheader">Patient</TH>
+                    <TH role="columnheader" className="w-[26%]">
+                      Study
+                    </TH>
+                    <TH role="columnheader">Clinical History</TH>
+                    <TH role="columnheader" className="w-[150px]">
+                      Performed
+                    </TH>
+                    <TH role="columnheader" className="w-[96px]">
+                      Waiting
+                    </TH>
+                    <TH role="columnheader" className="w-[92px]" srLabel="Action" />
+                  </tr>
+                </THead>
+                <TBody role="rowgroup" className={S.body}>
+                  {toReport.map((r) => (
+                    <TR key={r.order.id} role="row" clickable className={cn(S.row, "relative")}>
+                      <td role="cell" className={cell(ROOMY, { full: true })}>
+                        <PatientCell
+                          name={r.patient.name}
+                          href={`/radiology/report/${r.order.id}`}
+                          stretch
+                          uhid={r.patient.uhid}
+                          age={r.patient.age}
+                          sex={r.patient.sex}
+                        />
+                      </td>
+                      <td role="cell" data-label="Study" className={cell(ROOMY, { label: true })}>
+                        <StudyCell name={r.order.studyName} modality={r.order.modality} />
+                      </td>
+                      <td role="cell" data-label="Clinical History" className={cell(cn(ROOMY, FACT), { label: true })}>
+                        <ClampedText text={r.order.clinicalHistory} />
+                      </td>
+                      <td role="cell" data-label="Performed" className={cell(cn("tnum", FACT), { label: true })}>
+                        {fmtDateTime(r.order.performedAt)}
+                      </td>
+                      <td role="cell" data-label="Waiting" className={cell(cn("tnum", FACT), { label: true })}>
+                        {r.order.performedAt ? waitedFor(r.order.performedAt, now) : "–"}
+                      </td>
+                      <td role="cell" className={cell(undefined, { end: true })}>
+                        {/* The row's name link opens the study; this only shows where it leads. */}
+                        <span aria-hidden className={buttonVariants({ size: "sm" })}>
+                          {reports ? "Report" : "View"}
+                        </span>
+                      </td>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </div>
           )}
         </Panel>
 
@@ -239,54 +261,66 @@ export default async function RadiologyWorklistPage() {
               }
             />
           ) : (
-            <Table aria-label="Studies to perform" className="min-w-[820px]">
-              <THead>
-                <tr>
-                  <TH>Patient</TH>
-                  <TH className="w-[28%]">Study</TH>
-                  <TH>Clinical History</TH>
-                  <TH className="w-[84px]">Ordered</TH>
-                  <TH className="w-[96px]">Waiting</TH>
-                  {performs && <TH className="w-[150px]" srLabel="Action" />}
-                </tr>
-              </THead>
-              <TBody>
-                {toPerform.map((r) => (
-                  <TR key={r.order.id}>
-                    <TD className="py-[10px]">
-                      <PatientCell
-                        name={r.patient.name}
-                        href={`/patients/${r.patient.id}`}
-                        uhid={r.patient.uhid}
-                        age={r.patient.age}
-                        sex={r.patient.sex}
-                      />
-                    </TD>
-                    <TD className="py-[10px]">
-                      <StudyCell name={r.order.studyName} modality={r.order.modality}>
-                        <span className="min-w-0">{r.orderedBy.name}</span>
-                      </StudyCell>
-                    </TD>
-                    <TD className={`py-[10px] ${FACT}`}>
-                      <ClampedText text={r.order.clinicalHistory} />
-                    </TD>
-                    <TD className={`tnum ${FACT}`}>{fmtTime(r.order.orderedAt)}</TD>
-                    <TD className={`tnum ${FACT}`}>{waitedFor(r.order.orderedAt, now)}</TD>
-                    {performs && (
-                      <TD className="text-right">
-                        <form action={markStudyPerformed}>
-                          <input type="hidden" name="orderId" value={r.order.id} />
-                          <input type="hidden" name="returnTo" value="/radiology" />
-                          <SubmitButton variant="secondary" size="sm">
-                            Mark Performed
-                          </SubmitButton>
-                        </form>
-                      </TD>
-                    )}
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
+            <div className="@container">
+              <Table role="table" aria-label="Studies to perform" className={cn(S.table, "@min-[860px]:min-w-[820px]")}>
+                <THead role="rowgroup" className={S.head}>
+                  <tr role="row">
+                    <TH role="columnheader">Patient</TH>
+                    <TH role="columnheader" className="w-[28%]">
+                      Study
+                    </TH>
+                    <TH role="columnheader">Clinical History</TH>
+                    <TH role="columnheader" className="w-[84px]">
+                      Ordered
+                    </TH>
+                    <TH role="columnheader" className="w-[96px]">
+                      Waiting
+                    </TH>
+                    {performs && <TH role="columnheader" className="w-[150px]" srLabel="Action" />}
+                  </tr>
+                </THead>
+                <TBody role="rowgroup" className={S.body}>
+                  {toPerform.map((r) => (
+                    <TR key={r.order.id} role="row" className={S.row}>
+                      <td role="cell" className={cell(ROOMY, { full: true })}>
+                        <PatientCell
+                          name={r.patient.name}
+                          href={`/patients/${r.patient.id}`}
+                          uhid={r.patient.uhid}
+                          age={r.patient.age}
+                          sex={r.patient.sex}
+                        />
+                      </td>
+                      <td role="cell" data-label="Study" className={cell(ROOMY, { label: true })}>
+                        <StudyCell name={r.order.studyName} modality={r.order.modality}>
+                          <span className="min-w-0">{r.orderedBy.name}</span>
+                        </StudyCell>
+                      </td>
+                      <td role="cell" data-label="Clinical History" className={cell(cn(ROOMY, FACT), { label: true })}>
+                        <ClampedText text={r.order.clinicalHistory} />
+                      </td>
+                      <td role="cell" data-label="Ordered" className={cell(cn("tnum", FACT), { label: true })}>
+                        {fmtTime(r.order.orderedAt)}
+                      </td>
+                      <td role="cell" data-label="Waiting" className={cell(cn("tnum", FACT), { label: true })}>
+                        {waitedFor(r.order.orderedAt, now)}
+                      </td>
+                      {performs && (
+                        <td role="cell" className={cell(undefined, { end: true })}>
+                          <form action={markStudyPerformed}>
+                            <input type="hidden" name="orderId" value={r.order.id} />
+                            <input type="hidden" name="returnTo" value="/radiology" />
+                            <SubmitButton variant="secondary" size="sm">
+                              Mark Performed
+                            </SubmitButton>
+                          </form>
+                        </td>
+                      )}
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </div>
           )}
         </Panel>
       </div>
