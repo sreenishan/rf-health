@@ -81,7 +81,8 @@ test("UI-37 on a running server: searching by a UHID lists that encounter, Enter
   const rows = list.getByRole("row").filter({ has: page.locator("[data-patient-cell]") });
   const all = await rows.count();
   test.skip(all === 0, "nothing is waiting at the counter in the current demo data");
-  const waiting = await figure(page, "Encounters waiting").innerText();
+  // As toHaveText reads it (textContent): innerText would add the caption's capitals and a line break.
+  const waiting = (await figure(page, "Encounters waiting").textContent()) ?? "";
 
   // The first row's UHID, from its identity cell (the mono line under the name).
   const uhid = (await rows.first().locator("[data-patient-cell] .font-mono").first().innerText()).trim();

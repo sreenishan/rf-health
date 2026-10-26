@@ -58,7 +58,9 @@ async function summaryLabels(page: Page, name: string): Promise<string[]> {
 
 /** A panel's column headings, lower-cased (an action column's heading is its screen-reader name). */
 async function headings(page: Page, title: RegExp): Promise<string[]> {
-  return (await panel(page, title).getByRole("columnheader").allTextContents()).map((t) => t.trim().toLowerCase());
+  // The table's own column titles, whether it shows them or stacks its records where the card is too narrow
+  // (stacked, the titles step aside and each fact carries its caption): read from the markup, not the view.
+  return (await panel(page, title).locator("thead th").allTextContents()).map((t) => t.trim().toLowerCase());
 }
 
 test("the pharmacy screens keep no local Figure, StatStrip, rail copy, Cap or page breadcrumb", () => {

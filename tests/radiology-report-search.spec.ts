@@ -69,7 +69,8 @@ test("UI-37 on a running server: searching by a UHID lists that patient's studie
   const rows = list.getByRole("row").filter({ has: page.locator('a[href^="/print/radiology-report/"]') });
   const all = await rows.count();
   test.skip(all === 0, "no study has been reported in the current demo data");
-  const onFile = await figure(page, "Reports on File").innerText();
+  // As toHaveText reads it (textContent): innerText would add the caption's capitals and a line break.
+  const onFile = (await figure(page, "Reports on File").textContent()) ?? "";
 
   // The first row's UHID, from its identity cell (the mono line under the name).
   const uhid = (await rows.first().locator("[data-patient-cell] .font-mono").first().innerText()).trim();

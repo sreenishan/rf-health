@@ -87,7 +87,8 @@ test("UI-37 on a running server: searching by a sample number lists that report,
   const rows = list.getByRole("row").filter({ has: page.locator('a[href^="/print/lab-report/"]') });
   await expect(rows.first(), "the demo seeds released reports").toBeVisible();
   const all = await rows.count();
-  const onFile = await figure(page, "Reports on File").innerText();
+  // As toHaveText reads it (textContent): innerText would add the caption's capitals and a line break.
+  const onFile = (await figure(page, "Reports on File").textContent()) ?? "";
   // Patient, Investigation, Sample No.
   const sampleNo = (await rows.first().getByRole("cell").nth(2).innerText()).trim();
   expect(sampleNo).toMatch(/^LAB\/\d{4}\/\d{5,}$/);

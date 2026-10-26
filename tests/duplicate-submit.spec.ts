@@ -940,7 +940,9 @@ test("a surgery, a received batch, a ward indent, new masters rows and a field m
       await expect(page.getByText("Specialty saved.").first()).toBeVisible();
     }
     await open(page, "/masters/specialties");
-    const href = (await page.getByRole("link", { name: `Edit ${name}`, exact: true }).getAttribute("href"))!;
+    // The Edit link jumps to its form (#edit-form, UI-38). Opened again from that same address it would only
+    // scroll, not reload, leaving the forms as the last action left them: open the address without it.
+    const href = (await page.getByRole("link", { name: `Edit ${name}`, exact: true }).getAttribute("href"))!.split("#")[0];
     const fieldsTable = () => panel(page, /Note Fields/).locator("tbody tr");
     const order = async () => {
       await open(page, href);

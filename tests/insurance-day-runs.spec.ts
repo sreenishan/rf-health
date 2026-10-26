@@ -28,8 +28,10 @@ async function longStays(page: Page): Promise<string[]> {
     .evaluateAll((rows) =>
       rows.map((tr) => ({
         href: tr.querySelector('a[href^="/insurance/"]')?.getAttribute("href") ?? "",
-        // The Stay column: "Day 17" under the admission date while in the ward.
-        day: Number(/\bDay (\d+)\b/.exec(tr.textContent ?? "")?.[1] ?? 0),
+        // The Stay column: "Day 17" under the admission date while in the ward. Its line is a block of its own
+        // with no space before it, so the row's rendered text (innerText) holds it as a word; textContent runs
+        // the date and it together ("2026Day 17").
+        day: Number(/\bDay (\d+)\b/.exec((tr as HTMLElement).innerText ?? "")?.[1] ?? 0),
       }))
     );
   return stays
