@@ -2,12 +2,13 @@ import Link from "next/link";
 import { AlertTriangle, Boxes, IndianRupee, ListChecks, PackageX, Pill, Users } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { inr } from "@/lib/money";
-import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
+import { cn, fmtDate } from "@/lib/utils";
 import { StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_1080, STACK_1080_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { STACK_700, STACK_700_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { DateTimeUnits } from "@/components/nowrap-units";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { ListSearch, ListSearchEmpty } from "@/components/list-search";
 import { PatientCell } from "@/components/patient-cell";
@@ -24,17 +25,19 @@ import { canAct } from "@/lib/action-roles";
 export const dynamic = "force-dynamic";
 
 /**
- * Both lists need about 1,000px: tables from 1080px of card (a 1440 window), stacked records below it
- * (STACK_1080), so the shelf state, Dispense and the totals never go behind a sideways scroll.
+ * Both lists are tables on a tablet and every laptop (from 700px of card, STACK_700) and stacked records on a
+ * phone, so the shelf state, Dispense and the totals never go behind a sideways scroll. The names, the
+ * consultant and the drug wrap, and the issue time and the batch's expiry hold together as units, so each list
+ * fits a 1024 window's card (about 900px).
  */
-const S = STACK_1080;
-const FOOT = STACK_1080_FOOT;
+const S = STACK_700;
+const FOOT = STACK_700_FOOT;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
-const ROOMY = "@min-[1080px]:py-[10px]";
+const ROOMY = "@min-[700px]:py-[10px]";
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[1080px]:text-right";
+const NUM = "tnum tabular-nums @min-[700px]:text-right";
 
 /**
  * The dispensing counter's worklist: every encounter carrying a prescription
@@ -190,10 +193,10 @@ export default async function DispensingWorklistPage({
                   <Table role="table" aria-label="Encounters awaiting issue" className={S.table}>
                     <THead role="rowgroup" className={cn(S.head, "bg-warn-soft [&_th]:border-warn-border")}>
                       <tr role="row">
-                        <TH role="columnheader" className="min-w-[200px]">
+                        <TH role="columnheader" className="min-w-[140px]">
                           Patient
                         </TH>
-                        <TH role="columnheader" className="min-w-[160px]">
+                        <TH role="columnheader" className="min-w-[110px]">
                           Consultant
                         </TH>
                         <TH role="columnheader" className="w-[1%]">
@@ -267,7 +270,7 @@ export default async function DispensingWorklistPage({
                         </TR>
                       ))}
                     </TBody>
-                    {/* The totals: a table row from 1080px of card, one line of captioned figures in a stacked list. */}
+                    {/* The totals: a table row from 700px of card, one line of captioned figures in a stacked list. */}
                     <tfoot className={FOOT.foot}>
                       <tr className={FOOT.row}>
                         <td colSpan={3} className={cn(FOOT.cell, FOOT.title)}>
@@ -282,7 +285,7 @@ export default async function DispensingWorklistPage({
                         <td data-label="Value" className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap font-semibold")}>
                           {inr(shownValue)}
                         </td>
-                        <td colSpan={2} className={cn(FOOT.cell, "hidden @min-[1080px]:table-cell")} />
+                        <td colSpan={2} className={cn(FOOT.cell, "hidden @min-[700px]:table-cell")} />
                       </tr>
                     </tfoot>
                   </Table>
@@ -313,10 +316,10 @@ export default async function DispensingWorklistPage({
                     <TH role="columnheader" className="w-[1%]">
                       Issued
                     </TH>
-                    <TH role="columnheader" className="min-w-[180px]">
+                    <TH role="columnheader" className="min-w-[140px]">
                       Patient
                     </TH>
-                    <TH role="columnheader" className="min-w-[160px]">
+                    <TH role="columnheader" className="min-w-[120px]">
                       Drug
                     </TH>
                     <TH role="columnheader" className="w-[1%]">
@@ -339,12 +342,12 @@ export default async function DispensingWorklistPage({
                       <td
                         role="cell"
                         data-label="Issued"
-                        className={cell("whitespace-nowrap text-label tnum text-ink-2", { label: true })}
+                        className={cell("text-label tnum text-ink-2", { label: true })}
                       >
-                        {fmtDateTime(i.dispensedAt)}
+                        <DateTimeUnits at={i.dispensedAt} />
                       </td>
                       {/* First in a stacked record (order applies to the grid only; a table row keeps its columns). */}
-                      <td role="cell" className={cell(cn(ROOMY, "order-first @min-[1080px]:order-none"), { full: true })}>
+                      <td role="cell" className={cell(cn(ROOMY, "order-first @min-[700px]:order-none"), { full: true })}>
                         {/* The name opens the encounter's dispensing sheet; the UHID under it. */}
                         <PatientCell name={i.patientName} href={`/pharmacy/${i.encounterId}`} uhid={i.uhid} />
                       </td>
@@ -354,10 +357,11 @@ export default async function DispensingWorklistPage({
                       <td
                         role="cell"
                         data-label="Batch"
-                        className={cell("font-mono text-label tnum text-ink-2 @min-[1080px]:whitespace-nowrap", { label: true })}
+                        className={cell("font-mono text-label tnum text-ink-2", { label: true })}
                       >
-                        {i.batchNo ?? "–"}
-                        {i.expiryAt && <span className="text-ink-3"> · exp {fmtDate(i.expiryAt)}</span>}
+                        {/* The batch, then its expiry as one unit: a narrow column breaks between the two. */}
+                        <span className="whitespace-nowrap">{i.batchNo ?? "–"}</span>
+                        {i.expiryAt && <span className="whitespace-nowrap text-ink-3"> · exp {fmtDate(i.expiryAt)}</span>}
                       </td>
                       <td role="cell" data-label="Qty" className={cell(cn(NUM, "font-medium"), { label: true })}>
                         {i.qty}

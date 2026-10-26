@@ -17,7 +17,8 @@ import { Input, Label, Select } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { StatValue } from "@/components/ui/stat";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_860, STACK_860_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { STACK_700, STACK_700_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { DateTimeUnits } from "@/components/nowrap-units";
 import { BackLink } from "@/components/back-link";
 import { PatientHeader } from "@/components/patient-header";
 import {
@@ -37,19 +38,20 @@ import { parseId } from "@/lib/ids";
 export const dynamic = "force-dynamic";
 
 /**
- * The prescription (with its 320px Issue column) and the issue log need about 840 and 780px. The rail beside
- * them from 1280px leaves the main column about 600 to 760px, so they are tables from 860px of card (a 1024
- * window, where the rail stacks under them) and stacked records below it (STACK_860): the batch, the quantity,
- * Issue and the totals never go behind a sideways scroll.
+ * The prescription (with its 300px Issue column) needs about 700px and the issue log about 620px. They are
+ * tables from 700px of card (STACK_700: a 768 tablet, and every laptop) and stacked records on a phone, so the
+ * batch, the quantity, Issue and the totals never go behind a sideways scroll. The rail sits beside them from
+ * 1400px (about 760px left for them at 1440); at 1280 it follows them, as at 1024, rather than leave them
+ * about 600px.
  */
-const S = STACK_860;
-const FOOT = STACK_860_FOOT;
+const S = STACK_700;
+const FOOT = STACK_700_FOOT;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** The prescription's cells sit on 12px of padding, from the top, in the table; a stacked record sets its own. */
-const TOP = "@min-[860px]:py-[12px] @min-[860px]:align-top";
+const TOP = "@min-[700px]:py-[12px] @min-[700px]:align-top";
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[860px]:text-right";
+const NUM = "tnum tabular-nums @min-[700px]:text-right";
 
 /**
  * The dispensing sheet for one encounter.
@@ -148,7 +150,9 @@ export default async function DispensePage({
         />
       )}
 
-      <div className="grid grid-cols-1 items-start gap-stack xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]">
+      {/* The rail beside the work from 1400px; at 1280 it follows the work, so the prescription keeps a table's
+          width (beside a 320px rail it had about 600px). */}
+      <div className="grid grid-cols-1 items-start gap-stack min-[1400px]:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]">
         {/* ── Work surface ─────────────────────────────────────────────────── */}
         <div className="min-w-0 space-y-stack">
           {isBilled && (
@@ -184,7 +188,7 @@ export default async function DispensePage({
               <Table role="table" aria-label="Prescription lines" className={S.table}>
                 <THead role="rowgroup" className={cn(S.head, outstanding && "bg-warn-soft [&_th]:border-warn-border")}>
                   <tr role="row">
-                    <TH role="columnheader" className="min-w-[200px]">
+                    <TH role="columnheader" className="min-w-[180px] whitespace-normal">
                       Drug · dose, frequency, duration
                     </TH>
                     <TH role="columnheader" numeric className="w-[1%]">
@@ -196,7 +200,7 @@ export default async function DispensePage({
                     <TH role="columnheader" numeric className="w-[1%]">
                       Due
                     </TH>
-                    <TH role="columnheader" className="w-[320px]">
+                    <TH role="columnheader" className="w-[300px]">
                       {issues ? "Issue from batch" : "Issue"}
                     </TH>
                   </tr>
@@ -239,7 +243,7 @@ export default async function DispensePage({
                       >
                         {line.outstanding > 0 ? line.outstanding : DASH}
                       </td>
-                      <td role="cell" className={cell("@min-[860px]:py-[10px] @min-[860px]:align-top", { full: true })}>
+                      <td role="cell" className={cell("@min-[700px]:py-[10px] @min-[700px]:align-top", { full: true })}>
                         <IssueControl
                           line={line}
                           drugs={sheet.drugs}
@@ -264,7 +268,7 @@ export default async function DispensePage({
                     <td data-label="Due" className={cn(FOOT.cell, FOOT.figure, "font-semibold text-warn")}>
                       {sheet.qtyOutstanding}
                     </td>
-                    <td className={cn(FOOT.cell, "hidden @min-[860px]:table-cell")} />
+                    <td className={cn(FOOT.cell, "hidden @min-[700px]:table-cell")} />
                   </tr>
                 </tfoot>
               </Table>
@@ -303,7 +307,7 @@ export default async function DispensePage({
                       <TH role="columnheader" className="w-[1%]">
                         Issued
                       </TH>
-                      <TH role="columnheader" className="min-w-[160px]">
+                      <TH role="columnheader" className="min-w-[140px]">
                         Drug
                       </TH>
                       <TH role="columnheader" className="w-[1%]">
@@ -326,21 +330,22 @@ export default async function DispensePage({
                         <td
                           role="cell"
                           data-label="Issued"
-                          className={cell("whitespace-nowrap text-label tnum text-ink-2", { label: true })}
+                          className={cell("text-label tnum text-ink-2", { label: true })}
                         >
-                          {fmtDateTime(i.dispensedAt)}
+                          <DateTimeUnits at={i.dispensedAt} />
                         </td>
                         {/* The drug leads a stacked record (order applies to the grid only). */}
-                        <td role="cell" className={cell("order-first text-body-sm @min-[860px]:order-none", { full: true })}>
+                        <td role="cell" className={cell("order-first text-body-sm @min-[700px]:order-none", { full: true })}>
                           {i.drugName}
                         </td>
                         <td
                           role="cell"
                           data-label="Batch"
-                          className={cell("font-mono text-label tnum text-ink-2 @min-[860px]:whitespace-nowrap", { label: true })}
+                          className={cell("font-mono text-label tnum text-ink-2", { label: true })}
                         >
-                          {i.batchNo ?? "–"}
-                          {i.expiryAt && <span className="text-ink-3"> · exp {fmtDate(i.expiryAt)}</span>}
+                          {/* The batch, then its expiry as one unit: a narrow column breaks between the two. */}
+                          <span className="whitespace-nowrap">{i.batchNo ?? "–"}</span>
+                          {i.expiryAt && <span className="whitespace-nowrap text-ink-3"> · exp {fmtDate(i.expiryAt)}</span>}
                         </td>
                         <td role="cell" data-label="Qty" className={cell(cn(NUM, "font-medium"), { label: true })}>
                           {i.qty}
@@ -359,7 +364,7 @@ export default async function DispensePage({
                       <td colSpan={5} className={cn(FOOT.cell, FOOT.title)}>
                         Charged to this bill as Pharmacy
                       </td>
-                      <td className={cn(FOOT.cell, "tnum tabular-nums whitespace-nowrap text-card-title font-semibold @min-[860px]:text-right")}>
+                      <td className={cn(FOOT.cell, "tnum tabular-nums whitespace-nowrap text-card-title font-semibold @min-[700px]:text-right")}>
                         {inr(sheet.issuedValue)}
                       </td>
                     </tr>

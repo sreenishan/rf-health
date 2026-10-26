@@ -4,7 +4,7 @@ import { ensureSeeded } from "@/lib/db/bootstrap";
 import { issueIndent, raiseIndent } from "@/app/actions/pharmacy";
 import { INDENT_STATUS } from "@/lib/constants";
 import { inr } from "@/lib/money";
-import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
+import { cn, fmtDate } from "@/lib/utils";
 import { StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -13,7 +13,8 @@ import { SubmissionToken } from "@/components/submission-token";
 import { Input, Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_1080, STACK_860, STACK_860_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { STACK_580, STACK_580_FOOT, STACK_700, stackCell } from "@/components/ui/stacked-table";
+import { DateTimeUnits } from "@/components/nowrap-units";
 import {
   getIndents,
   INDENT_REQUESTED,
@@ -31,23 +32,24 @@ import { canAct } from "@/lib/action-roles";
 export const dynamic = "force-dynamic";
 
 /**
- * The open queue needs about 760px with its Issue From column; from 1280px it shares the row with the rail
- * (about 600 to 760px left), so it is a table from 860px of card (a 1024 window) and stacked records below it
- * (STACK_860). The log, full width under both, needs about 950px: a table from 1080px (STACK_1080). The batch,
- * the quantity, Issue and the status never go behind a sideways scroll.
+ * The open queue shares the row with the rail from 1280px (about 600px left for it at 1280, 760px at 1440), so
+ * it is a table from 580px of card (STACK_580) and stacked records on a phone: the ward and the drug wrap, and
+ * two headings take two lines, so it needs about 560px. The log, full width under both, is a table from 700px
+ * (STACK_700: a 768 tablet and every laptop). The batch, the quantity, Issue and the status never go behind a
+ * sideways scroll.
  */
-const S = STACK_860;
-const FOOT = STACK_860_FOOT;
+const S = STACK_580;
+const FOOT = STACK_580_FOOT;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** The queue's cells sit on 10px of padding, from the top, in the table; a stacked record sets its own. */
-const TOP = "@min-[860px]:py-[10px] @min-[860px]:align-top";
+const TOP = "@min-[580px]:py-[10px] @min-[580px]:align-top";
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[860px]:text-right";
-const L = STACK_1080;
+const NUM = "tnum tabular-nums @min-[580px]:text-right";
+const L = STACK_700;
 const logCell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(L, o, className);
-const LOG_NUM = "tnum tabular-nums @min-[1080px]:text-right";
+const LOG_NUM = "tnum tabular-nums @min-[700px]:text-right";
 
 /**
  * Ward indents — the internal half of the store.
@@ -169,16 +171,16 @@ export default async function WardIndentsPage({
             <Table role="table" aria-label="Open indents" className={S.table}>
               <THead role="rowgroup" className={cn(S.head, "bg-warn-soft [&_th]:border-warn-border")}>
                 <tr role="row">
-                  <TH role="columnheader" className="w-[1%]">
+                  <TH role="columnheader" className="w-[1%] whitespace-normal">
                     Ward / Raised
                   </TH>
-                  <TH role="columnheader" className="min-w-[160px]">
+                  <TH role="columnheader" className="min-w-[120px]">
                     Drug
                   </TH>
                   <TH role="columnheader" numeric className="w-[1%]">
                     Requested
                   </TH>
-                  <TH role="columnheader" numeric className="w-[1%]">
+                  <TH role="columnheader" numeric className="w-[1%] whitespace-normal">
                     On Hand
                   </TH>
                   <TH role="columnheader" className="w-[1%] min-w-[168px]">
@@ -190,11 +192,11 @@ export default async function WardIndentsPage({
                 {open.map((r) => (
                   <TR key={r.id} role="row" className={cn(S.row, "hover:bg-warn-soft/40")}>
                     <td role="cell" data-label="Ward / Raised" className={cell(TOP, { label: true })}>
-                      <span className="block font-medium leading-[20px] text-ink @min-[860px]:whitespace-nowrap">{r.ward.name}</span>
-                      <span className={cn("block tnum", NOTE)}>{fmtDate(r.requestedAt)}</span>
+                      <span className="block font-medium leading-[20px] text-ink">{r.ward.name}</span>
+                      <span className={cn("block whitespace-nowrap tnum", NOTE)}>{fmtDate(r.requestedAt)}</span>
                     </td>
                     {/* The drug leads a stacked record (order applies to the grid only). */}
-                    <td role="cell" className={cell(cn(TOP, "order-first @min-[860px]:order-none"), { full: true })}>
+                    <td role="cell" className={cell(cn(TOP, "order-first @min-[580px]:order-none"), { full: true })}>
                       <span className="block font-medium leading-[20px] text-ink">{r.drug.name}</span>
                       <span className={cn("mt-[2px] block", NOTE)}>
                         {r.drug.form}
@@ -269,7 +271,7 @@ export default async function WardIndentsPage({
                   <td data-label="Requested" className={cn(FOOT.cell, FOOT.figure, "font-semibold text-warn")}>
                     {unitsRequested}
                   </td>
-                  <td colSpan={2} className={cn(FOOT.cell, "hidden @min-[860px]:table-cell")} />
+                  <td colSpan={2} className={cn(FOOT.cell, "hidden @min-[580px]:table-cell")} />
                 </tr>
               </tfoot>
             </Table>
@@ -367,7 +369,7 @@ export default async function WardIndentsPage({
                     <TH role="columnheader" className="w-[1%]">
                       Ward
                     </TH>
-                    <TH role="columnheader" className="min-w-[160px]">
+                    <TH role="columnheader" className="min-w-[130px]">
                       Drug
                     </TH>
                     <TH role="columnheader" numeric className="w-[1%]">
@@ -390,11 +392,11 @@ export default async function WardIndentsPage({
                 <TBody role="rowgroup" className={L.body}>
                   {issued.map((r) => (
                     <TR key={r.id} role="row" className={L.row}>
-                      <td role="cell" data-label="Ward" className={logCell("whitespace-nowrap font-medium", { label: true })}>
+                      <td role="cell" data-label="Ward" className={logCell("font-medium", { label: true })}>
                         {r.ward.name}
                       </td>
                       {/* The drug leads a stacked record (order applies to the grid only). */}
-                      <td role="cell" className={logCell("order-first text-body-sm @min-[1080px]:order-none", { full: true })}>
+                      <td role="cell" className={logCell("order-first text-body-sm @min-[700px]:order-none", { full: true })}>
                         {r.drug.name}
                         {r.drug.strength ? <span className="text-ink-3"> · {r.drug.strength}</span> : null}
                       </td>
@@ -410,9 +412,9 @@ export default async function WardIndentsPage({
                       <td
                         role="cell"
                         data-label="Issued At"
-                        className={logCell("whitespace-nowrap text-label tnum text-ink-2", { label: true })}
+                        className={logCell("text-label tnum text-ink-2", { label: true })}
                       >
-                        {fmtDateTime(r.issuedAt)}
+                        <DateTimeUnits at={r.issuedAt} />
                       </td>
                       <td role="cell" data-label="Status" className={logCell(undefined, { label: true })}>
                         <StatusPill tone="ok">
