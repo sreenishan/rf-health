@@ -589,6 +589,133 @@ test.describe("nothing in a clinical or ward table is cut off", () => {
   }
 });
 
+/**
+ * Waves 5 to 7 (the lab, radiology, pharmacy, billing, insurance and records desks, Masters, Audit and Reports):
+ * the first pass turned their worklists and ledgers into stacked phone records below 1080px (the insurance
+ * lists 1400px) of card, so at 1280 and 1024, and for some at 1440, a laptop read phone cards. From a 768
+ * tablet's card up each is now a table that fits its card; stacked records are for phones and small tablets.
+ * This locks both halves, on every desk list and the detail screens' ledgers:
+ *
+ *  - at 1024, 1280 and 1440 every table on the screen is laid out as a table (the table and each of its rows,
+ *    not a stacked record), nothing in it is cut off and no table is wider than its card (rules 1 to 3);
+ *  - at 390 nothing sits behind a sideways scroll: no table scrolls or is cut sideways, nothing leaves the
+ *    window, and the page does not scroll sideways.
+ *
+ * READ ONLY: sign-ins and page views. A screen with no table in the current demo data is skipped with a note.
+ */
+test.describe("every desk worklist and ledger is a table on a laptop and fits a phone", () => {
+  /** The visible tables of the page laid out as something other than a table: stacked records. */
+  async function stackedTables(page: Page): Promise<string[]> {
+    return page.evaluate(() => {
+      const out: string[] = [];
+      for (const t of document.querySelectorAll<HTMLElement>("#main-content table")) {
+        if (!t.checkVisibility()) continue;
+        const rows = [...t.querySelectorAll<HTMLElement>("tr")].filter((tr) => tr.checkVisibility());
+        if (getComputedStyle(t).display !== "table" || rows.some((tr) => getComputedStyle(tr).display !== "table-row")) {
+          out.push(
+            t.getAttribute("aria-label") ||
+              t.closest("section")?.querySelector("h2")?.textContent?.trim() ||
+              t.closest("[aria-label]")?.getAttribute("aria-label") ||
+              "a table"
+          );
+        }
+      }
+      return out;
+    });
+  }
+
+  /** The number of tables shown on the page as it is now. */
+  async function tablesShown(page: Page): Promise<number> {
+    return page.evaluate(() => [...document.querySelectorAll("#main-content table")].filter((t) => t.checkVisibility()).length);
+  }
+
+  /**
+   * Both halves on one screen: a table at 1024, 1280 and 1440 with nothing cut off, nothing sideways at 390
+   * (`phone` false for a screen whose compact report tables keep the shared table's phone scroll).
+   */
+  async function deskWidths(page: Page, path: string, phone = true): Promise<{ tables: number; problems: string[] }> {
+    const problems: string[] = [];
+    let tables = 0;
+    for (const w of LAPTOPS) {
+      const r = await check(page, path, w, true);
+      problems.push(...r.problems);
+      tables += await tablesShown(page);
+      for (const name of await stackedTables(page)) {
+        problems.push(`${path} at ${w}px: ${name}: stacked records at a laptop width, not a table`);
+      }
+    }
+    if (phone) problems.push(...(await check(page, path, PHONE, true)).problems);
+    return { tables, problems };
+  }
+
+  const LISTS: { role: Parameters<typeof signInAs>[1]; path: string; phone?: boolean }[] = [
+    { role: "lab", path: "/lab" },
+    { role: "lab", path: "/lab/results" },
+    { role: "lab", path: "/lab/results?flag=critical" },
+    { role: "lab", path: "/lab/reports" },
+    { role: "radiology", path: "/radiology" },
+    { role: "radiology", path: "/radiology/reports" },
+    { role: "pharmacy", path: "/pharmacy" },
+    { role: "pharmacy", path: "/pharmacy/indents" },
+    { role: "pharmacy", path: "/pharmacy/stock" },
+    { role: "billing", path: "/billing" },
+    { role: "billing", path: "/billing/history" },
+    { role: "insurance", path: "/insurance" },
+    { role: "insurance", path: "/insurance/claims" },
+    { role: "mrd", path: "/mrd" },
+    { role: "mrd", path: "/mrd/records" },
+    { role: "admin", path: "/audit" },
+    { role: "admin", path: "/audit?view=security" },
+    { role: "admin", path: "/masters/services" },
+    { role: "admin", path: "/masters/wards" },
+    { role: "admin", path: "/masters/beds" },
+    { role: "admin", path: "/masters/specialties" },
+    { role: "admin", path: "/masters/consultants" },
+    { role: "admin", path: "/masters/drugs" },
+    { role: "admin", path: "/masters/payers" },
+    { role: "admin", path: "/masters/icd" },
+    { role: "admin", path: "/masters/users" },
+    // The census is a table on a laptop; the other panels' compact tables keep the shared table's phone scroll.
+    { role: "admin", path: "/reports", phone: false },
+  ];
+
+  for (const { role, path, phone } of LISTS) {
+    test(`${path}: a table at 1024, 1280 and 1440 with nothing cut off${phone === false ? "" : "; nothing sideways at 390"}`, async ({
+      page,
+    }) => {
+      await signInAs(page, role);
+      const { tables, problems } = await deskWidths(page, path, phone);
+      test.skip(tables === 0, `no table on ${path} in the current demo data`);
+      expect(problems).toEqual([]);
+    });
+  }
+
+  // The detail screens' ledgers, each opened from its list: the record as the first link of its shape.
+  const DETAILS: { role: Parameters<typeof signInAs>[1]; list: string; shape: RegExp; what: string }[] = [
+    { role: "billing", list: "/billing/history", shape: /^\/billing\/\d+$/, what: "a raised bill" },
+    { role: "billing", list: "/billing", shape: /^\/billing\/\d+$/, what: "a bill still being posted" },
+    { role: "pharmacy", list: "/pharmacy", shape: /^\/pharmacy\/\d+$/, what: "a dispensing sheet" },
+    { role: "insurance", list: "/insurance", shape: /^\/insurance\/\d+$/, what: "a pre-authorisation" },
+    { role: "insurance", list: "/insurance/claims", shape: /^\/insurance\/claims\/\d+$/, what: "a claim" },
+    { role: "lab", list: "/lab/reports", shape: /^\/lab\/results\/\d+$/, what: "a released lab order" },
+    { role: "admin", list: "/masters/specialties", shape: /^\/masters\/specialties\?edit=\d+/, what: "a specialty's note fields" },
+  ];
+
+  for (const { role, list, shape, what } of DETAILS) {
+    test(`${what} (from ${list}): a table at 1024, 1280 and 1440 with nothing cut off; nothing sideways at 390`, async ({
+      page,
+    }) => {
+      await signInAs(page, role);
+      const href = await firstLink(page, list, shape);
+      test.skip(!href, `no ${what} on ${list} in the current demo data`);
+      const path = href!.replace(/#.*$/, "");
+      const { tables, problems } = await deskWidths(page, path);
+      test.skip(tables === 0, `no table on ${path} in the current demo data`);
+      expect(problems).toEqual([]);
+    });
+  }
+});
+
 test.describe("nothing in a table is cut off", () => {
   test("/follow-ups: Book, Cancel, Open and the status stay inside the card, from a phone to 1440", async ({ page, context }) => {
     await signInAs(page, "front_desk");
