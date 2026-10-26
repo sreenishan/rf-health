@@ -27,8 +27,9 @@ export const dynamic = "force-dynamic";
 /**
  * Both lists are tables on a tablet and every laptop (from 700px of card, STACK_700) and stacked records on a
  * phone, so the shelf state, Dispense and the totals never go behind a sideways scroll. The names, the
- * consultant and the drug wrap, and the issue time and the batch's expiry hold together as units, so each list
- * fits a 1024 window's card (about 900px).
+ * consultant and the drug wrap, a shelf pill may take two lines, and the issue time and the batch's expiry hold
+ * together as units (the expiry goes under the batch where the column is narrow), so each list fits a 768
+ * tablet's card (about 718px) and a 1024 window's (about 900px).
  */
 const S = STACK_700;
 const FOOT = STACK_700_FOOT;
@@ -196,7 +197,7 @@ export default async function DispensingWorklistPage({
                         <TH role="columnheader" className="min-w-[140px]">
                           Patient
                         </TH>
-                        <TH role="columnheader" className="min-w-[110px]">
+                        <TH role="columnheader" className="min-w-[96px]">
                           Consultant
                         </TH>
                         <TH role="columnheader" className="w-[1%]">
@@ -250,7 +251,7 @@ export default async function DispensingWorklistPage({
                           <td role="cell" data-label="Value" className={cell(cn(NUM, "whitespace-nowrap text-label text-ink-2"), { label: true })}>
                             {inr(r.valueOutstanding)}
                           </td>
-                          <td role="cell" data-label="Shelf" className={cell(ROOMY, { label: true })}>
+                          <td role="cell" data-label="Shelf" className={cell(cn(ROOMY, "[&_span]:whitespace-normal"), { label: true })}>
                             <span className="flex flex-col items-start gap-[4px]">
                               {r.blockedLines > 0 && <StatusPill tone="critical">{r.blockedLines} without stock</StatusPill>}
                               {r.unmappedLines > 0 && <StatusPill tone="warn">{r.unmappedLines} not mapped</StatusPill>}
@@ -359,9 +360,15 @@ export default async function DispensingWorklistPage({
                         data-label="Batch"
                         className={cell("font-mono text-label tnum text-ink-2", { label: true })}
                       >
-                        {/* The batch, then its expiry as one unit: a narrow column breaks between the two. */}
+                        {/* The batch, then its expiry as one unit: a narrow column breaks between the two (the space
+                            before the separator is the break, so the expiry goes under the batch whole). */}
                         <span className="whitespace-nowrap">{i.batchNo ?? "–"}</span>
-                        {i.expiryAt && <span className="whitespace-nowrap text-ink-3"> · exp {fmtDate(i.expiryAt)}</span>}
+                        {i.expiryAt && (
+                          <>
+                            {" "}
+                            <span className="whitespace-nowrap text-ink-3">· exp {fmtDate(i.expiryAt)}</span>
+                          </>
+                        )}
                       </td>
                       <td role="cell" data-label="Qty" className={cell(cn(NUM, "font-medium"), { label: true })}>
                         {i.qty}
