@@ -248,8 +248,10 @@ export async function PatientPicker({
             <TBody role="rowgroup" className={PICK.body}>
               {results.map((p) => (
                 <TR key={p.id} role="row" clickable className={cn("relative", PICK.row)}>
-                  <td role="cell" className={stackCell(PICK, { full: true }, "@min-[640px]:whitespace-nowrap")}>
-                    {/* The name is the row's one link, stretched over the whole row. */}
+                  <td role="cell" className={stackCell(PICK, { full: true })}>
+                    {/* The name is the row's one link, stretched over the whole row. A long name wraps
+                        between its words rather than widening the table past its card (at 1024 with the
+                        menu open the four fixed columns leave the name about 156px). */}
                     <Link
                       href={withParams(path, { ...carry, q, patientId: p.id })}
                       className="font-semibold text-ink underline-offset-2 after:absolute after:inset-0 hover:text-accent hover:underline"

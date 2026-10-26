@@ -100,18 +100,18 @@ export default async function CasualtyIntakePage({
   // Nobody is chosen for the clerk (D-35): only a consultant the page was sent
   // back with (a refused arrival, or the picker's links carrying it) is chosen again.
   const byId = receivers.find((c) => String(c.id) === (sp.consultantId ?? ""));
+  // The page's one way back (D20), the header's first action, the same element
+  // whether the form or the no-consultant notice is shown.
+  const back = (
+    <BackLink href="/emergency" className="w-full sm:w-auto">
+      Back to Board
+    </BackLink>
+  );
   if (receivers.length === 0) {
     return (
       <>
-        {/* One way back, as on the form itself (D20): the header's Back to Board, not a second button below. */}
-        <PageHeader
-          title="Casualty Arrival"
-          actions={
-            <BackLink href="/emergency" className="w-full sm:w-auto">
-              Back to Board
-            </BackLink>
-          }
-        />
+        {/* One way back, as on the form itself: the header's Back to Board, not a second button below. */}
+        <PageHeader title="Casualty Arrival" actions={back} />
         <Panel>
           <EmptyState
             icon={<Siren strokeWidth={1.5} />}
@@ -149,11 +149,7 @@ export default async function CasualtyIntakePage({
       <PageHeader
         title="Casualty Arrival"
         subtitle={<HeadingFacts facts={["Emergency department", `triaged ${fmtDateTime(now)}`]} />}
-        actions={
-          <BackLink href="/emergency" className="w-full sm:w-auto">
-            Back to Board
-          </BackLink>
-        }
+        actions={back}
       />
 
       {!selectedPatient ? (
