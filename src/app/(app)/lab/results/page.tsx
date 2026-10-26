@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { AlertTriangle, ClipboardCheck, FileCheck, FlaskConical } from "lucide-react";
-import { cn, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
+import { cn, fmtDate, fmtTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_1080, stackCell } from "@/components/ui/stacked-table";
+import { STACK_700, stackCell } from "@/components/ui/stacked-table";
+import { DateTimeUnits } from "@/components/nowrap-units";
 import { BackLink } from "@/components/back-link";
 import { FigureCard } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
@@ -42,16 +43,17 @@ export const dynamic = "force-dynamic";
  */
 
 /**
- * The lists are tables where the card is wide enough and stacked records below it (STACK_1080: about 1,000px
- * with the action), so the abnormal summary, the stage and the action never go behind a sideways scroll.
+ * The lists are tables on a tablet and every laptop (from 700px of card, STACK_700) and stacked records on a
+ * phone, so the abnormal summary, the stage and the action never go behind a sideways scroll. The names, the
+ * investigation and the abnormal summary wrap, so each list fits a 1024 window's card (about 900px).
  */
-const S = STACK_1080;
+const S = STACK_700;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
-const ROOMY = "@min-[1080px]:py-[10px]";
+const ROOMY = "@min-[700px]:py-[10px]";
 /** Short facts (times, counts) keep to one line in the table. */
-const ONE_LINE = "@min-[1080px]:whitespace-nowrap";
+const ONE_LINE = "@min-[700px]:whitespace-nowrap";
 /** The identifier cell (sample no.), as TDCode draws it. */
 const CODE = "font-mono text-label whitespace-nowrap tnum text-ink-2";
 
@@ -137,10 +139,10 @@ export default async function ResultEntryPage({
               <Table role="table" aria-label="Results awaiting release" className={S.table}>
                 <THead role="rowgroup" className={cn(S.head, "bg-warn-soft [&_th]:border-warn-border")}>
                   <tr role="row">
-                    <TH role="columnheader" className="min-w-[200px]">
+                    <TH role="columnheader" className="min-w-[140px]">
                       Patient
                     </TH>
-                    <TH role="columnheader" className="min-w-[180px]">
+                    <TH role="columnheader" className="min-w-[120px]">
                       Investigation
                     </TH>
                     <TH role="columnheader" className="w-[1%]">
@@ -149,7 +151,7 @@ export default async function ResultEntryPage({
                     <TH role="columnheader" numeric className="w-[1%]">
                       Analytes
                     </TH>
-                    <TH role="columnheader" className="min-w-[150px]">
+                    <TH role="columnheader" className="min-w-[120px]">
                       Abnormal
                     </TH>
                     <TH role="columnheader" className="w-[1%]">
@@ -165,7 +167,7 @@ export default async function ResultEntryPage({
                       role="row"
                       clickable
                       data-critical-row={r.flags.critical > 0 || undefined}
-                      className={cn(S.row, "relative hover:bg-warn-soft/50", r.flags.critical > 0 && CRITICAL_ROW)}
+                      className={cn(S.row, "relative hover:bg-warn-soft/50", r.flags.critical > 0 && cn(CRITICAL_ROW, S.critical))}
                     >
                       <PatientCellTD row={r} />
                       <td role="cell" data-label="Investigation" className={cell("font-medium text-ink", { label: true, full: true })}>
@@ -177,7 +179,7 @@ export default async function ResultEntryPage({
                       <td
                         role="cell"
                         data-label="Analytes"
-                        className={cell("tnum tabular-nums text-ink-2 @min-[1080px]:text-right", { label: true })}
+                        className={cell("tnum tabular-nums text-ink-2 @min-[700px]:text-right", { label: true })}
                       >
                         {r.resultCount}
                       </td>
@@ -223,10 +225,10 @@ export default async function ResultEntryPage({
               <Table role="table" aria-label="Samples on the bench" className={S.table}>
                 <THead role="rowgroup" className={S.head}>
                   <tr role="row">
-                    <TH role="columnheader" className="min-w-[200px]">
+                    <TH role="columnheader" className="min-w-[140px]">
                       Patient
                     </TH>
-                    <TH role="columnheader" className="min-w-[180px]">
+                    <TH role="columnheader" className="min-w-[120px]">
                       Investigation
                     </TH>
                     <TH role="columnheader" className="w-[1%]">
@@ -334,13 +336,13 @@ async function CriticalResults() {
             <Table role="table" aria-label="Orders with critical values" className={S.table}>
               <THead role="rowgroup" className={S.head}>
                 <tr role="row">
-                  <TH role="columnheader" className="min-w-[200px]">
+                  <TH role="columnheader" className="min-w-[140px]">
                     Patient
                   </TH>
-                  <TH role="columnheader" className="min-w-[180px]">
+                  <TH role="columnheader" className="min-w-[120px]">
                     Investigation
                   </TH>
-                  <TH role="columnheader" className="min-w-[220px]">
+                  <TH role="columnheader" className="min-w-[180px]">
                     Critical Values
                   </TH>
                   <TH role="columnheader" className="w-[1%]">
@@ -362,7 +364,7 @@ async function CriticalResults() {
                       {o.amended && <AmendedBadge className="ml-[8px]" />}
                     </td>
                     <td role="cell" data-label="Critical Values" className={cell(undefined, { label: true, full: true })}>
-                      <ul className="flex flex-col gap-[4px] @min-[1080px]:py-[8px]">
+                      <ul className="flex flex-col gap-[4px] @min-[700px]:py-[8px]">
                         {o.values.map((v, i) => (
                           <li
                             key={i}
@@ -377,9 +379,9 @@ async function CriticalResults() {
                     <td
                       role="cell"
                       data-label="Recorded"
-                      className={cell(cn("text-label tnum text-ink-2", ONE_LINE), { label: true })}
+                      className={cell("text-label tnum text-ink-2", { label: true })}
                     >
-                      {fmtDateTime(o.at)}
+                      <DateTimeUnits at={o.at} />
                     </td>
                     <td role="cell" data-label="Stage" className={cell(undefined, { label: true })}>
                       {/* Results are on file, so the order is entered or released. */}

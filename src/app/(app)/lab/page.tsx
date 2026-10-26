@@ -10,7 +10,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_1080, stackCell } from "@/components/ui/stacked-table";
+import { STACK_700, stackCell } from "@/components/ui/stacked-table";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { templateFor, waitedFor } from "./_lib/analytes";
@@ -49,16 +49,17 @@ export const dynamic = "force-dynamic";
 const STATUS_BILLED: EncounterStatus = "billed";
 
 /**
- * The worklist needs about 1,000px with its Collect form, so it is a table from 1080px of card (a 1440 window)
- * and stacked records below it (STACK_1080): the specimen, Collect, the wait and its Overdue pill never go
- * behind a sideways scroll.
+ * A table on a tablet and every laptop (from 700px of card, STACK_700), stacked records on a phone: the
+ * specimen, Collect, the wait and its Overdue pill never go behind a sideways scroll. The names and the
+ * investigation wrap, and Collect drops under the specimen where the column is narrow, so the list fits a
+ * 1024 window's card (about 900px) with room to spare.
  */
-const S = STACK_1080;
+const S = STACK_700;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** Two-line cells sit on 10px of padding in the table (8px for the Collect form); a stacked record sets its own. */
-const ROOMY = "@min-[1080px]:py-[10px]";
-const TIGHT = "@min-[1080px]:py-[8px]";
+const ROOMY = "@min-[700px]:py-[10px]";
+const TIGHT = "@min-[700px]:py-[8px]";
 
 /** Billed, or ended (discharged): no new orders land on it, but its own still get collected. */
 function visitClosed(enc: { status: string; endedAt: Date | null }): boolean {
@@ -140,10 +141,10 @@ export default async function PendingSamplesPage() {
             <Table role="table" aria-label="Samples awaiting collection" className={S.table}>
               <THead role="rowgroup" className={S.head}>
                 <tr role="row">
-                  <TH role="columnheader" className="min-w-[200px]">
+                  <TH role="columnheader" className="min-w-[140px]">
                     Patient
                   </TH>
-                  <TH role="columnheader" className="min-w-[200px]">
+                  <TH role="columnheader" className="min-w-[120px]">
                     Investigation
                   </TH>
                   <TH role="columnheader">Consultant</TH>
@@ -213,7 +214,7 @@ export default async function PendingSamplesPage() {
                       </td>
                       {collects && (
                         <td role="cell" className={cell(TIGHT, { full: true })}>
-                          <form action={collectSample} className="flex items-center gap-[8px]">
+                          <form action={collectSample} className="flex flex-wrap items-center gap-[8px]">
                             <input type="hidden" name="labOrderId" value={r.order.id} />
                             <input type="hidden" name="returnTo" value="/lab" />
                             <label className="sr-only" htmlFor={`specimen-${r.order.id}`}>
@@ -223,7 +224,7 @@ export default async function PendingSamplesPage() {
                               id={`specimen-${r.order.id}`}
                               name="specimen"
                               defaultValue={templateFor(r.order.testName).specimen}
-                              className="h-[30px] w-[176px] min-w-0 shrink text-label pointer-coarse:h-[40px]"
+                              className="h-[30px] w-[160px] min-w-0 shrink text-label pointer-coarse:h-[40px]"
                             >
                               {SPECIMENS.map((s) => (
                                 <option key={s} value={s}>

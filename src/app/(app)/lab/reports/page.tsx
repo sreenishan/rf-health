@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { CalendarCheck, FileCheck, FileWarning, FlaskConical, Printer } from "lucide-react";
-import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
+import { cn, fmtDate } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_1080, stackCell } from "@/components/ui/stacked-table";
+import { STACK_700, stackCell } from "@/components/ui/stacked-table";
+import { DateTimeUnits } from "@/components/nowrap-units";
 import { FigureCard } from "@/components/figure-card";
 import { ListSearch, ListSearchEmpty } from "@/components/list-search";
 import { PatientCell } from "@/components/patient-cell";
@@ -16,12 +17,16 @@ import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-/** The list needs about 1,000px: a table from 1080px of card, stacked records below it (STACK_1080). */
-const S = STACK_1080;
+/**
+ * A table on a tablet and every laptop (from 700px of card, STACK_700), stacked records on a phone. The names,
+ * the investigation, who released it and the abnormal summary wrap, and the release time keeps its date and its
+ * time as units, so the list fits a 1024 window's card (about 900px).
+ */
+const S = STACK_700;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
-const ROOMY = "@min-[1080px]:py-[10px]";
+const ROOMY = "@min-[700px]:py-[10px]";
 
 /**
  * Released reports — the only laboratory work that exists outside the
@@ -118,16 +123,16 @@ export default async function ReleasedReportsPage({
                 message="Search by the patient's name, UHID, investigation or sample number."
               />
             ) : (
-              // A table where the card is wide enough, stacked records below it (STACK_1080): the abnormal summary
+              // A table on a tablet and wider, stacked records on a phone (STACK_700): the abnormal summary
               // and the Report link never go behind a sideways scroll.
               <div className="@container">
                 <Table role="table" aria-label="Released laboratory reports" className={S.table}>
                   <THead role="rowgroup" className={S.head}>
                     <tr role="row">
-                      <TH role="columnheader" className="min-w-[200px]">
+                      <TH role="columnheader" className="min-w-[140px]">
                         Patient
                       </TH>
-                      <TH role="columnheader" className="min-w-[180px]">
+                      <TH role="columnheader" className="min-w-[120px]">
                         Investigation
                       </TH>
                       <TH role="columnheader" className="w-[1%]">
@@ -137,7 +142,7 @@ export default async function ReleasedReportsPage({
                         Released
                       </TH>
                       <TH role="columnheader">Released By</TH>
-                      <TH role="columnheader" className="min-w-[150px]">
+                      <TH role="columnheader" className="min-w-[120px]">
                         Abnormal
                       </TH>
                       <TH role="columnheader" className="w-[1%]" srLabel="Print" />
@@ -149,7 +154,7 @@ export default async function ReleasedReportsPage({
                         key={r.order.id}
                         role="row"
                         data-critical-row={r.flags.critical > 0 || undefined}
-                        className={cn(S.row, r.flags.critical > 0 && CRITICAL_ROW)}
+                        className={cn(S.row, r.flags.critical > 0 && cn(CRITICAL_ROW, S.critical))}
                       >
                         <td role="cell" className={cell(ROOMY, { full: true })}>
                           {/* One identity cell (UI-06): the name opens the order; the UHID and age / sex under it. */}
@@ -175,9 +180,9 @@ export default async function ReleasedReportsPage({
                         <td
                           role="cell"
                           data-label="Released"
-                          className={cell("text-label tnum text-ink-2 @min-[1080px]:whitespace-nowrap", { label: true })}
+                          className={cell("text-label tnum text-ink-2", { label: true })}
                         >
-                          {fmtDateTime(r.validatedAt)}
+                          <DateTimeUnits at={r.validatedAt} />
                         </td>
                         <td role="cell" data-label="Released By" className={cell("text-label text-ink-2", { label: true })}>
                           {r.validatedByName ?? "–"}
