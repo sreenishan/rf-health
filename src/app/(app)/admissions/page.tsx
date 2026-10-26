@@ -276,8 +276,10 @@ export default async function AdmissionsPage() {
                 key={w.id}
                 className="flex min-w-0 flex-1 basis-full flex-col bg-surface px-gutter-sm py-[14px] sm:px-[18px] @min-[480px]:basis-[40%] @min-[680px]:basis-[20%]"
               >
-                {/* The rate drops under the name when the cell is narrow; neither is cut. */}
-                <span className="flex flex-wrap items-baseline justify-between gap-x-[10px] gap-y-[2px]">
+                {/* The rate drops under the name when the cell is narrow; neither is cut. The meter and the
+                    count sit at the foot of the cell (mt-auto), so they line up across a row whether or not a
+                    ward's rate wrapped under its name. */}
+                <span className="mb-[10px] flex flex-wrap items-baseline justify-between gap-x-[10px] gap-y-[2px]">
                   <span className="min-w-0 break-words text-body font-semibold text-ink">{w.name}</span>
                   <span className="shrink-0 text-label tnum text-ink-3">{inr(w.dailyRate)}/day</span>
                 </span>
@@ -285,7 +287,7 @@ export default async function AdmissionsPage() {
                   occupied={w.occupied}
                   pending={countPending(w.beds)}
                   total={w.total}
-                  className="mt-[10px] w-full"
+                  className="mt-auto w-full"
                 />
                 <span className="mt-[8px] flex items-baseline gap-[6px]">
                   {/* A full ward is the one thing on this list that changes
