@@ -3,7 +3,7 @@ import { BookOpenText, FileCheck2, FileSearch, FileWarning, Files } from "lucide
 import { cn, fmtDate } from "@/lib/utils";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
-import { STACK_1080, stackCell } from "@/components/ui/stacked-table";
+import { STACK_700, stackCell } from "@/components/ui/stacked-table";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { PatientCell } from "@/components/patient-cell";
@@ -15,12 +15,16 @@ import { canAct } from "@/lib/action-roles";
 
 export const dynamic = "force-dynamic";
 
-/** The worklist needs about 1,000px: a table from 1080px of card (a 1440 window), stacked records below (STACK_1080). */
-const S = STACK_1080;
+/**
+ * A table on a tablet and every laptop (from 700px of card, STACK_700), stacked records on a phone. The name,
+ * the consultant and the diagnosis wrap under lower floors, so the worklist fits a 1024 window's card (about
+ * 900px).
+ */
+const S = STACK_700;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
-const ROOMY = "@min-[1080px]:py-[10px]";
+const ROOMY = "@min-[700px]:py-[10px]";
 
 /**
  * The coding backlog: finished episodes with no ICD-10 code against them yet,
@@ -114,16 +118,16 @@ export default async function MrdWorklistPage() {
             }
           />
         ) : (
-          // A table where the card is wide enough, stacked records below it (STACK_1080): the case sheet and
-          // Code never go behind a sideways scroll.
+          // A table on a tablet and wider, stacked records on a phone (STACK_700): the case sheet and Code never
+          // go behind a sideways scroll.
           <div className="@container">
             <Table role="table" aria-label="Coding worklist" className={S.table}>
               <THead role="rowgroup" className={S.head}>
                 <tr role="row">
-                  <TH role="columnheader" className="min-w-[200px]">
+                  <TH role="columnheader" className="min-w-[150px]">
                     Patient
                   </TH>
-                  <TH role="columnheader" className="min-w-[150px]">
+                  <TH role="columnheader" className="min-w-[110px]">
                     Consultant
                   </TH>
                   <TH role="columnheader" className="w-[1%]">
@@ -132,7 +136,7 @@ export default async function MrdWorklistPage() {
                   <TH role="columnheader" numeric className="w-[1%]">
                     Stay
                   </TH>
-                  <TH role="columnheader" className="min-w-[180px]">
+                  <TH role="columnheader" className="min-w-[130px]">
                     Diagnosis
                   </TH>
                   <TH role="columnheader" className="w-[1%]">
@@ -164,14 +168,14 @@ export default async function MrdWorklistPage() {
                     <td
                       role="cell"
                       data-label="Stay"
-                      className={cell("tnum tabular-nums whitespace-nowrap text-label text-ink-2 @min-[1080px]:text-right", { label: true })}
+                      className={cell("tnum tabular-nums whitespace-nowrap text-label text-ink-2 @min-[700px]:text-right", { label: true })}
                     >
                       {r.stayDays > 0 ? `${r.stayDays} d` : "–"}
                     </td>
                     <td
                       role="cell"
                       data-label="Diagnosis"
-                      className={cell(cn(ROOMY, "text-label text-ink-2 @min-[1080px]:max-w-[300px]"), { label: true, full: true })}
+                      className={cell(cn(ROOMY, "text-label text-ink-2 @min-[700px]:max-w-[300px]"), { label: true, full: true })}
                     >
                       {/* UI-39: two lines, then the full diagnosis in a tooltip (the coder triages on it). */}
                       <span data-diagnosis className="line-clamp-2 whitespace-normal" title={r.diagnosis ?? undefined}>
