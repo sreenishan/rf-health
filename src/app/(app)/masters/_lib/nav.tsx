@@ -22,21 +22,20 @@ export const TABS = [
 
 /**
  * The sections below 1024px: the shared underline tabs (ui/tab-nav.tsx),
- * compact and without icons. On a tablet they wrap onto a further row (as the
- * patient record's tabs do below 1280), so every section is in view. On a
- * phone eleven tabs would wrap into five loose rows of links, so there they
- * are one row that scrolls sideways (`wrap="from-sm"`), its edges shaded where
- * sections lie beyond, opened on the current section. The pressed tab shows a
- * spinner while its section loads. The current section is kept in view by the
- * same helper as the patient record's tabs (UI-09): only the strip moves, never
- * the page, so a jump to #edit-form is kept.
+ * compact and without icons. They wrap onto further rows (`wrap`, as the
+ * patient record's tabs do below 1280) rather than hide sections behind a
+ * sideways scroll, so every section is in view and reachable on a tablet and a
+ * phone. The pressed tab shows a spinner while its section loads. The current
+ * section is kept in view by the same helper as the patient record's tabs
+ * (UI-09): only the strip would move, never the page, so a jump to #edit-form
+ * is kept.
  */
 export function MastersNav({ active }: { active: string }) {
   return (
     <TabNav
       label="Masters sections"
       density="compact"
-      wrap="from-sm"
+      wrap
       pendingIndicator
       className="lg:hidden"
       items={TABS.map((t) => ({ href: t.href, label: t.label, current: active === t.href }))}

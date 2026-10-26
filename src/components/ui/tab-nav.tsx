@@ -22,9 +22,7 @@ import { LinkPending } from "./link-pending";
  *    density          "default" (14px tab padding, icons always) | "compact" (10px padding, icons only from
  *                     2xl, so eight tabs fit one row from 1280: the record, UI-09)
  *    wrap             false (default: one row; the strip scrolls sideways if it must) | true (below 1280 the tabs
- *                     wrap to a second row rather than hide; one row from 1280) | "from-sm" (as true from 640px;
- *                     on a phone one row that scrolls sideways, its edges shaded where tabs lie beyond, so a
- *                     long set is not five loose rows of links)
+ *                     wrap to a second row rather than hide; one row from 1280)
  *    pendingIndicator optional; the pressed tab shows a spinner while its page loads (as SegmentedNav)
  *    className        on the <nav> (default bottom margin 20px); data-* attributes pass through (data-record-tabs)
  *    children         rendered inside the nav after the list, i.e. inside the scroller (CurrentTabInView)
@@ -62,27 +60,19 @@ export function TabNav({
   label: string;
   items: TabNavItem[];
   density?: "default" | "compact";
-  wrap?: boolean | "from-sm";
+  wrap?: boolean;
   pendingIndicator?: boolean;
   className?: string;
   children?: React.ReactNode;
 } & Omit<React.HTMLAttributes<HTMLElement>, "className" | "children">) {
   const d = DENSITY[density];
   return (
-    <nav
-      {...rest}
-      aria-label={label}
-      className={cn("-mx-[4px] mb-[20px] overflow-x-auto px-[4px]", wrap === "from-sm" && "max-sm:strip-scroll", className)}
-    >
+    <nav {...rest} aria-label={label} className={cn("-mx-[4px] mb-[20px] overflow-x-auto px-[4px]", className)}>
       <ul
         className={cn(
           "flex border-b border-line",
           d.list,
-          wrap === "from-sm"
-            ? "max-sm:min-w-max sm:flex-wrap xl:min-w-max xl:flex-nowrap"
-            : wrap
-              ? "flex-wrap xl:min-w-max xl:flex-nowrap"
-              : "min-w-max"
+          wrap ? "flex-wrap xl:min-w-max xl:flex-nowrap" : "min-w-max"
         )}
       >
         {items.map((it) => {
