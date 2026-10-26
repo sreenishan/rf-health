@@ -369,7 +369,7 @@ export default async function WardChartPage({
                 href="#note-form"
                 className={buttonVariants({ variant: "secondary", size: "sm" })}
               >
-                Write the first note
+                Write the First Note
               </a>
             }
           />
@@ -449,7 +449,7 @@ export default async function WardChartPage({
                 href="#vitals-form"
                 className={buttonVariants({ variant: "secondary", size: "sm" })}
               >
-                Record the first reading
+                Record the First Reading
               </a>
             }
           />

@@ -9,7 +9,7 @@ const GAP = 16;
  * Keeps what the page scrolls to clear of the pinned patient banner (UI-35).
  *
  * From 1024px PatientHeader pins its banner under the app header, so a jump to
- * an anchor ("Write the first note" to #note-form) or the browser's own
+ * an anchor ("Write the First Note" to #note-form) or the browser's own
  * scrolling to a focused field could land the target under the banner. Placed
  * inside the banner's pinned collar, this sets the page's scroll-padding-top to
  * where the collar ends (its pinned top plus its height) and a small gap, and
