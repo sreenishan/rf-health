@@ -17,10 +17,16 @@ export const dynamic = "force-dynamic";
 
 /**
  * A table on a tablet and every laptop (from 700px of card, STACK_700), stacked records on a phone. The name
- * wraps under a lower floor and Patient Share's heading takes two lines where it must, so the list fits a 1024
- * window's card (about 900px).
+ * wraps under a 140px floor, a payer's name longer than the column wraps between its words (PAYER), and Patient
+ * Share's heading takes two lines where it must, so the list fits a 768 tablet's card (about 718px) and a 1024
+ * window's (about 900px).
  */
 const S = STACK_700;
+/**
+ * The payer under the UHID: one unit where it fits the line, as the identity cell's facts are, and wrapping
+ * between its words only when it alone is wider than the column (a long TPA name), so it never widens the table.
+ */
+const PAYER = "inline-block max-w-full whitespace-normal";
 const FOOT = STACK_700_FOOT;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
@@ -119,7 +125,7 @@ export default async function BillHistoryPage() {
                 <TH role="columnheader" className="w-[1%]">
                   Bill No.
                 </TH>
-                <TH role="columnheader" className="min-w-[160px]">
+                <TH role="columnheader" className="min-w-[140px]">
                   Patient
                 </TH>
                 <TH role="columnheader" numeric className="w-[1%]">
@@ -161,7 +167,7 @@ export default async function BillHistoryPage() {
                         name={r.patientName}
                         href={`/patients/${r.patientId}`}
                         uhid={r.uhid}
-                        meta={r.payerName}
+                        meta={<span className={PAYER}>{r.payerName}</span>}
                         trailing={<Badge tone="neutral">{r.type.toUpperCase()}</Badge>}
                       />
                     </td>
