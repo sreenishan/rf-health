@@ -3,13 +3,14 @@ import { CalendarDays, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
- * The facts under a page title, one per item on one muted line that wraps on
- * a phone: the OPD Queue's heading (#22, `doctor/_components/queue-heading.tsx`,
- * released and left as it is), shared by the worklists and forms that carry a
- * facts line (Wave 3: the casualty board and Casualty Arrival, the nurse's OPD
- * queue and Record Vitals, Ward Patients and the doctor's Inpatients). A
- * separator shows only between items on one line, so a wrapped line never
- * starts with one.
+ * The facts under a page title, one per item on one muted line: the OPD
+ * Queue's heading (#22, `doctor/_components/queue-heading.tsx`, released and
+ * left as it is), shared by the worklists and forms that carry a facts line
+ * (Wave 3: the casualty board and Casualty Arrival, the nurse's OPD queue and
+ * Record Vitals, Ward Patients and the doctor's Inpatients). A separator shows
+ * only between items on one line. On a phone (under 640px), where the
+ * separators step aside, each fact takes its own line, so two facts never run
+ * together ("25 Oct 2026  0 booked today") and no line starts with a separator.
  *
  * API
  *  <HeadingFacts facts={[dayFact(fmtDate(now)), "12 booked today"]} />
@@ -30,7 +31,12 @@ export function dayFact(date: string): HeadingFact {
 
 export function HeadingFacts({ facts, className }: { facts: HeadingFact[]; className?: string }) {
   return (
-    <ul className={cn("flex flex-wrap items-center gap-x-[10px] gap-y-[4px] text-label text-ink-3", className)}>
+    <ul
+      className={cn(
+        "flex flex-col items-start gap-x-[10px] gap-y-[4px] text-label text-ink-3 sm:flex-row sm:flex-wrap sm:items-center",
+        className
+      )}
+    >
       {facts.map((fact, i) => {
         const parts: Exclude<HeadingFact, string> = typeof fact === "string" ? { text: fact } : fact;
         const { text, icon: Icon, strong } = parts;
