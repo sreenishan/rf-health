@@ -88,13 +88,10 @@ test("without script: Sign & Report is a plain submit button in the server HTML,
     await p.goto(`/radiology/report/${orderId}`);
     const form = p.locator("form[data-report-form]");
     // The page arrives inside the app's streaming boundary ((app)/loading.tsx), which only script reveals:
-    // without script the server HTML is read as sent (includeHidden).
+    // without script the server HTML is read as sent, by its markup (a hidden button has no accessible name).
     await expect(form.locator("[data-confirm-submit]")).toHaveAttribute("data-confirm-submit", "idle");
-    await expect(form.getByRole("button", { name: "Sign & Report", exact: true, includeHidden: true })).toHaveAttribute(
-      "type",
-      "submit"
-    );
-    await expect(form.getByRole("button", { name: "Confirm", exact: true, includeHidden: true })).toHaveCount(0);
+    await expect(form.locator("button", { hasText: /^\s*Sign & Report\s*$/ })).toHaveAttribute("type", "submit");
+    await expect(form.locator("button", { hasText: /^\s*Confirm\s*$/ })).toHaveCount(0);
   } finally {
     await noScript.close();
   }

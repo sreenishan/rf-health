@@ -101,7 +101,8 @@ test("switching demo mode on asks first; Back and Escape send nothing; Confirm s
 
     // Without script: the server HTML's button is the plain submit button and nothing asks. The page arrives
     // inside the app's streaming boundary ((app)/loading.tsx), which only script reveals, so without script it
-    // is read as sent (includeHidden), not clicked; nor could a choice of radio change the button without script.
+    // is read as sent, by its markup (a hidden button has no accessible name), not clicked; nor could a choice
+    // of radio change the button without script.
     const noScript = await browser.newContext({
       baseURL: testInfo.project.use.baseURL,
       javaScriptEnabled: false,
@@ -111,9 +112,9 @@ test("switching demo mode on asks first; Back and Escape send nothing; Confirm s
       const p = await noScript.newPage();
       await p.goto("/masters/security");
       const f = modeForm(p);
-      await expect(f.getByRole("button", { name: "Save Sign-in Mode", includeHidden: true })).toHaveAttribute("type", "submit");
+      await expect(f.locator("button", { hasText: /^\s*Save Sign-in Mode\s*$/ })).toHaveAttribute("type", "submit");
       await expect(f.locator("[data-confirm-submit]")).toHaveCount(0);
-      await expect(f.getByRole("button", { name: "Confirm", exact: true, includeHidden: true })).toHaveCount(0);
+      await expect(f.locator("button", { hasText: /^\s*Confirm\s*$/ })).toHaveCount(0);
     } finally {
       await noScript.close();
     }
