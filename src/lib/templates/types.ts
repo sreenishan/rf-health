@@ -15,6 +15,15 @@ export interface TemplateField {
   type: FieldType;
   /** Columns out of 12 this field occupies. Defaults to 6. */
   span?: number;
+  /**
+   * Columns out of 12 the field takes in the note form, where its prompt or its
+   * longest choice needs more room than `span` (which the signed note and its
+   * print keep). The form is narrowest at 1280px, where the note column leaves
+   * about 487px for fields: a select or a one-line field cannot wrap, so it is
+   * set wide enough to show its whole prompt and every choice (UI-03). Unset:
+   * the form uses `span`.
+   */
+  formSpan?: number;
   options?: string[];
   placeholder?: string;
   required?: boolean;

@@ -85,14 +85,28 @@ export function TemplateForm({
 
 /** A specialty field drawn like a template field: the label names a number's unit. */
 function asTemplateField(f: SpecialtyField): TemplateField {
+  const span = f.type === "textarea" ? 12 : f.type === "text" ? 6 : 4;
   return {
     key: f.key,
     label: fieldFormLabel(f),
     type: f.type,
-    span: f.type === "textarea" ? 12 : f.type === "text" ? 6 : 4,
+    span,
+    formSpan: f.type === "select" ? choiceSpan(f.options ?? [], span) : undefined,
     options: f.options,
     required: f.required,
   };
+}
+
+/**
+ * The columns a specialty select takes in the note form, so its longest choice
+ * shows whole in the narrowest note column (about 487px of fields at 1280px; a
+ * closed select cannot wrap). Set by the choice's length, since the choices
+ * are the Masters' own words: up to 12 characters fit a third of the row, up
+ * to 24 half, anything longer takes the whole row.
+ */
+function choiceSpan(options: string[], span: number): number {
+  const longest = Math.max("Select…".length, ...options.map((o) => o.length));
+  return Math.max(span, longest <= 12 ? 4 : longest <= 24 ? 6 : 12);
 }
 
 /**
@@ -140,7 +154,9 @@ function TemplateControl({ field: f }: { field: TemplateField }) {
     );
 
   return (
-    <Field label={f.label} required={f.required} span={f.span ?? 6} htmlFor={id}>
+    // The form's own width when the template sets one (`formSpan`): a prompt or
+    // a choice that needs more room than the printed note's `span` is never cut.
+    <Field label={f.label} required={f.required} span={f.formSpan ?? f.span ?? 6} htmlFor={id}>
       {normal ? (
         <>
           {control}

@@ -435,7 +435,8 @@ export default async function ConsultationPage({
                 <input type="hidden" name="encounterId" value={enc.id} />
                 <RaiseBlock title="Recommend a follow-up">
                   <FieldGrid className="gap-y-[12px]">
-                    <Field label="Due in" span={6} required>
+                    {/* The whole row: in the side column at 1280 half a row cuts "On a date (below)". */}
+                    <Field label="Due in" span={12} required>
                       <Select name="dueIn" defaultValue="" required>
                         <option value="" disabled>
                           Choose…

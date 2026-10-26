@@ -98,7 +98,11 @@ export function RxFields({
           />
         </Field>
       )}
-      <Field label="Dose" span={4} required>
+      {/* Sized for the pad at its narrowest (the side column at 1280, about 330px of
+          fields): a closed select cannot wrap, so Dose and Duration take half the
+          row and Frequency, whose choices are the longest, the whole row. Every
+          choice and "Choose…" then shows whole. */}
+      <Field label="Dose" span={6} required>
         <Select name="dose" defaultValue="" required>
           <option value="" disabled>
             Choose…
@@ -110,7 +114,7 @@ export function RxFields({
           ))}
         </Select>
       </Field>
-      <Field label="Frequency" span={8} required>
+      <Field label="Frequency" span={12} required>
         <Select name="frequency" defaultValue="" required>
           <option value="" disabled>
             Choose…
@@ -122,7 +126,7 @@ export function RxFields({
           ))}
         </Select>
       </Field>
-      <Field label="Duration" span={4} required>
+      <Field label="Duration" span={6} required>
         <Select name="duration" defaultValue="" required>
           <option value="" disabled>
             Choose…
@@ -134,7 +138,7 @@ export function RxFields({
           ))}
         </Select>
       </Field>
-      <Field label={quantityLabel(form, chosen !== null || notStocked)} span={4} required>
+      <Field label={quantityLabel(form, chosen !== null || notStocked)} span={6} required>
         <Input
           name="quantity"
           type="number"

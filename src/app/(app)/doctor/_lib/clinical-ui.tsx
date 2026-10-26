@@ -56,6 +56,11 @@ export function NoteBands({
         // The field block. Roomier row rhythm than a filing form: this one is
         // typed into while a patient is talking.
         "[&_section>div]:gap-y-[16px] [&_section>div]:px-gutter [&_section>div]:py-[16px]",
+        // A prompt is set a step smaller than what is typed (label size, still
+        // italic): a one-line field cannot wrap its prompt, and the note column
+        // is narrow at 1280 (each field's form width is set for its prompt and
+        // its choices, `formSpan`), so every prompt shows whole there.
+        "[&_input]:placeholder:text-label [&_textarea]:placeholder:text-label",
         className
       )}
     >
