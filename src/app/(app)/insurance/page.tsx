@@ -71,6 +71,12 @@ const ROOMY = "@min-[700px]:py-[10px]";
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
 const NUM = "tnum tabular-nums @min-[700px]:text-right";
 
+/** A stay's one action, named for the next step. */
+function preauthAction(r: { preauth?: { status: string } | null }): string {
+  if (!r.preauth) return "Raise Pre-auth";
+  return r.preauth.status === "requested" ? "Record Decision" : "Open";
+}
+
 export default async function PreauthWorklistPage() {
   await requirePageAccess();
   await ensureSeeded();
@@ -262,18 +268,16 @@ export default async function PreauthWorklistPage() {
                   </td>
 
                   <td role="cell" className={cell(undefined, { end: true })}>
+                    {/* Named for its row (the visible words first), as the coding worklist's Code is. */}
                     <Link
                       href={`/insurance/${r.encounterId}`}
+                      aria-label={`${preauthAction(r)} ${r.patientName}, ${r.uhid}`}
                       className={buttonVariants({
                         variant: r.preauth && r.preauth.status !== "requested" ? "secondary" : "primary",
                         size: "sm",
                       })}
                     >
-                      {!r.preauth
-                        ? "Raise Pre-auth"
-                        : r.preauth.status === "requested"
-                          ? "Record Decision"
-                          : "Open"}
+                      {preauthAction(r)}
                     </Link>
                   </td>
                 </TR>

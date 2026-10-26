@@ -266,5 +266,7 @@ test("Reported Studies: the figure card, the impression in reach, the radiologis
   const impression = row.locator("[data-clamped-text]");
   await expect(impression).toHaveAttribute("title", IMPRESSION);
   expect(await impression.evaluate((el) => getComputedStyle(el).webkitLineClamp)).toBe("2");
-  await expect(row.getByRole("link", { name: "Report", exact: true })).toHaveAttribute("href", `/print/radiology-report/${orderId}`);
+  // The print link is named for its row (the visible word first): "Report <study>, <name>, <UHID>".
+  await expect(row.getByRole("link", { name: /^Report .+, .+, / })).toHaveAttribute("href", `/print/radiology-report/${orderId}`);
+  await expect(row.getByRole("link", { name: /^Report .+, .+, / })).toHaveText("Report");
 });

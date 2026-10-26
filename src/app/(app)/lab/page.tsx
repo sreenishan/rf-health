@@ -218,7 +218,7 @@ export default async function PendingSamplesPage() {
                             <input type="hidden" name="labOrderId" value={r.order.id} />
                             <input type="hidden" name="returnTo" value="/lab" />
                             <label className="sr-only" htmlFor={`specimen-${r.order.id}`}>
-                              Specimen for {r.order.testName}
+                              Specimen for {r.order.testName}, {r.patient.name}
                             </label>
                             <Select
                               id={`specimen-${r.order.id}`}
@@ -232,7 +232,11 @@ export default async function PendingSamplesPage() {
                                 </option>
                               ))}
                             </Select>
-                            <SubmitButton size="sm">
+                            {/* Named for its row, as the coding worklist's Code is: the visible word first. */}
+                            <SubmitButton
+                              size="sm"
+                              aria-label={`Collect ${r.order.testName}, ${r.patient.name}, ${r.patient.uhid}`}
+                            >
                               Collect
                             </SubmitButton>
                           </form>

@@ -65,6 +65,12 @@ const ONE_LINE = "@min-[700px]:whitespace-nowrap";
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
 const NUM = "tnum tabular-nums @min-[700px]:text-right";
 
+/** A bill's one action, named for the next step. */
+function claimAction(r: { claim?: { status: string } | null }): string {
+  if (!r.claim) return "Raise Claim";
+  return r.claim.status === "settled" || r.claim.status === "rejected" ? "Open" : "Settle";
+}
+
 export default async function ClaimsPage() {
   const user = await requirePageAccess();
   await ensureSeeded();
@@ -257,12 +263,9 @@ export default async function ClaimsPage() {
                             : "secondary",
                         size: "sm",
                       })}
+                      aria-label={`${claimAction(r)} ${r.patientName}, ${r.uhid}`}
                     >
-                      {!r.claim
-                        ? "Raise Claim"
-                        : r.claim.status === "settled" || r.claim.status === "rejected"
-                          ? "Open"
-                          : "Settle"}
+                      {claimAction(r)}
                     </Link>
                   </td>
                 </TR>

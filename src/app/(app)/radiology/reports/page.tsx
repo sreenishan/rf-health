@@ -195,6 +195,7 @@ export default async function ReportedStudiesPage({
                           <td role="cell" className={cell(undefined, { end: true })}>
                             <Link
                               href={`/print/radiology-report/${r.order.id}`}
+                              aria-label={`Report ${r.order.studyName}, ${r.patient.name}, ${r.patient.uhid}`}
                               className={buttonVariants({ variant: "secondary", size: "sm" })}
                             >
                               <Printer size={13} strokeWidth={2} aria-hidden className="text-ink-3" />
