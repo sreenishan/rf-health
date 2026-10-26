@@ -592,14 +592,15 @@ test.describe("nothing in a clinical or ward table is cut off", () => {
 /**
  * Waves 5 to 7 (the lab, radiology, pharmacy, billing, insurance and records desks, Masters, Audit and Reports):
  * the first pass turned their worklists and ledgers into stacked phone records below 1080px (the insurance
- * lists 1400px) of card, so at 1280 and 1024, and for some at 1440, a laptop read phone cards. From a 768
- * tablet's card up each is now a table that fits its card; stacked records are for phones and small tablets.
- * This locks both halves, on every desk list and the detail screens' ledgers:
+ * lists 1400px) of card, so at 1280 and 1024, and for some at 1440, a laptop read phone cards. On every laptop
+ * each is now a table that fits its card, and from a 768 tablet's card up for every list that fits that card;
+ * stacked records are for phones and small tablets. This locks both halves, on every desk list and the detail
+ * screens' ledgers:
  *
  *  - at 1024, 1280 and 1440 every table on the screen is laid out as a table (the table and each of its rows,
  *    not a stacked record), nothing in it is cut off and no table is wider than its card (rules 1 to 3);
- *  - at 390 nothing sits behind a sideways scroll: no table scrolls or is cut sideways, nothing leaves the
- *    window, and the page does not scroll sideways.
+ *  - at 768 and 390 nothing sits behind a sideways scroll: no table scrolls or is cut sideways, nothing leaves
+ *    the window, and the page does not scroll sideways.
  *
  * READ ONLY: sign-ins and page views. A screen with no table in the current demo data is skipped with a note.
  */
@@ -630,8 +631,9 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
   }
 
   /**
-   * Both halves on one screen: a table at 1024, 1280 and 1440 with nothing cut off, nothing sideways at 390
-   * (`phone` false for a screen whose compact report tables keep the shared table's phone scroll).
+   * Both halves on one screen: a table at 1024, 1280 and 1440 with nothing cut off, nothing sideways at 768 and
+   * 390 (`phone` false for a screen whose compact report tables keep the shared table's scroll on a tablet and a
+   * phone).
    */
   async function deskWidths(page: Page, path: string, phone = true): Promise<{ tables: number; problems: string[] }> {
     const problems: string[] = [];
@@ -644,7 +646,8 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
         problems.push(`${path} at ${w}px: ${name}: stacked records at a laptop width, not a table`);
       }
     }
-    if (phone) problems.push(...(await check(page, path, PHONE, true)).problems);
+    // A 768 tablet: a table that fits its card (about 718px) or stacked records, never a sideways scroll.
+    if (phone) for (const w of TABLET_AND_PHONE) problems.push(...(await check(page, path, w, true)).problems);
     return { tables, problems };
   }
 
@@ -680,7 +683,7 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
   ];
 
   for (const { role, path, phone } of LISTS) {
-    test(`${path}: a table at 1024, 1280 and 1440 with nothing cut off${phone === false ? "" : "; nothing sideways at 390"}`, async ({
+    test(`${path}: a table at 1024, 1280 and 1440 with nothing cut off${phone === false ? "" : "; nothing sideways at 768 and 390"}`, async ({
       page,
     }) => {
       await signInAs(page, role);
@@ -702,7 +705,7 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
   ];
 
   for (const { role, list, shape, what } of DETAILS) {
-    test(`${what} (from ${list}): a table at 1024, 1280 and 1440 with nothing cut off; nothing sideways at 390`, async ({
+    test(`${what} (from ${list}): a table at 1024, 1280 and 1440 with nothing cut off; nothing sideways at 768 and 390`, async ({
       page,
     }) => {
       await signInAs(page, role);
