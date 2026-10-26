@@ -109,12 +109,15 @@ export default async function RadiologyWorklistPage() {
             note="against any open encounter; the study is charged at the service rate shown"
             bodyClassName="p-0"
           >
+            {/* The chosen encounter reads whole ("Name · UHID · age / sex · IPD Dept · Consultant"), so it has the
+                row's width from a tablet up; the study, the clinical question and Raise Order share the next row.
+                As four in one row they cut both the encounter and the question's prompt mid-word. */}
             <form
               action={raiseRadiologyOrder}
-              className="grid grid-cols-1 items-end gap-[12px] px-gutter-sm py-[16px] sm:px-gutter md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto]"
+              className="grid grid-cols-1 items-end gap-[12px] px-gutter-sm py-[16px] sm:px-gutter md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto]"
             >
               <SubmissionToken />
-              <div className="min-w-0">
+              <div className="min-w-0 md:col-span-3">
                 <Label htmlFor="encounterId" required>
                   Patient / Encounter
                 </Label>

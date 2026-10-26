@@ -321,18 +321,20 @@ export default async function StockPage() {
                     ))}
                   </Select>
                 </div>
+                {/* The batch number has the rail's width, so its prompt reads whole beside the ledger; the quantity
+                    and the expiry share the next row. */}
+                <div>
+                  <Label htmlFor="receive-batch-no">Batch No.</Label>
+                  <Input
+                    id="receive-batch-no"
+                    name="batchNo"
+                    required
+                    autoComplete="off"
+                    placeholder="As printed on the pack"
+                    className={cn("tnum", PROMPT_PLACEHOLDER)}
+                  />
+                </div>
                 <div className="grid grid-cols-2 gap-[12px]">
-                  <div className="min-w-0">
-                    <Label htmlFor="receive-batch-no">Batch No.</Label>
-                    <Input
-                      id="receive-batch-no"
-                      name="batchNo"
-                      required
-                      autoComplete="off"
-                      placeholder="As printed on the pack"
-                      className={cn("tnum", PROMPT_PLACEHOLDER)}
-                    />
-                  </div>
                   <div className="min-w-0">
                     <Label htmlFor="receive-quantity">Quantity</Label>
                     <Input
@@ -346,17 +348,17 @@ export default async function StockPage() {
                       className="tnum text-right"
                     />
                   </div>
-                </div>
-                <div>
-                  <Label htmlFor="receive-expiry">Expiry</Label>
-                  <Input
-                    id="receive-expiry"
-                    name="expiryAt"
-                    type="date"
-                    required
-                    min={earliestReceivableExpiry(now)}
-                    className="tnum"
-                  />
+                  <div className="min-w-0">
+                    <Label htmlFor="receive-expiry">Expiry</Label>
+                    <Input
+                      id="receive-expiry"
+                      name="expiryAt"
+                      type="date"
+                      required
+                      min={earliestReceivableExpiry(now)}
+                      className="tnum"
+                    />
+                  </div>
                 </div>
                 <SubmitButton className="w-full">
                   Receive Into Store
