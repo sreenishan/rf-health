@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_700, STACK_700_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { STACK_860, STACK_860_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { getPreauthWorklist, preauthPosition } from "./_lib/data";
@@ -54,22 +54,23 @@ const FACT = "text-label text-ink-2";
 const SUB = "mt-[2px] block text-caption text-ink-3 tnum";
 
 /**
- * A table on a tablet and every laptop (from 700px of card, STACK_700), stacked records on a phone. With its
- * cells on 10px sides, two headings over two figures each and the status free to take two lines, the list needs
- * about 830px, inside a 1024 window's card (about 900px).
+ * A table on every laptop (from 860px of card, STACK_860), stacked records on a tablet and a phone. With its
+ * cells on 10px sides, two headings over two figures each, the status free to take two lines and the policy
+ * number free to go under the payer, the list needs about 830 to 870px: inside a 1024 window's card (about
+ * 900px), more than a 768 tablet's (about 718px).
  */
-const S = STACK_700;
-const FOOT = STACK_700_FOOT;
+const S = STACK_860;
+const FOOT = STACK_860_FOOT;
 /** The table's cells on 10px sides (the gutter at the row's ends), for seven columns in a laptop's card. */
-const SIDES = "@min-[700px]:px-[10px]";
+const SIDES = "@min-[860px]:px-[10px]";
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, cn(SIDES, className));
 /** The heading cells on the same sides; a heading of two parts takes two lines where it must. */
 const HEAD = "px-[10px] whitespace-normal";
 /** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
-const ROOMY = "@min-[700px]:py-[10px]";
+const ROOMY = "@min-[860px]:py-[10px]";
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[700px]:text-right";
+const NUM = "tnum tabular-nums @min-[860px]:text-right";
 
 /** A stay's one action, named for the next step. */
 function preauthAction(r: { preauth?: { status: string } | null }): string {
@@ -148,7 +149,7 @@ export default async function PreauthWorklistPage() {
             }
           />
         ) : (
-          // A table on a tablet and wider, stacked records on a phone (STACK_700): the cover, the status and the
+          // A table on a laptop, stacked records on a tablet and a phone (STACK_860): the cover, the status and the
           // row's action never go behind a sideways scroll.
           <div className="@container">
           <Table role="table" aria-label="Cashless stays" className={S.table}>
@@ -160,7 +161,7 @@ export default async function PreauthWorklistPage() {
                 <TH role="columnheader" className={cn(HEAD, "w-[1%]")}>
                   Stay
                 </TH>
-                <TH role="columnheader" className={cn(HEAD, "min-w-[130px]")}>
+                <TH role="columnheader" className={cn(HEAD, "min-w-[120px]")}>
                   Diagnosis / Request No.
                 </TH>
                 <TH role="columnheader" numeric className={cn(HEAD, "w-[1%]")}>
@@ -191,10 +192,11 @@ export default async function PreauthWorklistPage() {
                       uhid={r.uhid}
                       department={r.department}
                     />
-                    {/* The payer and the policy number, a line under the identity (they had a column of their own). */}
+                    {/* The payer and the policy number, a line under the identity (they had a column of their
+                        own); the break before the separator lets the policy number go under the payer whole. */}
                     <span className="mt-[4px] block text-caption text-ink-2">
-                      {r.payerName}
-                      <span className="whitespace-nowrap tnum text-ink-3"> · {r.policyNo ?? "No policy number"}</span>
+                      {r.payerName}{" "}
+                      <span className="whitespace-nowrap tnum text-ink-3">· {r.policyNo ?? "No policy number"}</span>
                     </span>
                   </td>
 
@@ -295,11 +297,11 @@ export default async function PreauthWorklistPage() {
                 {/* The bill so far, left-aligned as the column's own figures are. */}
                 <td
                   data-label="Bill So Far"
-                  className={cn(FOOT.cell, SIDES, FOOT.figure, "whitespace-nowrap font-semibold @min-[700px]:text-left")}
+                  className={cn(FOOT.cell, SIDES, FOOT.figure, "whitespace-nowrap font-semibold @min-[860px]:text-left")}
                 >
                   {inr(pos.billedValue)}
                 </td>
-                <td colSpan={2} className={cn(FOOT.cell, SIDES, "basis-full text-label @min-[700px]:basis-auto")}>
+                <td colSpan={2} className={cn(FOOT.cell, SIDES, "basis-full text-label @min-[860px]:basis-auto")}>
                   {pos.overValue > 0 ? (
                     <span className="inline-flex items-center gap-[6px] font-semibold text-warn">
                       <TriangleAlert size={14} strokeWidth={2.25} aria-hidden className="shrink-0" />
