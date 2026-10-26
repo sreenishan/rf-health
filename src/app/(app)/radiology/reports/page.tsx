@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { FileCheck, Files, Printer, ScanLine } from "lucide-react";
-import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
+import { cn, fmtDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { FigureValue } from "@/components/ui/stat";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_860, stackCell } from "@/components/ui/stacked-table";
+import { STACK_700, stackCell } from "@/components/ui/stacked-table";
+import { DateTimeUnits } from "@/components/nowrap-units";
 import { FigureCard } from "@/components/figure-card";
 import { ListSearch, ListSearchEmpty } from "@/components/list-search";
 import { PatientCell } from "@/components/patient-cell";
@@ -17,12 +18,16 @@ import { listMatches, listQuery } from "@/lib/list-search";
 
 export const dynamic = "force-dynamic";
 
-/** The list needs about 820px: a table from 860px of card, stacked records below it (STACK_860). */
-const S = STACK_860;
+/**
+ * A table on a tablet and every laptop (from 700px of card, STACK_700), stacked records on a phone. The names,
+ * the study and the impression wrap, and the report time keeps its date and its time as units, so the list fits
+ * a 768 tablet's card (about 718px).
+ */
+const S = STACK_700;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
-const ROOMY = "@min-[860px]:py-[10px]";
+const ROOMY = "@min-[700px]:py-[10px]";
 
 /**
  * Reported studies — every study a radiologist has signed, newest first. The
@@ -138,10 +143,10 @@ export default async function ReportedStudiesPage({
                 message="Search by the patient's name, UHID, study or modality."
               />
             ) : (
-              // A table from 860px of card (the list needs about 820px), stacked records below it (STACK_860):
-              // the Addendum badge and the Report link never go behind a sideways scroll on a tablet or a phone.
+              // A table on a tablet and wider, stacked records on a phone (STACK_700): the Addendum badge and the
+              // Report link never go behind a sideways scroll.
               <div className="@container">
-                <Table role="table" aria-label="Reported studies" className={cn(S.table, "@min-[860px]:min-w-[820px]")}>
+                <Table role="table" aria-label="Reported studies" className={S.table}>
                   <THead role="rowgroup" className={S.head}>
                     <tr role="row">
                       <TH role="columnheader">Patient</TH>
@@ -149,7 +154,7 @@ export default async function ReportedStudiesPage({
                         Study
                       </TH>
                       <TH role="columnheader">Impression</TH>
-                      <TH role="columnheader" className="w-[190px]">
+                      <TH role="columnheader" className="w-[150px]">
                         Reported
                       </TH>
                       <TH role="columnheader" className="w-[112px]" srLabel="Print" />
@@ -180,7 +185,9 @@ export default async function ReportedStudiesPage({
                             <ClampedText text={r.report?.impression} />
                           </td>
                           <td role="cell" data-label="Reported" className={cell(ROOMY, { label: true })}>
-                            <div className="tnum text-label text-ink-2">{fmtDateTime(r.report?.reportedAt)}</div>
+                            <div className="tnum text-label text-ink-2">
+                              <DateTimeUnits at={r.report?.reportedAt} />
+                            </div>
                             <div className="mt-[2px] text-caption text-ink-3">
                               {r.reportedBy?.name ?? "–"}
                             </div>

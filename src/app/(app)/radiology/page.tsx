@@ -2,14 +2,15 @@ import Link from "next/link";
 import { FileCheck, FileClock, ScanLine } from "lucide-react";
 import { markStudyPerformed, raiseRadiologyOrder } from "@/app/actions/diagnostics";
 import { inr } from "@/lib/money";
-import { ageSex, cn, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
+import { ageSex, cn, fmtDate, fmtTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
 import { Input, Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_860, stackCell } from "@/components/ui/stacked-table";
+import { STACK_700, stackCell } from "@/components/ui/stacked-table";
+import { DateTimeUnits } from "@/components/nowrap-units";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { waitedFor } from "@/app/(app)/lab/_lib/analytes";
@@ -45,15 +46,16 @@ export const dynamic = "force-dynamic";
 const FACT = "text-label text-ink-2";
 
 /**
- * Both lists need 760 to 820px: tables from 860px of card (a 1024 window gives the card about 900px), stacked
- * records below it (STACK_860), so the wait and Mark Performed never go behind a sideways scroll on a tablet or
- * a phone.
+ * Both lists are tables on a tablet and every laptop (from 700px of card, STACK_700) and stacked records on a
+ * phone, so the wait and Mark Performed never go behind a sideways scroll. The names, the study and the
+ * clinical question wrap, and the Performed time keeps its date and its time as units, so each list fits a 768
+ * tablet's card (about 718px).
  */
-const S = STACK_860;
+const S = STACK_700;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
-const ROOMY = "@min-[860px]:py-[10px]";
+const ROOMY = "@min-[700px]:py-[10px]";
 
 export default async function RadiologyWorklistPage() {
   const user = await requirePageAccess();
@@ -187,7 +189,7 @@ export default async function RadiologyWorklistPage() {
             />
           ) : (
             <div className="@container">
-              <Table role="table" aria-label="Studies awaiting report" className={cn(S.table, "@min-[860px]:min-w-[760px]")}>
+              <Table role="table" aria-label="Studies awaiting report" className={S.table}>
                 <THead role="rowgroup" className={S.head}>
                   <tr role="row">
                     <TH role="columnheader">Patient</TH>
@@ -224,7 +226,8 @@ export default async function RadiologyWorklistPage() {
                         <ClampedText text={r.order.clinicalHistory} />
                       </td>
                       <td role="cell" data-label="Performed" className={cell(cn("tnum", FACT), { label: true })}>
-                        {fmtDateTime(r.order.performedAt)}
+                        {/* The date, then the time as one unit: "am" never sits on a line of its own. */}
+                        <DateTimeUnits at={r.order.performedAt} />
                       </td>
                       <td role="cell" data-label="Waiting" className={cell(cn("tnum", FACT), { label: true })}>
                         {r.order.performedAt ? waitedFor(r.order.performedAt, now) : "–"}
@@ -262,7 +265,7 @@ export default async function RadiologyWorklistPage() {
             />
           ) : (
             <div className="@container">
-              <Table role="table" aria-label="Studies to perform" className={cn(S.table, "@min-[860px]:min-w-[820px]")}>
+              <Table role="table" aria-label="Studies to perform" className={S.table}>
                 <THead role="rowgroup" className={S.head}>
                   <tr role="row">
                     <TH role="columnheader">Patient</TH>
