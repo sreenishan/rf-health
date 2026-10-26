@@ -14,7 +14,7 @@ import {
 } from "@/lib/templates";
 import { Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
-import { STACK_640, STACK_860, stackCell } from "@/components/ui/stacked-table";
+import { STACK_780, STACK_860, stackCell } from "@/components/ui/stacked-table";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { buttonVariants } from "@/components/ui/button";
 import { TextLink } from "@/components/ui/card";
@@ -50,15 +50,15 @@ const CHECK_CARD =
   "flex cursor-pointer items-start gap-[10px] rounded-control border border-line bg-surface p-[12px] hover:border-line-2 has-[:checked]:border-accent has-[:checked]:bg-accent-soft";
 
 /**
- * The specialties list (about 640px with its text wrapping) is a table from 640px of card, stacked records on a
- * phone (STACK_640). The note fields (eight columns with the order buttons, about 860px) are a table from 860px
- * (STACK_860), stacked records on a tablet and a phone. Either way the badges, the counts, the order buttons and
- * Edit never go behind a sideways scroll.
+ * The specialties list (about 760px with its text wrapping) is a table from 780px of card (a 1440 laptop, beside
+ * the settings rail), stacked records below it (STACK_780). The note fields (eight columns with the order
+ * buttons, about 860px) are a table from 860px (STACK_860), stacked records below it. Either way the badges, the
+ * counts, the order buttons and Edit never go behind a sideways scroll.
  */
-const S = STACK_640;
+const S = STACK_780;
 const F = STACK_860;
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[640px]:text-right";
+const NUM = "tnum tabular-nums @min-[780px]:text-right";
 
 /**
  * Specialties: the departments consultants, visits and appointments are filed
@@ -172,7 +172,7 @@ export default async function MastersSpecialtiesPage({
                         <td role="cell" data-label="Note Fields" className={stackCell(S, { label: true }, NUM)}>
                           {parseSpecialtyFields(r.templateFields).filter((f) => f.active).length}
                         </td>
-                        <td role="cell" className={stackCell(S, { end: true }, "@min-[640px]:w-[1%]")}>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[780px]:w-[1%]")}>
                           <EditLink section="/masters/specialties" id={r.id} name={r.name} />
                         </td>
                       </TR>

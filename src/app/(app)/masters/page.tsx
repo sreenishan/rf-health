@@ -47,18 +47,20 @@ export default async function MastersProfilePage() {
             <Field label="Address" required span={12}>
               <Input name="address" defaultValue={p.address} required />
             </Field>
-            <Field label="Phone" required span={4}>
+            {/* Two to a row from a tablet: a third of the card (about 200px beside the settings rail) cut a
+                hospital email address short. */}
+            <Field label="Phone" required span={6}>
               <Input name="phone" defaultValue={p.phone} required />
             </Field>
-            <Field label="Email" required span={4}>
+            <Field label="Email" required span={6}>
               <Input name="email" type="email" defaultValue={p.email} required />
             </Field>
-            <Field label="GSTIN" required span={4}>
+            <Field label="GSTIN" required span={6}>
               <Input name="gstin" defaultValue={p.gstin} required />
             </Field>
             <Field
               label="Logo URL"
-              span={12}
+              span={6}
               hint="A file dropped at /public/logo.png needs no change here. This only matters if the logo moves."
             >
               <Input name="logoUrl" defaultValue={p.logoUrl ?? ""} placeholder="/logo.png" />

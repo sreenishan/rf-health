@@ -83,9 +83,9 @@ export default async function CaseRecordsPage({
         <FilterChips
           label="ICD-10 chapters"
           pendingIndicator
-          // Chapter names are long: on a phone the chips stay on one line and the row scrolls sideways
-          // inside itself (with room for the focus ring), never the page.
-          className="mb-[12px] max-sm:-mx-[4px] max-sm:overflow-x-auto max-sm:p-[4px] max-sm:[&_ul]:flex-nowrap"
+          // Chapter names are long: on a phone the chips wrap onto further rows and a long name onto a second
+          // line inside its chip, so every chapter is in view and none hides behind a sideways scroll.
+          className="mb-[12px] max-sm:[&_a]:h-auto! max-sm:[&_a]:min-h-[36px] max-sm:[&_a]:whitespace-normal max-sm:[&_a]:py-[6px]"
           items={[
             { href: "/mrd/records", label: "All chapters", current: !chapter, count: all.length },
             ...chapters.map((c) => ({

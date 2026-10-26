@@ -5,7 +5,7 @@ import { DRUG_FORMS } from "@/lib/constants";
 import { inr } from "@/lib/money";
 import { Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
-import { STACK_860, stackCell } from "@/components/ui/stacked-table";
+import { STACK_780, stackCell } from "@/components/ui/stacked-table";
 import { cn } from "@/lib/utils";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -25,10 +25,10 @@ import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-/** The list (about 720px) is a table from 860px of card, stacked records below it (STACK_860). */
-const S = STACK_860;
+/** The list (about 720px) is a table from 780px of card (a 1440 laptop), stacked records below it (STACK_780). */
+const S = STACK_780;
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[860px]:text-right";
+const NUM = "tnum tabular-nums @min-[780px]:text-right";
 
 export default async function MastersDrugsPage({
   searchParams,
@@ -55,7 +55,7 @@ export default async function MastersDrugsPage({
                 message="Add the first formulary entry with the Add Drug form."
               />
             ) : (
-              // A table from 860px of list, stacked records below it (STACK_860): the rate, the reorder level
+              // A table from 780px of list, stacked records below it (STACK_780): the rate, the reorder level
               // and Edit never go behind a sideways scroll.
               <div className="@container">
                 <Table role="table" className={S.table}>
@@ -91,7 +91,7 @@ export default async function MastersDrugsPage({
                         <td role="cell" data-label="Reorder At" className={stackCell(S, { label: true }, cn(NUM, "text-ink-2"))}>
                           {r.reorderLevel}
                         </td>
-                        <td role="cell" className={stackCell(S, { end: true }, "@min-[860px]:w-[1%]")}>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[780px]:w-[1%]")}>
                           <EditLink section="/masters/drugs" id={r.id} name={r.name} />
                         </td>
                       </TR>

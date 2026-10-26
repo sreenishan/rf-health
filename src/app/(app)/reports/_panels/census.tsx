@@ -4,7 +4,8 @@ import { inr } from "@/lib/money";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, Panel } from "@/components/ui/panel";
 import { Progress } from "@/components/ui/progress";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_560, STACK_560_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { cn } from "@/lib/utils";
 import type { Census } from "../_lib/report-data";
 import type { DateRange } from "../_lib/range";
@@ -17,7 +18,14 @@ import { DayBars, HeaderFigure, SubHead, TrendCaption } from "../_lib/report-ui"
  * lying in a bed at this second, counted off open `bed_occupancy` rows exactly
  * as the bed board counts them, so the two screens can never disagree. The bars
  * beneath are a FLOW: how many arrived and left on each day of the period.
+ *
+ * The ward table (about 480px) is a table from 560px of panel and small stacked records on a phone
+ * (STACK_560), so the free beds and the occupancy bar never go behind a sideways scroll.
  */
+const S = STACK_560;
+const FOOT = STACK_560_FOOT;
+/** A figure: right-aligned in the table column, under its caption in a stacked record. */
+const NUM = "tnum tabular-nums @min-[560px]:text-right";
 export function CensusPanel({ census, range }: { census: Census; range: DateRange }) {
   const { beds, wards } = census;
   const peakIn = census.admissionSeries.points.reduce((m, p) => Math.max(m, p.value), 0);
@@ -55,42 +63,51 @@ export function CensusPanel({ census, range }: { census: Census; range: DateRang
           }
         />
       ) : (
-        <Table density="compact">
-          <THead>
-            <TR>
-              <TH>Ward</TH>
-              <TH numeric className="w-[84px]">
+        <div className="@container">
+        <Table density="compact" role="table" aria-label="Census by ward" className={S.table}>
+          <THead role="rowgroup" className={S.head}>
+            <TR role="row">
+              <TH role="columnheader">Ward</TH>
+              <TH role="columnheader" numeric className="w-[84px]">
                 Tariff
               </TH>
-              <TH numeric className="w-[56px]">
+              <TH role="columnheader" numeric className="w-[56px]">
                 Beds
               </TH>
-              <TH numeric className="w-[56px]">
+              <TH role="columnheader" numeric className="w-[56px]">
                 Occ.
               </TH>
-              <TH numeric className="w-[56px]">
+              <TH role="columnheader" numeric className="w-[56px]">
                 Free
               </TH>
-              <TH className="w-[140px]">Occupancy</TH>
+              <TH role="columnheader" className="w-[140px]">
+                Occupancy
+              </TH>
             </TR>
           </THead>
-          <TBody>
+          <TBody role="rowgroup" className={S.body}>
             {wards.map((w) => (
-              <TR key={w.id}>
-                <TD className="whitespace-nowrap font-medium">{w.name}</TD>
-                <TD numeric className="text-label text-ink-3">
+              <TR key={w.id} role="row" className={S.row}>
+                <td role="cell" className={stackCell(S, { full: true }, "font-medium @min-[560px]:whitespace-nowrap")}>
+                  {w.name}
+                </td>
+                <td role="cell" data-label="Tariff" className={stackCell(S, { label: true }, cn(NUM, "text-label text-ink-3"))}>
                   {inr(w.dailyRate)}
-                </TD>
-                <TD numeric className="text-ink-2">
+                </td>
+                <td role="cell" data-label="Beds" className={stackCell(S, { label: true }, cn(NUM, "text-ink-2"))}>
                   {w.total}
-                </TD>
-                <TD numeric className="font-semibold">
+                </td>
+                <td role="cell" data-label="Occ." className={stackCell(S, { label: true }, cn(NUM, "font-semibold"))}>
                   {w.occupied}
-                </TD>
-                <TD numeric className={cn("text-ink-2", w.vacant === 0 && w.total > 0 && "text-critical")}>
+                </td>
+                <td
+                  role="cell"
+                  data-label="Free"
+                  className={stackCell(S, { label: true }, cn(NUM, "text-ink-2", w.vacant === 0 && w.total > 0 && "text-critical"))}
+                >
                   {w.vacant}
-                </TD>
-                <TD>
+                </td>
+                <td role="cell" data-label="Occupancy" className={stackCell(S, { label: true })}>
                   <span className="flex items-center gap-[10px]">
                     <Progress
                       total={w.total}
@@ -102,24 +119,26 @@ export function CensusPanel({ census, range }: { census: Census; range: DateRang
                     />
                     <span className="w-[36px] text-right text-label text-ink-2 tnum">{w.percent}%</span>
                   </span>
-                </TD>
+                </td>
               </TR>
             ))}
           </TBody>
-          <tfoot className="border-t border-line-2 bg-surface-3">
-            <TR className="hover:bg-transparent">
-              <TD className="text-micro font-semibold uppercase tracking-[0.06em] text-ink-2">All wards</TD>
-              <TD />
-              <TD numeric className="font-semibold">
+          <tfoot className={cn(FOOT.foot, "border-t border-line-2 bg-surface-3")}>
+            <TR role="row" className={cn(FOOT.row, "hover:bg-transparent")}>
+              <td role="cell" className={cn(FOOT.cell, FOOT.title, "text-ink-2")}>
+                All wards
+              </td>
+              <td role="cell" className={cn(FOOT.cell, "hidden @min-[560px]:table-cell")} />
+              <td role="cell" data-label="Beds" className={cn(FOOT.cell, FOOT.figure, "font-semibold")}>
                 {beds.total}
-              </TD>
-              <TD numeric className="font-semibold">
+              </td>
+              <td role="cell" data-label="Occ." className={cn(FOOT.cell, FOOT.figure, "font-semibold")}>
                 {beds.occupied}
-              </TD>
-              <TD numeric className="font-semibold">
+              </td>
+              <td role="cell" data-label="Free" className={cn(FOOT.cell, FOOT.figure, "font-semibold")}>
                 {beds.vacant}
-              </TD>
-              <TD>
+              </td>
+              <td role="cell" data-label="Occupancy" className={cn(FOOT.cell, FOOT.figure, "@min-[560px]:text-left")}>
                 <span className="flex items-center gap-[10px]">
                   <Progress
                     total={beds.total}
@@ -137,10 +156,11 @@ export function CensusPanel({ census, range }: { census: Census; range: DateRang
                     {beds.percent}%
                   </span>
                 </span>
-              </TD>
+              </td>
             </TR>
           </tfoot>
         </Table>
+        </div>
       )}
 
       {/* ── Movement across the period ─────────────────────────────────────

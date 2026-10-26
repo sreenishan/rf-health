@@ -19,7 +19,12 @@
  *    Surgeries), the surgery list, the Admission Requests queue and the full-width vitals histories (the Ward
  *    Chart, Record Vitals and the bed page). Their tables need 730 to 880px (a vitals history about 760px once a
  *    reading carries its Fever or Low SpO₂ pill); a 1024 window gives the card about 900px.
- *  - STACK_560: the record Overview's Recent Visits (compact, about 530px; the Overview column is about 610px at 1280).
+ *  - STACK_780: the Masters lists of six or seven columns (Drug Formulary, Payers, Specialties: 720 to 770px). Beside
+ *    the settings rail the list is about 845px at 1440 and 680px at 1280, so they are tables on a 1440 laptop
+ *    and stacked records below it.
+ *  - STACK_560: the record Overview's Recent Visits (compact, about 530px; the Overview column is about 610px at 1280),
+ *    and the compact tables of the detail screens and Reports (the bill's voided bills, the lab order's change log
+ *    and correction grid, the census); stacked on a phone.
  *  - STACK_640: the shorter worklist and history tables of the clinical and ward screens (the patient picker, the
  *    notes histories, the bed page's clinical notes). They need 420 to 640px, so they stay tables on a tablet and
  *    stack on a phone.
@@ -93,6 +98,28 @@ export const STACK_860: StackClasses = {
   full: "col-span-2 @min-[600px]:col-span-3",
   // Full width in two columns; one of the three from 600px, so it sits beside the last facts instead of alone.
   end: "col-span-2 text-left @min-[600px]:col-span-1 @min-[860px]:text-right",
+};
+
+export const STACK_780: StackClasses = {
+  table: "block @min-[780px]:table max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal",
+  head: "hidden @min-[780px]:table-header-group",
+  body: "block @min-[780px]:table-row-group",
+  row: [
+    "grid grid-cols-2 items-start gap-x-[16px] gap-y-[10px] px-gutter-sm py-[14px] sm:px-gutter",
+    "@min-[600px]:grid-cols-3",
+    "@min-[780px]:table-row @min-[780px]:p-0",
+  ].join(" "),
+  cell: [
+    "block min-w-0 text-ink",
+    "@min-[780px]:table-cell @min-[780px]:h-[48px] @min-[780px]:px-[12px] @min-[780px]:align-middle",
+    "@min-[780px]:first:pl-gutter @min-[780px]:last:pr-gutter",
+  ].join(" "),
+  labelled: [
+    "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
+    "before:content-[attr(data-label)] @min-[780px]:before:content-none",
+  ].join(" "),
+  full: "col-span-2 @min-[600px]:col-span-3",
+  end: "col-span-2 text-left @min-[600px]:col-span-1 @min-[780px]:text-right",
 };
 
 export const STACK_560: StackClasses = {
@@ -257,6 +284,26 @@ export const STACK_640_FOOT: StackFootClasses = {
     "tnum tabular-nums @min-[640px]:text-right",
     "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
     "before:content-[attr(data-label)] @min-[640px]:before:content-none",
+  ].join(" "),
+};
+
+/** The compact totals row (STACK_560's tables: 36px rows, 10px cell sides). */
+export const STACK_560_FOOT: StackFootClasses = {
+  foot: "block border-t-2 border-ink @min-[560px]:table-footer-group",
+  row: [
+    "flex flex-wrap items-end gap-x-[20px] gap-y-[8px] px-gutter-sm py-[10px]",
+    "@min-[560px]:table-row @min-[560px]:p-0",
+  ].join(" "),
+  cell: [
+    "block text-ink",
+    "@min-[560px]:table-cell @min-[560px]:h-[36px] @min-[560px]:px-[10px] @min-[560px]:align-middle",
+    "@min-[560px]:first:pl-gutter-sm @min-[560px]:last:pr-gutter-sm",
+  ].join(" "),
+  title: "basis-full text-micro font-semibold uppercase tracking-[0.06em] text-ink",
+  figure: [
+    "tnum tabular-nums @min-[560px]:text-right",
+    "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
+    "before:content-[attr(data-label)] @min-[560px]:before:content-none",
   ].join(" "),
 };
 
