@@ -651,7 +651,9 @@ function WardPicker({
                   <LogOut size={11} strokeWidth={2.5} aria-hidden className="shrink-0" />
                 )}
               </span>
-              <span className="mt-[2px] break-words text-micro leading-[12px] text-ink-3">
+              {/* 1px above and 1px below (not 2px above): an 11px line on 12px leading draws its descenders
+                  1px under the line box, and the bottom pixel keeps them inside the line's own box. */}
+              <span className="mt-px break-words pb-px text-micro leading-[12px] text-ink-3">
                 {blockedLine(b)}
               </span>
             </div>
