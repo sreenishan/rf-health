@@ -46,15 +46,17 @@
           "label": "Obstetric Score (G/P/L/A)",
           "type": "text",
           "span": 4,
+          "formSpan": 12,
           "placeholder": "Gravida, para, living and abortions, as G P L A"
         },
-        { "key": "lmp", "label": "LMP", "type": "text", "span": 4, "placeholder": "First day of the last period, as the patient gives it" },
-        { "key": "edd", "label": "EDD (by LMP)", "type": "text", "span": 4, "placeholder": "Expected date of delivery, from the LMP" },
+        { "key": "lmp", "label": "LMP", "type": "text", "span": 4, "formSpan": 12, "placeholder": "First day of the last period, as the patient gives it" },
+        { "key": "edd", "label": "EDD (by LMP)", "type": "text", "span": 4, "formSpan": 12, "placeholder": "Expected date of delivery, from the LMP" },
         {
           "key": "gestational_age",
           "label": "Gestational Age",
           "type": "text",
           "span": 6,
+          "formSpan": 12,
           "placeholder": "Weeks and days, by dates or by scan"
         },
         {
@@ -62,6 +64,7 @@
           "label": "Booking Status",
           "type": "select",
           "span": 6,
+          "formSpan": 12,
           "options": [
             "Booked, this hospital",
             "Booked, elsewhere",
@@ -109,13 +112,14 @@
           "label": "Fundal Height",
           "type": "text",
           "span": 4,
+          "formSpan": 12,
           "placeholder": "In weeks, and whether it corresponds to the period of gestation"
         },
         { "key": "presentation", "label": "Presentation", "type": "select", "span": 4, "options": ["Cephalic", "Breech", "Transverse lie", "Oblique lie", "Not applicable"] },
-        { "key": "fhr", "label": "Fetal Heart Rate (FHR)", "type": "text", "span": 4, "placeholder": "Beats per minute and rhythm, as counted" },
+        { "key": "fhr", "label": "Fetal Heart Rate (FHR)", "type": "text", "span": 4, "formSpan": 8, "placeholder": "Beats per minute and rhythm, as counted" },
         { "key": "pa_findings", "label": "Per Abdomen (P/A)", "type": "text", "span": 12, "placeholder": "Uterine tone, scar tenderness and liquor, as examined" },
-        { "key": "ps_findings", "label": "Per Speculum (P/S)", "type": "text", "span": 6, "normalText": "Cervix and vagina healthy, no discharge, no bleeding" },
-        { "key": "pv_findings", "label": "Per Vaginal (P/V)", "type": "text", "span": 6, "placeholder": "Os, effacement, station and pelvis, as examined" }
+        { "key": "ps_findings", "label": "Per Speculum (P/S)", "type": "text", "span": 6, "formSpan": 12, "normalText": "Cervix and vagina healthy, no discharge, no bleeding" },
+        { "key": "pv_findings", "label": "Per Vaginal (P/V)", "type": "text", "span": 6, "formSpan": 12, "placeholder": "Os, effacement, station and pelvis, as examined" }
       ]
     },
     {
@@ -157,12 +161,13 @@
           "span": 12,
           "placeholder": "Pain, bleeding or leaking, fetal movements, urine and bowels since the last round"
         },
-        { "key": "general_condition", "label": "General Condition", "type": "select", "span": 4, "options": ["Improving", "Stable", "Static", "Deteriorating"] },
+        { "key": "general_condition", "label": "General Condition", "type": "select", "span": 4, "formSpan": 6, "options": ["Improving", "Stable", "Static", "Deteriorating"] },
         {
           "key": "uterine_contractions",
           "label": "Uterine Contractions",
           "type": "select",
           "span": 4,
+          "formSpan": 6,
           "options": [
             "Absent",
             "Irregular / mild",
@@ -171,12 +176,13 @@
             "4 in 10 min, 45 sec: good"
           ]
         },
-        { "key": "fetal_movements", "label": "Fetal Movements", "type": "select", "span": 4, "options": ["Perceived well", "Reduced", "Not perceived", "Not applicable"] },
+        { "key": "fetal_movements", "label": "Fetal Movements", "type": "select", "span": 4, "formSpan": 6, "options": ["Perceived well", "Reduced", "Not perceived", "Not applicable"] },
         {
           "key": "pv_discharge",
           "label": "Bleeding / Leaking P/V",
           "type": "select",
           "span": 12,
+          "formSpan": 6,
           "options": [
             "Nil",
             "Show present",
@@ -192,13 +198,14 @@
     {
       "title": "Examination",
       "fields": [
-        { "key": "pa_findings", "label": "Per Abdomen (P/A)", "type": "text", "span": 6, "placeholder": "Uterine tone, scar tenderness and liquor, as examined" },
-        { "key": "fhr", "label": "Fetal Heart Rate (FHR)", "type": "text", "span": 6, "placeholder": "Beats per minute and rhythm, as counted" },
+        { "key": "pa_findings", "label": "Per Abdomen (P/A)", "type": "text", "span": 6, "formSpan": 12, "placeholder": "Uterine tone, scar tenderness and liquor, as examined" },
+        { "key": "fhr", "label": "Fetal Heart Rate (FHR)", "type": "text", "span": 6, "formSpan": 12, "placeholder": "Beats per minute and rhythm, as counted" },
         {
           "key": "cervical_dilatation",
           "label": "Cervical Dilatation",
           "type": "select",
           "span": 6,
+          "formSpan": 4,
           "options": [
             "Os closed",
             "1 cm",
@@ -219,6 +226,7 @@
           "label": "Membranes",
           "type": "select",
           "span": 6,
+          "formSpan": 8,
           "options": [
             "Intact",
             "Ruptured, clear liquor",
@@ -238,6 +246,7 @@
           "label": "Plan for Delivery",
           "type": "select",
           "span": 6,
+          "formSpan": 12,
           "options": [
             "Continue monitoring, await spontaneous labour",
             "Induction of labour planned",
@@ -253,6 +262,7 @@
           "label": "Monitoring",
           "type": "select",
           "span": 6,
+          "formSpan": 12,
           "options": [
             "FHR half-hourly, vitals 4th hourly",
             "Continuous CTG monitoring",

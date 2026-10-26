@@ -162,7 +162,13 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
                 <td role="cell" data-label="Consultant" className={cn(CELL, LABELLED, "text-ink-2")}>
                   <span className="block break-words @min-[1080px]:min-w-[144px] @min-[1080px]:text-[13px]">
                     {r.consultantName}
-                    {r.mine && <YouMarker />}
+                    {/* In the table the marker sits under the name, never beside it: beside it, it widened the
+                        Consultant column, which the table took from Patient and Vitals, so their lines wrapped
+                        and the rows grew. Under the name it adds no width, and the name's line (20px), 1px and
+                        the 16px marker are no taller than the patient's name and UHID beside it (37px). */}
+                    {r.mine && (
+                      <YouMarker className="@min-[1080px]:ml-0 @min-[1080px]:mt-px @min-[1080px]:flex @min-[1080px]:h-[16px] @min-[1080px]:w-fit" />
+                    )}
                   </span>
                 </td>
 

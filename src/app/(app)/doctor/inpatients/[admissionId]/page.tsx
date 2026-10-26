@@ -416,7 +416,8 @@ export default async function InpatientChartPage({
                   <NoteDraftKeeper draftKey={dischargeDraftKey} />
                   <div className="border-b border-line px-gutter py-[14px]">
                     <FieldGrid>
-                      <Field label="Discharge Type" span={5} required>
+                      {/* Two thirds of the row: at 1280 a narrower box cut "Discharged Against Medical Advice". */}
+                      <Field label="Discharge Type" span={8} required>
                         <Select name="dischargeType" defaultValue="" required>
                           <option value="" disabled>
                             Select…

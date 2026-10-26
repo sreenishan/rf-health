@@ -474,11 +474,8 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                       <td role="cell" data-label="Weight" className={stackCell(VS, { label: true }, "tnum text-ink-2")}>
                         {v.weight ?? "–"}
                       </td>
-                      <td
-                        role="cell"
-                        data-label="Recorded by"
-                        className={stackCell(VS, { label: true }, "text-label text-ink-2")}
-                      >
+                      {/* No caption when stacked: the value already says "Recorded by …" (or "Recorder not recorded"). */}
+                      <td role="cell" className={stackCell(VS, {}, "text-label text-ink-2")}>
                         {recordedByText(recorderName(recorders, v.recordedBy))}
                       </td>
                     </TR>

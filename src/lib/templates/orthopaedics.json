@@ -19,6 +19,7 @@
           "label": "Duration",
           "type": "text",
           "span": 4,
+          "formSpan": 6,
           "placeholder": "How long, as the patient gives it"
         },
         {
@@ -26,6 +27,7 @@
           "label": "Mechanism of Injury",
           "type": "select",
           "span": 4,
+          "formSpan": 12,
           "options": [
             "Road traffic accident, two-wheeler",
             "Road traffic accident, four-wheeler",
@@ -42,6 +44,7 @@
           "label": "Pain Score (VAS 0–10)",
           "type": "number",
           "span": 4,
+          "formSpan": 6,
           "placeholder": "As the patient rates it"
         }
       ]
@@ -61,6 +64,7 @@
           "label": "Region Involved",
           "type": "select",
           "span": 4,
+          "formSpan": 6,
           "options": [
             "Shoulder",
             "Arm / Humerus",
@@ -79,12 +83,13 @@
             "Pelvis"
           ]
         },
-        { "key": "side", "label": "Side", "type": "select", "span": 4, "options": ["Right", "Left", "Bilateral", "Midline / Not applicable"] },
+        { "key": "side", "label": "Side", "type": "select", "span": 4, "formSpan": 6, "options": ["Right", "Left", "Bilateral", "Midline / Not applicable"] },
         {
           "key": "weight_bearing",
           "label": "Weight Bearing Status",
           "type": "select",
           "span": 4,
+          "formSpan": 6,
           "options": [
             "Full weight bearing",
             "Partial weight bearing",
@@ -104,8 +109,8 @@
     {
       "title": "Local Examination",
       "fields": [
-        { "key": "inspection", "label": "Inspection / Attitude of Limb", "type": "text", "span": 6, "normalText": "Limb in normal attitude, skin over the part intact, no wound" },
-        { "key": "swelling", "label": "Swelling", "type": "select", "span": 3, "options": ["Absent", "Mild", "Moderate", "Gross"] },
+        { "key": "inspection", "label": "Inspection / Attitude of Limb", "type": "text", "span": 6, "formSpan": 5, "normalText": "Limb in normal attitude, skin over the part intact, no wound" },
+        { "key": "swelling", "label": "Swelling", "type": "select", "span": 3, "formSpan": 4, "options": ["Absent", "Mild", "Moderate", "Gross"] },
         { "key": "deformity", "label": "Deformity", "type": "select", "span": 3, "options": ["Absent", "Present"] },
         { "key": "tenderness", "label": "Local Tenderness", "type": "text", "span": 6, "normalText": "No local tenderness elicited" },
         { "key": "crepitus", "label": "Crepitus", "type": "select", "span": 3, "options": ["Absent", "Present"] },
@@ -156,6 +161,7 @@
           "label": "Line of Management",
           "type": "select",
           "span": 6,
+          "formSpan": 12,
           "options": [
             "Conservative, immobilisation and analgesia",
             "Closed reduction and immobilisation",
@@ -208,9 +214,9 @@
           "span": 12,
           "placeholder": "Pain, sleep, urine and bowels, fever since the last round"
         },
-        { "key": "pain_score", "label": "Pain Score (VAS 0–10)", "type": "number", "span": 4, "placeholder": "As the patient rates it" },
+        { "key": "pain_score", "label": "Pain Score (VAS 0–10)", "type": "number", "span": 4, "formSpan": 5, "placeholder": "As the patient rates it" },
         { "key": "general_condition", "label": "General Condition", "type": "select", "span": 4, "options": ["Improving", "Stable", "Static", "Deteriorating"] },
-        { "key": "febrile_status", "label": "Febrile Status", "type": "select", "span": 4, "options": ["Afebrile", "Febrile"] }
+        { "key": "febrile_status", "label": "Febrile Status", "type": "select", "span": 4, "formSpan": 3, "options": ["Afebrile", "Febrile"] }
       ]
     },
     {
@@ -221,6 +227,7 @@
           "label": "Wound / Dressing",
           "type": "select",
           "span": 6,
+          "formSpan": 12,
           "options": [
             "Dressing dry and intact",
             "Mild soakage, dressing changed",
@@ -230,14 +237,15 @@
             "No wound, closed injury"
           ]
         },
-        { "key": "swelling", "label": "Swelling", "type": "select", "span": 3, "options": ["Reducing", "Static", "Increasing", "Absent"] },
+        { "key": "swelling", "label": "Swelling", "type": "select", "span": 3, "formSpan": 4, "options": ["Reducing", "Static", "Increasing", "Absent"] },
         { "key": "calf_tenderness", "label": "Calf Tenderness", "type": "select", "span": 3, "options": ["Absent", "Present"] },
-        { "key": "distal_nvs", "label": "Distal Neurovascular Status (DNVS)", "type": "text", "span": 6, "normalText": "Distal pulses palpable, sensations intact, toe movements present" },
+        { "key": "distal_nvs", "label": "Distal Neurovascular Status (DNVS)", "type": "text", "span": 6, "formSpan": 5, "normalText": "Distal pulses palpable, sensations intact, toe movements present" },
         {
           "key": "immobilisation_status",
           "label": "Slab / Cast / Traction",
           "type": "select",
           "span": 6,
+          "formSpan": 12,
           "options": [
             "Slab intact and comfortable",
             "POP cast intact",
@@ -258,6 +266,7 @@
           "label": "Mobilisation",
           "type": "select",
           "span": 6,
+          "formSpan": 12,
           "options": [
             "Bed rest, limb elevated",
             "Sitting up with support",
@@ -267,7 +276,7 @@
             "Independent ambulation"
           ]
         },
-        { "key": "physiotherapy", "label": "Physiotherapy", "type": "text", "span": 6, "placeholder": "Exercises done or advised today" },
+        { "key": "physiotherapy", "label": "Physiotherapy", "type": "text", "span": 6, "formSpan": 12, "placeholder": "Exercises done or advised today" },
         {
           "key": "plan",
           "label": "Plan for Today",

@@ -19,6 +19,7 @@
           "label": "Duration",
           "type": "text",
           "span": 4,
+          "formSpan": 6,
           "placeholder": "How long, as the patient gives it"
         },
         {
@@ -26,6 +27,7 @@
           "label": "Onset",
           "type": "select",
           "span": 4,
+          "formSpan": 6,
           "options": ["Sudden", "Gradual", "Insidious"]
         },
         {
@@ -33,6 +35,7 @@
           "label": "Progression",
           "type": "select",
           "span": 4,
+          "formSpan": 6,
           "options": ["Improving", "Static", "Worsening"]
         }
       ]
@@ -73,10 +76,10 @@
           "span": 4,
           "options": ["Stable", "Fair", "Ill-looking", "Toxic"]
         },
-        { "key": "pallor", "label": "Pallor", "type": "select", "span": 2, "options": ["Absent", "Present"] },
-        { "key": "icterus", "label": "Icterus", "type": "select", "span": 2, "options": ["Absent", "Present"] },
-        { "key": "cyanosis", "label": "Cyanosis", "type": "select", "span": 2, "options": ["Absent", "Present"] },
-        { "key": "oedema", "label": "Oedema", "type": "select", "span": 2, "options": ["Absent", "Present"] }
+        { "key": "pallor", "label": "Pallor", "type": "select", "span": 2, "formSpan": 4, "options": ["Absent", "Present"] },
+        { "key": "icterus", "label": "Icterus", "type": "select", "span": 2, "formSpan": 4, "options": ["Absent", "Present"] },
+        { "key": "cyanosis", "label": "Cyanosis", "type": "select", "span": 2, "formSpan": 4, "options": ["Absent", "Present"] },
+        { "key": "oedema", "label": "Oedema", "type": "select", "span": 2, "formSpan": 4, "options": ["Absent", "Present"] }
       ]
     },
     {

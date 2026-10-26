@@ -116,7 +116,8 @@ test("the rule: the visit's consultant is the login's own consultant", () => {
   );
   expect(queue).toContain("offered: offeredFor(r), mine: mine(r) }))}");
   const table = read("src/app/(app)/doctor/_components/queue-table.tsx");
-  expect(table).toContain("{r.mine && <YouMarker />}");
+  // In the table the marker sits under the name (it adds no column width); the rule is the same.
+  expect(table).toMatch(/\{r\.mine && \(\s*<YouMarker className="[^"]*" \/>\s*\)\}/);
 
   // The doctor's other list, Inpatients, by the same rule.
   const inpatients = read("src/app/(app)/doctor/inpatients/page.tsx");
