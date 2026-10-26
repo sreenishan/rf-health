@@ -183,8 +183,8 @@ const CLEAR_LINK = "inline-flex h-[36px] items-center";
 /**
  * Both views' tables are tables on a tablet and every laptop (from 700px of card, STACK_700) and stacked
  * records on a phone, so the badge, the patient and what changed never go behind a sideways scroll. They no
- * longer hold a 980 or 1,080px minimum: the prose wraps under a 160px floor for what changed, and an address or
- * a long value may break anywhere, so each fits a 768 tablet's card.
+ * longer hold a 980 or 1,080px minimum: the prose wraps under a 160px floor for what changed, the patient under
+ * a 120px one, and an address or a long value may break anywhere, so each fits a 768 tablet's card.
  */
 const S = STACK_700;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
@@ -304,7 +304,7 @@ async function Corrections({ sp, users }: { sp: SearchParams; users: UserOption[
                 </TH>
                 <TH role="columnheader">User</TH>
                 <TH role="columnheader">Record</TH>
-                <TH role="columnheader" className="min-w-[140px]">
+                <TH role="columnheader" className="min-w-[120px]">
                   Patient
                 </TH>
                 <TH role="columnheader">What Changed</TH>

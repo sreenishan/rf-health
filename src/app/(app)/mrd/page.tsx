@@ -17,8 +17,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * A table on a tablet and every laptop (from 700px of card, STACK_700), stacked records on a phone. The name,
- * the consultant and the diagnosis wrap under lower floors, so the worklist fits a 1024 window's card (about
- * 900px).
+ * the consultant and the diagnosis wrap under lower floors, so the worklist fits a 768 tablet's card (about
+ * 718px) and a 1024 window's (about 900px).
  */
 const S = STACK_700;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
@@ -124,10 +124,10 @@ export default async function MrdWorklistPage() {
             <Table role="table" aria-label="Coding worklist" className={S.table}>
               <THead role="rowgroup" className={S.head}>
                 <tr role="row">
-                  <TH role="columnheader" className="min-w-[150px]">
+                  <TH role="columnheader" className="min-w-[140px]">
                     Patient
                   </TH>
-                  <TH role="columnheader" className="min-w-[110px]">
+                  <TH role="columnheader" className="min-w-[100px]">
                     Consultant
                   </TH>
                   <TH role="columnheader" className="w-[1%]">
@@ -136,7 +136,7 @@ export default async function MrdWorklistPage() {
                   <TH role="columnheader" numeric className="w-[1%]">
                     Stay
                   </TH>
-                  <TH role="columnheader" className="min-w-[130px]">
+                  <TH role="columnheader" className="min-w-[120px]">
                     Diagnosis
                   </TH>
                   <TH role="columnheader" className="w-[1%]">

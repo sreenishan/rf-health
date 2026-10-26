@@ -126,13 +126,13 @@ export default async function CaseRecordsPage({
           <Table role="table" aria-label="Case records" className={S.table}>
             <THead role="rowgroup" className={S.head}>
               <tr role="row">
-                <TH role="columnheader" className="min-w-[160px]">
+                <TH role="columnheader" className="min-w-[140px]">
                   Patient
                 </TH>
                 <TH role="columnheader" numeric className="w-[1%]">
                   Stay
                 </TH>
-                <TH role="columnheader" className="min-w-[180px]">
+                <TH role="columnheader" className="min-w-[160px]">
                   Primary Diagnosis
                 </TH>
                 <TH role="columnheader" className="min-w-[96px]">
