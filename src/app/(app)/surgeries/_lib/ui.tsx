@@ -124,9 +124,11 @@ export function SurgeriesTable({
   const nowrap = "@min-[860px]:whitespace-nowrap";
   // Two-line cells sit on 10px of padding in the table (wave 4); a stacked record sets its own rhythm.
   const roomy = "@min-[860px]:py-[10px]";
-  // The When, Theatre and Status columns are set wide only from 1080px of card (a 1440 window). Below it
-  // (1024 and 1280) they take their contents' width, so the procedure and the surgeon get the room instead
-  // of wrapping a word to a line.
+  // When is set wide only from 1080px of card (a 1440 window); below it (1024 and 1280) every column takes its
+  // contents' width, so the procedure and the surgeon get the room instead of wrapping a word to a line. From
+  // 1080px Theatre is just wide enough for "Minor OT" and "Preferred", Status takes its badge's width, and the
+  // procedure, the row's main fact, takes the rest (it is held to 300px only below 1080px), so it no longer
+  // wraps to four lines beside a Theatre column holding a dash.
   return (
     <div className="@container">
       <Table role="table" className={S.table}>
@@ -135,13 +137,13 @@ export function SurgeriesTable({
             <TH role="columnheader" className="@min-[1080px]:w-[170px]">
               When
             </TH>
-            <TH role="columnheader" className="@min-[1080px]:w-[120px]">
+            <TH role="columnheader" className="@min-[1080px]:w-[96px]">
               Theatre
             </TH>
             {showPatient && <TH role="columnheader">Patient</TH>}
             <TH role="columnheader">Procedure</TH>
             <TH role="columnheader">Surgeon</TH>
-            <TH role="columnheader" className="@min-[1080px]:w-[160px]">
+            <TH role="columnheader" className="@min-[1080px]:w-[1%]">
               Status
             </TH>
             {canOpen && <TH role="columnheader" className="w-[88px]" srLabel="Open" />}
@@ -172,12 +174,14 @@ export function SurgeriesTable({
                     uhid={r.uhid}
                     age={r.age}
                     sex={r.sex}
-                    className={nowrap}
+                    // In the table the identity line stays whole ("RFH/2026/00023 · 42 / M"): the cell's line
+                    // breaks (its <wbr>) step aside, so it never ends a line on "·" with the age below.
+                    className={cn(nowrap, "@min-[860px]:[&_wbr]:hidden")}
                   />
                 </td>
               )}
               <td role="cell" data-label="Procedure" className={cell(roomy, { label: true, full: true })}>
-                <span className="block font-medium text-ink @min-[860px]:max-w-[300px]">{r.procedureName}</span>
+                <span className="block font-medium text-ink @min-[860px]:max-w-[300px] @min-[1080px]:max-w-none">{r.procedureName}</span>
                 {showReason && r.status === CANCELLED && r.statusReason && (
                   // w-0 min-w-full: the line takes the cell's width without widening the column (a nowrap
                   // line would count in full, so a long reason pushed the status and Open past the card). It

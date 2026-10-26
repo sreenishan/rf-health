@@ -228,9 +228,11 @@ function BedTile({
         <span className={cn("tnum shrink-0 text-label font-semibold leading-[16px]", t.number)}>
           {bed.bedNumber}
         </span>
-        <span className={cn(TILE_WELL, "leading-[14px]")}>
+        {/* The well grows when the detail needs it: a maintenance reason ("Deep cleaning after infection
+            case") or a reserved patient's name wraps in full, and the row's other tiles stretch to match. */}
+        <span className={cn(TILE_WELL, "h-auto min-h-[28px] leading-[14px]")}>
           <span className={cn("block text-caption font-medium leading-[14px]", TONE_TEXT[tone])}>{BED_STATE_LABEL[bed.state]}</span>
-          {detail && <span className="block truncate text-micro leading-[14px] text-ink-3">{detail}</span>}
+          {detail && <span className="block break-words text-micro leading-[14px] text-ink-3">{detail}</span>}
         </span>
         <span className="tnum mt-[3px] shrink-0 text-micro leading-[12px] text-ink-3">
           {inr(ward.dailyRate)}/day

@@ -21,7 +21,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel, Stat } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_640, STACK_860, stackCell } from "@/components/ui/stacked-table";
+import { STACK_500, STACK_860, stackCell } from "@/components/ui/stacked-table";
 import { TONE_SOFT } from "@/components/ui/tone";
 import { PatientHeader } from "@/components/patient-header";
 import { BED_STATE_LABEL, findBoardBed } from "../board-data";
@@ -39,8 +39,11 @@ import { BackLink } from "@/components/back-link";
 
 export const dynamic = "force-dynamic";
 
-/** The stay's clinical notes: a table from 640px of card, stacked records below. */
-const S = STACK_640;
+/**
+ * The stay's clinical notes: a table from 500px of card (its four columns need about 440px), so it is a table
+ * in the side-by-side column at 1280 and 1440 (about 530 and 620px) as on a tablet, and stacked records on a phone.
+ */
+const S = STACK_500;
 /**
  * The stay's vitals: a table from 860px of card, stacked records below. With a Fever or Low SpO₂ pill and a
  * named recorder it needs about 760px, more than a tablet's card or a 1024 window's with the menu open.
@@ -520,8 +523,8 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                 }
               />
             ) : (
-              // A table from 640px of card; stacked notes in the side column at 1280
-              // and on a phone (STACK_640), like the Nursing Notes list beside it.
+              // A table from 500px of card (STACK_500), at 1280 and 1440 too; stacked notes on a phone,
+              // each fact on half the record (col-span-2) and the note across it.
               <div className="@container">
                 <Table role="table" className={S.table}>
                   <THead role="rowgroup" className={S.head}>
@@ -538,7 +541,7 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                         <td
                           role="cell"
                           data-label="Recorded"
-                          className={stackCell(S, { label: true }, "tnum text-ink-2 @min-[640px]:whitespace-nowrap")}
+                          className={stackCell(S, { label: true }, "col-span-2 tnum text-ink-2 @min-[500px]:whitespace-nowrap")}
                         >
                           {fmtDateTime(n.createdAt)}
                         </td>
@@ -546,10 +549,10 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                           {noteTitle(n.templateKey, o.department)}
                         </td>
                         {/* The note's own author. Never the consultant of record standing in. */}
-                        <td role="cell" data-label="Author" className={stackCell(S, { label: true }, "text-ink-2")}>
+                        <td role="cell" data-label="Author" className={stackCell(S, { label: true }, "col-span-2 text-ink-2")}>
                           {n.authorName ?? "Not recorded"}
                         </td>
-                        <td role="cell" data-label="Status" className={stackCell(S, { label: true })}>
+                        <td role="cell" data-label="Status" className={stackCell(S, { label: true }, "col-span-2")}>
                           {n.signed ? (
                             <Badge tone="ok" dot>
                               Signed

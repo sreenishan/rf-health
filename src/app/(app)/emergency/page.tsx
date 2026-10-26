@@ -140,7 +140,7 @@ export default async function CasualtyPage({
             </Link>
           ) : (
             <Link href={landingFor(user.role)} className={buttonVariants({ variant: "secondary", size: "md" })}>
-              Back to my worklist
+              Back to My Worklist
             </Link>
           ),
         }}

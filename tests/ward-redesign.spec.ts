@@ -127,7 +127,7 @@ test("Ward Chart: no page breadcrumb, the panels and figures keep their names, t
   await expect(page.locator("#note-form")).toHaveCount(1);
   await expect(page.locator("#vitals-form")).toHaveCount(1);
 
-  for (const label of ["Day of stay", "Bed", "Readings charted", "Notes charted", "Consultant", "Admitted", "Admission", "Attendant"]) {
+  for (const label of ["Day of stay", "Bed", "Readings charted", "Notes charted", "Consultant", "Admitted", "Admission type", "Attendant"]) {
     await expect(page.locator(".microlabel").filter({ hasText: new RegExp(`^${label}$`, "i") }).first()).toBeVisible();
   }
   for (const label of ["Readings charted", "Notes charted"]) {

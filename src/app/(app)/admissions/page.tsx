@@ -234,10 +234,16 @@ export default async function AdmissionsPage() {
                           )}
                         </span>
                       </td>
-                      <td role="cell" className={stackCell(S, { end: true })}>
+                      {/* Stacked, Admit is the record's last row (never a fact's column, where it read as part
+                          of Advised), full width on a phone as on the queue lists. */}
+                      <td role="cell" className={stackCell(S, { end: true }, "@min-[600px]:col-span-3")}>
                         <Link
                           href={`/admissions/${r.encounterId}/admit`}
-                          className={buttonVariants({ variant: "primary", size: "sm" })}
+                          className={buttonVariants({
+                            variant: "primary",
+                            size: "sm",
+                            className: "w-full @min-[600px]:w-auto",
+                          })}
                         >
                           Admit
                         </Link>
@@ -251,8 +257,10 @@ export default async function AdmissionsPage() {
         </Panel>
 
         {/* What the clerk needs before opening a request: where there is room,
-            and what that room costs. Same board read, same meter as /beds. Each
-            ward grows to fill its row, so a wrapped row never leaves a gap. */}
+            and what that room costs. Same board read, same meter as /beds. One
+            ward a row on a phone, two from a 480px card (two by two for four
+            wards on a tablet) and up to four from 680px, each growing to fill
+            its row, so no ward is left alone beside a gap. */}
         <Panel
           title="Where There Is Room"
           note={
@@ -262,14 +270,15 @@ export default async function AdmissionsPage() {
           }
           bodyClassName="p-0"
         >
-          <ul className="flex flex-wrap gap-px bg-line">
+          <ul className="@container flex flex-wrap gap-px bg-line">
             {board.map((w) => (
               <li
                 key={w.id}
-                className="flex min-w-0 flex-1 basis-[220px] flex-col bg-surface px-gutter-sm py-[14px] sm:px-[18px]"
+                className="flex min-w-0 flex-1 basis-full flex-col bg-surface px-gutter-sm py-[14px] sm:px-[18px] @min-[480px]:basis-[40%] @min-[680px]:basis-[20%]"
               >
-                <span className="flex items-baseline justify-between gap-[10px]">
-                  <span className="min-w-0 truncate text-body font-semibold text-ink">{w.name}</span>
+                {/* The rate drops under the name when the cell is narrow; neither is cut. */}
+                <span className="flex flex-wrap items-baseline justify-between gap-x-[10px] gap-y-[2px]">
+                  <span className="min-w-0 break-words text-body font-semibold text-ink">{w.name}</span>
                   <span className="shrink-0 text-label tnum text-ink-3">{inr(w.dailyRate)}/day</span>
                 </span>
                 <OccupancyMeter

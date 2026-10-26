@@ -26,15 +26,15 @@
  *    and the compact tables of the detail screens and Reports (the bill's voided bills, the lab order's change log
  *    and correction grid, the census); stacked on a phone.
  *  - STACK_640: the shorter worklist and history tables of the clinical and ward screens (the patient picker, the
- *    notes histories, the bed page's clinical notes). They need 420 to 640px, so they stay tables on a tablet and
- *    stack on a phone.
+ *    notes histories). They need 420 to 640px, so they stay tables on a tablet and stack on a phone.
  *  - STACK_580: the ledgers and result tables of the detail screens beside their rail (the bill's unbilled,
  *    posted and prescribed lines, the pre-authorisation's and claim's bill, the lab order's results). They need
  *    500 to 580px, and the column beside the rail is about 595px at 1280 and 715px at 1440, so they are tables on
  *    every desktop and tablet and stack on a phone.
  *  - STACK_500: the compact vitals history in the inpatient chart's side column (about 380px at 1280 and 445px at
  *    1440; with a flag it needs about 480px), so it stacks there and is a table only where the chart takes the
- *    page's width; stacked, a reading's four figures share one line.
+ *    page's width; stacked, a reading's four figures share one line. Also the bed page's clinical notes (four
+ *    columns in about 440px), so they are a table in the side-by-side column at 1280 and 1440, not only on a tablet.
  *  - STACK_1080: the wide worklists of the lab, pharmacy, billing, insurance and records desks and the Audit Log
  *    (seven to ten columns, 900 to 1080px). A 1440 window gives a full-width card about 1090px, so they are tables
  *    there and stacked records at 1280 and 1024 (cards of about 935 and 900px); stacked, a record lays its facts

@@ -632,8 +632,10 @@ function WardPicker({
               title={`${b.bedNumber} · ${blockedLine(b)}`}
               style={b.occupant ? blockedHatch(BED_STATE_TONE[b.state]) : undefined}
               className={cn(
-                // 56px: the border, the padding, the bed number and two whole lines of its state (54px cut the second line's foot).
-                "flex h-[56px] cursor-not-allowed flex-col rounded-chip border border-l-[3px] py-[6px] pl-[10px] pr-[8px]",
+                // At least 56px: the border, the padding, the bed number and two whole lines of its state. A longer
+                // state ("Maintenance: Deep cleaning after infection case" is three lines on a 128px tile) grows the
+                // tile, and the row's other tiles stretch to match, so no word of it is cut.
+                "flex min-h-[56px] cursor-not-allowed flex-col rounded-chip border border-l-[3px] py-[6px] pl-[10px] pr-[8px]",
                 blockedTile(b)
               )}
             >
@@ -649,12 +651,12 @@ function WardPicker({
                   <LogOut size={11} strokeWidth={2.5} aria-hidden className="shrink-0" />
                 )}
               </span>
-              <span className="mt-[2px] line-clamp-2 break-words text-micro leading-[12px] text-ink-3">
+              <span className="mt-[2px] break-words text-micro leading-[12px] text-ink-3">
                 {blockedLine(b)}
               </span>
             </div>
           ) : (
-            <label key={b.id} className="relative block">
+            <label key={b.id} className="relative flex flex-col">
               <input
                 type="radio"
                 name="bedId"
@@ -666,7 +668,8 @@ function WardPicker({
               <span
                 data-interactive
                 className={cn(
-                  "flex h-[56px] cursor-pointer flex-col rounded-chip border border-l-[3px] py-[6px] pl-[10px] pr-[8px] text-ink shadow-card",
+                  // As tall as the row: a blocked tile beside it may grow to show its state in full.
+                  "flex min-h-[56px] flex-1 cursor-pointer flex-col rounded-chip border border-l-[3px] py-[6px] pl-[10px] pr-[8px] text-ink shadow-card",
                   TILE_FREE,
                   "hover:bg-accent-soft hover:shadow-card-hover",
                   // Selected reads as a solid accent block across a 42-tile

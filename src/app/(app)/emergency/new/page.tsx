@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Siren } from "lucide-react";
 import { asc, eq } from "drizzle-orm";
 import { consultant, db, patient, payer, first } from "@/lib/db";
@@ -12,7 +11,6 @@ import {
 } from "@/lib/constants";
 import { bookableSpecialties } from "@/lib/specialties";
 import { fmtDateTime } from "@/lib/utils";
-import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
@@ -105,17 +103,20 @@ export default async function CasualtyIntakePage({
   if (receivers.length === 0) {
     return (
       <>
-        <PageHeader title="Casualty Arrival" />
+        {/* One way back, as on the form itself (D20): the header's Back to Board, not a second button below. */}
+        <PageHeader
+          title="Casualty Arrival"
+          actions={
+            <BackLink href="/emergency" className="w-full sm:w-auto">
+              Back to Board
+            </BackLink>
+          }
+        />
         <Panel>
           <EmptyState
             icon={<Siren strokeWidth={1.5} />}
             title="No consultant to receive the patient"
             message="No active specialty has a consultant yet. An administrator adds them in Masters, under Specialties and Consultants."
-            action={
-              <Link href="/emergency" className={buttonVariants({ variant: "secondary" })}>
-                Back to casualty
-              </Link>
-            }
           />
         </Panel>
       </>

@@ -198,7 +198,8 @@ export default async function WardChartPage({
           <div className="grid grid-cols-1 gap-x-[24px] gap-y-[12px] border-t border-line px-[16px] py-[14px] sm:px-[18px] @min-[560px]:grid-cols-2 @min-[960px]:grid-cols-4">
             <Stat label="Consultant" value={`${row.doc.name} · ${row.enc.department}`} />
             <Stat label="Admitted" value={fmtDateTime(row.adm.admittedAt)} />
-            <Stat label="Admission" value={row.adm.admissionType} />
+            {/* The doctor's chart's label for the same fact. */}
+            <Stat label="Admission type" value={row.adm.admissionType} />
             <Stat
               label="Attendant"
               value={
@@ -368,7 +369,7 @@ export default async function WardChartPage({
                 href="#note-form"
                 className={buttonVariants({ variant: "secondary", size: "sm" })}
               >
-                Write the first note
+                Write the First Note
               </a>
             }
           />
@@ -448,7 +449,7 @@ export default async function WardChartPage({
                 href="#vitals-form"
                 className={buttonVariants({ variant: "secondary", size: "sm" })}
               >
-                Record the first reading
+                Record the First Reading
               </a>
             }
           />
