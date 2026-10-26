@@ -253,7 +253,8 @@ export default async function ClaimsPage() {
                     )}
                   </td>
 
-                  <td role="cell" className={cell(undefined, { end: true })}>
+                  {/* Last in a stacked record, beside the status on a phone rather than under an empty slot. */}
+                  <td role="cell" className={cell("col-span-1", { end: true })}>
                     <Link
                       href={`/insurance/claims/${r.encounterId}`}
                       className={buttonVariants({

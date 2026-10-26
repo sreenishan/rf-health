@@ -237,7 +237,7 @@ export default async function PreauthWorklistPage() {
                   </td>
 
                   {/* The bill so far, then its bar and its words against the approval. */}
-                  <td role="cell" data-label="Bill So Far / Against Approval" className={cell(ROOMY, { label: true, full: true })}>
+                  <td role="cell" data-label="Bill So Far / Against Approval" className={cell(ROOMY, { label: true })}>
                     <span className={cn("block whitespace-nowrap font-semibold tnum", r.cover.over && "text-warn")}>
                       {inr(r.bill.total)}
                     </span>
@@ -267,7 +267,8 @@ export default async function PreauthWorklistPage() {
                     )}
                   </td>
 
-                  <td role="cell" className={cell(undefined, { end: true })}>
+                  {/* Last in a stacked record, beside the status on a phone rather than under an empty slot. */}
+                  <td role="cell" className={cell("col-span-1", { end: true })}>
                     {/* Named for its row (the visible words first), as the coding worklist's Code is. */}
                     <Link
                       href={`/insurance/${r.encounterId}`}
