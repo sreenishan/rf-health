@@ -49,7 +49,7 @@ import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { RailList, RailRow } from "@/components/ui/rail-list";
 import { FIGURE_SIZE, FigureValue, StatValue } from "@/components/ui/stat";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_560, STACK_640, STACK_640_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { STACK_560, STACK_580, STACK_580_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { ConfirmSubmit } from "@/components/confirm-submit";
 import { finalBillPrompt, voidBillPrompt } from "../_lib/confirm-prompts";
 import { PayerPatientSplit } from "../_lib/figures";
@@ -94,25 +94,27 @@ const NOTE_BODY = "px-gutter py-[16px]";
 /** The rail lists: rows on the gutter, hairlines between them. */
 const RAIL_BODY = "px-gutter py-[4px]";
 /** A posted ledger's category band and the unbilled total: one compact row on the raised neutral ground. */
-const BAND = "@min-[640px]:h-[34px]";
+const BAND = "@min-[580px]:h-[34px]";
 
 /**
- * The work tables (Unbilled Items, Posted Charges and Prescriptions) have six or seven columns of figures and
- * fixed widths: in the column beside the rail at 1280 (about 595px) a table left the description or the drug
- * about 80px and wrapped it onto four or five lines. So they are tables from 640px of card (beside the rail at
- * 1440, about 715px; the full width at 1024 and on a tablet) and small stacked records below it (STACK_640),
- * the description first, so the figures, the reversal and Post never go behind a sideways scroll and a line
- * reads whole; a band (a category's subtotals, a total) is one wrapping line of captioned figures
- * (STACK_640_FOOT). Same rows, cells, forms and test hooks.
+ * The work tables (Unbilled Items, Posted Charges and Prescriptions) are tables from 580px of card (STACK_580):
+ * beside the rail at 1280 (about 600px) and 1440 (about 760px), the full width at 1024 and on a tablet. Their
+ * fixed figure columns gave way to columns as wide as their figures (`FIT`), so beside the rail at 1280 the
+ * description or the drug keeps about 150px instead of 80px. On a phone they are small stacked records, the
+ * description first, so the figures, the reversal and Post never go behind a sideways scroll; a band (a
+ * category's subtotals, a total) is one wrapping line of captioned figures (STACK_580_FOOT). Same rows, cells,
+ * forms and test hooks.
  */
-const S = STACK_640;
-const FOOT = STACK_640_FOOT;
+const S = STACK_580;
+const FOOT = STACK_580_FOOT;
+/** A column as wide as its figures or its words (no fixed width), so the description takes the rest. */
+const FIT = "w-[1%] whitespace-nowrap";
 const cell = (className?: string, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[640px]:text-right";
+const NUM = "tnum tabular-nums whitespace-nowrap @min-[580px]:text-right";
 /** A band or total's cell that only the table draws (an empty column under the line numbers or the rates). */
-const TABLE_ONLY = "hidden @min-[640px]:table-cell";
+const TABLE_ONLY = "hidden @min-[580px]:table-cell";
 
 export default async function PostChargesPage({
   params,
@@ -268,19 +270,19 @@ export default async function PostChargesPage({
                     <THead role="rowgroup" className={cn(S.head, "bg-warn-soft [&_th]:border-warn-border")}>
                       <tr role="row">
                         <TH role="columnheader">Description</TH>
-                        <TH role="columnheader" className="w-[108px]">
+                        <TH role="columnheader" className="w-[1%]">
                           Category
                         </TH>
-                        <TH role="columnheader" numeric className="w-[56px]">
+                        <TH role="columnheader" numeric className={FIT}>
                           Qty
                         </TH>
-                        <TH role="columnheader" numeric className="w-[88px]">
+                        <TH role="columnheader" numeric className={FIT}>
                           Rate
                         </TH>
-                        <TH role="columnheader" numeric className="w-[104px]">
+                        <TH role="columnheader" numeric className={FIT}>
                           Amount
                         </TH>
-                        <TH role="columnheader" className="w-[78px]" srLabel="Post" />
+                        <TH role="columnheader" className={FIT} srLabel="Post" />
                       </tr>
                     </THead>
                     <TBody role="rowgroup" className={S.body}>
@@ -326,7 +328,7 @@ export default async function PostChargesPage({
                         </TR>
                       ))}
                     </TBody>
-                    <tfoot className="block @min-[640px]:table-footer-group">
+                    <tfoot className="block @min-[580px]:table-footer-group">
                       <TR
                         role="row"
                         className={cn(FOOT.row, "border-t border-warn-border bg-warn-soft/60 hover:bg-warn-soft/60")}
@@ -334,7 +336,7 @@ export default async function PostChargesPage({
                         <td
                           role="cell"
                           colSpan={4}
-                          className={cn(FOOT.cell, FOOT.title, BAND, "text-ink-2 @min-[640px]:text-right")}
+                          className={cn(FOOT.cell, FOOT.title, BAND, "text-ink-2 @min-[580px]:text-right")}
                         >
                           Outstanding to post
                         </td>
@@ -483,21 +485,21 @@ export default async function PostChargesPage({
               <Table role="table" aria-label="Posted charges" className={S.table}>
                 <THead role="rowgroup" className={S.head}>
                   <tr role="row">
-                    <TH role="columnheader" className="w-[44px]">#</TH>
+                    <TH role="columnheader" className={FIT}>#</TH>
                     <TH role="columnheader">Description</TH>
-                    <TH role="columnheader" numeric className="w-[52px]">
+                    <TH role="columnheader" numeric className={FIT}>
                       Qty
                     </TH>
-                    <TH role="columnheader" numeric className="w-[88px]">
+                    <TH role="columnheader" numeric className={FIT}>
                       Rate
                     </TH>
-                    <TH role="columnheader" numeric className="w-[104px]">
+                    <TH role="columnheader" numeric className={FIT}>
                       Amount
                     </TH>
-                    <TH role="columnheader" numeric className="w-[100px]">
+                    <TH role="columnheader" numeric className={FIT}>
                       Payer
                     </TH>
-                    <TH role="columnheader" numeric className="w-[100px]">
+                    <TH role="columnheader" numeric className={FIT}>
                       Patient
                     </TH>
                   </tr>
@@ -544,7 +546,7 @@ export default async function PostChargesPage({
                           {serial.get(l.id)}
                         </td>
                         {/* The description leads a stacked record (order applies to the grid only). */}
-                        <td role="cell" className={cell("order-first text-ink @min-[640px]:order-none", { full: true })}>
+                        <td role="cell" className={cell("order-first text-ink @min-[580px]:order-none", { full: true })}>
                           <PostedLineDescription
                             line={l}
                             serial={serial}
@@ -673,19 +675,17 @@ export default async function PostChargesPage({
                 <THead role="rowgroup" className={S.head}>
                   <tr role="row">
                     <TH role="columnheader">Drug</TH>
-                    <TH role="columnheader" className="w-[88px]">
+                    <TH role="columnheader" className="w-[1%]">
                       Dose
                     </TH>
-                    <TH role="columnheader" className="w-[150px]">
-                      Frequency
-                    </TH>
-                    <TH role="columnheader" className="w-[88px]">
+                    <TH role="columnheader">Frequency</TH>
+                    <TH role="columnheader" className="w-[1%]">
                       Duration
                     </TH>
-                    <TH role="columnheader" numeric className="w-[56px]">
+                    <TH role="columnheader" numeric className={FIT}>
                       Qty
                     </TH>
-                    <TH role="columnheader" className="w-[110px]">
+                    <TH role="columnheader" className={FIT}>
                       Ordered
                     </TH>
                   </tr>
@@ -708,7 +708,7 @@ export default async function PostChargesPage({
                       <td role="cell" data-label="Qty" className={cell(cn(NUM, "text-ink-2"), { label: true })}>
                         {p.quantity}
                       </td>
-                      <td role="cell" data-label="Ordered" className={cell("tnum text-label text-ink-3", { label: true })}>
+                      <td role="cell" data-label="Ordered" className={cell("tnum whitespace-nowrap text-label text-ink-3", { label: true })}>
                         {fmtDate(p.orderedAt)}
                       </td>
                     </TR>
@@ -912,7 +912,9 @@ export default async function PostChargesPage({
       </div>
 
       {(voids.length > 0 || billHistory.length > 0) && (
-        <div className="mt-stack grid items-start gap-stack xl:grid-cols-2">
+        // Side by side from 2xl only: at 1280 and 1440 half the row (about 460 and 540px) would stack the voided
+        // bills' table, so there it runs the full width with the bill's history under it.
+        <div className="mt-stack grid items-start gap-stack 2xl:grid-cols-2">
           {voids.length > 0 && (
             <Panel title={`Voided Bills (${voids.length})`} bodyClassName="p-0">
               {/* About 520px (compact): a table from 560px of card, stacked records below it (STACK_560). */}

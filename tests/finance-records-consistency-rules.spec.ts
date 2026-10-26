@@ -143,9 +143,9 @@ test("each pair of sibling lists links the other from the heading, with the menu
 
 test("one ledger band and one rail body on the bill and the two insurance records", () => {
   const bill = read(BILL);
-  // The band's 34px is the table's; where the card is too narrow the three ledgers stack their records (the
-  // bill below 640px of card, the two insurance records below 580px), the band a line of captioned figures.
-  expect(bill).toContain('const BAND = "@min-[640px]:h-[34px]";');
+  // The band's 34px is the table's; on a phone the three ledgers stack their records (each below 580px of
+  // card), the band a line of captioned figures.
+  expect(bill).toContain('const BAND = "@min-[580px]:h-[34px]";');
   expect(bill).toMatch(
     /<TR\s+data-bill-section\s+role="row"\s+className=\{cn\(FOOT\.row, "border-t border-line-2 bg-surface-3 hover:bg-surface-3"\)\}\s*>/
   );

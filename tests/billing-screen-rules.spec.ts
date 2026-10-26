@@ -183,7 +183,8 @@ test("every hook the specs read is kept: data attributes, the ledger's columns, 
   expect(page).toContain("@min-[680px]:grid-cols-[minmax(0,1fr)_140px_58px_104px_auto]");
   // The posted ledger keeps its seven columns, in order, and its totals row its seven cells (stacked records on
   // a phone: the cells are the stacked table's plain td with role="cell").
-  const head = page.match(/<TH\b[^>]*className="w-\[44px\]">#<\/TH>[\s\S]*?<\/tr>/)?.[0] ?? "";
+  // (Its figure columns are as wide as their figures, so the # column carries no fixed width.)
+  const head = page.match(/<TH\b[^>]*>#<\/TH>[\s\S]*?<\/tr>/)?.[0] ?? "";
   expect([...head.matchAll(/<TH\b[^>]*>\s*([^<]*?)\s*<\/TH>/g)].map((m) => m[1])).toEqual([
     "#",
     "Description",
