@@ -4,7 +4,7 @@ import { db, payer } from "@/lib/db";
 import { inr } from "@/lib/money";
 import { Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
-import { STACK_780, stackCell } from "@/components/ui/stacked-table";
+import { STACK_580, stackCell } from "@/components/ui/stacked-table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
@@ -24,10 +24,13 @@ import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-/** The list (about 730px) is a table from 780px of card (a 1440 laptop), stacked records below it (STACK_780). */
-const S = STACK_780;
+/**
+ * A table from 580px of list (STACK_580): beside the settings rail at 1024 and 1280 (about 675px), at 1440, and
+ * at 1536 where the form takes a third of the row (about 620px); stacked records on a phone. The name wraps and the two figure headings take two lines where they must, so it needs about 450px.
+ */
+const S = STACK_580;
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[780px]:text-right";
+const NUM = "tnum tabular-nums @min-[580px]:text-right";
 
 const PAYER_TYPE_LABEL: Record<string, string> = {
   cash: "Cash",
@@ -63,7 +66,7 @@ export default async function MastersPayersPage({
                 message="Add the first payer with the Add Payer form."
               />
             ) : (
-              // A table from 780px of list, stacked records below it (STACK_780): the co-pay, the covered room
+              // A table from 580px of list, stacked records on a phone (STACK_580): the co-pay, the covered room
               // rate and Edit never go behind a sideways scroll.
               <div className="@container">
                 <Table role="table" className={S.table}>
@@ -71,10 +74,10 @@ export default async function MastersPayersPage({
                     <TR role="row">
                       <TH role="columnheader">Payer</TH>
                       <TH role="columnheader">Type</TH>
-                      <TH role="columnheader" numeric>
+                      <TH role="columnheader" numeric className="whitespace-normal">
                         Patient Co-Pay
                       </TH>
-                      <TH role="columnheader" numeric>
+                      <TH role="columnheader" numeric className="whitespace-normal">
                         Covered Room Rate
                       </TH>
                       <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
@@ -97,7 +100,7 @@ export default async function MastersPayersPage({
                         <td role="cell" data-label="Covered Room Rate" className={stackCell(S, { label: true }, NUM)}>
                           {inr(r.coveredRoomRate)}/day
                         </td>
-                        <td role="cell" className={stackCell(S, { end: true }, "@min-[780px]:w-[1%]")}>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[580px]:w-[1%]")}>
                           <EditLink section="/masters/payers" id={r.id} name={r.name} />
                         </td>
                       </TR>

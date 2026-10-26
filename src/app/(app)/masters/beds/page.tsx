@@ -3,7 +3,7 @@ import { BedDouble, Plus, Save } from "lucide-react";
 import { db, bed, ward } from "@/lib/db";
 import { Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
-import { STACK_640, stackCell } from "@/components/ui/stacked-table";
+import { STACK_580, stackCell } from "@/components/ui/stacked-table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
@@ -40,8 +40,11 @@ const BED_STATUS_TONE: Record<string, BadgeTone> = {
 
 export const dynamic = "force-dynamic";
 
-/** The list (about 480px) is a table from 640px of card, stacked records below it (STACK_640). */
-const S = STACK_640;
+/**
+ * A table from 580px of list (STACK_580): beside the settings rail at 1024 and 1280 (about 675px), at 1440, and
+ * at 1536 where the form takes a third of the row (about 620px); stacked records on a phone. It needs about 480px.
+ */
+const S = STACK_580;
 
 export default async function MastersBedsPage({
   searchParams,
@@ -73,7 +76,7 @@ export default async function MastersBedsPage({
                 message="Add the first bed with the Add Bed form."
               />
             ) : (
-              // A table from 640px of list, stacked records on a phone (STACK_640): the status and Edit never
+              // A table from 580px of list, stacked records on a phone (STACK_580): the status and Edit never
               // go behind a sideways scroll.
               <div className="@container">
                 <Table role="table" className={S.table}>
@@ -99,7 +102,7 @@ export default async function MastersBedsPage({
                             {BED_STATUS_LABEL[r.bed.status] ?? r.bed.status}
                           </Badge>
                         </td>
-                        <td role="cell" className={stackCell(S, { end: true }, "@min-[640px]:w-[1%]")}>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[580px]:w-[1%]")}>
                           <EditLink section="/masters/beds" id={r.bed.id} name={r.bed.bedNumber} />
                         </td>
                       </TR>

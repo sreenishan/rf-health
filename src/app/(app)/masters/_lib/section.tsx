@@ -68,6 +68,8 @@ export function count(n: number, one: string, many = `${one}s`): string {
  *  pin        false for a form taller than a 720px window (Users, Specialties):
  *             pinned, its Save button would sit below the window's edge until
  *             the list ran out; it then scrolls with the page like the list
+ *  wide       true for a list too wide for two thirds of the row at 1536 (Specialties and its note fields,
+ *             about 620 to 640px): the list keeps the row's width, the form under it, until 1700px
  *  className  on the grid (a second pair of columns adds its top margin)
  */
 export function MasterColumns({
@@ -75,22 +77,30 @@ export function MasterColumns({
   form,
   formId = EDIT_FORM_ID,
   pin = true,
+  wide = false,
   className,
 }: {
   list: React.ReactNode;
   form: React.ReactNode;
   formId?: string;
   pin?: boolean;
+  wide?: boolean;
   className?: string;
 }) {
   return (
     <div className={cn("grid grid-cols-12 gap-stack", className)}>
-      <div className="col-span-12 min-w-0 2xl:col-span-8">{list}</div>
+      <div className={cn("col-span-12 min-w-0", wide ? "min-[1700px]:col-span-8" : "2xl:col-span-8")}>{list}</div>
       <div
         id={formId}
         className={cn(
-          "col-span-12 min-w-0 max-w-[720px] scroll-mt-[84px] 2xl:col-span-4 2xl:max-w-none 2xl:self-start",
-          pin && "2xl:top-[84px] [@media(min-width:96rem)_and_(min-height:720px)]:sticky"
+          "col-span-12 min-w-0 max-w-[720px] scroll-mt-[84px]",
+          wide
+            ? "min-[1700px]:col-span-4 min-[1700px]:max-w-none min-[1700px]:self-start"
+            : "2xl:col-span-4 2xl:max-w-none 2xl:self-start",
+          pin &&
+            (wide
+              ? "min-[1700px]:top-[84px] [@media(min-width:1700px)_and_(min-height:720px)]:sticky"
+              : "2xl:top-[84px] [@media(min-width:96rem)_and_(min-height:720px)]:sticky")
         )}
       >
         {form}

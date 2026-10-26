@@ -4,7 +4,7 @@ import { db, consultant } from "@/lib/db";
 import { getSpecialties } from "@/lib/specialties";
 import { Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
-import { STACK_860, stackCell } from "@/components/ui/stacked-table";
+import { STACK_580, stackCell } from "@/components/ui/stacked-table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
@@ -23,8 +23,11 @@ import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-/** The list (about 820px with a long qualification) is a table from 860px of card, stacked records below it (STACK_860). */
-const S = STACK_860;
+/**
+ * A table from 580px of list (STACK_580): beside the settings rail at 1024 and 1280 (about 675px), at 1440, and
+ * at 1536 where the form takes a third of the row (about 620px); stacked records on a phone. The name and the qualification wrap, so it needs about 560px.
+ */
+const S = STACK_580;
 
 export default async function MastersConsultantsPage({
   searchParams,
@@ -59,7 +62,7 @@ export default async function MastersConsultantsPage({
                 message="Add the first consultant with the Add Consultant form."
               />
             ) : (
-              // A table from 860px of list, stacked records below it (STACK_860): the qualification, the
+              // A table from 580px of list, stacked records on a phone (STACK_580): the qualification, the
               // registration number and Edit never go behind a sideways scroll.
               <div className="@container">
                 <Table role="table" className={S.table}>
@@ -87,7 +90,7 @@ export default async function MastersConsultantsPage({
                         <td role="cell" data-label="Reg. No." className={stackCell(S, { label: true }, "tnum text-ink-2")}>
                           {r.regNo}
                         </td>
-                        <td role="cell" className={stackCell(S, { end: true }, "@min-[860px]:w-[1%]")}>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[580px]:w-[1%]")}>
                           <EditLink section="/masters/consultants" id={r.id} name={r.name} />
                         </td>
                       </TR>
