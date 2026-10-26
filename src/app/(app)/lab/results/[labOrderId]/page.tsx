@@ -33,7 +33,8 @@ import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { Input, Label, Select } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { RailList, RailRow } from "@/components/ui/rail-list";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_560, STACK_580, stackCell } from "@/components/ui/stacked-table";
 import { refText, templateFor, type LabTest } from "../../_lib/analytes";
 import { labContext, type LabContext } from "../../_lib/queries";
 import { releasePrompt } from "../../_lib/release-prompt";
@@ -84,6 +85,17 @@ const RAIL_BODY = "px-gutter-sm py-[4px] sm:px-gutter";
  * pharmacy's issue and indent controls have it.
  */
 const CELL_CONTROL = "h-[30px] pointer-coarse:h-[40px]";
+/**
+ * The analyte tables (Enter Results and Results, about 500 to 560px with their text wrapping) are tables from
+ * 580px of card: every desktop (the column beside the rail is about 595px at 1280) and a tablet. On a phone each
+ * analyte is a small stacked record (STACK_580), its name first, so the value, the range and the flag never go
+ * behind a sideways scroll. The compact change log and the correction grid do the same from 560px (STACK_560).
+ */
+const S = STACK_580;
+const cell = (className?: string, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(S, o, className);
+const small = (className?: string, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(STACK_560, o, className);
 
 export default async function LabOrderPage({
   params,
@@ -213,20 +225,30 @@ export default async function LabOrderPage({
                 }
                 bodyClassName="p-0"
               >
-                <Table>
-                  <THead>
-                    <tr>
-                      <TH>Investigation</TH>
-                      <TH className="w-[210px]">Result</TH>
-                      <TH className="w-[124px]">Unit</TH>
-                      <TH className="w-[160px]">Reference Range</TH>
+                <div className="@container">
+                <Table role="table" aria-label="Analytes to enter" className={S.table}>
+                  <THead role="rowgroup" className={S.head}>
+                    <tr role="row">
+                      <TH role="columnheader">Investigation</TH>
+                      <TH role="columnheader" className="w-[210px]">
+                        Result
+                      </TH>
+                      <TH role="columnheader" className="w-[124px]">
+                        Unit
+                      </TH>
+                      <TH role="columnheader" className="w-[160px]">
+                        Reference Range
+                      </TH>
                     </tr>
                   </THead>
-                  <TBody>
+                  <TBody role="rowgroup" className={S.body}>
                     {test.analytes.map((a, i) => (
-                      <TR key={a.name}>
-                        <TD className="font-medium text-ink">{a.name}</TD>
-                        <TD>
+                      <TR key={a.name} role="row" className={S.row}>
+                        <td role="cell" className={cell("font-medium text-ink", { full: true })}>
+                          {a.name}
+                        </td>
+                        {/* The field keeps its width: a line of its own in a stacked record. */}
+                        <td role="cell" className={cell(undefined, { full: true })}>
                           <label className="sr-only" htmlFor={`v_${i}`}>
                             {a.name}
                           </label>
@@ -281,15 +303,18 @@ export default async function LabOrderPage({
                               )}
                             </>
                           )}
-                        </TD>
-                        <TD className="text-label text-ink-2">
+                        </td>
+                        <td role="cell" data-label="Unit" className={cell("text-label text-ink-2", { label: true })}>
                           {a.kind === "numeric" ? (a.unit ?? "–") : "–"}
-                        </TD>
-                        <TD className="tnum text-label text-ink-2">{refText(a, patient.sex)}</TD>
+                        </td>
+                        <td role="cell" data-label="Reference Range" className={cell("tnum text-label text-ink-2", { label: true })}>
+                          {refText(a, patient.sex)}
+                        </td>
                       </TR>
                     ))}
                   </TBody>
                 </Table>
+                </div>
                 <FormFooter
                   note="Nothing is pre-selected: choose or type each result yourself. Once saved, a value is changed only by a correction with a reason, and every change is kept. Results stay inside the laboratory until the laboratory releases them."
                 >
@@ -323,28 +348,36 @@ export default async function LabOrderPage({
               className="order-1"
               bodyClassName="p-0"
             >
-              <Table>
-                <THead>
-                  <tr>
-                    <TH>Investigation</TH>
-                    <TH numeric className="w-[132px]">
+              <div className="@container">
+              <Table role="table" aria-label="Results" className={S.table}>
+                <THead role="rowgroup" className={S.head}>
+                  <tr role="row">
+                    <TH role="columnheader">Investigation</TH>
+                    <TH role="columnheader" numeric className="w-[132px]">
                       Result
                     </TH>
-                    <TH className="w-[118px]">Unit</TH>
-                    <TH className="w-[150px]">Reference Range</TH>
-                    <TH className="w-[150px]">Flag</TH>
+                    <TH role="columnheader" className="w-[118px]">
+                      Unit
+                    </TH>
+                    <TH role="columnheader" className="w-[150px]">
+                      Reference Range
+                    </TH>
+                    <TH role="columnheader" className="w-[150px]">
+                      Flag
+                    </TH>
                   </tr>
                 </THead>
-                <TBody>
+                <TBody role="rowgroup" className={S.body}>
                   {results.map((r) => {
                     const h = history.get(r.id);
                     return (
                       <TR
                         key={r.id}
+                        role="row"
                         data-result-row={r.analyte}
-                        className={r.flag === "critical" ? CRITICAL_ROW : undefined}
+                        className={cn(S.row, r.flag === "critical" && CRITICAL_ROW)}
                       >
-                        <TD className="text-ink">
+                        <td role="cell" className={cell("text-ink", { full: true })}>
                           {r.analyte}
                           {h?.amended && <AmendedBadge className="ml-[8px]" />}
                           {h?.corrected && (
@@ -353,25 +386,37 @@ export default async function LabOrderPage({
                               {h.entered === null ? "blank" : `${h.entered}${r.unit ? ` ${r.unit}` : ""}`}
                             </span>
                           )}
-                        </TD>
-                        <TD numeric className={r.flag === "normal" ? "text-ink" : "font-semibold text-ink"}>
+                        </td>
+                        <td
+                          role="cell"
+                          data-label="Result"
+                          className={cell(
+                            cn("tnum tabular-nums @min-[580px]:text-right", r.flag === "normal" ? "text-ink" : "font-semibold text-ink"),
+                            { label: true }
+                          )}
+                        >
                           {r.value}
                           {h?.amended && <OriginalValue original={h.original} unit={r.unit} wrap={!r.unit} />}
-                        </TD>
-                        <TD className="text-label text-ink-2">{r.unit ?? "–"}</TD>
-                        <TD className="tnum text-label text-ink-2">{r.refRange ?? "–"}</TD>
-                        <TD>
+                        </td>
+                        <td role="cell" data-label="Unit" className={cell("text-label text-ink-2", { label: true })}>
+                          {r.unit ?? "–"}
+                        </td>
+                        <td role="cell" data-label="Reference Range" className={cell("tnum text-label text-ink-2", { label: true })}>
+                          {r.refRange ?? "–"}
+                        </td>
+                        <td role="cell" data-label="Flag" className={cell(undefined, { label: true })}>
                           {r.flag === "normal" ? (
                             <span className="text-label text-ink-3">Normal</span>
                           ) : (
                             <FlagMark flag={r.flag} />
                           )}
-                        </TD>
+                        </td>
                       </TR>
                     );
                   })}
                 </TBody>
               </Table>
+              </div>
               {test.note && (
                 <p className="border-t border-line px-gutter-sm py-[10px] text-caption text-ink-3 sm:px-gutter">
                   {test.note}
@@ -391,40 +436,53 @@ export default async function LabOrderPage({
               className="order-4"
               bodyClassName="p-0"
             >
-              <Table density="compact">
-                <THead>
-                  <tr>
-                    <TH className="w-[150px]">When</TH>
-                    <TH>Investigation</TH>
-                    <TH>Change</TH>
-                    <TH className="w-[190px]">Reason</TH>
-                    <TH className="w-[130px]">By</TH>
+              <div className="@container">
+              <Table density="compact" role="table" aria-label="Changes to these results" className={STACK_560.table}>
+                <THead role="rowgroup" className={STACK_560.head}>
+                  <tr role="row">
+                    <TH role="columnheader" className="w-[150px]">
+                      When
+                    </TH>
+                    <TH role="columnheader">Investigation</TH>
+                    <TH role="columnheader">Change</TH>
+                    <TH role="columnheader" className="w-[190px]">
+                      Reason
+                    </TH>
+                    <TH role="columnheader" className="w-[130px]">
+                      By
+                    </TH>
                   </tr>
                 </THead>
-                <TBody>
+                <TBody role="rowgroup" className={STACK_560.body}>
                   {ctx.revisions.map((v) => (
-                    <TR key={v.id} data-revision={v.stage}>
-                      <TD className="tnum whitespace-nowrap text-label text-ink-2">{fmtDateTime(v.revisedAt)}</TD>
-                      <TD className="text-ink">
+                    <TR key={v.id} role="row" data-revision={v.stage} className={STACK_560.row}>
+                      <td role="cell" data-label="When" className={small("tnum text-label text-ink-2 @min-[560px]:whitespace-nowrap", { label: true })}>
+                        {fmtDateTime(v.revisedAt)}
+                      </td>
+                      {/* The investigation leads a stacked record (order applies to the grid only). */}
+                      <td role="cell" className={small("order-first text-ink", { full: true })}>
                         {v.analyte}
                         <Badge tone={v.stage === AFTER_RELEASE ? "warn" : "neutral"} className="ml-[8px]">
                           {STAGE_LABEL[v.stage]}
                         </Badge>
-                      </TD>
-                      <TD>
+                      </td>
+                      <td role="cell" data-label="Change" className={small(undefined, { label: true })}>
                         <span className="text-ink-3 line-through decoration-ink-3/50">{v.oldValue ?? "blank"}</span>
                         <span className="mx-[6px] text-ink-3">to</span>
                         <span className="font-medium text-ink">{v.newValue}</span>
-                      </TD>
-                      <TD className="text-label text-ink-2">
+                      </td>
+                      <td role="cell" data-label="Reason" className={small("text-label text-ink-2", { label: true })}>
                         {v.reason}
                         {v.note && <span className="block text-ink-3">{v.note}</span>}
-                      </TD>
-                      <TD className="text-label text-ink-2">{v.revisedByName ?? "–"}</TD>
+                      </td>
+                      <td role="cell" data-label="By" className={small("text-label text-ink-2", { label: true })}>
+                        {v.revisedByName ?? "–"}
+                      </td>
                     </TR>
                   ))}
                 </TBody>
               </Table>
+              </div>
             </Panel>
           )}
         </div>
@@ -597,27 +655,35 @@ function RevisionForm({ ctx, test, stage }: { ctx: LabContext; test: LabTest; st
             </span>
           </summary>
           <div className="border-t border-line">
-            <Table density="compact">
-              <THead>
-                <tr>
-                  <TH>Investigation</TH>
-                  <TH numeric className="w-[150px]">
+            <div className="@container">
+            <Table density="compact" role="table" aria-label={amending ? "Values to amend" : "Values to correct"} className={STACK_560.table}>
+              <THead role="rowgroup" className={STACK_560.head}>
+                <tr role="row">
+                  <TH role="columnheader">Investigation</TH>
+                  <TH role="columnheader" numeric className="w-[150px]">
                     On Record
                   </TH>
-                  <TH className="w-[210px]">{amending ? "Amended Value" : "Corrected Value"}</TH>
-                  <TH className="w-[110px]">Unit</TH>
+                  <TH role="columnheader" className="w-[210px]">
+                    {amending ? "Amended Value" : "Corrected Value"}
+                  </TH>
+                  <TH role="columnheader" className="w-[110px]">
+                    Unit
+                  </TH>
                 </tr>
               </THead>
-              <TBody>
+              <TBody role="rowgroup" className={STACK_560.body}>
                 {test.analytes.map((a, i) => {
                   const id = `c_${i}`;
                   return (
-                    <TR key={a.name}>
-                      <TD className="text-ink">{a.name}</TD>
-                      <TD numeric className="text-ink-2">
+                    <TR key={a.name} role="row" className={STACK_560.row}>
+                      <td role="cell" className={small("text-ink", { full: true })}>
+                        {a.name}
+                      </td>
+                      <td role="cell" data-label="On Record" className={small("tnum tabular-nums text-ink-2 @min-[560px]:text-right", { label: true })}>
                         {onRecord.get(a.name)?.value ?? "–"}
-                      </TD>
-                      <TD>
+                      </td>
+                      {/* The field keeps its width: a line of its own in a stacked record. */}
+                      <td role="cell" className={small(undefined, { full: true })}>
                         <label className="sr-only" htmlFor={id}>
                           {`New value for ${a.name}`}
                         </label>
@@ -648,13 +714,16 @@ function RevisionForm({ ctx, test, stage }: { ctx: LabContext; test: LabTest; st
                             )}
                           />
                         )}
-                      </TD>
-                      <TD className="text-label text-ink-2">{a.kind === "numeric" ? (a.unit ?? "–") : "–"}</TD>
+                      </td>
+                      <td role="cell" data-label="Unit" className={small("text-label text-ink-2", { label: true })}>
+                        {a.kind === "numeric" ? (a.unit ?? "–") : "–"}
+                      </td>
                     </TR>
                   );
                 })}
               </TBody>
             </Table>
+            </div>
             <div className="grid gap-[12px] border-t border-line bg-surface-3 px-gutter-sm py-[14px] sm:px-gutter md:grid-cols-[260px_minmax(0,1fr)_auto] md:items-end">
               <div>
                 <Label htmlFor={`${stage}-reason`} required>

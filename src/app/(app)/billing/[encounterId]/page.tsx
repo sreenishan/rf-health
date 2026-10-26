@@ -48,7 +48,8 @@ import { LedgerRow } from "@/components/ui/ledger-row";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { RailList, RailRow } from "@/components/ui/rail-list";
 import { FIGURE_SIZE, FigureValue, StatValue } from "@/components/ui/stat";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_560, STACK_580, STACK_580_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { ConfirmSubmit } from "@/components/confirm-submit";
 import { finalBillPrompt, voidBillPrompt } from "../_lib/confirm-prompts";
 import { PayerPatientSplit } from "../_lib/figures";
@@ -93,7 +94,23 @@ const NOTE_BODY = "px-gutter py-[16px]";
 /** The rail lists: rows on the gutter, hairlines between them. */
 const RAIL_BODY = "px-gutter py-[4px]";
 /** A posted ledger's category band and the unbilled total: one compact row on the raised neutral ground. */
-const BAND = "h-[34px]";
+const BAND = "@min-[580px]:h-[34px]";
+
+/**
+ * The work tables (Unbilled Items, Posted Charges and Prescriptions, about 500 to 580px with their text
+ * wrapping) are tables from 580px of card: every desktop (the column beside the rail is about 595px at 1280)
+ * and a tablet. Below it (a phone) each row is a small stacked record (STACK_580), so the figures, the reversal
+ * and Post never go behind a sideways scroll; a band (a category's subtotals, a total) is one wrapping line of
+ * captioned figures (STACK_580_FOOT). Same rows, cells, forms and test hooks.
+ */
+const S = STACK_580;
+const FOOT = STACK_580_FOOT;
+const cell = (className?: string, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(S, o, className);
+/** A figure: right-aligned in the table column, under its caption in a stacked record. */
+const NUM = "tnum tabular-nums @min-[580px]:text-right";
+/** A band or total's cell that only the table draws (an empty column under the line numbers or the rates). */
+const TABLE_ONLY = "hidden @min-[580px]:table-cell";
 
 export default async function PostChargesPage({
   params,
@@ -244,43 +261,51 @@ export default async function PostChargesPage({
                     message="No consultation, lab order, imaging study or bed-day is waiting to be billed. Add any pharmacy or procedure charge below, then generate the final bill."
                   />
                 ) : unbilled.length === 0 ? null : (
-                  <Table>
-                    <THead className="bg-warn-soft [&_th]:border-warn-border">
-                      <tr>
-                        <TH>Description</TH>
-                        <TH className="w-[108px]">Category</TH>
-                        <TH numeric className="w-[56px]">
+                  <div className="@container">
+                  <Table role="table" aria-label="Unbilled items" className={S.table}>
+                    <THead role="rowgroup" className={cn(S.head, "bg-warn-soft [&_th]:border-warn-border")}>
+                      <tr role="row">
+                        <TH role="columnheader">Description</TH>
+                        <TH role="columnheader" className="w-[108px]">
+                          Category
+                        </TH>
+                        <TH role="columnheader" numeric className="w-[56px]">
                           Qty
                         </TH>
-                        <TH numeric className="w-[88px]">
+                        <TH role="columnheader" numeric className="w-[88px]">
                           Rate
                         </TH>
-                        <TH numeric className="w-[104px]">
+                        <TH role="columnheader" numeric className="w-[104px]">
                           Amount
                         </TH>
-                        <TH className="w-[78px]" srLabel="Post" />
+                        <TH role="columnheader" className="w-[78px]" srLabel="Post" />
                       </tr>
                     </THead>
-                    <TBody>
+                    <TBody role="rowgroup" className={S.body}>
                       {unbilled.map((item) => (
                         <TR
                           key={`${item.sourceKind}:${item.sourceId}`}
+                          role="row"
                           data-source={`${item.sourceKind}:${item.sourceId}`}
                           data-running={item.running ? "" : undefined}
-                          className="hover:bg-warn-soft/50"
+                          className={cn(S.row, "hover:bg-warn-soft/50")}
                         >
-                          <TD className="text-ink">{item.description}</TD>
-                          <TD className="text-caption text-ink-3">{item.category}</TD>
-                          <TD numeric className="text-ink-2">
+                          <td role="cell" className={cell("text-ink", { full: true })}>
+                            {item.description}
+                          </td>
+                          <td role="cell" data-label="Category" className={cell("text-caption text-ink-3", { label: true })}>
+                            {item.category}
+                          </td>
+                          <td role="cell" data-label="Qty" className={cell(cn(NUM, "text-ink-2"), { label: true })}>
                             {item.qty}
-                          </TD>
-                          <TD numeric className="text-label text-ink-2">
+                          </td>
+                          <td role="cell" data-label="Rate" className={cell(cn(NUM, "text-label text-ink-2"), { label: true })}>
                             {inr(item.rate)}
-                          </TD>
-                          <TD numeric className="font-semibold">
+                          </td>
+                          <td role="cell" data-label="Amount" className={cell(cn(NUM, "font-semibold"), { label: true })}>
                             {inr(item.amount)}
-                          </TD>
-                          <TD className="text-right">
+                          </td>
+                          <td role="cell" className={cell(undefined, { end: true })}>
                             {item.running ? (
                               // A day still running is not posted yet: see the note below the table.
                               <span className="text-caption text-ink-3">Running</span>
@@ -295,25 +320,30 @@ export default async function PostChargesPage({
                                 </SubmitButton>
                               </form>
                             )}
-                          </TD>
+                          </td>
                         </TR>
                       ))}
                     </TBody>
-                    <tfoot>
-                      <TR className="border-t border-warn-border bg-warn-soft/60 hover:bg-warn-soft/60">
-                        <TD
+                    <tfoot className="block @min-[580px]:table-footer-group">
+                      <TR
+                        role="row"
+                        className={cn(FOOT.row, "border-t border-warn-border bg-warn-soft/60 hover:bg-warn-soft/60")}
+                      >
+                        <td
+                          role="cell"
                           colSpan={4}
-                          className={cn(BAND, "text-right text-micro font-semibold uppercase tracking-[0.06em] text-ink-2")}
+                          className={cn(FOOT.cell, FOOT.title, BAND, "text-ink-2 @min-[580px]:text-right")}
                         >
                           Outstanding to post
-                        </TD>
-                        <TD numeric className={cn(BAND, "font-semibold text-warn")}>
+                        </td>
+                        <td role="cell" className={cn(FOOT.cell, NUM, BAND, "font-semibold text-warn")}>
                           {inr(unbilledTotal)}
-                        </TD>
-                        <TD className={BAND} />
+                        </td>
+                        <td role="cell" className={cn(FOOT.cell, BAND, TABLE_ONLY)} />
                       </TR>
                     </tfoot>
                   </Table>
+                  </div>
                 )}
                 {runningDay && (
                   <p data-running-note className="border-t border-line px-gutter py-[10px] text-label text-ink-3">
@@ -447,58 +477,72 @@ export default async function PostChargesPage({
                 title="Post the unbilled items above, or add a charge manually. Every posted line lands here with its payer and patient share, grouped the way the final bill prints it."
               />
             ) : (
-              <Table>
-                <THead>
-                  <tr>
-                    <TH className="w-[44px]">#</TH>
-                    <TH>Description</TH>
-                    <TH numeric className="w-[52px]">
+              <div className="@container">
+              <Table role="table" aria-label="Posted charges" className={S.table}>
+                <THead role="rowgroup" className={S.head}>
+                  <tr role="row">
+                    <TH role="columnheader" className="w-[44px]">#</TH>
+                    <TH role="columnheader">Description</TH>
+                    <TH role="columnheader" numeric className="w-[52px]">
                       Qty
                     </TH>
-                    <TH numeric className="w-[88px]">
+                    <TH role="columnheader" numeric className="w-[88px]">
                       Rate
                     </TH>
-                    <TH numeric className="w-[104px]">
+                    <TH role="columnheader" numeric className="w-[104px]">
                       Amount
                     </TH>
-                    <TH numeric className="w-[100px]">
+                    <TH role="columnheader" numeric className="w-[100px]">
                       Payer
                     </TH>
-                    <TH numeric className="w-[100px]">
+                    <TH role="columnheader" numeric className="w-[100px]">
                       Patient
                     </TH>
                   </tr>
                 </THead>
 
                 {groups.map((g) => (
-                  <TBody key={g.category}>
+                  <TBody key={g.category} role="rowgroup" className={S.body}>
                     {/* The category's band: its name and line count, and its
-                        subtotals on the money columns, as the bill prints it. */}
-                    <TR data-bill-section className="border-t border-line-2 bg-surface-3 hover:bg-surface-3">
-                      <TD
-                        colSpan={4}
-                        className={cn(BAND, "text-micro font-semibold uppercase tracking-[0.06em] text-ink-2")}
-                      >
+                        subtotals on the money columns, as the bill prints it;
+                        a stacked ledger's band is one line of captioned figures. */}
+                    <TR
+                      data-bill-section
+                      role="row"
+                      className={cn(FOOT.row, "border-t border-line-2 bg-surface-3 hover:bg-surface-3")}
+                    >
+                      <td role="cell" colSpan={4} className={cn(FOOT.cell, FOOT.title, BAND, "text-ink-2")}>
                         {g.category}
                         <span className="ml-[8px] text-caption font-normal normal-case tracking-normal text-ink-3">
                           {g.lines.length} line{g.lines.length === 1 ? "" : "s"}
                         </span>
-                      </TD>
-                      <TD numeric className={cn(BAND, "text-label font-semibold text-ink")}>
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Amount"
+                        className={cn(FOOT.cell, FOOT.figure, BAND, "text-label font-semibold text-ink")}
+                      >
                         {inr(g.amount)}
-                      </TD>
-                      <TD numeric className={cn(BAND, "text-caption text-ink-3")}>
+                      </td>
+                      <td role="cell" data-label="Payer" className={cn(FOOT.cell, FOOT.figure, BAND, "text-caption text-ink-3")}>
                         {inr(g.payerShare)}
-                      </TD>
-                      <TD numeric className={cn(BAND, "text-caption text-ink-3")}>
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Patient"
+                        className={cn(FOOT.cell, FOOT.figure, BAND, "text-caption text-ink-3")}
+                      >
                         {inr(g.patientShare)}
-                      </TD>
+                      </td>
                     </TR>
 
                     {g.lines.map((l) => (
-                      <TR key={l.id} data-line-id={l.id}>
-                        <TD className="tnum text-caption text-ink-3">{serial.get(l.id)}</TD>
-                        <TD className="text-ink">
+                      <TR key={l.id} data-line-id={l.id} role="row" className={S.row}>
+                        <td role="cell" data-label="#" className={cell("tnum text-caption text-ink-3", { label: true })}>
+                          {serial.get(l.id)}
+                        </td>
+                        {/* The description leads a stacked record (order applies to the grid only). */}
+                        <td role="cell" className={cell("order-first text-ink @min-[580px]:order-none", { full: true })}>
                           <PostedLineDescription
                             line={l}
                             serial={serial}
@@ -506,47 +550,60 @@ export default async function PostChargesPage({
                             reverses={reversing.get(l.id)}
                             reversible={canReverse && inForce(l)}
                           />
-                        </TD>
-                        <TD numeric className="text-ink-2">
+                        </td>
+                        <td role="cell" data-label="Qty" className={cell(cn(NUM, "text-ink-2"), { label: true })}>
                           {l.qty}
-                        </TD>
-                        <TD numeric className="text-label text-ink-3">
+                        </td>
+                        <td role="cell" data-label="Rate" className={cell(cn(NUM, "text-label text-ink-3"), { label: true })}>
                           {inr(l.rate)}
-                        </TD>
-                        <TD numeric className="font-semibold">
+                        </td>
+                        <td role="cell" data-label="Amount" className={cell(cn(NUM, "font-semibold"), { label: true })}>
                           {inr(l.amount)}
-                        </TD>
-                        <TD numeric className="text-label text-ink-2">
+                        </td>
+                        <td role="cell" data-label="Payer" className={cell(cn(NUM, "text-label text-ink-2"), { label: true })}>
                           {inr(l.payerShare)}
-                        </TD>
-                        <TD numeric className="text-label text-ink-2">
+                        </td>
+                        <td role="cell" data-label="Patient" className={cell(cn(NUM, "text-label text-ink-2"), { label: true })}>
                           {inr(l.patientShare)}
-                        </TD>
+                        </td>
                       </TR>
                     ))}
                   </TBody>
                 ))}
 
-                <tfoot className="border-t-2 border-ink">
-                  <TR className="hover:bg-transparent">
-                    <TD />
-                    <TD className="text-micro font-semibold uppercase tracking-[0.06em] text-ink">
+                <tfoot className={FOOT.foot}>
+                  <TR role="row" className={cn(FOOT.row, "hover:bg-transparent")}>
+                    <td role="cell" className={cn(FOOT.cell, TABLE_ONLY)} />
+                    <td role="cell" className={cn(FOOT.cell, FOOT.title)}>
                       Gross Total
-                    </TD>
-                    <TD />
-                    <TD />
-                    <TD numeric className={cn(FIGURE_SIZE.xs, "font-semibold")}>
+                    </td>
+                    <td role="cell" className={cn(FOOT.cell, TABLE_ONLY)} />
+                    <td role="cell" className={cn(FOOT.cell, TABLE_ONLY)} />
+                    <td
+                      role="cell"
+                      data-label="Amount"
+                      className={cn(FOOT.cell, FOOT.figure, FIGURE_SIZE.xs, "font-semibold")}
+                    >
                       {inr(summary.gross)}
-                    </TD>
-                    <TD numeric className="text-label font-semibold text-ink-2">
+                    </td>
+                    <td
+                      role="cell"
+                      data-label="Payer"
+                      className={cn(FOOT.cell, FOOT.figure, "text-label font-semibold text-ink-2")}
+                    >
                       {inr(summary.payerTotal)}
-                    </TD>
-                    <TD numeric className="text-label font-semibold text-ink-2">
+                    </td>
+                    <td
+                      role="cell"
+                      data-label="Patient"
+                      className={cn(FOOT.cell, FOOT.figure, "text-label font-semibold text-ink-2")}
+                    >
                       {inr(summary.patientTotal)}
-                    </TD>
+                    </td>
                   </TR>
                 </tfoot>
               </Table>
+              </div>
             )}
           </Panel>
 
@@ -609,34 +666,54 @@ export default async function PostChargesPage({
             {prescriptions.length === 0 ? (
               <EmptyState variant="line" title="No prescription was raised on this encounter." />
             ) : (
-              <Table>
-                <THead>
-                  <tr>
-                    <TH>Drug</TH>
-                    <TH className="w-[88px]">Dose</TH>
-                    <TH className="w-[150px]">Frequency</TH>
-                    <TH className="w-[88px]">Duration</TH>
-                    <TH numeric className="w-[56px]">
+              <div className="@container">
+              <Table role="table" aria-label="Prescriptions on this encounter" className={S.table}>
+                <THead role="rowgroup" className={S.head}>
+                  <tr role="row">
+                    <TH role="columnheader">Drug</TH>
+                    <TH role="columnheader" className="w-[88px]">
+                      Dose
+                    </TH>
+                    <TH role="columnheader" className="w-[150px]">
+                      Frequency
+                    </TH>
+                    <TH role="columnheader" className="w-[88px]">
+                      Duration
+                    </TH>
+                    <TH role="columnheader" numeric className="w-[56px]">
                       Qty
                     </TH>
-                    <TH className="w-[110px]">Ordered</TH>
+                    <TH role="columnheader" className="w-[110px]">
+                      Ordered
+                    </TH>
                   </tr>
                 </THead>
-                <TBody>
+                <TBody role="rowgroup" className={S.body}>
                   {prescriptions.map((p) => (
-                    <TR key={p.id}>
-                      <TD className="font-medium">{p.drugName}</TD>
-                      <TD className="text-label text-ink-2">{p.dose}</TD>
-                      <TD className="text-label text-ink-2">{p.frequency}</TD>
-                      <TD className="text-label text-ink-2">{p.duration}</TD>
-                      <TD numeric className="text-ink-2">
+                    <TR key={p.id} role="row" className={S.row}>
+                      <td role="cell" className={cell("font-medium", { full: true })}>
+                        {p.drugName}
+                      </td>
+                      <td role="cell" data-label="Dose" className={cell("text-label text-ink-2", { label: true })}>
+                        {p.dose}
+                      </td>
+                      <td role="cell" data-label="Frequency" className={cell("text-label text-ink-2", { label: true })}>
+                        {p.frequency}
+                      </td>
+                      <td role="cell" data-label="Duration" className={cell("text-label text-ink-2", { label: true })}>
+                        {p.duration}
+                      </td>
+                      <td role="cell" data-label="Qty" className={cell(cn(NUM, "text-ink-2"), { label: true })}>
                         {p.quantity}
-                      </TD>
-                      <TD className="tnum text-label text-ink-3">{fmtDate(p.orderedAt)}</TD>
+                      </td>
+                      <td role="cell" data-label="Ordered" className={cell("tnum text-label text-ink-3", { label: true })}>
+                        {fmtDate(p.orderedAt)}
+                      </td>
                     </TR>
                   ))}
                 </TBody>
               </Table>
+              </div>
             )}
           </Panel>
         </div>
@@ -836,28 +913,51 @@ export default async function PostChargesPage({
         <div className="mt-stack grid items-start gap-stack xl:grid-cols-2">
           {voids.length > 0 && (
             <Panel title={`Voided Bills (${voids.length})`} bodyClassName="p-0">
-              <Table density="compact">
-                <THead>
-                  <tr>
-                    <TH>Bill No</TH>
-                    <TH numeric>Total</TH>
-                    <TH>Reason</TH>
-                    <TH>Voided</TH>
-                  </tr>
-                </THead>
-                <TBody>
-                  {voids.map((v) => (
-                    <TR key={v.id}>
-                      <TD className="font-mono text-label text-ink-2 line-through">{v.billNo}</TD>
-                      <TD numeric>{inr(v.gross)}</TD>
-                      <TD className="text-ink-2">{v.reason}</TD>
-                      <TD className="whitespace-nowrap text-label text-ink-3">
-                        {fmtDateTime(v.voidedAt)} · {v.by ?? "unknown"}
-                      </TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </Table>
+              {/* About 520px (compact): a table from 560px of card, stacked records below it (STACK_560). */}
+              <div className="@container">
+                <Table density="compact" role="table" aria-label="Voided bills" className={STACK_560.table}>
+                  <THead role="rowgroup" className={STACK_560.head}>
+                    <tr role="row">
+                      <TH role="columnheader">Bill No</TH>
+                      <TH role="columnheader" numeric>
+                        Total
+                      </TH>
+                      <TH role="columnheader">Reason</TH>
+                      <TH role="columnheader">Voided</TH>
+                    </tr>
+                  </THead>
+                  <TBody role="rowgroup" className={STACK_560.body}>
+                    {voids.map((v) => (
+                      <TR key={v.id} role="row" className={STACK_560.row}>
+                        <td
+                          role="cell"
+                          data-label="Bill No"
+                          className={stackCell(STACK_560, { label: true }, "font-mono text-label text-ink-2 line-through")}
+                        >
+                          {v.billNo}
+                        </td>
+                        <td
+                          role="cell"
+                          data-label="Total"
+                          className={stackCell(STACK_560, { label: true }, "tnum tabular-nums @min-[560px]:text-right")}
+                        >
+                          {inr(v.gross)}
+                        </td>
+                        <td role="cell" data-label="Reason" className={stackCell(STACK_560, { label: true }, "text-ink-2")}>
+                          {v.reason}
+                        </td>
+                        <td
+                          role="cell"
+                          data-label="Voided"
+                          className={stackCell(STACK_560, { label: true }, "text-label text-ink-3 @min-[560px]:whitespace-nowrap")}
+                        >
+                          {fmtDateTime(v.voidedAt)} · {v.by ?? "unknown"}
+                        </td>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </div>
             </Panel>
           )}
           <Panel title="Bill History" bodyClassName="p-0">

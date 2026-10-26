@@ -181,8 +181,9 @@ test("every hook the specs read is kept: data attributes, the ledger's columns, 
   expect(page).toContain("xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]");
   expect(page).toContain("xl:sticky xl:top-[184px]");
   expect(page).toContain("@min-[680px]:grid-cols-[minmax(0,1fr)_140px_58px_104px_auto]");
-  // The posted ledger keeps its seven columns, in order, and its totals row its seven cells.
-  const head = page.match(/<TH className="w-\[44px\]">#<\/TH>[\s\S]*?<\/tr>/)?.[0] ?? "";
+  // The posted ledger keeps its seven columns, in order, and its totals row its seven cells (stacked records on
+  // a phone: the cells are the stacked table's plain td with role="cell").
+  const head = page.match(/<TH\b[^>]*className="w-\[44px\]">#<\/TH>[\s\S]*?<\/tr>/)?.[0] ?? "";
   expect([...head.matchAll(/<TH\b[^>]*>\s*([^<]*?)\s*<\/TH>/g)].map((m) => m[1])).toEqual([
     "#",
     "Description",
@@ -192,8 +193,8 @@ test("every hook the specs read is kept: data attributes, the ledger's columns, 
     "Payer",
     "Patient",
   ]);
-  const foot = page.match(/<tfoot className="border-t-2 border-ink">[\s\S]*?<\/tfoot>/)?.[0] ?? "";
-  expect(foot.match(/<TD\b/g) ?? []).toHaveLength(7);
+  const foot = page.match(/<tfoot className=\{FOOT\.foot\}>[\s\S]*?<\/tfoot>/)?.[0] ?? "";
+  expect(foot.match(/<td\s+role="cell"/g) ?? []).toHaveLength(7);
   expect(foot).toContain("Gross Total");
   // The NoImplicitSubmit guards stay first in their forms.
   expect(page).toMatch(/<form\s+action=\{addManualLine\}\s+data-add-charge[^>]*>\s*<NoImplicitSubmit \/>/);

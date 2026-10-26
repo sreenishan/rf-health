@@ -145,7 +145,7 @@ test("only the pre-authorisation screen folds days; its reversals are never fold
   // The accrued lines (nothing accrued is ever reversed).
   expect(preauth).toContain("dayBlocks(accrued)");
   // Each posted day keeps its row and its line hook inside the run.
-  expect(preauth).toMatch(/<TR key=\{l\.id\} data-line-id=\{l\.id\}>/);
+  expect(preauth).toMatch(/<TR key=\{l\.id\} data-line-id=\{l\.id\}( role="row" className=\{S\.row\})?>/);
 
   for (const file of [
     "src/app/(app)/insurance/claims/[encounterId]/page.tsx",

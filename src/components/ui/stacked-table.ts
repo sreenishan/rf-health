@@ -23,6 +23,10 @@
  *  - STACK_640: the shorter worklist and history tables of the clinical and ward screens (the patient picker, the
  *    notes histories, the bed page's clinical notes). They need 420 to 640px, so they stay tables on a tablet and
  *    stack on a phone.
+ *  - STACK_580: the ledgers and result tables of the detail screens beside their rail (the bill's unbilled,
+ *    posted and prescribed lines, the pre-authorisation's and claim's bill, the lab order's results). They need
+ *    500 to 580px, and the column beside the rail is about 595px at 1280 and 715px at 1440, so they are tables on
+ *    every desktop and tablet and stack on a phone.
  *  - STACK_500: the compact vitals history in the inpatient chart's side column (about 380px at 1280 and 445px at
  *    1440; with a flag it needs about 480px), so it stacks there and is a table only where the chart takes the
  *    page's width; stacked, a reading's four figures share one line.
@@ -134,6 +138,28 @@ export const STACK_640: StackClasses = {
   end: "col-span-2 text-left @min-[480px]:col-span-1 @min-[640px]:text-right",
 };
 
+export const STACK_580: StackClasses = {
+  table: "block @min-[580px]:table max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal",
+  head: "hidden @min-[580px]:table-header-group",
+  body: "block @min-[580px]:table-row-group",
+  row: [
+    "grid grid-cols-2 items-start gap-x-[16px] gap-y-[10px] px-gutter-sm py-[14px] sm:px-gutter",
+    "@min-[480px]:grid-cols-3",
+    "@min-[580px]:table-row @min-[580px]:p-0",
+  ].join(" "),
+  cell: [
+    "block min-w-0 text-ink",
+    "@min-[580px]:table-cell @min-[580px]:h-[48px] @min-[580px]:px-[12px] @min-[580px]:align-middle",
+    "@min-[580px]:first:pl-gutter @min-[580px]:last:pr-gutter",
+  ].join(" "),
+  labelled: [
+    "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
+    "before:content-[attr(data-label)] @min-[580px]:before:content-none",
+  ].join(" "),
+  full: "col-span-2 @min-[480px]:col-span-3",
+  end: "col-span-2 text-left @min-[480px]:col-span-1 @min-[580px]:text-right",
+};
+
 export const STACK_500: StackClasses = {
   table: "block @min-[500px]:table max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal",
   head: "hidden @min-[500px]:table-header-group",
@@ -231,6 +257,25 @@ export const STACK_640_FOOT: StackFootClasses = {
     "tnum tabular-nums @min-[640px]:text-right",
     "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
     "before:content-[attr(data-label)] @min-[640px]:before:content-none",
+  ].join(" "),
+};
+
+export const STACK_580_FOOT: StackFootClasses = {
+  foot: "block border-t-2 border-ink @min-[580px]:table-footer-group",
+  row: [
+    "flex flex-wrap items-end gap-x-[24px] gap-y-[8px] px-gutter-sm py-[12px] sm:px-gutter",
+    "@min-[580px]:table-row @min-[580px]:p-0",
+  ].join(" "),
+  cell: [
+    "block text-ink",
+    "@min-[580px]:table-cell @min-[580px]:h-[48px] @min-[580px]:px-[12px] @min-[580px]:align-middle",
+    "@min-[580px]:first:pl-gutter @min-[580px]:last:pr-gutter",
+  ].join(" "),
+  title: "basis-full text-micro font-semibold uppercase tracking-[0.06em] text-ink",
+  figure: [
+    "tnum tabular-nums @min-[580px]:text-right",
+    "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
+    "before:content-[attr(data-label)] @min-[580px]:before:content-none",
   ].join(" "),
 };
 

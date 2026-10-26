@@ -108,13 +108,15 @@ test("every hook the other specs read is kept", () => {
   // A fact: its caption in a .microlabel, its value the next div (insurance-amounts, enter-guard).
   expect(code(UI)).toMatch(/<div className="microlabel">\{label\}<\/div>\s*<div/);
   // Both bill tables keep one row per posted line with its id (bill-reversal).
-  for (const file of [PREAUTH, CLAIM]) expect(code(file), file).toContain("<TR key={l.id} data-line-id={l.id}>");
+  // (A table that stacks its records on a phone also names each row's role: the shared stacked-table helper.)
+  for (const file of [PREAUTH, CLAIM])
+    expect(code(file), file).toMatch(/<TR key=\{l\.id\} data-line-id=\{l\.id\}( role="row" className=\{S\.row\})?>/);
   // The tables' names and the panels other specs look for (the two worklists also name their role, as a list
   // that stacks its records on a narrower card does: the shared stacked-table helper).
   expect(code(WORKLIST)).toMatch(/<Table (role="table" )?aria-label="Cashless stays"[ >]/);
   expect(code(CLAIMS)).toMatch(/<Table (role="table" )?aria-label="Cashless bills"[ >]/);
-  expect(code(PREAUTH)).toContain('<Table aria-label="Bill so far">');
-  expect(code(CLAIM)).toContain('<Table aria-label="Final bill">');
+  expect(code(PREAUTH)).toMatch(/<Table (role="table" )?aria-label="Bill so far"[ >]/);
+  expect(code(CLAIM)).toMatch(/<Table (role="table" )?aria-label="Final bill"[ >]/);
   expect(code(CLAIM)).toContain('<Panel title="Raise Claim" note={`against ${payer.name}`} bodyClassName="p-0">');
   // The worklists' row links: the record, the screen, the bill print (ui-feedback-dead-ends).
   expect(code(WORKLIST)).toContain("href={`/insurance/${r.encounterId}`}");

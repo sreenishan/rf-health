@@ -29,7 +29,8 @@ import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { LedgerRow } from "@/components/ui/ledger-row";
 import { RailList, RailRow } from "@/components/ui/rail-list";
 import { FIGURE_SIZE, StatValue } from "@/components/ui/stat";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_580, STACK_580_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { coverage, getPreauth, noteDiagnosis, preauthNo } from "../_lib/data";
 import { CoverageBar, Fact, FactGrid, FOOTER_NOTE, FORM_FOOTER, PreauthBadge } from "../_lib/ui";
 import { UseSuggested } from "../_lib/use-suggested";
@@ -53,8 +54,20 @@ function suggestEstimate(billSoFar: number): number {
 /** A category's heading row in the bill table (the billing screen's band: 34px on the raised neutral
  * ground, the category in ink-2, its line count as a caption): a micro-label, its line count, its subtotal. */
 const GROUP_ROW = "border-t border-line-2 bg-surface-3 hover:bg-surface-3";
-const GROUP_CELL = "h-[34px] text-micro font-semibold uppercase tracking-[0.06em]";
+const GROUP_CELL = "@min-[580px]:h-[34px] text-micro font-semibold uppercase tracking-[0.06em]";
 const GROUP_NOTE = "ml-[8px] text-caption font-normal normal-case tracking-normal text-ink-3";
+/**
+ * The Bill So Far (about 520 to 560px with its text wrapping) is a table from 580px of card: every desktop (the
+ * column beside the rail is about 595px at 1280) and a tablet. Below it (a phone) each line is a small stacked record (STACK_580),
+ * its description first, so the rate and amount never go behind a sideways scroll; a band (a category's
+ * subtotal, the accrued charges, the total) is one line with its captioned figure (STACK_580_FOOT).
+ */
+const S = STACK_580;
+const FOOT = STACK_580_FOOT;
+const cell = (className?: string, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(S, o, className);
+/** A figure: right-aligned in the table column, under its caption in a stacked record. */
+const NUM = "tnum tabular-nums @min-[580px]:text-right";
 /** A rail panel's body: label/value rows edge to edge on the panel's gutters. */
 const RAIL_BODY = "px-gutter py-[4px]";
 /** A warning or an explanation under the rail's figures. */
@@ -118,44 +131,54 @@ export default async function PreauthRecordPage({
 
   /** A posted line's row: its number, its description (with any reversal marks), its figures. */
   const postedRow = (l: (typeof summary.lines)[number]) => (
-    <TR key={l.id} data-line-id={l.id}>
-      <TD className="text-caption tnum text-ink-3">{serial.get(l.id)}</TD>
-      <TD className="text-ink">
+    <TR key={l.id} data-line-id={l.id} role="row" className={S.row}>
+      <td role="cell" data-label="#" className={cell("text-caption tnum text-ink-3", { label: true })}>
+        {serial.get(l.id)}
+      </td>
+      {/* The description leads a stacked record (order applies to the grid only). */}
+      <td role="cell" className={cell("order-first text-ink", { full: true })}>
         <BillLineDescription
           line={l}
           serial={serial}
           reversedBy={reversed.get(l.id)}
           reverses={reversing.get(l.id)}
         />
-      </TD>
-      <TD className="text-caption text-ink-3">{l.category}</TD>
-      <TD numeric className="text-ink-2">
+      </td>
+      <td role="cell" data-label="Category" className={cell("text-caption text-ink-3", { label: true })}>
+        {l.category}
+      </td>
+      <td role="cell" data-label="Qty" className={cell(cn(NUM, "text-ink-2"), { label: true })}>
         {l.qty}
-      </TD>
-      <TD numeric className="text-caption text-ink-3">
+      </td>
+      <td role="cell" data-label="Rate" className={cell(cn(NUM, "text-caption text-ink-3"), { label: true })}>
         {inr(l.rate)}
-      </TD>
-      <TD numeric className="font-semibold">
+      </td>
+      <td role="cell" data-label="Amount" className={cell(cn(NUM, "font-semibold"), { label: true })}>
         {inr(l.amount)}
-      </TD>
+      </td>
     </TR>
   );
 
   /** A charge accrued but not yet posted: no line number until the billing desk posts it. */
   const accruedRow = (i: UnbilledItem) => (
-    <TR key={`${i.sourceKind}:${i.sourceId}`} className="hover:bg-warn-soft/40">
-      <TD />
-      <TD className="text-ink-2">{i.description}</TD>
-      <TD className="text-caption text-ink-3">{i.category}</TD>
-      <TD numeric className="text-ink-2">
+    <TR key={`${i.sourceKind}:${i.sourceId}`} role="row" className={cn(S.row, "hover:bg-warn-soft/40")}>
+      {/* The empty line-number cell is the table's alone. */}
+      <td role="cell" className={cell("hidden")} />
+      <td role="cell" className={cell("text-ink-2", { full: true })}>
+        {i.description}
+      </td>
+      <td role="cell" data-label="Category" className={cell("text-caption text-ink-3", { label: true })}>
+        {i.category}
+      </td>
+      <td role="cell" data-label="Qty" className={cell(cn(NUM, "text-ink-2"), { label: true })}>
         {i.qty}
-      </TD>
-      <TD numeric className="text-caption text-ink-3">
+      </td>
+      <td role="cell" data-label="Rate" className={cell(cn(NUM, "text-caption text-ink-3"), { label: true })}>
         {inr(i.rate)}
-      </TD>
-      <TD numeric className="font-medium text-ink-2">
+      </td>
+      <td role="cell" data-label="Amount" className={cell(cn(NUM, "font-medium text-ink-2"), { label: true })}>
         {inr(i.amount)}
-      </TD>
+      </td>
     </TR>
   );
 
@@ -165,16 +188,18 @@ export default async function PreauthRecordPage({
    */
   const runCells = (category: string, run: DayRun<unknown>, amountClass: string) => (
     <>
-      <TD className="text-caption text-ink-3">{category}</TD>
-      <TD numeric className="text-ink-2">
+      <td role="cell" data-label="Category" className={cell("text-caption text-ink-3", { label: true })}>
+        {category}
+      </td>
+      <td role="cell" data-label="Qty" className={cell(cn(NUM, "text-ink-2"), { label: true })}>
         {run.days}
-      </TD>
-      <TD numeric className="text-caption text-ink-3">
+      </td>
+      <td role="cell" data-label="Rate" className={cell(cn(NUM, "text-caption text-ink-3"), { label: true })}>
         {inr(run.rate)}
-      </TD>
-      <TD numeric className={amountClass}>
+      </td>
+      <td role="cell" data-label="Amount" className={cell(cn(NUM, amountClass), { label: true })}>
         {inr(run.amount)}
-      </TD>
+      </td>
     </>
   );
 
@@ -419,19 +444,24 @@ export default async function PreauthRecordPage({
                 title="Nothing has been charged on this encounter yet. Charges appear here as the billing desk posts them and as bed-days accrue against the stay."
               />
             ) : (
-              <Table aria-label="Bill so far">
-                <THead>
-                  <TR>
-                    <TH className="w-[44px]">#</TH>
-                    <TH>Description</TH>
-                    <TH className="w-[120px]">Category</TH>
-                    <TH numeric className="w-[56px]">
+              <div className="@container">
+              <Table role="table" aria-label="Bill so far" className={S.table}>
+                <THead role="rowgroup" className={S.head}>
+                  <TR role="row">
+                    <TH role="columnheader" className="w-[44px]">
+                      #
+                    </TH>
+                    <TH role="columnheader">Description</TH>
+                    <TH role="columnheader" className="w-[120px]">
+                      Category
+                    </TH>
+                    <TH role="columnheader" numeric className="w-[56px]">
                       Qty
                     </TH>
-                    <TH numeric className="w-[96px]">
+                    <TH role="columnheader" numeric className="w-[96px]">
                       Rate
                     </TH>
-                    <TH numeric className="w-[112px]">
+                    <TH role="columnheader" numeric className="w-[112px]">
                       Amount
                     </TH>
                   </TR>
@@ -439,16 +469,16 @@ export default async function PreauthRecordPage({
 
                 {groups.map((g) => {
                   const heading = (
-                    <TR className={GROUP_ROW}>
-                      <TD colSpan={5} className={cn(GROUP_CELL, "text-ink-2")}>
+                    <TR role="row" className={cn(FOOT.row, GROUP_ROW)}>
+                      <td role="cell" colSpan={5} className={cn(FOOT.cell, FOOT.title, GROUP_CELL, "text-ink-2")}>
                         {g.category}
                         <span className={GROUP_NOTE}>
                           posted · {g.lines.length} line{g.lines.length === 1 ? "" : "s"}
                         </span>
-                      </TD>
-                      <TD numeric className="h-[34px] text-label font-semibold text-ink">
+                      </td>
+                      <td role="cell" className={cn(FOOT.cell, NUM, "@min-[580px]:h-[34px] text-label font-semibold text-ink")}>
                         {inr(g.amount)}
-                      </TD>
+                      </td>
                     </TR>
                   );
                   // UI-52: consecutive room-rent days as one row each run. A
@@ -456,10 +486,14 @@ export default async function PreauthRecordPage({
                   const blocks = dayBlocks(g.lines, (l) => !reversed.has(l.id) && !reversing.has(l.id));
                   return (
                     <React.Fragment key={g.category}>
-                      {blocks[0]?.kind === "run" && <TBody>{heading}</TBody>}
+                      {blocks[0]?.kind === "run" && (
+                        <TBody role="rowgroup" className={S.body}>
+                          {heading}
+                        </TBody>
+                      )}
                       {blocks.map((b, bi) =>
                         b.kind === "lines" ? (
-                          <TBody key={bi} className={bi > 0 ? "border-t border-line" : undefined}>
+                          <TBody key={bi} role="rowgroup" className={cn(S.body, bi > 0 && "border-t border-line")}>
                             {bi === 0 && heading}
                             {b.items.map(postedRow)}
                           </TBody>
@@ -470,6 +504,7 @@ export default async function PreauthRecordPage({
                             serial={`${serial.get(b.run.items[0].id)}-${serial.get(b.run.items[b.run.items.length - 1].id)}`}
                             label={b.run.label}
                             days={b.run.days}
+                            stack={S}
                             cells={runCells(g.category, b.run, "font-semibold")}
                           >
                             {b.run.items.map(postedRow)}
@@ -483,24 +518,32 @@ export default async function PreauthRecordPage({
                 {accrued.length > 0 &&
                   (() => {
                     const heading = (
-                      <TR className="border-t border-warn-border bg-warn-soft/70 hover:bg-warn-soft/70">
-                        <TD colSpan={5} className={cn(GROUP_CELL, "text-warn")}>
+                      <TR role="row" className={cn(FOOT.row, "border-t border-warn-border bg-warn-soft/70 hover:bg-warn-soft/70")}>
+                        <td role="cell" colSpan={5} className={cn(FOOT.cell, FOOT.title, GROUP_CELL, "text-warn")}>
                           Accrued, not yet posted
                           <span className={GROUP_NOTE}>bed-days and orders the billing desk has still to post</span>
-                        </TD>
-                        <TD numeric className="h-[34px] text-label font-semibold text-warn">
+                        </td>
+                        <td role="cell" className={cn(FOOT.cell, NUM, "@min-[580px]:h-[34px] text-label font-semibold text-warn")}>
                           {inr(accruedTotal)}
-                        </TD>
+                        </td>
                       </TR>
                     );
                     // UI-52, as for the posted lines: a stay's accruing days in runs.
                     const blocks = dayBlocks(accrued);
                     return (
                       <>
-                        {blocks[0]?.kind === "run" && <TBody>{heading}</TBody>}
+                        {blocks[0]?.kind === "run" && (
+                          <TBody role="rowgroup" className={S.body}>
+                            {heading}
+                          </TBody>
+                        )}
                         {blocks.map((b, bi) =>
                           b.kind === "lines" ? (
-                            <TBody key={`accrued-${bi}`} className={bi > 0 ? "border-t border-line" : undefined}>
+                            <TBody
+                              key={`accrued-${bi}`}
+                              role="rowgroup"
+                              className={cn(S.body, bi > 0 && "border-t border-line")}
+                            >
                               {bi === 0 && heading}
                               {b.items.map(accruedRow)}
                             </TBody>
@@ -511,6 +554,7 @@ export default async function PreauthRecordPage({
                               label={b.run.label}
                               days={b.run.days}
                               rowClassName="hover:bg-warn-soft/40"
+                              stack={S}
                               cells={runCells(ROOM_RENT, b.run, "font-medium text-ink-2")}
                             >
                               {b.run.items.map(accruedRow)}
@@ -521,20 +565,21 @@ export default async function PreauthRecordPage({
                     );
                   })()}
 
-                <tfoot className="border-t-2 border-ink">
-                  <TR className="hover:bg-transparent">
-                    <TD colSpan={5} className="text-micro font-semibold uppercase tracking-[0.06em] text-ink">
+                <tfoot className={FOOT.foot}>
+                  <TR role="row" className={cn(FOOT.row, "hover:bg-transparent")}>
+                    <td role="cell" colSpan={5} className={cn(FOOT.cell, FOOT.title)}>
                       Bill so far
-                    </TD>
-                    <TD
-                      numeric
-                      className={cn("whitespace-nowrap font-semibold", FIGURE_SIZE.xs, cover.over && "text-warn")}
+                    </td>
+                    <td
+                      role="cell"
+                      className={cn(FOOT.cell, NUM, "whitespace-nowrap font-semibold", FIGURE_SIZE.xs, cover.over && "text-warn")}
                     >
                       {inr(billSoFar)}
-                    </TD>
+                    </td>
                   </TR>
                 </tfoot>
               </Table>
+              </div>
             )}
           </Panel>
         </div>
