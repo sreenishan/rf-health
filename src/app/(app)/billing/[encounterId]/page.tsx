@@ -49,7 +49,7 @@ import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { RailList, RailRow } from "@/components/ui/rail-list";
 import { FIGURE_SIZE, FigureValue, StatValue } from "@/components/ui/stat";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_560, STACK_580, STACK_580_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { STACK_560, STACK_640, STACK_640_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { ConfirmSubmit } from "@/components/confirm-submit";
 import { finalBillPrompt, voidBillPrompt } from "../_lib/confirm-prompts";
 import { PayerPatientSplit } from "../_lib/figures";
@@ -94,23 +94,25 @@ const NOTE_BODY = "px-gutter py-[16px]";
 /** The rail lists: rows on the gutter, hairlines between them. */
 const RAIL_BODY = "px-gutter py-[4px]";
 /** A posted ledger's category band and the unbilled total: one compact row on the raised neutral ground. */
-const BAND = "@min-[580px]:h-[34px]";
+const BAND = "@min-[640px]:h-[34px]";
 
 /**
- * The work tables (Unbilled Items, Posted Charges and Prescriptions, about 500 to 580px with their text
- * wrapping) are tables from 580px of card: every desktop (the column beside the rail is about 595px at 1280)
- * and a tablet. Below it (a phone) each row is a small stacked record (STACK_580), so the figures, the reversal
- * and Post never go behind a sideways scroll; a band (a category's subtotals, a total) is one wrapping line of
- * captioned figures (STACK_580_FOOT). Same rows, cells, forms and test hooks.
+ * The work tables (Unbilled Items, Posted Charges and Prescriptions) have six or seven columns of figures and
+ * fixed widths: in the column beside the rail at 1280 (about 595px) a table left the description or the drug
+ * about 80px and wrapped it onto four or five lines. So they are tables from 640px of card (beside the rail at
+ * 1440, about 715px; the full width at 1024 and on a tablet) and small stacked records below it (STACK_640),
+ * the description first, so the figures, the reversal and Post never go behind a sideways scroll and a line
+ * reads whole; a band (a category's subtotals, a total) is one wrapping line of captioned figures
+ * (STACK_640_FOOT). Same rows, cells, forms and test hooks.
  */
-const S = STACK_580;
-const FOOT = STACK_580_FOOT;
+const S = STACK_640;
+const FOOT = STACK_640_FOOT;
 const cell = (className?: string, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[580px]:text-right";
+const NUM = "tnum tabular-nums @min-[640px]:text-right";
 /** A band or total's cell that only the table draws (an empty column under the line numbers or the rates). */
-const TABLE_ONLY = "hidden @min-[580px]:table-cell";
+const TABLE_ONLY = "hidden @min-[640px]:table-cell";
 
 export default async function PostChargesPage({
   params,
@@ -324,7 +326,7 @@ export default async function PostChargesPage({
                         </TR>
                       ))}
                     </TBody>
-                    <tfoot className="block @min-[580px]:table-footer-group">
+                    <tfoot className="block @min-[640px]:table-footer-group">
                       <TR
                         role="row"
                         className={cn(FOOT.row, "border-t border-warn-border bg-warn-soft/60 hover:bg-warn-soft/60")}
@@ -332,7 +334,7 @@ export default async function PostChargesPage({
                         <td
                           role="cell"
                           colSpan={4}
-                          className={cn(FOOT.cell, FOOT.title, BAND, "text-ink-2 @min-[580px]:text-right")}
+                          className={cn(FOOT.cell, FOOT.title, BAND, "text-ink-2 @min-[640px]:text-right")}
                         >
                           Outstanding to post
                         </td>
@@ -542,7 +544,7 @@ export default async function PostChargesPage({
                           {serial.get(l.id)}
                         </td>
                         {/* The description leads a stacked record (order applies to the grid only). */}
-                        <td role="cell" className={cell("order-first text-ink @min-[580px]:order-none", { full: true })}>
+                        <td role="cell" className={cell("order-first text-ink @min-[640px]:order-none", { full: true })}>
                           <PostedLineDescription
                             line={l}
                             serial={serial}
@@ -932,9 +934,10 @@ export default async function PostChargesPage({
                         <td
                           role="cell"
                           data-label="Bill No"
-                          className={stackCell(STACK_560, { label: true }, "font-mono text-label text-ink-2 line-through")}
+                          className={stackCell(STACK_560, { label: true }, "font-mono text-label text-ink-2")}
                         >
-                          {v.billNo}
+                          {/* Struck through on its own span, so a stacked record's caption above it is not. */}
+                          <span className="line-through">{v.billNo}</span>
                         </td>
                         <td
                           role="cell"

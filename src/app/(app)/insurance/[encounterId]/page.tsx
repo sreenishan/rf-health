@@ -32,7 +32,7 @@ import { FIGURE_SIZE, StatValue } from "@/components/ui/stat";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
 import { STACK_580, STACK_580_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { coverage, getPreauth, noteDiagnosis, preauthNo } from "../_lib/data";
-import { CoverageBar, Fact, FactGrid, FOOTER_NOTE, FORM_FOOTER, PreauthBadge } from "../_lib/ui";
+import { CoverageBar, Fact, FACT_ROW, FactGrid, FOOTER_NOTE, FORM_FOOTER, PreauthBadge } from "../_lib/ui";
 import { UseSuggested } from "../_lib/use-suggested";
 import { dayBlocks, type DayRun } from "../_lib/day-runs";
 import { DayRunRows } from "../_lib/day-run-rows";
@@ -322,7 +322,7 @@ export default async function PreauthRecordPage({
                 <Fact label="Payer" value={payer.name} />
                 <Fact label="Raised on" value={fmtDateTime(pa.requestedAt)} />
                 <Fact label="Estimated amount" value={inr(pa.estimatedAmount)} />
-                <div className="col-span-2 md:col-span-4">
+                <div className={FACT_ROW}>
                   <div className="microlabel">Diagnosis authorised for</div>
                   <p className="mt-[4px] text-body leading-relaxed text-ink">{pa.diagnosis}</p>
                 </div>
@@ -361,7 +361,7 @@ export default async function PreauthRecordPage({
                         : "warn"
                     }
                   />
-                  <div className="col-span-2 md:col-span-4">
+                  <div className={FACT_ROW}>
                     <div className="microlabel">Payer remarks</div>
                     <p className="mt-[4px] text-body leading-relaxed text-ink-2">
                       {pa.remarks ?? "No remarks recorded."}

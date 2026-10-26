@@ -184,16 +184,19 @@ export function Fact({
 /** A grid of facts: two a row on a phone, four from 768px, with the panel's gutters. */
 export function FactGrid({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <div
-      className={cn(
-        "grid grid-cols-2 gap-x-[16px] gap-y-[14px] px-gutter-sm py-[16px] sm:px-gutter md:grid-cols-4",
-        className
-      )}
-    >
-      {children}
+    // Four facts to a row from 640px of card, two below it: the card's own width, not the window's, so beside
+    // the rail at 1280 a request or claim number never breaks across two lines. A fact that takes the whole row
+    // spans FACT_ROW.
+    <div className={cn("@container", className)}>
+      <div className="grid grid-cols-2 gap-x-[16px] gap-y-[14px] px-gutter-sm py-[16px] sm:px-gutter @min-[640px]:grid-cols-4">
+        {children}
+      </div>
     </div>
   );
 }
+
+/** A fact that takes the whole row of its FactGrid (the diagnosis, the payer's remarks). */
+export const FACT_ROW = "col-span-2 @min-[640px]:col-span-4";
 
 /** The quiet line under a compact form or a fact grid: what the buttons beside it will do. */
 export const FOOTER_NOTE = "text-label text-ink-3";

@@ -34,6 +34,7 @@ import { ConfirmSubmit } from "@/components/confirm-submit";
 import {
   ClaimBadge,
   Fact,
+  FACT_ROW,
   FactGrid,
   FOOTER_NOTE,
   FORM_FOOTER,
@@ -235,7 +236,7 @@ export default async function ClaimRecordPage({
                     tone={rec.outstanding > 0 ? "warn" : "muted"}
                   />
                   <Fact label="Closed on" value={fmtDateTime(cl.settledAt)} />
-                  <div className="col-span-2 md:col-span-4">
+                  <div className={FACT_ROW}>
                     <div className="microlabel">Payer remarks</div>
                     <p className="mt-[4px] text-body leading-relaxed text-ink-2">
                       {cl.remarks ?? "No remarks recorded."}
