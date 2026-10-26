@@ -67,9 +67,9 @@ export function VitalsFields({ span = 2 }: { span?: number }) {
 export function VitalsTable({ rows, recorders }: { rows: Vitals[]; recorders: ReadonlyMap<number, string> }) {
   // A table from 860px of card (1280 and wider, and 1024 with the menu folded to icons);
   // narrower, on a tablet and a phone, each reading is a stacked record
-  // (STACK_860). With a Fever or Low SpO₂ pill and a named recorder the table
-  // needs about 760px, so no figure or flag sits behind a sideways scroll. The
-  // recorder's name may wrap.
+  // (STACK_860). With Temp and SpO₂ at 120px (a reading and its Fever or Low
+  // SpO₂ pill on one line) the table needs about 790px, so no figure or flag sits
+  // behind a sideways scroll. The recorder's name may wrap.
   const S = STACK_860;
   return (
     <div className="@container">
@@ -80,8 +80,9 @@ export function VitalsTable({ rows, recorders }: { rows: Vitals[]; recorders: Re
             <TH role="columnheader" className="w-[86px]">Time</TH>
             <TH role="columnheader" className="w-[104px]">BP</TH>
             <TH role="columnheader" className="w-[86px]">Pulse</TH>
-            <TH role="columnheader" className="w-[86px]">Temp</TH>
-            <TH role="columnheader" className="w-[86px]">SpO₂</TH>
+            {/* 120px, as on the bed page: a reading and its Fever or Low SpO₂ pill share one line (D-45). */}
+            <TH role="columnheader" className="w-[120px]">Temp</TH>
+            <TH role="columnheader" className="w-[120px]">SpO₂</TH>
             <TH role="columnheader" className="w-[86px]">Weight</TH>
             <TH role="columnheader">Recorded by</TH>
           </TR>
