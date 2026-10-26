@@ -21,11 +21,11 @@
  *    reading carries its Fever or Low SpO₂ pill); a 1024 window gives the card about 900px.
  *  - STACK_560: the record Overview's Recent Visits (compact, about 530px; the Overview column is about 610px at 1280).
  *  - STACK_640: the shorter worklist and history tables of the clinical and ward screens (the patient picker, the
- *    notes histories, the bed page's clinical notes). They need 420 to 640px, so they stay tables on a tablet and
- *    stack on a phone.
+ *    notes histories). They need 420 to 640px, so they stay tables on a tablet and stack on a phone.
  *  - STACK_500: the compact vitals history in the inpatient chart's side column (about 380px at 1280 and 445px at
  *    1440; with a flag it needs about 480px), so it stacks there and is a table only where the chart takes the
- *    page's width; stacked, a reading's four figures share one line.
+ *    page's width; stacked, a reading's four figures share one line. Also the bed page's clinical notes (four
+ *    columns in about 440px), so they are a table in the side-by-side column at 1280 and 1440, not only on a tablet.
  */
 import { cn } from "@/lib/utils";
 
