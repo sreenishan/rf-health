@@ -13,7 +13,8 @@ import {
   type SpecialtyField,
 } from "@/lib/templates";
 import { Panel, EmptyState } from "@/components/ui/panel";
-import { Table, THead, TBody, TR, TH, TD, TDCode } from "@/components/ui/table";
+import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
+import { STACK_640, STACK_860, stackCell } from "@/components/ui/stacked-table";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { buttonVariants } from "@/components/ui/button";
 import { TextLink } from "@/components/ui/card";
@@ -47,6 +48,17 @@ function fieldShape(f: SpecialtyField): string {
 /** A ticked choice drawn as a card: hairline at rest, the accent edge and ground once ticked (as Security's sign-in cards). */
 const CHECK_CARD =
   "flex cursor-pointer items-start gap-[10px] rounded-control border border-line bg-surface p-[12px] hover:border-line-2 has-[:checked]:border-accent has-[:checked]:bg-accent-soft";
+
+/**
+ * The specialties list (about 640px with its text wrapping) is a table from 640px of card, stacked records on a
+ * phone (STACK_640). The note fields (eight columns with the order buttons, about 860px) are a table from 860px
+ * (STACK_860), stacked records on a tablet and a phone. Either way the badges, the counts, the order buttons and
+ * Edit never go behind a sideways scroll.
+ */
+const S = STACK_640;
+const F = STACK_860;
+/** A figure: right-aligned in the table column, under its caption in a stacked record. */
+const NUM = "tnum tabular-nums @min-[640px]:text-right";
 
 /**
  * Specialties: the departments consultants, visits and appointments are filed
@@ -116,46 +128,58 @@ export default async function MastersSpecialtiesPage({
                 message="Add the first specialty with the Add Specialty form. Consultants and visits are filed under a specialty."
               />
             ) : (
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Specialty</TH>
-                    <TH>Note Template</TH>
-                    <TH>Surgery</TH>
-                    <TH>Status</TH>
-                    <TH numeric>Consultants</TH>
-                    <TH numeric>Note Fields</TH>
-                    <TH srLabel="Actions" className={ACTIONS_CELL} />
-                  </TR>
-                </THead>
-                <TBody>
-                  {rows.map((r) => (
-                    <TR key={r.id} {...editingRow(r.id === editing?.id)}>
-                      <TD className="font-medium">
-                        <span className={r.active ? undefined : "text-ink-3"}>{r.name}</span>
-                      </TD>
-                      <TD className="text-label text-ink-2">{templateLabel(r.templateKey)}</TD>
-                      <TD>
-                        {r.performsSurgery ? (
-                          <Badge tone="info">Performs surgery</Badge>
-                        ) : (
-                          <span className="text-ink-3">No</span>
-                        )}
-                      </TD>
-                      <TD>
-                        <Badge tone={r.active ? "ok" : "neutral"} dot>
-                          {r.active ? "Active" : "Inactive"}
-                        </Badge>
-                      </TD>
-                      <TD numeric>{perSpecialty.get(r.name) ?? 0}</TD>
-                      <TD numeric>{parseSpecialtyFields(r.templateFields).filter((f) => f.active).length}</TD>
-                      <TD className={ACTIONS_CELL}>
-                        <EditLink section="/masters/specialties" id={r.id} name={r.name} />
-                      </TD>
+              <div className="@container">
+                <Table role="table" className={S.table}>
+                  <THead role="rowgroup" className={S.head}>
+                    <TR role="row">
+                      <TH role="columnheader">Specialty</TH>
+                      <TH role="columnheader">Note Template</TH>
+                      <TH role="columnheader">Surgery</TH>
+                      <TH role="columnheader">Status</TH>
+                      <TH role="columnheader" numeric>
+                        Consultants
+                      </TH>
+                      <TH role="columnheader" numeric>
+                        Note Fields
+                      </TH>
+                      <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
                     </TR>
-                  ))}
-                </TBody>
-              </Table>
+                  </THead>
+                  <TBody role="rowgroup" className={S.body}>
+                    {rows.map((r) => (
+                      <TR key={r.id} role="row" {...editingRow(r.id === editing?.id, S.row)}>
+                        <td role="cell" className={stackCell(S, { full: true }, "font-medium")}>
+                          <span className={r.active ? undefined : "text-ink-3"}>{r.name}</span>
+                        </td>
+                        <td role="cell" data-label="Note Template" className={stackCell(S, { label: true }, "text-label text-ink-2")}>
+                          {templateLabel(r.templateKey)}
+                        </td>
+                        <td role="cell" data-label="Surgery" className={stackCell(S, { label: true })}>
+                          {r.performsSurgery ? (
+                            <Badge tone="info">Performs surgery</Badge>
+                          ) : (
+                            <span className="text-ink-3">No</span>
+                          )}
+                        </td>
+                        <td role="cell" data-label="Status" className={stackCell(S, { label: true })}>
+                          <Badge tone={r.active ? "ok" : "neutral"} dot>
+                            {r.active ? "Active" : "Inactive"}
+                          </Badge>
+                        </td>
+                        <td role="cell" data-label="Consultants" className={stackCell(S, { label: true }, NUM)}>
+                          {perSpecialty.get(r.name) ?? 0}
+                        </td>
+                        <td role="cell" data-label="Note Fields" className={stackCell(S, { label: true }, NUM)}>
+                          {parseSpecialtyFields(r.templateFields).filter((f) => f.active).length}
+                        </td>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[640px]:w-[1%]")}>
+                          <EditLink section="/masters/specialties" id={r.id} name={r.name} />
+                        </td>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </div>
             )}
           </Panel>
         }
@@ -276,45 +300,62 @@ export default async function MastersSpecialtiesPage({
                       stop asking for it. Notes already written keep the fields they were written with.
                     </span>
                   </p>
-                  <Table>
-                    <THead>
-                      <TR>
-                        <TH numeric className="w-[48px]">
+                  <div className="@container">
+                  <Table role="table" className={F.table}>
+                    <THead role="rowgroup" className={F.head}>
+                      <TR role="row">
+                        <TH role="columnheader" numeric className="w-[48px]">
                           #
                         </TH>
-                        <TH>Field</TH>
-                        <TH>Key</TH>
-                        <TH>Type</TH>
-                        <TH>Required</TH>
-                        <TH>Status</TH>
-                        <TH>Order</TH>
-                        <TH srLabel="Actions" className={ACTIONS_CELL} />
+                        <TH role="columnheader">Field</TH>
+                        <TH role="columnheader">Key</TH>
+                        <TH role="columnheader">Type</TH>
+                        <TH role="columnheader">Required</TH>
+                        <TH role="columnheader">Status</TH>
+                        <TH role="columnheader">Order</TH>
+                        <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
                       </TR>
                     </THead>
-                    <TBody>
+                    <TBody role="rowgroup" className={F.body}>
                       {fields.map((f, i) => (
-                        <TR key={f.key} {...editingRow(f.key === editingField?.key)}>
-                          <TD numeric className="text-ink-3">
+                        <TR key={f.key} role="row" {...editingRow(f.key === editingField?.key, F.row)}>
+                          <td
+                            role="cell"
+                            data-label="#"
+                            className={stackCell(F, { label: true }, "tnum tabular-nums text-ink-3 @min-[860px]:text-right")}
+                          >
                             {i + 1}
-                          </TD>
-                          <TD className="font-medium">
+                          </td>
+                          {/* The field's name leads a stacked record (order applies to the grid only). */}
+                          <td role="cell" className={stackCell(F, { full: true }, "order-first font-medium")}>
                             <span className={f.active ? undefined : "text-ink-3"}>{f.label}</span>
-                          </TD>
-                          <TDCode>{f.key}</TDCode>
-                          <TD className="text-label text-ink-2">
-                            <span className="block max-w-[280px] truncate" title={fieldShape(f)}>
+                          </td>
+                          <td
+                            role="cell"
+                            data-label="Key"
+                            className={stackCell(F, { label: true }, "font-mono text-label tnum text-ink-2 @min-[860px]:whitespace-nowrap")}
+                          >
+                            {f.key}
+                          </td>
+                          {/* The type with its options: cut to one line in the table (in full in its title), whole when stacked. */}
+                          <td role="cell" data-label="Type" className={stackCell(F, { label: true }, "text-label text-ink-2")}>
+                            <span className="block @min-[860px]:max-w-[280px] @min-[860px]:truncate" title={fieldShape(f)}>
                               {fieldShape(f)}
                             </span>
-                          </TD>
-                          <TD className={f.required ? "font-medium text-ink" : "text-ink-3"}>
+                          </td>
+                          <td
+                            role="cell"
+                            data-label="Required"
+                            className={stackCell(F, { label: true }, f.required ? "font-medium text-ink" : "text-ink-3")}
+                          >
                             {f.required ? "Required" : "Optional"}
-                          </TD>
-                          <TD>
+                          </td>
+                          <td role="cell" data-label="Status" className={stackCell(F, { label: true })}>
                             <Badge tone={f.active ? "ok" : "neutral"} dot>
                               {f.active ? "Active" : "Inactive"}
                             </Badge>
-                          </TD>
-                          <TD>
+                          </td>
+                          <td role="cell" data-label="Order" className={stackCell(F, { label: true })}>
                             <div className="flex items-center gap-[4px]">
                               {(["up", "down"] as const).map((direction) => (
                                 <form key={direction} action={moveSpecialtyField}>
@@ -335,17 +376,18 @@ export default async function MastersSpecialtiesPage({
                                 </form>
                               ))}
                             </div>
-                          </TD>
-                          <TD className={ACTIONS_CELL}>
+                          </td>
+                          <td role="cell" className={stackCell(F, { end: true }, "@min-[860px]:w-[1%]")}>
                             <EditAction
                               href={`${fieldsHref}&field=${encodeURIComponent(f.key)}#field-form`}
                               label={`Edit field ${f.label}`}
                             />
-                          </TD>
+                          </td>
                         </TR>
                       ))}
                     </TBody>
                   </Table>
+                  </div>
                 </>
               )}
             </Panel>

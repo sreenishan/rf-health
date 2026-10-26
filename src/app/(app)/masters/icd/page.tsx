@@ -2,7 +2,8 @@ import { asc, ilike, or } from "drizzle-orm";
 import { AlertCircle, FileCode2, Plus, Save, Search } from "lucide-react";
 import { db, icdCode } from "@/lib/db";
 import { Panel, EmptyState } from "@/components/ui/panel";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
+import { STACK_640, stackCell } from "@/components/ui/stacked-table";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -23,6 +24,8 @@ export const dynamic = "force-dynamic";
 
 /** The most codes the list reads at once: the query's limit below, said in the subtitle. */
 const SHOWN = 80;
+/** The list (about 600px with a long title wrapping) is a table from 640px of card, stacked records below it. */
+const S = STACK_640;
 
 export default async function MastersIcdPage({
   searchParams,
@@ -98,28 +101,38 @@ export default async function MastersIcdPage({
                 message={q ? `Nothing matches "${q}".` : "Add the first code with the Add ICD-10 Code form."}
               />
             ) : (
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Code</TH>
-                    <TH>Title</TH>
-                    <TH>Chapter</TH>
-                    <TH srLabel="Actions" className={ACTIONS_CELL} />
-                  </TR>
-                </THead>
-                <TBody>
-                  {rows.map((r) => (
-                    <TR key={r.id} {...editingRow(editing?.id === r.id)}>
-                      <TD className="tnum font-semibold">{r.code}</TD>
-                      <TD>{r.title}</TD>
-                      <TD className="text-label text-ink-3">{r.chapter}</TD>
-                      <TD className={ACTIONS_CELL}>
-                        <EditLink section="/masters/icd" id={r.id} name={r.code} />
-                      </TD>
+              // A table from 640px of list, stacked records on a phone (STACK_640): the title, the chapter and
+              // Edit never go behind a sideways scroll.
+              <div className="@container">
+                <Table role="table" className={S.table}>
+                  <THead role="rowgroup" className={S.head}>
+                    <TR role="row">
+                      <TH role="columnheader">Code</TH>
+                      <TH role="columnheader">Title</TH>
+                      <TH role="columnheader">Chapter</TH>
+                      <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
                     </TR>
-                  ))}
-                </TBody>
-              </Table>
+                  </THead>
+                  <TBody role="rowgroup" className={S.body}>
+                    {rows.map((r) => (
+                      <TR key={r.id} role="row" {...editingRow(editing?.id === r.id, S.row)}>
+                        <td role="cell" className={stackCell(S, { full: true }, "tnum font-semibold")}>
+                          {r.code}
+                        </td>
+                        <td role="cell" className={stackCell(S, { full: true })}>
+                          {r.title}
+                        </td>
+                        <td role="cell" data-label="Chapter" className={stackCell(S, { label: true }, "text-label text-ink-3")}>
+                          {r.chapter}
+                        </td>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[640px]:w-[1%]")}>
+                          <EditLink section="/masters/icd" id={r.id} name={r.code} />
+                        </td>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </div>
             )}
           </Panel>
         }

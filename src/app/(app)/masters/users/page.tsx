@@ -3,7 +3,8 @@ import { Plus, Save, Users } from "lucide-react";
 import { db, appUser, consultant } from "@/lib/db";
 import { ROLE_LABEL } from "@/lib/constants";
 import { Panel, EmptyState } from "@/components/ui/panel";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
+import { STACK_640, stackCell } from "@/components/ui/stacked-table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
@@ -26,6 +27,8 @@ import { lockedUsernames } from "@/lib/sign-in-throttle";
 export const dynamic = "force-dynamic";
 
 const ROLES = Object.keys(ROLE_LABEL);
+/** The list (about 620px) is a table from 640px of card, stacked records below it (STACK_640). */
+const S = STACK_640;
 
 /**
  * Users & Roles: every login, its role and its state (disabled, locked out of sign-in, on a password someone
@@ -95,28 +98,32 @@ export default async function MastersUsersPage({
                 message="Add the first login with the Add User form."
               />
             ) : (
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Name</TH>
-                    <TH>Username</TH>
-                    <TH>Role</TH>
-                    <TH>Linked Consultant</TH>
-                    <TH srLabel="Actions" className={ACTIONS_CELL} />
+              // A table from 640px of list, stacked records on a phone (STACK_640): the role, the linked
+              // consultant, Edit and Clear sign-in lock never go behind a sideways scroll.
+              <div className="@container">
+              <Table role="table" className={S.table}>
+                <THead role="rowgroup" className={S.head}>
+                  <TR role="row">
+                    <TH role="columnheader">Name</TH>
+                    <TH role="columnheader">Username</TH>
+                    <TH role="columnheader">Role</TH>
+                    <TH role="columnheader">Linked Consultant</TH>
+                    <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
                   </TR>
                 </THead>
-                <TBody>
+                <TBody role="rowgroup" className={S.body}>
                   {rows.map((r) => {
                     const failures = r.username ? locked.get(r.username) : undefined;
                     return (
                       <TR
                         key={r.id}
+                        role="row"
                         data-username={r.username ?? undefined}
                         data-user-id={r.id}
                         data-sign-in-locked={failures}
-                        {...editingRow(r.id === editing?.id)}
+                        {...editingRow(r.id === editing?.id, S.row)}
                       >
-                        <TD className="font-medium">
+                        <td role="cell" className={stackCell(S, { full: true }, "font-medium")}>
                           <span className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px]">
                             <span className={r.active ? undefined : "text-ink-3"}>{r.name}</span>
                             {!r.active && (
@@ -130,8 +137,8 @@ export default async function MastersUsersPage({
                               </Badge>
                             )}
                           </span>
-                        </TD>
-                        <TD className="font-mono text-label text-ink-2">
+                        </td>
+                        <td role="cell" data-label="Username" className={stackCell(S, { label: true }, "font-mono text-label text-ink-2")}>
                           {r.username ?? "–"}
                           {!r.passwordHash && (
                             <span className="ml-[8px] font-sans text-caption font-medium text-warn">no password</span>
@@ -141,15 +148,16 @@ export default async function MastersUsersPage({
                               must change password
                             </span>
                           )}
-                        </TD>
-                        <TD>
+                        </td>
+                        <td role="cell" data-label="Role" className={stackCell(S, { label: true })}>
                           <Badge tone="neutral">{ROLE_LABEL[r.role] ?? r.role}</Badge>
-                        </TD>
-                        <TD className="text-ink-2">
+                        </td>
+                        <td role="cell" data-label="Linked Consultant" className={stackCell(S, { label: true }, "text-ink-2")}>
                           {r.consultantId ? (consultantName.get(r.consultantId) ?? "–") : "–"}
-                        </TD>
-                        <TD className={ACTIONS_CELL}>
-                          <span className="flex items-center justify-end gap-[12px]">
+                        </td>
+                        {/* Edit and, for a locked login, Clear sign-in lock: the record's full last line when stacked. */}
+                        <td role="cell" className={stackCell(S, { full: true }, "@min-[640px]:w-[1%] @min-[640px]:text-right")}>
+                          <span className="flex flex-wrap items-center gap-[12px] @min-[640px]:flex-nowrap @min-[640px]:justify-end">
                             <EditLink
                               section="/masters/users"
                               id={r.id}
@@ -170,12 +178,13 @@ export default async function MastersUsersPage({
                               </form>
                             )}
                           </span>
-                        </TD>
+                        </td>
                       </TR>
                     );
                   })}
                 </TBody>
               </Table>
+              </div>
             )}
           </Panel>
         }
