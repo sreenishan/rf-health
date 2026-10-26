@@ -166,9 +166,10 @@ export default async function InpatientsPage() {
               {longest && (
                 <StatCell label="Longest stay" icon={<Hourglass />} className="col-span-2 @min-[720px]:col-span-1">
                   <FigureValue value={`Day ${dayOfStay(longest.admittedAt)}`} className="mt-[6px]" />
-                  {/* The patient's name in full: it wraps, as the Wards line does, never cut short. */}
+                  {/* The patient's name in full: it wraps, as the Wards line does, never cut short. The bed,
+                      as Ward Patients says it, so the two lists' notes agree. */}
                   <span className="mt-[2px] min-w-0 break-words text-label text-ink-3">
-                    {`${longest.patientName} · ${longest.wardName ?? "no bed"}`}
+                    {`${longest.patientName} · ${longest.bedNumber ?? "no bed"}`}
                   </span>
                 </StatCell>
               )}
