@@ -49,7 +49,12 @@ test("the not-found screen's heading is the not-found marker", () => {
     .map((f) => f.replace(/\\/g, "/"))
     .filter((f) => /(^|\/)not-found\.(tsx|ts|jsx|js)$/.test(f))
     .sort();
-  expect(screens, "pageShown knows every not-found screen the app has").toEqual(["(app)/not-found.tsx"]);
+  expect(screens, "pageShown knows every not-found screen the app has").toEqual(["(app)/not-found.tsx", "not-found.tsx"]);
+  // The root one (an address no route matches) draws the group's own screen, so it has the same one h1.
+  const root = read("src/app/not-found.tsx");
+  expect(root).toContain('import NotFound from "./(app)/not-found";');
+  expect(root).toContain("<NotFound />");
+  expect(h1s(root), "no heading of its own").toEqual([]);
 });
 
 test("pageShown knows every error screen the app has", () => {

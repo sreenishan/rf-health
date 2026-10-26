@@ -164,6 +164,22 @@ test.describe("the status screens", () => {
     await expect(pageShown(page), "pageShown passed on the not-found screen").rejects.toThrow(/toHaveCount/);
   });
 
+  test("an address no route matches: the same not-found screen, not the framework's bare 404", async ({ page }) => {
+    await signInAs(page, "admin");
+    for (const address of ["/no-such-page", "/lab/no-such-screen/42"]) {
+      const response = await page.goto(address);
+      expect(response?.status(), `${address} still answers 404`).toBe(404);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("This page could not be found");
+      await expect(page.locator('[data-status-screen="neutral"]')).toBeVisible();
+      await expect(page.getByRole("link", { name: "Back to my workspace" })).toHaveAttribute("href", "/");
+      // The screen is the page's main content (the skip link's target), not the framework's bare 404.
+      await expect(page.locator("#main-content [data-status-screen]")).toHaveCount(1);
+      await expect(page.getByText("This page could not be found.", { exact: true })).toHaveCount(0);
+      await expect(pageShown(page), "pageShown passed on the not-found screen").rejects.toThrow(/toHaveCount/);
+    }
+  });
+
   test("no access: one h1, the warn screen, the way to the role's own workspace", async ({ page }) => {
     await signInAs(page, "nurse");
     await page.goto("/audit");
