@@ -111,11 +111,8 @@ export function VitalsTable({ rows, recorders }: { rows: Vitals[]; recorders: Re
               <td role="cell" data-label="Weight" className={stackCell(S, { label: true }, "tnum text-ink-2")}>
                 {v.weight ?? "–"}
               </td>
-              <td
-                role="cell"
-                data-label="Recorded by"
-                className={stackCell(S, { label: true }, "text-caption text-ink-2")}
-              >
+              {/* No caption when stacked: the value already says "Recorded by …" (or "Recorder not recorded"). */}
+              <td role="cell" className={stackCell(S, {}, "text-caption text-ink-2")}>
                 {recordedByText(recorderName(recorders, v.recordedBy))}
               </td>
             </TR>

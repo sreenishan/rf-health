@@ -416,11 +416,8 @@ export default async function WardChartPage({
                     >
                       {n.note}
                     </td>
-                    <td
-                      role="cell"
-                      data-label="Recorded by"
-                      className={stackCell(NOTES, { label: true }, "text-caption text-ink-2 @min-[640px]:align-top")}
-                    >
+                    {/* No caption when stacked: the value already says "Recorded by …" (or "Recorder not recorded"). */}
+                    <td role="cell" className={stackCell(NOTES, {}, "text-caption text-ink-2 @min-[640px]:align-top")}>
                       {recordedByText(recorderName(recorders, n.recordedBy))}
                     </td>
                   </TR>
