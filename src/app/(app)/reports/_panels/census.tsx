@@ -58,7 +58,7 @@ export function CensusPanel({ census, range }: { census: Census; range: DateRang
           message="Occupancy is counted off the ward and bed masters. Add a ward and its beds and this table fills itself."
           action={
             <Link href="/masters/wards" className={buttonVariants({ variant: "secondary", size: "md" })}>
-              Open ward master
+              Open Ward Master
             </Link>
           }
         />

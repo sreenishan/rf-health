@@ -326,7 +326,7 @@ async function CriticalResults() {
             title={`No critical value in the last ${CRITICAL_WINDOW_HOURS} hours`}
             message="A result flagged critical at entry is listed here for two days. Results waiting to be entered or released are on the result entry screen."
             action={
-              <Link href="/lab/results" className={buttonVariants({ size: "md" })}>
+              <Link href="/lab/results" className={buttonVariants({ variant: "secondary", size: "md" })}>
                 Go to Result Entry
               </Link>
             }

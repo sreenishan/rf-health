@@ -118,8 +118,8 @@ export default async function ReportedStudiesPage({
             title="No study has been reported yet"
             message="A study appears here once a radiologist signs its report. Performed studies waiting to be read are on the worklist."
             action={
-              <Link href="/radiology" className={buttonVariants({ size: "md" })}>
-                Go to the worklist
+              <Link href="/radiology" className={buttonVariants({ variant: "secondary", size: "md" })}>
+                Go to the Worklist
               </Link>
             }
           />

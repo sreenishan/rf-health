@@ -147,8 +147,8 @@ export default async function StockPage() {
               title="The drug master is empty"
               message="Batches are received against a drug from the master, so nothing can be taken into the store until the master carries at least one item. It is maintained from Masters."
               action={
-                <Link href="/pharmacy" className={buttonVariants({ variant: "primary" })}>
-                  Back to dispensing
+                <Link href="/pharmacy" className={buttonVariants({ variant: "secondary" })}>
+                  Back to Dispensing
                 </Link>
               }
             />

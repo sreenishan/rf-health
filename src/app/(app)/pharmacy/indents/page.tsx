@@ -160,8 +160,8 @@ export default async function WardIndentsPage({
               message="Wards raise an indent when ward stock runs low. A raised indent appears here for the store to issue against."
               action={
                 canOpenStock ? (
-                  <Link href="/pharmacy/stock" className={buttonVariants({ variant: "primary" })}>
-                    Check stock on hand
+                  <Link href="/pharmacy/stock" className={buttonVariants({ variant: "secondary" })}>
+                    Check Stock on Hand
                   </Link>
                 ) : undefined
               }

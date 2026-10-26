@@ -258,8 +258,8 @@ export default async function RadiologyWorklistPage() {
                   : "Every study raised has been acquired."
               }
               action={
-                <Link href="/radiology/reports" className={buttonVariants({ size: "md" })}>
-                  See reported studies
+                <Link href="/radiology/reports" className={buttonVariants({ variant: "secondary", size: "md" })}>
+                  See Reported Studies
                 </Link>
               }
             />

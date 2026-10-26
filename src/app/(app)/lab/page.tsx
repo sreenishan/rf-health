@@ -129,7 +129,7 @@ export default async function PendingSamplesPage() {
             title="Every sample has been collected"
             message="No investigation is waiting for a phlebotomist. Results for the samples already on the bench are entered from the result entry screen."
             action={
-              <Link href="/lab/results" className={buttonVariants({ size: "md" })}>
+              <Link href="/lab/results" className={buttonVariants({ variant: "secondary", size: "md" })}>
                 Go to Result Entry
               </Link>
             }

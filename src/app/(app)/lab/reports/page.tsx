@@ -98,7 +98,7 @@ export default async function ReleasedReportsPage({
             title="No report has been released yet"
             message="A report appears here once the laboratory releases the entered results. Until then it stays inside the laboratory and cannot be printed."
             action={
-              <Link href="/lab/results" className={buttonVariants({ size: "md" })}>
+              <Link href="/lab/results" className={buttonVariants({ variant: "secondary", size: "md" })}>
                 Go to Result Entry
               </Link>
             }

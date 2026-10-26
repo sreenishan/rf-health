@@ -163,8 +163,8 @@ export default async function DispensingWorklistPage({
               title="Every prescription is dispensed"
               message="Nothing is waiting at the counter. New prescriptions appear here as consultants raise them; medicines already issued stay in the log below and on each patient's bill."
               action={
-                <Link href="/pharmacy/stock" className={buttonVariants({ variant: "primary" })}>
-                  Check stock on hand
+                <Link href="/pharmacy/stock" className={buttonVariants({ variant: "secondary" })}>
+                  Check Stock on Hand
                 </Link>
               }
             />

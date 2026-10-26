@@ -56,7 +56,7 @@ export function RevenuePanel({ revenue, range }: { revenue: Revenue; range: Date
           message="No charge was posted to any bill between these dates, so there is no revenue to break down. Widen the range, or open billing to post charges on a discharged encounter."
           action={
             <Link href="/billing" className={buttonVariants({ variant: "secondary", size: "md" })}>
-              Open billing
+              Open Billing
             </Link>
           }
         />

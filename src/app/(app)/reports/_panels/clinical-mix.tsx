@@ -77,11 +77,11 @@ export function ClinicalMixPanel({ mix, range }: { mix: ClinicalMix; range: Date
             <>
               {mix.codeMasterSize === 0 && (
                 <Link href="/masters/icd" className={buttonVariants({ variant: "secondary", size: "md" })}>
-                  ICD-10 master
+                  ICD-10 Master
                 </Link>
               )}
-              <Link href="/mrd" className={buttonVariants({ size: "md" })}>
-                Coding worklist
+              <Link href="/mrd" className={buttonVariants({ variant: "secondary", size: "md" })}>
+                Coding Worklist
               </Link>
             </>
           }

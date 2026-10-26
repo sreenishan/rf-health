@@ -46,7 +46,7 @@ export function OpdPanel({
           message="Nobody was booked into OPD between these dates. Widen the range, or open the queue to see who is booked today."
           action={
             <Link href="/opd" className={buttonVariants({ variant: "secondary", size: "md" })}>
-              Open OPD queue
+              Open OPD Queue
             </Link>
           }
         />
