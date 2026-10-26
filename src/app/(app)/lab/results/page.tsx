@@ -4,7 +4,7 @@ import { cn, fmtDate, fmtTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_700, stackCell } from "@/components/ui/stacked-table";
+import { STACK_860, stackCell } from "@/components/ui/stacked-table";
 import { DateTimeUnits } from "@/components/nowrap-units";
 import { BackLink } from "@/components/back-link";
 import { FigureCard } from "@/components/figure-card";
@@ -43,17 +43,18 @@ export const dynamic = "force-dynamic";
  */
 
 /**
- * The lists are tables on a tablet and every laptop (from 700px of card, STACK_700) and stacked records on a
+ * The lists are tables on every laptop (from 860px of card, STACK_860) and stacked records on a tablet and a
  * phone, so the abnormal summary, the stage and the action never go behind a sideways scroll. The names, the
- * investigation and the abnormal summary wrap, so each list fits a 1024 window's card (about 900px).
+ * investigation and the abnormal summary wrap, so each list fits a 1024 window's card (about 900px); with the
+ * sample number in a column of its own a list needs about 790 to 840px, more than a 768 tablet's card.
  */
-const S = STACK_700;
+const S = STACK_860;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
-const ROOMY = "@min-[700px]:py-[10px]";
+const ROOMY = "@min-[860px]:py-[10px]";
 /** Short facts (times, counts) keep to one line in the table. */
-const ONE_LINE = "@min-[700px]:whitespace-nowrap";
+const ONE_LINE = "@min-[860px]:whitespace-nowrap";
 /** The identifier cell (sample no.), as TDCode draws it. */
 const CODE = "font-mono text-label whitespace-nowrap tnum text-ink-2";
 
@@ -179,7 +180,7 @@ export default async function ResultEntryPage({
                       <td
                         role="cell"
                         data-label="Analytes"
-                        className={cell("tnum tabular-nums text-ink-2 @min-[700px]:text-right", { label: true })}
+                        className={cell("tnum tabular-nums text-ink-2 @min-[860px]:text-right", { label: true })}
                       >
                         {r.resultCount}
                       </td>
@@ -364,7 +365,7 @@ async function CriticalResults() {
                       {o.amended && <AmendedBadge className="ml-[8px]" />}
                     </td>
                     <td role="cell" data-label="Critical Values" className={cell(undefined, { label: true, full: true })}>
-                      <ul className="flex flex-col gap-[4px] @min-[700px]:py-[8px]">
+                      <ul className="flex flex-col gap-[4px] @min-[860px]:py-[8px]">
                         {o.values.map((v, i) => (
                           <li
                             key={i}

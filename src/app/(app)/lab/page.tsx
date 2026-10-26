@@ -51,8 +51,8 @@ const STATUS_BILLED: EncounterStatus = "billed";
 /**
  * A table on a tablet and every laptop (from 700px of card, STACK_700), stacked records on a phone: the
  * specimen, Collect, the wait and its Overdue pill never go behind a sideways scroll. The names and the
- * investigation wrap, and Collect drops under the specimen where the column is narrow, so the list fits a
- * 1024 window's card (about 900px) with room to spare.
+ * investigation wrap (on a 100px floor), and Collect drops under the specimen where the column is narrow, so the
+ * list fits a 768 tablet's card (about 718px) and a 1024 window's (about 900px) with room to spare.
  */
 const S = STACK_700;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
@@ -144,7 +144,7 @@ export default async function PendingSamplesPage() {
                   <TH role="columnheader" className="min-w-[140px]">
                     Patient
                   </TH>
-                  <TH role="columnheader" className="min-w-[120px]">
+                  <TH role="columnheader" className="min-w-[100px]">
                     Investigation
                   </TH>
                   <TH role="columnheader">Consultant</TH>
