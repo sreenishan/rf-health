@@ -525,7 +525,7 @@ export default async function PatientProfilePage({
                       role="row"
                       data-lab-order={l.order.id}
                       data-critical-row={l.flags.critical > 0 || undefined}
-                      className={cn(STACK_860.row, l.flags.critical > 0 && cn(CRITICAL_ROW, "shadow-[inset_3px_0_0_var(--color-critical)] @min-[860px]:shadow-none"))}
+                      className={cn(STACK_860.row, l.flags.critical > 0 && cn(CRITICAL_ROW, STACK_860.critical))}
                     >
                       <td role="cell" className={cn(STACK_860.cell, STACK_860.full, "font-semibold")}>
                         {l.order.testName}

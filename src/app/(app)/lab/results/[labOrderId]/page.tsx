@@ -375,7 +375,7 @@ export default async function LabOrderPage({
                         key={r.id}
                         role="row"
                         data-result-row={r.analyte}
-                        className={cn(S.row, r.flag === "critical" && CRITICAL_ROW)}
+                        className={cn(S.row, r.flag === "critical" && cn(CRITICAL_ROW, S.critical))}
                       >
                         <td role="cell" className={cell("text-ink", { full: true })}>
                           {r.analyte}
