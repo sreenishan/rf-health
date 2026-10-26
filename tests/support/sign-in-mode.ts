@@ -21,6 +21,8 @@ export async function saveSignInMode(page: Page, mode: "Demo mode" | "Passwords 
     return;
   }
   // The confirm step takes the button over once the page's script runs; the programme's one D-43 helper
-  // (./confirm-submit) waits for it, presses, sees it ask and presses Confirm.
-  await confirmSubmit(page.locator("form").filter({ has: save }), "Save Sign-in Mode");
+  // (./confirm-submit) waits for it, presses, sees it ask and presses Confirm. The form is found by its mode
+  // choices, which stay while it asks: Save Sign-in Mode itself gives way to the question's Confirm and Back.
+  const form = page.locator("form").filter({ has: page.getByRole("radio", { name: /^Demo mode/ }) });
+  await confirmSubmit(form, "Save Sign-in Mode");
 }
