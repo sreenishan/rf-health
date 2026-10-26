@@ -4,7 +4,9 @@ import { db, drug } from "@/lib/db";
 import { DRUG_FORMS } from "@/lib/constants";
 import { inr } from "@/lib/money";
 import { Panel, EmptyState } from "@/components/ui/panel";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
+import { STACK_860, stackCell } from "@/components/ui/stacked-table";
+import { cn } from "@/lib/utils";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
@@ -22,6 +24,11 @@ import {
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+/** The list (about 720px) is a table from 860px of card, stacked records below it (STACK_860). */
+const S = STACK_860;
+/** A figure: right-aligned in the table column, under its caption in a stacked record. */
+const NUM = "tnum tabular-nums @min-[860px]:text-right";
 
 export default async function MastersDrugsPage({
   searchParams,
@@ -48,36 +55,50 @@ export default async function MastersDrugsPage({
                 message="Add the first formulary entry with the Add Drug form."
               />
             ) : (
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Drug</TH>
-                    <TH>Form</TH>
-                    <TH>Strength</TH>
-                    <TH numeric>Rate</TH>
-                    <TH numeric>Reorder At</TH>
-                    <TH srLabel="Actions" className={ACTIONS_CELL} />
-                  </TR>
-                </THead>
-                <TBody>
-                  {rows.map((r) => (
-                    <TR key={r.id} {...editingRow(editing?.id === r.id)}>
-                      <TD className="font-medium">{r.name}</TD>
-                      <TD>
-                        <Badge tone="neutral">{r.form}</Badge>
-                      </TD>
-                      <TD className="text-ink-2">{r.strength ?? "–"}</TD>
-                      <TD numeric>{inr(r.unitRate)}</TD>
-                      <TD numeric className="text-ink-2">
-                        {r.reorderLevel}
-                      </TD>
-                      <TD className={ACTIONS_CELL}>
-                        <EditLink section="/masters/drugs" id={r.id} name={r.name} />
-                      </TD>
+              // A table from 860px of list, stacked records below it (STACK_860): the rate, the reorder level
+              // and Edit never go behind a sideways scroll.
+              <div className="@container">
+                <Table role="table" className={S.table}>
+                  <THead role="rowgroup" className={S.head}>
+                    <TR role="row">
+                      <TH role="columnheader">Drug</TH>
+                      <TH role="columnheader">Form</TH>
+                      <TH role="columnheader">Strength</TH>
+                      <TH role="columnheader" numeric>
+                        Rate
+                      </TH>
+                      <TH role="columnheader" numeric>
+                        Reorder At
+                      </TH>
+                      <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
                     </TR>
-                  ))}
-                </TBody>
-              </Table>
+                  </THead>
+                  <TBody role="rowgroup" className={S.body}>
+                    {rows.map((r) => (
+                      <TR key={r.id} role="row" {...editingRow(editing?.id === r.id, S.row)}>
+                        <td role="cell" className={stackCell(S, { full: true }, "font-medium")}>
+                          {r.name}
+                        </td>
+                        <td role="cell" data-label="Form" className={stackCell(S, { label: true })}>
+                          <Badge tone="neutral">{r.form}</Badge>
+                        </td>
+                        <td role="cell" data-label="Strength" className={stackCell(S, { label: true }, "text-ink-2")}>
+                          {r.strength ?? "–"}
+                        </td>
+                        <td role="cell" data-label="Rate" className={stackCell(S, { label: true }, NUM)}>
+                          {inr(r.unitRate)}
+                        </td>
+                        <td role="cell" data-label="Reorder At" className={stackCell(S, { label: true }, cn(NUM, "text-ink-2"))}>
+                          {r.reorderLevel}
+                        </td>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[860px]:w-[1%]")}>
+                          <EditLink section="/masters/drugs" id={r.id} name={r.name} />
+                        </td>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </div>
             )}
           </Panel>
         }

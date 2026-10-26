@@ -3,7 +3,8 @@ import { Plus, Save, Stethoscope } from "lucide-react";
 import { db, consultant } from "@/lib/db";
 import { getSpecialties } from "@/lib/specialties";
 import { Panel, EmptyState } from "@/components/ui/panel";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
+import { STACK_860, stackCell } from "@/components/ui/stacked-table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
@@ -21,6 +22,9 @@ import {
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+/** The list (about 820px with a long qualification) is a table from 860px of card, stacked records below it (STACK_860). */
+const S = STACK_860;
 
 export default async function MastersConsultantsPage({
   searchParams,
@@ -55,32 +59,42 @@ export default async function MastersConsultantsPage({
                 message="Add the first consultant with the Add Consultant form."
               />
             ) : (
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Name</TH>
-                    <TH>Department</TH>
-                    <TH>Qualification</TH>
-                    <TH>Reg. No.</TH>
-                    <TH srLabel="Actions" className={ACTIONS_CELL} />
-                  </TR>
-                </THead>
-                <TBody>
-                  {rows.map((r) => (
-                    <TR key={r.id} {...editingRow(editing?.id === r.id)}>
-                      <TD className="font-medium">{r.name}</TD>
-                      <TD>
-                        <Badge tone="neutral">{r.department}</Badge>
-                      </TD>
-                      <TD className="text-ink-2">{r.qualification}</TD>
-                      <TD className="tnum text-ink-2">{r.regNo}</TD>
-                      <TD className={ACTIONS_CELL}>
-                        <EditLink section="/masters/consultants" id={r.id} name={r.name} />
-                      </TD>
+              // A table from 860px of list, stacked records below it (STACK_860): the qualification, the
+              // registration number and Edit never go behind a sideways scroll.
+              <div className="@container">
+                <Table role="table" className={S.table}>
+                  <THead role="rowgroup" className={S.head}>
+                    <TR role="row">
+                      <TH role="columnheader">Name</TH>
+                      <TH role="columnheader">Department</TH>
+                      <TH role="columnheader">Qualification</TH>
+                      <TH role="columnheader">Reg. No.</TH>
+                      <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
                     </TR>
-                  ))}
-                </TBody>
-              </Table>
+                  </THead>
+                  <TBody role="rowgroup" className={S.body}>
+                    {rows.map((r) => (
+                      <TR key={r.id} role="row" {...editingRow(editing?.id === r.id, S.row)}>
+                        <td role="cell" className={stackCell(S, { full: true }, "font-medium")}>
+                          {r.name}
+                        </td>
+                        <td role="cell" data-label="Department" className={stackCell(S, { label: true })}>
+                          <Badge tone="neutral">{r.department}</Badge>
+                        </td>
+                        <td role="cell" data-label="Qualification" className={stackCell(S, { label: true }, "text-ink-2")}>
+                          {r.qualification}
+                        </td>
+                        <td role="cell" data-label="Reg. No." className={stackCell(S, { label: true }, "tnum text-ink-2")}>
+                          {r.regNo}
+                        </td>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[860px]:w-[1%]")}>
+                          <EditLink section="/masters/consultants" id={r.id} name={r.name} />
+                        </td>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </div>
             )}
           </Panel>
         }

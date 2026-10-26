@@ -3,7 +3,9 @@ import { Hotel, Plus, Save } from "lucide-react";
 import { db, ward, bed } from "@/lib/db";
 import { inr } from "@/lib/money";
 import { Panel, EmptyState } from "@/components/ui/panel";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
+import { STACK_640, stackCell } from "@/components/ui/stacked-table";
+import { cn } from "@/lib/utils";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
@@ -21,6 +23,11 @@ import {
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+/** The list (about 560px) is a table from 640px of card, stacked records below it (STACK_640). */
+const S = STACK_640;
+/** A figure: right-aligned in the table column, under its caption in a stacked record. */
+const NUM = "tnum tabular-nums @min-[640px]:text-right";
 
 /**
  * Wards: each ward's room type, its daily bed rate and how many beds it holds. The list, then the Add or Edit
@@ -57,34 +64,46 @@ export default async function MastersWardsPage({
                 message="Add the first ward with the Add Ward form."
               />
             ) : (
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Ward</TH>
-                    <TH>Room Type</TH>
-                    <TH numeric>Daily Rate</TH>
-                    <TH numeric>Beds</TH>
-                    <TH srLabel="Actions" className={ACTIONS_CELL} />
-                  </TR>
-                </THead>
-                <TBody>
-                  {rows.map((r) => (
-                    <TR key={r.id} {...editingRow(r.id === editing?.id)}>
-                      <TD className="font-medium">{r.name}</TD>
-                      <TD className="text-ink-2">{r.roomType}</TD>
-                      <TD numeric className="font-medium">
-                        {inr(r.dailyRate)}
-                      </TD>
-                      <TD numeric className="text-ink-2">
-                        {counts.get(r.id) ?? 0}
-                      </TD>
-                      <TD className={ACTIONS_CELL}>
-                        <EditLink section="/masters/wards" id={r.id} name={r.name} />
-                      </TD>
+              // A table from 640px of list, stacked records on a phone (STACK_640): Edit never goes behind a
+              // sideways scroll.
+              <div className="@container">
+                <Table role="table" className={S.table}>
+                  <THead role="rowgroup" className={S.head}>
+                    <TR role="row">
+                      <TH role="columnheader">Ward</TH>
+                      <TH role="columnheader">Room Type</TH>
+                      <TH role="columnheader" numeric>
+                        Daily Rate
+                      </TH>
+                      <TH role="columnheader" numeric>
+                        Beds
+                      </TH>
+                      <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
                     </TR>
-                  ))}
-                </TBody>
-              </Table>
+                  </THead>
+                  <TBody role="rowgroup" className={S.body}>
+                    {rows.map((r) => (
+                      <TR key={r.id} role="row" {...editingRow(r.id === editing?.id, S.row)}>
+                        <td role="cell" className={stackCell(S, { full: true }, "font-medium")}>
+                          {r.name}
+                        </td>
+                        <td role="cell" data-label="Room Type" className={stackCell(S, { label: true }, "text-ink-2")}>
+                          {r.roomType}
+                        </td>
+                        <td role="cell" data-label="Daily Rate" className={stackCell(S, { label: true }, cn(NUM, "font-medium"))}>
+                          {inr(r.dailyRate)}
+                        </td>
+                        <td role="cell" data-label="Beds" className={stackCell(S, { label: true }, cn(NUM, "text-ink-2"))}>
+                          {counts.get(r.id) ?? 0}
+                        </td>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[640px]:w-[1%]")}>
+                          <EditLink section="/masters/wards" id={r.id} name={r.name} />
+                        </td>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </div>
             )}
           </Panel>
         }

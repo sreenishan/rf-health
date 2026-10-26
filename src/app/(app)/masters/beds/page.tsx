@@ -2,7 +2,8 @@ import { asc, eq } from "drizzle-orm";
 import { BedDouble, Plus, Save } from "lucide-react";
 import { db, bed, ward } from "@/lib/db";
 import { Panel, EmptyState } from "@/components/ui/panel";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
+import { STACK_640, stackCell } from "@/components/ui/stacked-table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
@@ -39,6 +40,9 @@ const BED_STATUS_TONE: Record<string, BadgeTone> = {
 
 export const dynamic = "force-dynamic";
 
+/** The list (about 480px) is a table from 640px of card, stacked records below it (STACK_640). */
+const S = STACK_640;
+
 export default async function MastersBedsPage({
   searchParams,
 }: {
@@ -69,32 +73,40 @@ export default async function MastersBedsPage({
                 message="Add the first bed with the Add Bed form."
               />
             ) : (
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Bed No.</TH>
-                    <TH>Ward</TH>
-                    <TH>Status</TH>
-                    <TH srLabel="Actions" className={ACTIONS_CELL} />
-                  </TR>
-                </THead>
-                <TBody>
-                  {rows.map((r) => (
-                    <TR key={r.bed.id} {...editingRow(editing?.id === r.bed.id)}>
-                      <TD className="font-medium tnum">{r.bed.bedNumber}</TD>
-                      <TD className="text-ink-2">{r.wardName}</TD>
-                      <TD>
-                        <Badge tone={BED_STATUS_TONE[r.bed.status] ?? "neutral"} dot>
-                          {BED_STATUS_LABEL[r.bed.status] ?? r.bed.status}
-                        </Badge>
-                      </TD>
-                      <TD className={ACTIONS_CELL}>
-                        <EditLink section="/masters/beds" id={r.bed.id} name={r.bed.bedNumber} />
-                      </TD>
+              // A table from 640px of list, stacked records on a phone (STACK_640): the status and Edit never
+              // go behind a sideways scroll.
+              <div className="@container">
+                <Table role="table" className={S.table}>
+                  <THead role="rowgroup" className={S.head}>
+                    <TR role="row">
+                      <TH role="columnheader">Bed No.</TH>
+                      <TH role="columnheader">Ward</TH>
+                      <TH role="columnheader">Status</TH>
+                      <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
                     </TR>
-                  ))}
-                </TBody>
-              </Table>
+                  </THead>
+                  <TBody role="rowgroup" className={S.body}>
+                    {rows.map((r) => (
+                      <TR key={r.bed.id} role="row" {...editingRow(editing?.id === r.bed.id, S.row)}>
+                        <td role="cell" className={stackCell(S, { full: true }, "font-medium tnum")}>
+                          {r.bed.bedNumber}
+                        </td>
+                        <td role="cell" data-label="Ward" className={stackCell(S, { label: true }, "text-ink-2")}>
+                          {r.wardName}
+                        </td>
+                        <td role="cell" data-label="Status" className={stackCell(S, { label: true })}>
+                          <Badge tone={BED_STATUS_TONE[r.bed.status] ?? "neutral"} dot>
+                            {BED_STATUS_LABEL[r.bed.status] ?? r.bed.status}
+                          </Badge>
+                        </td>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[640px]:w-[1%]")}>
+                          <EditLink section="/masters/beds" id={r.bed.id} name={r.bed.bedNumber} />
+                        </td>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </div>
             )}
           </Panel>
         }

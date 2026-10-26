@@ -140,15 +140,21 @@ export function EditLink({
 /**
  * The row whose record the form is editing: a soft accent ground and an accent
  * edge on its first cell, `aria-current` so it is said, not only seen, and
- * `data-editing` (a test hook). Spread onto the TR.
+ * `data-editing` (a test hook). Spread onto the TR; `className` is the row's own
+ * (a stacked table's row classes), kept on every row, the edited one included.
  */
-export function editingRow(on: boolean): { "aria-current"?: "true"; "data-editing"?: true; className?: string } {
-  if (!on) return {};
+export function editingRow(
+  on: boolean,
+  className?: string
+): { "aria-current"?: "true"; "data-editing"?: true; className?: string } {
+  if (!on) return className ? { className } : {};
   return {
     "aria-current": "true",
     "data-editing": true,
-    className:
-      "bg-accent-soft/60 hover:bg-accent-soft/60 [&>td:first-child]:shadow-[inset_3px_0_0_var(--color-accent)]",
+    className: cn(
+      className,
+      "bg-accent-soft/60 hover:bg-accent-soft/60 [&>td:first-child]:shadow-[inset_3px_0_0_var(--color-accent)]"
+    ),
   };
 }
 

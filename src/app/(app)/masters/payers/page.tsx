@@ -3,7 +3,8 @@ import { Landmark, Plus, Save } from "lucide-react";
 import { db, payer } from "@/lib/db";
 import { inr } from "@/lib/money";
 import { Panel, EmptyState } from "@/components/ui/panel";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
+import { STACK_860, stackCell } from "@/components/ui/stacked-table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
@@ -22,6 +23,11 @@ import {
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+/** The list (about 730px) is a table from 860px of card, stacked records below it (STACK_860). */
+const S = STACK_860;
+/** A figure: right-aligned in the table column, under its caption in a stacked record. */
+const NUM = "tnum tabular-nums @min-[860px]:text-right";
 
 const PAYER_TYPE_LABEL: Record<string, string> = {
   cash: "Cash",
@@ -57,34 +63,48 @@ export default async function MastersPayersPage({
                 message="Add the first payer with the Add Payer form."
               />
             ) : (
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Payer</TH>
-                    <TH>Type</TH>
-                    <TH numeric>Patient Co-Pay</TH>
-                    <TH numeric>Covered Room Rate</TH>
-                    <TH srLabel="Actions" className={ACTIONS_CELL} />
-                  </TR>
-                </THead>
-                <TBody>
-                  {rows.map((r) => (
-                    <TR key={r.id} {...editingRow(editing?.id === r.id)}>
-                      <TD className="font-medium">{r.name}</TD>
-                      <TD>
-                        <Badge tone={r.type === "cash" ? "neutral" : "info"}>
-                          {PAYER_TYPE_LABEL[r.type] ?? r.type}
-                        </Badge>
-                      </TD>
-                      <TD numeric>{r.copayPercent}%</TD>
-                      <TD numeric>{inr(r.coveredRoomRate)}/day</TD>
-                      <TD className={ACTIONS_CELL}>
-                        <EditLink section="/masters/payers" id={r.id} name={r.name} />
-                      </TD>
+              // A table from 860px of list, stacked records below it (STACK_860): the co-pay, the covered room
+              // rate and Edit never go behind a sideways scroll.
+              <div className="@container">
+                <Table role="table" className={S.table}>
+                  <THead role="rowgroup" className={S.head}>
+                    <TR role="row">
+                      <TH role="columnheader">Payer</TH>
+                      <TH role="columnheader">Type</TH>
+                      <TH role="columnheader" numeric>
+                        Patient Co-Pay
+                      </TH>
+                      <TH role="columnheader" numeric>
+                        Covered Room Rate
+                      </TH>
+                      <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
                     </TR>
-                  ))}
-                </TBody>
-              </Table>
+                  </THead>
+                  <TBody role="rowgroup" className={S.body}>
+                    {rows.map((r) => (
+                      <TR key={r.id} role="row" {...editingRow(editing?.id === r.id, S.row)}>
+                        <td role="cell" className={stackCell(S, { full: true }, "font-medium")}>
+                          {r.name}
+                        </td>
+                        <td role="cell" data-label="Type" className={stackCell(S, { label: true })}>
+                          <Badge tone={r.type === "cash" ? "neutral" : "info"}>
+                            {PAYER_TYPE_LABEL[r.type] ?? r.type}
+                          </Badge>
+                        </td>
+                        <td role="cell" data-label="Patient Co-Pay" className={stackCell(S, { label: true }, NUM)}>
+                          {r.copayPercent}%
+                        </td>
+                        <td role="cell" data-label="Covered Room Rate" className={stackCell(S, { label: true }, NUM)}>
+                          {inr(r.coveredRoomRate)}/day
+                        </td>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[860px]:w-[1%]")}>
+                          <EditLink section="/masters/payers" id={r.id} name={r.name} />
+                        </td>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </div>
             )}
           </Panel>
         }

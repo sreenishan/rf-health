@@ -4,7 +4,8 @@ import { db, service } from "@/lib/db";
 import { BILL_CATEGORIES } from "@/lib/constants";
 import { inr } from "@/lib/money";
 import { Panel, EmptyState } from "@/components/ui/panel";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
+import { STACK_640, stackCell } from "@/components/ui/stacked-table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
@@ -15,6 +16,9 @@ import { ACTIONS_CELL, EditLink, FormFooter, MasterColumns, MastersHeader, editi
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+/** The list (about 600px) is a table from 640px of card, stacked records below it (STACK_640). */
+const S = STACK_640;
 
 /**
  * Services & Tariffs: every chargeable service, its bill category and its rate. The list, then the Add or Edit
@@ -46,32 +50,40 @@ export default async function MastersServicesPage({
                 message="Add the first chargeable service with the Add Service form."
               />
             ) : (
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Service</TH>
-                    <TH>Category</TH>
-                    <TH numeric>Rate</TH>
-                    <TH srLabel="Actions" className={ACTIONS_CELL} />
-                  </TR>
-                </THead>
-                <TBody>
-                  {rows.map((r) => (
-                    <TR key={r.id} {...editingRow(r.id === editing?.id)}>
-                      <TD className="font-medium">{r.name}</TD>
-                      <TD>
-                        <Badge tone="neutral">{r.category}</Badge>
-                      </TD>
-                      <TD numeric className="font-medium">
-                        {inr(r.rate)}
-                      </TD>
-                      <TD className={ACTIONS_CELL}>
-                        <EditLink section="/masters/services" id={r.id} name={r.name} />
-                      </TD>
+              // A table from 640px of list (a tablet and wider), stacked records on a phone (STACK_640), so the
+              // rate and Edit never go behind a sideways scroll.
+              <div className="@container">
+                <Table role="table" className={S.table}>
+                  <THead role="rowgroup" className={S.head}>
+                    <TR role="row">
+                      <TH role="columnheader">Service</TH>
+                      <TH role="columnheader">Category</TH>
+                      <TH role="columnheader" numeric>
+                        Rate
+                      </TH>
+                      <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
                     </TR>
-                  ))}
-                </TBody>
-              </Table>
+                  </THead>
+                  <TBody role="rowgroup" className={S.body}>
+                    {rows.map((r) => (
+                      <TR key={r.id} role="row" {...editingRow(r.id === editing?.id, S.row)}>
+                        <td role="cell" className={stackCell(S, { full: true }, "font-medium")}>
+                          {r.name}
+                        </td>
+                        <td role="cell" data-label="Category" className={stackCell(S, { label: true })}>
+                          <Badge tone="neutral">{r.category}</Badge>
+                        </td>
+                        <td role="cell" data-label="Rate" className={stackCell(S, { label: true }, "font-medium tnum tabular-nums @min-[640px]:text-right")}>
+                          {inr(r.rate)}
+                        </td>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[640px]:w-[1%]")}>
+                          <EditLink section="/masters/services" id={r.id} name={r.name} />
+                        </td>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </div>
             )}
           </Panel>
         }
