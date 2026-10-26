@@ -21,7 +21,7 @@ import { Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { TabNav } from "@/components/ui/tab-nav";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_1080, stackCell } from "@/components/ui/stacked-table";
+import { STACK_700, stackCell } from "@/components/ui/stacked-table";
 import { PatientCell } from "@/components/patient-cell";
 import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
@@ -144,7 +144,7 @@ function ChangeList({ changes }: { changes: Change[] }) {
   return (
     <ul className="mt-[6px] space-y-[2px] text-label text-ink-3">
       {changes.map((c, i) => (
-        <li key={i} className="break-words">
+        <li key={i} className="wrap-anywhere">
           {c.field}: <span className="line-through">{c.from ?? "empty"}</span> to{" "}
           <span className="font-medium text-ink">{c.to ?? "empty"}</span>
         </li>
@@ -181,14 +181,18 @@ const FILTER_BAR =
 const CLEAR_LINK = "inline-flex h-[36px] items-center";
 
 /**
- * Both views' tables need 980 to 1,080px: tables from 1080px of card (a 1440 window), stacked records below it
- * (STACK_1080), so the badge, the patient and what changed never go behind a sideways scroll.
+ * Both views' tables are tables on a tablet and every laptop (from 700px of card, STACK_700) and stacked
+ * records on a phone, so the badge, the patient and what changed never go behind a sideways scroll. They no
+ * longer hold a 980 or 1,080px minimum: the prose wraps under a 160px floor for what changed, and an address or
+ * a long value may break anywhere, so each fits a 768 tablet's card.
  */
-const S = STACK_1080;
+const S = STACK_700;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** Rows read from the top, on 12px of padding, in the table; a stacked record sets its own rhythm. */
-const TOP = "@min-[1080px]:py-[12px] @min-[1080px]:align-top";
+const TOP = "@min-[700px]:py-[12px] @min-[700px]:align-top";
+/** What changed, or the details: the row's prose, never squeezed under 160px in the table. */
+const PROSE = "@min-[700px]:min-w-[160px] @min-[700px]:max-w-[420px]";
 
 /** The total at the bar's end; the number itself keeps `font-semibold text-ink tnum`. */
 const TOTAL = "ml-auto inline-flex h-[36px] items-center gap-[4px] whitespace-nowrap text-ink-3";
@@ -292,7 +296,7 @@ async function Corrections({ sp, users }: { sp: SearchParams; users: UserOption[
         />
       ) : (
         <div className="@container">
-          <Table role="table" className={cn(S.table, "@min-[1080px]:min-w-[980px]")} aria-label="Record corrections">
+          <Table role="table" className={S.table} aria-label="Record corrections">
             <THead role="rowgroup" className={S.head}>
               <tr role="row">
                 <TH role="columnheader" className="w-[1%]">
@@ -300,7 +304,7 @@ async function Corrections({ sp, users }: { sp: SearchParams; users: UserOption[
                 </TH>
                 <TH role="columnheader">User</TH>
                 <TH role="columnheader">Record</TH>
-                <TH role="columnheader" className="min-w-[180px]">
+                <TH role="columnheader" className="min-w-[140px]">
                   Patient
                 </TH>
                 <TH role="columnheader">What Changed</TH>
@@ -333,7 +337,7 @@ async function Corrections({ sp, users }: { sp: SearchParams; users: UserOption[
                       <span className="text-ink-3">–</span>
                     )}
                   </td>
-                  <td role="cell" data-label="What Changed" className={cell(cn(TOP, "@min-[1080px]:max-w-[420px]"), { label: true, full: true })}>
+                  <td role="cell" data-label="What Changed" className={cell(cn(TOP, PROSE), { label: true, full: true })}>
                     <p className="text-body-sm text-ink">{r.summary}</p>
                     <ChangeList changes={r.changes as Change[]} />
                   </td>
@@ -448,7 +452,7 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
         />
       ) : (
         <div className="@container">
-          <Table role="table" className={cn(S.table, "@min-[1080px]:min-w-[1080px]")} aria-label="Security events">
+          <Table role="table" className={S.table} aria-label="Security events">
             <THead role="rowgroup" className={S.head}>
               <tr role="row">
                 <TH role="columnheader" className="w-[1%]">
@@ -490,14 +494,14 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
                         <span className="text-ink-3">–</span>
                       )}
                     </td>
-                    <td role="cell" data-label="Details" className={cell(cn(TOP, "@min-[1080px]:max-w-[420px]"), { label: true, full: true })}>
+                    <td role="cell" data-label="Details" className={cell(cn(TOP, PROSE), { label: true, full: true })}>
                       <p className="text-body-sm text-ink">{r.summary}</p>
                       <ChangeList changes={r.changes} />
                     </td>
-                    <td role="cell" data-label="Source" className={cell(cn(TOP, "@min-[1080px]:max-w-[220px]"), { label: true, full: true })}>
-                      <span className="block font-mono text-caption text-ink-2">{r.ip ?? "Address not reported"}</span>
+                    <td role="cell" data-label="Source" className={cell(cn(TOP, "@min-[700px]:max-w-[220px]"), { label: true, full: true })}>
+                      <span className="block font-mono text-caption text-ink-2 wrap-anywhere">{r.ip ?? "Address not reported"}</span>
                       {r.userAgent && (
-                        <span className="mt-[2px] block break-words text-caption text-ink-3" title={r.userAgent}>
+                        <span className="mt-[2px] block wrap-anywhere text-caption text-ink-3" title={r.userAgent}>
                           {r.userAgent.length > 80 ? `${r.userAgent.slice(0, 80)}…` : r.userAgent}
                         </span>
                       )}
