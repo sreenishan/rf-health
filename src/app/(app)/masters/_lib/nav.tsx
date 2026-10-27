@@ -4,7 +4,9 @@ import { CurrentTabInView } from "@/components/current-tab-in-view";
 /**
  * Masters is the settings area: more than a handful of screens behind a single
  * sidebar entry. On desktop its sections sit in a left-hand settings rail
- * (layout.tsx); below 1024px the same sections show as tabs above the section.
+ * (layout.tsx); below 1024px, and where the page column is too narrow for the
+ * rail beside the list (the 1024 window with the labelled app rail kept open),
+ * the same sections show as tabs above the section.
  */
 export const TABS = [
   { href: "/masters", label: "Hospital Profile", icon: "Building2" },
@@ -21,7 +23,7 @@ export const TABS = [
 ] as const;
 
 /**
- * The sections below 1024px: the shared underline tabs (ui/tab-nav.tsx),
+ * The sections below 1024px (and in a column under 830px): the shared underline tabs (ui/tab-nav.tsx),
  * compact and without icons. They wrap onto further rows (`wrap`, as the
  * patient record's tabs do below 1280) rather than hide sections behind a
  * sideways scroll, so every section is in view and reachable on a tablet and a
@@ -40,7 +42,7 @@ export function MastersNav({ active }: { active: string }) {
       wrap
       trayOnPhone
       pendingIndicator
-      className="lg:hidden"
+      className="lg:@min-[830px]/masters:hidden"
       items={TABS.map((t) => ({ href: t.href, label: t.label, current: active === t.href }))}
     >
       <CurrentTabInView current={active} />

@@ -189,7 +189,8 @@ test.describe("Presentation: the source", () => {
     const nav = read(NAV);
     expect(nav).toContain('import { TabNav } from "@/components/ui/tab-nav";');
     expect(nav).toMatch(/<TabNav\s+label="Masters sections"/);
-    expect(nav).toContain('className="lg:hidden"');
+    // Hidden where the settings rail sits beside the list: from 1024px, in a column of 830px or more.
+    expect(nav).toContain('className="lg:@min-[830px]/masters:hidden"');
     // They wrap (every section in view, no sideways strip) and, on a phone, sit in one tray as segments.
     expect(nav).toMatch(/<TabNav[^>]*\swrap\s[^>]*\strayOnPhone\s/);
     // The shared helper of the record's tabs (UI-09), not a local copy.
