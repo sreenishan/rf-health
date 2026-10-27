@@ -976,7 +976,8 @@ test("ward indent: Enter in the quantity issues nothing; Issue issues it to the 
 
   // Issue, clicked, issues it as before.
   await qty.fill("4");
-  await form.getByRole("button", { name: "Issue", exact: true }).click();
+  // The row action names its drug and ward ("Issue <drug>, <ward>"), as the other row actions name their row.
+  await form.getByRole("button", { name: /^Issue .+, / }).click();
   await toast(page, "Indent issued to the ward.");
   await expect(form).toHaveCount(0);
 });

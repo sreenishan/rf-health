@@ -13,7 +13,7 @@ import { SubmissionToken } from "@/components/submission-token";
 import { Input, Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_580, STACK_580_FOOT, STACK_700, stackCell } from "@/components/ui/stacked-table";
+import { STACK_580, STACK_580_FOOT, STACK_680, stackCell } from "@/components/ui/stacked-table";
 import { DateTimeUnits } from "@/components/nowrap-units";
 import {
   getIndents,
@@ -35,7 +35,7 @@ export const dynamic = "force-dynamic";
  * The open queue shares the row with the rail from 1280px (about 600px left for it at 1280, 760px at 1440), so
  * it is a table from 580px of card (STACK_580) and stacked records on a phone: the ward and the drug wrap, and
  * two headings take two lines, so it needs about 560px. The log, full width under both, is a table from 700px
- * (STACK_700: a 768 tablet and every laptop). The batch, the quantity, Issue and the status never go behind a
+ * (STACK_680: a 768 tablet and every laptop). The batch, the quantity, Issue and the status never go behind a
  * sideways scroll.
  */
 const S = STACK_580;
@@ -46,10 +46,10 @@ const cell = (className: string | undefined, o: { label?: boolean; full?: boolea
 const TOP = "@min-[580px]:py-[10px] @min-[580px]:align-top";
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
 const NUM = "tnum tabular-nums @min-[580px]:text-right";
-const L = STACK_700;
+const L = STACK_680;
 const logCell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(L, o, className);
-const LOG_NUM = "tnum tabular-nums @min-[700px]:text-right";
+const LOG_NUM = "tnum tabular-nums @min-[680px]:text-right";
 
 /**
  * Ward indents — the internal half of the store.
@@ -250,10 +250,12 @@ export default async function WardIndentsPage({
                               step={1}
                               required
                               defaultValue={r.suggested.qty}
-                              aria-label={`Quantity to issue for ${r.drug.name}`}
+                              aria-label={`Quantity to issue for ${r.drug.name}, ${r.ward.name}`}
                               className="tnum h-[30px] w-[62px] shrink-0 px-[6px] text-right text-label pointer-coarse:h-[40px]"
                             />
-                            <SubmitButton size="sm">Issue</SubmitButton>
+                            <SubmitButton size="sm" aria-label={`Issue ${r.drug.name}, ${r.ward.name}`}>
+                              Issue
+                            </SubmitButton>
                           </form>
                         ) : (
                           <span className={NOTE}>Receive a batch first</span>
@@ -396,7 +398,7 @@ export default async function WardIndentsPage({
                         {r.ward.name}
                       </td>
                       {/* The drug leads a stacked record (order applies to the grid only). */}
-                      <td role="cell" className={logCell("order-first text-body-sm @min-[700px]:order-none", { full: true })}>
+                      <td role="cell" className={logCell("order-first text-body-sm @min-[680px]:order-none", { full: true })}>
                         {r.drug.name}
                         {r.drug.strength ? <span className="text-ink-3"> · {r.drug.strength}</span> : null}
                       </td>
