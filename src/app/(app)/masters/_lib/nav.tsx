@@ -4,7 +4,7 @@ import { CurrentTabInView } from "@/components/current-tab-in-view";
 /**
  * Masters is the settings area: more than a handful of screens behind a single
  * sidebar entry. On desktop its sections sit in a left-hand settings rail
- * (layout.tsx); below 1024px the same sections show as a scrolling tab strip.
+ * (layout.tsx); below 1024px the same sections show as tabs above the section.
  */
 export const TABS = [
   { href: "/masters", label: "Hospital Profile", icon: "Building2" },
@@ -25,10 +25,12 @@ export const TABS = [
  * compact and without icons. They wrap onto further rows (`wrap`, as the
  * patient record's tabs do below 1280) rather than hide sections behind a
  * sideways scroll, so every section is in view and reachable on a tablet and a
- * phone. The pressed tab shows a spinner while its section loads. The current
- * section is kept in view by the same helper as the patient record's tabs
- * (UI-09): only the strip would move, never the page, so a jump to #edit-form
- * is kept.
+ * phone. On a phone the eleven sections take several rows, so they sit in one
+ * bordered tray as segments (`trayOnPhone`, the current one raised) and read
+ * as one set rather than unruled rows of links. The pressed tab shows a
+ * spinner while its section loads. The current section is kept in view by the
+ * same helper as the patient record's tabs (UI-09): only the strip would move,
+ * never the page, so a jump to #edit-form is kept.
  */
 export function MastersNav({ active }: { active: string }) {
   return (
@@ -36,6 +38,7 @@ export function MastersNav({ active }: { active: string }) {
       label="Masters sections"
       density="compact"
       wrap
+      trayOnPhone
       pendingIndicator
       className="lg:hidden"
       items={TABS.map((t) => ({ href: t.href, label: t.label, current: active === t.href }))}

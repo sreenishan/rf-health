@@ -190,6 +190,8 @@ test.describe("Presentation: the source", () => {
     expect(nav).toContain('import { TabNav } from "@/components/ui/tab-nav";');
     expect(nav).toMatch(/<TabNav\s+label="Masters sections"/);
     expect(nav).toContain('className="lg:hidden"');
+    // They wrap (every section in view, no sideways strip) and, on a phone, sit in one tray as segments.
+    expect(nav).toMatch(/<TabNav[^>]*\swrap\s[^>]*\strayOnPhone\s/);
     // The shared helper of the record's tabs (UI-09), not a local copy.
     expect(nav).toContain('import { CurrentTabInView } from "@/components/current-tab-in-view";');
     expect(nav).toContain("<CurrentTabInView current={active} />");
@@ -299,6 +301,11 @@ test.describe("Presentation: phones", () => {
       await expect(current).toHaveAttribute("aria-current", "page");
       await expect(current).toBeInViewport({ ratio: 1 });
       expect(await page.evaluate(() => window.scrollX)).toBe(0);
+      // Every section in view, none behind a sideways scroll (D22): the tray wraps, it never scrolls.
+      const links = strip.getByRole("link");
+      await expect(links).toHaveCount(11);
+      for (let i = 0; i < 11; i++) await expect(links.nth(i)).toBeInViewport({ ratio: 1 });
+      expect(await strip.evaluate((n) => n.scrollWidth <= n.clientWidth + 1), "the strip does not scroll sideways").toBe(true);
     });
   }
 });
