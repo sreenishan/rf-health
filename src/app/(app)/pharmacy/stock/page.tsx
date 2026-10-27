@@ -33,7 +33,7 @@ export const dynamic = "force-dynamic";
 /**
  * The ledger is a table from 550px of card (STACK_550): beside the rail at 1280 (about 583px with a scrollbar, its
  * cells on 8px sides) and 1440, under it at 1024 and on a tablet. The drug's name and line wrap under a 160px floor,
- * so it needs at most about 540px. On a phone
+ * so it needs at most about 545px. On a phone
  * it is stacked records, so a batch's quantity, value and state never go behind a sideways scroll. A drug and
  * each of its batches are records of their own, the drug's tinted as its row is.
  */

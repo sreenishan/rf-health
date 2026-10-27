@@ -48,7 +48,7 @@ export const dynamic = "force-dynamic";
  * the stage and the action never go behind a sideways scroll. The names, the investigation and the abnormal
  * summary wrap (the investigation and the summary on 100px and 96px floors), the sample number is the
  * investigation's second line ("Investigation / Sample No.") and, awaiting release, the entry time the analyte
- * count's ("Analytes / Entered"), so each list needs at most about 640px.
+ * count's ("Analytes / Entered"), so each list needs at most about 655px.
  */
 const S = STACK_660;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>

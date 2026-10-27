@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
  * A table on a tablet and every laptop (from 660px of card, STACK_660), stacked records on a phone. The name,
  * the consultant and the diagnosis wrap under lower floors and the stay is the closing date's second line
  * ("Closed / Stay"). In a card under 860px the visit type may go under a long name and a case sheet part's words
- * take two lines, so the worklist needs at most about 650px there: it fits a 768 tablet's card (about 703px with
+ * take two lines, so the worklist needs at most about 660px there: it fits a 768 tablet's card (about 703px with
  * a scrollbar) and the 1024 window's with the labelled rail kept open (about 679px).
  */
 const S = STACK_660;

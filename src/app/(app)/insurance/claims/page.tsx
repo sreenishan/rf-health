@@ -53,7 +53,7 @@ const NIL = "text-label text-ink-3";
  * settled and disallowed ones ("Settled / Disallowed / Outstanding"), and two headings sit over two figures. From
  * 860px of card the bill and claim numbers and the status keep to one line each; in a narrower card the status
  * may take two lines and the policy, bill and claim numbers break after a "/", so the list needs at most about
- * 600px there.
+ * 620px there.
  */
 const S = STACK_660;
 const FOOT = STACK_660_FOOT;

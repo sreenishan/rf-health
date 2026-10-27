@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
  * A table on a tablet and every laptop (from 660px of card, STACK_660), stacked records on a phone. The name and
  * the diagnosis wrap under lower floors. In a card under 860px the visit type may go under a long name, the
  * primary diagnosis's title under its Primary mark and code, and a case sheet part's words take two lines, so the
- * list needs at most about 655px there: it fits a 768 tablet's card (about 703px with a scrollbar) and the 1024
+ * list needs at most about 660px there: it fits a 768 tablet's card (about 703px with a scrollbar) and the 1024
  * window's with the labelled rail kept open (about 679px).
  */
 const S = STACK_660;

@@ -50,7 +50,7 @@
  *  - STACK_550: the tables beside a side rail, about 583px at 1280 with a scrollbar: the bill's work tables, the
  *    pre-authorisation's and claim's bill, the lab order's results, Open Indents, the Stock on Hand ledger; and
  *    every Masters list (about 660px beside the settings rail, 605px at 1536). On a card under 700px the cells and
- *    headings sit on 8px sides, and each needs at most about 560px there. Tables on every laptop and tablet,
+ *    headings sit on 8px sides, and each needs at most about 570px there. Tables on every laptop and tablet,
  *    stacked on a phone.
  *  - STACK_560: the record Overview's Recent Visits (compact, about 530px; the Overview column is about 610px at
  *    1280), and the compact tables of the detail screens and Reports (the bill's voided bills, the lab order's

@@ -24,7 +24,7 @@ export const dynamic = "force-dynamic";
  * 96px floors), the release time keeps its date and its time as units, and the sample number is the
  * investigation's second line ("Investigation / Sample No."). From 860px of card the sample number and a
  * critical mark keep to one line; in a narrower card the number may break after a "/" and the mark take two
- * lines, so the list needs at most about 655px there.
+ * lines, so the list needs at most about 660px there.
  */
 const S = STACK_660;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
