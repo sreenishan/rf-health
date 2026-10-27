@@ -5,6 +5,7 @@ import { getSpecialties } from "@/lib/specialties";
 import { Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
 import { STACK_550, stackCell } from "@/components/ui/stacked-table";
+import { RefUnits } from "@/components/nowrap-units";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
@@ -24,8 +25,9 @@ import { requirePageAccess } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 /**
- * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 675px), at 1440, and
- * at 1536 where the form takes a third of the row (about 620px); stacked records on a phone. The name and the qualification wrap, so it needs about 560px.
+ * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 660px with a scrollbar, cells on 8px sides), at 1440, and
+ * at 1536 where the form takes a third of the row (about 605px); stacked records on a phone. The name and the qualification wrap, a department longer than its column wraps inside its pill,
+ * and the registration number may break after a "/", so it needs at most about 560px.
  */
 const S = STACK_550;
 
@@ -82,13 +84,15 @@ export default async function MastersConsultantsPage({
                           {r.name}
                         </td>
                         <td role="cell" data-label="Department" className={stackCell(S, { label: true })}>
-                          <Badge tone="neutral">{r.department}</Badge>
+                          <Badge tone="neutral" className="whitespace-normal">
+                            {r.department}
+                          </Badge>
                         </td>
                         <td role="cell" data-label="Qualification" className={stackCell(S, { label: true }, "text-ink-2")}>
                           {r.qualification}
                         </td>
                         <td role="cell" data-label="Reg. No." className={stackCell(S, { label: true }, "tnum text-ink-2")}>
-                          {r.regNo}
+                          <RefUnits value={r.regNo} />
                         </td>
                         <td role="cell" className={stackCell(S, { end: true }, "@min-[550px]:w-[1%]")}>
                           <EditLink section="/masters/consultants" id={r.id} name={r.name} />

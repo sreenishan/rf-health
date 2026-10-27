@@ -52,17 +52,14 @@ const CHECK_CARD =
 
 /**
  * The specialties list and the note fields are tables from 550px of list (STACK_550): beside the settings rail at
- * 1024 and 1280 (about 675px), and at 1440; stacked records on a phone. Their cells sit on 10px sides, the
- * surgery badge and the Note Fields heading take two lines where they must, and a field's type and whether it
- * is required share a cell (the type wraps in full instead of a one-line cut), so each needs about 610 to
- * 640px. Both keep the row's width until 1700px (MasterColumns `wide`), rather than two thirds of it at 1536.
+ * 1024 and 1280 (about 660px with a scrollbar, cells on 8px sides there), and at 1440; stacked records on a phone.
+ * The surgery badge and the Note Fields heading take two lines where they must, and a field's type and whether it
+ * is required share a cell (the type wraps in full instead of a one-line cut), so each needs at most about 640px
+ * beside the rail. Both keep the row's width until 1700px (MasterColumns `wide`), rather than two thirds of it at 1536.
  * The badges, the counts, the order buttons and Edit never go behind a sideways scroll.
  */
 const S = STACK_550;
 const F = STACK_550;
-/** The tables' cells on 10px sides (the gutter at the row's ends), and their headings on the same. */
-const SIDES = "@min-[550px]:px-[10px]";
-const HEAD = "px-[10px]";
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
 const NUM = "tnum tabular-nums @min-[550px]:text-right";
 
@@ -139,14 +136,14 @@ export default async function MastersSpecialtiesPage({
                 <Table role="table" className={S.table}>
                   <THead role="rowgroup" className={S.head}>
                     <TR role="row">
-                      <TH role="columnheader" className={HEAD}>Specialty</TH>
-                      <TH role="columnheader" className={HEAD}>Note Template</TH>
-                      <TH role="columnheader" className={HEAD}>Surgery</TH>
-                      <TH role="columnheader" className={HEAD}>Status</TH>
-                      <TH role="columnheader" numeric className={HEAD}>
+                      <TH role="columnheader">Specialty</TH>
+                      <TH role="columnheader">Note Template</TH>
+                      <TH role="columnheader">Surgery</TH>
+                      <TH role="columnheader">Status</TH>
+                      <TH role="columnheader" numeric>
                         Consultants
                       </TH>
-                      <TH role="columnheader" numeric className={cn(HEAD, "whitespace-normal")}>
+                      <TH role="columnheader" numeric className="whitespace-normal">
                         Note Fields
                       </TH>
                       <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
@@ -155,13 +152,13 @@ export default async function MastersSpecialtiesPage({
                   <TBody role="rowgroup" className={S.body}>
                     {rows.map((r) => (
                       <TR key={r.id} role="row" {...editingRow(r.id === editing?.id, S.row)}>
-                        <td role="cell" className={stackCell(S, { full: true }, cn(SIDES, "font-medium"))}>
+                        <td role="cell" className={stackCell(S, { full: true }, "font-medium")}>
                           <span className={r.active ? undefined : "text-ink-3"}>{r.name}</span>
                         </td>
-                        <td role="cell" data-label="Note Template" className={stackCell(S, { label: true }, cn(SIDES, "text-label text-ink-2"))}>
+                        <td role="cell" data-label="Note Template" className={stackCell(S, { label: true }, "text-label text-ink-2")}>
                           {templateLabel(r.templateKey)}
                         </td>
-                        <td role="cell" data-label="Surgery" className={stackCell(S, { label: true }, SIDES)}>
+                        <td role="cell" data-label="Surgery" className={stackCell(S, { label: true })}>
                           {r.performsSurgery ? (
                             <Badge tone="info" className="whitespace-normal">
                               Performs surgery
@@ -170,18 +167,18 @@ export default async function MastersSpecialtiesPage({
                             <span className="text-ink-3">No</span>
                           )}
                         </td>
-                        <td role="cell" data-label="Status" className={stackCell(S, { label: true }, SIDES)}>
+                        <td role="cell" data-label="Status" className={stackCell(S, { label: true })}>
                           <Badge tone={r.active ? "ok" : "neutral"} dot>
                             {r.active ? "Active" : "Inactive"}
                           </Badge>
                         </td>
-                        <td role="cell" data-label="Consultants" className={stackCell(S, { label: true }, cn(SIDES, NUM))}>
+                        <td role="cell" data-label="Consultants" className={stackCell(S, { label: true }, NUM)}>
                           {perSpecialty.get(r.name) ?? 0}
                         </td>
-                        <td role="cell" data-label="Note Fields" className={stackCell(S, { label: true }, cn(SIDES, NUM))}>
+                        <td role="cell" data-label="Note Fields" className={stackCell(S, { label: true }, NUM)}>
                           {parseSpecialtyFields(r.templateFields).filter((f) => f.active).length}
                         </td>
-                        <td role="cell" className={stackCell(S, { end: true }, cn(SIDES, "@min-[550px]:w-[1%]"))}>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[550px]:w-[1%]")}>
                           <EditLink section="/masters/specialties" id={r.id} name={r.name} />
                         </td>
                       </TR>
@@ -314,16 +311,16 @@ export default async function MastersSpecialtiesPage({
                   <Table role="table" className={F.table}>
                     <THead role="rowgroup" className={F.head}>
                       <TR role="row">
-                        <TH role="columnheader" numeric className={cn(HEAD, "w-[1%]")}>
+                        <TH role="columnheader" numeric className="w-[1%]">
                           #
                         </TH>
-                        <TH role="columnheader" className={HEAD}>Field</TH>
-                        <TH role="columnheader" className={HEAD}>Key</TH>
-                        <TH role="columnheader" className={cn(HEAD, "whitespace-normal")}>
+                        <TH role="columnheader">Field</TH>
+                        <TH role="columnheader">Key</TH>
+                        <TH role="columnheader" className="whitespace-normal">
                           Type / Required
                         </TH>
-                        <TH role="columnheader" className={HEAD}>Status</TH>
-                        <TH role="columnheader" className={HEAD}>Order</TH>
+                        <TH role="columnheader">Status</TH>
+                        <TH role="columnheader">Order</TH>
                         <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
                       </TR>
                     </THead>
@@ -333,34 +330,34 @@ export default async function MastersSpecialtiesPage({
                           <td
                             role="cell"
                             data-label="#"
-                            className={stackCell(F, { label: true }, cn(SIDES, "tnum tabular-nums text-ink-3 @min-[550px]:text-right"))}
+                            className={stackCell(F, { label: true }, "tnum tabular-nums text-ink-3 @min-[550px]:text-right")}
                           >
                             {i + 1}
                           </td>
                           {/* The field's name leads a stacked record (order applies to the grid only). */}
-                          <td role="cell" className={stackCell(F, { full: true }, cn(SIDES, "order-first font-medium @min-[550px]:order-none"))}>
+                          <td role="cell" className={stackCell(F, { full: true }, "order-first font-medium @min-[550px]:order-none")}>
                             <span className={f.active ? undefined : "text-ink-3"}>{f.label}</span>
                           </td>
                           <td
                             role="cell"
                             data-label="Key"
-                            className={stackCell(F, { label: true }, cn(SIDES, "font-mono text-label tnum text-ink-2 @min-[550px]:whitespace-nowrap"))}
+                            className={stackCell(F, { label: true }, "font-mono text-label tnum text-ink-2 @min-[550px]:whitespace-nowrap")}
                           >
                             {f.key}
                           </td>
                           {/* The type with its options, in full (it wraps), and whether the field is required under it. */}
-                          <td role="cell" data-label="Type / Required" className={stackCell(F, { label: true }, cn(SIDES, "text-label text-ink-2"))}>
+                          <td role="cell" data-label="Type / Required" className={stackCell(F, { label: true }, "text-label text-ink-2")}>
                             <span className="block @min-[550px]:max-w-[280px]">{fieldShape(f)}</span>
                             <span className={cn("mt-[2px] block", f.required ? "font-medium text-ink" : "text-ink-3")}>
                               {f.required ? "Required" : "Optional"}
                             </span>
                           </td>
-                          <td role="cell" data-label="Status" className={stackCell(F, { label: true }, SIDES)}>
+                          <td role="cell" data-label="Status" className={stackCell(F, { label: true })}>
                             <Badge tone={f.active ? "ok" : "neutral"} dot>
                               {f.active ? "Active" : "Inactive"}
                             </Badge>
                           </td>
-                          <td role="cell" data-label="Order" className={stackCell(F, { label: true }, SIDES)}>
+                          <td role="cell" data-label="Order" className={stackCell(F, { label: true })}>
                             <div className="flex items-center gap-[4px]">
                               {(["up", "down"] as const).map((direction) => (
                                 <form key={direction} action={moveSpecialtyField}>
@@ -382,7 +379,7 @@ export default async function MastersSpecialtiesPage({
                               ))}
                             </div>
                           </td>
-                          <td role="cell" className={stackCell(F, { end: true }, cn(SIDES, "@min-[550px]:w-[1%]"))}>
+                          <td role="cell" className={stackCell(F, { end: true }, "@min-[550px]:w-[1%]")}>
                             <EditAction
                               href={`${fieldsHref}&field=${encodeURIComponent(f.key)}#field-form`}
                               label={`Edit field ${f.label}`}

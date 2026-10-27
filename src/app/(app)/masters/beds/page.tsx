@@ -41,8 +41,8 @@ const BED_STATUS_TONE: Record<string, BadgeTone> = {
 export const dynamic = "force-dynamic";
 
 /**
- * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 675px), at 1440, and
- * at 1536 where the form takes a third of the row (about 620px); stacked records on a phone. It needs about 480px.
+ * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 660px with a scrollbar, cells on 8px sides), at 1440, and
+ * at 1536 where the form takes a third of the row (about 605px); stacked records on a phone. It needs about 480px.
  */
 const S = STACK_550;
 

@@ -26,8 +26,8 @@ import { requirePageAccess } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 /**
- * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 675px), at 1440, and
- * at 1536 where the form takes a third of the row (about 620px); stacked records on a phone. The names wrap, so it needs about 510px.
+ * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 660px with a scrollbar, cells on 8px sides), at 1440, and
+ * at 1536 where the form takes a third of the row (about 605px); stacked records on a phone. The names wrap, so it needs about 510px.
  */
 const S = STACK_550;
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */

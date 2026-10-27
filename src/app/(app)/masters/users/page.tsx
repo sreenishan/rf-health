@@ -28,8 +28,10 @@ export const dynamic = "force-dynamic";
 
 const ROLES = Object.keys(ROLE_LABEL);
 /**
- * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 675px), at 1440, and
- * at 1536 where the form takes a third of the row (about 620px); stacked records on a phone. For a locked login, Clear sign-in lock sits under Edit in the table, so it needs about 560 to 630px.
+ * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 660px with a scrollbar, cells on 8px sides), at 1440, and
+ * at 1536 where the form takes a third of the row (about 605px); stacked records on a phone. For a locked login, Clear sign-in lock sits under Edit in the table; a username longer than its
+ * column breaks inside it (on a 120px floor) with its password note after it, and Linked Consultant's heading takes two
+ * lines where it must, so it needs at most about 600px.
  */
 const S = STACK_550;
 
@@ -108,9 +110,13 @@ export default async function MastersUsersPage({
                 <THead role="rowgroup" className={S.head}>
                   <TR role="row">
                     <TH role="columnheader">Name</TH>
-                    <TH role="columnheader">Username</TH>
+                    <TH role="columnheader" className="min-w-[120px]">
+                      Username
+                    </TH>
                     <TH role="columnheader">Role</TH>
-                    <TH role="columnheader">Linked Consultant</TH>
+                    <TH role="columnheader" className="whitespace-normal">
+                      Linked Consultant
+                    </TH>
                     <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
                   </TR>
                 </THead>
@@ -142,14 +148,21 @@ export default async function MastersUsersPage({
                           </span>
                         </td>
                         <td role="cell" data-label="Username" className={stackCell(S, { label: true }, "font-mono text-label text-ink-2")}>
-                          {r.username ?? "–"}
+                          {/* A username longer than the column breaks inside it; its note may go to the next line. */}
+                          <span className="wrap-anywhere">{r.username ?? "–"}</span>
                           {!r.passwordHash && (
-                            <span className="ml-[8px] font-sans text-caption font-medium text-warn">no password</span>
+                            <>
+                              <wbr />
+                              <span className="ml-[8px] font-sans text-caption font-medium text-warn">no password</span>
+                            </>
                           )}
                           {r.passwordHash && r.mustChangePassword && (
-                            <span className="ml-[8px] font-sans text-caption font-medium text-warn" data-must-change-password>
-                              must change password
-                            </span>
+                            <>
+                              <wbr />
+                              <span className="ml-[8px] font-sans text-caption font-medium text-warn" data-must-change-password>
+                                must change password
+                              </span>
+                            </>
                           )}
                         </td>
                         <td role="cell" data-label="Role" className={stackCell(S, { label: true })}>

@@ -25,8 +25,8 @@ export const dynamic = "force-dynamic";
 /** The most codes the list reads at once: the query's limit below, said in the subtitle. */
 const SHOWN = 80;
 /**
- * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 675px), at 1440, and
- * at 1536 where the form takes a third of the row (about 620px); stacked records on a phone. The title and the chapter wrap, so it needs about 450px.
+ * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 660px with a scrollbar, cells on 8px sides), at 1440, and
+ * at 1536 where the form takes a third of the row (about 605px); stacked records on a phone. The title and the chapter wrap, so it needs about 450px.
  */
 const S = STACK_550;
 
