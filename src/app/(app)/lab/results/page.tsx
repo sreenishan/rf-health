@@ -181,7 +181,7 @@ export default async function ResultEntryPage({
                       role="row"
                       clickable
                       data-critical-row={r.flags.critical > 0 || undefined}
-                      className={cn(S.row, "relative hover:bg-warn-soft/50", r.flags.critical > 0 && cn(CRITICAL_ROW, S.critical))}
+                      className={cn(S.row, "relative", r.flags.critical > 0 ? cn(CRITICAL_ROW, S.critical) : "hover:bg-warn-soft/50")}
                     >
                       <PatientCellTD row={r} />
                       <InvestigationTD row={r} />
@@ -219,7 +219,7 @@ export default async function ResultEntryPage({
               title="No sample is waiting for results"
               message="Every collected sample has been resulted. Collect the next round of samples from the pending samples worklist."
               action={
-                <Link href="/lab" className={buttonVariants({ size: "md" })}>
+                <Link href="/lab" className={buttonVariants({ variant: "secondary", size: "md" })}>
                   Go to Pending Samples
                 </Link>
               }

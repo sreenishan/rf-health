@@ -123,6 +123,7 @@ export function FlagSummary({ flags, abnormal, total }: { flags: FlagCounts; abn
 /**
  * A list row holding a critical value: tinted. Its red edge comes from the row's stacked-table set
  * (`S.critical`, src/components/ui/stacked-table.ts): on the first cell in the table, on the record itself once
- * the row is a stacked record (on the first cell there it would sit over the patient's name).
+ * the row is a stacked record (on the first cell there it would sit over the patient's name). Pointing at it deepens
+ * the same red, never the list's amber or grey hover.
  */
-export const CRITICAL_ROW = "bg-critical-soft/60";
+export const CRITICAL_ROW = "bg-critical-soft/60 hover:bg-critical-soft";
