@@ -21,7 +21,7 @@ import { Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { TabNav } from "@/components/ui/tab-nav";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_660, stackCell } from "@/components/ui/stacked-table";
+import { PILLS_WRAP_NARROW, STACK_660, stackCell } from "@/components/ui/stacked-table";
 import { PatientCell } from "@/components/patient-cell";
 import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
@@ -480,13 +480,11 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
                     <td role="cell" data-label="When" className={cell(cn(TOP, "whitespace-nowrap tnum"), { label: true })}>
                       <When at={r.at} />
                     </td>
-                    {/* The event pill keeps one line in the table (the longest, "Password set by administrator", fits with
-                        room at 679px of card); in a phone record's narrow column it may take two. */}
-                    <td
-                      role="cell"
-                      data-label="Event"
-                      className={cell(cn(TOP, "@max-[660px]:[&_.rounded-chip]:whitespace-normal"), { label: true })}
-                    >
+                    {/* The event pill keeps one line from 860px of card. In a narrower card it may take two
+                        (PILLS_WRAP_NARROW): kept on one line, the table needed 670px of a 679px card at 1024 with the
+                        labelled rail kept open, and "Password set by administrator" would have scrolled it sideways
+                        there and on a 768 tablet. */}
+                    <td role="cell" data-label="Event" className={cell(cn(TOP, PILLS_WRAP_NARROW), { label: true })}>
                       <span className="flex flex-col items-start gap-[6px]">
                         <Badge tone={meta?.tone ?? "neutral"}>{meta?.label ?? r.action}</Badge>
                         {r.entity && <span className="text-caption text-ink-3">{MASTER_LABEL[r.entity] ?? r.entity}</span>}
