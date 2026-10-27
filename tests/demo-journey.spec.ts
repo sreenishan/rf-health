@@ -11,6 +11,7 @@ import {
   selectField,
   settlementAmount,
   setOptionalDateTime,
+  startDischarge,
   switchRole,
 } from "./support/ui";
 import { istYear } from "../src/lib/numbering";
@@ -385,7 +386,8 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
   /* ── 10 · Doctor rounds, orders once more, discharges ──────────────────── */
   await test.step("10 · Doctor: round note, one more lab, discharge", async () => {
     await switchRole(page, /Doctor/, /\/doctor$/);
-    await sidebar(page).getByRole("link", { name: "My Inpatients" }).click();
+    // D-42: the doctor's menu says "Inpatients" (it was "My Inpatients").
+    await sidebar(page).getByRole("link", { name: "Inpatients", exact: true }).click();
     await page.waitForURL(/\/doctor\/inpatients$/);
 
     await rowFor(page, uhid).getByRole("link", { name: "Open Chart" }).click();
@@ -418,7 +420,9 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     // select's option list, so a name match would pass without an order.
     await expect(labPanel).toContainText(`${Number(raisedBefore) + 1} ordered`);
 
-    // Discharge — the six summary fields, then release the bed.
+    // Discharge — the six summary fields, then release the bed. The form sits
+    // behind "Start discharge" (D-43).
+    await startDischarge(page);
     const dischargePanel = panel(page, /^Discharge$/);
 
     // Owner decision: nothing on the chart is in the summary until the doctor

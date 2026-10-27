@@ -847,6 +847,10 @@ export async function registerCasualtyArrival(formData: FormData) {
   };
   if (!patientId || !consultantId || !payerId) return backToIntake();
   if (!LEVEL_VALUES.includes(level) || !complaint) return backToIntake();
+  // Only an arrival mode on the list (CR-P1, with D-35): one missing or off the
+  // list is refused and nothing is written, never recorded as a walk-in.
+  const arrivalMode = (ARRIVAL_MODES as readonly string[]).find((m) => m === arrivalModeRaw);
+  if (!arrivalMode) return backToIntake();
 
   const doctor = await db.select().from(consultant).where(eq(consultant.id, consultantId)).then(first);
   if (!doctor) return backToIntake();
@@ -855,8 +859,6 @@ export async function registerCasualtyArrival(formData: FormData) {
     return backToIntake();
   }
 
-  const arrivalMode =
-    (ARRIVAL_MODES as readonly string[]).find((m) => m === arrivalModeRaw) ?? ARRIVAL_MODES[0];
   const arrivedAt = new Date();
   const sent = submissionOf(formData, "registerCasualtyArrival", staff.id);
 

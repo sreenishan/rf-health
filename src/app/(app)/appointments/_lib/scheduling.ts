@@ -176,9 +176,3 @@ export function withParams(
 export function minutesSince(from: Date, now: Date = new Date()): number {
   return Math.max(0, Math.floor((now.getTime() - from.getTime()) / 60_000));
 }
-
-/** "18 min" under an hour, "2 h 05 m" beyond it — a waiting time, read at a glance. */
-export function waitLabel(minutes: number): string {
-  if (minutes < 60) return `${minutes} min`;
-  return `${Math.floor(minutes / 60)} h ${pad(minutes % 60)} m`;
-}

@@ -88,6 +88,8 @@ async function fillAdmitForm(page: Page, encounterId: string, nthVacant: number)
   await expect(tile.locator('input[name="bedId"]')).toBeChecked();
   await page.locator('input[name="attendantName"]').fill("Murali Krishnan");
   await page.locator('input[name="attendantPhone"]').fill("9840012345");
+  // The admission type starts empty and is required (UI-B2-PREFILL): chosen as the old default was.
+  await page.locator('select[name="admissionType"]').selectOption("Planned");
   return bedNumber;
 }
 

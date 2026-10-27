@@ -62,7 +62,7 @@ export function QueueHeading({
         )}
       >
         <BedDouble size={15} strokeWidth={2} aria-hidden />
-        My Inpatients
+        Inpatients
       </Link>
     </header>
   );

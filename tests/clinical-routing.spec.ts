@@ -8,6 +8,7 @@ import {
   panel,
   rx,
   selectField,
+  startDischarge,
   switchRole,
 } from "./support/ui";
 import { RUN, registerPatient } from "./support/journey";
@@ -219,7 +220,8 @@ test("a doctor prescribes from the inpatient chart, and its notes name their sig
 
   // Nothing is pre-filled into the discharge summary. The drug is offered beside
   // the form and goes in only when the doctor adds it. (Not submitted: the
-  // seeded patient stays admitted.)
+  // seeded patient stays admitted.) The form sits behind "Start discharge" (D-43).
+  await startDischarge(page);
   const discharge = panel(page, /^Discharge$/);
   const medication = control(discharge, /^Discharge Medication/);
   await expect(medication).toHaveValue("");

@@ -61,7 +61,7 @@ export function RxFields({
   const form = chosen?.form ?? null;
 
   return (
-    <FieldGrid className="gap-y-3">
+    <FieldGrid className="gap-y-[12px]">
       <Field label="Drug" span={12} required>
         <Select name="drugId" value={choice} onChange={(e) => setChoice(e.target.value)} required>
           <option value="" disabled>
@@ -98,7 +98,11 @@ export function RxFields({
           />
         </Field>
       )}
-      <Field label="Dose" span={4} required>
+      {/* Sized for the pad at its narrowest (the side column at 1280, about 330px of
+          fields): a closed select cannot wrap, so Dose and Duration take half the
+          row and Frequency, whose choices are the longest, the whole row. Every
+          choice and "Choose…" then shows whole. */}
+      <Field label="Dose" span={6} required>
         <Select name="dose" defaultValue="" required>
           <option value="" disabled>
             Choose…
@@ -110,7 +114,7 @@ export function RxFields({
           ))}
         </Select>
       </Field>
-      <Field label="Frequency" span={8} required>
+      <Field label="Frequency" span={12} required>
         <Select name="frequency" defaultValue="" required>
           <option value="" disabled>
             Choose…
@@ -122,7 +126,7 @@ export function RxFields({
           ))}
         </Select>
       </Field>
-      <Field label="Duration" span={4} required>
+      <Field label="Duration" span={6} required>
         <Select name="duration" defaultValue="" required>
           <option value="" disabled>
             Choose…
@@ -134,7 +138,7 @@ export function RxFields({
           ))}
         </Select>
       </Field>
-      <Field label={quantityLabel(form, chosen !== null || notStocked)} span={4} required>
+      <Field label={quantityLabel(form, chosen !== null || notStocked)} span={6} required>
         <Input
           name="quantity"
           type="number"
@@ -146,11 +150,11 @@ export function RxFields({
         />
       </Field>
       {duplicate && (
-        <div className="col-span-12 rounded-[8px] border border-warn-border bg-warn-soft px-3 py-2">
-          <p className="text-[12px] leading-snug text-ink-2">
+        <div className="col-span-12 rounded-control border border-warn-border bg-warn-soft px-[12px] py-[8px]">
+          <p className="text-caption text-ink-2">
             {duplicate.drugName} is already on this prescription.
           </p>
-          <label className="mt-[6px] flex cursor-pointer items-start gap-[8px] text-[12.5px] font-medium text-ink">
+          <label className="mt-[6px] flex cursor-pointer items-start gap-[8px] text-label font-medium text-ink">
             <input
               type="checkbox"
               name="confirmDuplicate"

@@ -15,7 +15,17 @@ import {
   type NewPatient,
   type Registered,
 } from "./support/journey";
-import { control, fillField, fillRemainingRequired, pageShown, panel, rowFor, rx, selectField } from "./support/ui";
+import {
+  control,
+  fillField,
+  fillRemainingRequired,
+  pageShown,
+  panel,
+  rowFor,
+  rx,
+  selectField,
+  startDischarge,
+} from "./support/ui";
 
 /**
  * Owner decision, 20 Oct 2026: Enter never submits a consequential form.
@@ -253,6 +263,8 @@ async function admittedStay(page: Page, p: NewPatient): Promise<{ patient: Regis
   await form.locator('label:has(input[name="bedId"])').first().click();
   await form.locator('input[name="attendantName"]').fill("Murali Krishnan");
   await form.locator('input[name="attendantPhone"]').fill("9840012345");
+  // The admission type starts empty and is required (UI-B2-PREFILL): chosen as the old default was.
+  await form.locator('select[name="admissionType"]').selectOption("Planned");
   await form.getByRole("button", { name: "Confirm Admission" }).click();
   await page.waitForURL(/\/beds\?admitted=\d+$/);
 
@@ -471,6 +483,8 @@ test("admission: Enter in the attendant or advance fields reserves no bed and ad
   await bed.click();
   await attendant.fill("Murali Krishnan");
   await phone.fill("9840012345");
+  // The admission type starts empty and is required (UI-B2-PREFILL): chosen as the old default was.
+  await form.locator('select[name="admissionType"]').selectOption("Planned");
   await form.getByRole("button", { name: "Confirm Admission" }).click();
   await page.waitForURL(/\/beds\?admitted=\d+$/);
   await pageShown(page);
@@ -515,6 +529,8 @@ test("admission: Enter in Admitted On (a date and time field) reserves no bed an
   await bed.click();
   await attendant.fill("Arumugam Velu");
   await phone.fill("9840054321");
+  // The admission type starts empty and is required (UI-B2-PREFILL): chosen as the old default was.
+  await form.locator('select[name="admissionType"]').selectOption("Planned");
   await form.getByRole("button", { name: "Confirm Admission" }).click();
   await page.waitForURL(/\/beds\?admitted=\d+$/);
   await pageShown(page);
@@ -682,6 +698,9 @@ test("discharge: Enter in a one-line field of the summary discharges no one; Com
   const form = dischargeForm(page);
   await expectGuarded(form, "Complete Discharge");
   const fill = async () => {
+    // The form sits behind "Start discharge" (D-43); after the reload below it
+    // opens itself with the draft put back, and this leaves it open.
+    await startDischarge(page);
     await form.locator('select[name="dischargeType"]').selectOption({ index: 1 });
     await fillRemainingRequired(form, "Recovered, afebrile and ambulant.");
   };

@@ -160,7 +160,7 @@ export default async function FollowUpsPage({
     </Link>
   ) : canAccess(user.role, "/doctor") ? (
     <Link href="/doctor" className={buttonVariants({ variant: "secondary" })}>
-      Open My Queue
+      Open OPD Queue
     </Link>
   ) : canAccess(user.role, "/appointments") ? (
     <Link href="/appointments" className={buttonVariants({ variant: "secondary" })}>

@@ -1,30 +1,49 @@
 import Link from "next/link";
-import { BedDouble } from "lucide-react";
+import { BedDouble, CalendarClock, CheckCircle2, Gauge, Hourglass, LayoutGrid, Timer } from "lucide-react";
 import { eq, inArray } from "drizzle-orm";
 import { clinicalNote, consultant, db, encounter, patient } from "@/lib/db";
 import type { EncounterStatus } from "@/lib/constants";
 import { inr } from "@/lib/money";
-import { ageSex, cn, fmtDateTime } from "@/lib/utils";
+import { fmtDateTime, fmtElapsed } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { Badge, StatusBadge } from "@/components/ui/badge";
-import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Card } from "@/components/ui/card";
+import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
+import { FigureValue } from "@/components/ui/stat";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_860, stackCell } from "@/components/ui/stacked-table";
+import { PatientCell } from "@/components/patient-cell";
 import { boardTotals, loadBedBoard } from "../beds/board-data";
-import { countPending, Figure, FigureRule, OccupancyMeter } from "../beds/board-ui";
+import { countPending, OccupancyMeter, SummaryFigure } from "../beds/board-ui";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 const ADVISED: EncounterStatus = "admission_advised";
+const S = STACK_860;
 
-/** "3h 40m" / "2d 04h" — how long a request has been sitting in the queue. */
+/**
+ * How long a request has been sitting in the queue, in the one duration format
+ * (D12, UI-08: "45 min", "3 h 40 m", "2 d 4 h"; it was "3h 40m" / "2d 04h").
+ */
 function elapsed(from: Date, now: Date): string {
-  const mins = Math.max(0, Math.round((now.getTime() - from.getTime()) / 60_000));
-  const h = Math.floor(mins / 60);
-  if (h < 24) return `${h}h ${String(mins % 60).padStart(2, "0")}m`;
-  return `${Math.floor(h / 24)}d ${String(h % 24).padStart(2, "0")}h`;
+  return fmtElapsed((now.getTime() - from.getTime()) / 60_000);
 }
 
+/**
+ * The front desk's admission worklist: every visit a consultant has advised
+ * admission for, longest waiting first, with the beds that can take them.
+ *
+ * Laid out as the released worklists are (#20-#22, the OPD Queue): the figures
+ * that decide whether the queue can be cleared now on the shared figure card,
+ * then the queue itself with one identity cell per row (PatientCell, UI-06), so
+ * the consultant, the wait, the status and Admit stay in view at 1024px, then
+ * where there is room, ward by ward, on the same meter as the Bed Board.
+ *
+ * Test hooks: the subtitle's "N awaiting bed allocation" (dashboard.spec), one
+ * table row per request with the status word and an "Admit" link to
+ * /admissions/<id>/admit, and the ward meters' "N of M beds occupied".
+ */
 export default async function AdmissionsPage() {
   await requirePageAccess();
   const rows = await db
@@ -90,49 +109,61 @@ export default async function AdmissionsPage() {
         }
         actions={
           <Link href="/beds" className={buttonVariants({ variant: "secondary", size: "md" })}>
+            <LayoutGrid size={14} strokeWidth={2} aria-hidden />
             Bed Board
           </Link>
         }
       />
 
-      {/* The two figures that decide whether this queue can be cleared right
-          now: how many are waiting, and how much of the hospital is free. */}
-      <StatStrip className="gap-x-6 py-2.5">
-        <Figure
-          label="Awaiting Bed"
-          value={queue.length}
-          tone={queue.length > 0 ? "warn" : "muted"}
-        />
-        <FigureRule />
-        <Figure
-          label="Longest Wait"
-          value={queue.length === 0 ? "–" : elapsed(queue[0].advisedAt, now)}
-          tone="muted"
-        />
-        <FigureRule />
-        <Figure label="Beds Vacant" value={totals.vacant} />
-        <FigureRule />
-        <Figure
-          label="Occupancy"
-          value={totals.percent}
-          unit="%"
-          tone={totals.percent >= 90 ? "critical" : "default"}
-          after={
-            <OccupancyMeter
-              occupied={totals.occupied}
-              pending={pendingTotal}
-              total={totals.total}
-              className="w-[132px]"
+      {/* ── Summary ─────────────────────────────────────────────────────────
+          The four figures that decide whether this queue can be cleared right
+          now: how many are waiting and for how long, and how much of the
+          hospital is free. The shared figure card (the OPD Queue's look, #22):
+          two cells a row on a phone, four from a 560px card up; the
+          separators are the card's hairline showing through a 1px gap. */}
+      <section aria-label="Admission summary" className="@container mb-[20px]">
+        <Card as="div">
+          <ul className="grid grid-cols-2 gap-px bg-line @min-[560px]:grid-cols-4">
+            <SummaryFigure
+              label="Awaiting Bed"
+              icon={Hourglass}
+              value={queue.length}
+              tone={queue.length > 0 ? "warn" : "quiet"}
             />
-          }
-        />
-      </StatStrip>
+            <SummaryFigure
+              label="Longest Wait"
+              icon={Timer}
+              value={queue.length === 0 ? "–" : elapsed(queue[0].advisedAt, now)}
+              tone="quiet"
+            />
+            <SummaryFigure label="Beds Vacant" icon={CheckCircle2} value={totals.vacant} />
+            <SummaryFigure
+              label="Occupancy"
+              icon={Gauge}
+              value={totals.percent}
+              unit="%"
+              tone={totals.percent >= 90 ? "critical" : "default"}
+            >
+              <OccupancyMeter
+                occupied={totals.occupied}
+                pending={pendingTotal}
+                total={totals.total}
+                className="mt-[10px] w-full max-w-[220px]"
+              />
+            </SummaryFigure>
+          </ul>
+        </Card>
+      </section>
 
-      <div className="space-y-4">
-        <Panel bodyClassName="p-0">
+      <div className="space-y-stack">
+        <Panel
+          title="Awaiting Bed Allocation"
+          note={queue.length > 0 ? "longest waiting first" : undefined}
+          bodyClassName="p-0"
+        >
           {queue.length === 0 ? (
             <EmptyState
-              icon={<BedDouble size={28} strokeWidth={1.5} />}
+              icon={<BedDouble strokeWidth={1.5} />}
               title="No admission requests"
               message="A patient appears here the moment a consultant advises admission from the consultation screen. Front desk then allocates a bed and collects the advance."
               action={
@@ -142,106 +173,131 @@ export default async function AdmissionsPage() {
               }
             />
           ) : (
-            <Table>
-              <THead>
-                <TR>
-                  <TH>Patient</TH>
-                  <TH>Age / Sex</TH>
-                  <TH>Department</TH>
-                  <TH>Consultant</TH>
-                  <TH>Advised</TH>
-                  <TH numeric>Waiting</TH>
-                  <TH>Status</TH>
-                  <TH className="text-right">Action</TH>
-                </TR>
-              </THead>
-              <TBody>
-                {queue.map((r) => (
-                  <TR key={r.encounterId}>
-                    <TD>
-                      <Link
-                        href={`/patients/${r.patientId}`}
-                        className="font-medium text-ink hover:text-accent hover:underline"
+            // A table from 860px of card (a 1024 window gives it about 900px); below
+            // that each request is a stacked record (STACK_860), so the wait, the
+            // status and Admit never go behind a sideways scroll on a tablet or phone.
+            <div className="@container">
+              <Table aria-label="Admission requests" role="table" className={S.table}>
+                <THead role="rowgroup" className={S.head}>
+                  <tr role="row">
+                    <TH role="columnheader">Patient</TH>
+                    <TH role="columnheader">Consultant</TH>
+                    <TH role="columnheader">Advised</TH>
+                    <TH role="columnheader" numeric>
+                      Waiting
+                    </TH>
+                    <TH role="columnheader">Status</TH>
+                    <TH role="columnheader" className="text-right">
+                      Action
+                    </TH>
+                  </tr>
+                </THead>
+                <TBody role="rowgroup" className={S.body}>
+                  {queue.map((r) => (
+                    <TR key={r.encounterId} role="row" className={S.row}>
+                      <td role="cell" className={stackCell(S, { full: true }, "@min-[860px]:py-[10px]")}>
+                        {/* One identity cell (UI-06): the name opens the record; the
+                            UHID, age / sex and the advising department under it. */}
+                        <PatientCell
+                          name={r.patientName}
+                          href={`/patients/${r.patientId}`}
+                          uhid={r.uhid}
+                          age={r.age}
+                          sex={r.sex}
+                          department={r.department}
+                        />
+                      </td>
+                      <td role="cell" data-label="Consultant" className={stackCell(S, { label: true }, "text-ink-2")}>
+                        {r.consultantName}
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Advised"
+                        className={stackCell(S, { label: true }, "text-label tnum text-ink-2 @min-[860px]:whitespace-nowrap")}
                       >
-                        {r.patientName}
-                      </Link>
-                      <span className="block font-mono text-[11.5px] tnum text-ink-3">{r.uhid}</span>
-                    </TD>
-                    <TD className="tnum whitespace-nowrap">{ageSex(r.age, r.sex)}</TD>
-                    <TD>{r.department}</TD>
-                    <TD>{r.consultantName}</TD>
-                    <TD className="tnum whitespace-nowrap text-ink-2">
-                      {fmtDateTime(r.advisedAt)}
-                    </TD>
-                    <TD numeric className="whitespace-nowrap font-medium">
-                      {elapsed(r.advisedAt, now)}
-                    </TD>
-                    <TD>
-                      <span className="flex flex-wrap items-center gap-[6px]">
-                        <StatusBadge status={r.status} />
-                        {heldBed.has(r.encounterId) && (
-                          <Badge tone="done">Bed {heldBed.get(r.encounterId)} reserved</Badge>
-                        )}
-                      </span>
-                    </TD>
-                    <TD className="text-right">
-                      <Link
-                        href={`/admissions/${r.encounterId}/admit`}
-                        className={buttonVariants({ variant: "primary", size: "sm" })}
+                        {fmtDateTime(r.advisedAt)}
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Waiting"
+                        className={stackCell(S, { label: true }, "tnum font-semibold @min-[860px]:whitespace-nowrap @min-[860px]:text-right")}
                       >
-                        Admit
-                      </Link>
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
+                        {elapsed(r.advisedAt, now)}
+                      </td>
+                      <td role="cell" data-label="Status" className={stackCell(S, { label: true })}>
+                        <span className="flex flex-wrap items-center gap-[6px]">
+                          <StatusBadge status={r.status} />
+                          {heldBed.has(r.encounterId) && (
+                            <Badge tone="done" icon={<CalendarClock strokeWidth={2.25} />}>
+                              Bed {heldBed.get(r.encounterId)} reserved
+                            </Badge>
+                          )}
+                        </span>
+                      </td>
+                      {/* Stacked, Admit is the record's last row (never a fact's column, where it read as part
+                          of Advised), full width on a phone as on the queue lists. */}
+                      <td role="cell" className={stackCell(S, { end: true }, "@min-[600px]:col-span-3")}>
+                        <Link
+                          href={`/admissions/${r.encounterId}/admit`}
+                          className={buttonVariants({
+                            variant: "primary",
+                            size: "sm",
+                            className: "w-full @min-[600px]:w-auto",
+                          })}
+                        >
+                          Admit
+                        </Link>
+                      </td>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </div>
           )}
         </Panel>
 
         {/* What the clerk needs before opening a request: where there is room,
-            and what that room costs. Same board read, same meter as /beds. */}
+            and what that room costs. Same board read, same meter as /beds. One
+            ward a row on a phone, two from a 480px card (two by two for four
+            wards on a tablet) and up to four from 680px, each growing to fill
+            its row, so no ward is left alone beside a gap. */}
         <Panel
           title="Where There Is Room"
-          actions={
-            <span className="microlabel">
+          note={
+            <span className="tnum">
               {totals.vacant} of {totals.total} vacant
             </span>
           }
           bodyClassName="p-0"
         >
-          <ul className="grid grid-cols-2 lg:grid-cols-4">
+          <ul className="@container flex flex-wrap gap-px bg-line">
             {board.map((w) => (
               <li
                 key={w.id}
-                className="flex items-center gap-3 border-b border-line px-[20px] py-2.5 lg:border-b-0 lg:border-r lg:last:border-r-0"
+                className="flex min-w-0 flex-1 basis-full flex-col bg-surface px-gutter-sm py-[14px] sm:px-[18px] @min-[480px]:basis-[40%] @min-[680px]:basis-[20%]"
               >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12.5px] font-medium leading-tight text-ink">
-                    {w.name}
-                  </span>
-                  <span className="tnum mt-0.5 block text-[11px] leading-tight text-ink-3">
-                    {inr(w.dailyRate)}/day
-                  </span>
+                {/* The rate drops under the name when the cell is narrow; neither is cut. The meter and the
+                    count sit at the foot of the cell (mt-auto), so they line up across a row whether or not a
+                    ward's rate wrapped under its name. */}
+                <span className="mb-[10px] flex flex-wrap items-baseline justify-between gap-x-[10px] gap-y-[2px]">
+                  <span className="min-w-0 break-words text-body font-semibold text-ink">{w.name}</span>
+                  <span className="shrink-0 text-label tnum text-ink-3">{inr(w.dailyRate)}/day</span>
                 </span>
                 <OccupancyMeter
                   occupied={w.occupied}
                   pending={countPending(w.beds)}
                   total={w.total}
-                  className="w-[56px]"
+                  className="mt-auto w-full"
                 />
-                <span className="w-[62px] shrink-0 text-right">
-                  <span
-                    className={cn(
-                      "tnum block text-[13px] font-semibold leading-tight",
-                      // A full ward is the one thing on this list that changes
-                      // what the clerk can do next.
-                      w.vacant === 0 ? "text-critical" : "text-ink"
-                    )}
-                  >
-                    {w.vacant} of {w.total}
-                  </span>
-                  <span className="microlabel block leading-tight">vacant</span>
+                <span className="mt-[8px] flex items-baseline gap-[6px]">
+                  {/* A full ward is the one thing on this list that changes
+                      what the clerk can do next. */}
+                  <FigureValue
+                    value={`${w.vacant} of ${w.total}`}
+                    size="xs"
+                    tone={w.vacant === 0 ? "critical" : "default"}
+                  />
+                  <span className="microlabel">vacant</span>
                 </span>
               </li>
             ))}

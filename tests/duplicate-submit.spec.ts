@@ -1,7 +1,8 @@
 import { expect, test, type APIResponse, type Locator, type Page } from "@playwright/test";
 import { ALREADY_SENT, SUBMISSION_FIELD } from "../src/lib/submission-token";
-import { fillRemainingRequired, pageShown, panel, rowFor, rx } from "./support/ui";
+import { fillRemainingRequired, pageShown, panel, rowFor, rx, startDischarge } from "./support/ui";
 import { assertPasswordWritesAllowed, freshPassword } from "./support/passwords";
+import { chooseReceiverAndMode } from "./support/casualty";
 import {
   RUN,
   bookWalkIn,
@@ -255,12 +256,14 @@ test("registration sent again lands on the patient that very form registered, no
   expect(await patientsWithPhone(page, p.phone)).toBe(3);
 });
 
-/** The casualty intake for a registered patient, filled: acuity and complaint. */
+/** The casualty intake for a registered patient, filled: acuity and complaint, a consultant and the arrival mode. */
 async function filledArrival(page: Page, p: Registered, complaint: string): Promise<Locator> {
   await open(page, `/emergency/new?patientId=${p.id}`);
   const form = page.locator('form:has(input[name="level"])');
   await form.locator("label").filter({ hasText: "Red: immediate" }).click();
   await form.locator('input[name="complaint"]').fill(complaint);
+  // Both start empty since D-35 and CR-P1.
+  await chooseReceiverAndMode(form);
   return form;
 }
 
@@ -625,6 +628,8 @@ test("inpatient stays: OPD vitals, admission advised, nursing notes, ward vitals
     await page.locator('label:has(input[name="bedId"])').first().click();
     await page.locator('input[name="attendantName"]').fill("Selvi Murugesan");
     await page.locator('input[name="attendantPhone"]').fill("9840156723");
+    // The admission type starts empty and is required (UI-B2-PREFILL): chosen as the old default was.
+    await page.locator('select[name="admissionType"]').selectOption("Planned");
     await page.getByRole("button", { name: "Confirm Admission" }).click();
     await page.waitForURL(/\/beds\?admitted=\d+/);
   }
@@ -709,6 +714,8 @@ test("inpatient stays: OPD vitals, admission advised, nursing notes, ward vitals
 
     await test.step(`discharge, ${s.mode}`, async () => {
       await open(page, chart);
+      // The form sits behind "Start discharge" (D-43).
+      await startDischarge(page);
       const form = page.locator('form:has(select[name="dischargeType"])');
       await form.locator('select[name="dischargeType"]').selectOption({ index: 1 });
       await fillRemainingRequired(form, "Recovered; discharged on oral antibiotics with review in one week.");

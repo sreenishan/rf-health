@@ -174,6 +174,421 @@ async function someAppointment(page: Page): Promise<string | null> {
   return null;
 }
 
+/** The first link on a page whose href matches `shape` (a record of a list), or null when the list is empty. */
+async function firstLink(page: Page, listPath: string, shape: RegExp, selector = '#main-content a[href^="/"]'): Promise<string | null> {
+  await page.goto(listPath);
+  await pageShown(page);
+  const hrefs = await page.locator(selector).evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
+  return hrefs.find((h) => shape.test(h)) ?? null;
+}
+
+/** Rules 1 to 3 at every laptop width, the 1024 window with the labelled rail open, and a tablet and a phone. */
+async function everyWidth(page: Page, context: BrowserContext, path: string): Promise<Check> {
+  const problems: string[] = [];
+  let checked = 0;
+  for (const w of [...LAPTOPS, ...TABLET_AND_PHONE]) {
+    // From 1024 no table may scroll sideways; below it the tables stack (STACK_640, STACK_500, STACK_860).
+    const r = await check(page, path, w, true);
+    problems.push(...r.problems);
+    checked += r.checked;
+  }
+  await keepRailOpen(context, page);
+  const narrow = await check(page, path, 1024, true);
+  problems.push(...narrow.problems.map((p) => `${p} (rail kept open)`));
+  await context.clearCookies({ name: SIDEBAR_COOKIE });
+  return { checked: checked + narrow.checked, problems };
+}
+
+/** The widths the note is checked at: the tablet-landscape full-width note, the two side-by-side laptops, a wide desktop. */
+const NOTE_WIDTHS = [1024, 1280, 1440, 1920] as const;
+
+type NoteCheck = { checked: number; generalExamination: number; problems: string[] };
+
+/**
+ * Rule 5, for a clinical note being written (the forms that post a `templateKey`) and the prescription and
+ * follow-up choices beside it: a one-line field cannot wrap its prompt and a closed select cannot wrap its
+ * choice, so each must fit its box. Every prompt (an input's placeholder, in the font the page draws it in)
+ * and every choice of every select (not only the one chosen, since a choice once made must read whole too)
+ * is measured against the box's content width. Textareas wrap, so they are not measured. The drug and
+ * investigation lists are master data and are left out.
+ */
+async function promptsAndChoices(page: Page): Promise<NoteCheck> {
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  return page.evaluate(() => {
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    const problems: string[] = [];
+    let checked = 0;
+    let generalExamination = 0;
+
+    const widthOf = (text: string, cs: CSSStyleDeclaration, size: string) => {
+      ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${size} ${cs.fontFamily}`;
+      return ctx.measureText(text).width;
+    };
+    const room = (el: HTMLElement, cs: CSSStyleDeclaration) =>
+      el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const nameOf = (el: HTMLElement) =>
+      (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.textContent?.replace(/\s+/g, " ").trim()) ||
+      el.getAttribute("name") ||
+      "a field";
+
+    const notes = [...document.querySelectorAll<HTMLFormElement>('#main-content form:has(input[name="templateKey"])')];
+    const fields = new Set<HTMLElement>();
+    for (const form of notes) {
+      form.querySelectorAll<HTMLElement>('input[placeholder]:not([type="hidden"]), select').forEach((el) => fields.add(el));
+    }
+    document
+      .querySelectorAll<HTMLElement>(
+        '#main-content select[name="dose"], #main-content select[name="frequency"], #main-content select[name="duration"], #main-content select[name="dueIn"]'
+      )
+      .forEach((el) => fields.add(el));
+
+    for (const el of fields) {
+      if (!el.checkVisibility()) continue;
+      const cs = getComputedStyle(el);
+      const box = room(el, cs);
+      checked += 1;
+      if (el instanceof HTMLSelectElement) {
+        const section = el.closest("section")?.querySelector("h3")?.textContent ?? "";
+        if (/general examination/i.test(section)) generalExamination += 1;
+        for (const o of el.options) {
+          const text = o.text.trim();
+          const w = widthOf(text, cs, cs.fontSize);
+          if (w > box + 0.5) problems.push(`${nameOf(el)}: the choice "${text}" is ${w.toFixed(0)}px in a ${box.toFixed(0)}px box`);
+        }
+      } else {
+        const input = el as HTMLInputElement;
+        // The prompt is drawn in the placeholder's own size (a step smaller in the note); where the browser does
+        // not report it, the field's own size, which is the stricter test.
+        const ph = getComputedStyle(input, "::placeholder");
+        const size = ph.fontSize || cs.fontSize;
+        // A number field keeps room for its spin buttons, shown on hover.
+        const usable = box - (input.type === "number" ? 16 : 0);
+        const w = widthOf(input.placeholder, cs, size);
+        if (w > usable + 0.5) {
+          problems.push(`${nameOf(el)}: the prompt "${input.placeholder}" is ${w.toFixed(0)}px in a ${usable.toFixed(0)}px box`);
+        }
+      }
+    }
+    return { checked, generalExamination, problems };
+  });
+}
+
+/** The first of a list's links (matching `shape`) whose page has a note still to write: the form that posts a `templateKey`. */
+async function noteToWrite(page: Page, listPath: string, shape: RegExp): Promise<string | null> {
+  await page.goto(listPath);
+  await pageShown(page);
+  const hrefs = [
+    ...new Set(
+      (await page.locator('#main-content a[href^="/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))).filter(
+        (h) => shape.test(h)
+      )
+    ),
+  ];
+  for (const href of hrefs.slice(0, 8)) {
+    await page.goto(href);
+    await pageShown(page);
+    if ((await page.locator('#main-content form input[name="templateKey"]').count()) > 0) return href;
+  }
+  return null;
+}
+
+/**
+ * The note in the narrow side-by-side column: at 1280 and 1440 the consultation note cut its approved prompts
+ * ("How long, as the pa") and its General Examination choices ("Sel", "Selec"), and the order pad its Dose
+ * ("Choose."). Each field's form width now fits its prompt and its choices; this locks that at 1024, 1280, 1440
+ * and 1920. READ ONLY: a note is opened, never typed into or signed.
+ */
+test.describe("nothing in a clinical note being written is cut off", () => {
+  test("/doctor/consult/[id]: every prompt and every choice, the General Examination's included, shows whole", async ({ page }) => {
+    await signInAs(page, "doctor");
+    const consult = await noteToWrite(page, "/doctor", /^\/doctor\/consult\/\d+$/);
+    test.skip(!consult, "no visit with a note still to write on the doctor's queue in the current demo data");
+
+    const problems: string[] = [];
+    for (const w of NOTE_WIDTHS) {
+      await page.setViewportSize({ width: w, height: HEIGHT });
+      await page.goto(consult!);
+      await pageShown(page);
+      const r = await promptsAndChoices(page);
+      expect(r.checked, `the note's fields were found to check at ${w}px`).toBeGreaterThan(0);
+      // The templates with a General Examination section show its choices at every width.
+      if ((await page.locator("#main-content section h3", { hasText: /^General Examination$/i }).count()) > 0) {
+        expect(r.generalExamination, `the General Examination choices were checked at ${w}px`).toBeGreaterThan(0);
+      }
+      problems.push(...r.problems.map((p) => `${consult} at ${w}px: ${p}`));
+    }
+    expect(problems).toEqual([]);
+  });
+
+  test("/doctor/inpatients/[id]: the ward round note's prompts and choices show whole", async ({ page }) => {
+    await signInAs(page, "doctor");
+    const chart = await noteToWrite(page, "/doctor/inpatients", /^\/doctor\/inpatients\/\d+$/);
+    test.skip(!chart, "no inpatient with a round note to write for the doctor in the current demo data");
+
+    const problems: string[] = [];
+    for (const w of NOTE_WIDTHS) {
+      await page.setViewportSize({ width: w, height: HEIGHT });
+      await page.goto(chart!);
+      await pageShown(page);
+      const r = await promptsAndChoices(page);
+      expect(r.checked, `the round note's fields were found to check at ${w}px`).toBeGreaterThan(0);
+      problems.push(...r.problems.map((p) => `${chart} at ${w}px: ${p}`));
+    }
+    expect(problems).toEqual([]);
+  });
+});
+
+/**
+ * The released OPD Queue (Wave 1) at 1440: the "You" marker beside the doctor's name widened the Consultant
+ * column, the table took the width from Patient and Vitals, and "Awaiting vitals" and "Casualty" wrapped, so the
+ * rows grew. In the table the marker now sits under the name: it starts the line below the name (adding no
+ * width to the column), and the Consultant cell is no taller than the Patient cell beside it (adding no height
+ * to the row). Checked wherever the queue is a table (1440 when the card is wide enough, and 1920). READ ONLY.
+ */
+test("/doctor: in the table, the You marker adds no width to the Consultant column and no height to the row", async ({ page }) => {
+  await signInAs(page, "doctor");
+  const problems: string[] = [];
+  let marked = 0;
+  for (const w of [1440, 1920]) {
+    await page.setViewportSize({ width: w, height: HEIGHT });
+    await page.goto("/doctor");
+    await pageShown(page);
+    if (!(await page.locator("#main-content thead").first().isVisible())) continue; // compact rows at this width
+    const r = await page.evaluate(() => {
+      const out: string[] = [];
+      let n = 0;
+      for (const you of document.querySelectorAll<HTMLElement>("#main-content tbody [data-you]")) {
+        n += 1;
+        const row = you.closest("tr")!;
+        const consultant = you.parentElement!;
+        // The Patient cell's block: the name (the row's first link), the UHID and any triage line.
+        const first = row.querySelector<HTMLElement>('a[href^="/doctor/consult/"]')!;
+        const patient = first.closest("div")!;
+        const name = document.createRange();
+        name.selectNodeContents(consultant.firstChild!);
+        const [y, c, p, t] = [you, consultant, patient].map((e) => e.getBoundingClientRect()).concat(name.getBoundingClientRect());
+        const who = (first.textContent ?? "a row").trim();
+        if (y.top < t.bottom - 0.5) out.push(`${who}: the marker sits beside the name, so it widens the Consultant column`);
+        if (c.height > p.height + 0.5) out.push(`${who}: the Consultant cell is ${c.height.toFixed(0)}px, taller than the patient's ${p.height.toFixed(0)}px`);
+      }
+      return { n, out };
+    });
+    marked += r.n;
+    problems.push(...r.out.map((p) => `/doctor at ${w}px: ${p}`));
+  }
+  test.skip(marked === 0, "no visit of the doctor's own on the queue in table form in the current demo data");
+  expect(problems).toEqual([]);
+});
+
+/**
+ * A bed out of service says why, in full: the Bed Board cut "Electrical or call-bell fault" to "Electrical or
+ * call-bell f…" at 1024, 1280 and 1440, and the admit picker clamped "Maintenance: Electrical or call-bell…" at
+ * 768 and 1024. A tile's reason (from its title, "<bed> · Maintenance <reason>" on the board, "<bed> ·
+ * Maintenance: <reason>" in the picker) must be in the tile's text, with the element holding it neither cut by
+ * the tile nor clamped. READ ONLY.
+ */
+test.describe("a bed's maintenance reason is never cut", () => {
+  /** Problems with the reason on every maintenance tile matching `tiles`, its reason read from the title by `reason`. */
+  async function reasonsCut(page: Page, tiles: string, reason: string): Promise<{ checked: number; problems: string[] }> {
+    return page.evaluate(
+      ([sel, rx]) => {
+        const problems: string[] = [];
+        let checked = 0;
+        for (const tile of document.querySelectorAll<HTMLElement>(sel)) {
+          const m = new RegExp(rx).exec(tile.getAttribute("title") ?? "");
+          if (!m) continue;
+          checked += 1;
+          const text = m[1].trim();
+          // The innermost element holding the reason (its line, not the well around it).
+          const holder = [...tile.querySelectorAll<HTMLElement>("span")].filter((s) => (s.textContent ?? "").includes(text)).pop();
+          if (!holder) {
+            problems.push(`${tile.title}: the reason is not in the tile's text`);
+            continue;
+          }
+          const t = tile.getBoundingClientRect();
+          const h = holder.getBoundingClientRect();
+          if (h.bottom > t.bottom + 0.5 || h.right > t.right + 0.5) problems.push(`${tile.title}: the reason runs past the tile`);
+          if (holder.scrollWidth > holder.clientWidth + 0.5 || holder.scrollHeight > holder.clientHeight + 0.5) {
+            problems.push(`${tile.title}: the reason is cut inside its line ("${(holder.textContent ?? "").trim()}")`);
+          }
+        }
+        return { checked, problems };
+      },
+      [tiles, reason] as const
+    );
+  }
+
+  test("/beds: the Bed Board shows a maintenance reason in full at 1024, 1280 and 1440", async ({ page, context }) => {
+    await signInAs(page, "front_desk");
+    const problems: string[] = [];
+    let checked = 0;
+    const widths: [number, boolean][] = [[1024, false], [1280, false], [1440, false], [1024, true]];
+    for (const [w, railOpen] of widths) {
+      if (railOpen) await keepRailOpen(context, page);
+      await page.setViewportSize({ width: w, height: HEIGHT });
+      await page.goto("/beds");
+      await pageShown(page);
+      const r = await reasonsCut(page, '#main-content a[href^="/beds/"][title*="· Maintenance "]', "· Maintenance (.+)$");
+      checked += r.checked;
+      problems.push(...r.problems.map((p) => `/beds at ${w}px${railOpen ? " (rail kept open)" : ""}: ${p}`));
+    }
+    await context.clearCookies({ name: SIDEBAR_COOKIE });
+    test.skip(checked === 0, "no bed under maintenance with a reason in the current demo data");
+    expect(problems).toEqual([]);
+  });
+
+  test("/admissions/[id]/admit: the bed picker shows a maintenance reason in full at 768, 1024 and 1280", async ({ page }) => {
+    await signInAs(page, "front_desk");
+    const admit = await firstLink(page, "/admissions", /^\/admissions\/\d+\/admit$/, '#main-content a[href$="/admit"]');
+    test.skip(!admit, "no admission request in the current demo data");
+    const problems: string[] = [];
+    let checked = 0;
+    for (const w of [768, 1024, 1280]) {
+      await page.setViewportSize({ width: w, height: HEIGHT });
+      await page.goto(admit!);
+      await pageShown(page);
+      const r = await reasonsCut(page, '#main-content [aria-disabled="true"][title*="· Maintenance: "]', "· Maintenance: (.+)$");
+      checked += r.checked;
+      problems.push(...r.problems.map((p) => `${admit} at ${w}px: ${p}`));
+    }
+    test.skip(checked === 0, "no bed under maintenance with a reason in the picker in the current demo data");
+    expect(problems).toEqual([]);
+  });
+});
+
+/**
+ * A stacked record captions each fact once: the recorder's cell reads "Recorded by <name>" (or "Recorder not
+ * recorded") by itself, so it carries no "RECORDED BY" caption above it (the Ward Chart's vitals and nursing notes,
+ * and the bed page's vitals, at 768 and 390). READ ONLY.
+ */
+test("stacked vitals and nursing notes say 'Recorded by' once", async ({ page }) => {
+  await signInAs(page, "nurse");
+  const chart = await firstLink(page, "/nurse/inpatients", /^\/nurse\/inpatients\/\d+$/);
+  const bed = await firstLink(page, "/beds", /^\/beds\/\d+$/, '#main-content a[href^="/beds/"][title*="("]');
+  test.skip(!chart && !bed, "no patient in the wards in the current demo data");
+  const problems: string[] = [];
+  let checked = 0;
+  for (const path of [chart, bed].filter((p): p is string => !!p)) {
+    for (const w of TABLET_AND_PHONE) {
+      await page.setViewportSize({ width: w, height: HEIGHT });
+      await page.goto(path);
+      await pageShown(page);
+      const r = await page.evaluate(() => {
+        const out: string[] = [];
+        let n = 0;
+        for (const cell of document.querySelectorAll<HTMLElement>('#main-content tbody [role="cell"]')) {
+          const text = (cell.textContent ?? "").trim();
+          if (!/^(Recorded by |Recorder not recorded)/.test(text)) continue;
+          n += 1;
+          // The caption is the cell's `data-label` drawn by CSS: drawn when ::before has content.
+          const caption = getComputedStyle(cell, "::before").content;
+          const drawn = caption !== "none" && caption !== "normal" && caption !== "";
+          if (drawn && (/recorded by/i.test(caption) || /recorded by/i.test(cell.dataset.label ?? ""))) {
+            out.push(`"${text}" carries the caption ${caption}`);
+          }
+        }
+        return { n, out };
+      });
+      checked += r.n;
+      problems.push(...r.out.map((p) => `${path} at ${w}px: ${p}`));
+    }
+  }
+  test.skip(checked === 0, "no recorded reading or note in the current demo data");
+  expect(problems).toEqual([]);
+});
+
+/**
+ * Waves 3 and 4 (the clinical, ward, bed, admission and surgery screens): the clip probe found their tables
+ * scrolling sideways with data or a control behind the scroll (Admission Requests at 768 and 390, the doctor's
+ * chart Vitals at 1280, the bed page's and the ward chart's histories and the patient pickers at 390). Each now
+ * fits from 1024 and stacks its records below it; this locks that at 1440, 1280, 1024 (also with the rail open),
+ * 768 and 390. READ ONLY.
+ */
+test.describe("nothing in a clinical or ward table is cut off", () => {
+  test("/admissions: the wait, the status and Admit stay in view; on a phone each request is a stacked record", async ({
+    page,
+    context,
+  }) => {
+    await signInAs(page, "front_desk");
+    await page.goto("/admissions");
+    await pageShown(page);
+    test.skip((await page.locator("#main-content tbody tr").count()) === 0, "no admission request in the current demo data");
+
+    const { checked, problems } = await everyWidth(page, context, "/admissions");
+    expect(checked, "Admit and the status badges were found to check").toBeGreaterThan(0);
+    expect(problems).toEqual([]);
+
+    await page.setViewportSize({ width: PHONE, height: HEIGHT });
+    await page.goto("/admissions");
+    await pageShown(page);
+    const requests = page.getByRole("table", { name: "Admission requests" });
+    await expect(requests.locator("thead")).toBeHidden();
+    const admit = requests.getByRole("link", { name: "Admit", exact: true }).first();
+    await admit.scrollIntoViewIfNeeded();
+    await expect(admit).toBeInViewport({ ratio: 1 });
+  });
+
+  test("/beds/[id], occupied: the vitals and the clinical notes fit or stack", async ({ page, context }) => {
+    await signInAs(page, "nurse");
+    // An occupied tile's title names the patient and the UHID in brackets.
+    const bed = await firstLink(page, "/beds", /^\/beds\/\d+$/, '#main-content a[href^="/beds/"][title*="("]');
+    test.skip(!bed, "no occupied bed in the current demo data");
+    const { problems } = await everyWidth(page, context, bed!);
+    expect(problems).toEqual([]);
+  });
+
+  test("/nurse/inpatients/[id]: the Nursing Notes and the Vitals Chart fit or stack", async ({ page, context }) => {
+    await signInAs(page, "nurse");
+    const chart = await firstLink(page, "/nurse/inpatients", /^\/nurse\/inpatients\/\d+$/);
+    test.skip(!chart, "no patient in the wards in the current demo data");
+    const { problems } = await everyWidth(page, context, chart!);
+    expect(problems).toEqual([]);
+  });
+
+  test("/doctor/inpatients/[id]: the side column's vitals history keeps SpO₂ in view at 1280", async ({ page, context }) => {
+    await signInAs(page, "doctor");
+    const chart = await firstLink(page, "/doctor/inpatients", /^\/doctor\/inpatients\/\d+$/);
+    test.skip(!chart, "no inpatient for the doctor in the current demo data");
+    const { problems } = await everyWidth(page, context, chart!);
+    expect(problems).toEqual([]);
+  });
+
+  test("/surgeries: every list keeps the status and Open in view, a cancelled case's reason included", async ({ page, context }) => {
+    await signInAs(page, "doctor");
+    const problems: string[] = [];
+    let lists = 0;
+    for (const tab of ["scheduled", "ready", "awaiting", "pending", "completed", "closed"]) {
+      const path = `/surgeries?tab=${tab}`;
+      await page.goto(path);
+      await pageShown(page);
+      if ((await page.locator("#main-content tbody tr").count()) === 0) continue;
+      lists += 1;
+      problems.push(...(await everyWidth(page, context, path)).problems);
+    }
+    test.skip(lists === 0, "no surgery case in the current demo data");
+    expect(problems).toEqual([]);
+  });
+
+  // The patient pickers: Casualty Arrival and Book Appointment share Wave 2's PatientPicker; Plan Surgery has its own.
+  for (const [role, path] of [
+    ["nurse", "/emergency/new"],
+    ["doctor", "/surgeries/new"],
+    ["front_desk", "/appointments/new"],
+  ] as const) {
+    test(`${path}: the patient picker keeps every match's facts in view; on a phone each match is a stacked record`, async ({
+      page,
+      context,
+    }) => {
+      await signInAs(page, role);
+      await page.goto(path);
+      await pageShown(page);
+      test.skip((await page.locator("#main-content tbody tr").count()) === 0, "no patient listed by the picker");
+      const { problems } = await everyWidth(page, context, path);
+      expect(problems).toEqual([]);
+    });
+  }
+});
+
 test.describe("nothing in a table is cut off", () => {
   test("/follow-ups: Book, Cancel, Open and the status stay inside the card, from a phone to 1440", async ({ page, context }) => {
     await signInAs(page, "front_desk");

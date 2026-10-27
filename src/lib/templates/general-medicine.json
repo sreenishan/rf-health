@@ -12,20 +12,22 @@
           "type": "textarea",
           "span": 12,
           "required": true,
-          "placeholder": "e.g. Fever with chills for 4 days, generalised weakness"
+          "placeholder": "Each complaint with its duration, in the patient's own words"
         },
         {
           "key": "duration",
           "label": "Duration",
           "type": "text",
           "span": 4,
-          "placeholder": "e.g. 4 days"
+          "formSpan": 6,
+          "placeholder": "How long, as the patient gives it"
         },
         {
           "key": "onset",
           "label": "Onset",
           "type": "select",
           "span": 4,
+          "formSpan": 6,
           "options": ["Sudden", "Gradual", "Insidious"]
         },
         {
@@ -33,6 +35,7 @@
           "label": "Progression",
           "type": "select",
           "span": 4,
+          "formSpan": 6,
           "options": ["Improving", "Static", "Worsening"]
         }
       ]
@@ -73,10 +76,10 @@
           "span": 4,
           "options": ["Stable", "Fair", "Ill-looking", "Toxic"]
         },
-        { "key": "pallor", "label": "Pallor", "type": "select", "span": 2, "options": ["Absent", "Present"] },
-        { "key": "icterus", "label": "Icterus", "type": "select", "span": 2, "options": ["Absent", "Present"] },
-        { "key": "cyanosis", "label": "Cyanosis", "type": "select", "span": 2, "options": ["Absent", "Present"] },
-        { "key": "oedema", "label": "Oedema", "type": "select", "span": 2, "options": ["Absent", "Present"] }
+        { "key": "pallor", "label": "Pallor", "type": "select", "span": 2, "formSpan": 4, "options": ["Absent", "Present"] },
+        { "key": "icterus", "label": "Icterus", "type": "select", "span": 2, "formSpan": 4, "options": ["Absent", "Present"] },
+        { "key": "cyanosis", "label": "Cyanosis", "type": "select", "span": 2, "formSpan": 4, "options": ["Absent", "Present"] },
+        { "key": "oedema", "label": "Oedema", "type": "select", "span": 2, "formSpan": 4, "options": ["Absent", "Present"] }
       ]
     },
     {
@@ -97,7 +100,7 @@
           "type": "textarea",
           "span": 12,
           "required": true,
-          "placeholder": "e.g. Acute febrile illness, dengue fever to be ruled out"
+          "placeholder": "Working diagnosis, and what is to be ruled out"
         },
         {
           "key": "plan",
@@ -118,7 +121,7 @@
           "label": "Subjective / Complaints Today",
           "type": "textarea",
           "span": 12,
-          "placeholder": "e.g. Fever settled, appetite improving, no fresh complaints"
+          "placeholder": "How the patient reports feeling since the last round"
         },
         { "key": "general_condition", "label": "General Condition", "type": "select", "span": 4, "options": ["Improving", "Stable", "Static", "Deteriorating"] },
         { "key": "afebrile", "label": "Febrile Status", "type": "select", "span": 4, "options": ["Afebrile", "Febrile"] },
@@ -137,7 +140,7 @@
     {
       "title": "Plan",
       "fields": [
-        { "key": "plan", "label": "Plan for Today", "type": "textarea", "span": 12, "placeholder": "Continue current treatment, investigations advised, discharge planning" }
+        { "key": "plan", "label": "Plan for Today", "type": "textarea", "span": 12, "placeholder": "Treatment changes, investigations, discharge planning" }
       ]
     }
   ]

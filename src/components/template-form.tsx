@@ -12,6 +12,7 @@ import {
 } from "@/lib/templates/specialty-fields";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
+import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
 /**
  * The one generic renderer that reads a template's sections and fields (§3).
@@ -51,7 +52,7 @@ export function TemplateForm({
           key={section.title}
           className="border-t border-line pt-3 first:border-t-0 first:pt-0"
         >
-          <h3 className="mb-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+          <h3 className="mb-2.5 text-micro font-semibold uppercase tracking-wide text-ink-3">
             {section.title}
           </h3>
           <FieldGrid>
@@ -67,7 +68,7 @@ export function TemplateForm({
           key="specialty-fields"
           className="border-t border-line pt-3 first:border-t-0 first:pt-0"
         >
-          <h3 className="mb-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+          <h3 className="mb-2.5 text-micro font-semibold uppercase tracking-wide text-ink-3">
             {specialty.title}
           </h3>
           <input type="hidden" name={SHOWN_FIELDS_INPUT} value={shownFieldsValue(specialty.fields)} />
@@ -84,14 +85,28 @@ export function TemplateForm({
 
 /** A specialty field drawn like a template field: the label names a number's unit. */
 function asTemplateField(f: SpecialtyField): TemplateField {
+  const span = f.type === "textarea" ? 12 : f.type === "text" ? 6 : 4;
   return {
     key: f.key,
     label: fieldFormLabel(f),
     type: f.type,
-    span: f.type === "textarea" ? 12 : f.type === "text" ? 6 : 4,
+    span,
+    formSpan: f.type === "select" ? choiceSpan(f.options ?? [], span) : undefined,
     options: f.options,
     required: f.required,
   };
+}
+
+/**
+ * The columns a specialty select takes in the note form, so its longest choice
+ * shows whole in the narrowest note column (about 487px of fields at 1280px; a
+ * closed select cannot wrap). Set by the choice's length, since the choices
+ * are the Masters' own words: up to 12 characters fit a third of the row, up
+ * to 24 half, anything longer takes the whole row.
+ */
+function choiceSpan(options: string[], span: number): number {
+  const longest = Math.max("Select…".length, ...options.map((o) => o.length));
+  return Math.max(span, longest <= 12 ? 4 : longest <= 24 ? 6 : 12);
 }
 
 /**
@@ -111,6 +126,8 @@ function TemplateControl({ field: f }: { field: TemplateField }) {
         name={name}
         required={f.required}
         placeholder={f.placeholder}
+        // A template's placeholder is a prompt, never an example value (UI-B2-PREFILL, UI-03).
+        className={PROMPT_PLACEHOLDER}
         rows={3}
       />
     ) : f.type === "select" ? (
@@ -132,11 +149,14 @@ function TemplateControl({ field: f }: { field: TemplateField }) {
         inputMode={f.type === "number" ? "decimal" : undefined}
         required={f.required}
         placeholder={f.placeholder}
+        className={PROMPT_PLACEHOLDER}
       />
     );
 
   return (
-    <Field label={f.label} required={f.required} span={f.span ?? 6} htmlFor={id}>
+    // The form's own width when the template sets one (`formSpan`): a prompt or
+    // a choice that needs more room than the printed note's `span` is never cut.
+    <Field label={f.label} required={f.required} span={f.formSpan ?? f.span ?? 6} htmlFor={id}>
       {normal ? (
         <>
           {control}
@@ -233,7 +253,7 @@ function InsertText({
     >
       {confirming ? (
         <>
-          <span id={promptId} className="text-[12px] leading-[16px] text-ink-2">
+          <span id={promptId} className="text-caption text-ink-2">
             {prompt}
           </span>
           <Button

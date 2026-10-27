@@ -10,6 +10,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { VitalsInline } from "../_lib/vitals";
 import { QueueRowActions, QueueStatusBadge, QueueTriageBadge } from "./queue-badges";
 import { CELL, LABELLED, ROW, TABLE_MODE, TH } from "./queue-table-classes";
+import { YouMarker } from "@/components/you-marker";
+import { OpenConsultationLink } from "@/components/open-consultation-link";
 
 /** One visit on the queue, with what the page already read for it. */
 export type QueueRow = {
@@ -27,6 +29,8 @@ export type QueueRow = {
   vitals: Vitals | undefined;
   /** Closures this role may record on the visit (closuresOffered). */
   offered: VisitClosure[];
+  /** The signed-in doctor is the visit's consultant: the row says "You" (D-42). */
+  mine?: boolean;
 };
 
 /**
@@ -43,6 +47,10 @@ export type QueueRow = {
  * UHID, department and status text; the patient name is the row's FIRST link
  * and points at /doctor/consult/<id>; the triage `[data-acuity]` and
  * `[data-close-visit]` elements live inside the row.
+ *
+ * D-36 (owner decision A): for the doctor, a visit's name before Consulted
+ * does what Open Consultation does (marks it In Consultation, then opens it;
+ * @/components/open-consultation-link); otherwise it only opens the visit.
  */
 export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Date; consults: boolean }) {
   if (rows.length === 0) {
@@ -56,7 +64,7 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
           message="Visits booked by the front desk land here the moment they are created, with the nurse's vitals alongside so you can read them before opening the note."
           action={
             <Link href="/doctor/inpatients" className={buttonVariants({ variant: "primary", size: "md" })}>
-              Go to my inpatients
+              Go to Inpatients
             </Link>
           }
         />
@@ -127,12 +135,13 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
                   )}
                 >
                   <div className="min-w-0 @min-[1080px]:min-w-[150px]">
-                    <Link
-                      href={`/doctor/consult/${r.id}`}
+                    <OpenConsultationLink
+                      encounterId={r.id}
+                      marksInConsultation={consults && !done}
                       className="rounded-[4px] text-[15px] font-semibold leading-[20px] text-ink underline-offset-2 transition-colors hover:text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none @min-[1080px]:text-body"
                     >
                       {r.name}
-                    </Link>
+                    </OpenConsultationLink>
                     <span className="mt-[1px] block font-mono text-[12px] leading-[16px] tnum text-ink-3">
                       {r.uhid}
                     </span>
@@ -153,6 +162,13 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
                 <td role="cell" data-label="Consultant" className={cn(CELL, LABELLED, "text-ink-2")}>
                   <span className="block break-words @min-[1080px]:min-w-[144px] @min-[1080px]:text-[13px]">
                     {r.consultantName}
+                    {/* In the table the marker sits under the name, never beside it: beside it, it widened the
+                        Consultant column, which the table took from Patient and Vitals, so their lines wrapped
+                        and the rows grew. Under the name it adds no width, and the name's line (20px), 1px and
+                        the 16px marker are no taller than the patient's name and UHID beside it (37px). */}
+                    {r.mine && (
+                      <YouMarker className="@min-[1080px]:ml-0 @min-[1080px]:mt-px @min-[1080px]:flex @min-[1080px]:h-[16px] @min-[1080px]:w-fit" />
+                    )}
                   </span>
                 </td>
 

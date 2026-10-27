@@ -1,11 +1,14 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Activity } from "lucide-react";
+import { Activity, Building2, CalendarClock, Stethoscope } from "lucide-react";
 import { desc, eq } from "drizzle-orm";
 import { db, consultant, encounter, patient, vitals, first } from "@/lib/db";
-import { fmtTime } from "@/lib/utils";
+import { fmtWhen } from "@/lib/utils";
+import { HeadingFacts } from "@/components/heading-facts";
+import { BackLink } from "@/components/back-link";
 import { PageHeader, Panel } from "@/components/ui/panel";
-import { StatusBadge } from "@/components/ui/badge";
+import { StatusBadge, StatusPill } from "@/components/ui/badge";
+import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
+import { vitalsOverdue } from "@/lib/vitals-due";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
 import { PatientHeader } from "@/components/patient-header";
@@ -32,6 +35,19 @@ export const dynamic = "force-dynamic";
  * A visit closed without a consultation takes no readings: its closure is
  * shown in place of the form. Nor does a visit that has ended (billed, or its
  * bill voided): a note says so in place of the form.
+ *
+ * The look is the design system's (Wave 3): the visit's facts under the title
+ * (no page breadcrumb: the app header carries the one breadcrumb, and "Back
+ * to OPD Queue" is the header action that leads back), panels with
+ * their basis beside the title (Panel `note`), one 16px rhythm between them.
+ * The booked stamp names its date unless it was today (UI-08, `fmtWhen`, as
+ * the consultation and the ward chart stamp theirs). Presentation only.
+ *
+ * Test hooks to keep: the panels titled exactly "Last reading this visit"
+ * (its header names the recorder), "Observations" (the form, or the note in
+ * its place, as one paragraph) and "Earlier readings this visit" (one row
+ * per reading); the form's `input[name="bp"]` and Save Vitals; the status
+ * word in the patient header.
  */
 export default async function RecordVitalsPage({
   params,
@@ -39,6 +55,7 @@ export default async function RecordVitalsPage({
   params: Promise<{ encounterId: string }>;
 }) {
   const user = await requirePageAccess();
+  const now = new Date();
   const { encounterId } = await params;
   const id = parseId(encounterId);
   if (!id) notFound();
@@ -74,92 +91,100 @@ export default async function RecordVitalsPage({
   const endedNote = reopenedForBilling(row.enc, voids)
     ? VOIDED_VISIT_NOTE
     : "This visit is closed: it has been billed or has ended, so nothing more can be added to it.";
+  // D-44 (the existing 8-hour rule, as on the queue): the last reading of a
+  // visit still in clinic and still taking readings is more than 8 hours old.
+  const stillInClinic =
+    ENCOUNTER_STATUS_ORDER.indexOf(row.enc.status as EncounterStatus) <
+    ENCOUNTER_STATUS_ORDER.indexOf("consulted");
+  const overdue = last !== undefined && !closed && !ended && stillInClinic && vitalsOverdue(last.recordedAt, now);
 
   return (
     <>
       <PageHeader
         title="Record Vitals"
-        subtitle={`${row.enc.department} · ${row.doc.name} · booked ${fmtTime(row.enc.startedAt)}`}
-        breadcrumb={
-          <Link href="/nurse" className="inline-flex items-center gap-1 hover:text-accent">
-            <ArrowLeft size={12} />
-            OPD Queue
-          </Link>
+        // The visit's facts on one muted line that wraps on a phone (the OPD Queue's heading).
+        subtitle={
+          <HeadingFacts
+            facts={[
+              { text: row.enc.department, icon: Building2, strong: true },
+              { text: row.doc.name, icon: Stethoscope },
+              { text: `booked ${fmtWhen(row.enc.startedAt, now)}`, icon: CalendarClock },
+            ]}
+          />
         }
+        // The way back the old page breadcrumb gave.
+        actions={<BackLink href="/nurse">Back to OPD Queue</BackLink>}
       />
 
       <PatientHeader patient={row.pat} right={<StatusBadge status={row.enc.status} />} />
 
       <ReadOnlyNotice show={!records} />
 
-      {/* The reading being replaced, in the same gauge layout the doctor sees. */}
-      {last && (
-        <Panel
-          title="Last reading this visit"
-          actions={<span className="text-[11px] tnum text-ink-3">{vitalsTakenAt(last, recorders)}</span>}
-          className="mb-4"
-          bodyClassName="p-0"
-        >
-          <VitalsInstrument v={last} />
-        </Panel>
-      )}
+      <div className="flex flex-col gap-stack">
+        {/* The reading being replaced, in the same gauge layout the doctor sees. */}
+        {last && (
+          <Panel
+            title="Last reading this visit"
+            note={vitalsTakenAt(last, recorders)}
+            actions={overdue ? <StatusPill tone="warn">Vitals overdue</StatusPill> : undefined}
+            bodyClassName="p-0"
+          >
+            <VitalsInstrument v={last} />
+          </Panel>
+        )}
 
-      {closed ? (
-        <VisitClosedPanel
-          c={{ ...row.enc, closedByName: row.enc.closedBy ? (recorders.get(row.enc.closedBy) ?? null) : null }}
-        />
-      ) : ended ? (
-        <Panel title="Observations" bodyClassName="px-[20px] py-[14px]">
-          <p className="text-[13px] leading-[19px] text-ink">{endedNote}</p>
-        </Panel>
-      ) : !records ? (
-        <Panel title="Observations" bodyClassName="px-[20px] py-[14px]">
-          <p className="text-[13px] leading-[19px] text-ink-2">
-            {earlier.length > 0
-              ? "A nurse records the next reading on this screen; those on file are shown here."
-              : "No reading recorded on this visit yet. A nurse records it on this screen."}
-          </p>
-        </Panel>
-      ) : (
-        <Panel title="Observations" bodyClassName="p-0">
-          <form action={recordOpdVitals}>
-            <SubmissionToken />
-            <input type="hidden" name="encounterId" value={row.enc.id} />
-            <div className="px-3.5 py-4">
-              <VitalsFields />
-            </div>
-            <NoteActionBar
-              sticky={false}
-              note={
-                <>
-                  <Activity size={12} className="shrink-0" />
-                  Saving files the reading and sends {row.pat.name.split(" ")[0]} through to{" "}
-                  {row.doc.name} as Vitals Done. Leave a box empty if it was not measured.
-                </>
-              }
-            >
-              <SubmitButton size="lg">
-                Save Vitals
-              </SubmitButton>
-            </NoteActionBar>
-          </form>
-        </Panel>
-      )}
+        {closed ? (
+          <VisitClosedPanel
+            c={{ ...row.enc, closedByName: row.enc.closedBy ? (recorders.get(row.enc.closedBy) ?? null) : null }}
+          />
+        ) : ended ? (
+          <Panel title="Observations" bodyClassName="px-gutter py-[14px]">
+            <p className="text-body text-ink">{endedNote}</p>
+          </Panel>
+        ) : !records ? (
+          <Panel title="Observations" bodyClassName="px-gutter py-[14px]">
+            <p className="text-body text-ink-2">
+              {earlier.length > 0
+                ? "A nurse records the next reading on this screen; those on file are shown here."
+                : "No reading recorded on this visit yet. A nurse records it on this screen."}
+            </p>
+          </Panel>
+        ) : (
+          <Panel title="Observations" bodyClassName="p-0">
+            <form action={recordOpdVitals}>
+              <SubmissionToken />
+              <input type="hidden" name="encounterId" value={row.enc.id} />
+              <div className="px-gutter-sm py-[16px] sm:px-gutter">
+                <VitalsFields />
+              </div>
+              <NoteActionBar
+                sticky={false}
+                note={
+                  <>
+                    <Activity size={12} className="shrink-0" />
+                    Saving files the reading and sends {row.pat.name.split(" ")[0]} through to{" "}
+                    {row.doc.name} as Vitals Done. Leave a box empty if it was not measured.
+                  </>
+                }
+              >
+                <SubmitButton size="lg">
+                  Save Vitals
+                </SubmitButton>
+              </NoteActionBar>
+            </form>
+          </Panel>
+        )}
 
-      {earlier.length > 0 && (
-        <Panel
-          title="Earlier readings this visit"
-          actions={
-            <span className="text-[11px] tnum text-ink-3">
-              {earlier.length} {earlier.length === 1 ? "reading" : "readings"}
-            </span>
-          }
-          className="mt-4"
-          bodyClassName="p-0"
-        >
-          <VitalsTable rows={earlier} recorders={recorders} />
-        </Panel>
-      )}
+        {earlier.length > 0 && (
+          <Panel
+            title="Earlier readings this visit"
+            note={`${earlier.length} ${earlier.length === 1 ? "reading" : "readings"}`}
+            bodyClassName="p-0"
+          >
+            <VitalsTable rows={earlier} recorders={recorders} />
+          </Panel>
+        )}
+      </div>
     </>
   );
 }

@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { canAct } from "@/lib/action-roles";
 import {
   AlertTriangle,
-  ArrowLeft,
   CalendarDays,
   CalendarPlus,
   CheckCircle2,
@@ -45,6 +44,7 @@ import { readBookingReason } from "@/lib/booking-draft";
 import { FOLLOW_UP_REASON, FOLLOW_UP_STATUS, followUpById, followUpFlags, type FollowUpStatus } from "@/lib/follow-up";
 import { FollowUpOutcome } from "../../follow-ups/_lib/follow-up-ui";
 import { parseId } from "@/lib/ids";
+import { BackLink } from "@/components/back-link";
 
 export const dynamic = "force-dynamic";
 
@@ -210,13 +210,7 @@ export default async function BookAppointmentPage({
         title="Book Appointment"
         subtitle={[dept, chosen?.name, fmtDate(day)].filter(Boolean).join(" · ")}
         actions={
-          <Link
-            href={withParams("/appointments", { date: iso })}
-            className={buttonVariants({ variant: "secondary", size: "md" })}
-          >
-            <ArrowLeft size={14} strokeWidth={2} aria-hidden />
-            Back to Day Grid
-          </Link>
+          <BackLink href={withParams("/appointments", { date: iso })}>Back to Day Grid</BackLink>
         }
       />
 

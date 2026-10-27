@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { Search, UserPlus, UserRoundSearch } from "lucide-react";
-import { FigureValue, type FigureTone } from "@/components/ui/stat";
 import { asc, desc, ilike, or, sql } from "drizzle-orm";
 import { db, patient, type Patient } from "@/lib/db";
 import { ageSex, cn, fmtDate } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
-import { EmptyState, Panel, Stat } from "@/components/ui/panel";
+import { EmptyState, Panel } from "@/components/ui/panel";
 import { Progress } from "@/components/ui/progress";
-import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_640, stackCell } from "@/components/ui/stacked-table";
 import { PatientHeader } from "@/components/patient-header";
 import { ApptStatus } from "../_components/ui";
 import { withParams } from "./scheduling";
@@ -17,59 +17,13 @@ import { withParams } from "./scheduling";
  * The layer the scheduling screens share: the patient picker that the booking
  * form and the casualty intake open with, the specialty chips and form footer
  * of the booking forms (/appointments/new, /patients/[id]/book-opd,
- * /appointments/[id]), and the casualty board's reading. Built from the shared
+ * /appointments/[id]), and the booking day's fill meter. Built from the shared
  * design-system pieces (`@/components/ui/*`; the booking screens' notices are
  * the shared `ui/notice.tsx`); what is left here is this module's own
  * arrangement of them.
  */
 
 /* ── Readings ─────────────────────────────────────────────────────────────── */
-
-/** A reading's tone on the shared figure scale ("muted" is the scale's quiet ink). */
-const READING_TONE = {
-  default: "default",
-  muted: "quiet",
-  info: "info",
-  ok: "ok",
-  warn: "warn",
-  critical: "critical",
-} as const satisfies Record<string, FigureTone>;
-
-/**
- * One reading in a stat strip: the shared Stat (its `.microlabel` caption) with
- * the number on the shared figure scale (FigureValue, 22/28). Its last caller is
- * the casualty board (/emergency), which moves onto StatValue / Stat directly in
- * Wave 3; until then this adapter keeps that screen's API and puts it on the one
- * figure scale. The scheduling screens use the shared pieces themselves.
- */
-export function Figure({
-  label,
-  value,
-  tone = "default",
-  after,
-}: {
-  label: string;
-  value: React.ReactNode;
-  tone?: keyof typeof READING_TONE;
-  after?: React.ReactNode;
-}) {
-  return (
-    <Stat
-      label={label}
-      value={
-        <span className="flex flex-wrap items-center gap-x-[10px] gap-y-[4px]">
-          <FigureValue value={value} size="md" tone={READING_TONE[tone]} />
-          {after}
-        </span>
-      }
-    />
-  );
-}
-
-/** The hairline between groups of readings in a stat strip (with Figure, for /emergency until Wave 3). */
-export function FigureRule() {
-  return <span aria-hidden className="h-[32px] w-px shrink-0 self-center bg-line" />;
-}
 
 /** How much of the day is spoken for. Flat and square-ended, like the ward meter. */
 export function FillMeter({
@@ -93,23 +47,6 @@ export function FillMeter({
 
 /* ── Forms ────────────────────────────────────────────────────────────────── */
 
-/**
- * Numbered step head. The scheduling screens title their steps with Panel's
- * string title and `note` instead; this stays only for the casualty intake
- * (/emergency/new), which moves to Panel `note` in Wave 3.
- */
-export function StepTitle({ n, label, note }: { n: number; label: string; note?: string }) {
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      <span className="tnum flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-ink text-[10px] font-semibold leading-none text-white">
-        {n}
-      </span>
-      <span className="text-[12px] font-semibold tracking-[-0.005em] text-ink">{label}</span>
-      {note && <span className="truncate text-[11px] text-ink-3">{note}</span>}
-    </span>
-  );
-}
-
 /** A booked slot's own status: the same pill as the Appointments views (icon and word). */
 export function AppointmentBadge({ status }: { status: string }) {
   return <ApptStatus status={status} />;
@@ -118,6 +55,9 @@ export function AppointmentBadge({ status }: { status: string }) {
 /* ── Patient picker ───────────────────────────────────────────────────────── */
 
 const RESULT_LIMIT = 8;
+
+/** The picker's matches: a table from 640px of card, stacked records on a phone. */
+const PICK = STACK_640;
 
 /**
  * Name, UHID or phone — the three things a caller actually gives the desk.
@@ -290,37 +230,60 @@ export async function PatientPicker({
           }
         />
       ) : (
-        <Table>
-          <THead>
-            <tr>
-              <TH>Patient</TH>
-              <TH className="w-[150px]">UHID</TH>
-              <TH className="w-[96px]">Age / Sex</TH>
-              <TH className="w-[132px]">Phone</TH>
-              {/* When the file was opened: the least needed fact, left to wider screens. */}
-              <TH className="w-[160px] max-md:hidden">Registered</TH>
-            </tr>
-          </THead>
-          <TBody>
-            {results.map((p) => (
-              <TR key={p.id} clickable className="relative">
-                <TD className="whitespace-nowrap">
-                  {/* The name is the row's one link, stretched over the whole row. */}
-                  <Link
-                    href={withParams(path, { ...carry, q, patientId: p.id })}
-                    className="font-semibold text-ink underline-offset-2 after:absolute after:inset-0 hover:text-accent hover:underline"
+        // A table from 640px of card; on a phone each match is a stacked record
+        // (STACK_640), so the UHID, age / sex and phone that tell two namesakes
+        // apart never go behind a sideways scroll.
+        <div className="@container">
+          <Table role="table" className={PICK.table}>
+            <THead role="rowgroup" className={PICK.head}>
+              <tr role="row">
+                <TH role="columnheader">Patient</TH>
+                <TH role="columnheader" className="w-[150px]">UHID</TH>
+                <TH role="columnheader" className="w-[96px]">Age / Sex</TH>
+                <TH role="columnheader" className="w-[132px]">Phone</TH>
+                {/* When the file was opened: the least needed fact, left to wider screens. */}
+                <TH role="columnheader" className="w-[160px] max-md:hidden">Registered</TH>
+              </tr>
+            </THead>
+            <TBody role="rowgroup" className={PICK.body}>
+              {results.map((p) => (
+                <TR key={p.id} role="row" clickable className={cn("relative", PICK.row)}>
+                  <td role="cell" className={stackCell(PICK, { full: true })}>
+                    {/* The name is the row's one link, stretched over the whole row. A long name wraps
+                        between its words rather than widening the table past its card (at 1024 with the
+                        menu open the four fixed columns leave the name about 156px). */}
+                    <Link
+                      href={withParams(path, { ...carry, q, patientId: p.id })}
+                      className="font-semibold text-ink underline-offset-2 after:absolute after:inset-0 hover:text-accent hover:underline"
+                    >
+                      {p.name}
+                    </Link>
+                  </td>
+                  <td
+                    role="cell"
+                    data-label="UHID"
+                    className={stackCell(PICK, { label: true }, "font-mono text-label whitespace-nowrap tnum text-ink-2")}
                   >
-                    {p.name}
-                  </Link>
-                </TD>
-                <TDCode>{p.uhid}</TDCode>
-                <TD className="tnum text-ink-2">{ageSex(p.age, p.sex)}</TD>
-                <TD className="tnum text-ink-2">{p.phone}</TD>
-                <TD className="text-label text-ink-3 max-md:hidden">{fmtDate(p.createdAt)}</TD>
-              </TR>
-            ))}
-          </TBody>
-        </Table>
+                    {p.uhid}
+                  </td>
+                  <td role="cell" data-label="Age / Sex" className={stackCell(PICK, { label: true }, "tnum text-ink-2")}>
+                    {ageSex(p.age, p.sex)}
+                  </td>
+                  <td role="cell" data-label="Phone" className={stackCell(PICK, { label: true }, "tnum text-ink-2")}>
+                    {p.phone}
+                  </td>
+                  <td
+                    role="cell"
+                    data-label="Registered"
+                    className={stackCell(PICK, { label: true }, "text-label text-ink-3 max-md:hidden")}
+                  >
+                    {fmtDate(p.createdAt)}
+                  </td>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        </div>
       )}
     </Panel>
   );
@@ -378,9 +341,10 @@ export function ChoiceChips({ items, className }: { items: ChoiceChip[]; classNa
 }
 
 /**
- * The last row of a booking form: what submitting does, in a sentence, and the
- * one primary button (the full width on a phone). On the card surface, so it
- * reads as the form's conclusion rather than another step.
+ * The last row of a booking form and of the casualty intake (/emergency/new):
+ * what submitting does, in a sentence, and the one primary button (the full
+ * width on a phone). On the card surface, so it reads as the form's conclusion
+ * rather than another step.
  */
 export function FormFooter({
   children,

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarClock, CalendarPlus, ClipboardPen, Stethoscope, TriangleAlert, UserRound } from "lucide-react";
+import { CalendarClock, CalendarPlus, ClipboardPen, Stethoscope, TriangleAlert, UserRound } from "lucide-react";
 import { eq } from "drizzle-orm";
 import { db, first, patient } from "@/lib/db";
 import { canAccess, requirePageAccess } from "@/lib/auth";
@@ -17,6 +17,7 @@ import { PageHeader, Panel } from "@/components/ui/panel";
 import { FigureValue, StatCell } from "@/components/ui/stat";
 import { CancelFollowUpForm, FollowUpBadges, FollowUpOutcome } from "../_lib/follow-up-ui";
 import { parseId } from "@/lib/ids";
+import { BackLink } from "@/components/back-link";
 
 export const dynamic = "force-dynamic";
 
@@ -75,10 +76,7 @@ export default async function FollowUpPage({ params }: { params: Promise<{ id: s
           <>
             {/* The way back the page breadcrumb used to give, as on the booking screens. */}
             {canAccess(user.role, "/follow-ups") && (
-              <Link href="/follow-ups" className={buttonVariants({ variant: "secondary", size: "md" })}>
-                <ArrowLeft size={14} strokeWidth={2} aria-hidden />
-                Back to Follow-ups
-              </Link>
+              <BackLink href="/follow-ups">Back to Follow-ups</BackLink>
             )}
             {flags.needsBooking && canBook && (
               <Link href={followUpBookHref(f, now)} className={buttonVariants({ size: "md" })}>

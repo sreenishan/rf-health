@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { fillRemainingRequired, pageShown, panel, rx } from "./support/ui";
+import { fillRemainingRequired, pageShown, panel, rx, startDischarge } from "./support/ui";
 import {
   RUN,
   bookWalkIn,
@@ -260,6 +260,8 @@ async function admittedPatient(page: Page, p: NewPatient, admittedAt: Date): Pro
     await tile.click();
     await page.locator('input[name="attendantName"]').fill("Meenakshi Sundaram");
     await page.locator('input[name="attendantPhone"]').fill("9840123456");
+    // The admission type starts empty and is required (UI-B2-PREFILL): chosen as the old default was.
+    await page.locator('select[name="admissionType"]').selectOption("Planned");
     await page.locator('input[name="admittedAt"]').fill(localInput(at));
     await page.getByRole("button", { name: "Confirm Admission" }).click();
     await page.waitForURL(/\/beds\?admitted=\d+|\/admit\?/);
@@ -819,6 +821,8 @@ test("after same-day moves the bill has the days of the stay without them, at th
   await pageShown(page);
   const consultantField = await actionFieldOf(panel(page, "Treating Consultant").locator("form[data-consultant-form]"), "the change form's action field");
   const consultantNow = await panel(page, "Treating Consultant").locator('input[name="fromConsultantId"]').inputValue();
+  // The form sits behind "Start discharge" (D-43).
+  await startDischarge(page);
   const discharge = panel(page, /^Discharge$/);
   await discharge.locator('select[name="dischargeType"]').selectOption({ index: 1 });
   await fillRemainingRequired(discharge.locator("form"), "Recovered, afebrile and ambulant.");

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  ArrowLeft,
   ArrowRight,
   BadgeCheck,
   Building2,
@@ -77,6 +76,7 @@ import { VisitClosedPanel } from "@/components/visit-closure";
 import { FollowUpBadges } from "../../follow-ups/_lib/follow-up-ui";
 import { DateDotUnits, DateTimeUnits, HeldName, TimeUnit } from "@/components/nowrap-units";
 import { parseId } from "@/lib/ids";
+import { BackLink } from "@/components/back-link";
 
 export const dynamic = "force-dynamic";
 
@@ -207,7 +207,7 @@ export default async function AppointmentPage({
   const queue = canAccess(role, "/opd")
     ? { href: "/opd", label: "OPD Queue", open: "Open OPD queue" }
     : canAccess(role, "/doctor")
-      ? { href: "/doctor", label: "My Queue", open: "Open my queue" }
+      ? { href: "/doctor", label: "OPD Queue", open: "Open OPD queue" }
       : null;
 
   return (
@@ -216,13 +216,7 @@ export default async function AppointmentPage({
         title="Appointment"
         subtitle={`${row.consultant.name} · ${appt.department} · ${fmtDate(appt.slotAt)} at ${fmtTime(appt.slotAt)}`}
         actions={
-          <Link
-            href={withParams("/appointments", { date: iso })}
-            className={buttonVariants({ variant: "secondary", size: "md" })}
-          >
-            <ArrowLeft size={14} strokeWidth={2} aria-hidden />
-            Back to Day Grid
-          </Link>
+          <BackLink href={withParams("/appointments", { date: iso })}>Back to Day Grid</BackLink>
         }
       />
 

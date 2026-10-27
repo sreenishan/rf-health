@@ -17,20 +17,26 @@ import {
   THEATRES,
   dateValue,
 } from "@/lib/surgery";
-import { ageSex, fmtDate } from "@/lib/utils";
+import { cn, fmtDate } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
-import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_640, stackCell } from "@/components/ui/stacked-table";
+import { PatientCell } from "@/components/patient-cell";
 import { PatientHeader } from "@/components/patient-header";
 import { withParams } from "../../appointments/_lib/scheduling";
 import { searchPatients } from "../../appointments/_lib/scheduling-ui";
 import { plannableSurgeons } from "../_lib/queries";
 import { parseId } from "@/lib/ids";
+import { BackLink } from "@/components/back-link";
 
 export const dynamic = "force-dynamic";
+
+/** The patient search's matches: a table from 640px of card, stacked records on a phone. */
+const PICK = STACK_640;
 
 /**
  * Plan a surgery case: who, what, by whom. Opened from a patient's record
@@ -41,6 +47,10 @@ export const dynamic = "force-dynamic";
  *
  * Only consultants in a specialty that performs surgery (Masters, Specialties)
  * are offered as the surgeon; with none, the page says so instead of a form.
+ *
+ * Layout: the page header (no page breadcrumb: the app header carries the one
+ * breadcrumb, so the way back is the header's action), then either the patient
+ * search or the patient banner, the Surgery panel and the form footer.
  */
 export default async function PlanSurgeryPage({
   searchParams,
@@ -66,24 +76,14 @@ export default async function PlanSurgeryPage({
       <PageHeader
         title="Plan Surgery"
         subtitle={selected ? `${selected.name} · ${selected.uhid}` : "Choose the patient first"}
-        breadcrumb={
-          <>
-            {canAccess(user.role, "/surgeries") ? (
-              <Link href="/surgeries" className="hover:text-accent hover:underline">
-                Surgeries
-              </Link>
-            ) : (
-              <span>Surgeries</span>
-            )}
-            <span className="mx-1.5">/</span>
-            <span>Plan Surgery</span>
-          </>
-        }
         actions={
           selected && fromRecord ? (
-            <Link href={`/patients/${selected.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
-              Back to patient record
-            </Link>
+            <BackLink href={`/patients/${selected.id}`}>Back to Patient Record</BackLink>
+          ) : surgeons.length > 0 && canAccess(user.role, "/surgeries") ? (
+            // The link the page breadcrumb used to carry, worded as the case
+            // record's way back (with no specialty for surgery, the empty state
+            // offers the list).
+            <BackLink href="/surgeries">Back to Surgery List</BackLink>
           ) : undefined
         }
       />
@@ -101,11 +101,11 @@ export default async function PlanSurgeryPage({
                 </Link>
               ) : selected ? (
                 <Link href={`/patients/${selected.id}`} className={buttonVariants({ variant: "secondary" })}>
-                  Back to patient record
+                  Back to Patient Record
                 </Link>
               ) : canAccess(user.role, "/surgeries") ? (
                 <Link href="/surgeries" className={buttonVariants({ variant: "secondary" })}>
-                  Open the surgery list
+                  Open the Surgery List
                 </Link>
               ) : undefined
             }
@@ -170,12 +170,12 @@ async function PlanForm({
             className={buttonVariants({ variant: "secondary", size: "sm" })}
           >
             <UserRoundSearch size={13} strokeWidth={2} />
-            Change patient
+            Change Patient
           </Link>
         }
       />
 
-      <Panel title="Surgery" className="mb-[20px]">
+      <Panel title="Surgery" className="mb-[20px]" bodyClassName="px-gutter-sm py-[20px] sm:px-gutter">
         <FieldGrid>
           <Field label="Procedure" required span={8} hint="As it should read on the theatre list.">
             <Input name="procedureName" required maxLength={PROCEDURE_MAX} autoComplete="off" />
@@ -230,14 +230,17 @@ async function PlanForm({
         </FieldGrid>
       </Panel>
 
-      <div className="flex flex-col gap-[12px] rounded-[12px] border border-line bg-white px-[20px] py-[14px] shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-[12.5px] text-ink-3">
+      {/* The form footer: what happens next, then the one submit button (the
+          first and only one in this form, so Enter in a one-line field presses
+          it, as it always has: planSurgery is in ENTER_SUBMITS). */}
+      <div className="flex flex-col gap-[12px] rounded-card border border-line bg-surface px-gutter-sm py-[14px] shadow-card sm:flex-row sm:items-center sm:justify-between sm:px-gutter">
+        <p className="min-w-0 text-label text-ink-3">
           The case is recorded as <span className="font-semibold text-ink">Tentative</span> for{" "}
           <span className="font-semibold text-ink">{patientRow.name}</span>. It goes to a doctor&rsquo;s review next;
           a theatre is booked only once the patient is found fit.
         </p>
-        <SubmitButton size="lg">
-          <ClipboardPlus size={15} strokeWidth={2} />
+        <SubmitButton size="lg" className="shrink-0">
+          <ClipboardPlus size={15} strokeWidth={2} aria-hidden />
           Plan Surgery
         </SubmitButton>
       </div>
@@ -251,23 +254,28 @@ async function PatientSearch({ q, canRegister, canOpenRegister }: { q: string; c
   return (
     <Panel
       title="Patient"
+      note={<span className="tnum">{q ? `${results.length} matching “${q}”` : "Most recent registrations"}</span>}
       bodyClassName="p-0"
-      actions={<span className="text-[12px] text-ink-3">{q ? `${results.length} matching “${q}”` : "Most recent registrations"}</span>}
     >
-      <form method="get" action="/surgeries/new" className="flex items-center gap-2 border-b border-line p-[12px]">
-        <span className="relative flex-1">
+      <form
+        method="get"
+        action="/surgeries/new"
+        role="search"
+        className="flex items-center gap-[8px] border-b border-line bg-surface-3/60 px-gutter-sm py-[12px] sm:px-gutter"
+      >
+        <span className="relative min-w-0 flex-1 sm:max-w-[440px]">
           <Search
-            size={13}
+            size={15}
             strokeWidth={2}
             aria-hidden
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3"
+            className="pointer-events-none absolute left-[12px] top-1/2 -translate-y-1/2 text-ink-3"
           />
           <Input
             name="q"
             defaultValue={q}
             aria-label="Search patients by name, UHID or phone"
             placeholder="Name, UHID or phone"
-            className="pl-7"
+            className="pl-[34px]"
           />
         </span>
         <button type="submit" className={buttonVariants({ variant: "secondary", size: "md" })}>
@@ -289,45 +297,62 @@ async function PatientSearch({ q, canRegister, canOpenRegister }: { q: string; c
             ) : canOpenRegister ? (
               <Link href="/patients" className={buttonVariants({ variant: "secondary", size: "md" })}>
                 <Users size={14} strokeWidth={2} />
-                Open patient register
+                Open Patient Register
               </Link>
             ) : (
               <Link href="/surgeries/new" className={buttonVariants({ variant: "secondary", size: "md" })}>
-                Show recent patients
+                Show Recent Patients
               </Link>
             )
           }
         />
       ) : (
-        <Table>
-          <THead>
-            <tr>
-              <TH>Patient</TH>
-              <TH className="w-[150px]">UHID</TH>
-              <TH className="w-[90px]">Age / Sex</TH>
-              <TH className="w-[130px]">Phone</TH>
-              <TH className="w-[130px]">Registered</TH>
-            </tr>
-          </THead>
-          <TBody>
-            {results.map((p) => (
-              <TR key={p.id} clickable className="relative">
-                <TD className="whitespace-nowrap">
-                  <Link
-                    href={withParams("/surgeries/new", { patientId: p.id, q: q || undefined })}
-                    className="font-semibold text-ink after:absolute after:inset-0 hover:text-accent"
+        // One identity cell per patient (UI-06): the name, then the UHID and
+        // age / sex on one quiet line. The name's link covers the whole row,
+        // so a tap anywhere on it chooses the patient. A table from 640px of card;
+        // on a phone each match is a stacked record (STACK_640), so the phone and
+        // the registration date never go behind a sideways scroll.
+        <div className="@container">
+          <Table role="table" className={PICK.table}>
+            <THead role="rowgroup" className={PICK.head}>
+              <tr role="row">
+                <TH role="columnheader">Patient</TH>
+                <TH role="columnheader" className="w-[140px]">Phone</TH>
+                <TH role="columnheader" className="w-[130px]">Registered</TH>
+              </tr>
+            </THead>
+            <TBody role="rowgroup" className={PICK.body}>
+              {results.map((p) => (
+                <TR key={p.id} role="row" clickable className={cn("relative", PICK.row)}>
+                  <td role="cell" className={stackCell(PICK, { full: true }, "@min-[640px]:whitespace-nowrap @min-[640px]:py-[10px]")}>
+                    <PatientCell
+                      name={p.name}
+                      href={withParams("/surgeries/new", { patientId: p.id, q: q || undefined })}
+                      uhid={p.uhid}
+                      age={p.age}
+                      sex={p.sex}
+                      stretch
+                    />
+                  </td>
+                  <td
+                    role="cell"
+                    data-label="Phone"
+                    className={stackCell(PICK, { label: true }, "tnum text-ink-2 @min-[640px]:whitespace-nowrap")}
                   >
-                    {p.name}
-                  </Link>
-                </TD>
-                <TDCode>{p.uhid}</TDCode>
-                <TD className="tnum text-ink-2">{ageSex(p.age, p.sex)}</TD>
-                <TD className="tnum text-ink-2">{p.phone}</TD>
-                <TD className="text-[12.5px] text-ink-2">{fmtDate(p.createdAt)}</TD>
-              </TR>
-            ))}
-          </TBody>
-        </Table>
+                    {p.phone}
+                  </td>
+                  <td
+                    role="cell"
+                    data-label="Registered"
+                    className={stackCell(PICK, { label: true }, "text-label tnum text-ink-2 @min-[640px]:whitespace-nowrap")}
+                  >
+                    {fmtDate(p.createdAt)}
+                  </td>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        </div>
       )}
     </Panel>
   );

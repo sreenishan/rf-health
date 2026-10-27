@@ -6,7 +6,8 @@ import { pageShown, rowFor } from "./support/ui";
  * The OPD Queue redesign (/doctor) is presentation only. This locks what it
  * must not change:
  *
- *  1. The heading's My Inpatients link goes to /doctor/inpatients.
+ *  1. The heading's Inpatients link (D-42: it was "My Inpatients") goes to
+ *     /doctor/inpatients.
  *  2. Each row's patient link and Open Consultation open that visit's
  *     consultation (/doctor/consult/<id>); a role that may not consult (the
  *     administrator) gets a View Visit link to the same place.
@@ -88,13 +89,13 @@ test("set up: two walk-in visits on today's queue", async ({ page }) => {
   await bookWalkIn(page, second.id, DEPARTMENT);
 });
 
-test("My Inpatients, the patient link and Open Consultation keep their targets", async ({ page }) => {
+test("Inpatients, the patient link and Open Consultation keep their targets", async ({ page }) => {
   await signInAs(page, "doctor");
   await page.goto("/doctor");
   await pageShown(page);
   await expect(page.getByRole("heading", { level: 1, name: "OPD Queue" })).toBeVisible();
 
-  const inpatients = page.locator("#main-content").getByRole("link", { name: "My Inpatients" });
+  const inpatients = page.locator("#main-content").getByRole("link", { name: "Inpatients", exact: true });
   await expect(inpatients).toBeVisible();
   await expect(inpatients).toHaveAttribute("href", "/doctor/inpatients");
 
@@ -114,7 +115,7 @@ test("My Inpatients, the patient link and Open Consultation keep their targets",
   await page.goto("/doctor");
   await expect(rowFor(page, first.uhid)).toContainText("In Consultation");
 
-  await page.locator("#main-content").getByRole("link", { name: "My Inpatients" }).click();
+  await page.locator("#main-content").getByRole("link", { name: "Inpatients", exact: true }).click();
   await page.waitForURL(/\/doctor\/inpatients$/);
 });
 

@@ -19,7 +19,8 @@ import { pageShown } from "./support/ui";
  *         menu. Order only: the same items, labels and icons, and every
  *         role's access exactly as before.
  *  D-50   (UI-49, approved A) Buttons in Title Case on these screens ("Clear
- *         Filters", "Show All Follow-ups", "Open My Queue", "Open
+ *         Filters", "Show All Follow-ups", "Open OPD Queue" (D-42: the
+ *         doctor's queue is "OPD Queue"; it was "Open My Queue"), "Open
  *         Appointments", "Find Existing Patient"), and one Clear Filters at a
  *         time on the follow-up list: the empty state's when nothing matches
  *         (UI-49: "Clear filters" twice), the filter row's while rows show.
@@ -94,10 +95,10 @@ test.describe("D-54: OPD Queue heads the front desk's menu", () => {
 test.describe("D-50: the wording fixes on the follow-up list and the OPD Queue", () => {
   test("the source: Title Case button labels; the old casings are gone", () => {
     const list = read(FOLLOW_UPS);
-    for (const label of ["Clear Filters", "Show All Follow-ups", "Open My Queue", "Open Appointments"]) {
+    for (const label of ["Clear Filters", "Show All Follow-ups", "Open OPD Queue", "Open Appointments"]) {
       expect(list, label).toContain(label);
     }
-    expect(list).not.toMatch(/Clear filters|Show all follow-ups|Open my queue|Open appointments/);
+    expect(list).not.toMatch(/Clear filters|Show all follow-ups|Open my queue|Open My Queue|Open appointments/);
     // The filter row's link only while there are rows: the empty state carries it otherwise.
     // It is the toolbar's shared Clear Filters, as on /patients.
     expect(list).toContain("{filtered && rows.length > 0 && <ClearFiltersLink ");

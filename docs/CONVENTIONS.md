@@ -265,7 +265,7 @@ workstreams produce one coherent application rather than seven dialects.
   that names what to pick ("Choose a payer…", "Choose a reason…"; owner
   decision D7 A, not a bare "Choose…") and stays `required`; nothing is
   chosen for them (UI-14).
-  Not yet converted (UI Batch 2): bed maintenance reason, admission type ('Planned'), and the consultation note templates' example placeholders. Approved to start empty in the tidy-up release (owner decision D14): Book OPD Visit's walk-in 'Billed to' (Cash pre-selected) and the bed page's 'Reserve for an admission' (the first waiting request pre-selected).
+  Not yet converted (UI Batch 2): bed maintenance reason, admission type ('Planned'). Approved to start empty in the tidy-up release (owner decision D14): Book OPD Visit's walk-in 'Billed to' (Cash pre-selected) and the bed page's 'Reserve for an admission' (the first waiting request pre-selected).
   **Amounts start empty too** (owner decision D-17, GAP-071): the insurance
   Estimate, Amount approved, Settled and Disallowed carry no value; each is
   `required`, and a button whose outcome uses none of them is `formNoValidate`
@@ -399,8 +399,11 @@ on-brand by default.
 - **Tables** for lists. Default rows are 48px; pass `density="compact"` for
   secondary tables in narrow panels. Identifiers go in `<TDCode>` (monospace).
 - **Responsive.** Two-column pages stack below `xl` (`col-span-12
-  xl:col-span-8`); inline form rows stack below `md`. Tables scroll sideways
-  inside their panel. The shell switches to a drawer below 1024px, and content
+  xl:col-span-8`); inline form rows stack below `md`. A table that would not
+  fit its card stacks its rows into small records below a card width
+  (`@/components/ui/stacked-table`, the card measuring itself), so no
+  control, status or reading sits behind a sideways scroll; from 1024px no
+  table scrolls sideways. The shell switches to a drawer below 1024px, and content
   is capped at 1680px (2000px on very wide screens).
 - **Motion.** 150–200ms colour/transform transitions only. No entrance
   animations, no blur over data.
@@ -409,8 +412,9 @@ on-brand by default.
   empty box. Units go in the label, formats and "Optional" in the field's
   hint, and what stays as a placeholder is a prompt with no clinical content,
   set italic with `PROMPT_PLACEHOLDER` from `@/lib/placeholder`
-  (UI-03).
-  Not yet converted (UI Batch 2): bed maintenance reason, admission type ('Planned'), and the consultation note templates' example placeholders.
+  (UI-03). The note templates and the discharge summary ask with prompts,
+  set italic by TemplateForm (UI-B2-PREFILL, Wave 3).
+  Not yet converted (UI Batch 2): bed maintenance reason, admission type ('Planned').
 - **Buttons in Title Case** (owner decision D-50, UI-49): "Clear Filters",
   "Book OPD Visit", "Back to Day Grid"; after the first word, the short words
   (a, an, the, as, to, of, for, in, on, by, and, or) stay lower case. Card
@@ -420,7 +424,8 @@ on-brand by default.
   same action elsewhere on it is secondary (owner decision D21).
 - **One way back** (owner decision D20): where a page breadcrumb used to lead
   back, the first page-header action is a secondary "Back to <place>" with a
-  small left arrow ("Back to Patients", "Back to Patient Record"). The
+  small left arrow ("Back to Patients", "Back to Patient Record"), drawn by
+  the shared `BackLink` (`@/components/back-link`), never by hand. The
   patient record has none (it is a starting point), Edit Patient keeps its
   Cancel, and Case Records links "Coding Worklist". Page-header actions are
   `md`: 36px, 40px on a touch screen (D21).
