@@ -113,23 +113,35 @@ const PART_ICON_TONE: Record<PartState, string> = { done: "text-ok", missing: "t
  * One part of the mark: its icon and its own words for each state, so present and missing never differ by
  * colour alone (UI-39). The short words are for the eye; a screen reader hears the full sentence instead
  * ("Discharge summary: still to be obtained"), which is also the tooltip. One line each from 860px of a list's
- * card; in a narrower card ("No signed note") two lines where the column needs it.
+ * card; in a narrower card at most two lines where the column needs it, the icon beside the first: three words
+ * keep their first two together ("No signed / note", not one word a line), which the column's own heading
+ * ("Case Sheet", about 75px) already pays for, so no list needs more room.
  */
 function Part({ part, state }: { part: CaseSheetPart; state: PartState }) {
   const Icon = PART_ICON[state];
   const sentence = partSentence(part, state);
+  const words = CASE_SHEET_WORDS[part][state].split(" ");
   return (
     <span
       data-case-sheet-part={part}
       data-state={state}
       title={sentence}
       className={cn(
-        "inline-flex items-center gap-[4px] whitespace-nowrap text-caption @max-[860px]:whitespace-normal",
+        "inline-flex items-start gap-[4px] whitespace-nowrap text-caption @max-[860px]:whitespace-normal",
         state === "done" ? "text-ink-2" : state === "missing" ? "font-medium text-warn" : "text-ink-3"
       )}
     >
-      <Icon aria-hidden size={13} strokeWidth={2.25} className={cn("shrink-0", PART_ICON_TONE[state])} />
-      <span aria-hidden>{CASE_SHEET_WORDS[part][state]}</span>
+      <Icon aria-hidden size={13} strokeWidth={2.25} className={cn("mt-[2px] shrink-0", PART_ICON_TONE[state])} />
+      {/* The same words as CASE_SHEET_WORDS (the text is unchanged); only where a line may break differs. */}
+      <span aria-hidden>
+        {words.length > 2 ? (
+          <>
+            <span className="whitespace-nowrap">{`${words[0]} ${words[1]}`}</span> {words.slice(2).join(" ")}
+          </>
+        ) : (
+          words.join(" ")
+        )}
+      </span>
       <span className="sr-only">{sentence}</span>
     </span>
   );
