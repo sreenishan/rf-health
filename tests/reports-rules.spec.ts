@@ -228,7 +228,8 @@ test("the hooks the dashboard and transfer specs read are kept", () => {
   expect(opd).toContain('<caption className="sr-only">Out-patient visits by consultant</caption>');
   expect(opd).toContain('<caption className="sr-only">Out-patient visits by department</caption>');
   // transfers.spec reads the consultant's name as the cell's first text node, and the count as the next cell.
-  expect(opd).toMatch(/<TD className="whitespace-nowrap">\s*\{c\.label\}/);
+  // (The name wraps between its words, so a long one never widens the half-panel table.)
+  expect(opd).toMatch(/<TD>\s*\{c\.label\}/);
   expect(opd).toMatch(/\{c\.label\}[\s\S]*?<\/TD>\s*<TD numeric[^>]*>\s*\{c\.count\}\s*<\/TD>/);
   // dashboard.spec: "N Visits" in the OPD panel's header (the number before the word).
   expect(opd).toContain('actions={<HeaderFigure value={opd.total} label="Visits" />}');
