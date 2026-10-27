@@ -78,8 +78,12 @@ const REG_HEAD_ROW = [
   "flex flex-wrap items-center gap-x-[20px] border-b border-line px-gutter-sm",
   "@min-[660px]:table-row @min-[660px]:border-0 @min-[660px]:px-0",
 ].join(" ");
-/** On a sorting column title: in the stacked layout, one link in the wrapping row (no cell box). */
-const REG_TH_STACK = "@max-[679px]:h-[36px] @max-[679px]:min-w-0 @max-[679px]:border-0 @max-[679px]:px-0 @max-[679px]:first:pl-0 @max-[679px]:last:pr-0";
+/**
+ * On a sorting column title: in the stacked layout, one link in the wrapping row (no cell box). `@max-[660px]`
+ * is exactly the cards under 660px, where the register is not a table, so a table heading keeps its padding,
+ * underline and floor.
+ */
+const REG_TH_STACK = "@max-[660px]:h-[36px] @max-[660px]:min-w-0 @max-[660px]:border-0 @max-[660px]:px-0 @max-[660px]:first:pl-0 @max-[660px]:last:pr-0";
 const REG_BODY = "block @min-[660px]:table-row-group";
 const REG_ROW = [
   "grid grid-cols-2 items-start gap-x-[16px] gap-y-[10px] px-gutter-sm py-[12px]",
