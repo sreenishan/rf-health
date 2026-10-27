@@ -1,5 +1,4 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import config from "../playwright.config";
 import { SIDEBAR_COOKIE } from "../src/lib/shell";
 import { signInAs } from "./support/journey";
 import { pageShown } from "./support/ui";
@@ -598,11 +597,12 @@ test.describe("nothing in a clinical or ward table is cut off", () => {
  * laptop card, about 679px) and a 768 tablet included; stacked records are for phones. This locks it, on every
  * desk list and the detail screens' ledgers.
  *
- * Measured as a Windows browser shows the page: with a classic scrollbar always there (Playwright's Chromium
- * hides scrollbars unless told not to). A long list's page has one, and it takes 15 to 17px from every card:
- * the 1024 window with the rail kept open gives about 679px instead of 694px, a list beside a side rail at 1280
- * about 583px instead of 598px. Where this browser still draws no scrollbar, a 17px transparent edge on the
- * page takes the same room.
+ * Measured as a Windows browser lays the page out: with a classic scrollbar's room always taken. A long list's
+ * page has one, and it takes 15 to 17px from every card: the 1024 window with the rail kept open gives about
+ * 679px instead of 694px, a list beside a side rail at 1280 about 583px instead of 598px. Playwright's Chromium
+ * hides scrollbars (and a launch option cannot change that for one group), so every page gets a vertical
+ * scrollbar and, where none is drawn, a 17px transparent edge on the right that takes the same room (the widest
+ * classic scrollbar); each screen checks that the room is taken.
  *
  *  - at 1024, 1280, 1440, 1536 and 1920, and at 1024 and 1152 with the labelled rail kept open, every table on
  *    the screen is laid out as a table (the table and each of its rows, not a stacked record), nothing in it is
@@ -615,8 +615,7 @@ test.describe("nothing in a clinical or ward table is cut off", () => {
  * READ ONLY: sign-ins and page views. A screen with no table in the current demo data is skipped with a note.
  */
 test.describe("every desk worklist and ledger is a table on a laptop and fits a phone", () => {
-  // Classic scrollbars (this group's own worker and browser): Playwright passes --hide-scrollbars by default.
-  test.use({ launchOptions: { ...config.use?.launchOptions, ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  // A classic scrollbar's room on every page (Playwright's Chromium hides scrollbars: then a 17px edge).
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
       const scrollbar = () => {
@@ -678,6 +677,9 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
     const asTables = async (w: number, note = "") => {
       const r = await check(page, path, w, true);
       problems.push(...r.problems.map((p) => p + note));
+      // The scrollbar's room is taken: the page's content is at least 15px narrower than the window.
+      const room = await page.evaluate(() => window.innerWidth - document.body.getBoundingClientRect().width);
+      if (room < 15) problems.push(`${path} at ${w}px: only ${room}px of the window is left for a scrollbar${note}`);
       tables += await tablesShown(page);
       for (const name of await stackedTables(page)) {
         problems.push(`${path} at ${w}px: ${name}: stacked records at a laptop, desktop or tablet width, not a table${note}`);
