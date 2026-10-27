@@ -56,3 +56,26 @@ export function HeldName({ name }: { name: string }) {
     </>
   );
 }
+
+/**
+ * A reference number ("RFH/PA/2026/00004", "LAB/2026/00087"): the same text, free to break only after a "/" (a
+ * <wbr> after each), so a narrow table cell takes it on two lines at a separator instead of growing a column.
+ * Put it in a box that wraps (not a no-wrap one): its parts hold no space, so it breaks only at a "/".
+ */
+export function RefUnits({ value }: { value: string }) {
+  const parts = value.split("/");
+  return (
+    <>
+      {parts.map((p, i) => (
+        <React.Fragment key={i}>
+          {p}
+          {i < parts.length - 1 && (
+            <>
+              /<wbr />
+            </>
+          )}
+        </React.Fragment>
+      ))}
+    </>
+  );
+}
