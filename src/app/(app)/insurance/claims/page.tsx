@@ -234,11 +234,13 @@ export default async function ClaimsPage() {
                   </td>
 
                   {/* What the payer settled, what it disallowed under it (red once above zero), and what is still
-                      outstanding under both (it had a column of its own). */}
+                      outstanding under both (it had a column of its own). One line each in the table; in a stacked
+                      record the long caption may wrap (kept on one line it widened a 640-700px window's record by
+                      37-57px), and an amount has no space to break at. */}
                   <td
                     role="cell"
                     data-label="Settled / Disallowed / Outstanding"
-                    className={cell(cn(NUM, ROOMY, "whitespace-nowrap"), { label: true })}
+                    className={cell(cn(NUM, ROOMY, "@min-[660px]:whitespace-nowrap"), { label: true })}
                   >
                     <span className={cn("block", r.recovery.settled > 0 ? "font-semibold text-ok" : NIL)}>
                       {r.recovery.settled > 0 ? inr(r.recovery.settled) : "–"}
