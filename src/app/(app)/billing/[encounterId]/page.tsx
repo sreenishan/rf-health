@@ -47,7 +47,7 @@ import { Input, Label, Select } from "@/components/ui/field";
 import { LedgerRow } from "@/components/ui/ledger-row";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { RailList, RailRow } from "@/components/ui/rail-list";
-import { RefUnits } from "@/components/nowrap-units";
+import { HeldName, RefUnits } from "@/components/nowrap-units";
 import { FIGURE_SIZE, FigureValue, StatValue } from "@/components/ui/stat";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
 import { STACK_560, STACK_550, STACK_550_FOOT, stackCell } from "@/components/ui/stacked-table";
@@ -189,8 +189,15 @@ export default async function PostChargesPage({
         title="Post Charges"
         subtitle={
           <>
-            {enc.type.toUpperCase()} · {enc.department} · {consultant.name} · Encounter #{enc.id}
-            {billNumber && <> · Bill {billNumber}</>}
+            {/* Each short fact is one unit, so a line never ends on "Dr.", "Encounter" or "Bill". */}
+            {enc.type.toUpperCase()} · {enc.department} · <HeldName name={consultant.name} /> ·{" "}
+            <span className="whitespace-nowrap">Encounter #{enc.id}</span>
+            {billNumber && (
+              <>
+                {" "}
+                · <span className="whitespace-nowrap">Bill {billNumber}</span>
+              </>
+            )}
           </>
         }
         actions={
@@ -736,7 +743,8 @@ export default async function PostChargesPage({
             title={isBilled ? "Final Bill" : "Running Total"}
             actions={
               isBilled ? (
-                <StatusPill tone="done">Billed</StatusPill>
+                // The same Billed badge as the patient header's: one look for one status on the screen.
+                <StatusBadge status={enc.status} />
               ) : unbilled.length > 0 ? (
                 <StatusPill tone="warn">{unbilled.length} to post</StatusPill>
               ) : hasLines ? (
