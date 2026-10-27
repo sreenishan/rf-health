@@ -20,6 +20,9 @@ import { ageSex, cn } from "@/lib/utils";
  *    metaClassName optional; on the meta fact and its separator together, e.g. to show it only where the
  *                screen has no column for it (the register's locality below 1040px)
  *    trailing    optional; beside the name (the quick view button); stays clickable over a stretched link
+ *    wrapTrailing optional; in a stacked table's card under 860px (an `@container`), the trailing item may go
+ *                under a long name instead of beside it, so the name's longest word and the item never add up to
+ *                the column's floor (beside it, as before, from 860px)
  *    children    optional; a third line for badges (triage, flags)
  *    stretch     optional; the name link covers the whole row (the row must be `relative`, as on /opd)
  *    truncate    optional; one line each, with an ellipsis and the full name in a tooltip
@@ -27,6 +30,7 @@ import { ageSex, cn } from "@/lib/utils";
  *
  * The second line wraps only at its separators: each fact is one unit (age and sex, the department, the meta),
  * so a narrow column reads "RFH/2026/00103 · 46 / F ·" then "General Medicine", never "General" / "Medicine".
+ * Only a department or meta wider than the whole column wraps between its own words, so it never widens a table.
  *
  * Words only, no new wording: the cell prints what it is given. Test hook: `data-patient-cell` on the wrapper.
  * Server-compatible (no "use client", no hooks), so client lists can use it too.
@@ -42,6 +46,7 @@ export function PatientCell({
   meta,
   metaClassName,
   trailing,
+  wrapTrailing = false,
   children,
   stretch = false,
   truncate = false,
@@ -57,6 +62,7 @@ export function PatientCell({
   meta?: React.ReactNode;
   metaClassName?: string;
   trailing?: React.ReactNode;
+  wrapTrailing?: boolean;
   children?: React.ReactNode;
   stretch?: boolean;
   truncate?: boolean;
@@ -86,23 +92,31 @@ export function PatientCell({
       </span>
     );
   }
-  // One unit each, as age and sex: the line breaks only after a separator (the <wbr> below).
+  // One unit each, as age and sex: the line breaks only after a separator (the <wbr> below). A department or meta
+  // longer than the whole column ("Cardiothoracic and Vascular Surgery (Adult and Paediatric)") is the one
+  // exception: it then wraps between its own words, so it never widens a table (with `truncate`, one line).
+  const unit = truncate ? "whitespace-nowrap" : "inline-block max-w-full whitespace-normal";
   if (department)
     facts.push(
-      <span key="department" className="whitespace-nowrap">
+      <span key="department" className={unit}>
         {department}
       </span>
     );
   if (meta)
     facts.push(
-      <span key="meta" className="whitespace-nowrap">
+      <span key="meta" className={unit}>
         {meta}
       </span>
     );
 
   return (
     <div data-patient-cell className={cn("min-w-0", className)}>
-      <div className="flex min-w-0 items-center gap-[6px]">
+      <div
+        className={cn(
+          "flex min-w-0 items-center gap-[6px]",
+          wrapTrailing && "flex-wrap gap-y-[4px] @min-[860px]:flex-nowrap"
+        )}
+      >
         {href ? (
           <Link
             href={href}
