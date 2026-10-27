@@ -112,7 +112,8 @@ const PART_ICON_TONE: Record<PartState, string> = { done: "text-ok", missing: "t
 /**
  * One part of the mark: its icon and its own words for each state, so present and missing never differ by
  * colour alone (UI-39). The short words are for the eye; a screen reader hears the full sentence instead
- * ("Discharge summary: still to be obtained"), which is also the tooltip.
+ * ("Discharge summary: still to be obtained"), which is also the tooltip. One line each from 860px of a list's
+ * card; in a narrower card ("No signed note") two lines where the column needs it.
  */
 function Part({ part, state }: { part: CaseSheetPart; state: PartState }) {
   const Icon = PART_ICON[state];
@@ -123,7 +124,7 @@ function Part({ part, state }: { part: CaseSheetPart; state: PartState }) {
       data-state={state}
       title={sentence}
       className={cn(
-        "inline-flex items-center gap-[4px] whitespace-nowrap text-caption",
+        "inline-flex items-center gap-[4px] whitespace-nowrap text-caption @max-[860px]:whitespace-normal",
         state === "done" ? "text-ink-2" : state === "missing" ? "font-medium text-warn" : "text-ink-3"
       )}
     >

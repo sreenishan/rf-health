@@ -17,8 +17,10 @@ export const dynamic = "force-dynamic";
 
 /**
  * A table on a tablet and every laptop (from 660px of card, STACK_660), stacked records on a phone. The name,
- * the consultant and the diagnosis wrap under lower floors, so the worklist fits a 768 tablet's card (about
- * 718px) and a 1024 window's (about 900px).
+ * the consultant and the diagnosis wrap under lower floors and the stay is the closing date's second line
+ * ("Closed / Stay"). In a card under 860px the visit type may go under a long name and a case sheet part's words
+ * take two lines, so the worklist needs at most about 650px there: it fits a 768 tablet's card (about 703px with
+ * a scrollbar) and the 1024 window's with the labelled rail kept open (about 679px).
  */
 const S = STACK_660;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
@@ -127,16 +129,13 @@ export default async function MrdWorklistPage() {
                   <TH role="columnheader" className="min-w-[140px]">
                     Patient
                   </TH>
-                  <TH role="columnheader" className="min-w-[100px]">
+                  <TH role="columnheader" className="min-w-[96px]">
                     Consultant
                   </TH>
-                  <TH role="columnheader" className="w-[1%]">
-                    Closed
+                  <TH role="columnheader" className="w-[1%] whitespace-normal">
+                    Closed / Stay
                   </TH>
-                  <TH role="columnheader" numeric className="w-[1%]">
-                    Stay
-                  </TH>
-                  <TH role="columnheader" className="min-w-[120px]">
+                  <TH role="columnheader" className="min-w-[100px]">
                     Diagnosis
                   </TH>
                   <TH role="columnheader" className="w-[1%]">
@@ -156,21 +155,23 @@ export default async function MrdWorklistPage() {
                         age={r.age}
                         sex={r.sex}
                         trailing={<Badge tone="neutral">{r.encounterType.toUpperCase()}</Badge>}
+                        wrapTrailing
                       />
                     </td>
                     <td role="cell" data-label="Consultant" className={cell(cn(ROOMY, "text-label text-ink-2"), { label: true })}>
                       {r.consultantName}
                       <span className="block text-caption text-ink-3">{r.department}</span>
                     </td>
-                    <td role="cell" data-label="Closed" className={cell("whitespace-nowrap text-label tnum text-ink-2", { label: true })}>
-                      {fmtDate(r.closedAt)}
-                    </td>
+                    {/* The day the episode closed, and the stay under it (they had a column each). */}
                     <td
                       role="cell"
-                      data-label="Stay"
-                      className={cell("tnum tabular-nums whitespace-nowrap text-label text-ink-2 @min-[660px]:text-right", { label: true })}
+                      data-label="Closed / Stay"
+                      className={cell(cn(ROOMY, "whitespace-nowrap text-label tnum text-ink-2"), { label: true })}
                     >
-                      {r.stayDays > 0 ? `${r.stayDays} d` : "–"}
+                      {fmtDate(r.closedAt)}
+                      <span data-stay className="mt-[2px] block tabular-nums">
+                        {r.stayDays > 0 ? `${r.stayDays} d` : "–"}
+                      </span>
                     </td>
                     <td
                       role="cell"

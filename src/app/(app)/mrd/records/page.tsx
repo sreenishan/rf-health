@@ -17,7 +17,10 @@ export const dynamic = "force-dynamic";
 
 /**
  * A table on a tablet and every laptop (from 660px of card, STACK_660), stacked records on a phone. The name and
- * the diagnosis wrap under lower floors, so the list fits a 768 tablet's card (about 718px).
+ * the diagnosis wrap under lower floors. In a card under 860px the visit type may go under a long name, the
+ * primary diagnosis's title under its Primary mark and code, and a case sheet part's words take two lines, so the
+ * list needs at most about 655px there: it fits a 768 tablet's card (about 703px with a scrollbar) and the 1024
+ * window's with the labelled rail kept open (about 679px).
  */
 const S = STACK_660;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
@@ -156,6 +159,7 @@ export default async function CaseRecordsPage({
                       sex={r.sex}
                       department={r.department}
                       trailing={<Badge tone="neutral">{r.encounterType.toUpperCase()}</Badge>}
+                      wrapTrailing
                     />
                   </td>
                   <td role="cell" data-label="Stay" className={cell("tnum tabular-nums whitespace-nowrap text-label text-ink-2 @min-[660px]:text-right", { label: true })}>
@@ -163,7 +167,7 @@ export default async function CaseRecordsPage({
                   </td>
                   <td role="cell" data-label="Primary Diagnosis" className={cell(ROOMY, { label: true, full: true })}>
                     {r.primary ? (
-                      <span className="flex min-w-0 items-start gap-[6px]">
+                      <span className="flex min-w-0 flex-wrap items-start gap-[6px] @min-[860px]:flex-nowrap">
                         <DiagnosisTypeBadge type="primary" />
                         <Code>{r.primary.code}</Code>
                         {/* UI-39: the title wraps to two lines, then its tooltip. */}
