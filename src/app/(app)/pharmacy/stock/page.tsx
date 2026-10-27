@@ -31,8 +31,9 @@ import { requirePageAccess } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 /**
- * The ledger is a table from 550px of card (STACK_550): beside the rail at 1280 (about 600px) and 1440, under it
- * at 1024 and on a tablet. The drug's name and line wrap under a 160px floor, so it needs about 560px. On a phone
+ * The ledger is a table from 550px of card (STACK_550): beside the rail at 1280 (about 583px with a scrollbar, its
+ * cells on 8px sides) and 1440, under it at 1024 and on a tablet. The drug's name and line wrap under a 160px floor,
+ * so it needs at most about 540px. On a phone
  * it is stacked records, so a batch's quantity, value and state never go behind a sideways scroll. A drug and
  * each of its batches are records of their own, the drug's tinted as its row is.
  */
@@ -321,8 +322,8 @@ export default async function StockPage() {
                     ))}
                   </Select>
                 </div>
-                {/* The batch number has the rail's width, so its prompt reads whole beside the ledger; the quantity
-                    and the expiry share the next row. */}
+                {/* The batch number, the quantity and the expiry each have the rail's width, so the prompt and the
+                    date's day, month and year read whole beside the ledger (half the 320px rail cut the date). */}
                 <div>
                   <Label htmlFor="receive-batch-no">Batch No.</Label>
                   <Input
@@ -334,7 +335,7 @@ export default async function StockPage() {
                     className={cn("tnum", PROMPT_PLACEHOLDER)}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-[12px]">
+                <div className="space-y-[14px]">
                   <div className="min-w-0">
                     <Label htmlFor="receive-quantity">Quantity</Label>
                     <Input
