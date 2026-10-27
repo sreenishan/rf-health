@@ -35,7 +35,8 @@ export function ModalityTag({ modality }: { modality: string }) {
 /**
  * A study in a worklist row: its name, then the modality tag and whatever the
  * list adds on the same line (the referring consultant, an addendum badge),
- * so the list needs no separate Modality or Consultant column (UI-06).
+ * so the list needs no separate Modality or Consultant column (UI-06). A word of the name longer than the column
+ * (a narrow card's "Echocardiography") breaks inside it rather than widening the table.
  */
 export function StudyCell({
   name,
@@ -48,7 +49,7 @@ export function StudyCell({
 }) {
   return (
     <div className="min-w-0">
-      <div className="font-medium text-ink">{name}</div>
+      <div className="font-medium text-ink wrap-anywhere">{name}</div>
       <div className="mt-[4px] flex min-w-0 flex-wrap items-center gap-x-[8px] gap-y-[4px] text-caption text-ink-3">
         <ModalityTag modality={modality} />
         {children}

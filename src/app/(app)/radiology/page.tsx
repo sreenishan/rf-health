@@ -47,9 +47,12 @@ const FACT = "text-label text-ink-2";
 
 /**
  * Both lists are tables on a tablet and every laptop (from 660px of card, STACK_660) and stacked records on a
- * phone, so the wait and Mark Performed never go behind a sideways scroll. The names, the study and the
- * clinical question wrap, and the Performed time keeps its date and its time as units, so each list fits a 768
- * tablet's card (about 718px).
+ * phone, so the wait and Mark Performed never go behind a sideways scroll. The names, the study (on a 100px floor;
+ * a word longer than the column breaks inside it) and the clinical question wrap, the Clinical History heading
+ * takes two lines where it must, the Performed time keeps its date and its time as units, and on To Perform the
+ * wait is the order time's second line ("Ordered / Waiting", as on Pending Samples), so each list needs at most
+ * about 610px: it fits a 768 tablet's card (about 703px with a scrollbar) and the 1024 window's with the labelled
+ * rail kept open (about 679px).
  */
 const S = STACK_660;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
@@ -198,10 +201,12 @@ export default async function RadiologyWorklistPage() {
                 <THead role="rowgroup" className={S.head}>
                   <tr role="row">
                     <TH role="columnheader">Patient</TH>
-                    <TH role="columnheader" className="w-[26%]">
+                    <TH role="columnheader" className="w-[26%] min-w-[100px]">
                       Study
                     </TH>
-                    <TH role="columnheader">Clinical History</TH>
+                    <TH role="columnheader" className="whitespace-normal">
+                      Clinical History
+                    </TH>
                     <TH role="columnheader" className="w-[150px]">
                       Performed
                     </TH>
@@ -274,15 +279,14 @@ export default async function RadiologyWorklistPage() {
                 <THead role="rowgroup" className={S.head}>
                   <tr role="row">
                     <TH role="columnheader">Patient</TH>
-                    <TH role="columnheader" className="w-[28%]">
+                    <TH role="columnheader" className="w-[28%] min-w-[100px]">
                       Study
                     </TH>
-                    <TH role="columnheader">Clinical History</TH>
-                    <TH role="columnheader" className="w-[84px]">
-                      Ordered
+                    <TH role="columnheader" className="whitespace-normal">
+                      Clinical History
                     </TH>
-                    <TH role="columnheader" className="w-[96px]">
-                      Waiting
+                    <TH role="columnheader" className="w-[96px] whitespace-normal">
+                      Ordered / Waiting
                     </TH>
                     {performs && <TH role="columnheader" className="w-[150px]" srLabel="Action" />}
                   </tr>
@@ -307,11 +311,10 @@ export default async function RadiologyWorklistPage() {
                       <td role="cell" data-label="Clinical History" className={cell(cn(ROOMY, FACT), { label: true })}>
                         <ClampedText text={r.order.clinicalHistory} />
                       </td>
-                      <td role="cell" data-label="Ordered" className={cell(cn("tnum", FACT), { label: true })}>
+                      {/* The order's time, and the wait since it under it (they had a column each, as on Pending Samples). */}
+                      <td role="cell" data-label="Ordered / Waiting" className={cell(cn("tnum whitespace-nowrap", FACT, ROOMY), { label: true })}>
                         {fmtTime(r.order.orderedAt)}
-                      </td>
-                      <td role="cell" data-label="Waiting" className={cell(cn("tnum", FACT), { label: true })}>
-                        {waitedFor(r.order.orderedAt, now)}
+                        <span className="mt-[2px] block">{waitedFor(r.order.orderedAt, now)}</span>
                       </td>
                       {performs && (
                         <td role="cell" className={cell(undefined, { end: true })}>

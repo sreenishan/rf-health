@@ -20,8 +20,9 @@ export const dynamic = "force-dynamic";
 
 /**
  * A table on a tablet and every laptop (from 660px of card, STACK_660), stacked records on a phone. The names,
- * the study and the impression wrap, and the report time keeps its date and its time as units, so the list fits
- * a 768 tablet's card (about 718px).
+ * the study (on a 100px floor) and the impression wrap, and the report time keeps its date and its time as units,
+ * so the list needs at most about 620px: it fits a 768 tablet's card (about 703px with a scrollbar) and the 1024
+ * window's with the labelled rail kept open (about 679px).
  */
 const S = STACK_660;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
@@ -150,7 +151,7 @@ export default async function ReportedStudiesPage({
                   <THead role="rowgroup" className={S.head}>
                     <tr role="row">
                       <TH role="columnheader">Patient</TH>
-                      <TH role="columnheader" className="w-[26%]">
+                      <TH role="columnheader" className="w-[26%] min-w-[100px]">
                         Study
                       </TH>
                       <TH role="columnheader">Impression</TH>
