@@ -13,7 +13,7 @@ import { getCurrentUser, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { LAB_CORRECTION_REASONS, SPECIMENS } from "@/lib/constants";
 import { inr } from "@/lib/money";
-import { cn, ageSex, fmtDateTime } from "@/lib/utils";
+import { cn, ageSex, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import {
   AFTER_RELEASE,
   CORRECTION_NOTE_MAX,
@@ -457,8 +457,12 @@ export default async function LabOrderPage({
                 <TBody role="rowgroup" className={STACK_560.body}>
                   {ctx.revisions.map((v) => (
                     <TR key={v.id} role="row" data-revision={v.stage} className={STACK_560.row}>
-                      <td role="cell" data-label="When" className={small("tnum text-label text-ink-2 @min-[560px]:whitespace-nowrap", { label: true })}>
-                        {fmtDateTime(v.revisedAt)}
+                      {/* fmtDateTime's text, its date and its time each kept whole: one line from 700px of card;
+                          beside the rail at 1280 (583px) the time may go under the date, so the log needs about
+                          550px there instead of 600 and never scrolls sideways. */}
+                      <td role="cell" data-label="When" className={small("tnum text-label text-ink-2 @min-[700px]:whitespace-nowrap", { label: true })}>
+                        <span className="whitespace-nowrap">{fmtDate(v.revisedAt)},</span>{" "}
+                        <span className="whitespace-nowrap">{fmtTime(v.revisedAt)}</span>
                       </td>
                       {/* The investigation leads a stacked record (order applies to the grid only). */}
                       <td role="cell" className={small("order-first text-ink", { full: true })}>
