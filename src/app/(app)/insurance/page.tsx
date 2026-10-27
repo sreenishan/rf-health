@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_660, STACK_660_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { PILLS_WRAP_NARROW, STACK_660, STACK_660_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { RefUnits } from "@/components/nowrap-units";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
@@ -56,9 +56,11 @@ const SUB = "mt-[2px] block text-caption text-ink-3 tnum";
 
 /**
  * A table from 660px of card (STACK_660: a 768 tablet, every laptop, and the 1024 window with the labelled rail
- * kept open, about 694px), stacked records on a phone. Five columns and the action: the stay (its admission date
- * and its day) is a fact on the identity's second line, two headings sit over two figures each, the status may
- * take two lines, and the policy and request numbers may break after a "/", so the list needs about 670px.
+ * kept open, about 679px with a scrollbar), stacked records on a phone. Four columns and the action: the stay (its
+ * admission date and its day) is a fact on the identity's second line, the request's status is the last line of
+ * its cell ("Diagnosis / Request No. / Status"), and two headings sit over two figures each. From 860px of card
+ * the request number and the status keep to one line each; in a narrower card the status may take two lines and
+ * the policy and request numbers break after a "/", so the list needs at most about 640px there.
  */
 const S = STACK_660;
 const FOOT = STACK_660_FOOT;
@@ -158,16 +160,13 @@ export default async function PreauthWorklistPage() {
                   Patient / Payer
                 </TH>
                 <TH role="columnheader" className={cn(HEAD, "min-w-[104px]")}>
-                  Diagnosis / Request No.
+                  Diagnosis / Request No. / Status
                 </TH>
                 <TH role="columnheader" numeric className={cn(HEAD, "w-[1%]")}>
                   Approved / Estimated
                 </TH>
                 <TH role="columnheader" className={cn(HEAD, "w-[150px] min-w-[100px]")}>
                   Bill So Far / Against Approval
-                </TH>
-                <TH role="columnheader" className={cn(HEAD, "w-[1%]")}>
-                  Status
                 </TH>
                 <TH role="columnheader" className="w-[1%]" srLabel="Action" />
               </TR>
@@ -207,7 +206,13 @@ export default async function PreauthWorklistPage() {
                     </span>
                   </td>
 
-                  <td role="cell" data-label="Diagnosis / Request No." className={cell(cn(FACT, ROOMY), { label: true })}>
+                  {/* The diagnosis, the request number under it, then the request's status (it had a column of its own):
+                      one line from 860px of card, two lines where it must below. */}
+                  <td
+                    role="cell"
+                    data-label="Diagnosis / Request No. / Status"
+                    className={cell(cn(FACT, ROOMY, PILLS_WRAP_NARROW), { label: true })}
+                  >
                     {/* Two lines, then the whole diagnosis in its tooltip (as the coding worklist's, UI-39). */}
                     <span
                       title={r.diagnosis ?? undefined}
@@ -215,7 +220,16 @@ export default async function PreauthWorklistPage() {
                     >
                       {r.diagnosis ?? "No diagnosis recorded yet"}
                     </span>
-                    <span className={SUB}>{r.preauth ? <RefUnits value={r.preauth.requestNo} /> : "Not yet requested"}</span>
+                    <span className={SUB}>{r.preauth ? <RefUnits value={r.preauth.requestNo} whole /> : "Not yet requested"}</span>
+                    <span className="mt-[6px] flex">
+                      {r.preauth ? (
+                        <PreauthBadge status={r.preauth.status} />
+                      ) : (
+                        <Badge tone="neutral" dot>
+                          Not raised
+                        </Badge>
+                      )}
+                    </span>
                   </td>
 
                   {/* The approved amount, and the estimate the request asked for under it. */}
@@ -252,20 +266,9 @@ export default async function PreauthWorklistPage() {
                     </span>
                   </td>
 
-                  {/* A long status ("Partially Approved") may take two lines in the table, so seven columns fit a laptop. */}
-                  <td role="cell" data-label="Status" className={cell("[&>span]:whitespace-normal", { label: true })}>
-                    {r.preauth ? (
-                      <PreauthBadge status={r.preauth.status} />
-                    ) : (
-                      <Badge tone="neutral" dot>
-                        Not raised
-                      </Badge>
-                    )}
-                  </td>
-
-                  {/* Last in a stacked record: the full width of a phone record, and the rest of the last row of three
-                      from 480px, so it never sits beside an empty slot (four facts and it follow the identity). */}
-                  <td role="cell" className={cell("@min-[480px]:col-span-2", { end: true })}>
+                  {/* Last in a stacked record: the full width of a phone record, and a row of its own from 480px, under
+                      the three facts that follow the identity. */}
+                  <td role="cell" className={cell("@min-[480px]:col-span-3", { end: true })}>
                     {/* Named for its row (the visible words first), as the coding worklist's Code is. */}
                     <Link
                       href={`/insurance/${r.encounterId}`}
@@ -285,6 +288,17 @@ export default async function PreauthWorklistPage() {
               <TR className={cn(FOOT.row, "hover:bg-transparent")}>
                 <td colSpan={2} className={cn(FOOT.cell, FOOT.title)}>
                   Across {rows.length} cashless stay{rows.length === 1 ? "" : "s"}
+                  {/* The position against the sanctions, under the title (it had the status column's room). */}
+                  <span className="mt-[4px] block text-label font-normal normal-case tracking-normal">
+                    {pos.overValue > 0 ? (
+                      <span className="inline-flex items-center gap-[6px] font-semibold text-warn">
+                        <TriangleAlert size={14} strokeWidth={2.25} aria-hidden className="shrink-0" />
+                        {inr(pos.overValue)} billed beyond sanction
+                      </span>
+                    ) : (
+                      <span className="text-ink-3">Every stay within its sanctioned amount</span>
+                    )}
+                  </span>
                 </td>
                 <td data-label="Approved" className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap font-semibold")}>
                   {inr(pos.approvedValue)}
@@ -296,16 +310,7 @@ export default async function PreauthWorklistPage() {
                 >
                   {inr(pos.billedValue)}
                 </td>
-                <td colSpan={2} className={cn(FOOT.cell, "basis-full text-label @min-[660px]:basis-auto")}>
-                  {pos.overValue > 0 ? (
-                    <span className="inline-flex items-center gap-[6px] font-semibold text-warn">
-                      <TriangleAlert size={14} strokeWidth={2.25} aria-hidden className="shrink-0" />
-                      {inr(pos.overValue)} billed beyond sanction
-                    </span>
-                  ) : (
-                    <span className="text-ink-3">Every stay within its sanctioned amount</span>
-                  )}
-                </td>
+                <td className={cn(FOOT.cell, "hidden @min-[660px]:table-cell")} />
               </TR>
             </tfoot>
           </Table>

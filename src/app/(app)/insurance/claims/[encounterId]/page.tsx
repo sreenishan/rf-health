@@ -53,8 +53,9 @@ const GROUP_ROW = "border-t border-line-2 bg-surface-3 hover:bg-surface-3";
 const GROUP_CELL = "@min-[550px]:h-[34px] text-micro font-semibold uppercase tracking-[0.06em] text-ink-2";
 const GROUP_NOTE = "ml-[8px] text-caption font-normal normal-case tracking-normal text-ink-3";
 /**
- * The Final Bill (about 540 to 580px with its text wrapping) is a table from 550px of card: every desktop (the
- * column beside the rail is about 595px at 1280) and a tablet. Below it (a phone) each line is a small stacked record (STACK_550),
+ * The Final Bill (at most about 560px with seven-figure amounts, its description wrapping on a 120px floor) is a
+ * table from 550px of card: every desktop (the column beside the rail is about 583px at 1280 with a scrollbar, its
+ * cells on 8px sides) and a tablet. Below it (a phone) each line is a small stacked record (STACK_550),
  * its description first, so the amount and its payer and patient shares never go behind a sideways scroll; a
  * category's band and the total are one line of captioned figures (STACK_550_FOOT).
  */
@@ -356,7 +357,9 @@ export default async function ClaimRecordPage({
                     <TH role="columnheader" className="w-[44px]">
                       #
                     </TH>
-                    <TH role="columnheader">Description</TH>
+                    <TH role="columnheader" className="min-w-[120px]">
+                      Description
+                    </TH>
                     <TH role="columnheader" className="w-[120px]">
                       Category
                     </TH>
