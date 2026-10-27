@@ -110,14 +110,16 @@ export default async function RadiologyWorklistPage() {
             bodyClassName="p-0"
           >
             {/* The chosen encounter reads whole ("Name · UHID · age / sex · IPD Dept · Consultant"), so it has the
-                row's width from a tablet up; the study, the clinical question and Raise Order share the next row.
-                As four in one row they cut both the encounter and the question's prompt mid-word. */}
+                row's width from a tablet up. From 1280 the study, the clinical question and Raise Order share the
+                next row; on a tablet and at 1024 (about 270px for the question with the labelled rail kept open)
+                the study has a row of its own and the question shares the last with Raise Order, so its prompt
+                ("The clinical question this study should answer") reads whole at every width. */}
             <form
               action={raiseRadiologyOrder}
-              className="grid grid-cols-1 items-end gap-[12px] px-gutter-sm py-[16px] sm:px-gutter md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto]"
+              className="grid grid-cols-1 items-end gap-[12px] px-gutter-sm py-[16px] sm:px-gutter md:grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto]"
             >
               <SubmissionToken />
-              <div className="min-w-0 md:col-span-3">
+              <div className="min-w-0 md:col-span-2 xl:col-span-3">
                 <Label htmlFor="encounterId" required>
                   Patient / Encounter
                 </Label>
@@ -134,7 +136,7 @@ export default async function RadiologyWorklistPage() {
                 </Select>
               </div>
 
-              <div className="min-w-0">
+              <div className="min-w-0 md:col-span-2 xl:col-span-1">
                 <Label htmlFor="serviceId" required>
                   Study
                 </Label>
