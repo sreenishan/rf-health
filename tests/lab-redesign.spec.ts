@@ -149,5 +149,6 @@ test("Released Reports: the figure card and the columns in their order", async (
     "With Abnormal Values",
   ]);
   const heads = (await list.getByRole("columnheader").allTextContents()).map((t) => t.trim().toLowerCase());
-  expect(heads.slice(0, 6)).toEqual(["patient", "investigation", "sample no.", "released", "released by", "abnormal"]);
+  // The sample number is the investigation's second line, under one heading of two parts.
+  expect(heads.slice(0, 5)).toEqual(["patient", "investigation / sample no.", "released", "released by", "abnormal"]);
 });

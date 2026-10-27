@@ -874,7 +874,7 @@ test("another consultant's visit: its amendment and addendum do not reach a doct
     await pageShown(page);
     const listed = page.getByRole("row").filter({ hasText: second.uhid }).filter({ hasText: CULTURE });
     await expect(listed).toContainText("Amended");
-    await expect(listed.getByRole("cell").nth(4), "Released By").toHaveText(releaserName);
+    await expect(listed.locator('[data-label="Released By"]'), "Released By").toHaveText(releaserName);
     await openOrder(page, cultureId, CULTURE);
     await expect(revisions(page).last()).toContainText(amenderName);
 

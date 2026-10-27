@@ -317,8 +317,8 @@ test("a printed lab report's Lab No is the stored sample number the laboratory l
     const row = rows.nth(i);
     reports.push({
       href: (await row.locator('a[href^="/print/lab-report/"]').getAttribute("href")) ?? "",
-      // Patient, Investigation, Sample No.
-      sampleNo: (await row.getByRole("cell").nth(2).innerText()).trim(),
+      // The sample number, the investigation's second line.
+      sampleNo: (await row.locator("[data-sample-no]").innerText()).trim(),
     });
   }
 

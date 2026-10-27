@@ -89,8 +89,8 @@ test("UI-37 on a running server: searching by a sample number lists that report,
   const all = await rows.count();
   // As toHaveText reads it (textContent): innerText would add the caption's capitals and a line break.
   const onFile = (await figure(page, "Reports on File").textContent()) ?? "";
-  // Patient, Investigation, Sample No.
-  const sampleNo = (await rows.first().getByRole("cell").nth(2).innerText()).trim();
+  // The sample number, the investigation's second line.
+  const sampleNo = (await rows.first().locator("[data-sample-no]").innerText()).trim();
   expect(sampleNo).toMatch(/^LAB\/\d{4}\/\d{5,}$/);
 
   // Typed and sent with Enter: a GET, so the query is in the address.
@@ -104,7 +104,7 @@ test("UI-37 on a running server: searching by a sample number lists that report,
   expect(found).toBeGreaterThan(0);
   expect(found).toBeLessThanOrEqual(all);
   for (let i = 0; i < found; i++) {
-    await expect(rows.nth(i).getByRole("cell").nth(2)).toHaveText(sampleNo);
+    await expect(rows.nth(i).locator("[data-sample-no]")).toHaveText(sampleNo);
   }
   await expect(list).toContainText(new RegExp(`${found} of ${all} reports?`));
   await expect(box).toHaveValue(sampleNo);

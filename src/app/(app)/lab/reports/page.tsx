@@ -4,7 +4,7 @@ import { cn, fmtDate } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_860, stackCell } from "@/components/ui/stacked-table";
+import { STACK_680, stackCell } from "@/components/ui/stacked-table";
 import { DateTimeUnits } from "@/components/nowrap-units";
 import { FigureCard } from "@/components/figure-card";
 import { ListSearch, ListSearchEmpty } from "@/components/list-search";
@@ -18,16 +18,16 @@ import { requirePageAccess } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 /**
- * A table on every laptop (from 860px of card, STACK_860; it needs about 830px, more than a 768 tablet's card),
- * stacked records on a tablet and a phone. The names, the investigation, who released it and the abnormal
- * summary wrap, and the release time keeps its date and its time as units, so the list fits a 1024 window's
- * card (about 900px).
+ * A table from 680px of card (STACK_680: a 768 tablet, every laptop, and the 1024 window with the labelled rail
+ * kept open, about 694px), stacked records on a phone. The names, the investigation, who released it (and its
+ * heading) and the abnormal summary wrap, the release time keeps its date and its time as units, and the sample
+ * number is the investigation's second line ("Investigation / Sample No."), so the list needs about 660px.
  */
-const S = STACK_860;
+const S = STACK_680;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
-const ROOMY = "@min-[860px]:py-[10px]";
+const ROOMY = "@min-[680px]:py-[10px]";
 
 /**
  * Released reports — the only laboratory work that exists outside the
@@ -39,9 +39,11 @@ const ROOMY = "@min-[860px]:py-[10px]";
  *
  * Laid out as the released worklists are (#20-#22): the figures on the shared
  * figure card, then the list with one identity cell per row (PatientCell,
- * UI-06). Test hooks: the columns keep their order (Patient, Investigation,
- * Sample No., Released, Released By, Abnormal, the print link), each row holds
- * the UHID and one link to /print/lab-report/<id>.
+ * UI-06). Test hooks: the columns keep their order (Patient, Investigation /
+ * Sample No., Released, Released By, Abnormal, the print link), the sample
+ * number is the row's [data-sample-no] and who released it its
+ * [data-label="Released By"] cell, each row holds the UHID and one link to
+ * /print/lab-report/<id>.
  *
  * UI-37: a search over the list, a plain GET filter (`?q=`; the shared
  * ListSearch bar and src/lib/list-search.ts): it narrows the rows already read
@@ -124,7 +126,7 @@ export default async function ReleasedReportsPage({
                 message="Search by the patient's name, UHID, investigation or sample number."
               />
             ) : (
-              // A table on a laptop, stacked records on a tablet and a phone (STACK_860): the abnormal summary
+              // A table from a 768 tablet up, stacked records on a phone (STACK_680): the abnormal summary
               // and the Report link never go behind a sideways scroll.
               <div className="@container">
                 <Table role="table" aria-label="Released laboratory reports" className={S.table}>
@@ -133,17 +135,16 @@ export default async function ReleasedReportsPage({
                       <TH role="columnheader" className="min-w-[140px]">
                         Patient
                       </TH>
-                      <TH role="columnheader" className="min-w-[120px]">
-                        Investigation
-                      </TH>
-                      <TH role="columnheader" className="w-[1%]">
-                        Sample No.
+                      <TH role="columnheader" className="min-w-[112px] whitespace-normal">
+                        Investigation / Sample No.
                       </TH>
                       <TH role="columnheader" className="w-[1%]">
                         Released
                       </TH>
-                      <TH role="columnheader">Released By</TH>
-                      <TH role="columnheader" className="min-w-[120px]">
+                      <TH role="columnheader" className="whitespace-normal">
+                        Released By
+                      </TH>
+                      <TH role="columnheader" className="min-w-[112px]">
                         Abnormal
                       </TH>
                       <TH role="columnheader" className="w-[1%]" srLabel="Print" />
@@ -167,16 +168,20 @@ export default async function ReleasedReportsPage({
                             sex={r.patient.sex}
                           />
                         </td>
-                        <td role="cell" data-label="Investigation" className={cell(ROOMY, { label: true, full: true })}>
-                          <span className="font-medium text-ink">{r.order.testName}</span>
-                          {r.order.amendedAt && <AmendedBadge className="ml-[8px]" />}
-                        </td>
+                        {/* The investigation over its sample number, one cell. */}
                         <td
                           role="cell"
-                          data-label="Sample No."
-                          className={cell("font-mono text-label whitespace-nowrap tnum text-ink-2", { label: true })}
+                          data-label="Investigation / Sample No."
+                          className={cell(ROOMY, { label: true, full: true })}
                         >
-                          {r.sample?.sampleNo ?? "–"}
+                          <span className="font-medium text-ink">{r.order.testName}</span>
+                          {r.order.amendedAt && <AmendedBadge className="ml-[8px]" />}
+                          <span
+                            data-sample-no
+                            className="mt-[2px] block font-mono text-label whitespace-nowrap tnum text-ink-2"
+                          >
+                            {r.sample?.sampleNo ?? "–"}
+                          </span>
                         </td>
                         <td
                           role="cell"
