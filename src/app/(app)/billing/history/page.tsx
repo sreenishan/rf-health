@@ -8,7 +8,7 @@ import { Badge, StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_660, STACK_660_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { PILLS_WRAP_NARROW, STACK_660, STACK_660_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { RefUnits } from "@/components/nowrap-units";
@@ -19,8 +19,10 @@ export const dynamic = "force-dynamic";
 /**
  * A table on a tablet and every laptop (from 660px of card, STACK_660), stacked records on a phone. The name
  * wraps under a 140px floor, a payer's name longer than the column wraps between its words (PAYER), and Patient
- * Share's heading takes two lines where it must, so the list fits a 768 tablet's card (about 718px) and a 1024
- * window's (about 900px).
+ * Share's heading takes two lines where it must. From 860px of card the bill number and the balance's pill stay
+ * on one line each; in a narrower card the number may break after a "/", the pill take two lines and the visit
+ * type go under a long name, so the list needs at most about 660px there: it fits a 768 tablet's card (about
+ * 703px with a scrollbar) and the 1024 window's with the labelled rail kept open (about 679px).
  */
 const S = STACK_660;
 /**
@@ -154,7 +156,7 @@ export default async function BillHistoryPage() {
                         title="Open this bill: its charges, void and history"
                         className="font-mono text-label font-medium tnum text-accent underline-offset-2 hover:underline"
                       >
-                        <RefUnits value={r.billNo} />
+                        <RefUnits value={r.billNo} whole />
                       </Link>
                       <span className="mt-[2px] block whitespace-nowrap text-caption tnum text-ink-3">
                         {fmtDate(r.billDate)}
@@ -170,6 +172,7 @@ export default async function BillHistoryPage() {
                         uhid={r.uhid}
                         meta={<span className={PAYER}>{r.payerName}</span>}
                         trailing={<Badge tone="neutral">{r.type.toUpperCase()}</Badge>}
+                        wrapTrailing
                       />
                     </td>
                     <td role="cell" data-label="Gross" className={cell(cn(NUM, "whitespace-nowrap font-medium"), { label: true })}>
@@ -182,7 +185,8 @@ export default async function BillHistoryPage() {
                         reads as a broken figure: it shows its own magnitude with
                         the accounting Cr marker beside it. The settlement says
                         the same in words under the amount. */}
-                    <td role="cell" data-label="Balance" className={cell(cn(NUM, ROOMY, "whitespace-nowrap"), { label: true })}>
+                    {/* The amount on one line; its pill on one line from 860px of card, two lines where it must below. */}
+                    <td role="cell" data-label="Balance" className={cell(cn(NUM, ROOMY, "whitespace-nowrap", PILLS_WRAP_NARROW), { label: true })}>
                       <span
                         className={
                           excessOnBill

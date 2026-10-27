@@ -98,9 +98,10 @@ const BAND = "@min-[550px]:h-[34px]";
 
 /**
  * The work tables (Unbilled Items, Posted Charges and Prescriptions) are tables from 550px of card (STACK_550):
- * beside the rail at 1280 (about 600px) and 1440 (about 760px), the full width at 1024 and on a tablet. Their
- * fixed figure columns gave way to columns as wide as their figures (`FIT`), so beside the rail at 1280 the
- * description or the drug keeps about 150px instead of 80px. On a phone they are small stacked records, the
+ * beside the rail at 1280 (about 583px with a scrollbar, cells on 8px sides) and 1440 (about 743px), the full
+ * width at 1024 and on a tablet. Their fixed figure columns gave way to columns as wide as their figures (`FIT`),
+ * and the description wraps on a 120px floor (a word longer than that breaks inside it), so beside the rail at
+ * 1280 Posted Charges needs at most about 560px with seven-figure amounts. On a phone they are small stacked records, the
  * description first, so the figures, the reversal and Post never go behind a sideways scroll; a band (a
  * category's subtotals, a total) is one wrapping line of captioned figures (STACK_550_FOOT). Same rows, cells,
  * forms and test hooks.
@@ -486,7 +487,9 @@ export default async function PostChargesPage({
                 <THead role="rowgroup" className={S.head}>
                   <tr role="row">
                     <TH role="columnheader" className={FIT}>#</TH>
-                    <TH role="columnheader">Description</TH>
+                    <TH role="columnheader" className="min-w-[120px]">
+                      Description
+                    </TH>
                     <TH role="columnheader" numeric className={FIT}>
                       Qty
                     </TH>

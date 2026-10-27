@@ -18,8 +18,10 @@ export const dynamic = "force-dynamic";
 
 /**
  * A table on a tablet and every laptop (from 660px of card, STACK_660), stacked records on a phone. The names
- * and the consultant wrap under lower floors, and a payer's name longer than the column wraps between its words
- * (PAYER), so the worklist fits a 768 tablet's card (about 718px) and a 1024 window's (about 900px).
+ * and the consultant wrap under lower floors, a payer's name longer than the column wraps between its words
+ * (PAYER), and in a card under 860px the visit type may go under a long name (wrapTrailing), so the worklist
+ * needs at most about 660px there: it fits a 768 tablet's card (about 703px with a scrollbar) and the 1024 window's
+ * with the labelled rail kept open (about 679px).
  */
 const S = STACK_660;
 /**
@@ -128,10 +130,10 @@ export default async function BillingQueuePage() {
             <Table role="table" aria-label="Billable encounters" className={S.table}>
               <THead role="rowgroup" className={S.head}>
                 <tr role="row">
-                  <TH role="columnheader" className="min-w-[160px]">
+                  <TH role="columnheader" className="min-w-[140px]">
                     Patient
                   </TH>
-                  <TH role="columnheader" className="min-w-[110px]">
+                  <TH role="columnheader" className="min-w-[96px]">
                     Consultant
                   </TH>
                   <TH role="columnheader" className="w-[1%]">
@@ -160,6 +162,7 @@ export default async function BillingQueuePage() {
                           uhid={r.uhid}
                           meta={<span className={PAYER}>{r.payerName}</span>}
                           trailing={<Badge tone="neutral">{r.type.toUpperCase()}</Badge>}
+                          wrapTrailing
                         />
                       </td>
                       <td role="cell" data-label="Consultant" className={cell(cn(ROOMY, "text-label text-ink-2"), { label: true })}>
