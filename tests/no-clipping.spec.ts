@@ -633,8 +633,12 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
 
   /** Every laptop and desktop window a desk list must be a table at. */
   const DESK_WIDTHS = [...LAPTOPS, 1536, 1920] as const;
-  /** The windows checked again with the labelled rail kept open: the narrowest laptop card, and where a list once needed 860px. */
-  const RAIL_OPEN_WIDTHS = [1024, 1152] as const;
+  /**
+   * The windows checked again with the labelled rail kept open: the narrowest laptop card, where a list once
+   * needed 860px, and 1224, where the Masters settings rail first sits beside its list (about 877px of column
+   * with a 17px scrollbar: the narrowest Masters list beside the rail, about 653px).
+   */
+  const RAIL_OPEN_WIDTHS = [1024, 1152, 1224] as const;
 
   /** The visible tables of the page laid out as something other than a table: stacked records. */
   async function stackedTables(page: Page): Promise<string[]> {
@@ -662,7 +666,7 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
   }
 
   /**
-   * One screen: a table at every laptop and desktop width (the 1024 and 1152 windows with the labelled rail kept
+   * One screen: a table at every laptop and desktop width (the 1024, 1152 and 1224 windows with the labelled rail kept
    * open too) and on a 768 tablet, with nothing cut off; nothing sideways at 390 (`phone` false for a screen
    * whose compact report tables keep the shared table's scroll on a tablet and a phone).
    */
