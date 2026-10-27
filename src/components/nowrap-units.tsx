@@ -66,6 +66,7 @@ export function HeldName({ name }: { name: string }) {
  * `whole`: inside a stacked table's card (an `@container`), the number stays on one line once the card is 860px
  * or wider (every laptop window at the default rail), and may break after a "/" only in a narrower card (a 768
  * tablet, the 1024 and 1152 windows with the labelled rail kept open), where the column could not hold it whole.
+ * The <wbr>s themselves are taken out there (display: none): Chromium breaks at a <wbr> even under nowrap.
  */
 export function RefUnits({ value, whole = false, sep = "/" }: { value: string; whole?: boolean; sep?: "/" | "-" }) {
   const parts = value.split(sep);
@@ -75,7 +76,7 @@ export function RefUnits({ value, whole = false, sep = "/" }: { value: string; w
       {i < parts.length - 1 && (
         <>
           {sep}
-          <wbr />
+          <wbr className={whole ? "@min-[860px]:hidden" : undefined} />
         </>
       )}
     </React.Fragment>
