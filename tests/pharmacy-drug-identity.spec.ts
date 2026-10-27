@@ -280,7 +280,7 @@ test("an older prescription is issued only after the pharmacist chooses its stoc
   await page.goto("/pharmacy");
   await pageShown(page);
   const sheets = await page
-    .getByRole("link", { name: "Dispense", exact: true })
+    .getByRole("link", { name: /^Dispense .+, / })
     .evaluateAll((links) => links.map((a) => (a as HTMLAnchorElement).getAttribute("href") ?? ""));
 
   // A seeded line written before prescriptions carried a drug-master item, whose

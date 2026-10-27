@@ -194,8 +194,10 @@ export default async function BillingQueuePage() {
                         {r.postedTotal > 0 ? inr(r.postedTotal) : "–"}
                       </td>
                       <td role="cell" className={cell(undefined, { end: true })}>
+                        {/* Named for its row (the visible words first), as the coding worklist's Code is. */}
                         <Link
                           href={`/billing/${r.encounterId}`}
+                          aria-label={`${action.label} ${r.patientName}, ${r.uhid}`}
                           className={buttonVariants({ variant: action.primary ? "primary" : "secondary", size: "sm" })}
                         >
                           {action.label}

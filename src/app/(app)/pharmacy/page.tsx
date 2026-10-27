@@ -261,8 +261,10 @@ export default async function DispensingWorklistPage({
                             </span>
                           </td>
                           <td role="cell" className={cell(undefined, { end: true })}>
+                            {/* Named for its row (the visible word first), as the coding worklist's Code is. */}
                             <Link
                               href={`/pharmacy/${r.encounterId}`}
+                              aria-label={`${dispenses ? "Dispense" : "View"} ${r.patientName}, ${r.uhid}`}
                               className={buttonVariants({ variant: dispenses ? "primary" : "secondary", size: "sm" })}
                             >
                               {dispenses ? "Dispense" : "View"}

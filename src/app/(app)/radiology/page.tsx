@@ -316,7 +316,12 @@ export default async function RadiologyWorklistPage() {
                           <form action={markStudyPerformed}>
                             <input type="hidden" name="orderId" value={r.order.id} />
                             <input type="hidden" name="returnTo" value="/radiology" />
-                            <SubmitButton variant="secondary" size="sm">
+                            {/* Named for its row (the visible words first), as the coding worklist's Code is. */}
+                            <SubmitButton
+                              variant="secondary"
+                              size="sm"
+                              aria-label={`Mark Performed ${r.order.studyName}, ${r.patient.name}, ${r.patient.uhid}`}
+                            >
                               Mark Performed
                             </SubmitButton>
                           </form>

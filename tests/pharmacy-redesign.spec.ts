@@ -147,7 +147,7 @@ test("Dispensing: the figure card, then the worklist with one identity cell and 
     const row = rows.nth(i);
     await expect(row.locator("[data-patient-cell]")).toHaveCount(1);
     await expect(row.locator('a[href^="/patients/"]')).toHaveCount(1);
-    await expect(row.getByRole("link", { name: "Dispense", exact: true })).toHaveAttribute("href", /^\/pharmacy\/\d+$/);
+    await expect(row.getByRole("link", { name: /^Dispense .+, / })).toHaveAttribute("href", /^\/pharmacy\/\d+$/);
   }
 });
 
@@ -155,7 +155,7 @@ test("the dispensing sheet: no page breadcrumb, the panels by their headings, th
   await signInAs(page, "pharmacy");
   await page.goto("/pharmacy");
   await pageShown(page);
-  const sheet = await page.getByRole("link", { name: "Dispense", exact: true }).first().getAttribute("href");
+  const sheet = await page.getByRole("link", { name: /^Dispense .+, / }).first().getAttribute("href");
   test.skip(!sheet, "nothing is waiting at the counter in the current demo data");
   await page.goto(sheet!);
   await pageShown(page);
