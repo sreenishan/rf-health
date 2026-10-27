@@ -49,12 +49,15 @@
  *    notes histories). They need 420 to 640px, so they stay tables on a tablet and stack on a phone.
  *  - STACK_550: the tables beside a side rail, about 583px at 1280 with a scrollbar: the bill's work tables, the
  *    pre-authorisation's and claim's bill, the lab order's results, Open Indents, the Stock on Hand ledger; and
- *    every Masters list (at least 652px beside the settings rail, about 605px beside its form at 1536). On a card
- *    under 700px the cells and headings sit on 8px sides; there the side-rail ledgers need at most about 570px
- *    (Posted Charges 567) and the Masters lists up to about 640px (Specialties 640, Drug Formulary and Users
- *    about 590-606), so a Masters list in a 550-640px card (a window of about 615-705px) may need more than its
- *    card. Tables on every laptop and tablet,
- *    stacked on a phone.
+ *    the Masters lists that need at most about 540px (at least 652px beside the settings rail, about 609px beside
+ *    its form at 1536). On a card under 700px the cells and headings sit on 8px sides; there the side-rail
+ *    ledgers need at most about 570px (Posted Charges 567) and those Masters lists at most 538 (Consultants).
+ *    Tables on every laptop and tablet, stacked on a phone.
+ *  - STACK_600 and STACK_650: STACK_550 with a later switch, for the wider Masters lists, so a window of about
+ *    615 to 715px (a landscape phone, a small tablet) stacks them instead of scrolling them sideways. STACK_600:
+ *    Drug Formulary (587px on 8px sides) and Users (561), still tables beside their form at 1536 (609px).
+ *    STACK_650: Specialties and its note fields (640), which keep the row's width at 1536 (MasterColumns `wide`)
+ *    and have 659px beside the settings rail at 1024.
  *  - STACK_560: the record Overview's Recent Visits (compact, about 530px; the Overview column is about 610px at
  *    1280), and the compact tables of the detail screens and Reports (the bill's voided bills, the lab order's
  *    change log and correction grid, the census); stacked on a phone.
@@ -204,6 +207,54 @@ export const STACK_550: StackClasses = {
   full: "col-span-2 @min-[480px]:col-span-3",
   end: "col-span-2 text-left @min-[480px]:col-span-1 @min-[550px]:text-right",
   critical: "shadow-[inset_3px_0_0_var(--color-critical)] @min-[550px]:shadow-none @min-[550px]:[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-critical)]",
+};
+
+export const STACK_600: StackClasses = {
+  table: "block @min-[600px]:table max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal",
+  head: "hidden @min-[600px]:table-header-group @min-[600px]:[&_th]:px-[8px] @min-[700px]:[&_th]:px-[12px]",
+  body: "block @min-[600px]:table-row-group",
+  row: [
+    "grid grid-cols-2 items-start gap-x-[16px] gap-y-[10px] px-gutter-sm py-[14px] sm:px-gutter",
+    "@min-[480px]:grid-cols-3",
+    "@min-[600px]:table-row @min-[600px]:p-0",
+  ].join(" "),
+  cell: [
+    "block min-w-0 text-ink",
+    "@min-[600px]:table-cell @min-[600px]:h-[48px] @min-[600px]:px-[8px] @min-[600px]:py-[6px] @min-[600px]:align-middle",
+    "@min-[700px]:px-[12px]",
+    "@min-[600px]:first:pl-gutter @min-[600px]:last:pr-gutter",
+  ].join(" "),
+  labelled: [
+    "before:mb-[2px] before:block before:font-sans before:text-micro before:font-semibold before:not-italic before:uppercase before:tracking-[0.06em] before:text-ink-3",
+    "before:content-[attr(data-label)] @min-[600px]:before:content-none",
+  ].join(" "),
+  full: "col-span-2 @min-[480px]:col-span-3",
+  end: "col-span-2 text-left @min-[480px]:col-span-1 @min-[600px]:text-right",
+  critical: "shadow-[inset_3px_0_0_var(--color-critical)] @min-[600px]:shadow-none @min-[600px]:[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-critical)]",
+};
+
+export const STACK_650: StackClasses = {
+  table: "block @min-[650px]:table max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal",
+  head: "hidden @min-[650px]:table-header-group @min-[650px]:[&_th]:px-[8px] @min-[700px]:[&_th]:px-[12px]",
+  body: "block @min-[650px]:table-row-group",
+  row: [
+    "grid grid-cols-2 items-start gap-x-[16px] gap-y-[10px] px-gutter-sm py-[14px] sm:px-gutter",
+    "@min-[480px]:grid-cols-3",
+    "@min-[650px]:table-row @min-[650px]:p-0",
+  ].join(" "),
+  cell: [
+    "block min-w-0 text-ink",
+    "@min-[650px]:table-cell @min-[650px]:h-[48px] @min-[650px]:px-[8px] @min-[650px]:py-[6px] @min-[650px]:align-middle",
+    "@min-[700px]:px-[12px]",
+    "@min-[650px]:first:pl-gutter @min-[650px]:last:pr-gutter",
+  ].join(" "),
+  labelled: [
+    "before:mb-[2px] before:block before:font-sans before:text-micro before:font-semibold before:not-italic before:uppercase before:tracking-[0.06em] before:text-ink-3",
+    "before:content-[attr(data-label)] @min-[650px]:before:content-none",
+  ].join(" "),
+  full: "col-span-2 @min-[480px]:col-span-3",
+  end: "col-span-2 text-left @min-[480px]:col-span-1 @min-[650px]:text-right",
+  critical: "shadow-[inset_3px_0_0_var(--color-critical)] @min-[650px]:shadow-none @min-[650px]:[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-critical)]",
 };
 
 export const STACK_660: StackClasses = {

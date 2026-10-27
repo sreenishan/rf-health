@@ -153,24 +153,33 @@ export function EditLink({
  * `data-editing` (a test hook). Spread onto the TR; `className` is the row's own
  * (a stacked table's row classes), kept on every row, the edited one included.
  *
- * Every Masters list stacks below 550px of card (STACK_550), so the edge
- * follows that breakpoint as a stacked set's `critical` does: in the table, on
- * the first cell; on a stacked record, on the record itself (on its first cell
- * it would sit over the first letters of the record's name).
+ * A Masters list stacks below 550px of card (STACK_550), or 600 or 650px for
+ * the wider lists (STACK_600, STACK_650; their row classes say which), so the
+ * edge follows that breakpoint as a stacked set's `critical` does: in the table,
+ * on the first cell; on a stacked record, on the record itself (on its first
+ * cell it would sit over the first letters of the record's name).
  */
+const EDGE_550 =
+  "shadow-[inset_3px_0_0_var(--color-accent)] @min-[550px]:shadow-none @min-[550px]:[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-accent)]";
+const EDGE_600 =
+  "shadow-[inset_3px_0_0_var(--color-accent)] @min-[600px]:shadow-none @min-[600px]:[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-accent)]";
+const EDGE_650 =
+  "shadow-[inset_3px_0_0_var(--color-accent)] @min-[650px]:shadow-none @min-[650px]:[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-accent)]";
+
 export function editingRow(
   on: boolean,
   className?: string
 ): { "aria-current"?: "true"; "data-editing"?: true; className?: string } {
   if (!on) return className ? { className } : {};
+  const edge = className?.includes("@min-[650px]:table-row")
+    ? EDGE_650
+    : className?.includes("@min-[600px]:table-row")
+      ? EDGE_600
+      : EDGE_550;
   return {
     "aria-current": "true",
     "data-editing": true,
-    className: cn(
-      className,
-      "bg-accent-soft/60 hover:bg-accent-soft/60",
-      "shadow-[inset_3px_0_0_var(--color-accent)] @min-[550px]:shadow-none @min-[550px]:[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-accent)]"
-    ),
+    className: cn(className, "bg-accent-soft/60 hover:bg-accent-soft/60", edge),
   };
 }
 
