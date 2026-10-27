@@ -16,7 +16,8 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_860, STACK_860_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { STACK_680, STACK_680_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { RefUnits } from "@/components/nowrap-units";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { getPreauthWorklist, preauthPosition } from "./_lib/data";
@@ -54,23 +55,21 @@ const FACT = "text-label text-ink-2";
 const SUB = "mt-[2px] block text-caption text-ink-3 tnum";
 
 /**
- * A table on every laptop (from 860px of card, STACK_860), stacked records on a tablet and a phone. With its
- * cells on 10px sides, two headings over two figures each, the status free to take two lines and the policy
- * number free to go under the payer, the list needs about 830 to 870px: inside a 1024 window's card (about
- * 900px), more than a 768 tablet's (about 718px).
+ * A table from 680px of card (STACK_680: a 768 tablet, every laptop, and the 1024 window with the labelled rail
+ * kept open, about 694px), stacked records on a phone. Five columns and the action: the stay (its admission date
+ * and its day) is a fact on the identity's second line, two headings sit over two figures each, the status may
+ * take two lines, and the policy and request numbers may break after a "/", so the list needs about 670px.
  */
-const S = STACK_860;
-const FOOT = STACK_860_FOOT;
-/** The table's cells on 10px sides (the gutter at the row's ends), for seven columns in a laptop's card. */
-const SIDES = "@min-[860px]:px-[10px]";
+const S = STACK_680;
+const FOOT = STACK_680_FOOT;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
-  stackCell(S, o, cn(SIDES, className));
-/** The heading cells on the same sides; a heading of two parts takes two lines where it must. */
-const HEAD = "px-[10px] whitespace-normal";
+  stackCell(S, o, className);
+/** A heading of two parts takes two lines where it must. */
+const HEAD = "whitespace-normal";
 /** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
-const ROOMY = "@min-[860px]:py-[10px]";
+const ROOMY = "@min-[680px]:py-[10px]";
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[860px]:text-right";
+const NUM = "tnum tabular-nums @min-[680px]:text-right";
 
 /** A stay's one action, named for the next step. */
 function preauthAction(r: { preauth?: { status: string } | null }): string {
@@ -149,7 +148,7 @@ export default async function PreauthWorklistPage() {
             }
           />
         ) : (
-          // A table on a laptop, stacked records on a tablet and a phone (STACK_860): the cover, the status and the
+          // A table from a 768 tablet up, stacked records on a phone (STACK_680): the cover, the status and the
           // row's action never go behind a sideways scroll.
           <div className="@container">
           <Table role="table" aria-label="Cashless stays" className={S.table}>
@@ -158,16 +157,13 @@ export default async function PreauthWorklistPage() {
                 <TH role="columnheader" className={cn(HEAD, "min-w-[140px]")}>
                   Patient / Payer
                 </TH>
-                <TH role="columnheader" className={cn(HEAD, "w-[1%]")}>
-                  Stay
-                </TH>
-                <TH role="columnheader" className={cn(HEAD, "min-w-[120px]")}>
+                <TH role="columnheader" className={cn(HEAD, "min-w-[104px]")}>
                   Diagnosis / Request No.
                 </TH>
                 <TH role="columnheader" numeric className={cn(HEAD, "w-[1%]")}>
                   Approved / Estimated
                 </TH>
-                <TH role="columnheader" className={cn(HEAD, "w-[150px] min-w-[120px]")}>
+                <TH role="columnheader" className={cn(HEAD, "w-[150px] min-w-[100px]")}>
                   Bill So Far / Against Approval
                 </TH>
                 <TH role="columnheader" className={cn(HEAD, "w-[1%]")}>
@@ -184,33 +180,31 @@ export default async function PreauthWorklistPage() {
                   className={cn(S.row, r.cover.over && "bg-warn-soft/70 hover:bg-warn-soft")}
                 >
                   <td role="cell" className={cell(ROOMY, { full: true })}>
-                    {/* One identity cell (UI-06): the name opens the record, the
-                        UHID and the department under it. */}
+                    {/* One identity cell (UI-06): the name opens the record; the UHID, the department and the
+                        stay (its admission date and its day, which had a column of their own) under it. */}
                     <PatientCell
                       name={r.patientName}
                       href={`/patients/${r.patientId}`}
                       uhid={r.uhid}
                       department={r.department}
+                      meta={
+                        r.admittedAt ? (
+                          <span className="tnum">
+                            {fmtDate(r.admittedAt)} · {r.dischargedAt ? `${r.stayDays} bed-days` : `Day ${r.stayDays}`}
+                          </span>
+                        ) : (
+                          "Not admitted"
+                        )
+                      }
                     />
                     {/* The payer and the policy number, a line under the identity (they had a column of their
-                        own); the break before the separator lets the policy number go under the payer whole. */}
+                        own); the policy number may go under the payer, and break after a "/" in a narrow card. */}
                     <span className="mt-[4px] block text-caption text-ink-2">
                       {r.payerName}{" "}
-                      <span className="whitespace-nowrap tnum text-ink-3">· {r.policyNo ?? "No policy number"}</span>
+                      <span className="tnum text-ink-3">
+                        · {r.policyNo ? <RefUnits value={r.policyNo} /> : "No policy number"}
+                      </span>
                     </span>
-                  </td>
-
-                  <td role="cell" data-label="Stay" className={cell(cn(FACT, ROOMY, "whitespace-nowrap"), { label: true })}>
-                    {r.admittedAt ? (
-                      <>
-                        <span className="tnum">{fmtDate(r.admittedAt)}</span>
-                        <span className={SUB}>
-                          {r.dischargedAt ? `${r.stayDays} bed-days` : `Day ${r.stayDays}`}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-ink-3">Not admitted</span>
-                    )}
                   </td>
 
                   <td role="cell" data-label="Diagnosis / Request No." className={cell(cn(FACT, ROOMY), { label: true })}>
@@ -221,7 +215,7 @@ export default async function PreauthWorklistPage() {
                     >
                       {r.diagnosis ?? "No diagnosis recorded yet"}
                     </span>
-                    <span className={SUB}>{r.preauth ? r.preauth.requestNo : "Not yet requested"}</span>
+                    <span className={SUB}>{r.preauth ? <RefUnits value={r.preauth.requestNo} /> : "Not yet requested"}</span>
                   </td>
 
                   {/* The approved amount, and the estimate the request asked for under it. */}
@@ -269,8 +263,9 @@ export default async function PreauthWorklistPage() {
                     )}
                   </td>
 
-                  {/* Last in a stacked record, beside the status on a phone rather than under an empty slot. */}
-                  <td role="cell" className={cell("col-span-1", { end: true })}>
+                  {/* Last in a stacked record: the full width of a phone record, and the rest of the last row of three
+                      from 480px, so it never sits beside an empty slot (four facts and it follow the identity). */}
+                  <td role="cell" className={cell("@min-[480px]:col-span-2", { end: true })}>
                     {/* Named for its row (the visible words first), as the coding worklist's Code is. */}
                     <Link
                       href={`/insurance/${r.encounterId}`}
@@ -288,20 +283,20 @@ export default async function PreauthWorklistPage() {
             </TBody>
             <tfoot className={FOOT.foot}>
               <TR className={cn(FOOT.row, "hover:bg-transparent")}>
-                <td colSpan={3} className={cn(FOOT.cell, SIDES, FOOT.title)}>
+                <td colSpan={2} className={cn(FOOT.cell, FOOT.title)}>
                   Across {rows.length} cashless stay{rows.length === 1 ? "" : "s"}
                 </td>
-                <td data-label="Approved" className={cn(FOOT.cell, SIDES, FOOT.figure, "whitespace-nowrap font-semibold")}>
+                <td data-label="Approved" className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap font-semibold")}>
                   {inr(pos.approvedValue)}
                 </td>
                 {/* The bill so far, left-aligned as the column's own figures are. */}
                 <td
                   data-label="Bill So Far"
-                  className={cn(FOOT.cell, SIDES, FOOT.figure, "whitespace-nowrap font-semibold @min-[860px]:text-left")}
+                  className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap font-semibold @min-[680px]:text-left")}
                 >
                   {inr(pos.billedValue)}
                 </td>
-                <td colSpan={2} className={cn(FOOT.cell, SIDES, "basis-full text-label @min-[860px]:basis-auto")}>
+                <td colSpan={2} className={cn(FOOT.cell, "basis-full text-label @min-[680px]:basis-auto")}>
                   {pos.overValue > 0 ? (
                     <span className="inline-flex items-center gap-[6px] font-semibold text-warn">
                       <TriangleAlert size={14} strokeWidth={2.25} aria-hidden className="shrink-0" />

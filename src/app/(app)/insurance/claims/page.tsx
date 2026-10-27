@@ -7,7 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_860, STACK_860_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { STACK_680, STACK_680_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { RefUnits } from "@/components/nowrap-units";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { getClaimWorklist, recoveryPosition } from "../_lib/data";
@@ -46,24 +47,21 @@ const SUB = "mt-[2px] block text-caption text-ink-3 tnum";
 const NIL = "text-label text-ink-3";
 
 /**
- * A table on every laptop (from 860px of card, STACK_860), stacked records on a tablet and a phone. With its
- * cells on 10px sides, two headings over two figures each and the policy number free to go under the payer, the
- * list needs about 830px: inside a 1024 window's card (about 900px), more than a 768 tablet's (about 718px).
+ * A table from 680px of card (STACK_680: a 768 tablet, every laptop, and the 1024 window with the labelled rail
+ * kept open, about 694px), stacked records on a phone. Five columns and the action: the claim's status sits
+ * under the bill and its claim number ("Bill / Status"), two headings sit over two figures each, and the policy,
+ * bill and claim numbers may break after a "/", so the list needs about 620px.
  */
-const S = STACK_860;
-const FOOT = STACK_860_FOOT;
-/** The table's cells on 10px sides (the gutter at the row's ends), for seven columns in a laptop's card. */
-const SIDES = "@min-[860px]:px-[10px]";
+const S = STACK_680;
+const FOOT = STACK_680_FOOT;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
-  stackCell(S, o, cn(SIDES, className));
-/** The heading cells on the same sides; a heading of two parts takes two lines where it must. */
-const HEAD = "px-[10px] whitespace-normal";
+  stackCell(S, o, className);
+/** A heading of two parts takes two lines where it must. */
+const HEAD = "whitespace-normal";
 /** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
-const ROOMY = "@min-[860px]:py-[10px]";
-/** Short facts keep to one line in the table. */
-const ONE_LINE = "@min-[860px]:whitespace-nowrap";
+const ROOMY = "@min-[680px]:py-[10px]";
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[860px]:text-right";
+const NUM = "tnum tabular-nums @min-[680px]:text-right";
 
 /** A bill's one action, named for the next step. */
 function claimAction(r: { claim?: { status: string } | null }): string {
@@ -154,7 +152,7 @@ export default async function ClaimsPage() {
             }
           />
         ) : (
-          // A table on a laptop, stacked records on a tablet and a phone (STACK_860): the recovery figures, the
+          // A table from a 768 tablet up, stacked records on a phone (STACK_680): the recovery figures, the
           // status and the row's action never go behind a sideways scroll.
           <div className="@container">
           <Table role="table" aria-label="Cashless bills" className={S.table}>
@@ -163,8 +161,8 @@ export default async function ClaimsPage() {
                 <TH role="columnheader" className={cn(HEAD, "min-w-[140px]")}>
                   Patient / Payer
                 </TH>
-                <TH role="columnheader" className={cn(HEAD, "w-[1%]")}>
-                  Bill
+                <TH role="columnheader" className={cn(HEAD, "w-[1%] min-w-[104px]")}>
+                  Bill / Status
                 </TH>
                 <TH role="columnheader" numeric className={cn(HEAD, "w-[1%]")}>
                   Claimed / Bill Gross
@@ -174,9 +172,6 @@ export default async function ClaimsPage() {
                 </TH>
                 <TH role="columnheader" numeric className={cn(HEAD, "w-[1%]")}>
                   Outstanding
-                </TH>
-                <TH role="columnheader" className={cn(HEAD, "w-[1%]")}>
-                  Status
                 </TH>
                 <TH role="columnheader" className="w-[1%]" srLabel="Action" />
               </TR>
@@ -194,21 +189,34 @@ export default async function ClaimsPage() {
                       department={r.department}
                     />
                     {/* The payer and the policy number, a line under the identity (they had a column of their
-                        own); the break before the separator lets the policy number go under the payer whole. */}
+                        own); the policy number may go under the payer, and break after a "/" in a narrow card. */}
                     <span className="mt-[4px] block text-caption text-ink-2">
                       {r.payerName}{" "}
-                      <span className="whitespace-nowrap tnum text-ink-3">· {r.policyNo ?? "No policy number"}</span>
+                      <span className="tnum text-ink-3">
+                        · {r.policyNo ? <RefUnits value={r.policyNo} /> : "No policy number"}
+                      </span>
                     </span>
                   </td>
 
-                  <td role="cell" data-label="Bill" className={cell(cn(ROOMY, "whitespace-nowrap"), { label: true })}>
+                  {/* The bill, its claim number (or its date) under it, then the claim's status (it had a column of
+                      its own; a long status may take two lines). */}
+                  <td role="cell" data-label="Bill / Status" className={cell(ROOMY, { label: true })}>
                     <Link
                       href={`/print/bill/${r.encounterId}`}
                       className="font-mono text-label tnum text-ink-2 underline-offset-2 hover:text-accent hover:underline"
                     >
-                      {r.billNo}
+                      <RefUnits value={r.billNo} />
                     </Link>
-                    <span className={SUB}>{r.claim ? r.claim.claimNo : fmtDate(r.billDate)}</span>
+                    <span className={SUB}>{r.claim ? <RefUnits value={r.claim.claimNo} /> : fmtDate(r.billDate)}</span>
+                    <span className="mt-[6px] flex [&>span]:whitespace-normal">
+                      {r.claim ? (
+                        <ClaimBadge status={r.claim.status} />
+                      ) : (
+                        <Badge tone="neutral" dot>
+                          Not claimed
+                        </Badge>
+                      )}
+                    </span>
                   </td>
 
                   {/* The claimed amount (or what is claimable), and the bill's gross under it. */}
@@ -244,18 +252,9 @@ export default async function ClaimsPage() {
                     {r.recovery.outstanding > 0 ? inr(r.recovery.outstanding) : "–"}
                   </td>
 
-                  <td role="cell" data-label="Status" className={cell(ONE_LINE, { label: true })}>
-                    {r.claim ? (
-                      <ClaimBadge status={r.claim.status} />
-                    ) : (
-                      <Badge tone="neutral" dot>
-                        Not claimed
-                      </Badge>
-                    )}
-                  </td>
-
-                  {/* Last in a stacked record, beside the status on a phone rather than under an empty slot. */}
-                  <td role="cell" className={cell("col-span-1", { end: true })}>
+                  {/* Last in a stacked record: the full width of a phone record, and the rest of the last row of three
+                      from 480px, so it never sits beside an empty slot (four facts and it follow the identity). */}
+                  <td role="cell" className={cell("@min-[480px]:col-span-2", { end: true })}>
                     <Link
                       href={`/insurance/claims/${r.encounterId}`}
                       className={buttonVariants({
@@ -275,15 +274,15 @@ export default async function ClaimsPage() {
             </TBody>
             <tfoot className={FOOT.foot}>
               <TR className={cn(FOOT.row, "hover:bg-transparent")}>
-                <td colSpan={2} className={cn(FOOT.cell, SIDES, FOOT.title)}>
+                <td colSpan={2} className={cn(FOOT.cell, FOOT.title)}>
                   Recovery position across {rows.length} bill{rows.length === 1 ? "" : "s"}
                 </td>
-                <td data-label="Claimed" className={cn(FOOT.cell, SIDES, FOOT.figure, "whitespace-nowrap font-semibold")}>
+                <td data-label="Claimed" className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap font-semibold")}>
                   {inr(pos.claimed)}
                 </td>
                 {/* The settled and disallowed totals, one over the other as the column has them; each its own
                     captioned figure in a stacked list. */}
-                <td className={cn(FOOT.cell, SIDES, "contents @min-[860px]:table-cell @min-[860px]:text-right")}>
+                <td className={cn(FOOT.cell, "contents @min-[680px]:table-cell @min-[680px]:text-right")}>
                   <span
                     data-label="Settled"
                     className={cn(FOOT.figure, "block whitespace-nowrap font-semibold text-ok")}
@@ -292,15 +291,15 @@ export default async function ClaimsPage() {
                   </span>
                   <span
                     data-label="Disallowed"
-                    className={cn(FOOT.figure, "block whitespace-nowrap font-semibold text-critical @min-[860px]:mt-[2px]")}
+                    className={cn(FOOT.figure, "block whitespace-nowrap font-semibold text-critical @min-[680px]:mt-[2px]")}
                   >
                     {inr(pos.disallowed)}
                   </span>
                 </td>
-                <td data-label="Outstanding" className={cn(FOOT.cell, SIDES, FOOT.figure, "whitespace-nowrap font-semibold text-warn")}>
+                <td data-label="Outstanding" className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap font-semibold text-warn")}>
                   {inr(pos.outstanding)}
                 </td>
-                <td colSpan={2} className={cn(FOOT.cell, SIDES, "basis-full text-label text-ink-3 @min-[860px]:basis-auto")}>
+                <td className={cn(FOOT.cell, "basis-full text-label text-ink-3 @min-[680px]:basis-auto")}>
                   {pos.unclaimedValue > 0 ? `+ ${inr(pos.unclaimedValue)} not yet claimed` : null}
                 </td>
               </TR>
