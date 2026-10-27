@@ -26,7 +26,7 @@ import { LedgerRow } from "@/components/ui/ledger-row";
 import { RailList, RailRow } from "@/components/ui/rail-list";
 import { FIGURE_SIZE, StatValue } from "@/components/ui/stat";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_580, STACK_580_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { STACK_550, STACK_550_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { claimNo, getClaim, getPreauth, recovery } from "../../_lib/data";
 import { OutstandingAfter } from "../../_lib/outstanding-after";
 import { submitClaimPrompt } from "../../_lib/confirm-prompts";
@@ -50,22 +50,22 @@ export const dynamic = "force-dynamic";
 /** A category's heading row in the bill table (the billing screen's band: 34px on the raised neutral
  * ground, the category in ink-2, its line count as a caption): a micro-label, its line count, its subtotals. */
 const GROUP_ROW = "border-t border-line-2 bg-surface-3 hover:bg-surface-3";
-const GROUP_CELL = "@min-[580px]:h-[34px] text-micro font-semibold uppercase tracking-[0.06em] text-ink-2";
+const GROUP_CELL = "@min-[550px]:h-[34px] text-micro font-semibold uppercase tracking-[0.06em] text-ink-2";
 const GROUP_NOTE = "ml-[8px] text-caption font-normal normal-case tracking-normal text-ink-3";
 /**
- * The Final Bill (about 540 to 580px with its text wrapping) is a table from 580px of card: every desktop (the
- * column beside the rail is about 595px at 1280) and a tablet. Below it (a phone) each line is a small stacked record (STACK_580),
+ * The Final Bill (about 540 to 580px with its text wrapping) is a table from 550px of card: every desktop (the
+ * column beside the rail is about 595px at 1280) and a tablet. Below it (a phone) each line is a small stacked record (STACK_550),
  * its description first, so the amount and its payer and patient shares never go behind a sideways scroll; a
- * category's band and the total are one line of captioned figures (STACK_580_FOOT).
+ * category's band and the total are one line of captioned figures (STACK_550_FOOT).
  */
-const S = STACK_580;
-const FOOT = STACK_580_FOOT;
+const S = STACK_550;
+const FOOT = STACK_550_FOOT;
 const cell = (className?: string, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[580px]:text-right";
+const NUM = "tnum tabular-nums @min-[550px]:text-right";
 /** A band's cell drawn at the band's height in the table. */
-const BAND_FIGURE = "@min-[580px]:h-[34px]";
+const BAND_FIGURE = "@min-[550px]:h-[34px]";
 /** A rail panel's body: label/value rows edge to edge on the panel's gutters. */
 const RAIL_BODY = "px-gutter py-[4px]";
 /** A warning or an explanation under the rail's figures. */

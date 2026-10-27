@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_680, STACK_680_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { STACK_660, STACK_660_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { RefUnits } from "@/components/nowrap-units";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
@@ -55,21 +55,21 @@ const FACT = "text-label text-ink-2";
 const SUB = "mt-[2px] block text-caption text-ink-3 tnum";
 
 /**
- * A table from 680px of card (STACK_680: a 768 tablet, every laptop, and the 1024 window with the labelled rail
+ * A table from 660px of card (STACK_660: a 768 tablet, every laptop, and the 1024 window with the labelled rail
  * kept open, about 694px), stacked records on a phone. Five columns and the action: the stay (its admission date
  * and its day) is a fact on the identity's second line, two headings sit over two figures each, the status may
  * take two lines, and the policy and request numbers may break after a "/", so the list needs about 670px.
  */
-const S = STACK_680;
-const FOOT = STACK_680_FOOT;
+const S = STACK_660;
+const FOOT = STACK_660_FOOT;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** A heading of two parts takes two lines where it must. */
 const HEAD = "whitespace-normal";
 /** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
-const ROOMY = "@min-[680px]:py-[10px]";
+const ROOMY = "@min-[660px]:py-[10px]";
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[680px]:text-right";
+const NUM = "tnum tabular-nums @min-[660px]:text-right";
 
 /** A stay's one action, named for the next step. */
 function preauthAction(r: { preauth?: { status: string } | null }): string {
@@ -148,7 +148,7 @@ export default async function PreauthWorklistPage() {
             }
           />
         ) : (
-          // A table from a 768 tablet up, stacked records on a phone (STACK_680): the cover, the status and the
+          // A table from a 768 tablet up, stacked records on a phone (STACK_660): the cover, the status and the
           // row's action never go behind a sideways scroll.
           <div className="@container">
           <Table role="table" aria-label="Cashless stays" className={S.table}>
@@ -292,11 +292,11 @@ export default async function PreauthWorklistPage() {
                 {/* The bill so far, left-aligned as the column's own figures are. */}
                 <td
                   data-label="Bill So Far"
-                  className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap font-semibold @min-[680px]:text-left")}
+                  className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap font-semibold @min-[660px]:text-left")}
                 >
                   {inr(pos.billedValue)}
                 </td>
-                <td colSpan={2} className={cn(FOOT.cell, "basis-full text-label @min-[680px]:basis-auto")}>
+                <td colSpan={2} className={cn(FOOT.cell, "basis-full text-label @min-[660px]:basis-auto")}>
                   {pos.overValue > 0 ? (
                     <span className="inline-flex items-center gap-[6px] font-semibold text-warn">
                       <TriangleAlert size={14} strokeWidth={2.25} aria-hidden className="shrink-0" />

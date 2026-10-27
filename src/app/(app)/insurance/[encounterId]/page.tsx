@@ -30,7 +30,7 @@ import { LedgerRow } from "@/components/ui/ledger-row";
 import { RailList, RailRow } from "@/components/ui/rail-list";
 import { FIGURE_SIZE, StatValue } from "@/components/ui/stat";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_580, STACK_580_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { STACK_550, STACK_550_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { coverage, getPreauth, noteDiagnosis, preauthNo } from "../_lib/data";
 import { CoverageBar, Fact, FACT_ROW, FactGrid, FOOTER_NOTE, FORM_FOOTER, PreauthBadge } from "../_lib/ui";
 import { UseSuggested } from "../_lib/use-suggested";
@@ -54,20 +54,20 @@ function suggestEstimate(billSoFar: number): number {
 /** A category's heading row in the bill table (the billing screen's band: 34px on the raised neutral
  * ground, the category in ink-2, its line count as a caption): a micro-label, its line count, its subtotal. */
 const GROUP_ROW = "border-t border-line-2 bg-surface-3 hover:bg-surface-3";
-const GROUP_CELL = "@min-[580px]:h-[34px] text-micro font-semibold uppercase tracking-[0.06em]";
+const GROUP_CELL = "@min-[550px]:h-[34px] text-micro font-semibold uppercase tracking-[0.06em]";
 const GROUP_NOTE = "ml-[8px] text-caption font-normal normal-case tracking-normal text-ink-3";
 /**
- * The Bill So Far (about 520 to 560px with its text wrapping) is a table from 580px of card: every desktop (the
- * column beside the rail is about 595px at 1280) and a tablet. Below it (a phone) each line is a small stacked record (STACK_580),
+ * The Bill So Far (about 520 to 560px with its text wrapping) is a table from 550px of card: every desktop (the
+ * column beside the rail is about 595px at 1280) and a tablet. Below it (a phone) each line is a small stacked record (STACK_550),
  * its description first, so the rate and amount never go behind a sideways scroll; a band (a category's
- * subtotal, the accrued charges, the total) is one line with its captioned figure (STACK_580_FOOT).
+ * subtotal, the accrued charges, the total) is one line with its captioned figure (STACK_550_FOOT).
  */
-const S = STACK_580;
-const FOOT = STACK_580_FOOT;
+const S = STACK_550;
+const FOOT = STACK_550_FOOT;
 const cell = (className?: string, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[580px]:text-right";
+const NUM = "tnum tabular-nums @min-[550px]:text-right";
 /** A rail panel's body: label/value rows edge to edge on the panel's gutters. */
 const RAIL_BODY = "px-gutter py-[4px]";
 /** A warning or an explanation under the rail's figures. */
@@ -476,7 +476,7 @@ export default async function PreauthRecordPage({
                           posted · {g.lines.length} line{g.lines.length === 1 ? "" : "s"}
                         </span>
                       </td>
-                      <td role="cell" className={cn(FOOT.cell, NUM, "@min-[580px]:h-[34px] text-label font-semibold text-ink")}>
+                      <td role="cell" className={cn(FOOT.cell, NUM, "@min-[550px]:h-[34px] text-label font-semibold text-ink")}>
                         {inr(g.amount)}
                       </td>
                     </TR>
@@ -523,7 +523,7 @@ export default async function PreauthRecordPage({
                           Accrued, not yet posted
                           <span className={GROUP_NOTE}>bed-days and orders the billing desk has still to post</span>
                         </td>
-                        <td role="cell" className={cn(FOOT.cell, NUM, "@min-[580px]:h-[34px] text-label font-semibold text-warn")}>
+                        <td role="cell" className={cn(FOOT.cell, NUM, "@min-[550px]:h-[34px] text-label font-semibold text-warn")}>
                           {inr(accruedTotal)}
                         </td>
                       </TR>

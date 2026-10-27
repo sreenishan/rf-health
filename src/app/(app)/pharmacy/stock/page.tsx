@@ -14,7 +14,7 @@ import { Input, Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { FigureValue } from "@/components/ui/stat";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_580, STACK_580_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { STACK_550, STACK_550_FOOT, stackCell } from "@/components/ui/stacked-table";
 import {
   EXPIRY_WARNING_DAYS,
   earliestReceivableExpiry,
@@ -31,20 +31,20 @@ import { requirePageAccess } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 /**
- * The ledger is a table from 580px of card (STACK_580): beside the rail at 1280 (about 600px) and 1440, under it
+ * The ledger is a table from 550px of card (STACK_550): beside the rail at 1280 (about 600px) and 1440, under it
  * at 1024 and on a tablet. The drug's name and line wrap under a 160px floor, so it needs about 560px. On a phone
  * it is stacked records, so a batch's quantity, value and state never go behind a sideways scroll. A drug and
  * each of its batches are records of their own, the drug's tinted as its row is.
  */
-const S = STACK_580;
-const FOOT = STACK_580_FOOT;
+const S = STACK_550;
+const FOOT = STACK_550_FOOT;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[580px]:text-right";
+const NUM = "tnum tabular-nums @min-[550px]:text-right";
 /** A batch row is 44px in the table; its first cell is indented under the drug. */
-const BATCH = "@min-[580px]:h-[44px]";
-const BATCH_FIRST = "@min-[580px]:h-[44px] @min-[580px]:py-[6px] @min-[580px]:first:pl-[40px]";
+const BATCH = "@min-[550px]:h-[44px]";
+const BATCH_FIRST = "@min-[550px]:h-[44px] @min-[550px]:py-[6px] @min-[550px]:first:pl-[40px]";
 
 /**
  * Stock on hand — the drug master with every batch under it.
@@ -189,7 +189,7 @@ export default async function StockPage() {
                           : "bg-surface-3/70 hover:bg-surface-3"
                     )}
                   >
-                    <td role="cell" className={cell("@min-[580px]:py-[10px]", { full: true })}>
+                    <td role="cell" className={cell("@min-[550px]:py-[10px]", { full: true })}>
                       <span className="font-semibold text-ink">{r.drug.name}</span>
                       {r.drug.scheduleClass && (
                         <span className="ml-[6px] text-micro font-semibold uppercase tracking-[0.06em] text-ink-3">
@@ -215,7 +215,7 @@ export default async function StockPage() {
                     <td role="cell" data-label="Value" className={cell(cn(NUM, "whitespace-nowrap text-label font-medium text-ink"), { label: true })}>
                       {inr(r.value)}
                     </td>
-                    <td role="cell" data-label="State" className={cell("@min-[580px]:min-w-[150px] @min-[580px]:py-[10px]", { label: true })}>
+                    <td role="cell" data-label="State" className={cell("@min-[550px]:min-w-[150px] @min-[550px]:py-[10px]", { label: true })}>
                       <span className="flex flex-wrap items-center gap-[4px]">
                         {r.outOfStock ? (
                           <StatusPill tone="critical">Out of stock</StatusPill>
@@ -235,7 +235,7 @@ export default async function StockPage() {
 
                   {r.batches.length === 0 ? (
                     <TR role="row" className={S.row}>
-                      <td role="cell" colSpan={5} className={cell(cn("@min-[580px]:h-[36px] @min-[580px]:first:pl-[40px]", NOTE), { full: true })}>
+                      <td role="cell" colSpan={5} className={cell(cn("@min-[550px]:h-[36px] @min-[550px]:first:pl-[40px]", NOTE), { full: true })}>
                         No batch has ever been received for this item.
                       </td>
                     </TR>
@@ -262,7 +262,7 @@ export default async function StockPage() {
                           {b.qtyOnHand}
                         </td>
                         {/* No reorder level of its own: the drug's row above carries it. */}
-                        <td role="cell" className={cell(cn(BATCH, "hidden @min-[580px]:table-cell"))} />
+                        <td role="cell" className={cell(cn(BATCH, "hidden @min-[550px]:table-cell"))} />
                         <td role="cell" data-label="Value" className={cell(cn(BATCH, NUM, "whitespace-nowrap text-label text-ink-3"), { label: true })}>
                           {b.state === "expired" ? DASH : inr(b.qtyOnHand * r.drug.unitRate)}
                         </td>
@@ -281,11 +281,11 @@ export default async function StockPage() {
                   <td data-label="On Hand" className={cn(FOOT.cell, FOOT.figure)}>
                     <FigureValue value={totals.units} size="xs" />
                   </td>
-                  <td className={cn(FOOT.cell, "hidden @min-[580px]:table-cell")} />
+                  <td className={cn(FOOT.cell, "hidden @min-[550px]:table-cell")} />
                   <td data-label="Value" className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap")}>
                     <FigureValue value={inr(totals.value)} size="xs" />
                   </td>
-                  <td className={cn(FOOT.cell, "hidden @min-[580px]:table-cell")} />
+                  <td className={cn(FOOT.cell, "hidden @min-[550px]:table-cell")} />
                 </tr>
               </tfoot>
             </Table>

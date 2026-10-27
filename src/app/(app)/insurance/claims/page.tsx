@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_680, STACK_680_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { STACK_660, STACK_660_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { RefUnits } from "@/components/nowrap-units";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
@@ -47,21 +47,21 @@ const SUB = "mt-[2px] block text-caption text-ink-3 tnum";
 const NIL = "text-label text-ink-3";
 
 /**
- * A table from 680px of card (STACK_680: a 768 tablet, every laptop, and the 1024 window with the labelled rail
+ * A table from 660px of card (STACK_660: a 768 tablet, every laptop, and the 1024 window with the labelled rail
  * kept open, about 694px), stacked records on a phone. Five columns and the action: the claim's status sits
  * under the bill and its claim number ("Bill / Status"), two headings sit over two figures each, and the policy,
  * bill and claim numbers may break after a "/", so the list needs about 620px.
  */
-const S = STACK_680;
-const FOOT = STACK_680_FOOT;
+const S = STACK_660;
+const FOOT = STACK_660_FOOT;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** A heading of two parts takes two lines where it must. */
 const HEAD = "whitespace-normal";
 /** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
-const ROOMY = "@min-[680px]:py-[10px]";
+const ROOMY = "@min-[660px]:py-[10px]";
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[680px]:text-right";
+const NUM = "tnum tabular-nums @min-[660px]:text-right";
 
 /** A bill's one action, named for the next step. */
 function claimAction(r: { claim?: { status: string } | null }): string {
@@ -152,7 +152,7 @@ export default async function ClaimsPage() {
             }
           />
         ) : (
-          // A table from a 768 tablet up, stacked records on a phone (STACK_680): the recovery figures, the
+          // A table from a 768 tablet up, stacked records on a phone (STACK_660): the recovery figures, the
           // status and the row's action never go behind a sideways scroll.
           <div className="@container">
           <Table role="table" aria-label="Cashless bills" className={S.table}>
@@ -282,7 +282,7 @@ export default async function ClaimsPage() {
                 </td>
                 {/* The settled and disallowed totals, one over the other as the column has them; each its own
                     captioned figure in a stacked list. */}
-                <td className={cn(FOOT.cell, "contents @min-[680px]:table-cell @min-[680px]:text-right")}>
+                <td className={cn(FOOT.cell, "contents @min-[660px]:table-cell @min-[660px]:text-right")}>
                   <span
                     data-label="Settled"
                     className={cn(FOOT.figure, "block whitespace-nowrap font-semibold text-ok")}
@@ -291,7 +291,7 @@ export default async function ClaimsPage() {
                   </span>
                   <span
                     data-label="Disallowed"
-                    className={cn(FOOT.figure, "block whitespace-nowrap font-semibold text-critical @min-[680px]:mt-[2px]")}
+                    className={cn(FOOT.figure, "block whitespace-nowrap font-semibold text-critical @min-[660px]:mt-[2px]")}
                   >
                     {inr(pos.disallowed)}
                   </span>
@@ -299,7 +299,7 @@ export default async function ClaimsPage() {
                 <td data-label="Outstanding" className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap font-semibold text-warn")}>
                   {inr(pos.outstanding)}
                 </td>
-                <td className={cn(FOOT.cell, "basis-full text-label text-ink-3 @min-[680px]:basis-auto")}>
+                <td className={cn(FOOT.cell, "basis-full text-label text-ink-3 @min-[660px]:basis-auto")}>
                   {pos.unclaimedValue > 0 ? `+ ${inr(pos.unclaimedValue)} not yet claimed` : null}
                 </td>
               </TR>

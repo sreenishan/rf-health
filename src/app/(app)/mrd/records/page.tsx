@@ -2,7 +2,7 @@ import Link from "next/link";
 import { FileCheck2, FileSearch, FileWarning, Files, Layers } from "lucide-react";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
-import { STACK_680, stackCell } from "@/components/ui/stacked-table";
+import { STACK_660, stackCell } from "@/components/ui/stacked-table";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -16,14 +16,14 @@ import { requirePageAccess } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 /**
- * A table on a tablet and every laptop (from 680px of card, STACK_680), stacked records on a phone. The name and
+ * A table on a tablet and every laptop (from 660px of card, STACK_660), stacked records on a phone. The name and
  * the diagnosis wrap under lower floors, so the list fits a 768 tablet's card (about 718px).
  */
-const S = STACK_680;
+const S = STACK_660;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
-const ROOMY = "@min-[680px]:py-[10px]";
+const ROOMY = "@min-[660px]:py-[10px]";
 
 /**
  * The coded register. Every episode medical records has already coded,
@@ -120,7 +120,7 @@ export default async function CaseRecordsPage({
             }
           />
         ) : (
-          // A table on a tablet and wider, stacked records on a phone (STACK_680): the codes, the case sheet and
+          // A table on a tablet and wider, stacked records on a phone (STACK_660): the codes, the case sheet and
           // View never go behind a sideways scroll.
           <div className="@container">
           <Table role="table" aria-label="Case records" className={S.table}>
@@ -158,7 +158,7 @@ export default async function CaseRecordsPage({
                       trailing={<Badge tone="neutral">{r.encounterType.toUpperCase()}</Badge>}
                     />
                   </td>
-                  <td role="cell" data-label="Stay" className={cell("tnum tabular-nums whitespace-nowrap text-label text-ink-2 @min-[680px]:text-right", { label: true })}>
+                  <td role="cell" data-label="Stay" className={cell("tnum tabular-nums whitespace-nowrap text-label text-ink-2 @min-[660px]:text-right", { label: true })}>
                     {r.stayDays > 0 ? `${r.stayDays} d` : "–"}
                   </td>
                   <td role="cell" data-label="Primary Diagnosis" className={cell(ROOMY, { label: true, full: true })}>

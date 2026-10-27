@@ -4,7 +4,7 @@ import { db, appUser, consultant } from "@/lib/db";
 import { ROLE_LABEL } from "@/lib/constants";
 import { Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
-import { STACK_580, stackCell } from "@/components/ui/stacked-table";
+import { STACK_550, stackCell } from "@/components/ui/stacked-table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
@@ -28,10 +28,10 @@ export const dynamic = "force-dynamic";
 
 const ROLES = Object.keys(ROLE_LABEL);
 /**
- * A table from 580px of list (STACK_580): beside the settings rail at 1024 and 1280 (about 675px), at 1440, and
+ * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 675px), at 1440, and
  * at 1536 where the form takes a third of the row (about 620px); stacked records on a phone. For a locked login, Clear sign-in lock sits under Edit in the table, so it needs about 560 to 630px.
  */
-const S = STACK_580;
+const S = STACK_550;
 
 /**
  * Users & Roles: every login, its role and its state (disabled, locked out of sign-in, on a password someone
@@ -101,7 +101,7 @@ export default async function MastersUsersPage({
                 message="Add the first login with the Add User form."
               />
             ) : (
-              // A table from 580px of list, stacked records on a phone (STACK_580): the role, the linked
+              // A table from 550px of list, stacked records on a phone (STACK_550): the role, the linked
               // consultant, Edit and Clear sign-in lock never go behind a sideways scroll.
               <div className="@container">
               <Table role="table" className={S.table}>
@@ -159,8 +159,8 @@ export default async function MastersUsersPage({
                           {r.consultantId ? (consultantName.get(r.consultantId) ?? "–") : "–"}
                         </td>
                         {/* Edit and, for a locked login, Clear sign-in lock: the record's full last line when stacked. */}
-                        <td role="cell" className={stackCell(S, { full: true }, "@min-[580px]:w-[1%] @min-[580px]:text-right")}>
-                          <span className="flex flex-wrap items-center gap-x-[12px] gap-y-[6px] @min-[580px]:justify-end">
+                        <td role="cell" className={stackCell(S, { full: true }, "@min-[550px]:w-[1%] @min-[550px]:text-right")}>
+                          <span className="flex flex-wrap items-center gap-x-[12px] gap-y-[6px] @min-[550px]:justify-end">
                             <EditLink
                               section="/masters/users"
                               id={r.id}

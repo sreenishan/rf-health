@@ -21,7 +21,7 @@ import { Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { TabNav } from "@/components/ui/tab-nav";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_680, stackCell } from "@/components/ui/stacked-table";
+import { STACK_660, stackCell } from "@/components/ui/stacked-table";
 import { PatientCell } from "@/components/patient-cell";
 import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
@@ -181,18 +181,18 @@ const FILTER_BAR =
 const CLEAR_LINK = "inline-flex h-[36px] items-center";
 
 /**
- * Both views' tables are tables on a tablet and every laptop (from 680px of card, STACK_680) and stacked
+ * Both views' tables are tables on a tablet and every laptop (from 660px of card, STACK_660) and stacked
  * records on a phone, so the badge, the patient and what changed never go behind a sideways scroll. They no
  * longer hold a 980 or 1,080px minimum: the prose wraps under a 160px floor for what changed, the patient under
  * a 120px one, and an address or a long value may break anywhere, so each fits a 768 tablet's card.
  */
-const S = STACK_680;
+const S = STACK_660;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** Rows read from the top, on 12px of padding, in the table; a stacked record sets its own rhythm. */
-const TOP = "@min-[680px]:py-[12px] @min-[680px]:align-top";
+const TOP = "@min-[660px]:py-[12px] @min-[660px]:align-top";
 /** What changed, or the details: the row's prose, never squeezed under 160px in the table. */
-const PROSE = "@min-[680px]:min-w-[160px] @min-[680px]:max-w-[420px]";
+const PROSE = "@min-[660px]:min-w-[160px] @min-[660px]:max-w-[420px]";
 
 /** The total at the bar's end; the number itself keeps `font-semibold text-ink tnum`. */
 const TOTAL = "ml-auto inline-flex h-[36px] items-center gap-[4px] whitespace-nowrap text-ink-3";
@@ -498,7 +498,7 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
                       <p className="text-body-sm text-ink">{r.summary}</p>
                       <ChangeList changes={r.changes} />
                     </td>
-                    <td role="cell" data-label="Source" className={cell(cn(TOP, "@min-[680px]:max-w-[220px]"), { label: true, full: true })}>
+                    <td role="cell" data-label="Source" className={cell(cn(TOP, "@min-[660px]:max-w-[220px]"), { label: true, full: true })}>
                       <span className="block font-mono text-caption text-ink-2 wrap-anywhere">{r.ip ?? "Address not reported"}</span>
                       {r.userAgent && (
                         <span className="mt-[2px] block wrap-anywhere text-caption text-ink-3" title={r.userAgent}>

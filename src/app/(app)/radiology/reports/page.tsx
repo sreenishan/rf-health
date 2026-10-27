@@ -6,7 +6,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { FigureValue } from "@/components/ui/stat";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_680, stackCell } from "@/components/ui/stacked-table";
+import { STACK_660, stackCell } from "@/components/ui/stacked-table";
 import { DateTimeUnits } from "@/components/nowrap-units";
 import { FigureCard } from "@/components/figure-card";
 import { ListSearch, ListSearchEmpty } from "@/components/list-search";
@@ -19,15 +19,15 @@ import { listMatches, listQuery } from "@/lib/list-search";
 export const dynamic = "force-dynamic";
 
 /**
- * A table on a tablet and every laptop (from 680px of card, STACK_680), stacked records on a phone. The names,
+ * A table on a tablet and every laptop (from 660px of card, STACK_660), stacked records on a phone. The names,
  * the study and the impression wrap, and the report time keeps its date and its time as units, so the list fits
  * a 768 tablet's card (about 718px).
  */
-const S = STACK_680;
+const S = STACK_660;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
-const ROOMY = "@min-[680px]:py-[10px]";
+const ROOMY = "@min-[660px]:py-[10px]";
 
 /**
  * Reported studies — every study a radiologist has signed, newest first. The
@@ -143,7 +143,7 @@ export default async function ReportedStudiesPage({
                 message="Search by the patient's name, UHID, study or modality."
               />
             ) : (
-              // A table on a tablet and wider, stacked records on a phone (STACK_680): the Addendum badge and the
+              // A table on a tablet and wider, stacked records on a phone (STACK_660): the Addendum badge and the
               // Report link never go behind a sideways scroll.
               <div className="@container">
                 <Table role="table" aria-label="Reported studies" className={S.table}>

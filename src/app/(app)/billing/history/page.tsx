@@ -8,7 +8,7 @@ import { Badge, StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_680, STACK_680_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { STACK_660, STACK_660_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { RefUnits } from "@/components/nowrap-units";
@@ -17,24 +17,24 @@ import { requirePageAccess } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 /**
- * A table on a tablet and every laptop (from 680px of card, STACK_680), stacked records on a phone. The name
+ * A table on a tablet and every laptop (from 660px of card, STACK_660), stacked records on a phone. The name
  * wraps under a 140px floor, a payer's name longer than the column wraps between its words (PAYER), and Patient
  * Share's heading takes two lines where it must, so the list fits a 768 tablet's card (about 718px) and a 1024
  * window's (about 900px).
  */
-const S = STACK_680;
+const S = STACK_660;
 /**
  * The payer under the UHID: one unit where it fits the line, as the identity cell's facts are, and wrapping
  * between its words only when it alone is wider than the column (a long TPA name), so it never widens the table.
  */
 const PAYER = "inline-block max-w-full whitespace-normal";
-const FOOT = STACK_680_FOOT;
+const FOOT = STACK_660_FOOT;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
-const ROOMY = "@min-[680px]:py-[10px]";
+const ROOMY = "@min-[660px]:py-[10px]";
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[680px]:text-right";
+const NUM = "tnum tabular-nums @min-[660px]:text-right";
 
 /**
  * Every bill this hospital has raised, newest first, each one re-printable.
@@ -117,7 +117,7 @@ export default async function BillHistoryPage() {
             }
           />
         ) : (
-          // A table on a tablet and wider, stacked records on a phone (STACK_680): the balance, its settlement and
+          // A table on a tablet and wider, stacked records on a phone (STACK_660): the balance, its settlement and
           // Print never go behind a sideways scroll.
           <div className="@container">
           <Table role="table" aria-label="Bills raised" className={S.table}>
@@ -161,7 +161,7 @@ export default async function BillHistoryPage() {
                       </span>
                     </td>
                     {/* The patient leads a stacked record (order applies to the grid only; a table row keeps its columns). */}
-                    <td role="cell" className={cell(cn(ROOMY, "order-first @min-[680px]:order-none"), { full: true })}>
+                    <td role="cell" className={cell(cn(ROOMY, "order-first @min-[660px]:order-none"), { full: true })}>
                       {/* One identity cell (UI-06): the name opens the record, the
                           visit type beside it, the UHID and the payer under it. */}
                       <PatientCell
@@ -195,7 +195,7 @@ export default async function BillHistoryPage() {
                         {inr(Math.abs(r.balance))}
                         {excessOnBill && <span className="ml-[3px] text-micro font-semibold text-ok">Cr</span>}
                       </span>
-                      <span className="mt-[4px] flex @min-[680px]:justify-end">
+                      <span className="mt-[4px] flex @min-[660px]:justify-end">
                         {excessOnBill ? (
                           <StatusPill tone="ok">Advance in excess</StatusPill>
                         ) : r.balance > 0 ? (
@@ -230,7 +230,7 @@ export default async function BillHistoryPage() {
                 <td data-label="Patient Share" className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap text-label font-semibold text-ink-2")}>
                   {inr(patientShare)}
                 </td>
-                <td data-label="Balance" className={cn(FOOT.cell, FOOT.figure, "@min-[680px]:py-[10px]")}>
+                <td data-label="Balance" className={cn(FOOT.cell, FOOT.figure, "@min-[660px]:py-[10px]")}>
                   <span className={cn("block whitespace-nowrap font-semibold", due > 0 && "text-warn")}>
                     {inr(due)}
                   </span>
@@ -238,7 +238,7 @@ export default async function BillHistoryPage() {
                     {excess > 0 ? `${inr(excess)} held in excess advances` : "No excess advances"}
                   </span>
                 </td>
-                <td className={cn(FOOT.cell, "hidden @min-[680px]:table-cell")} />
+                <td className={cn(FOOT.cell, "hidden @min-[660px]:table-cell")} />
               </tr>
             </tfoot>
           </Table>

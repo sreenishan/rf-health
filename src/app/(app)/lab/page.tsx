@@ -10,7 +10,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_680, stackCell } from "@/components/ui/stacked-table";
+import { STACK_660, stackCell } from "@/components/ui/stacked-table";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { templateFor, waitedFor } from "./_lib/analytes";
@@ -49,18 +49,18 @@ export const dynamic = "force-dynamic";
 const STATUS_BILLED: EncounterStatus = "billed";
 
 /**
- * A table from 680px of card (STACK_680: a 768 tablet, every laptop, and the 1024 window with the labelled rail
+ * A table from 660px of card (STACK_660: a 768 tablet, every laptop, and the 1024 window with the labelled rail
  * kept open, about 694px), stacked records on a phone: the specimen, Collect, the wait and its Overdue pill never
  * go behind a sideways scroll. The names and the investigation wrap (on a 100px floor), the order's time and the
  * wait share a cell ("Ordered / Waiting"), and Collect drops under the specimen where the column is narrow, so
  * the list needs about 630px.
  */
-const S = STACK_680;
+const S = STACK_660;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** Two-line cells sit on 10px of padding in the table (8px for the Collect form); a stacked record sets its own. */
-const ROOMY = "@min-[680px]:py-[10px]";
-const TIGHT = "@min-[680px]:py-[8px]";
+const ROOMY = "@min-[660px]:py-[10px]";
+const TIGHT = "@min-[660px]:py-[8px]";
 
 /** Billed, or ended (discharged): no new orders land on it, but its own still get collected. */
 function visitClosed(enc: { status: string; endedAt: Date | null }): boolean {

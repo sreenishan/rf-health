@@ -34,7 +34,7 @@ import { Input, Label, Select } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { RailList, RailRow } from "@/components/ui/rail-list";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_560, STACK_580, stackCell } from "@/components/ui/stacked-table";
+import { STACK_560, STACK_550, stackCell } from "@/components/ui/stacked-table";
 import { refText, templateFor, type LabTest } from "../../_lib/analytes";
 import { labContext, type LabContext } from "../../_lib/queries";
 import { releasePrompt } from "../../_lib/release-prompt";
@@ -87,11 +87,11 @@ const RAIL_BODY = "px-gutter-sm py-[4px] sm:px-gutter";
 const CELL_CONTROL = "h-[30px] pointer-coarse:h-[40px]";
 /**
  * The analyte tables (Enter Results and Results, about 500 to 560px with their text wrapping) are tables from
- * 580px of card: every desktop (the column beside the rail is about 595px at 1280) and a tablet. On a phone each
- * analyte is a small stacked record (STACK_580), its name first, so the value, the range and the flag never go
+ * 550px of card: every desktop (the column beside the rail is about 595px at 1280) and a tablet. On a phone each
+ * analyte is a small stacked record (STACK_550), its name first, so the value, the range and the flag never go
  * behind a sideways scroll. The compact change log and the correction grid do the same from 560px (STACK_560).
  */
-const S = STACK_580;
+const S = STACK_550;
 const cell = (className?: string, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 const small = (className?: string, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
@@ -391,7 +391,7 @@ export default async function LabOrderPage({
                           role="cell"
                           data-label="Result"
                           className={cell(
-                            cn("tnum tabular-nums @min-[580px]:text-right", r.flag === "normal" ? "text-ink" : "font-semibold text-ink"),
+                            cn("tnum tabular-nums @min-[550px]:text-right", r.flag === "normal" ? "text-ink" : "font-semibold text-ink"),
                             { label: true }
                           )}
                         >

@@ -4,7 +4,7 @@ import { cn, fmtDate } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_680, stackCell } from "@/components/ui/stacked-table";
+import { STACK_660, stackCell } from "@/components/ui/stacked-table";
 import { DateTimeUnits } from "@/components/nowrap-units";
 import { FigureCard } from "@/components/figure-card";
 import { ListSearch, ListSearchEmpty } from "@/components/list-search";
@@ -18,16 +18,16 @@ import { requirePageAccess } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 /**
- * A table from 680px of card (STACK_680: a 768 tablet, every laptop, and the 1024 window with the labelled rail
+ * A table from 660px of card (STACK_660: a 768 tablet, every laptop, and the 1024 window with the labelled rail
  * kept open, about 694px), stacked records on a phone. The names, the investigation, who released it (and its
  * heading) and the abnormal summary wrap, the release time keeps its date and its time as units, and the sample
  * number is the investigation's second line ("Investigation / Sample No."), so the list needs about 660px.
  */
-const S = STACK_680;
+const S = STACK_660;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
-const ROOMY = "@min-[680px]:py-[10px]";
+const ROOMY = "@min-[660px]:py-[10px]";
 
 /**
  * Released reports — the only laboratory work that exists outside the
@@ -126,7 +126,7 @@ export default async function ReleasedReportsPage({
                 message="Search by the patient's name, UHID, investigation or sample number."
               />
             ) : (
-              // A table from a 768 tablet up, stacked records on a phone (STACK_680): the abnormal summary
+              // A table from a 768 tablet up, stacked records on a phone (STACK_660): the abnormal summary
               // and the Report link never go behind a sideways scroll.
               <div className="@container">
                 <Table role="table" aria-label="Released laboratory reports" className={S.table}>

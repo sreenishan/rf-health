@@ -5,7 +5,7 @@ import { BILL_CATEGORIES } from "@/lib/constants";
 import { inr } from "@/lib/money";
 import { Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
-import { STACK_580, stackCell } from "@/components/ui/stacked-table";
+import { STACK_550, stackCell } from "@/components/ui/stacked-table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
@@ -18,10 +18,10 @@ import { requirePageAccess } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 /**
- * A table from 580px of list (STACK_580): beside the settings rail at 1024 and 1280 (about 675px), at 1440, and
+ * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 675px), at 1440, and
  * at 1536 where the form takes a third of the row (about 620px); stacked records on a phone. Its names wrap, so it needs about 450px.
  */
-const S = STACK_580;
+const S = STACK_550;
 
 /**
  * Services & Tariffs: every chargeable service, its bill category and its rate. The list, then the Add or Edit
@@ -53,7 +53,7 @@ export default async function MastersServicesPage({
                 message="Add the first chargeable service with the Add Service form."
               />
             ) : (
-              // A table from 580px of list (a tablet and wider), stacked records on a phone (STACK_580), so the
+              // A table from 550px of list (a tablet and wider), stacked records on a phone (STACK_550), so the
               // rate and Edit never go behind a sideways scroll.
               <div className="@container">
                 <Table role="table" className={S.table}>
@@ -76,10 +76,10 @@ export default async function MastersServicesPage({
                         <td role="cell" data-label="Category" className={stackCell(S, { label: true })}>
                           <Badge tone="neutral">{r.category}</Badge>
                         </td>
-                        <td role="cell" data-label="Rate" className={stackCell(S, { label: true }, "font-medium tnum tabular-nums @min-[580px]:text-right")}>
+                        <td role="cell" data-label="Rate" className={stackCell(S, { label: true }, "font-medium tnum tabular-nums @min-[550px]:text-right")}>
                           {inr(r.rate)}
                         </td>
-                        <td role="cell" className={stackCell(S, { end: true }, "@min-[580px]:w-[1%]")}>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[550px]:w-[1%]")}>
                           <EditLink section="/masters/services" id={r.id} name={r.name} />
                         </td>
                       </TR>

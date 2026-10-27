@@ -153,7 +153,7 @@ export function EditLink({
  * `data-editing` (a test hook). Spread onto the TR; `className` is the row's own
  * (a stacked table's row classes), kept on every row, the edited one included.
  *
- * Every Masters list stacks below 580px of card (STACK_580), so the edge
+ * Every Masters list stacks below 550px of card (STACK_550), so the edge
  * follows that breakpoint as a stacked set's `critical` does: in the table, on
  * the first cell; on a stacked record, on the record itself (on its first cell
  * it would sit over the first letters of the record's name).
@@ -169,7 +169,7 @@ export function editingRow(
     className: cn(
       className,
       "bg-accent-soft/60 hover:bg-accent-soft/60",
-      "shadow-[inset_3px_0_0_var(--color-accent)] @min-[580px]:shadow-none @min-[580px]:[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-accent)]"
+      "shadow-[inset_3px_0_0_var(--color-accent)] @min-[550px]:shadow-none @min-[550px]:[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-accent)]"
     ),
   };
 }

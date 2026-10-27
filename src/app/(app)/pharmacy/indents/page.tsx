@@ -13,7 +13,7 @@ import { SubmissionToken } from "@/components/submission-token";
 import { Input, Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_580, STACK_580_FOOT, STACK_680, stackCell } from "@/components/ui/stacked-table";
+import { STACK_550, STACK_550_FOOT, STACK_660, stackCell } from "@/components/ui/stacked-table";
 import { DateTimeUnits } from "@/components/nowrap-units";
 import {
   getIndents,
@@ -33,23 +33,23 @@ export const dynamic = "force-dynamic";
 
 /**
  * The open queue shares the row with the rail from 1280px (about 600px left for it at 1280, 760px at 1440), so
- * it is a table from 580px of card (STACK_580) and stacked records on a phone: the ward and the drug wrap, and
+ * it is a table from 550px of card (STACK_550) and stacked records on a phone: the ward and the drug wrap, and
  * two headings take two lines, so it needs about 560px. The log, full width under both, is a table from 680px
- * (STACK_680: a 768 tablet, every laptop, the 1024 window with the labelled rail kept open). The batch, the
+ * (STACK_660: a 768 tablet, every laptop, the 1024 window with the labelled rail kept open). The batch, the
  * quantity, Issue and the status never go behind a sideways scroll.
  */
-const S = STACK_580;
-const FOOT = STACK_580_FOOT;
+const S = STACK_550;
+const FOOT = STACK_550_FOOT;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** The queue's cells sit on 10px of padding, from the top, in the table; a stacked record sets its own. */
-const TOP = "@min-[580px]:py-[10px] @min-[580px]:align-top";
+const TOP = "@min-[550px]:py-[10px] @min-[550px]:align-top";
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[580px]:text-right";
-const L = STACK_680;
+const NUM = "tnum tabular-nums @min-[550px]:text-right";
+const L = STACK_660;
 const logCell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(L, o, className);
-const LOG_NUM = "tnum tabular-nums @min-[680px]:text-right";
+const LOG_NUM = "tnum tabular-nums @min-[660px]:text-right";
 
 /**
  * Ward indents — the internal half of the store.
@@ -196,7 +196,7 @@ export default async function WardIndentsPage({
                       <span className={cn("block whitespace-nowrap tnum", NOTE)}>{fmtDate(r.requestedAt)}</span>
                     </td>
                     {/* The drug leads a stacked record (order applies to the grid only). */}
-                    <td role="cell" className={cell(cn(TOP, "order-first @min-[580px]:order-none"), { full: true })}>
+                    <td role="cell" className={cell(cn(TOP, "order-first @min-[550px]:order-none"), { full: true })}>
                       <span className="block font-medium leading-[20px] text-ink">{r.drug.name}</span>
                       <span className={cn("mt-[2px] block", NOTE)}>
                         {r.drug.form}
@@ -273,7 +273,7 @@ export default async function WardIndentsPage({
                   <td data-label="Requested" className={cn(FOOT.cell, FOOT.figure, "font-semibold text-warn")}>
                     {unitsRequested}
                   </td>
-                  <td colSpan={2} className={cn(FOOT.cell, "hidden @min-[580px]:table-cell")} />
+                  <td colSpan={2} className={cn(FOOT.cell, "hidden @min-[550px]:table-cell")} />
                 </tr>
               </tfoot>
             </Table>
@@ -398,7 +398,7 @@ export default async function WardIndentsPage({
                         {r.ward.name}
                       </td>
                       {/* The drug leads a stacked record (order applies to the grid only). */}
-                      <td role="cell" className={logCell("order-first text-body-sm @min-[680px]:order-none", { full: true })}>
+                      <td role="cell" className={logCell("order-first text-body-sm @min-[660px]:order-none", { full: true })}>
                         {r.drug.name}
                         {r.drug.strength ? <span className="text-ink-3"> · {r.drug.strength}</span> : null}
                       </td>

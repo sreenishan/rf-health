@@ -14,7 +14,7 @@ import {
 } from "@/lib/templates";
 import { Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
-import { STACK_580, stackCell } from "@/components/ui/stacked-table";
+import { STACK_550, stackCell } from "@/components/ui/stacked-table";
 import { cn } from "@/lib/utils";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { buttonVariants } from "@/components/ui/button";
@@ -51,20 +51,20 @@ const CHECK_CARD =
   "flex cursor-pointer items-start gap-[10px] rounded-control border border-line bg-surface p-[12px] hover:border-line-2 has-[:checked]:border-accent has-[:checked]:bg-accent-soft";
 
 /**
- * The specialties list and the note fields are tables from 580px of list (STACK_580): beside the settings rail at
+ * The specialties list and the note fields are tables from 550px of list (STACK_550): beside the settings rail at
  * 1024 and 1280 (about 675px), and at 1440; stacked records on a phone. Their cells sit on 10px sides, the
  * surgery badge and the Note Fields heading take two lines where they must, and a field's type and whether it
  * is required share a cell (the type wraps in full instead of a one-line cut), so each needs about 610 to
  * 640px. Both keep the row's width until 1700px (MasterColumns `wide`), rather than two thirds of it at 1536.
  * The badges, the counts, the order buttons and Edit never go behind a sideways scroll.
  */
-const S = STACK_580;
-const F = STACK_580;
+const S = STACK_550;
+const F = STACK_550;
 /** The tables' cells on 10px sides (the gutter at the row's ends), and their headings on the same. */
-const SIDES = "@min-[580px]:px-[10px]";
+const SIDES = "@min-[550px]:px-[10px]";
 const HEAD = "px-[10px]";
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[580px]:text-right";
+const NUM = "tnum tabular-nums @min-[550px]:text-right";
 
 /**
  * Specialties: the departments consultants, visits and appointments are filed
@@ -181,7 +181,7 @@ export default async function MastersSpecialtiesPage({
                         <td role="cell" data-label="Note Fields" className={stackCell(S, { label: true }, cn(SIDES, NUM))}>
                           {parseSpecialtyFields(r.templateFields).filter((f) => f.active).length}
                         </td>
-                        <td role="cell" className={stackCell(S, { end: true }, cn(SIDES, "@min-[580px]:w-[1%]"))}>
+                        <td role="cell" className={stackCell(S, { end: true }, cn(SIDES, "@min-[550px]:w-[1%]"))}>
                           <EditLink section="/masters/specialties" id={r.id} name={r.name} />
                         </td>
                       </TR>
@@ -333,24 +333,24 @@ export default async function MastersSpecialtiesPage({
                           <td
                             role="cell"
                             data-label="#"
-                            className={stackCell(F, { label: true }, cn(SIDES, "tnum tabular-nums text-ink-3 @min-[580px]:text-right"))}
+                            className={stackCell(F, { label: true }, cn(SIDES, "tnum tabular-nums text-ink-3 @min-[550px]:text-right"))}
                           >
                             {i + 1}
                           </td>
                           {/* The field's name leads a stacked record (order applies to the grid only). */}
-                          <td role="cell" className={stackCell(F, { full: true }, cn(SIDES, "order-first font-medium @min-[580px]:order-none"))}>
+                          <td role="cell" className={stackCell(F, { full: true }, cn(SIDES, "order-first font-medium @min-[550px]:order-none"))}>
                             <span className={f.active ? undefined : "text-ink-3"}>{f.label}</span>
                           </td>
                           <td
                             role="cell"
                             data-label="Key"
-                            className={stackCell(F, { label: true }, cn(SIDES, "font-mono text-label tnum text-ink-2 @min-[580px]:whitespace-nowrap"))}
+                            className={stackCell(F, { label: true }, cn(SIDES, "font-mono text-label tnum text-ink-2 @min-[550px]:whitespace-nowrap"))}
                           >
                             {f.key}
                           </td>
                           {/* The type with its options, in full (it wraps), and whether the field is required under it. */}
                           <td role="cell" data-label="Type / Required" className={stackCell(F, { label: true }, cn(SIDES, "text-label text-ink-2"))}>
-                            <span className="block @min-[580px]:max-w-[280px]">{fieldShape(f)}</span>
+                            <span className="block @min-[550px]:max-w-[280px]">{fieldShape(f)}</span>
                             <span className={cn("mt-[2px] block", f.required ? "font-medium text-ink" : "text-ink-3")}>
                               {f.required ? "Required" : "Optional"}
                             </span>
@@ -382,7 +382,7 @@ export default async function MastersSpecialtiesPage({
                               ))}
                             </div>
                           </td>
-                          <td role="cell" className={stackCell(F, { end: true }, cn(SIDES, "@min-[580px]:w-[1%]"))}>
+                          <td role="cell" className={stackCell(F, { end: true }, cn(SIDES, "@min-[550px]:w-[1%]"))}>
                             <EditAction
                               href={`${fieldsHref}&field=${encodeURIComponent(f.key)}#field-form`}
                               label={`Edit field ${f.label}`}

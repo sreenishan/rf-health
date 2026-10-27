@@ -143,9 +143,9 @@ test("each pair of sibling lists links the other from the heading, with the menu
 
 test("one ledger band and one rail body on the bill and the two insurance records", () => {
   const bill = read(BILL);
-  // The band's 34px is the table's; on a phone the three ledgers stack their records (each below 580px of
+  // The band's 34px is the table's; on a phone the three ledgers stack their records (each below 550px of
   // card), the band a line of captioned figures.
-  expect(bill).toContain('const BAND = "@min-[580px]:h-[34px]";');
+  expect(bill).toContain('const BAND = "@min-[550px]:h-[34px]";');
   expect(bill).toMatch(
     /<TR\s+data-bill-section\s+role="row"\s+className=\{cn\(FOOT\.row, "border-t border-line-2 bg-surface-3 hover:bg-surface-3"\)\}\s*>/
   );
@@ -154,7 +154,7 @@ test("one ledger band and one rail body on the bill and the two insurance record
     const src = read(file);
     expect(src, `${file}: the bill's band ground`).toContain('const GROUP_ROW = "border-t border-line-2 bg-surface-3 hover:bg-surface-3";');
     expect(src, `${file}: the bill's band height`).toMatch(
-      /const GROUP_CELL = "@min-\[580px\]:h-\[34px\] text-micro font-semibold uppercase tracking-\[0\.06em\]/
+      /const GROUP_CELL = "@min-\[550px\]:h-\[34px\] text-micro font-semibold uppercase tracking-\[0\.06em\]/
     );
     expect(src, `${file}: the band stacks with the bill's`).toContain("className={cn(FOOT.row, GROUP_ROW)}");
     expect(src, `${file}: the line count as a caption, 8px from the name`).toContain(

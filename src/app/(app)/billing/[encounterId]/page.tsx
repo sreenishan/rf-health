@@ -49,7 +49,7 @@ import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { RailList, RailRow } from "@/components/ui/rail-list";
 import { FIGURE_SIZE, FigureValue, StatValue } from "@/components/ui/stat";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_560, STACK_580, STACK_580_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { STACK_560, STACK_550, STACK_550_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { ConfirmSubmit } from "@/components/confirm-submit";
 import { finalBillPrompt, voidBillPrompt } from "../_lib/confirm-prompts";
 import { PayerPatientSplit } from "../_lib/figures";
@@ -94,27 +94,27 @@ const NOTE_BODY = "px-gutter py-[16px]";
 /** The rail lists: rows on the gutter, hairlines between them. */
 const RAIL_BODY = "px-gutter py-[4px]";
 /** A posted ledger's category band and the unbilled total: one compact row on the raised neutral ground. */
-const BAND = "@min-[580px]:h-[34px]";
+const BAND = "@min-[550px]:h-[34px]";
 
 /**
- * The work tables (Unbilled Items, Posted Charges and Prescriptions) are tables from 580px of card (STACK_580):
+ * The work tables (Unbilled Items, Posted Charges and Prescriptions) are tables from 550px of card (STACK_550):
  * beside the rail at 1280 (about 600px) and 1440 (about 760px), the full width at 1024 and on a tablet. Their
  * fixed figure columns gave way to columns as wide as their figures (`FIT`), so beside the rail at 1280 the
  * description or the drug keeps about 150px instead of 80px. On a phone they are small stacked records, the
  * description first, so the figures, the reversal and Post never go behind a sideways scroll; a band (a
- * category's subtotals, a total) is one wrapping line of captioned figures (STACK_580_FOOT). Same rows, cells,
+ * category's subtotals, a total) is one wrapping line of captioned figures (STACK_550_FOOT). Same rows, cells,
  * forms and test hooks.
  */
-const S = STACK_580;
-const FOOT = STACK_580_FOOT;
+const S = STACK_550;
+const FOOT = STACK_550_FOOT;
 /** A column as wide as its figures or its words (no fixed width), so the description takes the rest. */
 const FIT = "w-[1%] whitespace-nowrap";
 const cell = (className?: string, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums whitespace-nowrap @min-[580px]:text-right";
+const NUM = "tnum tabular-nums whitespace-nowrap @min-[550px]:text-right";
 /** A band or total's cell that only the table draws (an empty column under the line numbers or the rates). */
-const TABLE_ONLY = "hidden @min-[580px]:table-cell";
+const TABLE_ONLY = "hidden @min-[550px]:table-cell";
 
 export default async function PostChargesPage({
   params,
@@ -328,7 +328,7 @@ export default async function PostChargesPage({
                         </TR>
                       ))}
                     </TBody>
-                    <tfoot className="block @min-[580px]:table-footer-group">
+                    <tfoot className="block @min-[550px]:table-footer-group">
                       <TR
                         role="row"
                         className={cn(FOOT.row, "border-t border-warn-border bg-warn-soft/60 hover:bg-warn-soft/60")}
@@ -336,7 +336,7 @@ export default async function PostChargesPage({
                         <td
                           role="cell"
                           colSpan={4}
-                          className={cn(FOOT.cell, FOOT.title, BAND, "text-ink-2 @min-[580px]:text-right")}
+                          className={cn(FOOT.cell, FOOT.title, BAND, "text-ink-2 @min-[550px]:text-right")}
                         >
                           Outstanding to post
                         </td>
@@ -546,7 +546,7 @@ export default async function PostChargesPage({
                           {serial.get(l.id)}
                         </td>
                         {/* The description leads a stacked record (order applies to the grid only). */}
-                        <td role="cell" className={cell("order-first text-ink @min-[580px]:order-none", { full: true })}>
+                        <td role="cell" className={cell("order-first text-ink @min-[550px]:order-none", { full: true })}>
                           <PostedLineDescription
                             line={l}
                             serial={serial}

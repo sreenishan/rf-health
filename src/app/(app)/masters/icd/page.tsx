@@ -3,7 +3,7 @@ import { AlertCircle, FileCode2, Plus, Save, Search } from "lucide-react";
 import { db, icdCode } from "@/lib/db";
 import { Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
-import { STACK_580, stackCell } from "@/components/ui/stacked-table";
+import { STACK_550, stackCell } from "@/components/ui/stacked-table";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -25,10 +25,10 @@ export const dynamic = "force-dynamic";
 /** The most codes the list reads at once: the query's limit below, said in the subtitle. */
 const SHOWN = 80;
 /**
- * A table from 580px of list (STACK_580): beside the settings rail at 1024 and 1280 (about 675px), at 1440, and
+ * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 675px), at 1440, and
  * at 1536 where the form takes a third of the row (about 620px); stacked records on a phone. The title and the chapter wrap, so it needs about 450px.
  */
-const S = STACK_580;
+const S = STACK_550;
 
 export default async function MastersIcdPage({
   searchParams,
@@ -104,7 +104,7 @@ export default async function MastersIcdPage({
                 message={q ? `Nothing matches "${q}".` : "Add the first code with the Add ICD-10 Code form."}
               />
             ) : (
-              // A table from 580px of list, stacked records on a phone (STACK_580): the title, the chapter and
+              // A table from 550px of list, stacked records on a phone (STACK_550): the title, the chapter and
               // Edit never go behind a sideways scroll.
               <div className="@container">
                 <Table role="table" className={S.table}>
@@ -128,7 +128,7 @@ export default async function MastersIcdPage({
                         <td role="cell" data-label="Chapter" className={stackCell(S, { label: true }, "text-label text-ink-3")}>
                           {r.chapter}
                         </td>
-                        <td role="cell" className={stackCell(S, { end: true }, "@min-[580px]:w-[1%]")}>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[550px]:w-[1%]")}>
                           <EditLink section="/masters/icd" id={r.id} name={r.code} />
                         </td>
                       </TR>
