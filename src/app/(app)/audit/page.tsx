@@ -21,7 +21,7 @@ import { Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { TabNav } from "@/components/ui/tab-nav";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { PILLS_WRAP_NARROW, STACK_660, stackCell } from "@/components/ui/stacked-table";
+import { STACK_660, stackCell } from "@/components/ui/stacked-table";
 import { PatientCell } from "@/components/patient-cell";
 import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
@@ -480,14 +480,20 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
                     <td role="cell" data-label="When" className={cell(cn(TOP, "whitespace-nowrap tnum"), { label: true })}>
                       <When at={r.at} />
                     </td>
-                    <td role="cell" data-label="Event" className={cell(cn(TOP, PILLS_WRAP_NARROW), { label: true })}>
+                    {/* The event pill keeps one line in the table (the longest, "Password set by administrator", fits with
+                        room at 679px of card); in a phone record's narrow column it may take two. */}
+                    <td
+                      role="cell"
+                      data-label="Event"
+                      className={cell(cn(TOP, "@max-[660px]:[&_.rounded-chip]:whitespace-normal"), { label: true })}
+                    >
                       <span className="flex flex-col items-start gap-[6px]">
                         <Badge tone={meta?.tone ?? "neutral"}>{meta?.label ?? r.action}</Badge>
                         {r.entity && <span className="text-caption text-ink-3">{MASTER_LABEL[r.entity] ?? r.entity}</span>}
                       </span>
                     </td>
                     <td role="cell" data-label="Done By" className={cell(cn(TOP, "font-medium"), { label: true })} data-actor>
-                      {r.actorName ?? <span className="font-normal text-ink-3">Not signed in</span>}
+                      {r.actorName ?? <span className="whitespace-nowrap font-normal text-ink-3">Not signed in</span>}
                     </td>
                     <td role="cell" data-label="Login" className={cell(TOP, { label: true })} data-target>
                       {r.targetName ? (
