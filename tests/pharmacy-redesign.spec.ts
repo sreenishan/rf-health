@@ -135,8 +135,7 @@ test("Dispensing: the figure card, then the worklist with one identity cell and 
   ]);
   expect(await headings(page, /^Awaiting Issue$/)).toEqual([
     "patient",
-    "consultant",
-    "prescribed",
+    "consultant / prescribed",
     "lines",
     "units",
     "value",

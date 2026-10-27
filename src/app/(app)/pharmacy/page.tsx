@@ -8,7 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
 import { STACK_660, STACK_660_FOOT, stackCell } from "@/components/ui/stacked-table";
-import { DateTimeUnits } from "@/components/nowrap-units";
+import { DateTimeUnits, RefUnits } from "@/components/nowrap-units";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { ListSearch, ListSearchEmpty } from "@/components/list-search";
 import { PatientCell } from "@/components/patient-cell";
@@ -27,9 +27,12 @@ export const dynamic = "force-dynamic";
 /**
  * Both lists are tables on a tablet and every laptop (from 660px of card, STACK_660) and stacked records on a
  * phone, so the shelf state, Dispense and the totals never go behind a sideways scroll. The names, the
- * consultant and the drug wrap, a shelf pill may take two lines, and the issue time and the batch's expiry hold
- * together as units (the expiry goes under the batch where the column is narrow), so each list fits a 768
- * tablet's card (about 718px) and a 1024 window's (about 900px).
+ * consultant and the drug wrap, the day the oldest line was prescribed is the consultant's last line
+ * ("Consultant / Prescribed"), a shelf pill may take two lines, and the issue time holds together as units. The
+ * batch and its expiry stay whole from 860px of card (the expiry under the batch where the column is narrow); in
+ * a narrower card the batch number may break after a "-" and the expiry before its date. So each list needs at
+ * most about 650px, under the 1024 window's card with the labelled rail kept open (about 679px with a
+ * scrollbar).
  */
 const S = STACK_660;
 const FOOT = STACK_660_FOOT;
@@ -197,11 +200,8 @@ export default async function DispensingWorklistPage({
                         <TH role="columnheader" className="min-w-[140px]">
                           Patient
                         </TH>
-                        <TH role="columnheader" className="min-w-[96px]">
-                          Consultant
-                        </TH>
-                        <TH role="columnheader" className="w-[1%]">
-                          Prescribed
+                        <TH role="columnheader" className="min-w-[96px] whitespace-normal">
+                          Consultant / Prescribed
                         </TH>
                         <TH role="columnheader" numeric className="w-[1%]">
                           Lines
@@ -230,16 +230,16 @@ export default async function DispensingWorklistPage({
                               meta={r.type.toUpperCase()}
                             />
                           </td>
-                          <td role="cell" data-label="Consultant" className={cell(cn(ROOMY, "text-label text-ink-2"), { label: true })}>
-                            {r.consultantName}
-                            <span className="block text-caption text-ink-3">{r.department}</span>
-                          </td>
+                          {/* The consultant and the department, then the day the oldest line was prescribed (it had a
+                              column of its own). */}
                           <td
                             role="cell"
-                            data-label="Prescribed"
-                            className={cell("whitespace-nowrap text-label tnum text-ink-2", { label: true })}
+                            data-label="Consultant / Prescribed"
+                            className={cell(cn(ROOMY, "text-label text-ink-2"), { label: true })}
                           >
-                            {fmtDate(r.waitingSince)}
+                            {r.consultantName}
+                            <span className="block text-caption text-ink-3">{r.department}</span>
+                            <span className="mt-[2px] block whitespace-nowrap tnum">{fmtDate(r.waitingSince)}</span>
                           </td>
                           <td role="cell" data-label="Lines" className={cell(cn(NUM, "whitespace-nowrap font-semibold text-warn"), { label: true })}>
                             {r.linesOutstanding}
@@ -276,7 +276,7 @@ export default async function DispensingWorklistPage({
                     {/* The totals: a table row from 660px of card, one line of captioned figures in a stacked list. */}
                     <tfoot className={FOOT.foot}>
                       <tr className={FOOT.row}>
-                        <td colSpan={3} className={cn(FOOT.cell, FOOT.title)}>
+                        <td colSpan={2} className={cn(FOOT.cell, FOOT.title)}>
                           Outstanding across {shown.length} encounter{shown.length === 1 ? "" : "s"}
                         </td>
                         <td data-label="Lines" className={cn(FOOT.cell, FOOT.figure, "font-semibold text-warn")}>
@@ -362,13 +362,17 @@ export default async function DispensingWorklistPage({
                         data-label="Batch"
                         className={cell("font-mono text-label tnum text-ink-2", { label: true })}
                       >
-                        {/* The batch, then its expiry as one unit: a narrow column breaks between the two (the space
-                            before the separator is the break, so the expiry goes under the batch whole). */}
-                        <span className="whitespace-nowrap">{i.batchNo ?? "–"}</span>
+                        {/* The batch, then its expiry: from 860px of card each one unit, the expiry under the batch
+                            where the column is narrow (the space before the separator is the break); in a narrower
+                            card the batch may break after a "-" and the expiry before its date. */}
+                        {i.batchNo ? <RefUnits value={i.batchNo} sep="-" whole /> : "–"}
                         {i.expiryAt && (
                           <>
                             {" "}
-                            <span className="whitespace-nowrap text-ink-3">· exp {fmtDate(i.expiryAt)}</span>
+                            <span className="text-ink-3 @min-[860px]:whitespace-nowrap">
+                              <span className="whitespace-nowrap">· exp</span>{" "}
+                              <span className="whitespace-nowrap">{fmtDate(i.expiryAt)}</span>
+                            </span>
                           </>
                         )}
                       </td>

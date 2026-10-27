@@ -14,7 +14,7 @@ import { Input, Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
 import { STACK_550, STACK_550_FOOT, STACK_660, stackCell } from "@/components/ui/stacked-table";
-import { DateTimeUnits } from "@/components/nowrap-units";
+import { DateTimeUnits, RefUnits } from "@/components/nowrap-units";
 import {
   getIndents,
   INDENT_REQUESTED,
@@ -32,11 +32,12 @@ import { canAct } from "@/lib/action-roles";
 export const dynamic = "force-dynamic";
 
 /**
- * The open queue shares the row with the rail from 1280px (about 600px left for it at 1280, 760px at 1440), so
- * it is a table from 550px of card (STACK_550) and stacked records on a phone: the ward and the drug wrap, and
- * two headings take two lines, so it needs about 560px. The log, full width under both, is a table from 680px
- * (STACK_660: a 768 tablet, every laptop, the 1024 window with the labelled rail kept open). The batch, the
- * quantity, Issue and the status never go behind a sideways scroll.
+ * The open queue shares the row with the rail from 1280px (about 583px left for it at 1280 with a scrollbar,
+ * 743px at 1440), so it is a table from 550px of card (STACK_550, 8px cell sides under 700px) and stacked records
+ * on a phone: the ward and the drug wrap (a drug's word longer than the column breaks inside it), two headings
+ * take two lines, and the suggested batch may break after a "-", so it needs at most about 545px. The log, full
+ * width under both, is a table from 660px (STACK_660: a 768 tablet, every laptop, the 1024 window with the
+ * labelled rail kept open). The batch, the quantity, Issue and the status never go behind a sideways scroll.
  */
 const S = STACK_550;
 const FOOT = STACK_550_FOOT;
@@ -174,7 +175,7 @@ export default async function WardIndentsPage({
                   <TH role="columnheader" className="w-[1%] whitespace-normal">
                     Ward / Raised
                   </TH>
-                  <TH role="columnheader" className="min-w-[120px]">
+                  <TH role="columnheader" className="min-w-[112px]">
                     Drug
                   </TH>
                   <TH role="columnheader" numeric className="w-[1%]">
@@ -183,7 +184,7 @@ export default async function WardIndentsPage({
                   <TH role="columnheader" numeric className="w-[1%] whitespace-normal">
                     On Hand
                   </TH>
-                  <TH role="columnheader" className="w-[1%] min-w-[168px]">
+                  <TH role="columnheader" className="w-[1%] min-w-[150px]">
                     Issue From
                   </TH>
                 </tr>
@@ -197,7 +198,7 @@ export default async function WardIndentsPage({
                     </td>
                     {/* The drug leads a stacked record (order applies to the grid only). */}
                     <td role="cell" className={cell(cn(TOP, "order-first @min-[550px]:order-none"), { full: true })}>
-                      <span className="block font-medium leading-[20px] text-ink">{r.drug.name}</span>
+                      <span className="block font-medium leading-[20px] text-ink wrap-anywhere">{r.drug.name}</span>
                       <span className={cn("mt-[2px] block", NOTE)}>
                         {r.drug.form}
                         {r.drug.strength ? ` · ${r.drug.strength}` : ""} ·{" "}
@@ -228,7 +229,9 @@ export default async function WardIndentsPage({
                     <td role="cell" data-label="Issue From" className={cell(TOP, { label: true, full: true })}>
                       {r.suggested ? (
                         <div className={NOTE}>
-                          <span className="tnum font-medium text-ink">{r.suggested.batch.batchNo}</span>
+                          <span className="tnum font-medium text-ink">
+                            <RefUnits value={r.suggested.batch.batchNo} sep="-" />
+                          </span>
                           <span className="block">
                             exp {fmtDate(r.suggested.batch.expiryAt)} · {r.suggested.batch.qtyOnHand} on shelf
                           </span>
