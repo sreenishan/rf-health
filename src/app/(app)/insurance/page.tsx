@@ -199,7 +199,8 @@ export default async function PreauthWorklistPage() {
                     {/* The payer and the policy number, a line under the identity (they had a column of their
                         own); the policy number may go under the payer, and break after a "/" in a narrow card. */}
                     <span className="mt-[4px] block text-caption text-ink-2">
-                      {r.payerName}{" "}
+                      {/* A no-break space: the "·" always ends the payer's line, never starts the next. */}
+                      {r.payerName}{" "}
                       <span className="tnum text-ink-3">
                         · {r.policyNo ? <RefUnits value={r.policyNo} /> : "No policy number"}
                       </span>
@@ -216,7 +217,7 @@ export default async function PreauthWorklistPage() {
                     {/* Two lines, then the whole diagnosis in its tooltip (as the coding worklist's, UI-39). */}
                     <span
                       title={r.diagnosis ?? undefined}
-                      className={cn("line-clamp-2 block", !r.diagnosis && "text-ink-3")}
+                      className={cn("line-clamp-2", !r.diagnosis && "text-ink-3")}
                     >
                       {r.diagnosis ?? "No diagnosis recorded yet"}
                     </span>
@@ -258,11 +259,17 @@ export default async function PreauthWorklistPage() {
                         r.cover.over ? "font-semibold text-warn" : "text-ink-3"
                       )}
                     >
-                      {r.cover.approved === null
-                        ? "Nothing sanctioned"
-                        : r.cover.over
-                          ? `Over by ${inr(r.cover.excess)}`
-                          : `${r.cover.utilisation ?? 0}% used · ${inr(r.cover.headroom)} left`}
+                      {r.cover.approved === null ? (
+                        "Nothing sanctioned"
+                      ) : r.cover.over ? (
+                        `Over by ${inr(r.cover.excess)}`
+                      ) : (
+                        <>
+                          {/* The amount keeps its "left" on its line. */}
+                          {`${r.cover.utilisation ?? 0}% used ·`}{" "}
+                          <span className="whitespace-nowrap">{`${inr(r.cover.headroom)} left`}</span>
+                        </>
+                      )}
                     </span>
                   </td>
 
