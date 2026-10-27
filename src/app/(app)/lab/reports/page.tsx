@@ -5,7 +5,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
 import { STACK_660, stackCell } from "@/components/ui/stacked-table";
-import { DateTimeUnits } from "@/components/nowrap-units";
+import { DateTimeUnits, RefUnits } from "@/components/nowrap-units";
 import { FigureCard } from "@/components/figure-card";
 import { ListSearch, ListSearchEmpty } from "@/components/list-search";
 import { PatientCell } from "@/components/patient-cell";
@@ -19,9 +19,12 @@ export const dynamic = "force-dynamic";
 
 /**
  * A table from 660px of card (STACK_660: a 768 tablet, every laptop, and the 1024 window with the labelled rail
- * kept open, about 694px), stacked records on a phone. The names, the investigation, who released it (and its
- * heading) and the abnormal summary wrap, the release time keeps its date and its time as units, and the sample
- * number is the investigation's second line ("Investigation / Sample No."), so the list needs about 660px.
+ * kept open, about 679px with a scrollbar), stacked records on a phone. The names, the investigation, who
+ * released it (and its heading) and the abnormal summary wrap (the investigation and the summary on 100px and
+ * 96px floors), the release time keeps its date and its time as units, and the sample number is the
+ * investigation's second line ("Investigation / Sample No."). From 860px of card the sample number and a
+ * critical mark keep to one line; in a narrower card the number may break after a "/" and the mark take two
+ * lines, so the list needs at most about 655px there.
  */
 const S = STACK_660;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
@@ -135,7 +138,7 @@ export default async function ReleasedReportsPage({
                       <TH role="columnheader" className="min-w-[140px]">
                         Patient
                       </TH>
-                      <TH role="columnheader" className="min-w-[112px] whitespace-normal">
+                      <TH role="columnheader" className="min-w-[100px] whitespace-normal">
                         Investigation / Sample No.
                       </TH>
                       <TH role="columnheader" className="w-[1%]">
@@ -144,7 +147,7 @@ export default async function ReleasedReportsPage({
                       <TH role="columnheader" className="whitespace-normal">
                         Released By
                       </TH>
-                      <TH role="columnheader" className="min-w-[112px]">
+                      <TH role="columnheader" className="min-w-[96px]">
                         Abnormal
                       </TH>
                       <TH role="columnheader" className="w-[1%]" srLabel="Print" />
@@ -174,13 +177,13 @@ export default async function ReleasedReportsPage({
                           data-label="Investigation / Sample No."
                           className={cell(ROOMY, { label: true, full: true })}
                         >
-                          <span className="font-medium text-ink">{r.order.testName}</span>
+                          <span className="font-medium text-ink wrap-anywhere">{r.order.testName}</span>
                           {r.order.amendedAt && <AmendedBadge className="ml-[8px]" />}
                           <span
                             data-sample-no
-                            className="mt-[2px] block font-mono text-label whitespace-nowrap tnum text-ink-2"
+                            className="mt-[2px] block font-mono text-label tnum text-ink-2"
                           >
-                            {r.sample?.sampleNo ?? "–"}
+                            {r.sample ? <RefUnits value={r.sample.sampleNo} whole /> : "–"}
                           </span>
                         </td>
                         <td

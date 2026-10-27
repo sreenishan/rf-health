@@ -67,8 +67,9 @@ export function FlagMark({
   );
 }
 
+/** One line each from 860px of a list's card; in a narrower card ("1 critical") two lines where the column needs it. */
 const MARK =
-  "inline-flex items-center gap-1 whitespace-nowrap rounded-[3px] border px-1.5 py-[2px] text-[10.5px] font-semibold leading-none tracking-[0.04em]";
+  "inline-flex items-center gap-1 whitespace-nowrap rounded-[3px] border px-1.5 py-[2px] text-[10.5px] font-semibold leading-none tracking-[0.04em] @max-[860px]:whitespace-normal";
 
 /**
  * A critical value on a list (UI-04): its own red mark, with an icon and

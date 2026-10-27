@@ -5,7 +5,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
 import { STACK_660, stackCell } from "@/components/ui/stacked-table";
-import { DateTimeUnits } from "@/components/nowrap-units";
+import { DateTimeUnits, RefUnits } from "@/components/nowrap-units";
 import { BackLink } from "@/components/back-link";
 import { FigureCard } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
@@ -44,10 +44,11 @@ export const dynamic = "force-dynamic";
 
 /**
  * The lists are tables from 660px of card (STACK_660: a 768 tablet, every laptop, and the 1024 window with the
- * labelled rail kept open, about 694px) and stacked records on a phone, so the abnormal summary, the stage and
- * the action never go behind a sideways scroll. The names, the investigation and the abnormal summary wrap, and
- * the sample number is the investigation's second line ("Investigation / Sample No."), so each list needs about
- * 610 to 680px.
+ * labelled rail kept open, about 679px with a scrollbar) and stacked records on a phone, so the abnormal summary,
+ * the stage and the action never go behind a sideways scroll. The names, the investigation and the abnormal
+ * summary wrap (the investigation and the summary on 100px and 96px floors), the sample number is the
+ * investigation's second line ("Investigation / Sample No.") and, awaiting release, the entry time the analyte
+ * count's ("Analytes / Entered"), so each list needs at most about 640px.
  */
 const S = STACK_660;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
@@ -56,18 +57,21 @@ const cell = (className: string | undefined, o: { label?: boolean; full?: boolea
 const ROOMY = "@min-[660px]:py-[10px]";
 /** Short facts (times, counts) keep to one line in the table. */
 const ONE_LINE = "@min-[660px]:whitespace-nowrap";
-/** The sample number, the investigation's second line, as TDCode draws an identifier. */
-const SAMPLE = "mt-[2px] block font-mono text-label whitespace-nowrap tnum text-ink-2";
+/**
+ * The sample number, the investigation's second line, as TDCode draws an identifier: one line from 860px of
+ * card, free to break after a "/" in a narrower one.
+ */
+const SAMPLE = "mt-[2px] block font-mono text-label tnum text-ink-2";
 /** The investigation's heading, of two parts: it takes two lines where it must. */
-const INVESTIGATION_HEAD = "min-w-[112px] whitespace-normal";
+const INVESTIGATION_HEAD = "min-w-[100px] whitespace-normal";
 
 /** The investigation over its sample number (data-sample-no), one cell; full width in a stacked record. */
 function InvestigationTD({ row }: { row: LabRow }) {
   return (
     <td role="cell" data-label="Investigation / Sample No." className={cell(ROOMY, { label: true, full: true })}>
-      <span className="block font-medium text-ink">{row.order.testName}</span>
+      <span className="block font-medium text-ink wrap-anywhere">{row.order.testName}</span>
       <span data-sample-no className={SAMPLE}>
-        {row.sample?.sampleNo ?? "–"}
+        {row.sample ? <RefUnits value={row.sample.sampleNo} whole /> : "–"}
       </span>
     </td>
   );
@@ -161,14 +165,11 @@ export default async function ResultEntryPage({
                     <TH role="columnheader" className={INVESTIGATION_HEAD}>
                       Investigation / Sample No.
                     </TH>
-                    <TH role="columnheader" numeric className="w-[1%]">
-                      Analytes
+                    <TH role="columnheader" numeric className="w-[1%] whitespace-normal">
+                      Analytes / Entered
                     </TH>
-                    <TH role="columnheader" className="min-w-[112px]">
+                    <TH role="columnheader" className="min-w-[96px]">
                       Abnormal
-                    </TH>
-                    <TH role="columnheader" className="w-[1%]">
-                      Entered
                     </TH>
                     <TH role="columnheader" className="w-[1%]" srLabel="Action" />
                   </tr>
@@ -184,22 +185,17 @@ export default async function ResultEntryPage({
                     >
                       <PatientCellTD row={r} />
                       <InvestigationTD row={r} />
+                      {/* The analyte count, and when its values were entered under it (they had a column each). */}
                       <td
                         role="cell"
-                        data-label="Analytes"
-                        className={cell("tnum tabular-nums text-ink-2 @min-[660px]:text-right", { label: true })}
+                        data-label="Analytes / Entered"
+                        className={cell(cn("tnum tabular-nums text-ink-2 @min-[660px]:text-right", ROOMY), { label: true })}
                       >
                         {r.resultCount}
+                        <span className="mt-[2px] block whitespace-nowrap text-label">{r.enteredAt ? fmtTime(r.enteredAt) : "–"}</span>
                       </td>
                       <td role="cell" data-label="Abnormal" className={cell(undefined, { label: true })}>
                         <FlagSummary flags={r.flags} abnormal={r.abnormalCount} total={r.resultCount} />
-                      </td>
-                      <td
-                        role="cell"
-                        data-label="Entered"
-                        className={cell(cn("text-label tnum text-ink-2", ONE_LINE), { label: true })}
-                      >
-                        {r.enteredAt ? fmtTime(r.enteredAt) : "–"}
                       </td>
                       <td role="cell" className={cell(undefined, { end: true })}>
                         {/* The row's name link opens the order; this only shows where it leads. */}
@@ -342,7 +338,7 @@ async function CriticalResults() {
                   <TH role="columnheader" className="min-w-[120px]">
                     Investigation
                   </TH>
-                  <TH role="columnheader" className="min-w-[180px]">
+                  <TH role="columnheader" className="min-w-[140px]">
                     Critical Values
                   </TH>
                   <TH role="columnheader" className="w-[1%]">
@@ -360,7 +356,7 @@ async function CriticalResults() {
                       <PatientCell name={o.patientName} href={`/lab/results/${o.orderId}`} uhid={o.uhid} stretch />
                     </td>
                     <td role="cell" data-label="Investigation" className={cell(ROOMY, { label: true, full: true })}>
-                      <span className="font-medium text-ink">{o.testName}</span>
+                      <span className="font-medium text-ink wrap-anywhere">{o.testName}</span>
                       {o.amended && <AmendedBadge className="ml-[8px]" />}
                     </td>
                     <td role="cell" data-label="Critical Values" className={cell(undefined, { label: true, full: true })}>

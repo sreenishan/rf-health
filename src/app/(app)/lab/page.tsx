@@ -50,10 +50,11 @@ const STATUS_BILLED: EncounterStatus = "billed";
 
 /**
  * A table from 660px of card (STACK_660: a 768 tablet, every laptop, and the 1024 window with the labelled rail
- * kept open, about 694px), stacked records on a phone: the specimen, Collect, the wait and its Overdue pill never
- * go behind a sideways scroll. The names and the investigation wrap (on a 100px floor), the order's time and the
- * wait share a cell ("Ordered / Waiting"), and Collect drops under the specimen where the column is narrow, so
- * the list needs about 630px.
+ * kept open, about 679px with a scrollbar), stacked records on a phone: the specimen, Collect, the wait and its
+ * Overdue pill never go behind a sideways scroll. The names wrap, the investigation and the consultant wrap on
+ * 100px and 72px floors (a word longer than the column, "Electrochemiluminescence", breaks inside it), the
+ * order's time and the wait share a cell ("Ordered / Waiting"), and in a card under 860px Collect drops under the
+ * specimen, so the list needs at most about 650px there; from 860px Collect stays beside the specimen.
  */
 const S = STACK_660;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
@@ -148,7 +149,9 @@ export default async function PendingSamplesPage() {
                   <TH role="columnheader" className="min-w-[100px]">
                     Investigation
                   </TH>
-                  <TH role="columnheader">Consultant</TH>
+                  <TH role="columnheader" className="min-w-[72px]">
+                    Consultant
+                  </TH>
                   <TH role="columnheader" className="w-[1%] whitespace-normal">
                     Ordered / Waiting
                   </TH>
@@ -178,14 +181,14 @@ export default async function PendingSamplesPage() {
                         />
                       </td>
                       <td role="cell" data-label="Investigation" className={cell(ROOMY, { label: true, full: true })}>
-                        <span className="block font-medium text-ink">{r.order.testName}</span>
+                        <span className="block font-medium text-ink wrap-anywhere">{r.order.testName}</span>
                         {visitClosed(r.encounter) && (
                           <StatusPill tone="done" className="mt-[6px] flex w-fit">
                             Visit closed
                           </StatusPill>
                         )}
                       </td>
-                      <td role="cell" data-label="Consultant" className={cell("text-label text-ink-2", { label: true })}>
+                      <td role="cell" data-label="Consultant" className={cell("text-label text-ink-2 wrap-anywhere", { label: true })}>
                         {r.consultant.name}
                       </td>
                       {/* The order's time, and the wait since it under it (they had a column each). */}
@@ -206,7 +209,8 @@ export default async function PendingSamplesPage() {
                       </td>
                       {collects && (
                         <td role="cell" className={cell(TIGHT, { full: true })}>
-                          <form action={collectSample} className="flex flex-wrap items-center gap-[8px]">
+                          {/* Collect beside the specimen from 860px of card; under it in a narrower card. */}
+                          <form action={collectSample} className="flex flex-wrap items-center gap-[8px] @min-[860px]:flex-nowrap">
                             <input type="hidden" name="labOrderId" value={r.order.id} />
                             <input type="hidden" name="returnTo" value="/lab" />
                             <label className="sr-only" htmlFor={`specimen-${r.order.id}`}>

@@ -86,8 +86,9 @@ const RAIL_BODY = "px-gutter-sm py-[4px] sm:px-gutter";
  */
 const CELL_CONTROL = "h-[30px] pointer-coarse:h-[40px]";
 /**
- * The analyte tables (Enter Results and Results, about 500 to 560px with their text wrapping) are tables from
- * 550px of card: every desktop (the column beside the rail is about 595px at 1280) and a tablet. On a phone each
+ * The analyte tables (Enter Results and Results, about 470 to 530px with their text wrapping) are tables from
+ * 550px of card: every desktop (the column beside the rail is about 583px at 1280 with a scrollbar, its cells on
+ * 8px sides) and a tablet. On a phone each
  * analyte is a small stacked record (STACK_550), its name first, so the value, the range and the flag never go
  * behind a sideways scroll. The compact change log and the correction grid do the same from 560px (STACK_560).
  */
