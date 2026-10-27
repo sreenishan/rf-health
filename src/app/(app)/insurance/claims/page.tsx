@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { PILLS_WRAP_NARROW, STACK_660, STACK_660_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { STACK_660, STACK_660_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { RefUnits } from "@/components/nowrap-units";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
@@ -164,7 +164,7 @@ export default async function ClaimsPage() {
                 <TH role="columnheader" className={cn(HEAD, "min-w-[140px]")}>
                   Patient / Payer
                 </TH>
-                <TH role="columnheader" className={cn(HEAD, "w-[1%] min-w-[104px]")}>
+                <TH role="columnheader" className={cn(HEAD, "w-[1%] min-w-[120px]")}>
                   Bill / Status
                 </TH>
                 <TH role="columnheader" numeric className={cn(HEAD, "w-[1%]")}>
@@ -191,7 +191,8 @@ export default async function ClaimsPage() {
                     {/* The payer and the policy number, a line under the identity (they had a column of their
                         own); the policy number may go under the payer, and break after a "/" in a narrow card. */}
                     <span className="mt-[4px] block text-caption text-ink-2">
-                      {r.payerName}{" "}
+                      {/* A no-break space: the "·" always ends the payer's line, never starts the next. */}
+                      {r.payerName}{" "}
                       <span className="tnum text-ink-3">
                         · {r.policyNo ? <RefUnits value={r.policyNo} /> : "No policy number"}
                       </span>
@@ -199,7 +200,8 @@ export default async function ClaimsPage() {
                   </td>
 
                   {/* The bill, its claim number (or its date) under it, then the claim's status (it had a column of
-                      its own; a long status may take two lines). */}
+                      its own). The status pill keeps one line at every width: the column's 120px floor holds the
+                      longest ("Query Raised", "Not claimed"). */}
                   <td role="cell" data-label="Bill / Status" className={cell(ROOMY, { label: true })}>
                     <Link
                       href={`/print/bill/${r.encounterId}`}
@@ -208,7 +210,7 @@ export default async function ClaimsPage() {
                       <RefUnits value={r.billNo} whole />
                     </Link>
                     <span className={SUB}>{r.claim ? <RefUnits value={r.claim.claimNo} whole /> : fmtDate(r.billDate)}</span>
-                    <span className={cn("mt-[6px] flex", PILLS_WRAP_NARROW)}>
+                    <span className="mt-[6px] flex">
                       {r.claim ? (
                         <ClaimBadge status={r.claim.status} />
                       ) : (
