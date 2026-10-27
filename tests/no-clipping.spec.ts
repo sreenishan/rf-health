@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import config from "../playwright.config";
 import { SIDEBAR_COOKIE } from "../src/lib/shell";
 import { signInAs } from "./support/journey";
 import { pageShown } from "./support/ui";
@@ -594,8 +595,14 @@ test.describe("nothing in a clinical or ward table is cut off", () => {
  * the first pass turned their worklists and ledgers into stacked phone records below 1080px (the insurance
  * lists 1400px) of card, so at 1280 and 1024, and for some at 1440, a laptop read phone cards. On every laptop
  * each is now a table that fits its card, the 1024 window with the labelled rail kept open (the narrowest
- * laptop card, about 694px) and a 768 tablet included; stacked records are for phones. This locks it, on every
- * desk list and the detail screens' ledgers:
+ * laptop card, about 679px) and a 768 tablet included; stacked records are for phones. This locks it, on every
+ * desk list and the detail screens' ledgers.
+ *
+ * Measured as a Windows browser shows the page: with a classic scrollbar always there (Playwright's Chromium
+ * hides scrollbars unless told not to). A long list's page has one, and it takes 15 to 17px from every card:
+ * the 1024 window with the rail kept open gives about 679px instead of 694px, a list beside a side rail at 1280
+ * about 583px instead of 598px. Where this browser still draws no scrollbar, a 17px transparent edge on the
+ * page takes the same room.
  *
  *  - at 1024, 1280, 1440, 1536 and 1920, and at 1024 and 1152 with the labelled rail kept open, every table on
  *    the screen is laid out as a table (the table and each of its rows, not a stacked record), nothing in it is
@@ -608,6 +615,23 @@ test.describe("nothing in a clinical or ward table is cut off", () => {
  * READ ONLY: sign-ins and page views. A screen with no table in the current demo data is skipped with a note.
  */
 test.describe("every desk worklist and ledger is a table on a laptop and fits a phone", () => {
+  // Classic scrollbars (this group's own worker and browser): Playwright passes --hide-scrollbars by default.
+  test.use({ launchOptions: { ...config.use?.launchOptions, ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      const scrollbar = () => {
+        // A vertical scrollbar on every page, as a long list's page has; where none is drawn, a 17px edge.
+        const s = document.createElement("style");
+        s.textContent = "html{overflow-y:scroll}";
+        document.head.appendChild(s);
+        const drawn = window.innerWidth - document.documentElement.clientWidth;
+        if (drawn < 15) s.textContent += `html{border-right:${17 - drawn}px solid transparent}`;
+      };
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", scrollbar);
+      else scrollbar();
+    });
+  });
+
   /** Every laptop and desktop window a desk list must be a table at. */
   const DESK_WIDTHS = [...LAPTOPS, 1536, 1920] as const;
   /** The windows checked again with the labelled rail kept open: the narrowest laptop card, and where a list once needed 860px. */
@@ -660,12 +684,12 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
       }
     };
     for (const w of DESK_WIDTHS) await asTables(w);
-    // The labelled rail kept open (a saved choice): the narrowest laptop card, about 694px at 1024.
+    // The labelled rail kept open (a saved choice): the narrowest laptop card, about 679px at 1024.
     await keepRailOpen(context, page);
     for (const w of RAIL_OPEN_WIDTHS) await asTables(w, " (rail kept open)");
     await context.clearCookies({ name: SIDEBAR_COOKIE });
     if (phone) {
-      // A 768 tablet's card (about 718px): a table as well.
+      // A 768 tablet's card (about 703px): a table as well.
       await asTables(768);
       // A phone: stacked records or a table that fits, never a sideways scroll.
       problems.push(...(await check(page, path, PHONE, true)).problems);
