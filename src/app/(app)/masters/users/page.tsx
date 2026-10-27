@@ -148,18 +148,19 @@ export default async function MastersUsersPage({
                           </span>
                         </td>
                         <td role="cell" data-label="Username" className={stackCell(S, { label: true }, "font-mono text-label text-ink-2")}>
-                          {/* A username longer than the column breaks inside it; its note may go to the next line. */}
+                          {/* A username longer than the column breaks inside it; its note may go to the next line, starting flush (a
+                              space, not a margin, sets it off from the username). */}
                           <span className="wrap-anywhere">{r.username ?? "–"}</span>
                           {!r.passwordHash && (
                             <>
-                              <wbr />
-                              <span className="ml-[8px] font-sans text-caption font-medium text-warn">no password</span>
+                              {" "}
+                              <span className="font-sans text-caption font-medium text-warn">no password</span>
                             </>
                           )}
                           {r.passwordHash && r.mustChangePassword && (
                             <>
-                              <wbr />
-                              <span className="ml-[8px] font-sans text-caption font-medium text-warn" data-must-change-password>
+                              {" "}
+                              <span className="font-sans text-caption font-medium text-warn" data-must-change-password>
                                 must change password
                               </span>
                             </>

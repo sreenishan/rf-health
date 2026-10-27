@@ -5,8 +5,8 @@
  * (the 1024 window with the labelled rail kept open too) and on a 768 tablet, a desk's worklist or ledger is a
  * table: it fits its card by wrapping its text (a word longer than its column, a 24-letter investigation or a
  * username, breaks inside it), lower column floors, columns as wide as their figures, a reference or batch number
- * that may break after a "/" or a "-" and a status pill that may take two lines (both only in a card under
- * 860px, PILLS_WRAP_NARROW), and, where a list had more columns than its card holds, a secondary fact as a cell's
+ * that may break after a "/" or a "-" (with RefUnits' `whole`, only in a card under 860px; without it, at every
+ * width), a status pill that may take two lines (only in a card under 860px, PILLS_WRAP_NARROW), and, where a list had more columns than its card holds, a secondary fact as a cell's
  * second line under an "A / B" heading. Stacked records are for phones and small tablets only.
  *
  * The markup stays one <table> with one <tr> per record at every width, so tests and screen readers find the
@@ -42,15 +42,18 @@
  *    on the 1024 window with the labelled rail kept open (679px with a scrollbar), and stacked records on a phone.
  *    On a card under 860px the cells and headings sit on 8px sides instead of 12px; each list needs at most about
  *    660px there with long names and seven-figure amounts, at least 12px under that card (several lists hold a
- *    secondary fact as a cell's second line to get there: "Investigation / Sample No.", "Analytes / Entered",
+ *    secondary fact as a cell's second line to get there, for example "Investigation / Sample No.", "Analytes / Entered",
  *    "Consultant / Prescribed", "Closed / Stay", "Diagnosis / Request No. / Status", "Bill / Status",
  *    "Settled / Disallowed / Outstanding", "What Changed / Reason", "Details / Source").
  *  - STACK_640: the shorter worklist and history tables of the clinical and ward screens (the patient picker, the
  *    notes histories). They need 420 to 640px, so they stay tables on a tablet and stack on a phone.
  *  - STACK_550: the tables beside a side rail, about 583px at 1280 with a scrollbar: the bill's work tables, the
  *    pre-authorisation's and claim's bill, the lab order's results, Open Indents, the Stock on Hand ledger; and
- *    every Masters list (about 660px beside the settings rail, 605px at 1536). On a card under 700px the cells and
- *    headings sit on 8px sides, and each needs at most about 570px there. Tables on every laptop and tablet,
+ *    every Masters list (at least 652px beside the settings rail, about 605px beside its form at 1536). On a card
+ *    under 700px the cells and headings sit on 8px sides; there the side-rail ledgers need at most about 570px
+ *    (Posted Charges 567) and the Masters lists up to about 640px (Specialties 640, Drug Formulary and Users
+ *    about 590-606), so a Masters list in a 550-640px card (a window of about 615-705px) may need more than its
+ *    card. Tables on every laptop and tablet,
  *    stacked on a phone.
  *  - STACK_560: the record Overview's Recent Visits (compact, about 530px; the Overview column is about 610px at
  *    1280), and the compact tables of the detail screens and Reports (the bill's voided bills, the lab order's
