@@ -82,7 +82,10 @@ test("the Collect form is as it was: the order, the way back, the named specimen
   expect(form).toMatch(/<label className="sr-only" htmlFor=\{`specimen-\$\{r\.order\.id\}`\}>\s*Specimen for \{r\.order\.testName\}/);
   expect(form).toMatch(/name="specimen"\s+defaultValue=\{templateFor\(r\.order\.testName\)\.specimen\}/);
   expect(form.match(/<SubmitButton\b/g) ?? []).toHaveLength(1);
-  expect(form).toMatch(/<SubmitButton size="sm">\s*Collect\s*<\/SubmitButton>/);
+  // Named for its row for a screen reader, the visible word first (as the coding worklist's Code is).
+  expect(form).toMatch(
+    /<SubmitButton\s+size="sm"\s+aria-label=\{`Collect \$\{r\.order\.testName\}, \$\{r\.patient\.name\}, \$\{r\.patient\.uhid\}`\}\s*>\s*Collect\s*<\/SubmitButton>/
+  );
 });
 
 test("Pending Samples: the figure card, then the worklist with one identity cell and the Collect form per row", async ({ page }) => {
