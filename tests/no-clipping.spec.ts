@@ -597,14 +597,18 @@ test.describe("nothing in a clinical or ward table is cut off", () => {
  * stacked records are for phones and small tablets. This locks both halves, on every desk list and the detail
  * screens' ledgers:
  *
- *  - at 1024, 1280 and 1440 every table on the screen is laid out as a table (the table and each of its rows,
- *    not a stacked record), nothing in it is cut off and no table is wider than its card (rules 1 to 3);
+ *  - at 1024, 1280, 1440, 1536 and 1920 every table on the screen is laid out as a table (the table and each of
+ *    its rows, not a stacked record), nothing in it is cut off and no table is wider than its card (rules 1 to
+ *    3); 1536 is where a side rail or a panel grid narrows a card again (the Reports census stacked there);
  *  - at 768 and 390 nothing sits behind a sideways scroll: no table scrolls or is cut sideways, nothing leaves
  *    the window, and the page does not scroll sideways.
  *
  * READ ONLY: sign-ins and page views. A screen with no table in the current demo data is skipped with a note.
  */
 test.describe("every desk worklist and ledger is a table on a laptop and fits a phone", () => {
+  /** Every laptop and desktop window a desk list must be a table at. */
+  const DESK_WIDTHS = [...LAPTOPS, 1536, 1920] as const;
+
   /** The visible tables of the page laid out as something other than a table: stacked records. */
   async function stackedTables(page: Page): Promise<string[]> {
     return page.evaluate(() => {
@@ -631,19 +635,19 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
   }
 
   /**
-   * Both halves on one screen: a table at 1024, 1280 and 1440 with nothing cut off, nothing sideways at 768 and
-   * 390 (`phone` false for a screen whose compact report tables keep the shared table's scroll on a tablet and a
+   * Both halves on one screen: a table at every laptop and desktop width with nothing cut off, nothing sideways
+   * at 768 and 390 (`phone` false for a screen whose compact report tables keep the shared table's scroll on a tablet and a
    * phone).
    */
   async function deskWidths(page: Page, path: string, phone = true): Promise<{ tables: number; problems: string[] }> {
     const problems: string[] = [];
     let tables = 0;
-    for (const w of LAPTOPS) {
+    for (const w of DESK_WIDTHS) {
       const r = await check(page, path, w, true);
       problems.push(...r.problems);
       tables += await tablesShown(page);
       for (const name of await stackedTables(page)) {
-        problems.push(`${path} at ${w}px: ${name}: stacked records at a laptop width, not a table`);
+        problems.push(`${path} at ${w}px: ${name}: stacked records at a laptop or desktop width, not a table`);
       }
     }
     // A 768 tablet: a table that fits its card (about 718px) or stacked records, never a sideways scroll.
@@ -683,7 +687,7 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
   ];
 
   for (const { role, path, phone } of LISTS) {
-    test(`${path}: a table at 1024, 1280 and 1440 with nothing cut off${phone === false ? "" : "; nothing sideways at 768 and 390"}`, async ({
+    test(`${path}: a table from 1024 to 1920 with nothing cut off${phone === false ? "" : "; nothing sideways at 768 and 390"}`, async ({
       page,
     }) => {
       await signInAs(page, role);
@@ -701,11 +705,12 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
     { role: "insurance", list: "/insurance", shape: /^\/insurance\/\d+$/, what: "a pre-authorisation" },
     { role: "insurance", list: "/insurance/claims", shape: /^\/insurance\/claims\/\d+$/, what: "a claim" },
     { role: "lab", list: "/lab/reports", shape: /^\/lab\/results\/\d+$/, what: "a released lab order" },
+    { role: "lab", list: "/lab/results", shape: /^\/lab\/results\/\d+$/, what: "a lab order still being resulted" },
     { role: "admin", list: "/masters/specialties", shape: /^\/masters\/specialties\?edit=\d+/, what: "a specialty's note fields" },
   ];
 
   for (const { role, list, shape, what } of DETAILS) {
-    test(`${what} (from ${list}): a table at 1024, 1280 and 1440 with nothing cut off; nothing sideways at 768 and 390`, async ({
+    test(`${what} (from ${list}): a table from 1024 to 1920 with nothing cut off; nothing sideways at 768 and 390`, async ({
       page,
     }) => {
       await signInAs(page, role);
