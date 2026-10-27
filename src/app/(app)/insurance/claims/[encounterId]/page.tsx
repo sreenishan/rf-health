@@ -24,6 +24,7 @@ import { Input, Label, Textarea } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { LedgerRow } from "@/components/ui/ledger-row";
 import { RailList, RailRow } from "@/components/ui/rail-list";
+import { RefUnits } from "@/components/nowrap-units";
 import { FIGURE_SIZE, StatValue } from "@/components/ui/stat";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
 import { STACK_550, STACK_550_FOOT, stackCell } from "@/components/ui/stacked-table";
@@ -587,7 +588,7 @@ export default async function ClaimRecordPage({
           <Panel title="Payer & Bill" bodyClassName={RAIL_BODY}>
             <RailList>
               <RailRow label="Payer" value={payer.name} />
-              <RailRow label="Policy no." value={ctx.policyNo ?? "–"} />
+              <RailRow label="Policy no." value={ctx.policyNo ? <RefUnits value={ctx.policyNo} /> : "–"} />
               <RailRow label="Patient co-pay" value={`${payer.copayPercent}%`} />
               <RailRow label="Bill no." value={billNumber ?? "Not billed yet"} />
               <RailRow label="Bill date" value={billNumber ? fmtDate(summary.billDate) : "–"} />

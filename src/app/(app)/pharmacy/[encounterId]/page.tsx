@@ -18,7 +18,7 @@ import { PageHeader, Panel } from "@/components/ui/panel";
 import { StatValue } from "@/components/ui/stat";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
 import { STACK_660, STACK_660_FOOT, stackCell } from "@/components/ui/stacked-table";
-import { DateTimeUnits } from "@/components/nowrap-units";
+import { DateTimeUnits, RefUnits } from "@/components/nowrap-units";
 import { BackLink } from "@/components/back-link";
 import { PatientHeader } from "@/components/patient-header";
 import {
@@ -416,7 +416,7 @@ export default async function DispensePage({
                 value={`${payer.copayPercent}%`}
                 tone={payer.copayPercent >= 100 ? "default" : "warn"}
               />
-              <RailRow label="Policy no." value={ctx.policyNo ?? "–"} />
+              <RailRow label="Policy no." value={ctx.policyNo ? <RefUnits value={ctx.policyNo} /> : "–"} />
             </RailList>
             <p className="border-t border-line py-[10px] text-caption text-ink-3">
               Issuing posts a Pharmacy line to this encounter&apos;s bill at the drug&apos;s unit

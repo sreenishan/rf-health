@@ -47,6 +47,7 @@ import { Input, Label, Select } from "@/components/ui/field";
 import { LedgerRow } from "@/components/ui/ledger-row";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { RailList, RailRow } from "@/components/ui/rail-list";
+import { RefUnits } from "@/components/nowrap-units";
 import { FIGURE_SIZE, FigureValue, StatValue } from "@/components/ui/stat";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
 import { STACK_560, STACK_550, STACK_550_FOOT, stackCell } from "@/components/ui/stacked-table";
@@ -843,7 +844,7 @@ export default async function PostChargesPage({
           <Panel title="Payer & Terms" bodyClassName={RAIL_BODY}>
             <RailList>
               <RailRow label="Payer" value={payer.name} />
-              <RailRow label="Policy no." value={ctx.policyNo ?? "–"} />
+              <RailRow label="Policy no." value={ctx.policyNo ? <RefUnits value={ctx.policyNo} /> : "–"} />
               <RailRow
                 label="Patient co-pay"
                 value={`${payer.copayPercent}%`}
