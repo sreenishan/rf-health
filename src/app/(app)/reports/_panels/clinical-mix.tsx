@@ -30,7 +30,7 @@ export function ClinicalMixPanel({ mix, range }: { mix: ClinicalMix; range: Date
 
   return (
     <Panel
-      className="col-span-12 2xl:col-span-5"
+      className="col-span-12 min-[1760px]:col-span-5"
       bodyClassName="p-0"
       title="Clinical Mix"
       note="ICD-10 coding of encounters in period"

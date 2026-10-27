@@ -147,6 +147,8 @@ export default async function ReportsPage({
         </Card>
       </section>
 
+      {/* Each panel has the page's width up to a 1760px window; from there the census and the clinical mix take
+          five columns beside the seven of OPD Activity and Diagnostics, so the census table stays a table. */}
       <div className="grid grid-cols-12 items-start gap-stack">
         <CensusPanel census={census} range={range} />
         <OpdPanel opd={opd} registrations={registrations} range={range} />

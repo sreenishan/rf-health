@@ -32,7 +32,7 @@ export function DiagnosticsPanel({
 
   return (
     <Panel
-      className="col-span-12 2xl:col-span-7"
+      className="col-span-12 min-[1760px]:col-span-7"
       bodyClassName="p-0"
       title="Diagnostics"
       note="ordered in period · backlog as it stands"

@@ -20,7 +20,9 @@ import { DayBars, HeaderFigure, SubHead, TrendCaption } from "../_lib/report-ui"
  * beneath are a FLOW: how many arrived and left on each day of the period.
  *
  * The ward table (about 480px) is a table from 560px of panel and small stacked records on a phone
- * (STACK_560), so the free beds and the occupancy bar never go behind a sideways scroll.
+ * (STACK_560), so the free beds and the occupancy bar never go behind a sideways scroll. The panel has the
+ * page's width up to a 1760px window and five of the twelve columns from there (about 580px or more): at 1536
+ * five columns would be about 485px, and the table would stack on a laptop.
  */
 const S = STACK_560;
 const FOOT = STACK_560_FOOT;
@@ -35,7 +37,7 @@ export function CensusPanel({ census, range }: { census: Census; range: DateRang
 
   return (
     <Panel
-      className="col-span-12 2xl:col-span-5"
+      className="col-span-12 min-[1760px]:col-span-5"
       bodyClassName="p-0"
       title="Census & Occupancy"
       note="beds held now"
