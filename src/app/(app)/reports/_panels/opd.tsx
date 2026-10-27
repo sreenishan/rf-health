@@ -17,6 +17,8 @@ import { DayBars, HeaderFigure, ShareBar, SubHead, TrendCaption } from "../_lib/
  * those are the lifecycle tones the queue itself uses (STATUS_TONE, the one
  * map), drawn with the shared Progress and named in words beside a dot, as on
  * the dashboard's OPD today card, so the split never rests on colour alone.
+ * A department or a consultant longer than its column wraps between its words
+ * (from a tablet up), so a long name never widens the half-panel tables.
  */
 export function OpdPanel({
   opd,
@@ -90,7 +92,7 @@ export function OpdPanel({
                 <TBody>
                   {opd.departments.map((d) => (
                     <TR key={d.label}>
-                      <TD className="whitespace-nowrap">{d.label}</TD>
+                      <TD>{d.label}</TD>
                       <TD numeric className="w-[52px] font-semibold">
                         {d.count}
                       </TD>
@@ -110,7 +112,7 @@ export function OpdPanel({
                 <TBody>
                   {opd.consultants.map((c) => (
                     <TR key={c.label}>
-                      <TD className="whitespace-nowrap">
+                      <TD>
                         {c.label}
                         {c.sub && <span className="ml-[6px] text-label text-ink-3">{c.sub}</span>}
                       </TD>

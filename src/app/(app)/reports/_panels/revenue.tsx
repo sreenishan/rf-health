@@ -140,7 +140,10 @@ export function RevenuePanel({ revenue, range }: { revenue: Revenue; range: Date
           </div>
 
           {/* ── Two breakdowns of the same gross ─────────────────────────── */}
-          <div className="grid grid-cols-1 divide-y divide-line md:grid-cols-2 md:divide-x md:divide-y-0">
+          {/* Side by side once the panel holds two of the category table (about 480px each, 960px of panel: a
+              1440 window, not 1280 with a scrollbar); one under the other below that. */}
+          <div className="@container">
+          <div className="grid grid-cols-1 divide-y divide-line @min-[960px]:grid-cols-2 @min-[960px]:divide-x @min-[960px]:divide-y-0">
             <div className="min-w-0">
               <SubHead title="By category" right={`${revenue.categories.length} of 7 in use`} />
               <BreakdownTable head="Category" rows={revenue.categories} gross={gross} detailed />
@@ -154,6 +157,7 @@ export function RevenuePanel({ revenue, range }: { revenue: Revenue; range: Date
                   columns rather than squeezing the name into an ellipsis. */}
               <BreakdownTable head="Payer" rows={revenue.payers} gross={gross} />
             </div>
+          </div>
           </div>
         </>
       )}

@@ -19,7 +19,7 @@ import { DayBars, HeaderFigure, SubHead, TrendCaption } from "../_lib/report-ui"
  * as the bed board counts them, so the two screens can never disagree. The bars
  * beneath are a FLOW: how many arrived and left on each day of the period.
  *
- * The ward table (about 480px) is a table from 560px of panel and small stacked records on a phone
+ * The ward table (about 480px; a ward's name wraps between its words) is a table from 560px of panel and small stacked records on a phone
  * (STACK_560), so the free beds and the occupancy bar never go behind a sideways scroll. The panel has the
  * page's width up to a 1760px window and five of the twelve columns from there (about 580px or more): at 1536
  * five columns would be about 485px, and the table would stack on a laptop.
@@ -90,7 +90,7 @@ export function CensusPanel({ census, range }: { census: Census; range: DateRang
           <TBody role="rowgroup" className={S.body}>
             {wards.map((w) => (
               <TR key={w.id} role="row" className={S.row}>
-                <td role="cell" className={stackCell(S, { full: true }, "font-medium @min-[560px]:whitespace-nowrap")}>
+                <td role="cell" className={stackCell(S, { full: true }, "font-medium")}>
                   {w.name}
                 </td>
                 <td role="cell" data-label="Tariff" className={stackCell(S, { label: true }, cn(NUM, "text-label text-ink-3"))}>
