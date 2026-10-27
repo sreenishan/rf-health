@@ -3,7 +3,7 @@ import { BookOpenText, FileCheck2, FileSearch, FileWarning, Files } from "lucide
 import { cn, fmtDate } from "@/lib/utils";
 import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
-import { STACK_700, stackCell } from "@/components/ui/stacked-table";
+import { STACK_680, stackCell } from "@/components/ui/stacked-table";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { PatientCell } from "@/components/patient-cell";
@@ -16,15 +16,15 @@ import { canAct } from "@/lib/action-roles";
 export const dynamic = "force-dynamic";
 
 /**
- * A table on a tablet and every laptop (from 700px of card, STACK_700), stacked records on a phone. The name,
+ * A table on a tablet and every laptop (from 680px of card, STACK_680), stacked records on a phone. The name,
  * the consultant and the diagnosis wrap under lower floors, so the worklist fits a 768 tablet's card (about
  * 718px) and a 1024 window's (about 900px).
  */
-const S = STACK_700;
+const S = STACK_680;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
-const ROOMY = "@min-[700px]:py-[10px]";
+const ROOMY = "@min-[680px]:py-[10px]";
 
 /**
  * The coding backlog: finished episodes with no ICD-10 code against them yet,
@@ -118,7 +118,7 @@ export default async function MrdWorklistPage() {
             }
           />
         ) : (
-          // A table on a tablet and wider, stacked records on a phone (STACK_700): the case sheet and Code never
+          // A table on a tablet and wider, stacked records on a phone (STACK_680): the case sheet and Code never
           // go behind a sideways scroll.
           <div className="@container">
             <Table role="table" aria-label="Coding worklist" className={S.table}>
@@ -168,14 +168,14 @@ export default async function MrdWorklistPage() {
                     <td
                       role="cell"
                       data-label="Stay"
-                      className={cell("tnum tabular-nums whitespace-nowrap text-label text-ink-2 @min-[700px]:text-right", { label: true })}
+                      className={cell("tnum tabular-nums whitespace-nowrap text-label text-ink-2 @min-[680px]:text-right", { label: true })}
                     >
                       {r.stayDays > 0 ? `${r.stayDays} d` : "–"}
                     </td>
                     <td
                       role="cell"
                       data-label="Diagnosis"
-                      className={cell(cn(ROOMY, "text-label text-ink-2 @min-[700px]:max-w-[300px]"), { label: true, full: true })}
+                      className={cell(cn(ROOMY, "text-label text-ink-2 @min-[680px]:max-w-[300px]"), { label: true, full: true })}
                     >
                       {/* UI-39: two lines, then the full diagnosis in a tooltip (the coder triages on it). */}
                       <span data-diagnosis className="line-clamp-2 whitespace-normal" title={r.diagnosis ?? undefined}>

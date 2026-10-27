@@ -34,9 +34,9 @@ export const dynamic = "force-dynamic";
 /**
  * The open queue shares the row with the rail from 1280px (about 600px left for it at 1280, 760px at 1440), so
  * it is a table from 580px of card (STACK_580) and stacked records on a phone: the ward and the drug wrap, and
- * two headings take two lines, so it needs about 560px. The log, full width under both, is a table from 700px
- * (STACK_680: a 768 tablet and every laptop). The batch, the quantity, Issue and the status never go behind a
- * sideways scroll.
+ * two headings take two lines, so it needs about 560px. The log, full width under both, is a table from 680px
+ * (STACK_680: a 768 tablet, every laptop, the 1024 window with the labelled rail kept open). The batch, the
+ * quantity, Issue and the status never go behind a sideways scroll.
  */
 const S = STACK_580;
 const FOOT = STACK_580_FOOT;

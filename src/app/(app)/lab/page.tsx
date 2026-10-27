@@ -10,7 +10,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_700, stackCell } from "@/components/ui/stacked-table";
+import { STACK_680, stackCell } from "@/components/ui/stacked-table";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { templateFor, waitedFor } from "./_lib/analytes";
@@ -49,17 +49,18 @@ export const dynamic = "force-dynamic";
 const STATUS_BILLED: EncounterStatus = "billed";
 
 /**
- * A table on a tablet and every laptop (from 700px of card, STACK_700), stacked records on a phone: the
- * specimen, Collect, the wait and its Overdue pill never go behind a sideways scroll. The names and the
- * investigation wrap (on a 100px floor), and Collect drops under the specimen where the column is narrow, so the
- * list fits a 768 tablet's card (about 718px) and a 1024 window's (about 900px) with room to spare.
+ * A table from 680px of card (STACK_680: a 768 tablet, every laptop, and the 1024 window with the labelled rail
+ * kept open, about 694px), stacked records on a phone: the specimen, Collect, the wait and its Overdue pill never
+ * go behind a sideways scroll. The names and the investigation wrap (on a 100px floor), the order's time and the
+ * wait share a cell ("Ordered / Waiting"), and Collect drops under the specimen where the column is narrow, so
+ * the list needs about 630px.
  */
-const S = STACK_700;
+const S = STACK_680;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** Two-line cells sit on 10px of padding in the table (8px for the Collect form); a stacked record sets its own. */
-const ROOMY = "@min-[700px]:py-[10px]";
-const TIGHT = "@min-[700px]:py-[8px]";
+const ROOMY = "@min-[680px]:py-[10px]";
+const TIGHT = "@min-[680px]:py-[8px]";
 
 /** Billed, or ended (discharged): no new orders land on it, but its own still get collected. */
 function visitClosed(enc: { status: string; endedAt: Date | null }): boolean {
@@ -148,11 +149,8 @@ export default async function PendingSamplesPage() {
                     Investigation
                   </TH>
                   <TH role="columnheader">Consultant</TH>
-                  <TH role="columnheader" className="w-[1%]">
-                    Ordered
-                  </TH>
-                  <TH role="columnheader" className="w-[1%]">
-                    Waiting
+                  <TH role="columnheader" className="w-[1%] whitespace-normal">
+                    Ordered / Waiting
                   </TH>
                   {collects && (
                     <TH role="columnheader" className="w-[1%]">
@@ -190,22 +188,16 @@ export default async function PendingSamplesPage() {
                       <td role="cell" data-label="Consultant" className={cell("text-label text-ink-2", { label: true })}>
                         {r.consultant.name}
                       </td>
+                      {/* The order's time, and the wait since it under it (they had a column each). */}
                       <td
                         role="cell"
-                        data-label="Ordered"
-                        className={cell("whitespace-nowrap text-label tnum text-ink-2", { label: true })}
+                        data-label="Ordered / Waiting"
+                        className={cell(cn("whitespace-nowrap text-label tnum text-ink-2", ROOMY), { label: true })}
                       >
                         {fmtTime(r.order.orderedAt)}
-                      </td>
-                      <td
-                        role="cell"
-                        data-label="Waiting"
-                        className={cell(
-                          cn("whitespace-nowrap text-label tnum", ROOMY, stale ? "font-semibold text-critical" : "text-ink-2"),
-                          { label: true }
-                        )}
-                      >
-                        {waitedFor(r.order.orderedAt, now)}
+                        <span className={cn("mt-[2px] block", stale ? "font-semibold text-critical" : "text-ink-2")}>
+                          {waitedFor(r.order.orderedAt, now)}
+                        </span>
                         {stale && (
                           <StatusPill tone="critical" className="mt-[6px] flex w-fit">
                             Overdue

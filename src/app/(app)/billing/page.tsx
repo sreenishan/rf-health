@@ -8,7 +8,7 @@ import { Badge, StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_700, STACK_700_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { STACK_680, STACK_680_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { worklistAction } from "./_lib/worklist-action";
@@ -17,23 +17,23 @@ import { requirePageAccess } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 /**
- * A table on a tablet and every laptop (from 700px of card, STACK_700), stacked records on a phone. The names
+ * A table on a tablet and every laptop (from 680px of card, STACK_680), stacked records on a phone. The names
  * and the consultant wrap under lower floors, and a payer's name longer than the column wraps between its words
  * (PAYER), so the worklist fits a 768 tablet's card (about 718px) and a 1024 window's (about 900px).
  */
-const S = STACK_700;
+const S = STACK_680;
 /**
  * The payer under the UHID: one unit where it fits the line, as the identity cell's facts are, and wrapping
  * between its words only when it alone is wider than the column (a long TPA name), so it never widens the table.
  */
 const PAYER = "inline-block max-w-full whitespace-normal";
-const FOOT = STACK_700_FOOT;
+const FOOT = STACK_680_FOOT;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
-const ROOMY = "@min-[700px]:py-[10px]";
+const ROOMY = "@min-[680px]:py-[10px]";
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[700px]:text-right";
+const NUM = "tnum tabular-nums @min-[680px]:text-right";
 
 /**
  * §5.10 — the billing clerk's worklist. Discharged inpatients and consulted
@@ -122,7 +122,7 @@ export default async function BillingQueuePage() {
             }
           />
         ) : (
-          // A table on a tablet and wider, stacked records on a phone (STACK_700): the amounts, their pills and
+          // A table on a tablet and wider, stacked records on a phone (STACK_680): the amounts, their pills and
           // the row's one action never go behind a sideways scroll.
           <div className="@container">
             <Table role="table" aria-label="Billable encounters" className={S.table}>
@@ -175,7 +175,7 @@ export default async function BillingQueuePage() {
                         ) : (
                           <span className="block text-label text-ink-3">–</span>
                         )}
-                        <span className="mt-[4px] flex @min-[700px]:justify-end">
+                        <span className="mt-[4px] flex @min-[680px]:justify-end">
                           {r.unbilledCount > 0 ? (
                             <StatusPill tone="warn">{r.unbilledCount} to post</StatusPill>
                           ) : (
@@ -218,7 +218,7 @@ export default async function BillingQueuePage() {
                   <td data-label="Posted" className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap font-semibold")}>
                     {inr(postedValue)}
                   </td>
-                  <td className={cn(FOOT.cell, "hidden @min-[700px]:table-cell")} />
+                  <td className={cn(FOOT.cell, "hidden @min-[680px]:table-cell")} />
                 </tr>
               </tfoot>
             </Table>

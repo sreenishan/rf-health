@@ -17,7 +17,7 @@ import { Input, Label, Select } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { StatValue } from "@/components/ui/stat";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_700, STACK_700_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { STACK_680, STACK_680_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { DateTimeUnits } from "@/components/nowrap-units";
 import { BackLink } from "@/components/back-link";
 import { PatientHeader } from "@/components/patient-header";
@@ -38,20 +38,21 @@ import { parseId } from "@/lib/ids";
 export const dynamic = "force-dynamic";
 
 /**
- * The prescription (with its 300px Issue column) needs about 700px and the issue log about 620px. They are
- * tables from 700px of card (STACK_700: a 768 tablet, and every laptop) and stacked records on a phone, so the
- * batch, the quantity, Issue and the totals never go behind a sideways scroll. The rail sits beside them from
+ * The prescription (with its 300px Issue column) needs about 570 to 600px and the issue log about 620px. They are
+ * tables from 680px of card (STACK_680: a 768 tablet, every laptop, the 1024 window with the labelled rail kept
+ * open) and stacked records on a phone, so the batch, the quantity, Issue and the totals never go behind a
+ * sideways scroll. The rail sits beside them from
  * 1400px (about 760px left for them at 1440); at 1280 it follows them, as at 1024, rather than leave them
  * about 600px.
  */
-const S = STACK_700;
-const FOOT = STACK_700_FOOT;
+const S = STACK_680;
+const FOOT = STACK_680_FOOT;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** The prescription's cells sit on 12px of padding, from the top, in the table; a stacked record sets its own. */
-const TOP = "@min-[700px]:py-[12px] @min-[700px]:align-top";
+const TOP = "@min-[680px]:py-[12px] @min-[680px]:align-top";
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
-const NUM = "tnum tabular-nums @min-[700px]:text-right";
+const NUM = "tnum tabular-nums @min-[680px]:text-right";
 
 /**
  * The dispensing sheet for one encounter.
@@ -243,7 +244,7 @@ export default async function DispensePage({
                       >
                         {line.outstanding > 0 ? line.outstanding : DASH}
                       </td>
-                      <td role="cell" className={cell("@min-[700px]:py-[10px] @min-[700px]:align-top", { full: true })}>
+                      <td role="cell" className={cell("@min-[680px]:py-[10px] @min-[680px]:align-top", { full: true })}>
                         <IssueControl
                           line={line}
                           drugs={sheet.drugs}
@@ -268,7 +269,7 @@ export default async function DispensePage({
                     <td data-label="Due" className={cn(FOOT.cell, FOOT.figure, "font-semibold text-warn")}>
                       {sheet.qtyOutstanding}
                     </td>
-                    <td className={cn(FOOT.cell, "hidden @min-[700px]:table-cell")} />
+                    <td className={cn(FOOT.cell, "hidden @min-[680px]:table-cell")} />
                   </tr>
                 </tfoot>
               </Table>
@@ -335,7 +336,7 @@ export default async function DispensePage({
                           <DateTimeUnits at={i.dispensedAt} />
                         </td>
                         {/* The drug leads a stacked record (order applies to the grid only). */}
-                        <td role="cell" className={cell("order-first text-body-sm @min-[700px]:order-none", { full: true })}>
+                        <td role="cell" className={cell("order-first text-body-sm @min-[680px]:order-none", { full: true })}>
                           {i.drugName}
                         </td>
                         <td
@@ -364,7 +365,7 @@ export default async function DispensePage({
                       <td colSpan={5} className={cn(FOOT.cell, FOOT.title)}>
                         Charged to this bill as Pharmacy
                       </td>
-                      <td className={cn(FOOT.cell, "tnum tabular-nums whitespace-nowrap text-card-title font-semibold @min-[700px]:text-right")}>
+                      <td className={cn(FOOT.cell, "tnum tabular-nums whitespace-nowrap text-card-title font-semibold @min-[680px]:text-right")}>
                         {inr(sheet.issuedValue)}
                       </td>
                     </tr>

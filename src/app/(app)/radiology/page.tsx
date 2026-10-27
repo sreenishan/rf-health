@@ -9,7 +9,7 @@ import { SubmissionToken } from "@/components/submission-token";
 import { Input, Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_700, stackCell } from "@/components/ui/stacked-table";
+import { STACK_680, stackCell } from "@/components/ui/stacked-table";
 import { DateTimeUnits } from "@/components/nowrap-units";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
@@ -46,16 +46,16 @@ export const dynamic = "force-dynamic";
 const FACT = "text-label text-ink-2";
 
 /**
- * Both lists are tables on a tablet and every laptop (from 700px of card, STACK_700) and stacked records on a
+ * Both lists are tables on a tablet and every laptop (from 680px of card, STACK_680) and stacked records on a
  * phone, so the wait and Mark Performed never go behind a sideways scroll. The names, the study and the
  * clinical question wrap, and the Performed time keeps its date and its time as units, so each list fits a 768
  * tablet's card (about 718px).
  */
-const S = STACK_700;
+const S = STACK_680;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
   stackCell(S, o, className);
 /** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
-const ROOMY = "@min-[700px]:py-[10px]";
+const ROOMY = "@min-[680px]:py-[10px]";
 
 export default async function RadiologyWorklistPage() {
   const user = await requirePageAccess();
