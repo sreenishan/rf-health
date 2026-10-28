@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HeldName } from "@/components/nowrap-units";
 import { Boxes, CalendarClock, CalendarX, IndianRupee, Package, Pill, TrendingDown } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { receiveBatch } from "@/app/actions/pharmacy";
@@ -245,7 +246,11 @@ export default async function StockPage() {
                       <TR key={b.id} role="row" className={S.row}>
                         <td role="cell" className={cell(BATCH_FIRST, { full: true })}>
                           <span className="tnum text-body-sm font-medium text-ink">{b.batchNo}</span>
-                          <span className="tnum text-body-sm text-ink-3"> · exp {fmtDate(b.expiryAt)}</span>
+                          <span className="tnum text-body-sm text-ink-3">
+                            {/* The dot ends the batch; the expiry is one unit, so a line never breaks inside the date. */}
+                            <span className="whitespace-nowrap">{" "}·</span>{" "}
+                            <span className="whitespace-nowrap">exp {fmtDate(b.expiryAt)}</span>
+                          </span>
                           <span className={cn("block", NOTE)}>
                             {b.qtyOnHand === 0
                               ? "fully issued"
@@ -280,7 +285,7 @@ export default async function StockPage() {
                 <tr className={FOOT.row}>
                   <td className={cn(FOOT.cell, FOOT.title)}>{totals.drugs} stock items</td>
                   <td data-label="On Hand" className={cn(FOOT.cell, FOOT.figure)}>
-                    <FigureValue value={totals.units} size="xs" />
+                    <FigureValue value={totals.units.toLocaleString("en-IN")} size="xs" />
                   </td>
                   <td className={cn(FOOT.cell, "hidden @min-[550px]:table-cell")} />
                   <td data-label="Value" className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap")}>
@@ -395,7 +400,7 @@ function NeedsAttention({ rows, now }: { rows: StockDrug[]; now: Date }) {
           <RailRow
             key={r.drug.id}
             wrap="label"
-            label={r.drug.name}
+            label={<HeldName name={r.drug.name} />}
             value={
               r.outOfStock
                 ? "Out of stock"

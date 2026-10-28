@@ -7,7 +7,7 @@ import { StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_660, STACK_660_FOOT, stackCell } from "@/components/ui/stacked-table";
+import { PILLS_WRAP_NARROW, STACK_660, STACK_660_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { DateTimeUnits, RefUnits } from "@/components/nowrap-units";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { ListSearch, ListSearchEmpty } from "@/components/list-search";
@@ -251,7 +251,7 @@ export default async function DispensingWorklistPage({
                           <td role="cell" data-label="Value" className={cell(cn(NUM, "whitespace-nowrap text-label text-ink-2"), { label: true })}>
                             {inr(r.valueOutstanding)}
                           </td>
-                          <td role="cell" data-label="Shelf" className={cell(cn(ROOMY, "[&_span]:whitespace-normal"), { label: true })}>
+                          <td role="cell" data-label="Shelf" className={cell(cn(ROOMY, PILLS_WRAP_NARROW), { label: true })}>
                             <span className="flex flex-col items-start gap-[4px]">
                               {r.blockedLines > 0 && <StatusPill tone="critical">{r.blockedLines} without stock</StatusPill>}
                               {r.unmappedLines > 0 && <StatusPill tone="warn">{r.unmappedLines} not mapped</StatusPill>}
@@ -283,7 +283,7 @@ export default async function DispensingWorklistPage({
                           {shownLines}
                         </td>
                         <td data-label="Units" className={cn(FOOT.cell, FOOT.figure, "font-semibold")}>
-                          {shownUnits}
+                          {shownUnits.toLocaleString("en-IN")}
                         </td>
                         <td data-label="Value" className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap font-semibold")}>
                           {inr(shownValue)}
@@ -363,14 +363,15 @@ export default async function DispensingWorklistPage({
                         className={cell("font-mono text-label tnum text-ink-2", { label: true })}
                       >
                         {/* The batch, then its expiry: from 860px of card each one unit, the expiry under the batch
-                            where the column is narrow (the space before the separator is the break); in a narrower
-                            card the batch may break after a "-" and the expiry before its date. */}
+                            where the column is narrow. The dot ends the batch's line (a wrapped line never starts
+                            with it); in a narrower card the batch may break after a "-" and the expiry before its
+                            date. */}
                         {i.batchNo ? <RefUnits value={i.batchNo} sep="-" whole /> : "–"}
                         {i.expiryAt && (
                           <>
-                            {" "}
+                            <span className="whitespace-nowrap text-ink-3">{" "}·</span>{" "}
                             <span className="text-ink-3 @min-[860px]:whitespace-nowrap">
-                              <span className="whitespace-nowrap">· exp</span>{" "}
+                              <span className="whitespace-nowrap">exp</span>{" "}
                               <span className="whitespace-nowrap">{fmtDate(i.expiryAt)}</span>
                             </span>
                           </>
