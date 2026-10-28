@@ -167,16 +167,16 @@ export function RevenuePanel({ revenue, range }: { revenue: Revenue; range: Date
   );
 }
 
-/**
- * One breakdown of the gross. The same columns either way, so the eye can jump
- * from the category table to the payer table without re-learning it: what it
- * is, how many lines, the gross, and how that gross divides.
- */
 const S = STACK_560;
 const FOOT = STACK_560_FOOT;
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
 const NUM = "tnum tabular-nums @min-[560px]:text-right";
 
+/**
+ * One breakdown of the gross. The same columns either way, so the eye can jump
+ * from the category table to the payer table without re-learning it: what it
+ * is, how many lines, the gross, and how that gross divides.
+ */
 function BreakdownTable({
   head,
   rows,

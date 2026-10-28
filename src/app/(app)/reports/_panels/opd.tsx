@@ -11,6 +11,12 @@ import type { DateRange } from "../_lib/range";
 import { DayBars, HeaderFigure, ShareBar, SubHead, TrendCaption } from "../_lib/report-ui";
 
 /**
+ * The two footfall tables have only a name, a count and a bar, so on a phone the name wraps between its words in
+ * place of the shared table's one-line sideways scroll (D22): the 52px count and the 96px bar stay in view.
+ */
+const PHONE_WRAP = "max-sm:[&_td]:whitespace-normal";
+
+/**
  * OPD activity: who came, who they saw, and how far down the queue they got.
  *
  * The status split is the one place on this page where colour is not ink:
@@ -20,12 +26,6 @@ import { DayBars, HeaderFigure, ShareBar, SubHead, TrendCaption } from "../_lib/
  * A department or a consultant longer than its column wraps between its words
  * (from a tablet up), so a long name never widens the half-panel tables.
  */
-/**
- * The two footfall tables have only a name, a count and a bar, so on a phone the name wraps between its words in
- * place of the shared table's one-line sideways scroll (D22): the 52px count and the 96px bar stay in view.
- */
-const PHONE_WRAP = "max-sm:[&_td]:whitespace-normal";
-
 export function OpdPanel({
   opd,
   registrations,
