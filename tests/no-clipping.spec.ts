@@ -55,7 +55,10 @@ async function inspect(page: Page, tablesMustFit: boolean): Promise<Check> {
   return page.evaluate((mustFit) => {
     const INTERACTIVE = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"]';
     const BADGE = "span.rounded-chip";
-    const vw = document.documentElement.clientWidth;
+    // The window's content box: where the desk group's 17px transparent edge stands in for a scrollbar, the root's
+    // clientWidth still counts that edge, so take it off (0 elsewhere, so the other groups are unchanged).
+    const edge = parseFloat(getComputedStyle(document.documentElement).borderRightWidth) || 0;
+    const vw = document.documentElement.clientWidth - edge;
     const problems: string[] = [];
     let checked = 0;
 
@@ -131,7 +134,8 @@ async function inspect(page: Page, tablesMustFit: boolean): Promise<Check> {
       }
     }
 
-    const sw = document.documentElement.scrollWidth;
+    // With the edge, the root's scrollWidth is at least the whole window, so read the body's overflow instead.
+    const sw = edge > 0 ? document.body.scrollWidth : document.documentElement.scrollWidth;
     if (sw > vw + 1) problems.push(`the page scrolls sideways (${sw}px in ${vw}px)`);
     return { checked, problems };
   }, tablesMustFit);
@@ -734,6 +738,8 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
     // Every Reports breakdown is a table from 768; on a phone the census and the revenue breakdowns are stacked
     // records and the footfall tables wrap, so nothing scrolls sideways there either.
     { role: "admin", path: "/reports" },
+    // The released register (Wave 2): a table from 660px of card, so also at 1024 with the rail kept open.
+    { role: "front_desk", path: "/patients" },
   ];
 
   for (const { role, path, phone } of LISTS) {
@@ -747,6 +753,17 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
       expect(problems).toEqual([]);
     });
   }
+
+  // A landscape phone or small tablet (a 640 or 705 window, a 575 or 640px card): each Masters list is a table
+  // that fits or stacked records (STACK_550, STACK_600, STACK_652), never a sideways scroll.
+  test("every Masters list in a 640 and a 705 window: nothing sideways, nothing cut off", async ({ page }) => {
+    await signInAs(page, "admin");
+    const problems: string[] = [];
+    for (const { path } of LISTS.filter((l) => l.path.startsWith("/masters/"))) {
+      for (const w of [640, 705]) problems.push(...(await check(page, path, w, true)).problems);
+    }
+    expect(problems).toEqual([]);
+  });
 
   // The detail screens' ledgers, each opened from its list: the record as the first link of its shape.
   const DETAILS: { role: Parameters<typeof signInAs>[1]; list: string; shape: RegExp; what: string }[] = [
