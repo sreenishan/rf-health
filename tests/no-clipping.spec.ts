@@ -730,8 +730,9 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
     { role: "admin", path: "/masters/payers" },
     { role: "admin", path: "/masters/icd" },
     { role: "admin", path: "/masters/users" },
-    // The census is a table on a laptop; the other panels' compact tables keep the shared table's phone scroll.
-    { role: "admin", path: "/reports", phone: false },
+    // Every Reports breakdown is a table from 768; on a phone the census and the revenue breakdowns are stacked
+    // records and the footfall tables wrap, so nothing scrolls sideways there either.
+    { role: "admin", path: "/reports" },
   ];
 
   for (const { role, path, phone } of LISTS) {

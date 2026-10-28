@@ -20,6 +20,12 @@ import { DayBars, HeaderFigure, ShareBar, SubHead, TrendCaption } from "../_lib/
  * A department or a consultant longer than its column wraps between its words
  * (from a tablet up), so a long name never widens the half-panel tables.
  */
+/**
+ * The two footfall tables have only a name, a count and a bar, so on a phone the name wraps between its words in
+ * place of the shared table's one-line sideways scroll (D22): the 52px count and the 96px bar stay in view.
+ */
+const PHONE_WRAP = "max-sm:[&_td]:whitespace-normal";
+
 export function OpdPanel({
   opd,
   registrations,
@@ -87,7 +93,7 @@ export function OpdPanel({
           <div className="grid grid-cols-1 divide-y divide-line md:grid-cols-2 md:divide-x md:divide-y-0">
             <div className="min-w-0">
               <SubHead title="By department" right={`${opd.departments.length}`} />
-              <Table density="compact">
+              <Table density="compact" className={PHONE_WRAP}>
                 <caption className="sr-only">Out-patient visits by department</caption>
                 <TBody>
                   {opd.departments.map((d) => (
@@ -107,14 +113,14 @@ export function OpdPanel({
 
             <div className="min-w-0">
               <SubHead title="By consultant" right={`${opd.consultants.length}`} />
-              <Table density="compact">
+              <Table density="compact" className={PHONE_WRAP}>
                 <caption className="sr-only">Out-patient visits by consultant</caption>
                 <TBody>
                   {opd.consultants.map((c) => (
                     <TR key={c.label}>
                       <TD>
                         {c.label}
-                        {c.sub && <span className="ml-[6px] text-label text-ink-3">{c.sub}</span>}
+                        {c.sub && <span className="ml-[6px] whitespace-nowrap text-label text-ink-3">{c.sub}</span>}
                       </TD>
                       <TD numeric className="w-[52px] font-semibold">
                         {c.count}

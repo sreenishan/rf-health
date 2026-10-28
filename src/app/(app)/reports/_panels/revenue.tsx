@@ -6,7 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState, Panel } from "@/components/ui/panel";
 import { Progress } from "@/components/ui/progress";
 import { StatValue } from "@/components/ui/stat";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_560, STACK_560_FOOT, stackCell } from "@/components/ui/stacked-table";
 import { TONE_FILL } from "@/components/ui/tone";
 import { cn } from "@/lib/utils";
 import type { Revenue, RevenueSlice } from "../_lib/report-data";
@@ -140,10 +141,11 @@ export function RevenuePanel({ revenue, range }: { revenue: Revenue; range: Date
           </div>
 
           {/* ── Two breakdowns of the same gross ─────────────────────────── */}
-          {/* Side by side once the panel holds two of the category table (about 480px each, 960px of panel: a
-              1440 window, not 1280 with a scrollbar); one under the other below that. */}
+          {/* Side by side once the panel holds two of the category table with a whole name (about 600px each:
+              472px of figures and about 110px for 'Consultation'), so from 1200px of panel (a 1920 window); one
+              under the other below that, 1440 and 1536 included. */}
           <div className="@container">
-          <div className="grid grid-cols-1 divide-y divide-line @min-[960px]:grid-cols-2 @min-[960px]:divide-x @min-[960px]:divide-y-0">
+          <div className="grid grid-cols-1 divide-y divide-line @min-[1200px]:grid-cols-2 @min-[1200px]:divide-x @min-[1200px]:divide-y-0">
             <div className="min-w-0">
               <SubHead title="By category" right={`${revenue.categories.length} of 7 in use`} />
               <BreakdownTable head="Category" rows={revenue.categories} gross={gross} detailed />
@@ -170,6 +172,11 @@ export function RevenuePanel({ revenue, range }: { revenue: Revenue; range: Date
  * from the category table to the payer table without re-learning it: what it
  * is, how many lines, the gross, and how that gross divides.
  */
+const S = STACK_560;
+const FOOT = STACK_560_FOOT;
+/** A figure: right-aligned in the table column, under its caption in a stacked record. */
+const NUM = "tnum tabular-nums @min-[560px]:text-right";
+
 function BreakdownTable({
   head,
   rows,
@@ -193,99 +200,107 @@ function BreakdownTable({
   );
 
   return (
-    <Table density="compact" className="table-fixed">
-      <THead>
-        <TR>
-          <TH>{head}</TH>
-          {detailed && (
-            <TH numeric className="w-[56px]">
-              Lines
-            </TH>
-          )}
-          <TH numeric className="w-[100px]">
-            Gross
-          </TH>
-          {detailed && (
-            <TH numeric className="w-[48px]">
-              %
-            </TH>
-          )}
-          <TH numeric className="w-[96px]">
-            Payer
-          </TH>
-          <TH numeric className="w-[96px]">
-            Patient
-          </TH>
-          <TH className="w-[76px]">Split</TH>
-        </TR>
-      </THead>
-      <TBody>
-        {rows.map((r) => (
-          <TR key={r.label}>
-            <TD title={r.label}>
-              <span className="flex min-w-0 items-center gap-[6px]">
-                <span className="truncate">{r.label}</span>
-                {r.sub && (
-                  <Badge tone="neutral" className="shrink-0">
-                    {r.sub}
-                  </Badge>
-                )}
-              </span>
-            </TD>
+    // Its own container: a table from 560px of its column, captioned stacked records on a phone (D22), so a
+    // name, its badge and every amount keep a line of their own instead of the fixed columns taking the name's room.
+    <div className="@container">
+      <Table density="compact" role="table" aria-label={`Revenue by ${head.toLowerCase()}`} className={cn(S.table, "@min-[560px]:table-fixed")}>
+        <THead role="rowgroup" className={S.head}>
+          <TR role="row">
+            <TH role="columnheader">{head}</TH>
             {detailed && (
-              <TD numeric className="text-label text-ink-3">
-                {r.lines}
-              </TD>
+              <TH role="columnheader" numeric className="w-[56px]">
+                Lines
+              </TH>
             )}
-            <TD numeric className="font-semibold">
-              {inr(r.gross)}
-            </TD>
+            <TH role="columnheader" numeric className="w-[100px]">
+              Gross
+            </TH>
             {detailed && (
-              <TD numeric className="text-label text-ink-3">
-                {gross === 0 ? 0 : Math.round((r.gross / gross) * 100)}
-              </TD>
+              <TH role="columnheader" numeric className="w-[48px]">
+                %
+              </TH>
             )}
-            <TD numeric className="text-label text-ink-2">
-              {inr(r.payerShare)}
-            </TD>
-            <TD numeric className="text-label text-ink-2">
-              {inr(r.patientShare)}
-            </TD>
-            <TD>
-              <Progress
-                size="sm"
-                total={r.payerShare + r.patientShare}
-                segments={[
-                  { value: r.payerShare, tone: "neutral", label: "payer" },
-                  { value: r.patientShare, tone: "info", label: "patient" },
-                ]}
-                label={`payer ${r.payerShare}, patient ${r.patientShare}`}
-              />
-            </TD>
+            <TH role="columnheader" numeric className="w-[96px]">
+              Payer
+            </TH>
+            <TH role="columnheader" numeric className="w-[96px]">
+              Patient
+            </TH>
+            <TH role="columnheader" className="w-[76px]">
+              Split
+            </TH>
           </TR>
-        ))}
-      </TBody>
-      <tfoot className="border-t border-line-2 bg-surface-3">
-        <TR className="hover:bg-transparent">
-          <TD className="text-micro font-semibold uppercase tracking-[0.06em] text-ink-2">Total</TD>
-          {detailed && (
-            <TD numeric className="text-label text-ink-2">
-              {totals.lines}
-            </TD>
-          )}
-          <TD numeric className="font-semibold">
-            {inr(totals.gross)}
-          </TD>
-          {detailed && <TD />}
-          <TD numeric className="text-label font-semibold text-ink-2">
-            {inr(totals.payerShare)}
-          </TD>
-          <TD numeric className="text-label font-semibold text-ink-2">
-            {inr(totals.patientShare)}
-          </TD>
-          <TD />
-        </TR>
-      </tfoot>
-    </Table>
+        </THead>
+        <TBody role="rowgroup" className={S.body}>
+          {rows.map((r) => (
+            <TR key={r.label} role="row" className={S.row}>
+              <td role="cell" title={r.label} className={stackCell(S, { full: true }, "font-medium @min-[560px]:font-normal")}>
+                <span className="flex min-w-0 flex-wrap items-center gap-[6px] @min-[560px]:flex-nowrap">
+                  <span className="min-w-0 @min-[560px]:truncate">{r.label}</span>
+                  {r.sub && (
+                    <Badge tone="neutral" className="shrink-0">
+                      {r.sub}
+                    </Badge>
+                  )}
+                </span>
+              </td>
+              {detailed && (
+                <td role="cell" data-label="Lines" className={stackCell(S, { label: true }, cn(NUM, "text-label text-ink-3"))}>
+                  {r.lines}
+                </td>
+              )}
+              <td role="cell" data-label="Gross" className={stackCell(S, { label: true }, cn(NUM, "font-semibold"))}>
+                {inr(r.gross)}
+              </td>
+              {detailed && (
+                <td role="cell" data-label="%" className={stackCell(S, { label: true }, cn(NUM, "text-label text-ink-3"))}>
+                  {gross === 0 ? 0 : Math.round((r.gross / gross) * 100)}
+                </td>
+              )}
+              <td role="cell" data-label="Payer" className={stackCell(S, { label: true }, cn(NUM, "text-label text-ink-2"))}>
+                {inr(r.payerShare)}
+              </td>
+              <td role="cell" data-label="Patient" className={stackCell(S, { label: true }, cn(NUM, "text-label text-ink-2"))}>
+                {inr(r.patientShare)}
+              </td>
+              <td role="cell" data-label="Split" className={stackCell(S, { label: true })}>
+                <Progress
+                  size="sm"
+                  total={r.payerShare + r.patientShare}
+                  segments={[
+                    { value: r.payerShare, tone: "neutral", label: "payer" },
+                    { value: r.patientShare, tone: "info", label: "patient" },
+                  ]}
+                  label={`payer ${r.payerShare}, patient ${r.patientShare}`}
+                />
+              </td>
+            </TR>
+          ))}
+        </TBody>
+        <tfoot className={cn(FOOT.foot, "border-t border-line-2 bg-surface-3")}>
+          <TR role="row" className={cn(FOOT.row, "hover:bg-transparent")}>
+            <td role="cell" className={cn(FOOT.cell, FOOT.title, "text-ink-2")}>
+              Total
+            </td>
+            {detailed && (
+              <td role="cell" data-label="Lines" className={cn(FOOT.cell, FOOT.figure, "text-label text-ink-2")}>
+                {totals.lines}
+              </td>
+            )}
+            <td role="cell" data-label="Gross" className={cn(FOOT.cell, FOOT.figure, "font-semibold")}>
+              {inr(totals.gross)}
+            </td>
+            {detailed && <td role="cell" className={cn(FOOT.cell, "hidden @min-[560px]:table-cell")} />}
+            <td role="cell" data-label="Payer" className={cn(FOOT.cell, FOOT.figure, "text-label font-semibold text-ink-2")}>
+              {inr(totals.payerShare)}
+            </td>
+            <td role="cell" data-label="Patient" className={cn(FOOT.cell, FOOT.figure, "text-label font-semibold text-ink-2")}>
+              {inr(totals.patientShare)}
+            </td>
+            <td role="cell" className={cn(FOOT.cell, "hidden @min-[560px]:table-cell")} />
+          </TR>
+        </tfoot>
+      </Table>
+    </div>
   );
 }
