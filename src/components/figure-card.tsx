@@ -86,6 +86,9 @@ export function FigureCard({
   // Six in a row leave a label about 17 capitals: when one is longer it wraps,
   // so every label of that row keeps two lines and the numbers stay level.
   const twoLineLabels = n === 6 && figures.some((f) => f.label.length > 16);
+  // In a narrow card (a tablet, a laptop with the rail kept open, a phone's pairs) a label of more than about 14
+  // capitals may wrap in any strip, so there too every label keeps two lines and the numbers stay level.
+  const narrowTwoLines = figures.some((f) => f.label.length > 14);
   return (
     <section aria-label={label} className="@container mb-[20px]">
       <Card as="div">
@@ -102,7 +105,8 @@ export function FigureCard({
                 className={cn(
                   i === n - 1 && LAST_SPAN[n],
                   tone === "critical" && CRITICAL_CELL,
-                  twoLineLabels && "@min-[1024px]:[&>.microlabel]:min-h-[32px]"
+                  twoLineLabels && "@min-[1024px]:[&>.microlabel]:min-h-[32px]",
+                  narrowTwoLines && "@max-[760px]:[&>.microlabel]:min-h-[32px]"
                 )}
               >
                 {f.content ?? (

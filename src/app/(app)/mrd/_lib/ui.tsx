@@ -115,7 +115,8 @@ const PART_ICON_TONE: Record<PartState, string> = { done: "text-ok", missing: "t
  * ("Discharge summary: still to be obtained"), which is also the tooltip. One line each from 860px of a list's
  * card; in a narrower card at most two lines where the column needs it, the icon beside the first: three words
  * keep their first two together ("No signed / note", not one word a line), which the column's own heading
- * ("Case Sheet", about 75px) already pays for, so no list needs more room.
+ * ("Case Sheet", about 75px) already pays for; two words ("Not coded") stay whole from 690px of card, about 15px
+ * more, and may take a line each only below that (the 679px card of a 1024 window with the rail kept open).
  */
 function Part({ part, state }: { part: CaseSheetPart; state: PartState }) {
   const Icon = PART_ICON[state];
@@ -139,7 +140,8 @@ function Part({ part, state }: { part: CaseSheetPart; state: PartState }) {
             <span className="whitespace-nowrap">{`${words[0]} ${words[1]}`}</span> {words.slice(2).join(" ")}
           </>
         ) : (
-          words.join(" ")
+          // Two words stay whole from 690px of card (a 768 tablet, 1152 with the rail open), where there is room.
+          <span className="@min-[690px]:whitespace-nowrap">{words.join(" ")}</span>
         )}
       </span>
       <span className="sr-only">{sentence}</span>
