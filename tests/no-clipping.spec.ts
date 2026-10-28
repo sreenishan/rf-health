@@ -635,8 +635,9 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
   const DESK_WIDTHS = [...LAPTOPS, 1536, 1920] as const;
   /**
    * The windows checked again with the labelled rail kept open: the narrowest laptop card, where a list once
-   * needed 860px, and 1224, where the Masters settings rail first sits beside its list (about 877px of column
-   * with a 17px scrollbar: the narrowest Masters list beside the rail, about 653px).
+   * needed 860px, and 1224, where the Masters settings rail sits beside its list from (about 879px of column
+   * with a 17px scrollbar, the switch is at 878px, a 1223px window: the narrowest Masters list beside the rail,
+   * about 653px inside its border).
    */
   const RAIL_OPEN_WIDTHS = [1024, 1152, 1224] as const;
 

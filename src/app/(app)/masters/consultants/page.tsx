@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 660px with a scrollbar, cells on 8px sides), at 1440, and
- * at 1536 where the form takes a third of the row (about 605px); stacked records on a phone. The name and the qualification wrap, a department longer than its column wraps inside its pill,
+ * at 1536 where the form takes a third of the row (about 609px); stacked records on a phone. The name and the qualification wrap, a department longer than its column wraps inside its pill,
  * and the registration number may break after a "/", so it needs at most about 560px.
  */
 const S = STACK_550;

@@ -15,7 +15,7 @@
  * menu rail and any side rail as well as the window:
  *
  *  - from the breakpoint: the shared Table's look (48px rows, or 36px compact; 12px cell sides, 8px for
- *    STACK_660 on a card under 860px and for STACK_550 under 700px, the gutter at the row's ends; 6px above and
+ *    STACK_660 on a card under 860px and for STACK_550, STACK_600 and STACK_652 under 700px, the gutter at the row's ends; 6px above and
  *    below, 3px compact, as the shared TD has, so a tall cell keeps clear of the row lines and a 36px (30px)
  *    control keeps a 48px (36px) row);
  *  - below it: each record is a grid on the card's gutters, its main fact first at full width (`full`), the
@@ -28,7 +28,7 @@
  * 15 to 17px scrollbar (a long list's page has one): a 768 tablet about 703px; a full-width card about 883px at
  * 1024 (679px with the labelled rail kept open, 807px at 1152), 919px at 1280 and 1,079px at 1440; a work column
  * beside a 320px side rail about 583px at 1280 and 743px at 1440; a Masters list beside the settings rail about
- * 659px at 1024 and 667px at 1280, and about 605px at 1536 (with the labelled rail kept open on a 1024 window the
+ * 659px at 1024 and 667px at 1280, and about 609px at 1536 (with the labelled rail kept open on a 1024 window the
  * settings rail goes above the list, which keeps the column's 679px). Without a scrollbar each is 15 to 17px wider.
  *
  * One set per breakpoint, every class written out in full so Tailwind's source scan finds it:
@@ -53,10 +53,10 @@
  *    its form at 1536). On a card under 700px the cells and headings sit on 8px sides; there the side-rail
  *    ledgers need at most about 570px (Posted Charges 567) and those Masters lists at most 538 (Consultants).
  *    Tables on every laptop and tablet, stacked on a phone.
- *  - STACK_600 and STACK_650: STACK_550 with a later switch, for the wider Masters lists, so a window of about
+ *  - STACK_600 and STACK_652: STACK_550 with a later switch, for the wider Masters lists, so a window of about
  *    615 to 715px (a landscape phone, a small tablet) stacks them instead of scrolling them sideways. STACK_600:
  *    Drug Formulary (587px on 8px sides) and Users (561), still tables beside their form at 1536 (609px).
- *    STACK_650: Specialties and its note fields (640), which keep the row's width at 1536 (MasterColumns `wide`)
+ *    STACK_652: Specialties and its note fields (640), which keep the row's width at 1536 (MasterColumns `wide`)
  *    and have 659px beside the settings rail at 1024.
  *  - STACK_560: the record Overview's Recent Visits (compact, about 530px; the Overview column is about 610px at
  *    1280), and the compact tables of the detail screens and Reports (the bill's voided bills, the lab order's
@@ -233,28 +233,28 @@ export const STACK_600: StackClasses = {
   critical: "shadow-[inset_3px_0_0_var(--color-critical)] @min-[600px]:shadow-none @min-[600px]:[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-critical)]",
 };
 
-export const STACK_650: StackClasses = {
-  table: "block @min-[650px]:table max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal",
-  head: "hidden @min-[650px]:table-header-group @min-[650px]:[&_th]:px-[8px] @min-[700px]:[&_th]:px-[12px]",
-  body: "block @min-[650px]:table-row-group",
+export const STACK_652: StackClasses = {
+  table: "block @min-[652px]:table max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal",
+  head: "hidden @min-[652px]:table-header-group @min-[652px]:[&_th]:px-[8px] @min-[700px]:[&_th]:px-[12px]",
+  body: "block @min-[652px]:table-row-group",
   row: [
     "grid grid-cols-2 items-start gap-x-[16px] gap-y-[10px] px-gutter-sm py-[14px] sm:px-gutter",
     "@min-[480px]:grid-cols-3",
-    "@min-[650px]:table-row @min-[650px]:p-0",
+    "@min-[652px]:table-row @min-[652px]:p-0",
   ].join(" "),
   cell: [
     "block min-w-0 text-ink",
-    "@min-[650px]:table-cell @min-[650px]:h-[48px] @min-[650px]:px-[8px] @min-[650px]:py-[6px] @min-[650px]:align-middle",
+    "@min-[652px]:table-cell @min-[652px]:h-[48px] @min-[652px]:px-[8px] @min-[652px]:py-[6px] @min-[652px]:align-middle",
     "@min-[700px]:px-[12px]",
-    "@min-[650px]:first:pl-gutter @min-[650px]:last:pr-gutter",
+    "@min-[652px]:first:pl-gutter @min-[652px]:last:pr-gutter",
   ].join(" "),
   labelled: [
     "before:mb-[2px] before:block before:font-sans before:text-micro before:font-semibold before:not-italic before:uppercase before:tracking-[0.06em] before:text-ink-3",
-    "before:content-[attr(data-label)] @min-[650px]:before:content-none",
+    "before:content-[attr(data-label)] @min-[652px]:before:content-none",
   ].join(" "),
   full: "col-span-2 @min-[480px]:col-span-3",
-  end: "col-span-2 text-left @min-[480px]:col-span-1 @min-[650px]:text-right",
-  critical: "shadow-[inset_3px_0_0_var(--color-critical)] @min-[650px]:shadow-none @min-[650px]:[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-critical)]",
+  end: "col-span-2 text-left @min-[480px]:col-span-1 @min-[652px]:text-right",
+  critical: "shadow-[inset_3px_0_0_var(--color-critical)] @min-[652px]:shadow-none @min-[652px]:[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-critical)]",
 };
 
 export const STACK_660: StackClasses = {

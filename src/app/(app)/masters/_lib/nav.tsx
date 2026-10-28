@@ -23,7 +23,7 @@ export const TABS = [
 ] as const;
 
 /**
- * The sections below 1024px (and in a column under 876px): the shared underline tabs (ui/tab-nav.tsx),
+ * The sections below 1024px (and in a column under 878px): the shared underline tabs (ui/tab-nav.tsx),
  * compact and without icons. They wrap onto further rows (`wrap`, as the
  * patient record's tabs do below 1280) rather than hide sections behind a
  * sideways scroll, so every section is in view and reachable on a tablet and a
@@ -42,7 +42,7 @@ export function MastersNav({ active }: { active: string }) {
       wrap
       trayOnPhone
       pendingIndicator
-      className="lg:@min-[876px]/masters:hidden"
+      className="lg:@min-[878px]/masters:hidden"
       items={TABS.map((t) => ({ href: t.href, label: t.label, current: active === t.href }))}
     >
       <CurrentTabInView current={active} />

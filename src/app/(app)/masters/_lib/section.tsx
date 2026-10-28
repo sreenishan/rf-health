@@ -2,6 +2,7 @@ import * as React from "react";
 import Link from "next/link";
 import { Info, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { STACK_550, STACK_600, STACK_652, type StackClasses } from "@/components/ui/stacked-table";
 import { PageHeader } from "@/components/ui/panel";
 import { TABS } from "./nav";
 
@@ -147,35 +148,42 @@ export function EditLink({
   return <EditAction href={editHref(section, id)} label={`Edit ${name}`} className={className} />;
 }
 
+/** The accent edge of the edited row, one per Masters stack set (written out in full for Tailwind's scan). */
+const EDGE: { set: StackClasses; edge: string }[] = [
+  {
+    set: STACK_550,
+    edge: "shadow-[inset_3px_0_0_var(--color-accent)] @min-[550px]:shadow-none @min-[550px]:[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-accent)]",
+  },
+  {
+    set: STACK_600,
+    edge: "shadow-[inset_3px_0_0_var(--color-accent)] @min-[600px]:shadow-none @min-[600px]:[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-accent)]",
+  },
+  {
+    set: STACK_652,
+    edge: "shadow-[inset_3px_0_0_var(--color-accent)] @min-[652px]:shadow-none @min-[652px]:[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-accent)]",
+  },
+];
+
 /**
  * The row whose record the form is editing: a soft accent ground and a 3px
  * accent edge on its left, `aria-current` so it is said, not only seen, and
  * `data-editing` (a test hook). Spread onto the TR; `className` is the row's own
  * (a stacked table's row classes), kept on every row, the edited one included.
  *
- * A Masters list stacks below 550px of card (STACK_550), or 600 or 650px for
- * the wider lists (STACK_600, STACK_650; their row classes say which), so the
- * edge follows that breakpoint as a stacked set's `critical` does: in the table,
- * on the first cell; on a stacked record, on the record itself (on its first
- * cell it would sit over the first letters of the record's name).
+ * A Masters list stacks below 550px of card (STACK_550), or 600 or 652px for
+ * the wider lists (STACK_600, STACK_652). The edge follows the breakpoint of the
+ * set the row classes come from, as a stacked set's `critical` does: in the
+ * table, on the first cell; on a stacked record, on the record itself (on its
+ * first cell it would sit over the first letters of the record's name). The
+ * set is matched by its row classes as passed (`S.row`), not by searching them;
+ * a row from no Masters set gets no edge, only the accent ground.
  */
-const EDGE_550 =
-  "shadow-[inset_3px_0_0_var(--color-accent)] @min-[550px]:shadow-none @min-[550px]:[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-accent)]";
-const EDGE_600 =
-  "shadow-[inset_3px_0_0_var(--color-accent)] @min-[600px]:shadow-none @min-[600px]:[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-accent)]";
-const EDGE_650 =
-  "shadow-[inset_3px_0_0_var(--color-accent)] @min-[650px]:shadow-none @min-[650px]:[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-accent)]";
-
 export function editingRow(
   on: boolean,
   className?: string
 ): { "aria-current"?: "true"; "data-editing"?: true; className?: string } {
   if (!on) return className ? { className } : {};
-  const edge = className?.includes("@min-[650px]:table-row")
-    ? EDGE_650
-    : className?.includes("@min-[600px]:table-row")
-      ? EDGE_600
-      : EDGE_550;
+  const edge = EDGE.find((e) => className === e.set.row)?.edge;
   return {
     "aria-current": "true",
     "data-editing": true,

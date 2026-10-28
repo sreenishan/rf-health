@@ -112,7 +112,8 @@ export function FlagSummary({ flags, abnormal, total }: { flags: FlagCounts; abn
       {others
         .filter(([, n]) => n > 0)
         .map(([mark, n, label]) => (
-          <span key={mark} title={`${n} ${label}`} className={cn(MARK, "border-warn-border bg-warn-soft text-warn")}>
+          // A warn mark is one unit ("H 2"): its letter never parts from its count.
+          <span key={mark} title={`${n} ${label}`} className={cn(MARK, "border-warn-border bg-warn-soft text-warn @max-[860px]:flex-nowrap")}>
             <span className="tnum">{mark}</span>
             {n}
           </span>
