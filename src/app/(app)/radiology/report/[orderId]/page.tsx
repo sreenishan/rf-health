@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DateTimeUnits, HeldName } from "@/components/nowrap-units";
 import { notFound } from "next/navigation";
 import { CheckCircle2, ChevronRight, Printer } from "lucide-react";
 import { addRadiologyAddendum, markStudyPerformed, saveRadiologyReport } from "@/app/actions/diagnostics";
@@ -7,7 +8,7 @@ import { canAct } from "@/lib/action-roles";
 import { ADDENDUM_REASONS } from "@/lib/constants";
 import { inr } from "@/lib/money";
 import { ADDENDUM_TEXT_MAX } from "@/lib/result-corrections";
-import { cn, fmtDateTime } from "@/lib/utils";
+import { cn, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { BackLink } from "@/components/back-link";
 import { PatientHeader } from "@/components/patient-header";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
@@ -91,8 +92,14 @@ export default async function RadiologyReportPage({
         title={order.studyName}
         subtitle={
           <>
-            {order.modality} · {enc.type.toUpperCase()} · {enc.department} · Encounter #{enc.id} ·
-            Ordered {fmtDateTime(order.orderedAt)}
+            {/* Short facts as units: a line never breaks inside "Encounter #N" or the date and time, and never
+                starts with a dot. */}
+            {order.modality}
+            {" "}· {enc.type.toUpperCase()}
+            {" "}· {enc.department}
+            {" "}· <span className="whitespace-nowrap">Encounter #{enc.id}</span>
+            {" "}· <span className="whitespace-nowrap">Ordered {fmtDate(order.orderedAt)},</span>{" "}
+            <span className="whitespace-nowrap">{fmtTime(order.orderedAt)}</span>
           </>
         }
         actions={
@@ -167,8 +174,8 @@ export default async function RadiologyReportPage({
                     <DefaultTextarea
                       id="technique"
                       name="technique"
-                      rows={2}
-                      className="min-h-[52px]"
+                      rows={3}
+                      className="min-h-[76px]"
                       aria-describedby="technique-hint"
                       defaultValue={defaultTechnique(order.studyName, order.modality)}
                     />
@@ -260,7 +267,16 @@ export default async function RadiologyReportPage({
           {report && (
             <Panel
               title="Report"
-              note={`reported ${fmtDateTime(report.reportedAt)}${reportedBy ? ` by ${reportedBy.name}` : ""}`}
+              note={
+                <>
+                  reported <DateTimeUnits at={report.reportedAt} />
+                  {reportedBy ? (
+                    <>
+                      {" "}by <HeldName name={reportedBy.name} />
+                    </>
+                  ) : null}
+                </>
+              }
               actions={
                 <StatusPill tone="ok" icon={<CheckCircle2 strokeWidth={2.25} />}>
                   Signed
@@ -396,14 +412,19 @@ export default async function RadiologyReportPage({
           {report ? (
             <Panel title="Reported" bodyClassName="px-gutter-sm pb-[16px] pt-[14px] sm:px-gutter">
               <p className="text-body text-ink-2">
-                Signed on {fmtDateTime(report.reportedAt)}
-                {reportedBy ? ` by ${reportedBy.name}` : ""}. The report is final and stays
+                Signed on <DateTimeUnits at={report.reportedAt} />
+                {reportedBy ? (
+                  <>
+                    {" "}by <HeldName name={reportedBy.name} />
+                  </>
+                ) : null}
+                . The report is final and stays
                 re-printable; anything to add goes in a signed addendum beneath it.
               </p>
               {addenda.length > 0 && (
                 <p className="mt-[8px] text-body text-ink-2">
                   {addenda.length} addend{addenda.length === 1 ? "um" : "a"}, the latest signed{" "}
-                  {fmtDateTime(addenda[addenda.length - 1].signedAt)}.
+                  <DateTimeUnits at={addenda[addenda.length - 1].signedAt} />.
                 </p>
               )}
               <Link

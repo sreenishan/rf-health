@@ -151,10 +151,13 @@ export default async function ReportedStudiesPage({
                   <THead role="rowgroup" className={S.head}>
                     <tr role="row">
                       <TH role="columnheader">Patient</TH>
-                      <TH role="columnheader" className="w-[26%] min-w-[100px]">
+                      {/* The two-line impression keeps at least 128px, taken from Study's share. */}
+                      <TH role="columnheader" className="w-[20%] min-w-[100px]">
                         Study
                       </TH>
-                      <TH role="columnheader">Impression</TH>
+                      <TH role="columnheader" className="min-w-[128px]">
+                        Impression
+                      </TH>
                       <TH role="columnheader" className="w-[150px]">
                         Reported
                       </TH>

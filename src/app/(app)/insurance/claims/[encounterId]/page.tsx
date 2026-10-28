@@ -24,7 +24,7 @@ import { Input, Label, Textarea } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { LedgerRow } from "@/components/ui/ledger-row";
 import { RailList, RailRow } from "@/components/ui/rail-list";
-import { RefUnits } from "@/components/nowrap-units";
+import { HeldName, RefUnits } from "@/components/nowrap-units";
 import { FIGURE_SIZE, StatValue } from "@/components/ui/stat";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
 import { STACK_550, STACK_550_FOOT, stackCell } from "@/components/ui/stacked-table";
@@ -146,9 +146,13 @@ export default async function ClaimRecordPage({
         title="Claim"
         subtitle={
           <>
-            {enc.type.toUpperCase()} · {enc.department} · {consultant.name} ·{" "}
-            {billNumber ? <>Bill {billNumber}</> : "Not billed yet"}
-            {cl && <> · {cl.claimNo}</>}
+            {/* Short facts as units, a no-break space before each dot: a line never ends on "Dr." or "Bill" and
+                never starts with a dot. */}
+            {enc.type.toUpperCase()}
+            {" "}· {enc.department}
+            {" "}· <HeldName name={consultant.name} />
+            {" "}· {billNumber ? <span className="whitespace-nowrap">Bill {billNumber}</span> : "Not billed yet"}
+            {cl && <>{" "}· {cl.claimNo}</>}
           </>
         }
         actions={

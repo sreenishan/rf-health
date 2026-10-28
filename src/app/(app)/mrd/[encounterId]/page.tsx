@@ -95,7 +95,14 @@ export default async function CodeEncounterPage({
     <>
       <PageHeader
         title="ICD-10 Coding"
-        subtitle={`${ctx.encounter.type.toUpperCase()} · ${ctx.encounter.department} · Encounter #${ctx.encounter.id}`}
+        subtitle={
+          <>
+            {/* "Encounter #N" is one unit and a dot never starts a line. */}
+            {ctx.encounter.type.toUpperCase()}
+            {" "}· {ctx.encounter.department}
+            {" "}· <span className="whitespace-nowrap">Encounter #{ctx.encounter.id}</span>
+          </>
+        }
         // Where the page breadcrumb used to be: the way back to the worklist it named.
         actions={<BackLink href="/mrd">Back to Coding Worklist</BackLink>}
       />

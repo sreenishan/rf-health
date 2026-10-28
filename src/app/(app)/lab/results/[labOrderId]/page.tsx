@@ -33,6 +33,7 @@ import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { Input, Label, Select } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { RailList, RailRow } from "@/components/ui/rail-list";
+import { DateTimeUnits, HeldName } from "@/components/nowrap-units";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
 import { STACK_560, STACK_550, stackCell } from "@/components/ui/stacked-table";
 import { refText, templateFor, type LabTest } from "../../_lib/analytes";
@@ -134,8 +135,18 @@ export default async function LabOrderPage({
         title={order.testName}
         subtitle={
           <>
-            {sample ? `Sample ${sample.sampleNo} · ${sample.specimen}` : "Sample not collected"} ·{" "}
-            {enc.type.toUpperCase()} · {enc.department} · Encounter #{enc.id}
+            {/* Short facts as units: "Encounter #N" never splits and a dot never starts a line. */}
+            {sample ? (
+              <>
+                <span className="whitespace-nowrap">Sample {sample.sampleNo}</span>
+                {" "}· {sample.specimen}
+              </>
+            ) : (
+              "Sample not collected"
+            )}
+            {" "}· {enc.type.toUpperCase()}
+            {" "}· {enc.department}
+            {" "}· <span className="whitespace-nowrap">Encounter #{enc.id}</span>
           </>
         }
         actions={
@@ -354,16 +365,18 @@ export default async function LabOrderPage({
                 <THead role="rowgroup" className={S.head}>
                   <tr role="row">
                     <TH role="columnheader">Investigation</TH>
-                    <TH role="columnheader" numeric className="w-[132px]">
+                    {/* Preferred widths only as wide as their values ("C * Critical" is about 72px), so the
+                        investigation's name takes the rest instead of its min-content. */}
+                    <TH role="columnheader" numeric className="w-[112px]">
                       Result
                     </TH>
-                    <TH role="columnheader" className="w-[118px]">
+                    <TH role="columnheader" className="w-[112px]">
                       Unit
                     </TH>
                     <TH role="columnheader" className="w-[150px]">
                       Reference Range
                     </TH>
-                    <TH role="columnheader" className="w-[150px]">
+                    <TH role="columnheader" className="w-[112px]">
                       Flag
                     </TH>
                   </tr>
@@ -500,16 +513,26 @@ export default async function LabOrderPage({
                 <p className="flex items-start gap-[8px] text-body-sm text-ink-2">
                   <ShieldCheck size={16} strokeWidth={2} aria-hidden className="mt-[2px] shrink-0 text-ok" />
                   <span>
-                    Released on {fmtDateTime(ctx.validatedAt)}
-                    {ctx.validatedByName ? ` by ${ctx.validatedByName}` : ""}. The report stays
+                    Released on <DateTimeUnits at={ctx.validatedAt} />
+                    {ctx.validatedByName ? (
+                      <>
+                        {" "}by <HeldName name={ctx.validatedByName} />
+                      </>
+                    ) : null}
+                    . The report stays
                     re-printable; a released value changes only by an amendment, which the report
                     then shows.
                   </span>
                 </p>
                 {order.amendedAt && (
                   <p className="mt-[10px] rounded-control border border-warn-border bg-warn-soft px-[12px] py-[8px] text-label text-warn">
-                    Amended on {fmtDateTime(order.amendedAt)}
-                    {ctx.amendedByName ? ` by ${ctx.amendedByName}` : ""}. The ordering doctor is
+                    Amended on <DateTimeUnits at={order.amendedAt} />
+                    {ctx.amendedByName ? (
+                      <>
+                        {" "}by <HeldName name={ctx.amendedByName} />
+                      </>
+                    ) : null}
+                    . The ordering doctor is
                     alerted.
                   </p>
                 )}
@@ -526,7 +549,12 @@ export default async function LabOrderPage({
               <>
                 <p className="text-body-sm text-ink-2">
                   {results.length} analyte{results.length === 1 ? "" : "s"} entered
-                  {ctx.enteredAt ? ` on ${fmtDateTime(ctx.enteredAt)}` : ""}. Nothing prints until
+                  {ctx.enteredAt ? (
+                    <>
+                      {" "}on <DateTimeUnits at={ctx.enteredAt} />
+                    </>
+                  ) : null}
+                  . Nothing prints until
                   the laboratory releases the report.
                 </p>
                 <EnteredBy names={ctx.enteredByNames} />
@@ -665,13 +693,13 @@ function RevisionForm({ ctx, test, stage }: { ctx: LabContext; test: LabTest; st
               <THead role="rowgroup" className={STACK_560.head}>
                 <tr role="row">
                   <TH role="columnheader">Investigation</TH>
-                  <TH role="columnheader" numeric className="w-[150px]">
+                  <TH role="columnheader" numeric className="w-[96px]">
                     On Record
                   </TH>
                   <TH role="columnheader" className="w-[210px]">
                     {amending ? "Amended Value" : "Corrected Value"}
                   </TH>
-                  <TH role="columnheader" className="w-[110px]">
+                  <TH role="columnheader" className="w-[88px]">
                     Unit
                   </TH>
                 </tr>

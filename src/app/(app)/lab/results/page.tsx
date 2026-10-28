@@ -14,9 +14,7 @@ import { CRITICAL_ROW, FlagSummary, StageBadge } from "../_lib/ui";
 import { waitedFor } from "../_lib/analytes";
 import {
   CRITICAL_WINDOW_HOURS,
-  amendedValueText,
   criticalOrders,
-  criticalValueText,
   labRows,
   type LabRow,
 } from "../_lib/queries";
@@ -268,7 +266,7 @@ export default async function ResultEntryPage({
                         {r.sample ? waitedFor(r.sample.collectedAt, now) : "–"}
                       </td>
                       <td role="cell" className={cell(undefined, { end: true })}>
-                        <span aria-hidden className={buttonVariants({ size: "sm" })}>
+                        <span aria-hidden className={buttonVariants({ variant: enters ? "primary" : "secondary", size: "sm" })}>
                           {enters ? "Enter Results" : "View"}
                         </span>
                       </td>
@@ -367,7 +365,16 @@ async function CriticalResults() {
                             className="flex items-start gap-[6px] text-label font-medium tnum text-critical"
                           >
                             <AlertTriangle size={13} strokeWidth={2.25} aria-hidden className="mt-[2px] shrink-0" />
-                            <span>{v.amended ? amendedValueText(v) : criticalValueText(v)}</span>
+                            {/* criticalValueText's (or amendedValueText's) words, the value and its unit one unit,
+                                so a narrow line breaks after the analyte, never between "6.9" and "mmol/L". */}
+                            <span>
+                              {v.analyte}{" "}
+                              <span className="whitespace-nowrap">
+                                {v.value}
+                                {v.unit ? ` ${v.unit}` : ""}
+                              </span>
+                              {v.amended ? ` (originally ${v.original ?? "not reported"})` : ""}
+                            </span>
                           </li>
                         ))}
                       </ul>

@@ -201,10 +201,11 @@ export default async function RadiologyWorklistPage() {
                 <THead role="rowgroup" className={S.head}>
                   <tr role="row">
                     <TH role="columnheader">Patient</TH>
-                    <TH role="columnheader" className="w-[26%] min-w-[100px]">
+                    {/* The two-line clinical question keeps at least 128px, taken from Study's share. */}
+                    <TH role="columnheader" className="w-[20%] min-w-[100px]">
                       Study
                     </TH>
-                    <TH role="columnheader" className="whitespace-normal">
+                    <TH role="columnheader" className="min-w-[128px] whitespace-normal">
                       Clinical History
                     </TH>
                     <TH role="columnheader" className="w-[150px]">
@@ -244,7 +245,7 @@ export default async function RadiologyWorklistPage() {
                       </td>
                       <td role="cell" className={cell(undefined, { end: true })}>
                         {/* The row's name link opens the study; this only shows where it leads. */}
-                        <span aria-hidden className={buttonVariants({ size: "sm" })}>
+                        <span aria-hidden className={buttonVariants({ variant: reports ? "primary" : "secondary", size: "sm" })}>
                           {reports ? "Report" : "View"}
                         </span>
                       </td>
@@ -279,10 +280,10 @@ export default async function RadiologyWorklistPage() {
                 <THead role="rowgroup" className={S.head}>
                   <tr role="row">
                     <TH role="columnheader">Patient</TH>
-                    <TH role="columnheader" className="w-[28%] min-w-[100px]">
+                    <TH role="columnheader" className="w-[22%] min-w-[100px]">
                       Study
                     </TH>
-                    <TH role="columnheader" className="whitespace-normal">
+                    <TH role="columnheader" className="min-w-[128px] whitespace-normal">
                       Clinical History
                     </TH>
                     <TH role="columnheader" className="w-[96px] whitespace-normal">

@@ -18,7 +18,7 @@ import { PageHeader, Panel } from "@/components/ui/panel";
 import { StatValue } from "@/components/ui/stat";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
 import { STACK_660, STACK_660_FOOT, stackCell } from "@/components/ui/stacked-table";
-import { DateTimeUnits, RefUnits } from "@/components/nowrap-units";
+import { DateTimeUnits, HeldName, RefUnits } from "@/components/nowrap-units";
 import { BackLink } from "@/components/back-link";
 import { PatientHeader } from "@/components/patient-header";
 import {
@@ -120,7 +120,12 @@ export default async function DispensePage({
         title="Dispense Medicines"
         subtitle={
           <>
-            {enc.type.toUpperCase()} · {enc.department} · {consultant.name} · Encounter #{enc.id}
+            {/* Short facts as units, a no-break space before each dot: a line never ends on "Dr." or "Encounter"
+                and never starts with a dot. */}
+            {enc.type.toUpperCase()}
+            {" "}· {enc.department}
+            {" "}· <HeldName name={consultant.name} />
+            {" "}· <span className="whitespace-nowrap">Encounter #{enc.id}</span>
           </>
         }
         actions={
