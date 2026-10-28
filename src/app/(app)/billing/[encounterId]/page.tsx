@@ -189,13 +189,15 @@ export default async function PostChargesPage({
         title="Post Charges"
         subtitle={
           <>
-            {/* Each short fact is one unit, so a line never ends on "Dr.", "Encounter" or "Bill". */}
-            {enc.type.toUpperCase()} · {enc.department} · <HeldName name={consultant.name} /> ·{" "}
-            <span className="whitespace-nowrap">Encounter #{enc.id}</span>
+            {/* Each short fact is one unit, so a line never ends on "Dr.", "Encounter" or "Bill", and a no-break
+                space before each dot keeps it at the end of a line, never the start of the next. */}
+            {enc.type.toUpperCase()}
+            {" "}· {enc.department}
+            {" "}· <HeldName name={consultant.name} />
+            {" "}· <span className="whitespace-nowrap">Encounter #{enc.id}</span>
             {billNumber && (
               <>
-                {" "}
-                · <span className="whitespace-nowrap">Bill {billNumber}</span>
+                {" "}· <span className="whitespace-nowrap">Bill {billNumber}</span>
               </>
             )}
           </>
@@ -686,9 +688,7 @@ export default async function PostChargesPage({
                 <THead role="rowgroup" className={S.head}>
                   <tr role="row">
                     <TH role="columnheader">Drug</TH>
-                    <TH role="columnheader" className="w-[1%]">
-                      Dose
-                    </TH>
+                    <TH role="columnheader">Dose</TH>
                     <TH role="columnheader">Frequency</TH>
                     <TH role="columnheader" className="w-[1%]">
                       Duration
