@@ -88,7 +88,7 @@ test("a ward note and vitals set name the nurse on the ward chart, the doctor's 
   const nurse = await loginName(page, "nurse");
   const recordedBy = `Recorded by ${nurse}`;
   const observation = `Comfortable through the shift, tolerating orals; attendant present. Ref ${RUN}.`;
-  // 110 to 119 over 60 to 69: no other spec and no seeded reading is a 11x/6x, so in a full run this is the only
+  // 110 to 119 over 60 to 69: no other spec and no seeded reading is an 11x/6x, so in a full run this is the only
   // matching row on the first Ward Chart inpatient (bed-vitals-flags.spec.ts files 12x/7x, 13x/8x and 14x/9x there).
   const bp = `11${RUN.slice(-1)}/6${RUN.slice(-2, -1)}`;
 

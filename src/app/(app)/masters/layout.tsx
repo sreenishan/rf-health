@@ -17,9 +17,10 @@ import { MastersSideNav } from "./_lib/side-nav";
  * of column (652 + 2 for the border + 220 + 32), and the switch moves there
  * (`lg:max-xl:` for the 878px one, `xl:` for this one), so a list beside the
  * rail never gets less than 652px. An xl window's column is the window less
- * 361px (the labelled app rail, open or not, 64px of padding and a 17px
- * scrollbar), 919px at 1280, so every xl window shows the rail; the 906px
- * switch keeps that true if the app rail or its padding ever grows.
+ * at most 361px (the labelled 280px app rail, auto or kept open, 64px of
+ * padding and a 17px scrollbar; a collapsed 76px rail leaves more), 919px at
+ * 1280, so every xl window shows the rail; the 906px switch keeps that true if
+ * the app rail or its padding ever grows.
  */
 export default function MastersLayout({ children }: { children: React.ReactNode }) {
   return (
