@@ -172,7 +172,7 @@ export default async function WardIndentsPage({
             <Table role="table" aria-label="Open indents" className={S.table}>
               <THead role="rowgroup" className={cn(S.head, "bg-warn-soft [&_th]:border-warn-border")}>
                 <tr role="row">
-                  <TH role="columnheader" className="w-[1%] whitespace-normal">
+                  <TH role="columnheader" className="min-w-[100px] whitespace-normal">
                     Ward / Raised
                   </TH>
                   <TH role="columnheader" className="min-w-[112px]">
@@ -201,7 +201,15 @@ export default async function WardIndentsPage({
                       <span className="block font-medium leading-[20px] text-ink wrap-anywhere">{r.drug.name}</span>
                       <span className={cn("mt-[2px] block", NOTE)}>
                         {r.drug.form}
-                        {r.drug.strength ? ` · ${r.drug.strength}` : ""} ·{" "}
+                        {r.drug.strength ? (
+                          <>
+                            {" "}·{" "}
+                            <span className="whitespace-nowrap">{r.drug.strength}</span>
+                          </>
+                        ) : (
+                          ""
+                        )}{" "}
+                        ·{" "}
                         <span className="tnum">{inr(r.drug.unitRate)}</span> / {unitNoun(r.drug.form, 1)}
                       </span>
                     </td>
@@ -230,10 +238,11 @@ export default async function WardIndentsPage({
                       {r.suggested ? (
                         <div className={NOTE}>
                           <span className="tnum font-medium text-ink">
-                            <RefUnits value={r.suggested.batch.batchNo} sep="-" />
+                            <RefUnits value={r.suggested.batch.batchNo} sep="-" whole />
                           </span>
                           <span className="block">
-                            exp {fmtDate(r.suggested.batch.expiryAt)} · {r.suggested.batch.qtyOnHand} on shelf
+                            <span className="whitespace-nowrap">exp {fmtDate(r.suggested.batch.expiryAt)} ·</span>{" "}
+                            <span className="whitespace-nowrap">{r.suggested.batch.qtyOnHand} on shelf</span>
                           </span>
                         </div>
                       ) : (
@@ -371,7 +380,7 @@ export default async function WardIndentsPage({
               <Table role="table" aria-label="Indents issued to wards" className={L.table}>
                 <THead role="rowgroup" className={L.head}>
                   <tr role="row">
-                    <TH role="columnheader" className="w-[1%]">
+                    <TH role="columnheader" className="min-w-[100px]">
                       Ward
                     </TH>
                     <TH role="columnheader" className="min-w-[130px]">
@@ -403,7 +412,12 @@ export default async function WardIndentsPage({
                       {/* The drug leads a stacked record (order applies to the grid only). */}
                       <td role="cell" className={logCell("order-first text-body-sm @min-[660px]:order-none", { full: true })}>
                         {r.drug.name}
-                        {r.drug.strength ? <span className="text-ink-3"> · {r.drug.strength}</span> : null}
+                        {r.drug.strength ? (
+                          <span className="text-ink-3">
+                            <span className="whitespace-nowrap">{" "}·</span>{" "}
+                            <span className="whitespace-nowrap">{r.drug.strength}</span>
+                          </span>
+                        ) : null}
                       </td>
                       <td role="cell" data-label="Requested" className={logCell(cn(LOG_NUM, "text-ink-2"), { label: true })}>
                         {r.qtyRequested}
@@ -417,7 +431,7 @@ export default async function WardIndentsPage({
                       <td
                         role="cell"
                         data-label="Issued At"
-                        className={logCell("text-label tnum text-ink-2", { label: true })}
+                        className={logCell("text-label tnum text-ink-2 @min-[860px]:whitespace-nowrap", { label: true })}
                       >
                         <DateTimeUnits at={r.issuedAt} />
                       </td>
