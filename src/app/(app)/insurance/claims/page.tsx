@@ -192,7 +192,7 @@ export default async function ClaimsPage() {
                         own); the policy number may go under the payer, and break after a "/" in a narrow card. */}
                     <span className="mt-[4px] block text-caption text-ink-2">
                       {/* A no-break space: the "·" always ends the payer's line, never starts the next. */}
-                      {r.payerName}{" "}
+                      {r.payerName}{"\u00a0"}
                       <span className="tnum text-ink-3">
                         · {r.policyNo ? <RefUnits value={r.policyNo} /> : "No policy number"}
                       </span>

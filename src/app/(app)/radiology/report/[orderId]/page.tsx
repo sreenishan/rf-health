@@ -95,10 +95,10 @@ export default async function RadiologyReportPage({
             {/* Short facts as units: a line never breaks inside "Encounter #N" or the date and time, and never
                 starts with a dot. */}
             {order.modality}
-            {" "}· {enc.type.toUpperCase()}
-            {" "}· {enc.department}
-            {" "}· <span className="whitespace-nowrap">Encounter #{enc.id}</span>
-            {" "}· <span className="whitespace-nowrap">Ordered {fmtDate(order.orderedAt)},</span>{" "}
+            {"\u00a0"}· {enc.type.toUpperCase()}
+            {"\u00a0"}· {enc.department}
+            {"\u00a0"}· <span className="whitespace-nowrap">Encounter #{enc.id}</span>
+            {"\u00a0"}· <span className="whitespace-nowrap">Ordered {fmtDate(order.orderedAt)},</span>{" "}
             <span className="whitespace-nowrap">{fmtTime(order.orderedAt)}</span>
           </>
         }

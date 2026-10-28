@@ -123,9 +123,9 @@ export default async function DispensePage({
             {/* Short facts as units, a no-break space before each dot: a line never ends on "Dr." or "Encounter"
                 and never starts with a dot. */}
             {enc.type.toUpperCase()}
-            {" "}· {enc.department}
-            {" "}· <HeldName name={consultant.name} />
-            {" "}· <span className="whitespace-nowrap">Encounter #{enc.id}</span>
+            {"\u00a0"}· {enc.department}
+            {"\u00a0"}· <HeldName name={consultant.name} />
+            {"\u00a0"}· <span className="whitespace-nowrap">Encounter #{enc.id}</span>
           </>
         }
         actions={

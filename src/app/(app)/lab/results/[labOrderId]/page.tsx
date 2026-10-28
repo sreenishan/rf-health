@@ -139,14 +139,14 @@ export default async function LabOrderPage({
             {sample ? (
               <>
                 <span className="whitespace-nowrap">Sample {sample.sampleNo}</span>
-                {" "}· {sample.specimen}
+                {"\u00a0"}· {sample.specimen}
               </>
             ) : (
               "Sample not collected"
             )}
-            {" "}· {enc.type.toUpperCase()}
-            {" "}· {enc.department}
-            {" "}· <span className="whitespace-nowrap">Encounter #{enc.id}</span>
+            {"\u00a0"}· {enc.type.toUpperCase()}
+            {"\u00a0"}· {enc.department}
+            {"\u00a0"}· <span className="whitespace-nowrap">Encounter #{enc.id}</span>
           </>
         }
         actions={

@@ -99,8 +99,8 @@ export default async function CodeEncounterPage({
           <>
             {/* "Encounter #N" is one unit and a dot never starts a line. */}
             {ctx.encounter.type.toUpperCase()}
-            {" "}· {ctx.encounter.department}
-            {" "}· <span className="whitespace-nowrap">Encounter #{ctx.encounter.id}</span>
+            {"\u00a0"}· {ctx.encounter.department}
+            {"\u00a0"}· <span className="whitespace-nowrap">Encounter #{ctx.encounter.id}</span>
           </>
         }
         // Where the page breadcrumb used to be: the way back to the worklist it named.

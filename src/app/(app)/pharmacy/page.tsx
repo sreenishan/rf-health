@@ -369,7 +369,7 @@ export default async function DispensingWorklistPage({
                         {i.batchNo ? <RefUnits value={i.batchNo} sep="-" whole /> : "–"}
                         {i.expiryAt && (
                           <>
-                            <span className="whitespace-nowrap text-ink-3">{" "}·</span>{" "}
+                            <span className="whitespace-nowrap text-ink-3">{"\u00a0"}·</span>{" "}
                             <span className="text-ink-3 @min-[860px]:whitespace-nowrap">
                               <span className="whitespace-nowrap">exp</span>{" "}
                               <span className="whitespace-nowrap">{fmtDate(i.expiryAt)}</span>

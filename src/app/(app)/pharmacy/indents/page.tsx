@@ -414,7 +414,7 @@ export default async function WardIndentsPage({
                         {r.drug.name}
                         {r.drug.strength ? (
                           <span className="text-ink-3">
-                            <span className="whitespace-nowrap">{" "}·</span>{" "}
+                            <span className="whitespace-nowrap">{"\u00a0"}·</span>{" "}
                             <span className="whitespace-nowrap">{r.drug.strength}</span>
                           </span>
                         ) : null}

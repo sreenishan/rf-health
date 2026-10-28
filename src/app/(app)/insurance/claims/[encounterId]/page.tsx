@@ -149,10 +149,10 @@ export default async function ClaimRecordPage({
             {/* Short facts as units, a no-break space before each dot: a line never ends on "Dr." or "Bill" and
                 never starts with a dot. */}
             {enc.type.toUpperCase()}
-            {" "}· {enc.department}
-            {" "}· <HeldName name={consultant.name} />
-            {" "}· {billNumber ? <span className="whitespace-nowrap">Bill {billNumber}</span> : "Not billed yet"}
-            {cl && <>{" "}· {cl.claimNo}</>}
+            {"\u00a0"}· {enc.department}
+            {"\u00a0"}· <HeldName name={consultant.name} />
+            {"\u00a0"}· {billNumber ? <span className="whitespace-nowrap">Bill {billNumber}</span> : "Not billed yet"}
+            {cl && <>{"\u00a0"}· {cl.claimNo}</>}
           </>
         }
         actions={

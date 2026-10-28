@@ -248,7 +248,7 @@ export default async function StockPage() {
                           <span className="tnum text-body-sm font-medium text-ink">{b.batchNo}</span>
                           <span className="tnum text-body-sm text-ink-3">
                             {/* The dot ends the batch; the expiry is one unit, so a line never breaks inside the date. */}
-                            <span className="whitespace-nowrap">{" "}·</span>{" "}
+                            <span className="whitespace-nowrap">{"\u00a0"}·</span>{" "}
                             <span className="whitespace-nowrap">exp {fmtDate(b.expiryAt)}</span>
                           </span>
                           <span className={cn("block", NOTE)}>

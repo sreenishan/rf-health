@@ -192,12 +192,12 @@ export default async function PostChargesPage({
             {/* Each short fact is one unit, so a line never ends on "Dr.", "Encounter" or "Bill", and a no-break
                 space before each dot keeps it at the end of a line, never the start of the next. */}
             {enc.type.toUpperCase()}
-            {" "}· {enc.department}
-            {" "}· <HeldName name={consultant.name} />
-            {" "}· <span className="whitespace-nowrap">Encounter #{enc.id}</span>
+            {"\u00a0"}· {enc.department}
+            {"\u00a0"}· <HeldName name={consultant.name} />
+            {"\u00a0"}· <span className="whitespace-nowrap">Encounter #{enc.id}</span>
             {billNumber && (
               <>
-                {" "}· <span className="whitespace-nowrap">Bill {billNumber}</span>
+                {"\u00a0"}· <span className="whitespace-nowrap">Bill {billNumber}</span>
               </>
             )}
           </>
