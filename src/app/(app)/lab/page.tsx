@@ -220,7 +220,7 @@ export default async function PendingSamplesPage() {
                               id={`specimen-${r.order.id}`}
                               name="specimen"
                               defaultValue={templateFor(r.order.testName).specimen}
-                              className="h-[30px] w-[160px] min-w-0 shrink text-label pointer-coarse:h-[40px]"
+                              className="h-[30px] w-[172px] min-w-0 shrink text-label pointer-coarse:h-[40px]"
                             >
                               {SPECIMENS.map((s) => (
                                 <option key={s} value={s}>
