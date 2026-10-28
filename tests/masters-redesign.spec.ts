@@ -189,12 +189,13 @@ test.describe("Presentation: the source", () => {
     const nav = read(NAV);
     expect(nav).toContain('import { TabNav } from "@/components/ui/tab-nav";');
     expect(nav).toMatch(/<TabNav\s+label="Masters sections"/);
-    // Hidden where the settings rail sits beside the list: from 1024px, in a column of 878px or more.
-    expect(nav).toContain('className="lg:@min-[878px]/masters:hidden"');
+    // Hidden where the settings rail sits beside the list: from 1024px, in a column of 878px or more
+    // (906px from 1280px, where the rail is 220px on a 32px gap).
+    expect(nav).toContain('className="lg:max-xl:@min-[878px]/masters:hidden xl:@min-[906px]/masters:hidden"');
     // The rail and its grid switch at the same column width, so the tabs and the rail never show together or both hide.
     const layout = read("src/app/(app)/masters/layout.tsx");
-    expect(layout).toContain("lg:@min-[878px]/masters:grid");
-    expect(layout).toContain('<aside className="hidden lg:@min-[878px]/masters:block">');
+    expect(layout).toContain("lg:max-xl:@min-[878px]/masters:grid xl:@min-[906px]/masters:grid");
+    expect(layout).toContain('<aside className="hidden lg:max-xl:@min-[878px]/masters:block xl:@min-[906px]/masters:block">');
     // They wrap (every section in view, no sideways strip) and, on a phone, sit in one tray as segments.
     expect(nav).toMatch(/<TabNav[^>]*\swrap\s[^>]*\strayOnPhone\s/);
     // The shared helper of the record's tabs (UI-09), not a local copy.
