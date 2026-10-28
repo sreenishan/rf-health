@@ -120,7 +120,7 @@ export function OpdPanel({
                     <TR key={c.label}>
                       <TD>
                         {c.label}
-                        {c.sub && <span className="ml-[6px] whitespace-nowrap text-label text-ink-3">{c.sub}</span>}
+                        {c.sub && <span className="ml-[6px] text-label text-ink-3">{c.sub}</span>}
                       </TD>
                       <TD numeric className="w-[52px] font-semibold">
                         {c.count}
