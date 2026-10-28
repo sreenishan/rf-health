@@ -54,7 +54,8 @@ const STATUS_BILLED: EncounterStatus = "billed";
  * Overdue pill never go behind a sideways scroll. The names wrap, the investigation and the consultant wrap on
  * 100px and 72px floors (a word longer than the column, "Electrochemiluminescence", breaks inside it), the
  * order's time and the wait share a cell ("Ordered / Waiting"), and in a card under 860px Collect drops under the
- * specimen, so the list needs at most about 650px there; from 860px Collect stays beside the specimen.
+ * specimen, so the list needs at most about 663px there (the 172px specimen select shows "Whole blood (EDTA)"
+ * whole; measured 16px spare in the 679px card); from 860px Collect stays beside the specimen.
  */
 const S = STACK_660;
 const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
