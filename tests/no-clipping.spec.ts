@@ -672,14 +672,12 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
 
   /**
    * One screen: a table at every laptop and desktop width (the 1024, 1152 and 1224 windows with the labelled rail kept
-   * open too) and on a 768 tablet, with nothing cut off; nothing sideways at 390 (`phone` false for a screen
-   * whose compact report tables keep the shared table's scroll on a tablet and a phone).
+   * open too) and on a 768 tablet, with nothing cut off; nothing sideways at 390.
    */
   async function deskWidths(
     page: Page,
     context: BrowserContext,
-    path: string,
-    phone = true
+    path: string
   ): Promise<{ tables: number; problems: string[] }> {
     const problems: string[] = [];
     let tables = 0;
@@ -699,16 +697,14 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
     await keepRailOpen(context, page);
     for (const w of RAIL_OPEN_WIDTHS) await asTables(w, " (rail kept open)");
     await context.clearCookies({ name: SIDEBAR_COOKIE });
-    if (phone) {
-      // A 768 tablet's card (about 703px): a table as well.
-      await asTables(768);
-      // A phone: stacked records or a table that fits, never a sideways scroll.
-      problems.push(...(await check(page, path, PHONE, true)).problems);
-    }
+    // A 768 tablet's card (about 703px): a table as well.
+    await asTables(768);
+    // A phone: stacked records or a table that fits, never a sideways scroll.
+    problems.push(...(await check(page, path, PHONE, true)).problems);
     return { tables, problems };
   }
 
-  const LISTS: { role: Parameters<typeof signInAs>[1]; path: string; phone?: boolean }[] = [
+  const LISTS: { role: Parameters<typeof signInAs>[1]; path: string }[] = [
     { role: "lab", path: "/lab" },
     { role: "lab", path: "/lab/results" },
     { role: "lab", path: "/lab/results?flag=critical" },
@@ -742,13 +738,13 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
     { role: "front_desk", path: "/patients" },
   ];
 
-  for (const { role, path, phone } of LISTS) {
-    test(`${path}: a table from 1024 to 1920, with the rail kept open${phone === false ? "" : " and at 768"}, nothing cut off${phone === false ? "" : "; nothing sideways at 390"}`, async ({
+  for (const { role, path } of LISTS) {
+    test(`${path}: a table from 1024 to 1920, with the rail kept open and at 768, nothing cut off; nothing sideways at 390`, async ({
       page,
       context,
     }) => {
       await signInAs(page, role);
-      const { tables, problems } = await deskWidths(page, context, path, phone);
+      const { tables, problems } = await deskWidths(page, context, path);
       test.skip(tables === 0, `no table on ${path} in the current demo data`);
       expect(problems).toEqual([]);
     });
