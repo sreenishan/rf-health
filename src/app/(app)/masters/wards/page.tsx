@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 660px with a scrollbar, cells on 8px sides), at 1440, and
- * at 1536 where the form takes a third of the row (about 605px); stacked records on a phone. Its names wrap, so it needs about 480px.
+ * at 1536 where the form takes a third of the row (about 609px); stacked records on a phone. Its names wrap, so it needs about 480px.
  */
 const S = STACK_550;
 /** A figure: right-aligned in the table column, under its caption in a stacked record. */
@@ -90,7 +90,7 @@ export default async function MastersWardsPage({
                         <td role="cell" className={stackCell(S, { full: true }, "font-medium")}>
                           {r.name}
                         </td>
-                        <td role="cell" data-label="Room Type" className={stackCell(S, { label: true }, "text-ink-2")}>
+                        <td role="cell" data-label="Room Type" className={stackCell(S, { label: true }, "text-ink-2 @min-[550px]:whitespace-nowrap")}>
                           {r.roomType}
                         </td>
                         <td role="cell" data-label="Daily Rate" className={stackCell(S, { label: true }, cn(NUM, "font-medium"))}>

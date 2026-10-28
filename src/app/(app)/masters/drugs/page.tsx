@@ -72,7 +72,8 @@ export default async function MastersDrugsPage({
                       <TH role="columnheader" numeric>
                         Rate
                       </TH>
-                      <TH role="columnheader" numeric className="whitespace-normal">
+                      {/* Two lines only in a narrow card (the 609px card beside the form at 1536). */}
+                      <TH role="columnheader" numeric className="@max-[700px]:whitespace-normal">
                         Reorder At
                       </TH>
                       <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
@@ -88,7 +89,19 @@ export default async function MastersDrugsPage({
                           <Badge tone="neutral">{r.form}</Badge>
                         </td>
                         <td role="cell" data-label="Strength" className={stackCell(S, { label: true }, "text-ink-2")}>
-                          {r.strength ?? "–"}
+                          {/* "228.5 mg / 5 mL": each side of " / " is one unit and the slash ends the first, so a
+                              narrow line breaks only after it, never between a number and its unit. */}
+                          {r.strength
+                            ? r.strength.split(" / ").map((part, i, all) => (
+                                <span key={i}>
+                                  {i > 0 && " "}
+                                  <span className="whitespace-nowrap">
+                                    {part}
+                                    {i < all.length - 1 && " /"}
+                                  </span>
+                                </span>
+                              ))
+                            : "–"}
                         </td>
                         <td role="cell" data-label="Rate" className={stackCell(S, { label: true }, NUM)}>
                           {inr(r.unitRate)}

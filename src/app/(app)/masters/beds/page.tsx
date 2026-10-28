@@ -42,7 +42,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 660px with a scrollbar, cells on 8px sides), at 1440, and
- * at 1536 where the form takes a third of the row (about 605px); stacked records on a phone. It needs about 480px.
+ * at 1536 where the form takes a third of the row (about 609px); stacked records on a phone. It needs about 480px.
  */
 const S = STACK_550;
 
@@ -91,7 +91,7 @@ export default async function MastersBedsPage({
                   <TBody role="rowgroup" className={S.body}>
                     {rows.map((r) => (
                       <TR key={r.bed.id} role="row" {...editingRow(editing?.id === r.bed.id, S.row)}>
-                        <td role="cell" className={stackCell(S, { full: true }, "font-medium tnum")}>
+                        <td role="cell" className={stackCell(S, { full: true }, "font-medium tnum @min-[550px]:whitespace-nowrap")}>
                           {r.bed.bedNumber}
                         </td>
                         <td role="cell" data-label="Ward" className={stackCell(S, { label: true }, "text-ink-2")}>

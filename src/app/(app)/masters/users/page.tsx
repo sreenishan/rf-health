@@ -148,9 +148,9 @@ export default async function MastersUsersPage({
                           </span>
                         </td>
                         <td role="cell" data-label="Username" className={stackCell(S, { label: true }, "font-mono text-label text-ink-2")}>
-                          {/* A username longer than the column breaks inside it; its note may go to the next line, starting flush (a
+                          {/* Under 820px of card a username longer than the column breaks inside it (whole from 820px); its note may go to the next line, starting flush (a
                               space, not a margin, sets it off from the username). */}
-                          <span className="wrap-anywhere">{r.username ?? "–"}</span>
+                          <span className="wrap-anywhere @min-[820px]:[overflow-wrap:normal]">{r.username ?? "–"}</span>
                           {!r.passwordHash && (
                             <>
                               {" "}
