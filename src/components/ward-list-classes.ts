@@ -73,9 +73,12 @@ export const WARD_LABELLED = [
 /** The bed cell: top right of a phone row, its own column in the table. */
 export const WARD_BED_CELL = "absolute right-[16px] top-[14px] @min-[660px]:static";
 
-/** The bed as a chip. In the table a long bed number ("CTICU-POSTOP-01A") may break after a hyphen, so the column stays narrow. */
+/**
+ * The bed as a chip. In the 660 to 859px table a long bed number ("CTICU-POSTOP-01A") may break after a hyphen,
+ * so the column stays narrow; from an 860px card, where the table has room to spare, it stays on one line.
+ */
 export const BED_CHIP =
-  "inline-flex h-[24px] items-center whitespace-nowrap rounded-chip border border-line bg-surface-3 px-[8px] text-label font-semibold tnum text-ink @min-[660px]:h-auto @min-[660px]:min-h-[24px] @min-[660px]:whitespace-normal @min-[660px]:py-[2px]";
+  "inline-flex h-[24px] items-center whitespace-nowrap rounded-chip border border-line bg-surface-3 px-[8px] text-label font-semibold tnum text-ink @min-[660px]:h-auto @min-[660px]:min-h-[24px] @min-[660px]:whitespace-normal @min-[660px]:py-[2px] @min-[860px]:whitespace-nowrap";
 
 /** The patient cell: the first line of every layout, clear of the bed chip on a phone. */
 export const WARD_PATIENT_CELL = "order-first col-span-2 pr-[88px]";
