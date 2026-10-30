@@ -218,7 +218,10 @@ export function BoardTable({
               <th role="columnheader" scope="col" className={cn(TH, "w-[22%]")}>
                 Patient
               </th>
-              <th role="columnheader" scope="col" className={TH}>
+              {/* The complaint wraps between its words, so under an 860px card its heading may take two lines too
+                  (no wider than "Presenting"); otherwise the one-line heading sets the column's floor and a stage
+                  such as "In Consultation" leaves the table under 12px spare at 1024 with the rail kept open. */}
+              <th role="columnheader" scope="col" className={cn(TH, "whitespace-normal @min-[860px]:whitespace-nowrap")}>
                 Presenting Complaint
               </th>
               <th role="columnheader" scope="col" className={cn(TH, TH_PAIR, "w-[15%]")}>
