@@ -32,6 +32,7 @@ export function AppointmentsToolbar({
   day,
   today,
   canBook,
+  dept,
 }: {
   view: "day" | "week";
   subtitle: string;
@@ -39,6 +40,8 @@ export function AppointmentsToolbar({
   day: Date;
   today: Date;
   canBook: boolean;
+  /** The Day view's department filter (`?dept=`), kept by Today, previous, next and Go. */
+  dept?: string;
 }) {
   const iso = isoDate(day);
   return (
@@ -50,7 +53,7 @@ export function AppointmentsToolbar({
       canBook={canBook}
     >
       <ViewToggle view={view} iso={iso} />
-      <DayNav day={day} today={today} week={view === "week"} />
+      <DayNav day={day} today={today} week={view === "week"} dept={view === "day" ? dept : undefined} />
     </AppointmentsHeader>
   );
 }
@@ -141,13 +144,14 @@ const STEP =
  * The way back to today, previous and next, and a date to jump to. A plain
  * GET form to /appointments, so Enter in the date field goes to that date
  * (navigation, not a consequential form: no NoImplicitSubmit here). In the
- * Week view a hidden `view=week` keeps the jump in the Week view.
+ * Week view a hidden `view=week` keeps the jump in the Week view; in the Day
+ * view a chosen department (`dept`) rides along on every link and the jump.
  */
-export function DayNav({ day, today, week = false }: { day: Date; today: Date; week?: boolean }) {
+export function DayNav({ day, today, week = false, dept }: { day: Date; today: Date; week?: boolean; dept?: string }) {
   const view = week ? "week" : undefined;
   const span = week ? 7 : 1;
   const step = (n: number) =>
-    withParams("/appointments", { date: isoDate(addDays(day, n * span)), view });
+    withParams("/appointments", { date: isoDate(addDays(day, n * span)), view, dept });
   const current = isSameDay(day, today);
   const prevLabel = week ? "Previous week" : "Previous day";
   const nextLabel = week ? "Next week" : "Next day";
@@ -160,8 +164,9 @@ export function DayNav({ day, today, week = false }: { day: Date; today: Date; w
       className="flex min-w-0 flex-wrap items-center gap-[8px]"
     >
       {week && <input type="hidden" name="view" value="week" />}
+      {dept && <input type="hidden" name="dept" value={dept} />}
       <Link
-        href={withParams("/appointments", { view })}
+        href={withParams("/appointments", { view, dept })}
         aria-current={current ? "true" : undefined}
         title={current ? (week ? "Showing the week from today" : "Showing today") : week ? "Go to the week from today" : "Go to today"}
         className={cn(
