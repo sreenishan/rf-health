@@ -134,11 +134,11 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
                     "@min-[640px]:col-span-3 @min-[640px]:row-start-1 @min-[640px]:pr-0"
                   )}
                 >
-                  <div className="min-w-0 @min-[1080px]:min-w-[150px]">
+                  <div className="min-w-0 @min-[1040px]:min-w-[150px]">
                     <OpenConsultationLink
                       encounterId={r.id}
                       marksInConsultation={consults && !done}
-                      className="rounded-[4px] text-[15px] font-semibold leading-[20px] text-ink underline-offset-2 transition-colors hover:text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none @min-[1080px]:text-body"
+                      className="rounded-[4px] text-[15px] font-semibold leading-[20px] text-ink underline-offset-2 transition-colors hover:text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none @min-[1040px]:text-body"
                     >
                       {r.name}
                     </OpenConsultationLink>
@@ -154,20 +154,20 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
                 </td>
 
                 <td role="cell" data-label="Department" className={cn(CELL, LABELLED, "text-ink-2")}>
-                  <span className="block break-words @min-[1080px]:min-w-[150px] @min-[1080px]:text-[13px] @min-[1090px]:min-w-[162px]">
+                  <span className="block break-words @min-[1040px]:min-w-[150px] @min-[1040px]:text-[13px] @min-[1090px]:min-w-[162px]">
                     {r.department}
                   </span>
                 </td>
 
                 <td role="cell" data-label="Consultant" className={cn(CELL, LABELLED, "text-ink-2")}>
-                  <span className="block break-words @min-[1080px]:min-w-[144px] @min-[1080px]:text-[13px]">
+                  <span className="block break-words @min-[1040px]:min-w-[144px] @min-[1040px]:text-[13px]">
                     {r.consultantName}
                     {/* In the table the marker sits under the name, never beside it: beside it, it widened the
                         Consultant column, which the table took from Patient and Vitals, so their lines wrapped
                         and the rows grew. Under the name it adds no width, and the name's line (20px), 1px and
                         the 16px marker are no taller than the patient's name and UHID beside it (37px). */}
                     {r.mine && (
-                      <YouMarker className="@min-[1080px]:ml-0 @min-[1080px]:mt-px @min-[1080px]:flex @min-[1080px]:h-[16px] @min-[1080px]:w-fit" />
+                      <YouMarker className="@min-[1040px]:ml-0 @min-[1040px]:mt-px @min-[1040px]:flex @min-[1040px]:h-[16px] @min-[1040px]:w-fit" />
                     )}
                   </span>
                 </td>
@@ -178,7 +178,7 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
                   className={cn(CELL, LABELLED, "col-span-2 @min-[640px]:col-span-4")}
                 >
                   {/* In the table a reading may wrap inside itself, so a long vitals line never widens the table past its card. */}
-                  <div className="@min-[1080px]:max-w-[200px] @min-[1080px]:[&_.whitespace-nowrap]:whitespace-normal">
+                  <div className="@min-[1040px]:max-w-[200px] @min-[1040px]:[&_.whitespace-nowrap]:whitespace-normal">
                     <VitalsInline v={r.vitals} />
                   </div>
                 </td>
@@ -204,7 +204,7 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
                     "@min-[640px]:col-span-1 @min-[640px]:col-start-5 @min-[640px]:row-span-3 @min-[640px]:row-start-1 @min-[640px]:self-center"
                   )}
                 >
-                  <div className="w-full @min-[1080px]:w-min">
+                  <div className="w-full @min-[1040px]:w-min">
                     <QueueRowActions encounterId={r.id} done={done} consults={consults} offered={r.offered} />
                   </div>
                 </td>
