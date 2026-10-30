@@ -251,7 +251,7 @@ export default async function WardPatientsPage() {
                       data-label="Consultant"
                       className={cn(WARD_CELL, WARD_LABELLED, "col-span-2 text-ink-2 @min-[640px]:col-span-1")}
                     >
-                      <span className="block break-words @min-[860px]:min-w-[140px]">{r.consultantName}</span>
+                      <span className="block break-words @min-[860px]:min-w-[120px]">{r.consultantName}</span>
                     </td>
 
                     <td
