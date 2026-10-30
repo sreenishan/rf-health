@@ -124,7 +124,14 @@ test("one chip size, one toolbar Clear Filters", () => {
   const size =
     /inline-flex h-\[30px\] items-center gap-\[6px\] whitespace-nowrap rounded-full border px-\[11px\] text-label motion-safe:transition-\[color,background-color,border-color\] pointer-coarse:h-\[36px\]/;
   expect(read("src/components/ui/filter-chips.tsx")).toMatch(size);
-  expect(read(SCHEDULING_UI), "ChoiceChips, class for class").toMatch(size);
+  // ChoiceChips: the same size, kept inside its card (max-w-full); on a phone a long specialty wraps,
+  // so the touch height is a 36px minimum there and the fixed 36px applies from sm up (#30).
+  expect(read(SCHEDULING_UI), "ChoiceChips, class for class").toContain(
+    "inline-flex h-[30px] max-w-full items-center gap-[6px] whitespace-nowrap rounded-full border px-[11px] text-label motion-safe:transition-[color,background-color,border-color] sm:pointer-coarse:h-[36px]"
+  );
+  expect(read(SCHEDULING_UI), "ChoiceChips on a phone").toContain(
+    "max-sm:h-auto max-sm:min-h-[30px] max-sm:whitespace-normal max-sm:py-[4px] max-sm:pointer-coarse:min-h-[36px]"
+  );
   for (const file of ["src/components/ui/filter-chips.tsx", "src/components/ui/tab-nav.tsx", SCHEDULING_UI]) {
     expect(read(file), `${file}: no outline-color fade on focus`).not.toContain("motion-safe:transition-colors");
   }
