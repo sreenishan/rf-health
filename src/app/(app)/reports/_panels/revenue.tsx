@@ -169,10 +169,11 @@ export function RevenuePanel({ revenue, range }: { revenue: Revenue; range: Date
 }
 
 /**
- * The "of" in "N of M in use": the bill categories the Services master offers, plus any other category a bill
- * line in the period carries (a line posted under a name since retired, or written by an import), so the count
- * in use is never larger than its total. It used to be a fixed 7, which read "8 of 7" once a line carried an
- * eighth category name.
+ * The "of" in "N of M in use": the seven fixed bill categories (BILL_CATEGORIES), plus any other category a bill
+ * line in the period actually carries, so the count in use is never larger than its total. It used to be a fixed
+ * 7. The app's screens offer and post only the seven (imaging is billed under Laboratory), but a line can carry another name:
+ * the long demo data writes a CT study's line straight into the table under "Radiology", which read "8 of 7".
+ * Display only: the count reads the labels the report already has, no query changed.
  */
 function categoryTotal(categories: RevenueSlice[]): number {
   return new Set<string>([...BILL_CATEGORIES, ...categories.map((c) => c.label)]).size;
