@@ -51,7 +51,11 @@ test("merged headings: the words are unchanged and every '/' is held to a word, 
       const free = th!.replace(/<span className="whitespace-nowrap">[^<]*<\/span>/g, "");
       expect(free, `${file}: "${heading}" keeps each "/" in a no-wrap span with a word`).not.toContain("/");
       // One convention: the slash trails the part before it ("Claimed /" then "Bill Gross"), never starts a line.
-      expect(th!, `${file}: "${heading}" never starts a line with "/"`).not.toMatch(/<span className="whitespace-nowrap">\//);
+      // The one exception is "Investigation / Sample No.": "Investigation" is the column's longest unit, so a
+      // trailing slash would widen it by about 8px and leave /lab/reports 10px spare at 1024 with the rail open.
+      if (heading !== "Investigation / Sample No.") {
+        expect(th!, `${file}: "${heading}" never starts a line with "/"`).not.toMatch(/<span className="whitespace-nowrap">\//);
+      }
     }
   }
 });
