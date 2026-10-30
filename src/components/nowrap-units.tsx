@@ -56,3 +56,30 @@ export function HeldName({ name }: { name: string }) {
     </>
   );
 }
+
+/**
+ * A reference number ("RFH/PA/2026/00004", "LAB/2026/00087"): the same text, free to break only after a "/" (a
+ * <wbr> after each), so a narrow table cell takes it on two lines at a separator instead of growing a column.
+ * Put it in a box that wraps (not a no-wrap one): its parts hold no space, so it breaks only at a "/". `sep`
+ * names another separator: a batch number ("PTZ-2026-07-AX99183-B") breaks after a "-".
+ *
+ * `whole`: inside a stacked table's card (an `@container`), the number stays on one line once the card is 860px
+ * or wider (every laptop window at the default rail), and may break after a "/" only in a narrower card (a 768
+ * tablet, the 1024 and 1152 windows with the labelled rail kept open), where the column could not hold it whole.
+ * The <wbr>s themselves are taken out there (display: none): Chromium breaks at a <wbr> even under nowrap.
+ */
+export function RefUnits({ value, whole = false, sep = "/" }: { value: string; whole?: boolean; sep?: "/" | "-" }) {
+  const parts = value.split(sep);
+  const text = parts.map((p, i) => (
+    <React.Fragment key={i}>
+      {p}
+      {i < parts.length - 1 && (
+        <>
+          {sep}
+          <wbr className={whole ? "@min-[860px]:hidden" : undefined} />
+        </>
+      )}
+    </React.Fragment>
+  ));
+  return whole ? <span className="@min-[860px]:whitespace-nowrap">{text}</span> : <>{text}</>;
+}

@@ -242,7 +242,7 @@ export const LAB_ORDER_STATUS = {
   ordered: "Ordered",
   collected: "Sample Collected",
   resulted: "Result Entered",
-  validated: "Validated",
+  validated: "Released",
 } as const;
 
 export const MODALITIES = ["X-Ray", "Ultrasound", "CT", "MRI", "ECG", "Echo"] as const;

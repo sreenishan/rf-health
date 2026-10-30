@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
+import { confirmVoidBill, generateFinalBill } from "./support/final-bill";
 import { CLAIM_STATUS, PREAUTH_STATUS } from "../src/lib/constants";
 import { inr } from "../src/lib/money";
+import { openRevisionForm, releaseReport } from "./support/lab-release";
 import {
   RUN,
   bookWalkIn,
@@ -26,6 +28,7 @@ import {
   selectField,
   startDischarge,
 } from "./support/ui";
+import { submitClaim } from "./support/submit-claim";
 
 /**
  * Owner decision, 20 Oct 2026: Enter never submits a consequential form.
@@ -349,7 +352,7 @@ async function enteredBloodSugar(page: Page, p: NewPatient): Promise<string> {
   const entry = page.locator('form:has(input[name="labOrderId"]):has([name^="v_"])');
   await entry.locator('input[name="v_0"]').fill("126");
   await entry.getByRole("button", { name: "Save Results" }).click();
-  await toast(page, "Results saved. The report now awaits pathologist release.");
+  await toast(page, "Results saved. The report now awaits release by the laboratory.");
   await expect(resultRow(page, GLUCOSE)).toContainText("126");
   return id;
 }
@@ -405,13 +408,13 @@ test("claim outcome: Enter in Settled or Disallowed records nothing; Record Sett
   await open(page, `/billing/${encounterId}`);
   await page.getByRole("button", { name: /^Post All/ }).click();
   await toast(page, "All pending charges posted to the bill.");
-  await page.getByRole("button", { name: "Generate Final Bill" }).first().click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${encounterId}$`));
 
   await signInAs(page, "insurance");
   const here = `/insurance/claims/${encounterId}`;
   await open(page, here);
-  await page.getByRole("button", { name: /^Submit Claim/ }).click();
+  await submitClaim(page);
   await toast(page, "Claim submitted to the payer.");
 
   const outcome = page.locator('form:has(input[name="settledAmount"])');
@@ -739,6 +742,8 @@ test("lab correction before release: Enter in the new value or the note saves no
   const box = form.getByLabel(`New value for ${GLUCOSE}`);
   const reason = form.locator('select[name="reason"]');
   const note = form.locator('input[name="note"]');
+  // The form sits behind "Correct a value before release…" (UI-30).
+  await openRevisionForm(form);
   await box.fill("162");
   await reason.selectOption("Transcription error");
   await enterSendsNothing(page, box, "the new value");
@@ -752,6 +757,7 @@ test("lab correction before release: Enter in the new value or the note saves no
   await expect(revisions(page)).toHaveCount(0);
 
   // Save Correction, clicked, saves it as before.
+  await openRevisionForm(form);
   await box.fill("162");
   await reason.selectOption("Transcription error");
   await note.fill("Read off the analyser printout again");
@@ -763,7 +769,8 @@ test("lab correction before release: Enter in the new value or the note saves no
 
 test("lab amendment after release: Enter in the new value or the note amends nothing; Amend Result amends it", async ({ page }) => {
   const id = await enteredBloodSugar(page, person("Kamala Subramaniam", "Female", "63", "No. 9, Kutchery Road, Mylapore, Chennai 600004"));
-  await page.getByRole("button", { name: "Release Report" }).click();
+  // Release Report asks once, inline (D-43); Confirm releases.
+  await releaseReport(page);
   await page.waitForURL(new RegExp(`/print/lab-report/${id}$`));
   await openOrder(page, id);
 
@@ -772,6 +779,8 @@ test("lab amendment after release: Enter in the new value or the note amends not
   const box = form.getByLabel(`New value for ${GLUCOSE}`);
   const reason = form.locator('select[name="reason"]');
   const note = form.locator('input[name="note"]');
+  // The form sits behind "Amend a released result…" (UI-30).
+  await openRevisionForm(form);
   await box.fill("300");
   await reason.selectOption("Wrong sample tested");
   await enterSendsNothing(page, box, "the new value");
@@ -785,6 +794,7 @@ test("lab amendment after release: Enter in the new value or the note amends not
   await expect(revisions(page)).toHaveCount(0);
 
   // Amend Result, clicked, amends it as before.
+  await openRevisionForm(form);
   await box.fill("300");
   await reason.selectOption("Wrong sample tested");
   await note.fill("Repeat on the correctly labelled tube");
@@ -841,11 +851,11 @@ test("reverse a charge on a voided bill: Enter in the note reverses nothing; Rev
   await control(addCharge, /^Rate/).fill("450");
   await addCharge.getByRole("button", { name: "Add Charge" }).click();
   await expect(lines(description)).toHaveCount(1);
-  await page.getByRole("button", { name: "Generate Final Bill" }).first().click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${encounterId}$`));
   await open(page, here);
   await page.locator('select[name="reason"]').selectOption("Incorrect charges posted");
-  await page.getByRole("button", { name: "Void Bill" }).click();
+  await confirmVoidBill(page);
   await toast(page, /voided\. Correct the charges/);
 
   const row = lines(description);
@@ -966,7 +976,8 @@ test("ward indent: Enter in the quantity issues nothing; Issue issues it to the 
 
   // Issue, clicked, issues it as before.
   await qty.fill("4");
-  await form.getByRole("button", { name: "Issue", exact: true }).click();
+  // The row action names its drug and ward ("Issue <drug>, <ward>"), as the other row actions name their row.
+  await form.getByRole("button", { name: /^Issue .+, / }).click();
   await toast(page, "Indent issued to the ward.");
   await expect(form).toHaveCount(0);
 });

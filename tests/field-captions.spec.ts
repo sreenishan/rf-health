@@ -8,16 +8,22 @@ import { expect, test } from "@playwright/test";
  * the billing, insurance and pharmacy screens are tied to their controls.
  *
  * Those screens caption their compact forms with `Cap`, one in each module
- * (billing/_lib/figures.tsx, insurance/_lib/ui.tsx, pharmacy/_lib/ui.tsx). It
- * rendered a `<label>` with no `htmlFor` and no control inside it, so a screen
- * reader could not name the field ("Estimated amount ₹" was read as an
- * unnamed spin button). Now `Cap` takes a required `htmlFor` and the control
- * carries the matching `id`.
+ * (billing/_lib/figures.tsx, insurance/_lib/ui.tsx and pharmacy/_lib/ui.tsx).
+ * It rendered a `<label>` with no `htmlFor` and no control inside it, so a
+ * screen reader could not name the field ("Estimated amount ₹" was read as an
+ * unnamed spin button). `Cap` then took a required `htmlFor` and the control
+ * the matching `id`. Since Waves 5 and 6 (UI-34, WAVE-PLAN section 12) the
+ * pharmacy, billing and insurance screens caption the same fields with the
+ * shared `Label htmlFor` (@/components/ui/field), and no module keeps a `Cap`
+ * of its own; the same rule reads their `<Label>`s.
  *
  * This is the rule over the source, read with the TypeScript compiler (no
  * server, no browser):
- * - each `Cap` renders `<label htmlFor={htmlFor}>`, and `htmlFor` is a required prop;
- * - every `<Cap>` in src/app and src/components names, in `htmlFor`, the id of
+ * - no module in src/app or src/components declares a `Cap` any more;
+ * - the pharmacy, billing and insurance modules keep no `Cap`: their screens
+ *   use the shared `Label`;
+ * - every `<Cap>` in src/app and src/components (and every `<Label>` of the
+ *   pharmacy, billing and insurance screens) names, in `htmlFor`, the id of
  *   the control that follows it as its next element (an input, select,
  *   textarea or output, the labelable elements these forms use), written the
  *   same way in both places;
@@ -35,11 +41,36 @@ import { expect, test } from "@playwright/test";
 const REPO = path.resolve(__dirname, "..");
 const SOURCES = [path.join(REPO, "src", "app"), path.join(REPO, "src", "components")];
 
-const CAP_MODULES = [
-  "src/app/(app)/billing/_lib/figures.tsx",
-  "src/app/(app)/insurance/_lib/ui.tsx",
-  "src/app/(app)/pharmacy/_lib/ui.tsx",
+/** The pharmacy module, whose `Cap` copy Wave 5 replaced with the shared `Label` (UI-34). */
+const PHARMACY_UI = "src/app/(app)/pharmacy/_lib/ui.tsx";
+
+/** The pharmacy screens, whose captions are the shared `<Label htmlFor>` (Wave 5). */
+const PHARMACY_LABEL_FILES = [
+  "src/app/(app)/pharmacy/[encounterId]/page.tsx",
+  "src/app/(app)/pharmacy/indents/page.tsx",
+  "src/app/(app)/pharmacy/stock/page.tsx",
 ];
+
+/** The billing module, whose `Cap` copy Wave 6 replaced with the shared `Label` (UI-34). */
+const BILLING_FIGURES = "src/app/(app)/billing/_lib/figures.tsx";
+
+/** The insurance module, whose `Cap` copy Wave 6 replaced with the shared `Label` (UI-34). */
+const INSURANCE_UI = "src/app/(app)/insurance/_lib/ui.tsx";
+
+/** The billing screen, whose captions are the shared `<Label htmlFor>` (Wave 6). */
+const BILLING_LABEL_FILES = ["src/app/(app)/billing/[encounterId]/page.tsx"];
+
+/** The insurance desk's screens, whose captions are the shared `<Label htmlFor>` (Wave 6). */
+const INSURANCE_LABEL_FILES = [
+  "src/app/(app)/insurance/[encounterId]/page.tsx",
+  "src/app/(app)/insurance/claims/[encounterId]/page.tsx",
+];
+
+/** The screens whose captions are the shared `<Label htmlFor>` rather than a `<Cap>`: all 22 captions sit on these. */
+const LABEL_CAPTION_FILES = new Set([...PHARMACY_LABEL_FILES, ...BILLING_LABEL_FILES, ...INSURANCE_LABEL_FILES]);
+
+/** The caption element of a file: `Label` on the pharmacy, billing and insurance screens, `Cap` everywhere else. */
+const captionTag = (file: string) => (LABEL_CAPTION_FILES.has(file) ? "Label" : "Cap");
 
 /** The captions of each screen, as the report counted them (22 in all). */
 const EXPECTED: Record<string, string[]> = {
@@ -124,13 +155,13 @@ function nextElement(el: Jsx): Jsx | undefined {
 
 type Caption = { file: string; line: number; text: string; problem: string | null };
 
-/** Every `<Cap>` in a source file, each with what is wrong with it (null when it names its control). */
-function captionsIn(sf: ts.SourceFile): Caption[] {
+/** Every caption (`<Cap>`, or `<Label>` on the pharmacy, billing and insurance screens) in a source file, each with what is wrong with it (null when it names its control). */
+function captionsIn(sf: ts.SourceFile, tag = captionTag(rel(sf.fileName))): Caption[] {
   const caps: Jsx[] = [];
   const ids: { text: string; template: boolean; dynamic: boolean }[] = [];
   const visit = (n: ts.Node) => {
     if (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) {
-      if (tagOf(n) === "Cap") caps.push(n);
+      if (tagOf(n) === tag) caps.push(n);
       const id = valueOf(attrOf(n, "id"));
       if (id) ids.push(id);
     }
@@ -164,32 +195,51 @@ function captions(): Caption[] {
 
 /* ── The application ─────────────────────────────────────────────────────── */
 
-test("each Cap renders a label tied to its control by a required htmlFor", () => {
-  for (const file of CAP_MODULES) {
-    const sf = parse(path.join(REPO, file));
-    const cap = sf.statements.find((s): s is ts.FunctionDeclaration => ts.isFunctionDeclaration(s) && s.name?.text === "Cap");
-    expect(cap, `${file} declares Cap`).toBeTruthy();
+test("no module declares a Cap: every caption is the shared Label (UI-34, Waves 5 and 6)", () => {
+  // The three Cap copies (pharmacy, billing, insurance) are gone; a new one
+  // would bring back a second way to caption a field.
+  const declaring = SOURCES.flatMap(tsxFiles)
+    .filter((f) =>
+      parse(f).statements.some(
+        (s) =>
+          (ts.isFunctionDeclaration(s) && s.name?.text === "Cap") ||
+          (ts.isVariableStatement(s) && s.declarationList.declarations.some((d) => d.name.getText() === "Cap"))
+      )
+    )
+    .map(rel);
+  expect(declaring, "modules that declare Cap").toEqual([]);
+});
 
-    // The prop is required: a caption cannot be written without naming its control.
-    const param = cap!.parameters[0];
-    const type = param?.type;
-    expect(type && ts.isTypeLiteralNode(type), `${file}: Cap's props are a type literal`).toBe(true);
-    const prop = (type as ts.TypeLiteralNode).members.find(
-      (m): m is ts.PropertySignature => ts.isPropertySignature(m) && m.name.getText() === "htmlFor"
-    );
-    expect(prop, `${file}: Cap has an htmlFor prop`).toBeTruthy();
-    expect(prop!.questionToken, `${file}: htmlFor is required`).toBeUndefined();
-    expect(prop!.type?.getText(), `${file}: htmlFor is a string`).toBe("string");
+test("the pharmacy keeps no Cap of its own: its screens caption with the shared Label (UI-34, Wave 5)", () => {
+  const ui = parse(path.join(REPO, PHARMACY_UI));
+  const declared = ui.statements.some((s) => ts.isFunctionDeclaration(s) && s.name?.text === "Cap");
+  expect(declared, `${PHARMACY_UI} declares no Cap`).toBe(false);
+  for (const file of PHARMACY_LABEL_FILES) {
+    const text = fs.readFileSync(path.join(REPO, file), "utf8");
+    expect(text, `${file}: no <Cap>`).not.toMatch(/<Cap\b/);
+    expect(text, `${file}: Label from the shared field module`).toMatch(/import \{[^}]*\bLabel\b[^}]*\} from "@\/components\/ui\/field"/);
+  }
+});
 
-    // It renders one <label>, with htmlFor={htmlFor}.
-    const labels: Jsx[] = [];
-    const visit = (n: ts.Node) => {
-      if ((ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) && tagOf(n) === "label") labels.push(n);
-      ts.forEachChild(n, visit);
-    };
-    visit(cap!);
-    expect(labels, `${file}: Cap renders one label`).toHaveLength(1);
-    expect(valueOf(attrOf(labels[0], "htmlFor"))?.text, `${file}: the label's htmlFor`).toBe("htmlFor");
+test("the billing keeps no Cap of its own: its screen captions with the shared Label (UI-34, Wave 6)", () => {
+  const figures = parse(path.join(REPO, BILLING_FIGURES));
+  const declared = figures.statements.some((s) => ts.isFunctionDeclaration(s) && s.name?.text === "Cap");
+  expect(declared, `${BILLING_FIGURES} declares no Cap`).toBe(false);
+  for (const file of BILLING_LABEL_FILES) {
+    const text = fs.readFileSync(path.join(REPO, file), "utf8");
+    expect(text, `${file}: no <Cap>`).not.toMatch(/<Cap\b/);
+    expect(text, `${file}: Label from the shared field module`).toMatch(/import \{[^}]*\bLabel\b[^}]*\} from "@\/components\/ui\/field"/);
+  }
+});
+
+test("the insurance desk keeps no Cap of its own: its screens caption with the shared Label (UI-34, Wave 6)", () => {
+  const ui = parse(path.join(REPO, INSURANCE_UI));
+  const declared = ui.statements.some((s) => ts.isFunctionDeclaration(s) && s.name?.text === "Cap");
+  expect(declared, `${INSURANCE_UI} declares no Cap`).toBe(false);
+  for (const file of INSURANCE_LABEL_FILES) {
+    const text = fs.readFileSync(path.join(REPO, file), "utf8");
+    expect(text, `${file}: no <Cap>`).not.toMatch(/<Cap\b/);
+    expect(text, `${file}: Label from the shared field module`).toMatch(/import \{[^}]*\bLabel\b[^}]*\} from "@\/components\/ui\/field"/);
   }
 });
 
@@ -201,6 +251,7 @@ test("every caption names the control that follows it", () => {
 });
 
 test("the 22 captions of the billing, insurance and pharmacy screens are all covered", () => {
+  // All 22 are <Label>s: the pharmacy's 8 since Wave 5, the billing screen's 6 and the insurance desk's 8 since Wave 6.
   const byFile: Record<string, string[]> = {};
   for (const c of captions()) (byFile[c.file] ??= []).push(c.text);
   expect(byFile).toEqual(EXPECTED);

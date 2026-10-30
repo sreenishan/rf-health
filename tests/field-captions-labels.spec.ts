@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { signInAs } from "./support/journey";
 import { pageShown, rx } from "./support/ui";
 
@@ -14,13 +14,19 @@ import { pageShown, rx } from "./support/ui";
  */
 
 /**
- * Every visible caption (`Cap`, a `label.microlabel`) in the page's main
- * content points at exactly one control, whose accessible name is the
- * caption. Returns the captions seen. (A caption inside a closed disclosure,
- * such as a line's Reverse form, is left to the static rule.)
+ * Every visible caption in `caps` points at exactly one control, whose
+ * accessible name is the caption. Returns the captions seen. By default the
+ * captions are the `Cap`s (a `label.microlabel`) in the page's main content;
+ * the billing Add Charge form (Wave 6) and the pharmacy forms (Wave 5) caption
+ * with the shared `Label` (UI-34), so their checks pass the form's own labels.
+ * (A caption inside a closed disclosure, such as a line's Reverse form, is
+ * left to the static rule.)
  */
-async function captionsNameTheirControls(page: Page, where: string): Promise<string[]> {
-  const caps = page.locator("main label.microlabel:visible");
+async function captionsNameTheirControls(
+  page: Page,
+  where: string,
+  caps: Locator = page.locator("main label.microlabel:visible")
+): Promise<string[]> {
   const n = await caps.count();
   const seen: string[] = [];
   for (let i = 0; i < n; i++) {
@@ -60,8 +66,8 @@ test("billing: the Add Charge captions name their fields", async ({ page }) => {
   await expect(form.getByLabel("Category", { exact: true })).toHaveAttribute("name", "category");
   await expect(form.getByLabel("Qty", { exact: true })).toHaveAttribute("name", "qty");
   await expect(form.getByLabel("Rate ₹", { exact: true })).toHaveAttribute("name", "rate");
-  const seen = await captionsNameTheirControls(page, "the billing screen");
-  expect(seen).toEqual(expect.arrayContaining(["Description", "Category", "Qty", "Rate ₹"]));
+  const seen = await captionsNameTheirControls(page, "the billing screen", form.locator("label:visible"));
+  expect(seen).toEqual(["Description", "Category", "Qty", "Rate ₹"]);
 });
 
 test("pharmacy: the Receive Batch and Raise an Indent captions name their fields", async ({ page }) => {
@@ -74,7 +80,12 @@ test("pharmacy: the Receive Batch and Raise an Indent captions name their fields
   await expect(receive.getByLabel("Batch No.", { exact: true })).toHaveAttribute("name", "batchNo");
   await expect(receive.getByLabel("Quantity", { exact: true })).toHaveAttribute("name", "qty");
   await expect(receive.getByLabel("Expiry", { exact: true })).toHaveAttribute("name", "expiryAt");
-  expect(await captionsNameTheirControls(page, "the stock screen")).toEqual(["Drug", "Batch No.", "Quantity", "Expiry"]);
+  expect(await captionsNameTheirControls(page, "the stock screen", receive.locator("label:visible"))).toEqual([
+    "Drug",
+    "Batch No.",
+    "Quantity",
+    "Expiry",
+  ]);
 
   await page.goto("/pharmacy/indents");
   await pageShown(page);
@@ -82,5 +93,5 @@ test("pharmacy: the Receive Batch and Raise an Indent captions name their fields
   await expect(indent.getByLabel("Ward", { exact: true })).toHaveAttribute("name", "wardId");
   await expect(indent.getByLabel("Drug", { exact: true })).toHaveAttribute("name", "drugId");
   await expect(indent.getByLabel("Quantity", { exact: true })).toHaveAttribute("name", "qtyRequested");
-  expect(await captionsNameTheirControls(page, "the indents screen")).toEqual(["Ward", "Drug", "Quantity"]);
+  expect(await captionsNameTheirControls(page, "the indents screen", indent.locator("label:visible"))).toEqual(["Ward", "Drug", "Quantity"]);
 });

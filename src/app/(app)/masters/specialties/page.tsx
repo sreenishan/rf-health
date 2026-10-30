@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { sql } from "drizzle-orm";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, Info, Layers, ListPlus, Plus, Save } from "lucide-react";
 import { db, consultant } from "@/lib/db";
 import { getSpecialties } from "@/lib/specialties";
 import {
@@ -12,15 +12,28 @@ import {
   parseSpecialtyFields,
   type SpecialtyField,
 } from "@/lib/templates";
-import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
-import { Table, THead, TBody, TR, TH, TD, TDCode } from "@/components/ui/table";
+import { Panel, EmptyState } from "@/components/ui/panel";
+import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
+import { STACK_652, stackCell } from "@/components/ui/stacked-table";
+import { cn } from "@/lib/utils";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { buttonVariants } from "@/components/ui/button";
+import { TextLink } from "@/components/ui/card";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
 import { Badge } from "@/components/ui/badge";
 import { moveSpecialtyField, saveSpecialty, saveSpecialtyField } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
+import {
+  ACTIONS_CELL,
+  EditAction,
+  EditLink,
+  FormFooter,
+  FormNote,
+  MasterColumns,
+  MastersHeader,
+  editingRow,
+} from "../_lib/section";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -33,14 +46,34 @@ function fieldShape(f: SpecialtyField): string {
   return type;
 }
 
-const editLink =
-  "-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline";
+/** A ticked choice drawn as a card: hairline at rest, the accent edge and ground once ticked (as Security's sign-in cards). */
+const CHECK_CARD =
+  "flex cursor-pointer items-start gap-[10px] rounded-control border border-line bg-surface p-[12px] hover:border-line-2 has-[:checked]:border-accent has-[:checked]:bg-accent-soft";
+
+/**
+ * The specialties list and the note fields are tables from 652px of list (STACK_652, 12px over their 640): beside the settings rail at
+ * 1024 and 1280 (about 660px with a scrollbar, cells on 8px sides there), and at 1440; stacked records on a phone
+ * and in a window of about 615-720px, where a 550-652px card would scroll it sideways or leave under 12px.
+ * The surgery badge and the Note Fields heading take two lines where they must, and a field's type and whether it
+ * is required share a cell (the type wraps in full instead of a one-line cut), so each needs at most about 640px
+ * beside the rail. Both keep the row's width until 1700px (MasterColumns `wide`), rather than two thirds of it at 1536.
+ * The badges, the counts, the order buttons and Edit never go behind a sideways scroll.
+ */
+const S = STACK_652;
+const F = STACK_652;
+/** A figure: right-aligned in the table column, under its caption in a stacked record. */
+const NUM = "tnum tabular-nums @min-[652px]:text-right";
 
 /**
  * Specialties: the departments consultants, visits and appointments are filed
  * under. Each one names the template its clinical notes are written in, whether
  * it performs surgery, and the clinical fields its notes ask for beyond the
  * template. Nothing else in the system is specialty-specific.
+ *
+ * Presentation only: the columns (Specialty, Note Template, Surgery, Status,
+ * Consultants, Note Fields), the forms, their fields and actions are as before.
+ * Laid out on the Masters section pieces (_lib/section.tsx); neither form is
+ * pinned beside its list (each is taller than a small window).
  */
 export default async function MastersSpecialtiesPage({
   searchParams,
@@ -72,69 +105,92 @@ export default async function MastersSpecialtiesPage({
 
   return (
     <>
-      <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
+      <MastersHeader
+        section="/masters/specialties"
+        subtitle="The departments consultants, visits and appointments are filed under"
+      />
       <MastersNav active="/masters/specialties" />
 
-      <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-12 2xl:col-span-8">
+      <MasterColumns
+        pin={false}
+        wide
+        list={
           <Panel
             title={`Specialties (${rows.length})`}
-            actions={inactiveCount > 0 ? <span className="text-[12.5px] text-ink-3">{inactiveCount} inactive</span> : undefined}
+            actions={
+              inactiveCount > 0 ? (
+                <Badge tone="neutral" dot>
+                  {`${inactiveCount} inactive`}
+                </Badge>
+              ) : undefined
+            }
             bodyClassName="p-0"
           >
             {rows.length === 0 ? (
               <EmptyState
+                icon={<Layers strokeWidth={1.75} />}
                 title="No specialties"
                 message="Add the first specialty with the Add Specialty form. Consultants and visits are filed under a specialty."
               />
             ) : (
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Specialty</TH>
-                    <TH>Note Template</TH>
-                    <TH>Surgery</TH>
-                    <TH>Status</TH>
-                    <TH numeric>Consultants</TH>
-                    <TH numeric>Note Fields</TH>
-                    <TH srLabel="Actions" />
-                  </TR>
-                </THead>
-                <TBody>
-                  {rows.map((r) => (
-                    <TR key={r.id}>
-                      <TD className="font-medium">
-                        <span className={r.active ? undefined : "text-ink-3"}>{r.name}</span>
-                      </TD>
-                      <TD className="text-ink-2">{templateLabel(r.templateKey)}</TD>
-                      <TD>
-                        {r.performsSurgery ? (
-                          <Badge tone="info">Performs surgery</Badge>
-                        ) : (
-                          <span className="text-ink-3">No</span>
-                        )}
-                      </TD>
-                      <TD>
-                        <Badge tone={r.active ? "ok" : "neutral"} dot>
-                          {r.active ? "Active" : "Inactive"}
-                        </Badge>
-                      </TD>
-                      <TD numeric>{perSpecialty.get(r.name) ?? 0}</TD>
-                      <TD numeric>{parseSpecialtyFields(r.templateFields).filter((f) => f.active).length}</TD>
-                      <TD>
-                        <Link href={`/masters/specialties?edit=${r.id}`} aria-label={`Edit ${r.name}`} className={editLink}>
-                          Edit
-                        </Link>
-                      </TD>
+              <div className="@container">
+                <Table role="table" className={S.table}>
+                  <THead role="rowgroup" className={S.head}>
+                    <TR role="row">
+                      <TH role="columnheader">Specialty</TH>
+                      <TH role="columnheader">Note Template</TH>
+                      <TH role="columnheader">Surgery</TH>
+                      <TH role="columnheader">Status</TH>
+                      <TH role="columnheader" numeric>
+                        Consultants
+                      </TH>
+                      <TH role="columnheader" numeric className="whitespace-normal">
+                        Note Fields
+                      </TH>
+                      <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
                     </TR>
-                  ))}
-                </TBody>
-              </Table>
+                  </THead>
+                  <TBody role="rowgroup" className={S.body}>
+                    {rows.map((r) => (
+                      <TR key={r.id} role="row" {...editingRow(r.id === editing?.id, S.row)}>
+                        <td role="cell" className={stackCell(S, { full: true }, "font-medium")}>
+                          <span className={r.active ? undefined : "text-ink-3"}>{r.name}</span>
+                        </td>
+                        <td role="cell" data-label="Note Template" className={stackCell(S, { label: true }, "text-label text-ink-2")}>
+                          {templateLabel(r.templateKey)}
+                        </td>
+                        <td role="cell" data-label="Surgery" className={stackCell(S, { label: true })}>
+                          {r.performsSurgery ? (
+                            <Badge tone="info" className="@max-[760px]:whitespace-normal">
+                              Performs surgery
+                            </Badge>
+                          ) : (
+                            <span className="text-ink-3">No</span>
+                          )}
+                        </td>
+                        <td role="cell" data-label="Status" className={stackCell(S, { label: true })}>
+                          <Badge tone={r.active ? "ok" : "neutral"} dot>
+                            {r.active ? "Active" : "Inactive"}
+                          </Badge>
+                        </td>
+                        <td role="cell" data-label="Consultants" className={stackCell(S, { label: true }, NUM)}>
+                          {perSpecialty.get(r.name) ?? 0}
+                        </td>
+                        <td role="cell" data-label="Note Fields" className={stackCell(S, { label: true }, NUM)}>
+                          {parseSpecialtyFields(r.templateFields).filter((f) => f.active).length}
+                        </td>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[652px]:w-[1%]")}>
+                          <EditLink section="/masters/specialties" id={r.id} name={r.name} />
+                        </td>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </div>
             )}
           </Panel>
-        </div>
-
-        <div className="col-span-12 max-w-[720px] 2xl:col-span-4 2xl:max-w-none">
+        }
+        form={
           <Panel title={editing ? `Edit ${editing.name}` : "Add Specialty"}>
             <form action={saveSpecialty} key={editing?.id ?? "new"}>
               {editing && <input type="hidden" name="id" value={editing.id} />}
@@ -185,7 +241,7 @@ export default async function MastersSpecialtiesPage({
                   </Select>
                 </Field>
                 <div className="col-span-12">
-                  <label className="flex cursor-pointer items-start gap-[10px] rounded-[8px] border border-line bg-white p-[12px] has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
+                  <label className={CHECK_CARD}>
                     <input
                       type="checkbox"
                       name="performsSurgery"
@@ -193,39 +249,44 @@ export default async function MastersSpecialtiesPage({
                       className="mt-[2px] h-[16px] w-[16px] shrink-0 accent-[var(--color-accent)]"
                     />
                     <span>
-                      <span className="block text-[13.5px] font-medium text-ink">Performs surgery</span>
-                      <span className="mt-[2px] block text-[12px] leading-[16px] text-ink-3">
+                      <span className="block text-body font-medium text-ink">Performs surgery</span>
+                      <span className="mt-[2px] block text-caption text-ink-3">
                         Tick for a specialty that operates or performs procedures. Leave clear for one that does not.
                       </span>
                     </span>
                   </label>
                 </div>
               </FieldGrid>
-              <p className="mt-[12px] text-[12px] leading-[18px] text-ink-3">
+              <FormNote>
                 A visit bills its consultation fee from the service named after the specialty, such as
                 &ldquo;{editing?.name ?? "Specialty"} Consultation&rdquo;, in{" "}
-                <Link href="/masters/services" className="font-medium text-accent hover:underline">
-                  Services &amp; Tariffs
-                </Link>
+                <TextLink href="/masters/services">Services &amp; Tariffs</TextLink>
                 . Add one for a new specialty.
                 {!editing && " Once it is added, Edit opens the fields its notes ask for beyond the template."}
-              </p>
-              <div className="mt-3 flex justify-end border-t border-line pt-3">
-                <SubmitButton>{editing ? "Save Changes" : "Add Specialty"}</SubmitButton>
-              </div>
+              </FormNote>
+              <FormFooter>
+                <SubmitButton>
+                  {editing ? <Save size={15} strokeWidth={2} aria-hidden /> : <Plus size={15} strokeWidth={2} aria-hidden />}
+                  {editing ? "Save Changes" : "Add Specialty"}
+                </SubmitButton>
+              </FormFooter>
             </form>
           </Panel>
-        </div>
-      </div>
+        }
+      />
 
+      {/* The specialty's own note fields; a field's Edit link lands on #field-form. */}
       {editing && (
-        <div className="mt-4 grid grid-cols-12 gap-4">
-          {/* ── The specialty's own note fields ─────────────────────────── */}
-          <div className="col-span-12 2xl:col-span-8">
+        <MasterColumns
+          className="mt-[20px]"
+          formId="field-form"
+          pin={false}
+          wide
+          list={
             <Panel
               title={`${editing.name} Note Fields (${fields.length})`}
               actions={
-                <span className="text-[12.5px] text-ink-3">
+                <span className="text-label text-ink-3 tnum">
                   {activeFields} of {FIELD_LIMITS.active} active
                 </span>
               }
@@ -233,55 +294,71 @@ export default async function MastersSpecialtiesPage({
             >
               {fields.length === 0 ? (
                 <EmptyState
+                  icon={<ListPlus strokeWidth={1.75} />}
                   title="No note fields"
                   message={`${editing.name} notes have only their template's sections. Add a field with the Add Note Field form, such as a measurement this specialty records at every visit.`}
                 />
               ) : (
                 <>
-                  <p className="border-b border-line px-[20px] py-[10px] text-[12px] leading-[18px] text-ink-3">
-                    Active fields appear on new {editing.name} consultation and ward round notes, in this
-                    order, after the template&rsquo;s sections. Fields are never deleted: deactivate one to
-                    stop asking for it. Notes already written keep the fields they were written with.
+                  <p className="flex items-start gap-[6px] border-b border-line bg-surface-3 px-gutter py-[10px] text-caption text-ink-3">
+                    <Info size={14} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0" />
+                    <span>
+                      Active fields appear on new {editing.name} consultation and ward round notes, in this
+                      order, after the template&rsquo;s sections. Fields are never deleted: deactivate one to
+                      stop asking for it. Notes already written keep the fields they were written with.
+                    </span>
                   </p>
-                  <Table>
-                    <THead>
-                      <TR>
-                        <TH numeric className="w-[48px]">
+                  <div className="@container">
+                  <Table role="table" className={F.table}>
+                    <THead role="rowgroup" className={F.head}>
+                      <TR role="row">
+                        <TH role="columnheader" numeric className="w-[1%]">
                           #
                         </TH>
-                        <TH>Field</TH>
-                        <TH>Key</TH>
-                        <TH>Type</TH>
-                        <TH>Required</TH>
-                        <TH>Status</TH>
-                        <TH>Order</TH>
-                        <TH srLabel="Actions" />
+                        <TH role="columnheader">Field</TH>
+                        <TH role="columnheader">Key</TH>
+                        <TH role="columnheader" className="whitespace-normal">
+                          Type / Required
+                        </TH>
+                        <TH role="columnheader">Status</TH>
+                        <TH role="columnheader">Order</TH>
+                        <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
                       </TR>
                     </THead>
-                    <TBody>
+                    <TBody role="rowgroup" className={F.body}>
                       {fields.map((f, i) => (
-                        <TR key={f.key}>
-                          <TD numeric className="text-ink-3">
+                        <TR key={f.key} role="row" {...editingRow(f.key === editingField?.key, F.row)}>
+                          <td
+                            role="cell"
+                            data-label="#"
+                            className={stackCell(F, { label: true }, "tnum tabular-nums text-ink-3 @min-[652px]:text-right")}
+                          >
                             {i + 1}
-                          </TD>
-                          <TD className="font-medium">
+                          </td>
+                          {/* The field's name leads a stacked record (order applies to the grid only). */}
+                          <td role="cell" className={stackCell(F, { full: true }, "order-first font-medium @min-[652px]:order-none")}>
                             <span className={f.active ? undefined : "text-ink-3"}>{f.label}</span>
-                          </TD>
-                          <TDCode>{f.key}</TDCode>
-                          <TD className="text-ink-2">
-                            <span className="block max-w-[280px] truncate" title={fieldShape(f)}>
-                              {fieldShape(f)}
+                          </td>
+                          <td
+                            role="cell"
+                            data-label="Key"
+                            className={stackCell(F, { label: true }, "font-mono text-label tnum text-ink-2 @min-[652px]:whitespace-nowrap")}
+                          >
+                            {f.key}
+                          </td>
+                          {/* The type with its options, in full (it wraps), and whether the field is required under it. */}
+                          <td role="cell" data-label="Type / Required" className={stackCell(F, { label: true }, "text-label text-ink-2")}>
+                            <span className="block @min-[652px]:max-w-[280px]">{fieldShape(f)}</span>
+                            <span className={cn("mt-[2px] block", f.required ? "font-medium text-ink" : "text-ink-3")}>
+                              {f.required ? "Required" : "Optional"}
                             </span>
-                          </TD>
-                          <TD className={f.required ? "text-ink" : "text-ink-3"}>
-                            {f.required ? "Required" : "Optional"}
-                          </TD>
-                          <TD>
+                          </td>
+                          <td role="cell" data-label="Status" className={stackCell(F, { label: true })}>
                             <Badge tone={f.active ? "ok" : "neutral"} dot>
                               {f.active ? "Active" : "Inactive"}
                             </Badge>
-                          </TD>
-                          <TD>
+                          </td>
+                          <td role="cell" data-label="Order" className={stackCell(F, { label: true })}>
                             <div className="flex items-center gap-[4px]">
                               {(["up", "down"] as const).map((direction) => (
                                 <form key={direction} action={moveSpecialtyField}>
@@ -302,26 +379,23 @@ export default async function MastersSpecialtiesPage({
                                 </form>
                               ))}
                             </div>
-                          </TD>
-                          <TD>
-                            <Link
-                              href={`${fieldsHref}&field=${encodeURIComponent(f.key)}`}
-                              aria-label={`Edit field ${f.label}`}
-                              className={editLink}
-                            >
-                              Edit
-                            </Link>
-                          </TD>
+                          </td>
+                          <td role="cell" className={stackCell(F, { end: true }, "@min-[652px]:w-[1%]")}>
+                            <EditAction
+                              href={`${fieldsHref}&field=${encodeURIComponent(f.key)}#field-form`}
+                              label={`Edit field ${f.label}`}
+                            />
+                          </td>
                         </TR>
                       ))}
                     </TBody>
                   </Table>
+                  </div>
                 </>
               )}
             </Panel>
-          </div>
-
-          <div className="col-span-12 max-w-[720px] 2xl:col-span-4 2xl:max-w-none">
+          }
+          form={
             <Panel title={editingField ? `Edit Field: ${editingField.label}` : "Add Note Field"}>
               <form action={saveSpecialtyField} key={editingField?.key ?? "new-field"}>
                 <input type="hidden" name="specialtyId" value={editing.id} />
@@ -392,7 +466,7 @@ export default async function MastersSpecialtiesPage({
                     </Field>
                   )}
                   <div className="col-span-12">
-                    <label className="flex cursor-pointer items-start gap-[10px] rounded-[8px] border border-line bg-white p-[12px] has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
+                    <label className={CHECK_CARD}>
                       <input
                         type="checkbox"
                         name="required"
@@ -400,26 +474,29 @@ export default async function MastersSpecialtiesPage({
                         className="mt-[2px] h-[16px] w-[16px] shrink-0 accent-[var(--color-accent)]"
                       />
                       <span>
-                        <span className="block text-[13.5px] font-medium text-ink">Required</span>
-                        <span className="mt-[2px] block text-[12px] leading-[16px] text-ink-3">
+                        <span className="block text-body font-medium text-ink">Required</span>
+                        <span className="mt-[2px] block text-caption text-ink-3">
                           A note cannot be signed until the doctor fills it in.
                         </span>
                       </span>
                     </label>
                   </div>
                 </FieldGrid>
-                <div className="mt-3 flex flex-wrap justify-end gap-2 border-t border-line pt-3">
+                <FormFooter>
                   {editingField && (
                     <Link href={fieldsHref} className={buttonVariants({ variant: "secondary" })}>
                       Cancel
                     </Link>
                   )}
-                  <SubmitButton>{editingField ? "Save Field" : "Add Field"}</SubmitButton>
-                </div>
+                  <SubmitButton>
+                    {editingField ? <Save size={15} strokeWidth={2} aria-hidden /> : <Plus size={15} strokeWidth={2} aria-hidden />}
+                    {editingField ? "Save Field" : "Add Field"}
+                  </SubmitButton>
+                </FormFooter>
               </form>
             </Panel>
-          </div>
-        </div>
+          }
+        />
       )}
     </>
   );

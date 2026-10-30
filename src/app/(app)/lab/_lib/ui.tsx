@@ -20,40 +20,6 @@ export function StageBadge({ stage }: { stage: LabStage }) {
 }
 
 /**
- * Label/value line for the reference cards in the right rail — what was
- * ordered, what was drawn, who released it. Reads as a spec sheet: caption
- * left, fact right, hairline between.
- */
-export function RailRow({
-  label,
-  value,
-  tone = "default",
-}: {
-  label: string;
-  value: React.ReactNode;
-  tone?: "default" | "warn" | "muted";
-}) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 py-[6px] text-[12px] leading-snug">
-      <dt className="shrink-0 text-ink-3">{label}</dt>
-      <dd
-        className={cn(
-          "tnum min-w-0 text-right font-medium",
-          tone === "warn" ? "text-warn" : tone === "muted" ? "text-ink-3" : "text-ink"
-        )}
-      >
-        {value}
-      </dd>
-    </div>
-  );
-}
-
-/** The hairline-divided list the rail rows sit in. */
-export function RailList({ children }: { children: React.ReactNode }) {
-  return <dl className="divide-y divide-line">{children}</dl>;
-}
-
-/**
  * The abnormality marker.
  *
  * Colour alone would vanish on the laser printer in the ward, so the mark is a
@@ -101,8 +67,13 @@ export function FlagMark({
   );
 }
 
+/**
+ * One line each from 860px of a list's card. In a narrower card a mark may take two lines where the column needs
+ * it, breaking only between its parts ("C *" beside the icon, then "1 critical"), never inside a word or between
+ * a letter and its count.
+ */
 const MARK =
-  "inline-flex items-center gap-1 whitespace-nowrap rounded-[3px] border px-1.5 py-[2px] text-[10.5px] font-semibold leading-none tracking-[0.04em]";
+  "inline-flex items-center gap-1 whitespace-nowrap rounded-[3px] border px-1.5 py-[2px] text-[10.5px] font-semibold leading-none tracking-[0.04em] @max-[860px]:flex-wrap";
 
 /**
  * A critical value on a list (UI-04): its own red mark, with an icon and
@@ -125,7 +96,7 @@ export function CriticalMark({ count, className }: { count: number; className?: 
  * as colour, as on the report.
  */
 export function FlagSummary({ flags, abnormal, total }: { flags: FlagCounts; abnormal: number; total: number }) {
-  if (abnormal === 0) return <span className="text-[12px] text-ink-3">All within range</span>;
+  if (abnormal === 0) return <span className="text-caption text-ink-3">All within range</span>;
   const others: [string, number, string][] = [
     ["H", flags.high, "High"],
     ["L", flags.low, "Low"],
@@ -135,13 +106,14 @@ export function FlagSummary({ flags, abnormal, total }: { flags: FlagCounts; abn
     <span
       data-flag-summary
       data-critical={flags.critical}
-      className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] font-medium"
+      className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption font-medium"
     >
       {flags.critical > 0 && <CriticalMark count={flags.critical} />}
       {others
         .filter(([, n]) => n > 0)
         .map(([mark, n, label]) => (
-          <span key={mark} title={`${n} ${label}`} className={cn(MARK, "border-warn-border bg-warn-soft text-warn")}>
+          // A warn mark is one unit ("H 2"): its letter never parts from its count.
+          <span key={mark} title={`${n} ${label}`} className={cn(MARK, "border-warn-border bg-warn-soft text-warn @max-[860px]:flex-nowrap")}>
             <span className="tnum">{mark}</span>
             {n}
           </span>
@@ -153,6 +125,10 @@ export function FlagSummary({ flags, abnormal, total }: { flags: FlagCounts; abn
   );
 }
 
-/** A list row holding a critical value: tinted, with a red edge on its first cell. */
-export const CRITICAL_ROW =
-  "bg-critical-soft/60 [&>td:first-child]:shadow-[inset_3px_0_0_var(--color-critical)]";
+/**
+ * A list row holding a critical value: tinted. Its red edge comes from the row's stacked-table set
+ * (`S.critical`, src/components/ui/stacked-table.ts): on the first cell in the table, on the record itself once
+ * the row is a stacked record (on the first cell there it would sit over the patient's name). Pointing at it deepens
+ * the same red, never the list's amber or grey hover.
+ */
+export const CRITICAL_ROW = "bg-critical-soft/60 hover:bg-critical-soft";

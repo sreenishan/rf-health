@@ -1,18 +1,35 @@
-import Link from "next/link";
 import { asc } from "drizzle-orm";
+import { Plus, Save, Stethoscope } from "lucide-react";
 import { db, consultant } from "@/lib/db";
 import { getSpecialties } from "@/lib/specialties";
-import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Panel, EmptyState } from "@/components/ui/panel";
+import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
+import { STACK_550, stackCell } from "@/components/ui/stacked-table";
+import { RefUnits } from "@/components/nowrap-units";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
 import { Badge } from "@/components/ui/badge";
 import { saveConsultant } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
+import {
+  ACTIONS_CELL,
+  EditLink,
+  FormFooter,
+  MasterColumns,
+  MastersHeader,
+  editingRow,
+} from "../_lib/section";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 660px with a scrollbar, cells on 8px sides), at 1440, and
+ * at 1536 where the form takes a third of the row (about 609px); stacked records on a phone. The name and the qualification wrap, a department longer than its column wraps inside its pill,
+ * and the registration number may break after a "/", so it needs at most about 560px.
+ */
+const S = STACK_550;
 
 export default async function MastersConsultantsPage({
   searchParams,
@@ -31,54 +48,64 @@ export default async function MastersConsultantsPage({
 
   return (
     <>
-      <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
+      <MastersHeader
+        section="/masters/consultants"
+        subtitle="Every consultant, their department, qualification and registration number"
+      />
       <MastersNav active="/masters/consultants" />
 
-      <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-12 2xl:col-span-8">
+      <MasterColumns
+        list={
           <Panel title={`Consultants (${rows.length})`} bodyClassName="p-0">
             {rows.length === 0 ? (
-              <EmptyState title="No consultants" message="Add the first consultant with the Add Consultant form." />
+              <EmptyState
+                icon={<Stethoscope strokeWidth={1.75} />}
+                title="No consultants"
+                message="Add the first consultant with the Add Consultant form."
+              />
             ) : (
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Name</TH>
-                    <TH>Department</TH>
-                    <TH>Qualification</TH>
-                    <TH>Reg. No.</TH>
-                    <TH>
-                      <span className="sr-only">Actions</span>
-                    </TH>
-                  </TR>
-                </THead>
-                <TBody>
-                  {rows.map((r) => (
-                    <TR key={r.id}>
-                      <TD className="font-medium">{r.name}</TD>
-                      <TD>
-                        <Badge tone="neutral">{r.department}</Badge>
-                      </TD>
-                      <TD className="text-ink-2">{r.qualification}</TD>
-                      <TD className="tnum">{r.regNo}</TD>
-                      <TD>
-                        <Link
-                          href={`/masters/consultants?edit=${r.id}`}
-                          aria-label={`Edit ${r.name}`}
-                          className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
-                        >
-                          Edit
-                        </Link>
-                      </TD>
+              // A table from 550px of list, stacked records on a phone (STACK_550): the qualification, the
+              // registration number and Edit never go behind a sideways scroll.
+              <div className="@container">
+                <Table role="table" className={S.table}>
+                  <THead role="rowgroup" className={S.head}>
+                    <TR role="row">
+                      <TH role="columnheader">Name</TH>
+                      <TH role="columnheader">Department</TH>
+                      <TH role="columnheader">Qualification</TH>
+                      <TH role="columnheader">Reg. No.</TH>
+                      <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
                     </TR>
-                  ))}
-                </TBody>
-              </Table>
+                  </THead>
+                  <TBody role="rowgroup" className={S.body}>
+                    {rows.map((r) => (
+                      <TR key={r.id} role="row" {...editingRow(editing?.id === r.id, S.row)}>
+                        <td role="cell" className={stackCell(S, { full: true }, "font-medium")}>
+                          {r.name}
+                        </td>
+                        <td role="cell" data-label="Department" className={stackCell(S, { label: true })}>
+                          <Badge tone="neutral" className="whitespace-normal">
+                            {r.department}
+                          </Badge>
+                        </td>
+                        <td role="cell" data-label="Qualification" className={stackCell(S, { label: true }, "text-ink-2")}>
+                          {r.qualification}
+                        </td>
+                        <td role="cell" data-label="Reg. No." className={stackCell(S, { label: true }, "tnum text-ink-2")}>
+                          <RefUnits value={r.regNo} />
+                        </td>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[550px]:w-[1%]")}>
+                          <EditLink section="/masters/consultants" id={r.id} name={r.name} />
+                        </td>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </div>
             )}
           </Panel>
-        </div>
-
-        <div className="col-span-12 max-w-[720px] 2xl:col-span-4 2xl:max-w-none">
+        }
+        form={
           <Panel title={editing ? `Edit ${editing.name}` : "Add Consultant"}>
             <form action={saveConsultant} key={editing?.id ?? "new"}>
               <SubmissionToken />
@@ -111,13 +138,16 @@ export default async function MastersConsultantsPage({
                   <Input name="photoUrl" defaultValue={editing?.photoUrl ?? ""} />
                 </Field>
               </FieldGrid>
-              <div className="mt-4 flex justify-end border-t border-line pt-3">
-                <SubmitButton>{editing ? "Save Changes" : "Add Consultant"}</SubmitButton>
-              </div>
+              <FormFooter>
+                <SubmitButton>
+                  {editing ? <Save size={15} strokeWidth={2} aria-hidden /> : <Plus size={15} strokeWidth={2} aria-hidden />}
+                  {editing ? "Save Changes" : "Add Consultant"}
+                </SubmitButton>
+              </FormFooter>
             </form>
           </Panel>
-        </div>
-      </div>
+        }
+      />
     </>
   );
 }

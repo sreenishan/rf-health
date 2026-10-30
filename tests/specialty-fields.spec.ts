@@ -89,7 +89,7 @@ async function specialtyForm(page: Page) {
   const edit = page.getByRole("link", { name: `Edit ${SPECIALTY}`, exact: true });
   if ((await edit.count()) > 0) {
     await edit.click();
-    await page.waitForURL(/\/masters\/specialties\?edit=\d+$/);
+    await page.waitForURL(/\/masters\/specialties\?edit=\d+(?:#edit-form)?$/);
     return { form: panel(page, `Edit ${SPECIALTY}`).locator("form"), isNew: false };
   }
   return { form: panel(page, "Add Specialty").locator("form"), isNew: true };
@@ -100,7 +100,7 @@ async function openCardiologyFields(page: Page) {
   await page.goto("/masters/specialties");
   await pageShown(page);
   await page.getByRole("link", { name: `Edit ${SPECIALTY}`, exact: true }).click();
-  await page.waitForURL(/\/masters\/specialties\?edit=\d+$/);
+  await page.waitForURL(/\/masters\/specialties\?edit=\d+(?:#edit-form)?$/);
 }
 
 function fieldRow(page: Page, label: string): Locator {
@@ -185,7 +185,8 @@ test("administrator gives Cardiology a required number field and a list field", 
   const consultantExists = (await editConsultant.count()) > 0;
   if (consultantExists) {
     await editConsultant.click();
-    await page.waitForURL(/\/masters\/consultants\?edit=\d+$/);
+    // The Edit link jumps to the form (UI-38).
+    await page.waitForURL(/\/masters\/consultants\?edit=\d+(?:#edit-form)?$/);
   }
   const cform = panel(page, consultantExists ? `Edit ${CONSULTANT.name}` : "Add Consultant").locator("form");
   await cform.getByRole("textbox", { name: "Name", exact: true }).fill(CONSULTANT.name);

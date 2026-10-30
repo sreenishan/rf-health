@@ -1,18 +1,42 @@
-import Link from "next/link";
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, sql } from "drizzle-orm";
+import { Hotel, Plus, Save } from "lucide-react";
 import { db, ward, bed } from "@/lib/db";
 import { inr } from "@/lib/money";
-import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Panel, EmptyState } from "@/components/ui/panel";
+import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
+import { STACK_550, stackCell } from "@/components/ui/stacked-table";
+import { cn } from "@/lib/utils";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
 import { saveWard } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
+import {
+  ACTIONS_CELL,
+  EditLink,
+  FormFooter,
+  FormNote,
+  MasterColumns,
+  MastersHeader,
+  editingRow,
+} from "../_lib/section";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 660px with a scrollbar, cells on 8px sides), at 1440, and
+ * at 1536 where the form takes a third of the row (about 609px); stacked records on a phone. Its names wrap, so it needs about 480px.
+ */
+const S = STACK_550;
+/** A figure: right-aligned in the table column, under its caption in a stacked record. */
+const NUM = "tnum tabular-nums @min-[550px]:text-right";
+
+/**
+ * Wards: each ward's room type, its daily bed rate and how many beds it holds. The list, then the Add or Edit
+ * form (beside it from 2xl), on the Masters section pieces (_lib/section.tsx). Presentation only: the rows, the
+ * form, its fields and its one-time submission token are as before.
+ */
 export default async function MastersWardsPage({
   searchParams,
 }: {
@@ -30,52 +54,63 @@ export default async function MastersWardsPage({
 
   return (
     <>
-      <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
+      <MastersHeader section="/masters/wards" subtitle="Each ward's room type, daily rate and beds" />
       <MastersNav active="/masters/wards" />
 
-      <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-12 2xl:col-span-8">
+      <MasterColumns
+        list={
           <Panel title={`Wards (${rows.length})`} bodyClassName="p-0">
             {rows.length === 0 ? (
-              <EmptyState title="No wards" message="Add the first ward with the Add Ward form." />
+              <EmptyState
+                icon={<Hotel strokeWidth={1.75} />}
+                title="No wards"
+                message="Add the first ward with the Add Ward form."
+              />
             ) : (
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Ward</TH>
-                    <TH>Room Type</TH>
-                    <TH numeric>Daily Rate</TH>
-                    <TH numeric>Beds</TH>
-                    <TH>
-                      <span className="sr-only">Actions</span>
-                    </TH>
-                  </TR>
-                </THead>
-                <TBody>
-                  {rows.map((r) => (
-                    <TR key={r.id}>
-                      <TD className="font-medium">{r.name}</TD>
-                      <TD>{r.roomType}</TD>
-                      <TD numeric>{inr(r.dailyRate)}</TD>
-                      <TD numeric>{counts.get(r.id) ?? 0}</TD>
-                      <TD>
-                        <Link
-                          href={`/masters/wards?edit=${r.id}`}
-                          aria-label={`Edit ${r.name}`}
-                          className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
-                        >
-                          Edit
-                        </Link>
-                      </TD>
+              // A table from 550px of list, stacked records on a phone (STACK_550): Edit never goes behind a
+              // sideways scroll.
+              <div className="@container">
+                <Table role="table" className={S.table}>
+                  <THead role="rowgroup" className={S.head}>
+                    <TR role="row">
+                      <TH role="columnheader">Ward</TH>
+                      <TH role="columnheader">Room Type</TH>
+                      <TH role="columnheader" numeric>
+                        Daily Rate
+                      </TH>
+                      <TH role="columnheader" numeric>
+                        Beds
+                      </TH>
+                      <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
                     </TR>
-                  ))}
-                </TBody>
-              </Table>
+                  </THead>
+                  <TBody role="rowgroup" className={S.body}>
+                    {rows.map((r) => (
+                      <TR key={r.id} role="row" {...editingRow(r.id === editing?.id, S.row)}>
+                        <td role="cell" className={stackCell(S, { full: true }, "font-medium")}>
+                          {r.name}
+                        </td>
+                        <td role="cell" data-label="Room Type" className={stackCell(S, { label: true }, "text-ink-2 @min-[550px]:whitespace-nowrap")}>
+                          {r.roomType}
+                        </td>
+                        <td role="cell" data-label="Daily Rate" className={stackCell(S, { label: true }, cn(NUM, "font-medium"))}>
+                          {inr(r.dailyRate)}
+                        </td>
+                        <td role="cell" data-label="Beds" className={stackCell(S, { label: true }, cn(NUM, "text-ink-2"))}>
+                          {counts.get(r.id) ?? 0}
+                        </td>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[550px]:w-[1%]")}>
+                          <EditLink section="/masters/wards" id={r.id} name={r.name} />
+                        </td>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </div>
             )}
           </Panel>
-        </div>
-
-        <div className="col-span-12 max-w-[720px] 2xl:col-span-4 2xl:max-w-none">
+        }
+        form={
           <Panel title={editing ? `Edit ${editing.name}` : "Add Ward"}>
             <form action={saveWard} key={editing?.id ?? "new"}>
               <SubmissionToken />
@@ -91,16 +126,17 @@ export default async function MastersWardsPage({
                   <Input name="dailyRate" type="number" min={0} defaultValue={editing?.dailyRate} required />
                 </Field>
               </FieldGrid>
-              <p className="mt-2 text-[11px] text-ink-3">
-                A rate change applies to the next bed-day posted, never to a charge already billed.
-              </p>
-              <div className="mt-3 flex justify-end border-t border-line pt-3">
-                <SubmitButton>{editing ? "Save Changes" : "Add Ward"}</SubmitButton>
-              </div>
+              <FormNote>A rate change applies to the next bed-day posted, never to a charge already billed.</FormNote>
+              <FormFooter>
+                <SubmitButton>
+                  {editing ? <Save size={15} strokeWidth={2} aria-hidden /> : <Plus size={15} strokeWidth={2} aria-hidden />}
+                  {editing ? "Save Changes" : "Add Ward"}
+                </SubmitButton>
+              </FormFooter>
             </form>
           </Panel>
-        </div>
-      </div>
+        }
+      />
     </>
   );
 }

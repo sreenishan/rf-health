@@ -236,7 +236,7 @@ export async function enterResults(fd: FormData) {
   revalidatePath("/lab/results");
   revalidatePath(`/lab/results/${labOrderId}`);
   if (outcome.kind === "saved") {
-    await flash("Results saved. The report now awaits pathologist release.");
+    await flash("Results saved. The report now awaits release by the laboratory.");
   } else if (outcome.kind === "already") {
     await flash("Already recorded. Results for this order were entered earlier.", "info");
   } else if (outcome.kind === "no-sample") {

@@ -1,4 +1,5 @@
 import { expect, test, type APIResponse, type Locator, type Page } from "@playwright/test";
+import { generateFinalBill } from "./support/final-bill";
 import { ALREADY_SENT, SUBMISSION_FIELD } from "../src/lib/submission-token";
 import { fillRemainingRequired, pageShown, panel, rowFor, rx, startDischarge } from "./support/ui";
 import { assertPasswordWritesAllowed, freshPassword } from "./support/passwords";
@@ -519,7 +520,7 @@ test("an OPD visit: pre-auth, note, orders, addendum, radiology desk, part dispe
       await open(page, bill);
       await expect(postedLines(page, "X-Ray Chest PA View")).toHaveCount(1);
       await expect(postedLines(page, "X-Ray Limb / Joint")).toHaveCount(1);
-      await page.getByRole("button", { name: "Generate Final Bill" }).click();
+      await generateFinalBill(page);
       await page.waitForURL(new RegExp(`/print/bill/${v.encounterId}$`));
     });
   }
@@ -939,7 +940,9 @@ test("a surgery, a received batch, a ward indent, new masters rows and a field m
       await expect(page.getByText("Specialty saved.").first()).toBeVisible();
     }
     await open(page, "/masters/specialties");
-    const href = (await page.getByRole("link", { name: `Edit ${name}`, exact: true }).getAttribute("href"))!;
+    // The Edit link jumps to its form (#edit-form, UI-38). Opened again from that same address it would only
+    // scroll, not reload, leaving the forms as the last action left them: open the address without it.
+    const href = (await page.getByRole("link", { name: `Edit ${name}`, exact: true }).getAttribute("href"))!.split("#")[0];
     const fieldsTable = () => panel(page, /Note Fields/).locator("tbody tr");
     const order = async () => {
       await open(page, href);

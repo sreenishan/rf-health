@@ -1,20 +1,33 @@
-import Link from "next/link";
-import { asc, eq } from "drizzle-orm";
+import { asc } from "drizzle-orm";
+import { Plus, ReceiptText, Save } from "lucide-react";
 import { db, service } from "@/lib/db";
 import { BILL_CATEGORIES } from "@/lib/constants";
 import { inr } from "@/lib/money";
-import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Panel, EmptyState } from "@/components/ui/panel";
+import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
+import { STACK_550, stackCell } from "@/components/ui/stacked-table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
 import { Badge } from "@/components/ui/badge";
 import { saveService } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
+import { ACTIONS_CELL, EditLink, FormFooter, MasterColumns, MastersHeader, editingRow } from "../_lib/section";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 660px with a scrollbar, cells on 8px sides), at 1440, and
+ * at 1536 where the form takes a third of the row (about 609px); stacked records on a phone. Its names wrap, so it needs about 450px.
+ */
+const S = STACK_550;
+
+/**
+ * Services & Tariffs: every chargeable service, its bill category and its rate. The list, then the Add or Edit
+ * form (beside it from 2xl), on the Masters section pieces (_lib/section.tsx). Presentation only: the rows, the
+ * form, its fields and its one-time submission token are as before.
+ */
 export default async function MastersServicesPage({
   searchParams,
 }: {
@@ -27,52 +40,57 @@ export default async function MastersServicesPage({
 
   return (
     <>
-      <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
+      <MastersHeader section="/masters/services" subtitle="Every chargeable service, its bill category and its rate" />
       <MastersNav active="/masters/services" />
 
-      <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-12 2xl:col-span-8">
+      <MasterColumns
+        list={
           <Panel title={`Service Master (${rows.length} items)`} bodyClassName="p-0">
             {rows.length === 0 ? (
-              <EmptyState title="No services" message="Add the first chargeable service with the Add Service form." />
+              <EmptyState
+                icon={<ReceiptText strokeWidth={1.75} />}
+                title="No services"
+                message="Add the first chargeable service with the Add Service form."
+              />
             ) : (
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Service</TH>
-                    <TH>Category</TH>
-                    <TH numeric>Rate</TH>
-                    <TH>
-                      <span className="sr-only">Actions</span>
-                    </TH>
-                  </TR>
-                </THead>
-                <TBody>
-                  {rows.map((r) => (
-                    <TR key={r.id}>
-                      <TD className="font-medium">{r.name}</TD>
-                      <TD>
-                        <Badge tone="neutral">{r.category}</Badge>
-                      </TD>
-                      <TD numeric>{inr(r.rate)}</TD>
-                      <TD>
-                        <Link
-                          href={`/masters/services?edit=${r.id}`}
-                          aria-label={`Edit ${r.name}`}
-                          className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
-                        >
-                          Edit
-                        </Link>
-                      </TD>
+              // A table from 550px of list (a tablet and wider), stacked records on a phone (STACK_550), so the
+              // rate and Edit never go behind a sideways scroll.
+              <div className="@container">
+                <Table role="table" className={S.table}>
+                  <THead role="rowgroup" className={S.head}>
+                    <TR role="row">
+                      <TH role="columnheader">Service</TH>
+                      <TH role="columnheader">Category</TH>
+                      <TH role="columnheader" numeric>
+                        Rate
+                      </TH>
+                      <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
                     </TR>
-                  ))}
-                </TBody>
-              </Table>
+                  </THead>
+                  <TBody role="rowgroup" className={S.body}>
+                    {rows.map((r) => (
+                      <TR key={r.id} role="row" {...editingRow(r.id === editing?.id, S.row)}>
+                        <td role="cell" className={stackCell(S, { full: true }, "font-medium")}>
+                          {r.name}
+                        </td>
+                        <td role="cell" data-label="Category" className={stackCell(S, { label: true })}>
+                          <Badge tone="neutral">{r.category}</Badge>
+                        </td>
+                        <td role="cell" data-label="Rate" className={stackCell(S, { label: true }, "font-medium tnum tabular-nums @min-[550px]:text-right")}>
+                          {inr(r.rate)}
+                        </td>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[550px]:w-[1%]")}>
+                          <EditLink section="/masters/services" id={r.id} name={r.name} />
+                        </td>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </div>
             )}
           </Panel>
-        </div>
-
-        <div className="col-span-12 max-w-[720px] 2xl:col-span-4 2xl:max-w-none">
+        }
+        form={
           <Panel title={editing ? `Edit ${editing.name}` : "Add Service"}>
             <form action={saveService} key={editing?.id ?? "new"}>
               <SubmissionToken />
@@ -98,13 +116,16 @@ export default async function MastersServicesPage({
                   <Input name="rate" type="number" min={0} defaultValue={editing?.rate} required />
                 </Field>
               </FieldGrid>
-              <div className="mt-4 flex justify-end border-t border-line pt-3">
-                <SubmitButton>{editing ? "Save Changes" : "Add Service"}</SubmitButton>
-              </div>
+              <FormFooter>
+                <SubmitButton>
+                  {editing ? <Save size={15} strokeWidth={2} aria-hidden /> : <Plus size={15} strokeWidth={2} aria-hidden />}
+                  {editing ? "Save Changes" : "Add Service"}
+                </SubmitButton>
+              </FormFooter>
             </form>
           </Panel>
-        </div>
-      </div>
+        }
+      />
     </>
   );
 }

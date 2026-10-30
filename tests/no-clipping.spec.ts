@@ -55,7 +55,10 @@ async function inspect(page: Page, tablesMustFit: boolean): Promise<Check> {
   return page.evaluate((mustFit) => {
     const INTERACTIVE = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"]';
     const BADGE = "span.rounded-chip";
-    const vw = document.documentElement.clientWidth;
+    // The window's content box: where the desk group's 17px transparent edge stands in for a scrollbar, the root's
+    // clientWidth still counts that edge, so take it off (0 elsewhere, so the other groups are unchanged).
+    const edge = parseFloat(getComputedStyle(document.documentElement).borderRightWidth) || 0;
+    const vw = document.documentElement.clientWidth - edge;
     const problems: string[] = [];
     let checked = 0;
 
@@ -131,7 +134,8 @@ async function inspect(page: Page, tablesMustFit: boolean): Promise<Check> {
       }
     }
 
-    const sw = document.documentElement.scrollWidth;
+    // With the edge, the root's scrollWidth is at least the whole window, so read the body's overflow instead.
+    const sw = edge > 0 ? document.body.scrollWidth : document.documentElement.scrollWidth;
     if (sw > vw + 1) problems.push(`the page scrolls sideways (${sw}px in ${vw}px)`);
     return { checked, problems };
   }, tablesMustFit);
@@ -584,6 +588,202 @@ test.describe("nothing in a clinical or ward table is cut off", () => {
       await pageShown(page);
       test.skip((await page.locator("#main-content tbody tr").count()) === 0, "no patient listed by the picker");
       const { problems } = await everyWidth(page, context, path);
+      expect(problems).toEqual([]);
+    });
+  }
+});
+
+/**
+ * Waves 5 to 7 (the lab, radiology, pharmacy, billing, insurance and records desks, Masters, Audit and Reports):
+ * the first pass turned their worklists and ledgers into stacked phone records below 1080px (the insurance
+ * lists 1400px) of card, so at 1280 and 1024, and for some at 1440, a laptop read phone cards. On every laptop
+ * each is now a table that fits its card, the 1024 window with the labelled rail kept open (the narrowest
+ * laptop card, about 679px) and a 768 tablet included; stacked records are for phones. This locks it, on every
+ * desk list and the detail screens' ledgers.
+ *
+ * Measured as a Windows browser lays the page out: with a classic scrollbar's room always taken. A long list's
+ * page has one, and it takes 15 to 17px from every card: the 1024 window with the rail kept open gives about
+ * 679px instead of 694px, a list beside a side rail at 1280 about 583px instead of 598px. Playwright's Chromium
+ * hides scrollbars (and a launch option cannot change that for one group), so every page gets a vertical
+ * scrollbar and, where none is drawn, a 17px transparent edge on the right that takes the same room (the widest
+ * classic scrollbar); each screen checks that the room is taken.
+ *
+ *  - at 1024, 1280, 1440, 1536 and 1920, and at 1024 and 1152 with the labelled rail kept open, every table on
+ *    the screen is laid out as a table (the table and each of its rows, not a stacked record), nothing in it is
+ *    cut off and no table is wider than its card (rules 1 to 3); 1536 is where a side rail or a panel grid
+ *    narrows a card again (the Reports census stacked there), 1152 where a list once needed more than 860px;
+ *  - at 768 the same: a table, nothing cut off, nothing sideways;
+ *  - at 390 nothing sits behind a sideways scroll: no table scrolls or is cut sideways, nothing leaves the
+ *    window, and the page does not scroll sideways.
+ *
+ * READ ONLY: sign-ins and page views. A screen with no table in the current demo data is skipped with a note.
+ */
+test.describe("every desk worklist and ledger is a table on a laptop and fits a phone", () => {
+  // A classic scrollbar's room on every page (Playwright's Chromium hides scrollbars: then a 17px edge).
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      const scrollbar = () => {
+        // A vertical scrollbar on every page, as a long list's page has; where none is drawn, a 17px edge.
+        const s = document.createElement("style");
+        s.textContent = "html{overflow-y:scroll}";
+        document.head.appendChild(s);
+        const drawn = window.innerWidth - document.documentElement.clientWidth;
+        if (drawn < 15) s.textContent += `html{border-right:${17 - drawn}px solid transparent}`;
+      };
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", scrollbar);
+      else scrollbar();
+    });
+  });
+
+  /** Every laptop and desktop window a desk list must be a table at. */
+  const DESK_WIDTHS = [...LAPTOPS, 1536, 1920] as const;
+  /**
+   * The windows checked again with the labelled rail kept open: the narrowest laptop card, where a list once
+   * needed 860px, and 1224, where the Masters settings rail sits beside its list from (about 879px of column
+   * with a 17px scrollbar, the switch is at 878px, a 1223px window: the narrowest Masters list beside the rail,
+   * about 653px inside its border).
+   */
+  const RAIL_OPEN_WIDTHS = [1024, 1152, 1224] as const;
+
+  /** The visible tables of the page laid out as something other than a table: stacked records. */
+  async function stackedTables(page: Page): Promise<string[]> {
+    return page.evaluate(() => {
+      const out: string[] = [];
+      for (const t of document.querySelectorAll<HTMLElement>("#main-content table")) {
+        if (!t.checkVisibility()) continue;
+        const rows = [...t.querySelectorAll<HTMLElement>("tr")].filter((tr) => tr.checkVisibility());
+        if (getComputedStyle(t).display !== "table" || rows.some((tr) => getComputedStyle(tr).display !== "table-row")) {
+          out.push(
+            t.getAttribute("aria-label") ||
+              t.closest("section")?.querySelector("h2")?.textContent?.trim() ||
+              t.closest("[aria-label]")?.getAttribute("aria-label") ||
+              "a table"
+          );
+        }
+      }
+      return out;
+    });
+  }
+
+  /** The number of tables shown on the page as it is now. */
+  async function tablesShown(page: Page): Promise<number> {
+    return page.evaluate(() => [...document.querySelectorAll("#main-content table")].filter((t) => t.checkVisibility()).length);
+  }
+
+  /**
+   * One screen: a table at every laptop and desktop width (the 1024, 1152 and 1224 windows with the labelled rail kept
+   * open too) and on a 768 tablet, with nothing cut off; nothing sideways at 390.
+   */
+  async function deskWidths(
+    page: Page,
+    context: BrowserContext,
+    path: string
+  ): Promise<{ tables: number; problems: string[] }> {
+    const problems: string[] = [];
+    let tables = 0;
+    const asTables = async (w: number, note = "") => {
+      const r = await check(page, path, w, true);
+      problems.push(...r.problems.map((p) => p + note));
+      // The scrollbar's room is taken: the page's content is at least 15px narrower than the window.
+      const room = await page.evaluate(() => window.innerWidth - document.body.getBoundingClientRect().width);
+      if (room < 15) problems.push(`${path} at ${w}px: only ${room}px of the window is left for a scrollbar${note}`);
+      tables += await tablesShown(page);
+      for (const name of await stackedTables(page)) {
+        problems.push(`${path} at ${w}px: ${name}: stacked records at a laptop, desktop or tablet width, not a table${note}`);
+      }
+    };
+    for (const w of DESK_WIDTHS) await asTables(w);
+    // The labelled rail kept open (a saved choice): the narrowest laptop card, about 679px at 1024.
+    await keepRailOpen(context, page);
+    for (const w of RAIL_OPEN_WIDTHS) await asTables(w, " (rail kept open)");
+    await context.clearCookies({ name: SIDEBAR_COOKIE });
+    // A 768 tablet's card (about 703px): a table as well.
+    await asTables(768);
+    // A phone: stacked records or a table that fits, never a sideways scroll.
+    problems.push(...(await check(page, path, PHONE, true)).problems);
+    return { tables, problems };
+  }
+
+  const LISTS: { role: Parameters<typeof signInAs>[1]; path: string }[] = [
+    { role: "lab", path: "/lab" },
+    { role: "lab", path: "/lab/results" },
+    { role: "lab", path: "/lab/results?flag=critical" },
+    { role: "lab", path: "/lab/reports" },
+    { role: "radiology", path: "/radiology" },
+    { role: "radiology", path: "/radiology/reports" },
+    { role: "pharmacy", path: "/pharmacy" },
+    { role: "pharmacy", path: "/pharmacy/indents" },
+    { role: "pharmacy", path: "/pharmacy/stock" },
+    { role: "billing", path: "/billing" },
+    { role: "billing", path: "/billing/history" },
+    { role: "insurance", path: "/insurance" },
+    { role: "insurance", path: "/insurance/claims" },
+    { role: "mrd", path: "/mrd" },
+    { role: "mrd", path: "/mrd/records" },
+    { role: "admin", path: "/audit" },
+    { role: "admin", path: "/audit?view=security" },
+    { role: "admin", path: "/masters/services" },
+    { role: "admin", path: "/masters/wards" },
+    { role: "admin", path: "/masters/beds" },
+    { role: "admin", path: "/masters/specialties" },
+    { role: "admin", path: "/masters/consultants" },
+    { role: "admin", path: "/masters/drugs" },
+    { role: "admin", path: "/masters/payers" },
+    { role: "admin", path: "/masters/icd" },
+    { role: "admin", path: "/masters/users" },
+    // Every Reports breakdown is a table from 768; on a phone the census and the revenue breakdowns are stacked
+    // records and the footfall tables wrap, so nothing scrolls sideways there either.
+    { role: "admin", path: "/reports" },
+    // The released register (Wave 2): a table from 660px of card, so also at 1024 with the rail kept open.
+    { role: "front_desk", path: "/patients" },
+  ];
+
+  for (const { role, path } of LISTS) {
+    test(`${path}: a table from 1024 to 1920, with the rail kept open and at 768, nothing cut off; nothing sideways at 390`, async ({
+      page,
+      context,
+    }) => {
+      await signInAs(page, role);
+      const { tables, problems } = await deskWidths(page, context, path);
+      test.skip(tables === 0, `no table on ${path} in the current demo data`);
+      expect(problems).toEqual([]);
+    });
+  }
+
+  // A landscape phone or small tablet (a 640 or 705 window, a 575 or 640px card): each Masters list is a table
+  // that fits or stacked records (STACK_550, STACK_600, STACK_652), never a sideways scroll.
+  test("every Masters list in a 640 and a 705 window: nothing sideways, nothing cut off", async ({ page }) => {
+    await signInAs(page, "admin");
+    const problems: string[] = [];
+    for (const { path } of LISTS.filter((l) => l.path.startsWith("/masters/"))) {
+      for (const w of [640, 705]) problems.push(...(await check(page, path, w, true)).problems);
+    }
+    expect(problems).toEqual([]);
+  });
+
+  // The detail screens' ledgers, each opened from its list: the record as the first link of its shape.
+  const DETAILS: { role: Parameters<typeof signInAs>[1]; list: string; shape: RegExp; what: string }[] = [
+    { role: "billing", list: "/billing/history", shape: /^\/billing\/\d+$/, what: "a raised bill" },
+    { role: "billing", list: "/billing", shape: /^\/billing\/\d+$/, what: "a bill still being posted" },
+    { role: "pharmacy", list: "/pharmacy", shape: /^\/pharmacy\/\d+$/, what: "a dispensing sheet" },
+    { role: "insurance", list: "/insurance", shape: /^\/insurance\/\d+$/, what: "a pre-authorisation" },
+    { role: "insurance", list: "/insurance/claims", shape: /^\/insurance\/claims\/\d+$/, what: "a claim" },
+    { role: "lab", list: "/lab/reports", shape: /^\/lab\/results\/\d+$/, what: "a released lab order" },
+    { role: "lab", list: "/lab/results", shape: /^\/lab\/results\/\d+$/, what: "a lab order still being resulted" },
+    { role: "admin", list: "/masters/specialties", shape: /^\/masters\/specialties\?edit=\d+/, what: "a specialty's note fields" },
+  ];
+
+  for (const { role, list, shape, what } of DETAILS) {
+    test(`${what} (from ${list}): a table from 1024 to 1920, with the rail kept open and at 768, nothing cut off; nothing sideways at 390`, async ({
+      page,
+      context,
+    }) => {
+      await signInAs(page, role);
+      const href = await firstLink(page, list, shape);
+      test.skip(!href, `no ${what} on ${list} in the current demo data`);
+      const path = href!.replace(/#.*$/, "");
+      const { tables, problems } = await deskWidths(page, context, path);
+      test.skip(tables === 0, `no table on ${path} in the current demo data`);
       expect(problems).toEqual([]);
     });
   }

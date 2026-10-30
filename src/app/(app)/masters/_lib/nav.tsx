@@ -1,10 +1,12 @@
-import Link from "next/link";
-import { cn } from "@/lib/utils";
+import { TabNav } from "@/components/ui/tab-nav";
+import { CurrentTabInView } from "@/components/current-tab-in-view";
 
 /**
  * Masters is the settings area: more than a handful of screens behind a single
  * sidebar entry. On desktop its sections sit in a left-hand settings rail
- * (layout.tsx); below 1024px the same sections show as a scrolling tab strip.
+ * (layout.tsx); below 1024px, and where the page column is too narrow for the
+ * rail beside the list (the 1024 window with the labelled app rail kept open),
+ * the same sections show as tabs above the section.
  */
 export const TABS = [
   { href: "/masters", label: "Hospital Profile", icon: "Building2" },
@@ -20,27 +22,30 @@ export const TABS = [
   { href: "/masters/security", label: "Security", icon: "ShieldCheck" },
 ] as const;
 
+/**
+ * The sections below 1024px (and in a column under 878px, 906px from 1280px): the shared underline tabs (ui/tab-nav.tsx),
+ * compact and without icons. They wrap onto further rows (`wrap`, as the
+ * patient record's tabs do below 1280) rather than hide sections behind a
+ * sideways scroll, so every section is in view and reachable on a tablet and a
+ * phone. On a phone the eleven sections take several rows, so they sit in one
+ * bordered tray as segments (`trayOnPhone`, the current one raised) and read
+ * as one set rather than unruled rows of links. The pressed tab shows a
+ * spinner while its section loads. The current section is kept in view by the
+ * same helper as the patient record's tabs (UI-09): only the strip would move,
+ * never the page, so a jump to #edit-form is kept.
+ */
 export function MastersNav({ active }: { active: string }) {
   return (
-    <nav aria-label="Masters sections" className="-mx-[4px] mb-[20px] overflow-x-auto px-[4px] lg:hidden">
-      <ul className="flex min-w-max gap-[4px] border-b border-line">
-        {TABS.map((t) => (
-          <li key={t.href}>
-            <Link
-              href={t.href}
-              aria-current={active === t.href ? "page" : undefined}
-              className={cn(
-                "-mb-px flex h-[40px] items-center border-b-2 px-[12px] text-[13px] font-medium whitespace-nowrap",
-                active === t.href
-                  ? "border-accent text-accent"
-                  : "border-transparent text-ink-2 hover:text-ink"
-              )}
-            >
-              {t.label}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
+    <TabNav
+      label="Masters sections"
+      density="compact"
+      wrap
+      trayOnPhone
+      pendingIndicator
+      className="lg:max-xl:@min-[878px]/masters:hidden xl:@min-[906px]/masters:hidden"
+      items={TABS.map((t) => ({ href: t.href, label: t.label, current: active === t.href }))}
+    >
+      <CurrentTabInView current={active} />
+    </TabNav>
   );
 }

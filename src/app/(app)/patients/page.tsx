@@ -64,35 +64,40 @@ type Params = { q?: string; filter?: string; sort?: string; dir?: string; page?:
 
 /*
  * The register on a phone (D22: phones stop scrolling sideways). The card measures itself (@container): from
- * 680px the register is the table (it needs about 630px once Address and Blood step aside); below, each patient
+ * 660px the register is the table (it needs about 630px once Address and Blood step aside; the 1024 window with
+ * the labelled rail kept open is a 679px card with a scrollbar); below, each patient
  * is a stacked record: the patient cell at full width, then Phone, Blood, Registered, Visits and Last Visit under
  * small captions (the cell's `data-label`, the column's own title, drawn by CSS). The column titles that sort
  * (Patient, Registered, Visits, Last Visit) stay above the list as one wrapping row of the same sort links, so
  * sorting works on a phone too. One <table>, one <tr> per patient at every width, with explicit roles so the
  * table semantics survive the display change. Class lists are written out in full for Tailwind's source scan.
  */
-const REG_TABLE = "block @min-[680px]:table max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal";
-const REG_HEAD = "block @min-[680px]:table-header-group";
+const REG_TABLE = "block @min-[660px]:table max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal";
+const REG_HEAD = "block @min-[660px]:table-header-group";
 const REG_HEAD_ROW = [
   "flex flex-wrap items-center gap-x-[20px] border-b border-line px-gutter-sm",
-  "@min-[680px]:table-row @min-[680px]:border-0 @min-[680px]:px-0",
+  "@min-[660px]:table-row @min-[660px]:border-0 @min-[660px]:px-0",
 ].join(" ");
-/** On a sorting column title: in the stacked layout, one link in the wrapping row (no cell box). */
-const REG_TH_STACK = "@max-[679px]:h-[36px] @max-[679px]:min-w-0 @max-[679px]:border-0 @max-[679px]:px-0 @max-[679px]:first:pl-0 @max-[679px]:last:pr-0";
-const REG_BODY = "block @min-[680px]:table-row-group";
+/**
+ * On a sorting column title: in the stacked layout, one link in the wrapping row (no cell box). `@max-[660px]`
+ * is exactly the cards under 660px, where the register is not a table, so a table heading keeps its padding,
+ * underline and floor.
+ */
+const REG_TH_STACK = "@max-[660px]:h-[36px] @max-[660px]:min-w-0 @max-[660px]:border-0 @max-[660px]:px-0 @max-[660px]:first:pl-0 @max-[660px]:last:pr-0";
+const REG_BODY = "block @min-[660px]:table-row-group";
 const REG_ROW = [
   "grid grid-cols-2 items-start gap-x-[16px] gap-y-[10px] px-gutter-sm py-[12px]",
   "@min-[480px]:grid-cols-3",
-  "@min-[680px]:table-row @min-[680px]:p-0",
+  "@min-[660px]:table-row @min-[660px]:p-0",
 ].join(" ");
 const REG_CELL = [
   "block min-w-0 text-ink",
-  "@min-[680px]:table-cell @min-[680px]:h-[48px] @min-[680px]:px-[12px] @min-[680px]:align-middle",
-  "@min-[680px]:first:pl-gutter @min-[680px]:last:pr-gutter",
+  "@min-[660px]:table-cell @min-[660px]:h-[48px] @min-[660px]:px-[12px] @min-[660px]:align-middle",
+  "@min-[660px]:first:pl-gutter @min-[660px]:last:pr-gutter",
 ].join(" ");
 const REG_LABELLED = [
   "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
-  "before:content-[attr(data-label)] @min-[680px]:before:content-none",
+  "before:content-[attr(data-label)] @min-[660px]:before:content-none",
 ].join(" ");
 
 /**
@@ -377,7 +382,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
               <THead role="rowgroup" className={REG_HEAD}>
                 <tr role="row" className={REG_HEAD_ROW}>
                   {sortHeader("Patient", "name", cn("min-w-[200px] @min-[1040px]:min-w-[240px]", REG_TH_STACK))}
-                  <TH role="columnheader" className="hidden @min-[680px]:table-cell">
+                  <TH role="columnheader" className="hidden @min-[660px]:table-cell">
                     Phone
                   </TH>
                   <TH role="columnheader" className="hidden @min-[760px]:table-cell">
@@ -401,7 +406,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
                     // target without shipping a client component; the quick
                     // view button sits above it and opens the drawer instead.
                     <TR key={p.id} role="row" clickable className={cn("relative", REG_ROW)}>
-                      <td role="cell" className={cn(REG_CELL, "col-span-2 @min-[480px]:col-span-3 @min-[680px]:py-[8px]")}>
+                      <td role="cell" className={cn(REG_CELL, "col-span-2 @min-[480px]:col-span-3 @min-[660px]:py-[8px]")}>
                         <PatientCell
                           name={p.name}
                           href={`/patients/${p.id}`}
@@ -427,11 +432,11 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
                       <td
                         role="cell"
                         data-label="Blood"
-                        className={cn(REG_CELL, REG_LABELLED, "@min-[680px]:hidden @min-[760px]:table-cell")}
+                        className={cn(REG_CELL, REG_LABELLED, "@min-[660px]:hidden @min-[760px]:table-cell")}
                       >
                         {p.bloodGroup ? <BloodGroupChip group={p.bloodGroup} /> : <span className="text-ink-3">–</span>}
                       </td>
-                      <td role="cell" className={cn(REG_CELL, "hidden text-label text-ink-3 @min-[680px]:hidden @min-[1040px]:table-cell")}>
+                      <td role="cell" className={cn(REG_CELL, "hidden text-label text-ink-3 @min-[660px]:hidden @min-[1040px]:table-cell")}>
                         <span className="block max-w-[240px] truncate 2xl:max-w-[360px]" title={p.address}>
                           {p.address}
                         </span>

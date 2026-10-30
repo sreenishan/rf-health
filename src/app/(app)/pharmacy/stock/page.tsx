@@ -1,29 +1,52 @@
 import Link from "next/link";
-import { Boxes } from "lucide-react";
+import { HeldName } from "@/components/nowrap-units";
+import { Boxes, CalendarClock, CalendarX, IndianRupee, Package, Pill, TrendingDown } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { receiveBatch } from "@/app/actions/pharmacy";
 import { inr } from "@/lib/money";
 import { cn, fmtDate } from "@/lib/utils";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
-import { Badge } from "@/components/ui/badge";
+import { StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { SubmissionToken } from "@/components/submission-token";
-import { Input, Select } from "@/components/ui/field";
-import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Input, Label, Select } from "@/components/ui/field";
+import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
+import { FigureValue } from "@/components/ui/stat";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_550, STACK_550_FOOT, stackCell } from "@/components/ui/stacked-table";
 import {
   EXPIRY_WARNING_DAYS,
   earliestReceivableExpiry,
   loadStock,
   stockTotals,
   unitNoun,
+  type StockDrug,
 } from "../_lib/data";
-import { BatchBadge, Cap, DASH, Figure, RailList, RailRow } from "../_lib/ui";
+import { RailList, RailRow } from "@/components/ui/rail-list";
+import { FigureCard, type FigureCardItem } from "@/components/figure-card";
+import { BatchBadge, DASH } from "../_lib/ui";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * The ledger is a table from 550px of card (STACK_550): beside the rail at 1280 (about 583px with a scrollbar, its
+ * cells on 8px sides) and 1440, under it at 1024 and on a tablet. The drug's name and line wrap under a 160px floor,
+ * so it needs at most about 545px. On a phone
+ * it is stacked records, so a batch's quantity, value and state never go behind a sideways scroll. A drug and
+ * each of its batches are records of their own, the drug's tinted as its row is.
+ */
+const S = STACK_550;
+const FOOT = STACK_550_FOOT;
+const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(S, o, className);
+/** A figure: right-aligned in the table column, under its caption in a stacked record. */
+const NUM = "tnum tabular-nums @min-[550px]:text-right";
+/** A batch row is 44px in the table; its first cell is indented under the drug. */
+const BATCH = "@min-[550px]:h-[44px]";
+const BATCH_FIRST = "@min-[550px]:h-[44px] @min-[550px]:py-[6px] @min-[550px]:first:pl-[40px]";
 
 /**
  * Stock on hand — the drug master with every batch under it.
@@ -33,6 +56,15 @@ export const dynamic = "force-dynamic";
  * Everything else is quiet neutral text. Expired quantity is deliberately kept
  * out of "on hand": it cannot be issued, so counting it as stock would be a lie
  * the counter would discover at the worst possible moment.
+ *
+ * Presentation (Wave 5): the figures on the shared figure card; each drug's
+ * line carries its form, strength and unit rate under its name (one identity
+ * cell, as the worklists' UI-06), so the ledger is five columns and fits beside
+ * the rail; batches sit indented under their drug. Test hooks kept: the
+ * "Drug Master & Batches" and "Receive Batch" panels by heading, one tbody per
+ * drug whose first cell starts with the drug's name, each batch row holding
+ * "<batch> · exp <date>" and "<n> <units> on the shelf", and the Receive form's
+ * names and labels.
  */
 export default async function StockPage() {
   await requirePageAccess();
@@ -46,6 +78,33 @@ export default async function StockPage() {
     (r) => r.belowReorder || r.expiringQty > 0 || r.expiredQty > 0
   );
 
+  const figures: FigureCardItem[] = [
+    { label: "Stock items", value: totals.drugs, icon: Boxes },
+    { label: "Units on hand", value: totals.units, icon: Package, note: "in-date stock only" },
+    { label: "Stock value", value: inr(totals.value), icon: IndianRupee },
+    {
+      label: "Below reorder",
+      value: totals.belowReorder,
+      icon: TrendingDown,
+      tone: totals.belowReorder > 0 ? "warn" : "ok",
+      note: totals.outOfStock > 0 ? `${totals.outOfStock} at zero` : "none at zero",
+    },
+    {
+      label: `Expiring ≤ ${EXPIRY_WARNING_DAYS}d`,
+      value: totals.expiringBatches,
+      icon: CalendarClock,
+      tone: totals.expiringBatches > 0 ? "warn" : "ok",
+      note: "batches",
+    },
+    {
+      label: "Expired",
+      value: totals.expiredBatches,
+      icon: CalendarX,
+      tone: totals.expiredBatches > 0 ? "critical" : "ok",
+      note: "batches, not issuable",
+    },
+  ];
+
   return (
     <>
       <PageHeader
@@ -57,231 +116,205 @@ export default async function StockPage() {
         }
         actions={
           <Link href="/pharmacy" className={buttonVariants({ variant: "secondary" })}>
+            <Pill size={14} strokeWidth={2} aria-hidden />
             Dispensing
           </Link>
         }
       />
 
-      {rows.length > 0 && (
-        <StatStrip>
-          <Figure label="Stock items" value={totals.drugs} />
-          <Figure label="Units on hand" value={totals.units} note="in-date stock only" />
-          <Figure label="Stock value" value={inr(totals.value)} />
-          <Figure
-            label="Below reorder"
-            value={totals.belowReorder}
-            tone={totals.belowReorder > 0 ? "warn" : "ok"}
-            note={totals.outOfStock > 0 ? `${totals.outOfStock} at zero` : "none at zero"}
-          />
-          <Figure
-            label={`Expiring ≤ ${EXPIRY_WARNING_DAYS}d`}
-            value={totals.expiringBatches}
-            tone={totals.expiringBatches > 0 ? "warn" : "ok"}
-            note="batches"
-          />
-          <Figure
-            label="Expired"
-            value={totals.expiredBatches}
-            tone={totals.expiredBatches > 0 ? "critical" : "ok"}
-            note="batches, not issuable"
-          />
-        </StatStrip>
-      )}
+      {rows.length > 0 && <FigureCard label="Stock summary" figures={figures} size="md" />}
 
-      <div className="grid grid-cols-1 items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_360px]">
+      {/* UI-30: the rail sits beside the ledger from xl (1280px), so at 1440 the
+          Receive Batch form and Needs Attention are in view beside the ledger,
+          not under it. Below xl, Needs Attention comes first, above the ledger
+          (the copy in the rail is hidden there), and Receive Batch follows the
+          ledger. */}
+      <div className="grid grid-cols-1 items-start gap-stack xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]">
+        {attention.length > 0 && (
+          <div data-attention-first className="min-w-0 xl:hidden">
+            <NeedsAttention rows={attention} now={now} />
+          </div>
+        )}
+
         {/* ── The ledger ───────────────────────────────────────────────────── */}
         <Panel
           className="min-w-0"
-          title={
-            <div className="flex items-baseline gap-2">
-              <h2 className="text-[12px] font-semibold text-ink">Drug Master & Batches</h2>
-              <span className="text-[11px] text-ink-3">
-                batches listed nearest expiry first, the order they are issued in
-              </span>
-            </div>
-          }
+          title="Drug Master & Batches"
+          note="batches listed nearest expiry first, the order they are issued in"
           bodyClassName="p-0"
         >
           {rows.length === 0 ? (
             <EmptyState
-              icon={<Boxes size={28} strokeWidth={1.5} />}
+              icon={<Boxes strokeWidth={1.75} />}
               title="The drug master is empty"
               message="Batches are received against a drug from the master, so nothing can be taken into the store until the master carries at least one item. It is maintained from Masters."
               action={
-                <Link href="/pharmacy" className={buttonVariants({ variant: "primary" })}>
-                  Back to dispensing
+                <Link href="/pharmacy" className={buttonVariants({ variant: "secondary" })}>
+                  Back to Dispensing
                 </Link>
               }
             />
           ) : (
-            <Table>
-              <THead>
-                <TR>
-                  <TH>Drug / Batch</TH>
-                  <TH className="w-[92px]">Form</TH>
-                  <TH className="w-[98px]">Strength</TH>
-                  <TH numeric className="w-[76px]">
-                    Rate
+            <div className="@container">
+            <Table role="table" aria-label="Drug master and batches" className={S.table}>
+              <THead role="rowgroup" className={S.head}>
+                <tr role="row">
+                  <TH role="columnheader" className="min-w-[160px]">
+                    Drug / Batch
                   </TH>
-                  <TH numeric className="w-[82px]">
+                  <TH role="columnheader" numeric className="w-[1%]">
                     On Hand
                   </TH>
-                  <TH numeric className="w-[74px]">
+                  <TH role="columnheader" numeric className="w-[1%]">
                     Reorder
                   </TH>
-                  <TH numeric className="w-[88px]">
+                  <TH role="columnheader" numeric className="w-[1%]">
                     Value
                   </TH>
-                  <TH className="w-[164px]">State</TH>
-                </TR>
+                  <TH role="columnheader" className="w-[1%]">
+                    State
+                  </TH>
+                </tr>
               </THead>
 
               {rows.map((r) => (
-                <TBody key={r.drug.id}>
+                <TBody key={r.drug.id} role="rowgroup" className={S.body}>
                   <TR
-                    className={
+                    role="row"
+                    className={cn(
+                      S.row,
+                      "border-t border-line-2",
                       r.outOfStock
-                        ? "border-t border-line-2 bg-critical-soft/50 hover:bg-critical-soft/60"
+                        ? "bg-critical-soft/50 hover:bg-critical-soft/60"
                         : r.belowReorder
-                          ? "border-t border-line-2 bg-warn-soft/50 hover:bg-warn-soft/60"
-                          : "border-t border-line-2 bg-surface-3/70 hover:bg-surface-3"
-                    }
+                          ? "bg-warn-soft/50 hover:bg-warn-soft/60"
+                          : "bg-surface-3/70 hover:bg-surface-3"
+                    )}
                   >
-                    <TD className="font-medium">
-                      {r.drug.name}
+                    <td role="cell" className={cell("@min-[550px]:py-[10px]", { full: true })}>
+                      <span className="font-semibold text-ink">{r.drug.name}</span>
                       {r.drug.scheduleClass && (
-                        <span className="ml-1.5 text-[10.5px] font-normal uppercase tracking-[0.06em] text-ink-3">
+                        <span className="ml-[6px] text-micro font-semibold uppercase tracking-[0.06em] text-ink-3">
                           {r.drug.scheduleClass}
                         </span>
                       )}
-                    </TD>
-                    <TD className="text-[12px] text-ink-2">{r.drug.form}</TD>
-                    <TD className="text-[12px] text-ink-2">{r.drug.strength ?? DASH}</TD>
-                    <TD numeric className="text-[12px] text-ink-2">
-                      {inr(r.drug.unitRate)}
-                    </TD>
-                    <TD
-                      numeric
-                      className={
-                        r.outOfStock
-                          ? "text-[14px] font-semibold text-critical"
-                          : r.belowReorder
-                            ? "text-[14px] font-semibold text-warn"
-                            : "text-[14px] font-semibold"
-                      }
-                    >
-                      {r.onHand}
-                    </TD>
-                    <TD numeric className="text-[12px] text-ink-3">
+                      <span className={cn("mt-[2px] block", NOTE)}>
+                        {r.drug.form}
+                        {r.drug.strength ? ` · ${r.drug.strength}` : ""} ·{" "}
+                        <span className="tnum">{inr(r.drug.unitRate)}</span> / {unitNoun(r.drug.form, 1)}
+                      </span>
+                    </td>
+                    <td role="cell" data-label="On Hand" className={cell(NUM, { label: true })}>
+                      <FigureValue
+                        value={r.onHand}
+                        size="xs"
+                        tone={r.outOfStock ? "critical" : r.belowReorder ? "warn" : "default"}
+                      />
+                    </td>
+                    <td role="cell" data-label="Reorder" className={cell(cn(NUM, "text-label text-ink-3"), { label: true })}>
                       {r.drug.reorderLevel}
-                    </TD>
-                    <TD numeric className="text-[12.5px] font-medium">
+                    </td>
+                    <td role="cell" data-label="Value" className={cell(cn(NUM, "whitespace-nowrap text-label font-medium text-ink"), { label: true })}>
                       {inr(r.value)}
-                    </TD>
-                    <TD>
-                      <span className="flex flex-wrap items-center gap-1">
+                    </td>
+                    <td role="cell" data-label="State" className={cell("@min-[550px]:min-w-[150px] @min-[550px]:py-[10px]", { label: true })}>
+                      <span className="flex flex-wrap items-center gap-[4px]">
                         {r.outOfStock ? (
-                          <Badge tone="critical" dot>
-                            Out of stock
-                          </Badge>
+                          <StatusPill tone="critical">Out of stock</StatusPill>
                         ) : r.belowReorder ? (
-                          <Badge tone="warn" dot>
-                            Below reorder
-                          </Badge>
+                          <StatusPill tone="warn">Below reorder</StatusPill>
                         ) : (
-                          <Badge tone="ok" dot>
-                            Stocked
-                          </Badge>
+                          <StatusPill tone="ok">Stocked</StatusPill>
                         )}
                         {r.expiredQty > 0 && (
-                          <Badge tone="critical">{r.expiredQty} expired</Badge>
+                          <StatusPill tone="critical" dot={false}>
+                            {r.expiredQty} expired
+                          </StatusPill>
                         )}
                       </span>
-                    </TD>
+                    </td>
                   </TR>
 
                   {r.batches.length === 0 ? (
-                    <TR>
-                      <TD colSpan={8} className="h-8 pl-6 text-[11.5px] text-ink-3">
+                    <TR role="row" className={S.row}>
+                      <td role="cell" colSpan={5} className={cell(cn("@min-[550px]:h-[36px] @min-[550px]:first:pl-[40px]", NOTE), { full: true })}>
                         No batch has ever been received for this item.
-                      </TD>
+                      </td>
                     </TR>
                   ) : (
                     r.batches.map((b) => (
-                      <TR key={b.id}>
-                        <TD className="h-9 pl-6 text-[12px] text-ink-2">
-                          <span className="tnum font-medium text-ink">{b.batchNo}</span>
-                          <span className="tnum text-ink-3"> · exp {fmtDate(b.expiryAt)}</span>
-                        </TD>
-                        <TD colSpan={3} className="h-9 text-[11.5px] text-ink-3">
-                          {b.qtyOnHand === 0
-                            ? "fully issued"
-                            : `${b.qtyOnHand} ${unitNoun(r.drug.form, b.qtyOnHand)} on the shelf`}
-                        </TD>
-                        <TD
-                          numeric
-                          className={
-                            b.state === "expired"
-                              ? "h-9 text-[12.5px] text-critical line-through"
-                              : "h-9 text-[12.5px] text-ink"
-                          }
+                      <TR key={b.id} role="row" className={S.row}>
+                        <td role="cell" className={cell(BATCH_FIRST, { full: true })}>
+                          <span className="tnum text-body-sm font-medium text-ink">{b.batchNo}</span>
+                          <span className="tnum text-body-sm text-ink-3">
+                            {/* The dot ends the batch; the expiry is one unit, so a line never breaks inside the date. */}
+                            <span className="whitespace-nowrap">{"\u00a0"}·</span>{" "}
+                            <span className="whitespace-nowrap">exp {fmtDate(b.expiryAt)}</span>
+                          </span>
+                          <span className={cn("block", NOTE)}>
+                            {b.qtyOnHand === 0
+                              ? "fully issued"
+                              : `${b.qtyOnHand} ${unitNoun(r.drug.form, b.qtyOnHand)} on the shelf`}
+                          </span>
+                        </td>
+                        <td
+                          role="cell"
+                          data-label="On Hand"
+                          className={cell(
+                            cn(BATCH, NUM, "text-body-sm", b.state === "expired" ? "text-critical line-through" : "text-ink"),
+                            { label: true }
+                          )}
                         >
                           {b.qtyOnHand}
-                        </TD>
-                        <TD className="h-9" />
-                        <TD numeric className="h-9 text-[12px] text-ink-3">
+                        </td>
+                        {/* No reorder level of its own: the drug's row above carries it. */}
+                        <td role="cell" className={cell(cn(BATCH, "hidden @min-[550px]:table-cell"))} />
+                        <td role="cell" data-label="Value" className={cell(cn(BATCH, NUM, "whitespace-nowrap text-label text-ink-3"), { label: true })}>
                           {b.state === "expired" ? DASH : inr(b.qtyOnHand * r.drug.unitRate)}
-                        </TD>
-                        <TD className="h-9">
+                        </td>
+                        <td role="cell" data-label={b.qtyOnHand > 0 ? "State" : undefined} className={cell(BATCH, { label: b.qtyOnHand > 0 })}>
                           {b.qtyOnHand > 0 ? <BatchBadge batch={b} /> : null}
-                        </TD>
+                        </td>
                       </TR>
                     ))
                   )}
                 </TBody>
               ))}
 
-              <tfoot className="border-t-2 border-ink">
-                <TR className="hover:bg-transparent">
-                  <TD
-                    colSpan={4}
-                    className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink"
-                  >
-                    {totals.drugs} stock items
-                  </TD>
-                  <TD numeric className="text-[14px] font-semibold">
-                    {totals.units}
-                  </TD>
-                  <TD />
-                  <TD numeric className="text-[14px] font-semibold">
-                    {inr(totals.value)}
-                  </TD>
-                  <TD />
-                </TR>
+              <tfoot className={FOOT.foot}>
+                <tr className={FOOT.row}>
+                  <td className={cn(FOOT.cell, FOOT.title)}>{totals.drugs} stock items</td>
+                  <td data-label="On Hand" className={cn(FOOT.cell, FOOT.figure)}>
+                    <FigureValue value={totals.units.toLocaleString("en-IN")} size="xs" />
+                  </td>
+                  <td className={cn(FOOT.cell, "hidden @min-[550px]:table-cell")} />
+                  <td data-label="Value" className={cn(FOOT.cell, FOOT.figure, "whitespace-nowrap")}>
+                    <FigureValue value={inr(totals.value)} size="xs" />
+                  </td>
+                  <td className={cn(FOOT.cell, "hidden @min-[550px]:table-cell")} />
+                </tr>
               </tfoot>
             </Table>
+            </div>
           )}
         </Panel>
 
         {/* ── Goods inward and the two flags ───────────────────────────────── */}
-        <aside className="sticky top-[68px] space-y-3">
-          <Panel
-            title={<h2 className="text-[12px] font-semibold text-ink">Receive Batch</h2>}
-            bodyClassName="px-[20px] pb-[16px] pt-[14px]"
-          >
+        <aside data-pharmacy-rail className="min-w-0 space-y-stack xl:sticky xl:top-[68px]">
+          <Panel title="Receive Batch" bodyClassName="px-gutter-sm pb-[18px] pt-[16px] sm:px-gutter">
             {rows.length === 0 ? (
-              <p className="text-[11.5px] leading-relaxed text-ink-3">
+              <p className="text-body-sm text-ink-3">
                 Nothing can be received until the drug master carries an item.
               </p>
             ) : (
-              <form action={receiveBatch} className="space-y-2.5">
+              <form action={receiveBatch} className="space-y-[14px]">
                 <NoImplicitSubmit />
                 <SubmissionToken />
                 {/* Nothing is chosen or dated for the storekeeper: the drug and
                     the expiry are read off the pack, and the server refuses a
                     batch without them or one that is not good beyond today. */}
                 <div>
-                  <Cap htmlFor="receive-drug">Drug</Cap>
+                  <Label htmlFor="receive-drug">Drug</Label>
                   <Select id="receive-drug" name="drugId" required defaultValue="">
                     <option value="" disabled>
                       Choose a drug…
@@ -294,20 +327,22 @@ export default async function StockPage() {
                     ))}
                   </Select>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <Cap htmlFor="receive-batch-no">Batch No.</Cap>
-                    <Input
-                      id="receive-batch-no"
-                      name="batchNo"
-                      required
-                      autoComplete="off"
-                      placeholder="As printed on the pack"
-                      className={cn("tnum", PROMPT_PLACEHOLDER)}
-                    />
-                  </div>
-                  <div>
-                    <Cap htmlFor="receive-quantity">Quantity</Cap>
+                {/* The batch number, the quantity and the expiry each have the rail's width, so the prompt and the
+                    date's day, month and year read whole beside the ledger (half the 320px rail cut the date). */}
+                <div>
+                  <Label htmlFor="receive-batch-no">Batch No.</Label>
+                  <Input
+                    id="receive-batch-no"
+                    name="batchNo"
+                    required
+                    autoComplete="off"
+                    placeholder="As printed on the pack"
+                    className={cn("tnum", PROMPT_PLACEHOLDER)}
+                  />
+                </div>
+                <div className="space-y-[14px]">
+                  <div className="min-w-0">
+                    <Label htmlFor="receive-quantity">Quantity</Label>
                     <Input
                       id="receive-quantity"
                       name="qty"
@@ -319,22 +354,22 @@ export default async function StockPage() {
                       className="tnum text-right"
                     />
                   </div>
-                </div>
-                <div>
-                  <Cap htmlFor="receive-expiry">Expiry</Cap>
-                  <Input
-                    id="receive-expiry"
-                    name="expiryAt"
-                    type="date"
-                    required
-                    min={earliestReceivableExpiry(now)}
-                    className="tnum"
-                  />
+                  <div className="min-w-0">
+                    <Label htmlFor="receive-expiry">Expiry</Label>
+                    <Input
+                      id="receive-expiry"
+                      name="expiryAt"
+                      type="date"
+                      required
+                      min={earliestReceivableExpiry(now)}
+                      className="tnum"
+                    />
+                  </div>
                 </div>
                 <SubmitButton className="w-full">
                   Receive Into Store
                 </SubmitButton>
-                <p className="text-[11px] leading-snug text-ink-3">
+                <p className="text-caption text-ink-3">
                   Stock only ever arrives this way and only ever leaves through an issue. Nothing
                   here is edited or written off.
                 </p>
@@ -343,35 +378,42 @@ export default async function StockPage() {
           </Panel>
 
           {attention.length > 0 && (
-            <Panel
-              title={<h2 className="text-[12px] font-semibold text-ink">Needs Attention</h2>}
-              actions={
-                <span className="tnum text-[11px] text-ink-3">{attention.length} items</span>
-              }
-              bodyClassName="px-[20px] py-[4px]"
-            >
-              <RailList>
-                {attention.map((r) => (
-                  <RailRow
-                    key={r.drug.id}
-                    label={r.drug.name}
-                    value={
-                      r.outOfStock
-                        ? "Out of stock"
-                        : r.belowReorder
-                          ? `${r.onHand} left · reorder at ${r.drug.reorderLevel}`
-                          : r.expiringQty > 0
-                            ? `${r.expiringQty} expiring by ${fmtDate(r.nearestExpiry ?? now)}`
-                            : `${r.expiredQty} expired`
-                    }
-                    tone={r.outOfStock || (r.expiredQty > 0 && !r.belowReorder && r.expiringQty === 0) ? "critical" : "warn"}
-                  />
-                ))}
-              </RailList>
-            </Panel>
+            <div className="hidden xl:block">
+              <NeedsAttention rows={attention} now={now} />
+            </div>
           )}
         </aside>
       </div>
     </>
+  );
+}
+
+/** The quiet caption line under a row's main fact. */
+const NOTE = "text-caption text-ink-3";
+
+/** The drugs below their reorder level or holding expiring or expired stock, one rail line each. */
+function NeedsAttention({ rows, now }: { rows: StockDrug[]; now: Date }) {
+  return (
+    <Panel title="Needs Attention" note={<span className="tnum">{rows.length} items</span>} bodyClassName="px-gutter-sm py-[4px] sm:px-gutter">
+      <RailList>
+        {rows.map((r) => (
+          <RailRow
+            key={r.drug.id}
+            wrap="label"
+            label={<HeldName name={r.drug.name} />}
+            value={
+              r.outOfStock
+                ? "Out of stock"
+                : r.belowReorder
+                  ? `${r.onHand} left · reorder at ${r.drug.reorderLevel}`
+                  : r.expiringQty > 0
+                    ? `${r.expiringQty} expiring by ${fmtDate(r.nearestExpiry ?? now)}`
+                    : `${r.expiredQty} expired`
+            }
+            tone={r.outOfStock || (r.expiredQty > 0 && !r.belowReorder && r.expiringQty === 0) ? "critical" : "warn"}
+          />
+        ))}
+      </RailList>
+    </Panel>
   );
 }

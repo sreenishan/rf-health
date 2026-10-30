@@ -1,4 +1,5 @@
 import { expect, test, type APIResponse, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { confirmVoidBill, generateFinalBill } from "./support/final-bill";
 import { ADMIN_REFUSED, type ActionName } from "../src/lib/action-roles";
 import { REVERSAL_REASONS, VOID_REASONS } from "../src/lib/constants";
 import { REFUSAL_REPEAT_MS } from "../src/lib/security-events";
@@ -407,7 +408,7 @@ test("the bill: a void and a reversal sent by the administrator are refused; nei
       await staff.goto(h);
       await pageShown(staff);
       if ((await staff.getByRole("button", { name: "Generate Final Bill" }).count()) === 0) continue;
-      await staff.getByRole("button", { name: "Generate Final Bill" }).click();
+      await generateFinalBill(staff);
       await staff.waitForURL(/\/print\/bill\/\d+$/);
       bill = h.split("/").pop()!;
       await staff.goto(`/billing/${bill}`);
@@ -430,7 +431,7 @@ test("the bill: a void and a reversal sent by the administrator are refused; nei
 
   // Voided by the billing desk: a charge may now be reversed, by billing only.
   await staff.locator('select[name="reason"]').selectOption(VOID_REASONS[0]);
-  await staff.getByRole("button", { name: "Void Bill" }).click();
+  await confirmVoidBill(staff);
   await expect(staff.getByText(/voided\. Correct the charges/).first()).toBeVisible();
   await staff.goto(screen);
   await pageShown(staff);
@@ -449,7 +450,7 @@ test("the bill: a void and a reversal sent by the administrator are refused; nei
   if ((await staff.getByRole("button", { name: "Generate Final Bill" }).count()) === 0) {
     await staff.getByRole("button", { name: /^Post All/ }).click();
   }
-  await staff.getByRole("button", { name: "Generate Final Bill" }).click();
+  await generateFinalBill(staff);
   await staff.waitForURL(new RegExp(`/print/bill/${bill}$`));
 });
 

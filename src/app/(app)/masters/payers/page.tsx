@@ -1,18 +1,36 @@
-import Link from "next/link";
 import { asc } from "drizzle-orm";
+import { Landmark, Plus, Save } from "lucide-react";
 import { db, payer } from "@/lib/db";
 import { inr } from "@/lib/money";
-import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Panel, EmptyState } from "@/components/ui/panel";
+import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
+import { STACK_550, stackCell } from "@/components/ui/stacked-table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
 import { Badge } from "@/components/ui/badge";
 import { savePayer } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
+import {
+  ACTIONS_CELL,
+  EditLink,
+  FormFooter,
+  FormNote,
+  MasterColumns,
+  MastersHeader,
+  editingRow,
+} from "../_lib/section";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 660px with a scrollbar, cells on 8px sides), at 1440, and
+ * at 1536 where the form takes a third of the row (about 609px); stacked records on a phone. The name wraps and the two figure headings take two lines where they must, so it needs about 450px.
+ */
+const S = STACK_550;
+/** A figure: right-aligned in the table column, under its caption in a stacked record. */
+const NUM = "tnum tabular-nums @min-[550px]:text-right";
 
 const PAYER_TYPE_LABEL: Record<string, string> = {
   cash: "Cash",
@@ -32,56 +50,68 @@ export default async function MastersPayersPage({
 
   return (
     <>
-      <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
+      <MastersHeader
+        section="/masters/payers"
+        subtitle="Every payer, its type, the patient's co-pay and the room rate it covers"
+      />
       <MastersNav active="/masters/payers" />
 
-      <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-12 2xl:col-span-8">
+      <MasterColumns
+        list={
           <Panel title={`Payers (${rows.length})`} bodyClassName="p-0">
             {rows.length === 0 ? (
-              <EmptyState title="No payers" message="Add the first payer with the Add Payer form." />
+              <EmptyState
+                icon={<Landmark strokeWidth={1.75} />}
+                title="No payers"
+                message="Add the first payer with the Add Payer form."
+              />
             ) : (
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Payer</TH>
-                    <TH>Type</TH>
-                    <TH numeric>Patient Co-Pay</TH>
-                    <TH numeric>Covered Room Rate</TH>
-                    <TH>
-                      <span className="sr-only">Actions</span>
-                    </TH>
-                  </TR>
-                </THead>
-                <TBody>
-                  {rows.map((r) => (
-                    <TR key={r.id}>
-                      <TD className="font-medium">{r.name}</TD>
-                      <TD>
-                        <Badge tone={r.type === "cash" ? "neutral" : "info"}>
-                          {PAYER_TYPE_LABEL[r.type] ?? r.type}
-                        </Badge>
-                      </TD>
-                      <TD numeric>{r.copayPercent}%</TD>
-                      <TD numeric>{inr(r.coveredRoomRate)}/day</TD>
-                      <TD>
-                        <Link
-                          href={`/masters/payers?edit=${r.id}`}
-                          aria-label={`Edit ${r.name}`}
-                          className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
-                        >
-                          Edit
-                        </Link>
-                      </TD>
+              // A table from 550px of list, stacked records on a phone (STACK_550): the co-pay, the covered room
+              // rate and Edit never go behind a sideways scroll.
+              <div className="@container">
+                <Table role="table" className={S.table}>
+                  <THead role="rowgroup" className={S.head}>
+                    <TR role="row">
+                      <TH role="columnheader">Payer</TH>
+                      <TH role="columnheader">Type</TH>
+                      <TH role="columnheader" numeric className="whitespace-normal">
+                        Patient <span className="whitespace-nowrap">Co-Pay</span>
+                      </TH>
+                      <TH role="columnheader" numeric className="whitespace-normal">
+                        Covered Room Rate
+                      </TH>
+                      <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
                     </TR>
-                  ))}
-                </TBody>
-              </Table>
+                  </THead>
+                  <TBody role="rowgroup" className={S.body}>
+                    {rows.map((r) => (
+                      <TR key={r.id} role="row" {...editingRow(editing?.id === r.id, S.row)}>
+                        <td role="cell" className={stackCell(S, { full: true }, "font-medium")}>
+                          {r.name}
+                        </td>
+                        <td role="cell" data-label="Type" className={stackCell(S, { label: true })}>
+                          <Badge tone={r.type === "cash" ? "neutral" : "info"}>
+                            {PAYER_TYPE_LABEL[r.type] ?? r.type}
+                          </Badge>
+                        </td>
+                        <td role="cell" data-label="Patient Co-Pay" className={stackCell(S, { label: true }, NUM)}>
+                          {r.copayPercent}%
+                        </td>
+                        <td role="cell" data-label="Covered Room Rate" className={stackCell(S, { label: true }, NUM)}>
+                          {inr(r.coveredRoomRate)}/day
+                        </td>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[550px]:w-[1%]")}>
+                          <EditLink section="/masters/payers" id={r.id} name={r.name} />
+                        </td>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </div>
             )}
           </Panel>
-        </div>
-
-        <div className="col-span-12 max-w-[720px] 2xl:col-span-4 2xl:max-w-none">
+        }
+        form={
           <Panel title={editing ? `Edit ${editing.name}` : "Add Payer"}>
             <form action={savePayer} key={editing?.id ?? "new"}>
               <SubmissionToken />
@@ -126,16 +156,17 @@ export default async function MastersPayersPage({
                   />
                 </Field>
               </FieldGrid>
-              <p className="mt-2 text-[11px] text-ink-3">
-                Room rent above this rate becomes a patient-borne differential on the final bill.
-              </p>
-              <div className="mt-3 flex justify-end border-t border-line pt-3">
-                <SubmitButton>{editing ? "Save Changes" : "Add Payer"}</SubmitButton>
-              </div>
+              <FormNote>Room rent above this rate becomes a patient-borne differential on the final bill.</FormNote>
+              <FormFooter>
+                <SubmitButton>
+                  {editing ? <Save size={15} strokeWidth={2} aria-hidden /> : <Plus size={15} strokeWidth={2} aria-hidden />}
+                  {editing ? "Save Changes" : "Add Payer"}
+                </SubmitButton>
+              </FormFooter>
             </form>
           </Panel>
-        </div>
-      </div>
+        }
+      />
     </>
   );
 }

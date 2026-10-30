@@ -50,6 +50,13 @@ export function Table({
 const CELL_COMPACT =
   "group-data-[density=compact]/table:h-[36px] group-data-[density=compact]/table:px-[10px] group-data-[density=compact]/table:first:pl-gutter-sm group-data-[density=compact]/table:last:pr-gutter-sm";
 
+/**
+ * A body cell's room above and below, so a cell taller than one line (a name over its UHID, a three-line mark)
+ * keeps clear of the row lines. The row height stays a minimum: a line of text, or a 36px control (30px in a
+ * compact table), still makes a 48px (36px) row.
+ */
+const CELL_BLOCK = "py-[6px] group-data-[density=compact]/table:py-[3px]";
+
 export function THead({ className, ...p }: React.HTMLAttributes<HTMLTableSectionElement>) {
   return <thead className={cn("bg-surface-3", className)} {...p} />;
 }
@@ -119,6 +126,7 @@ export function TD({
     <td
       className={cn(
         "h-[48px] px-[12px] align-middle text-ink first:pl-gutter last:pr-gutter",
+        CELL_BLOCK,
         CELL_COMPACT,
         numeric && "text-right tnum tabular-nums",
         className
@@ -138,6 +146,7 @@ export function TDCode({
     <td
       className={cn(
         "h-[48px] px-[12px] align-middle font-mono text-label whitespace-nowrap tnum text-ink-2 first:pl-gutter last:pr-gutter",
+        CELL_BLOCK,
         CELL_COMPACT,
         className
       )}

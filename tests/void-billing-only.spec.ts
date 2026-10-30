@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { confirmVoidBill, generateFinalBill } from "./support/final-bill";
 import { fillRemainingRequired, pageShown, panel } from "./support/ui";
 import {
   RUN,
@@ -118,12 +119,12 @@ test("setup: an OPD visit prescribed, billed and voided; another consulted visit
     await postAll.first().click();
     await expect(page.getByText("All pending charges posted to the bill.").first()).toBeVisible();
   }
-  await page.getByRole("button", { name: "Generate Final Bill" }).first().click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${voidedVisit}$`));
   await page.goto(`/billing/${voidedVisit}`);
   await pageShown(page);
   await page.locator('select[name="reason"]').first().selectOption("Incorrect charges posted");
-  await page.getByRole("button", { name: "Void Bill" }).click();
+  await confirmVoidBill(page);
   await expect(page.getByText(/voided\. Correct the charges/).first()).toBeVisible();
 });
 
@@ -182,7 +183,7 @@ test("the pharmacy still issues the prescribed quantity during the void, and it 
   await page.goto(`/billing/${voidedVisit}`);
   await pageShown(page);
   await expect(panel(page, /^Posted Charges/).locator("tr[data-line-id]").filter({ hasText: /Cetirizine/ })).not.toHaveCount(0);
-  await page.getByRole("button", { name: "Generate Final Bill" }).first().click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${voidedVisit}$`));
   await expect(page.getByText(/RFH\/B\/\d{4}\/\d{5,}-R1/).first()).toBeVisible();
 });

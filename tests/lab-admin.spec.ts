@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { generateFinalBill } from "./support/final-bill";
 import { fillField, fillRemainingRequired, loginAs, panel, selectField, switchRole } from "./support/ui";
 import {
   formatBillNo,
@@ -106,7 +107,7 @@ async function editOwnLogin(page: Page): Promise<Locator> {
   await page.goto("/masters/users");
   await page.getByRole("link", { name: "Edit Hospital Administrator" }).click();
   // The edit form replaces the add form (keyed by the user); wait for it.
-  await page.waitForURL(/\/masters\/users\?edit=\d+$/);
+  await page.waitForURL(/\/masters\/users\?edit=\d+(?:#edit-form)?$/);
   const form = panel(page, "Edit Hospital Administrator").locator("form");
   await expect(form.getByRole("button", { name: "Save Changes" })).toBeVisible();
   return form;
@@ -263,7 +264,7 @@ test("a billed visit's uncollected order stays on the lab bench and is collected
     await page.goto(`/billing/${encounterId}`);
     await page.getByRole("button", { name: /^Post All/ }).click();
     await expect(page.getByText("Everything is posted")).toBeVisible();
-    await page.getByRole("button", { name: "Generate Final Bill" }).first().click();
+    await generateFinalBill(page);
     await page.waitForURL(new RegExp(`/print/bill/${encounterId}$`));
   });
 
@@ -302,7 +303,8 @@ test("a billed visit's uncollected order stays on the lab bench and is collected
 test("a printed lab report's Lab No is the stored sample number the laboratory lists", async ({ page }) => {
   await loginAs(page, /, Laboratory$/, /\/lab$/);
   await page.goto("/lab/reports");
-  const rows = panel(page, "Validated Reports")
+  // D-39 (UI-24): the list's panel says Released, as the page and the menu do.
+  const rows = panel(page, "Released Reports")
     .getByRole("row")
     .filter({ has: page.locator('a[href^="/print/lab-report/"]') });
   // count() does not wait: let the streamed table appear before counting its rows.
@@ -315,8 +317,8 @@ test("a printed lab report's Lab No is the stored sample number the laboratory l
     const row = rows.nth(i);
     reports.push({
       href: (await row.locator('a[href^="/print/lab-report/"]').getAttribute("href")) ?? "",
-      // Patient, Investigation, Sample No.
-      sampleNo: (await row.getByRole("cell").nth(2).innerText()).trim(),
+      // The sample number, the investigation's second line.
+      sampleNo: (await row.locator("[data-sample-no]").innerText()).trim(),
     });
   }
 

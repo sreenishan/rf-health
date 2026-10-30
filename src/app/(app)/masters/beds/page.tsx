@@ -1,14 +1,24 @@
-import Link from "next/link";
 import { asc, eq } from "drizzle-orm";
+import { BedDouble, Plus, Save } from "lucide-react";
 import { db, bed, ward } from "@/lib/db";
-import { PageHeader, Panel, EmptyState } from "@/components/ui/panel";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Panel, EmptyState } from "@/components/ui/panel";
+import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
+import { STACK_550, stackCell } from "@/components/ui/stacked-table";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
-import { Badge, type Tone } from "@/components/ui/badge";
+import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { saveBed } from "@/app/actions/masters";
 import { MastersNav } from "../_lib/nav";
+import {
+  ACTIONS_CELL,
+  EditLink,
+  FormFooter,
+  FormNote,
+  MasterColumns,
+  MastersHeader,
+  editingRow,
+} from "../_lib/section";
 import { requirePageAccess } from "@/lib/auth";
 
 /** The stored bed status as the master list shows it. */
@@ -19,15 +29,22 @@ const BED_STATUS_LABEL: Record<string, string> = {
   cleaning: "Cleaning",
   maintenance: "Maintenance",
 };
-const BED_STATUS_TONE: Record<string, Tone> = {
+/** The Bed Board's tones for the same states (housekeeping in its own tone, out of service neutral). */
+const BED_STATUS_TONE: Record<string, BadgeTone> = {
   vacant: "ok",
   occupied: "info",
   reserved: "done",
-  cleaning: "neutral",
-  maintenance: "warn",
+  cleaning: "clean",
+  maintenance: "neutral",
 };
 
 export const dynamic = "force-dynamic";
+
+/**
+ * A table from 550px of list (STACK_550): beside the settings rail at 1024 and 1280 (about 660px with a scrollbar, cells on 8px sides), at 1440, and
+ * at 1536 where the form takes a third of the row (about 609px); stacked records on a phone. It needs about 480px.
+ */
+const S = STACK_550;
 
 export default async function MastersBedsPage({
   searchParams,
@@ -46,54 +63,57 @@ export default async function MastersBedsPage({
 
   return (
     <>
-      <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
+      <MastersHeader section="/masters/beds" subtitle="Every bed, its ward and its state" />
       <MastersNav active="/masters/beds" />
 
-      <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-12 2xl:col-span-8">
+      <MasterColumns
+        list={
           <Panel title={`Beds (${rows.length})`} bodyClassName="p-0">
             {rows.length === 0 ? (
-              <EmptyState title="No beds" message="Add the first bed with the Add Bed form." />
+              <EmptyState
+                icon={<BedDouble strokeWidth={1.75} />}
+                title="No beds"
+                message="Add the first bed with the Add Bed form."
+              />
             ) : (
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Bed No.</TH>
-                    <TH>Ward</TH>
-                    <TH>Status</TH>
-                    <TH>
-                      <span className="sr-only">Actions</span>
-                    </TH>
-                  </TR>
-                </THead>
-                <TBody>
-                  {rows.map((r) => (
-                    <TR key={r.bed.id}>
-                      <TD className="font-medium">{r.bed.bedNumber}</TD>
-                      <TD>{r.wardName}</TD>
-                      <TD>
-                        <Badge tone={BED_STATUS_TONE[r.bed.status] ?? "neutral"} dot>
-                          {BED_STATUS_LABEL[r.bed.status] ?? r.bed.status}
-                        </Badge>
-                      </TD>
-                      <TD>
-                        <Link
-                          href={`/masters/beds?edit=${r.bed.id}`}
-                          aria-label={`Edit ${r.bed.bedNumber}`}
-                          className="-mx-[8px] inline-flex h-[32px] items-center rounded-[6px] px-[8px] text-[12.5px] font-medium text-accent hover:bg-accent-soft hover:underline"
-                        >
-                          Edit
-                        </Link>
-                      </TD>
+              // A table from 550px of list, stacked records on a phone (STACK_550): the status and Edit never
+              // go behind a sideways scroll.
+              <div className="@container">
+                <Table role="table" className={S.table}>
+                  <THead role="rowgroup" className={S.head}>
+                    <TR role="row">
+                      <TH role="columnheader">Bed No.</TH>
+                      <TH role="columnheader">Ward</TH>
+                      <TH role="columnheader">Status</TH>
+                      <TH role="columnheader" srLabel="Actions" className={ACTIONS_CELL} />
                     </TR>
-                  ))}
-                </TBody>
-              </Table>
+                  </THead>
+                  <TBody role="rowgroup" className={S.body}>
+                    {rows.map((r) => (
+                      <TR key={r.bed.id} role="row" {...editingRow(editing?.id === r.bed.id, S.row)}>
+                        <td role="cell" className={stackCell(S, { full: true }, "font-medium tnum @min-[550px]:whitespace-nowrap")}>
+                          {r.bed.bedNumber}
+                        </td>
+                        <td role="cell" data-label="Ward" className={stackCell(S, { label: true }, "text-ink-2")}>
+                          {r.wardName}
+                        </td>
+                        <td role="cell" data-label="Status" className={stackCell(S, { label: true })}>
+                          <Badge tone={BED_STATUS_TONE[r.bed.status] ?? "neutral"} dot>
+                            {BED_STATUS_LABEL[r.bed.status] ?? r.bed.status}
+                          </Badge>
+                        </td>
+                        <td role="cell" className={stackCell(S, { end: true }, "@min-[550px]:w-[1%]")}>
+                          <EditLink section="/masters/beds" id={r.bed.id} name={r.bed.bedNumber} />
+                        </td>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </div>
             )}
           </Panel>
-        </div>
-
-        <div className="col-span-12 max-w-[720px] 2xl:col-span-4 2xl:max-w-none">
+        }
+        form={
           <Panel title={editing ? `Edit ${editing.bedNumber}` : "Add Bed"}>
             <form action={saveBed} key={editing?.id ?? "new"}>
               <SubmissionToken />
@@ -125,16 +145,17 @@ export default async function MastersBedsPage({
                   </Select>
                 </Field>
               </FieldGrid>
-              <p className="mt-2 text-[11px] text-ink-3">
-                Occupied/vacant is written by admission and discharge, never edited here.
-              </p>
-              <div className="mt-3 flex justify-end border-t border-line pt-3">
-                <SubmitButton>{editing ? "Save Changes" : "Add Bed"}</SubmitButton>
-              </div>
+              <FormNote>Occupied/vacant is written by admission and discharge, never edited here.</FormNote>
+              <FormFooter>
+                <SubmitButton>
+                  {editing ? <Save size={15} strokeWidth={2} aria-hidden /> : <Plus size={15} strokeWidth={2} aria-hidden />}
+                  {editing ? "Save Changes" : "Add Bed"}
+                </SubmitButton>
+              </FormFooter>
             </form>
           </Panel>
-        </div>
-      </div>
+        }
+      />
     </>
   );
 }

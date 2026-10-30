@@ -1,10 +1,12 @@
+import { Save } from "lucide-react";
 import { db, hospitalProfile } from "@/lib/db";
 import { HOSPITAL } from "@/lib/constants";
-import { PageHeader, Panel } from "@/components/ui/panel";
+import { Panel } from "@/components/ui/panel";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { saveHospitalProfile } from "@/app/actions/masters";
 import { MastersNav } from "./_lib/nav";
+import { FormFooter, MastersHeader } from "./_lib/section";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -30,10 +32,10 @@ export default async function MastersProfilePage() {
 
   return (
     <>
-      <PageHeader title="Masters & Administration" subtitle="Reference data the system runs on" />
+      <MastersHeader section="/masters" subtitle="The letterhead every printed document carries" />
       <MastersNav active="/masters" />
 
-      <Panel title="Hospital Profile (the letterhead)" className="max-w-3xl">
+      <Panel title="Letterhead Details" className="max-w-[880px]">
         <form action={saveHospitalProfile}>
           <FieldGrid>
             <Field label="Hospital Name" required span={8}>
@@ -45,26 +47,31 @@ export default async function MastersProfilePage() {
             <Field label="Address" required span={12}>
               <Input name="address" defaultValue={p.address} required />
             </Field>
-            <Field label="Phone" required span={4}>
+            {/* Two to a row from a tablet: a third of the card (about 200px beside the settings rail) cut a
+                hospital email address short. */}
+            <Field label="Phone" required span={6}>
               <Input name="phone" defaultValue={p.phone} required />
             </Field>
-            <Field label="Email" required span={4}>
+            <Field label="Email" required span={6}>
               <Input name="email" type="email" defaultValue={p.email} required />
             </Field>
-            <Field label="GSTIN" required span={4}>
+            <Field label="GSTIN" required span={6}>
               <Input name="gstin" defaultValue={p.gstin} required />
             </Field>
             <Field
               label="Logo URL"
-              span={12}
+              span={6}
               hint="A file dropped at /public/logo.png needs no change here. This only matters if the logo moves."
             >
               <Input name="logoUrl" defaultValue={p.logoUrl ?? ""} placeholder="/logo.png" />
             </Field>
           </FieldGrid>
-          <div className="mt-4 flex justify-end border-t border-line pt-3">
-            <SubmitButton>Save Profile</SubmitButton>
-          </div>
+          <FormFooter>
+            <SubmitButton>
+              <Save size={15} strokeWidth={2} aria-hidden />
+              Save Profile
+            </SubmitButton>
+          </FormFooter>
         </form>
       </Panel>
     </>

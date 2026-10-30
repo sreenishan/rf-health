@@ -1,6 +1,6 @@
 import * as React from "react";
 import { AlertTriangle } from "lucide-react";
-import { cn, fmtDate } from "@/lib/utils";
+import { fmtDate } from "@/lib/utils";
 import { Badge, type Tone } from "@/components/ui/badge";
 import type { BatchState, StockBatch } from "./data";
 
@@ -51,95 +51,20 @@ export function batchOptionLabel(batch: StockBatch, unit: string): string {
   return `${batch.batchNo} · ${expiry} ${fmtDate(batch.expiryAt)} · ${batch.qtyOnHand} ${unit}`;
 }
 
-/* ── Figures and rails ───────────────────────────────────────────────────── */
+/* ── Rails and captions ──────────────────────────────────────────────────── */
 
-const FIGURE_TONE = {
-  default: "text-ink",
-  muted: "text-ink-3",
-  warn: "text-warn",
-  ok: "text-ok",
-  critical: "text-critical",
-} as const;
-
-const FIGURE_SIZE = {
-  xl: "text-[27px] leading-none tracking-[-0.03em]",
-  lg: "text-[22px] leading-none tracking-[-0.025em]",
-  md: "text-[16px] leading-none tracking-[-0.015em]",
-} as const;
-
-/** A caption that recedes over a number that does not. Tabular, always. */
-export function Figure({
-  label,
-  value,
-  note,
-  tone = "default",
-  size = "lg",
-}: {
-  label: string;
-  value: React.ReactNode;
-  note?: React.ReactNode;
-  tone?: keyof typeof FIGURE_TONE;
-  size?: keyof typeof FIGURE_SIZE;
-}) {
-  return (
-    <div className="min-w-0">
-      <div className="microlabel">{label}</div>
-      <div className={cn("tnum mt-1.5 font-semibold", FIGURE_SIZE[size], FIGURE_TONE[tone])}>
-        {value}
-      </div>
-      {note && <div className="mt-1 text-[11px] leading-tight text-ink-3">{note}</div>}
-    </div>
-  );
-}
-
-/** Label/value line for the right rail — reads as a spec sheet. */
-export function RailRow({
-  label,
-  value,
-  tone = "default",
-}: {
-  label: React.ReactNode;
-  value: React.ReactNode;
-  tone?: "default" | "warn" | "critical" | "muted";
-}) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 py-[6px] text-[12px] leading-snug">
-      <dt className="min-w-0 text-ink-3">{label}</dt>
-      <dd
-        className={cn(
-          "tnum shrink-0 text-right font-medium",
-          tone === "warn"
-            ? "text-warn"
-            : tone === "critical"
-              ? "text-critical"
-              : tone === "muted"
-                ? "text-ink-3"
-                : "text-ink"
-        )}
-      >
-        {value}
-      </dd>
-    </div>
-  );
-}
-
-export function RailList({ children }: { children: React.ReactNode }) {
-  return <dl className="divide-y divide-line">{children}</dl>;
-}
-
-/**
- * Field caption inside a compact tool — table-head weight, sitting on its
- * control, and tied to it by `htmlFor`, the control's `id` (UI-34), so a
- * screen reader names the field by its caption. The id is unique on the page:
- * a control drawn once per row carries the row's id in it.
+/*
+ * The rail's label/value lines (the counter, the charge and payer, the stock
+ * notes) are the shared rail list since Wave 5 (WAVE-PLAN section 12): the
+ * screens import RailList and RailRow from @/components/ui/rail-list, as the
+ * lab and radiology screens do. A row whose label is a drug name passes
+ * `wrap="label"`, so the long name wraps and the short fact holds.
+ *
+ * Field captions: the shared `Label htmlFor` (@/components/ui/field) since
+ * Wave 5 (UI-34, WAVE-PLAN section 12), tied to the control's `id` so a screen
+ * reader names the field by its caption. The id is unique on the page: a
+ * control drawn once per row carries the row's id in it.
  */
-export function Cap({ htmlFor, children }: { htmlFor: string; children: React.ReactNode }) {
-  return (
-    <label htmlFor={htmlFor} className="microlabel mb-1 block">
-      {children}
-    </label>
-  );
-}
 
 /* ── Refusals ────────────────────────────────────────────────────────────── */
 
@@ -150,11 +75,11 @@ export function Cap({ htmlFor, children }: { htmlFor: string; children: React.Re
  */
 export function RefusalNotice({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="mb-4 flex items-start gap-2 rounded-md border border-critical-border bg-critical-soft px-3 py-2.5">
-      <AlertTriangle size={15} strokeWidth={2.5} className="mt-px shrink-0 text-critical" />
+    <div className="mb-[20px] flex items-start gap-[12px] rounded-card border border-critical-border bg-critical-soft px-[16px] py-[12px] sm:px-gutter">
+      <AlertTriangle size={16} strokeWidth={2.25} aria-hidden className="mt-[2px] shrink-0 text-critical" />
       <div className="min-w-0">
-        <p className="text-[12.5px] font-semibold leading-tight text-critical">{title}</p>
-        <p className="mt-1 text-[12px] leading-snug text-ink-2">{children}</p>
+        <p className="text-body-sm font-semibold text-critical">{title}</p>
+        <p className="mt-[2px] text-label text-ink-2">{children}</p>
       </div>
     </div>
   );

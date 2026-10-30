@@ -54,7 +54,9 @@ export function RailList({
   );
 }
 
-/** One label/value line of a rail: caption left, fact right, everything numeric on the same right edge. */
+/** One label/value line of a rail: caption left, fact right, everything numeric on the same right edge.
+ *  A value with no spaces (a policy or reference number) breaks inside the 320px rail rather than running
+ *  past the card edge; pass it through RefUnits so it breaks after a "/". */
 export function RailRow({
   label,
   value,
@@ -83,7 +85,7 @@ export function RailRow({
       <dd
         className={cn(
           "tnum text-right",
-          wrap === "label" ? "shrink-0" : "min-w-0",
+          wrap === "label" ? "shrink-0" : "min-w-0 wrap-anywhere",
           md && "text-body-sm leading-snug",
           tone !== "muted" && "font-medium",
           FIGURE_TONE[VALUE_TONE[tone]]

@@ -20,13 +20,18 @@ import { ageSex, cn } from "@/lib/utils";
  *    metaClassName optional; on the meta fact and its separator together, e.g. to show it only where the
  *                screen has no column for it (the register's locality below 1040px)
  *    trailing    optional; beside the name (the quick view button); stays clickable over a stretched link
+ *    wrapTrailing optional; in a stacked table's card under 860px (an `@container`), the trailing item may go
+ *                under a long name instead of beside it, so the name's longest word and the item never add up to
+ *                the column's floor (beside it, as before, from 860px)
  *    children    optional; a third line for badges (triage, flags)
  *    stretch     optional; the name link covers the whole row (the row must be `relative`, as on /opd)
  *    truncate    optional; one line each, with an ellipsis and the full name in a tooltip
  *    className   on the wrapper
  *
- * The second line wraps only at its separators: each fact is one unit (age and sex, the department, the meta),
- * so a narrow column reads "RFH/2026/00103 · 46 / F ·" then "General Medicine", never "General" / "Medicine".
+ * The second line wraps at its separators, each "·" ending a line and never starting one: each fact is one unit
+ * (age and sex, the department, the meta), so a narrow column reads "RFH/2026/00103 · 46 / F ·" then "General
+ * Medicine". A department or meta wider than the column wraps between its own words, so it never widens a
+ * table; in a tight table that can also happen to a shorter one ("General" / "Medicine").
  *
  * Words only, no new wording: the cell prints what it is given. Test hook: `data-patient-cell` on the wrapper.
  * Server-compatible (no "use client", no hooks), so client lists can use it too.
@@ -42,6 +47,7 @@ export function PatientCell({
   meta,
   metaClassName,
   trailing,
+  wrapTrailing = false,
   children,
   stretch = false,
   truncate = false,
@@ -57,14 +63,17 @@ export function PatientCell({
   meta?: React.ReactNode;
   metaClassName?: string;
   trailing?: React.ReactNode;
+  wrapTrailing?: boolean;
   children?: React.ReactNode;
   stretch?: boolean;
   truncate?: boolean;
   className?: string;
 }) {
   const nameClass = cn("min-w-0 font-semibold text-ink", truncate && "truncate");
-  const facts: React.ReactNode[] = [
-    uhidHref ? (
+  // Each fact, and whether it is its own wrapping box (a department or meta that may take more than one line).
+  const facts: { node: React.ReactNode; box?: boolean }[] = [];
+  facts.push({
+    node: uhidHref ? (
       <Link
         key="uhid"
         href={uhidHref}
@@ -77,32 +86,34 @@ export function PatientCell({
         {uhid}
       </span>
     ),
-  ];
+  });
   if (age != null && sex) {
     // One unit: in a narrow column "46 / F" never splits into "46 /" and "F".
-    facts.push(
-      <span key="age" className="tnum whitespace-nowrap">
-        {ageSex(age, sex)}
-      </span>
-    );
+    facts.push({
+      node: (
+        <span key="age" className="tnum whitespace-nowrap">
+          {ageSex(age, sex)}
+        </span>
+      ),
+    });
   }
-  // One unit each, as age and sex: the line breaks only after a separator (the <wbr> below).
-  if (department)
-    facts.push(
-      <span key="department" className="whitespace-nowrap">
-        {department}
-      </span>
-    );
-  if (meta)
-    facts.push(
-      <span key="meta" className="whitespace-nowrap">
-        {meta}
-      </span>
-    );
+  // A department and a meta are boxes of their own (with `truncate`, one line each). The line breaks after a
+  // separator (the <wbr> below); a box wraps between its own words when it is wider than the column
+  // ("Cardiothoracic and Vascular Surgery (Adult and Paediatric)"), so it never widens a table. In a tight table
+  // the column may also be narrowed until a shorter department takes two lines, between its words.
+  if (department) facts.push({ node: department, box: true });
+  if (meta) facts.push({ node: meta, box: true });
+  const box = truncate ? "whitespace-nowrap" : "inline-block max-w-full whitespace-normal";
+  const hidesMeta = (i: number) => Boolean(metaClassName && meta) && i === facts.length - 1;
 
   return (
     <div data-patient-cell className={cn("min-w-0", className)}>
-      <div className="flex min-w-0 items-center gap-[6px]">
+      <div
+        className={cn(
+          "flex min-w-0 items-center gap-[6px]",
+          wrapTrailing && "flex-wrap gap-y-[4px] @min-[860px]:flex-nowrap"
+        )}
+      >
         {href ? (
           <Link
             href={href}
@@ -124,27 +135,31 @@ export function PatientCell({
       </div>
       <div className={cn("mt-[2px] text-caption text-ink-3", truncate && "truncate")}>
         {facts.map((f, i) => {
-          // The separator stays at the end of a line, never at the start of the next: the break opportunity
-          // (wbr) comes after it. The meta's separator goes with the meta, so metaClassName can hide both.
-          const fact = (
-            <>
-              {i > 0 && (
-                <>
-                  <span aria-hidden className="mx-[5px]">
-                    ·
-                  </span>
-                  <wbr />
-                </>
-              )}
-              {f}
-            </>
+          // The separator stays at the end of a line, never at the start of the next. It closes the fact before it
+          // (inside a department's or meta's own box, so a break can never fall between the box and its dot) and
+          // the break opportunity (wbr) comes after it. metaClassName hides the meta and the separator before it.
+          const last = i === facts.length - 1;
+          const sep = !last && (
+            <span aria-hidden className={cn("mx-[5px]", hidesMeta(i + 1) && metaClassName)}>
+              ·
+            </span>
           );
-          return i > 0 && metaClassName && i === facts.length - 1 && meta ? (
-            <span key={i} className={metaClassName}>
-              {fact}
+          const fact = f.box ? (
+            <span className={box}>
+              {f.node}
+              {sep}
             </span>
           ) : (
-            <React.Fragment key={i}>{fact}</React.Fragment>
+            <>
+              {f.node}
+              {sep}
+            </>
+          );
+          return (
+            <React.Fragment key={i}>
+              {hidesMeta(i) ? <span className={metaClassName}>{fact}</span> : fact}
+              {!last && <wbr />}
+            </React.Fragment>
           );
         })}
       </div>

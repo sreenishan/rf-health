@@ -1,6 +1,6 @@
 import type { BillLine } from "@/lib/db";
 import type { LineReversal } from "@/lib/billing";
-import { fmtDateTime } from "@/lib/utils";
+import { cn, fmtDateTime } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 
 /**
@@ -10,7 +10,9 @@ import { Badge } from "@/components/ui/badge";
  * it; a reversal entry is badged Reversal and names the line it reverses, why,
  * who and when. Both stay on the bill. Line numbers are the bill's serials
  * (`serial`), the numbers the printed bill prints against each line. Look the
- * reversals up with `reversalsByLine` from @/lib/billing.
+ * reversals up with `reversalsByLine` from @/lib/billing. A word longer than
+ * its column ("Cardiopulmonary" beside a side rail) breaks inside it, so a
+ * long description never widens the table: give the column a floor.
  */
 export function BillLineDescription({
   line,
@@ -29,7 +31,7 @@ export function BillLineDescription({
   return (
     <>
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className={reversedBy ? "text-ink-3" : undefined}>{line.description}</span>
+        <span className={cn("min-w-0 wrap-anywhere", reversedBy && "text-ink-3")}>{line.description}</span>
         {reversedBy && <Badge tone="done">Reversed</Badge>}
         {reverses && <Badge tone="warn">Reversal</Badge>}
       </span>

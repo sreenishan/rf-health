@@ -3,10 +3,12 @@
 import { AlertCircle, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { StatusScreen } from "@/components/status-screen";
 
 /**
  * One calm, non-technical error surface for every in-app route. The shell
- * (sidebar, header) stays in place, so the user is never stranded.
+ * (sidebar, header) stays in place, so the user is never stranded. Drawn on
+ * the shared StatusScreen (UI-25): one h1, the critical tone, Try Again first.
  *
  * "Try Again" uses retry(), not reset(): reset() only clears the boundary and
  * re-renders what the browser already holds, so an error from the server (a
@@ -20,17 +22,13 @@ export default function RouteError({
   retry: () => void;
 }) {
   return (
-    <div className="flex min-h-[50vh] items-center justify-center">
-      <div className="w-full max-w-[460px] rounded-[12px] border border-line bg-white px-[28px] py-[32px] text-center shadow-[var(--shadow-card)]">
-        <div className="mx-auto mb-[16px] flex h-[48px] w-[48px] items-center justify-center rounded-[12px] border border-critical-border bg-critical-soft text-critical">
-          <AlertCircle size={22} strokeWidth={1.75} aria-hidden />
-        </div>
-        <h1 className="text-[16px] font-semibold text-ink">Unable to load this page</h1>
-        <p className="mt-[6px] text-[13px] leading-[20px] text-ink-3">
-          Something went wrong while retrieving the data. Try again, or return to your
-          workspace.
-        </p>
-        <div className="mt-[20px] flex flex-wrap items-center justify-center gap-[8px]">
+    <StatusScreen
+      tone="critical"
+      icon={<AlertCircle strokeWidth={1.75} />}
+      title="Unable to load this page"
+      message="Something went wrong while retrieving the data. Try again, or return to your workspace."
+      actions={
+        <>
           <Button onClick={retry}>
             <RotateCcw size={14} strokeWidth={2} aria-hidden />
             Try Again
@@ -39,8 +37,8 @@ export default function RouteError({
           <Link href="/" className={buttonVariants({ variant: "secondary" })}>
             Back to my workspace
           </Link>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    />
   );
 }

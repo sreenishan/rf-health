@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { confirmVoidBill, generateFinalBill } from "./support/final-bill";
 import { control, fillField, fillRemainingRequired, pageShown, panel, selectField, settlementAmount } from "./support/ui";
 import { RUN, bookWalkIn, noteForm, openConsultation, registerPatient, signInAs, type NewPatient } from "./support/journey";
+import { submitClaim } from "./support/submit-claim";
 
 /**
  * GAP-010, owner decision: a wrong charge on a voided bill is corrected by a
@@ -133,7 +135,7 @@ async function addManualLine(page: Page, line: { description: string; category: 
 /** Void the final bill from its billing screen. */
 async function voidBill(page: Page) {
   await page.locator('select[name="reason"]').selectOption("Incorrect charges posted");
-  await page.getByRole("button", { name: "Void Bill" }).click();
+  await confirmVoidBill(page);
   await expect(page.getByText(/voided\. Correct the charges/)).toBeVisible();
 }
 
@@ -288,7 +290,7 @@ async function newInsuredBill(page: Page): Promise<string> {
   await page.getByRole("button", { name: /^Post All/ }).click();
   await expect(page.getByText("All pending charges posted to the bill.")).toBeVisible();
   await addManualLine(page, WRONG);
-  await generate(page).first().click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${id}$`));
   return id;
 }
@@ -310,7 +312,7 @@ test("a wrong charge on a voided bill is reversed with a reason, refusing every 
   await addManualLine(page, WRONG_TOO);
   // No Reverse anywhere before a void: the bill is not final yet, nothing to correct by reversal.
   await expect(postedPanel(page).getByText("Reverse", { exact: true })).toHaveCount(0);
-  await generate(page).first().click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${encounterId}$`));
   firstGross = await settlementAmount(page, /^Gross Total$/);
   expect(firstGross).toBeGreaterThanOrEqual(WRONG.rate + WRONG_TOO.rate);
@@ -443,7 +445,7 @@ test("the revised bill nets the reversed charges and prints both lines; a billed
   await signInAs(page, "billing");
   await page.goto(`/billing/${encounterId}`);
   await pageShown(page);
-  await generate(page).first().click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${encounterId}$`));
 
   await expect(page.getByText(/-R1$/).first()).toBeVisible();
@@ -489,7 +491,7 @@ test("reversing a manual Consultation line makes the visit consultation outstand
   // The consultation charged by hand: the tariff's item is then possibly charged, not outstanding.
   await addManualLine(page, MANUAL_CONSULT);
   await expect(page.locator("[data-possibly-charged]")).toHaveCount(1);
-  await generate(page).first().click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${id}$`));
 
   await page.goto(`/billing/${id}`);
@@ -508,7 +510,7 @@ test("reversing a manual Consultation line makes the visit consultation outstand
 
   await unbilled.getByRole("button", { name: /^Post All/ }).click();
   await expect(page.getByText("All pending charges posted to the bill.")).toBeVisible();
-  await generate(page).first().click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${id}$`));
   await expect(page.getByText(/-R1$/).first()).toBeVisible();
   // The manual line and its reversal net to nothing: the bill is the consultation, once.
@@ -521,7 +523,7 @@ test("a Consultation line reversed as the final bill is generated: the visit is 
   const id = await consultedVisit(page, patients.race);
   // The consultation charged by hand, the bill raised and voided: Reverse and Generate Final Bill are both offered.
   await addManualLine(page, MANUAL_CONSULT);
-  await generate(page).first().click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${id}$`));
   await page.goto(`/billing/${id}`);
   await pageShown(page);
@@ -589,7 +591,7 @@ test("an insured bill: the claim raised on the revised bill is the payer share n
   await reverseRow(page, postedPanel(page).locator(`tr[data-line-id="${targetId}"]`), description, "Duplicate charge");
   await expect(postedPanel(page).locator(`tr[data-line-id="${targetId}"]`)).toContainText("Reversed");
   expect((await screenTotals(page)).payer).toBe(payerBefore - figures.payer);
-  await generate(page).first().click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${id}$`));
   const covered = await settlementAmount(page, /^Less: Covered by /);
   expect(covered).toBe(payerBefore - figures.payer);
@@ -608,7 +610,8 @@ test("an insured bill: the claim raised on the revised bill is the payer share n
   // The claim is raised for exactly that net payer share.
   const submit = page.getByRole("button", { name: /^Submit Claim · / });
   await expect(submit).toHaveText(new RegExp(`₹${covered.toLocaleString("en-IN")}$`));
-  await submit.click();
+  // Submit Claim asks once, inline, then Confirm submits (owner decision D-43 A).
+  await submitClaim(page);
   await expect(page.getByText("Claim submitted to the payer.")).toBeVisible();
   await expect(page.locator("main")).toContainText(`₹${covered.toLocaleString("en-IN")}`);
 

@@ -13,13 +13,16 @@ import {
   isSecurityCategory,
   type SecurityCategory,
 } from "@/lib/security-events";
-import { cn, fmtDateTime } from "@/lib/utils";
+import { cn, fmtDate, fmtTime } from "@/lib/utils";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { ClearFiltersLink } from "@/components/clear-filters-link";
-import { Select } from "@/components/ui/field";
+import { Label, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { TabNav } from "@/components/ui/tab-nav";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { PILLS_WRAP_NARROW, STACK_660, stackCell } from "@/components/ui/stacked-table";
+import { PatientCell } from "@/components/patient-cell";
 import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
 
@@ -53,6 +56,16 @@ type SearchParams = { view?: string; user?: string; entity?: string; type?: stri
  *   and role changes, passwords set or changed, demo mode, Reset Demo and every
  *   masters change, with who did it, which login it was about, and where the
  *   request came from. Never a password.
+ *
+ * Laid out on the shared set: the views are the underline tabs (TabNav), each
+ * view one panel with its filters and total on top, then the rows, then the
+ * pages. Test hooks (keep): the nav "Audit Log views"; select[name=user],
+ * select[name=entity], select[name=type] and Apply; the corrections total as
+ * `<span class="... tnum">N</span> changes` (access-matrix.spec.ts reads that
+ * markup from the HTML, so the span carries no other attribute and the number
+ * is unformatted); `data-security-event-total`; `tr[data-security-event]` with
+ * its `[data-actor]` cell (the name alone) and `[data-target]` cell; the nav
+ * "Pagination".
  */
 export default async function AuditLogPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await requirePageAccess();
@@ -70,31 +83,14 @@ export default async function AuditLogPage({ searchParams }: { searchParams: Pro
             : "Every correction to a record: who, when, what changed and why"
         }
       />
-      <nav aria-label="Audit Log views" className="-mx-[4px] mb-[20px] overflow-x-auto px-[4px]">
-        <ul className="flex min-w-max gap-[4px] border-b border-line">
-          {[
-            { key: "corrections", label: "Record Corrections", href: "/audit", Icon: History },
-            { key: "security", label: "Security Events", href: "/audit?view=security", Icon: ShieldCheck },
-          ].map(({ key, label, href, Icon }) => {
-            const on = view === key;
-            return (
-              <li key={key}>
-                <Link
-                  href={href}
-                  aria-current={on ? "page" : undefined}
-                  className={cn(
-                    "-mb-px flex h-[44px] items-center gap-[8px] border-b-2 px-[14px] text-[13.5px] whitespace-nowrap",
-                    on ? "border-accent font-semibold text-ink" : "border-transparent text-ink-2 hover:text-ink"
-                  )}
-                >
-                  <Icon size={16} strokeWidth={1.75} className={on ? "text-accent" : "text-ink-3"} />
-                  {label}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+      <TabNav
+        label="Audit Log views"
+        pendingIndicator
+        items={[
+          { href: "/audit", label: "Record Corrections", icon: History, current: view === "corrections" },
+          { href: "/audit?view=security", label: "Security Events", icon: ShieldCheck, current: view === "security" },
+        ]}
+      />
       {view === "security" ? <SecurityEvents sp={sp} users={users} /> : <Corrections sp={sp} users={users} />}
     </>
   );
@@ -105,14 +101,18 @@ type UserOption = { id: number; name: string };
 /** Newer / Older links; at either end the control is plain text, not a dead link. */
 function Pagination({ page, pages, href }: { page: number; pages: number; href: (p: number) => string }) {
   if (pages <= 1) return null;
+  const off = cn(buttonVariants({ variant: "secondary", size: "sm" }), "pointer-events-none opacity-50 shadow-none");
   return (
-    <nav aria-label="Pagination" className="flex items-center justify-between border-t border-line px-[20px] py-[12px] text-[13px] text-ink-3">
-      <span>
+    <nav
+      aria-label="Pagination"
+      className="flex flex-wrap items-center justify-between gap-x-[16px] gap-y-[8px] border-t border-line px-gutter-sm py-[12px] text-label text-ink-3 sm:px-gutter"
+    >
+      <span className="tnum">
         Page {page} of {pages}
       </span>
-      <span className="flex gap-[6px]">
+      <span className="flex gap-[8px]">
         {page === 1 ? (
-          <span aria-disabled="true" className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "opacity-40")}>
+          <span aria-disabled="true" className={off}>
             <ChevronLeft size={14} strokeWidth={2} aria-hidden />
             Newer
           </span>
@@ -123,7 +123,7 @@ function Pagination({ page, pages, href }: { page: number; pages: number; href: 
           </Link>
         )}
         {page === pages ? (
-          <span aria-disabled="true" className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "opacity-40")}>
+          <span aria-disabled="true" className={off}>
             Older
             <ChevronRight size={14} strokeWidth={2} aria-hidden />
           </span>
@@ -142,9 +142,9 @@ function Pagination({ page, pages, href }: { page: number; pages: number; href: 
 function ChangeList({ changes }: { changes: Change[] }) {
   if (changes.length === 0) return null;
   return (
-    <ul className="mt-[4px] space-y-[2px] text-[12.5px] text-ink-3">
+    <ul className="mt-[6px] space-y-[2px] text-label text-ink-3">
       {changes.map((c, i) => (
-        <li key={i} className="break-words">
+        <li key={i} className="wrap-anywhere">
           {c.field}: <span className="line-through">{c.from ?? "empty"}</span> to{" "}
           <span className="font-medium text-ink">{c.to ?? "empty"}</span>
         </li>
@@ -155,9 +155,9 @@ function ChangeList({ changes }: { changes: Change[] }) {
 
 function UserFilter({ users, userId }: { users: UserOption[]; userId: number | undefined }) {
   return (
-    <label className="w-full sm:w-[240px]">
-      <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">User</span>
-      <Select name="user" defaultValue={userId ? String(userId) : ""}>
+    <div className="w-full sm:w-[240px]">
+      <Label htmlFor="audit-user">User</Label>
+      <Select id="audit-user" name="user" defaultValue={userId ? String(userId) : ""}>
         <option value="">All users</option>
         {users.map((u) => (
           <option key={u.id} value={u.id}>
@@ -165,7 +165,49 @@ function UserFilter({ users, userId }: { users: UserOption[]; userId: number | u
           </option>
         ))}
       </Select>
-    </label>
+    </div>
+  );
+}
+
+/**
+ * A view's filter bar: the filters, Apply, Clear Filters, and the total at the end. The bar sets the 13px body
+ * size its links and total inherit (labels, fields and buttons keep their own), so no size token goes through
+ * cn() beside a colour.
+ */
+const FILTER_BAR =
+  "flex flex-wrap items-end gap-[12px] border-b border-line px-gutter-sm py-[14px] text-body-sm sm:px-gutter";
+
+/** Clear Filters: the shared ClearFiltersLink, as tall as the controls beside it. */
+const CLEAR_LINK = "inline-flex h-[36px] items-center";
+
+/**
+ * Both views' tables are tables on a tablet and every laptop (from 660px of card, STACK_660) and stacked
+ * records on a phone, so the badge, the patient and what changed never go behind a sideways scroll. They no
+ * longer hold a 980 or 1,080px minimum: the prose wraps under a 140px floor for what changed and the details (a
+ * word longer than that, a login's username, breaks inside it), the patient under a 120px one, the reason is the
+ * change's last line ("What Changed / Reason") and the source the details' ("Details / Source"), a username, an
+ * address or a long value may break anywhere, and in a card under 860px an event's pill may take two lines. So
+ * each needs at most about 650px: it fits a 768 tablet's card (about 703px with a scrollbar) and the 1024
+ * window's with the labelled rail kept open (about 679px).
+ */
+const S = STACK_660;
+const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(S, o, className);
+/** Rows read from the top, on 12px of padding, in the table; a stacked record sets its own rhythm. */
+const TOP = "@min-[660px]:py-[12px] @min-[660px]:align-top";
+/** What changed, or the details: the row's prose, never squeezed under 140px in the table. */
+const PROSE = "@min-[660px]:min-w-[140px] @min-[660px]:max-w-[420px]";
+
+/** The total at the bar's end; the number itself keeps `font-semibold text-ink tnum`. */
+const TOTAL = "ml-auto inline-flex h-[36px] items-center gap-[4px] whitespace-nowrap text-ink-3";
+
+/** When: the date, and the time under it. */
+function When({ at }: { at: Date }) {
+  return (
+    <>
+      <span className="block text-body-sm text-ink-2">{fmtDate(at)}</span>
+      <span className="mt-[2px] block text-caption text-ink-3">{fmtTime(at)}</span>
+    </>
   );
 }
 
@@ -216,11 +258,11 @@ async function Corrections({ sp, users }: { sp: SearchParams; users: UserOption[
 
   return (
     <Panel bodyClassName="p-0">
-      <form method="get" className="flex flex-wrap items-end gap-[12px] border-b border-line px-[20px] py-[14px]">
+      <form method="get" className={FILTER_BAR}>
         <UserFilter users={users} userId={userId} />
-        <label className="w-full sm:w-[220px]">
-          <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Record type</span>
-          <Select name="entity" defaultValue={entity ?? ""}>
+        <div className="w-full sm:w-[220px]">
+          <Label htmlFor="audit-entity">Record type</Label>
+          <Select id="audit-entity" name="entity" defaultValue={entity ?? ""}>
             <option value="">All records</option>
             {Object.entries(ENTITY_LABEL).map(([k, v]) => (
               <option key={k} value={k}>
@@ -228,20 +270,20 @@ async function Corrections({ sp, users }: { sp: SearchParams; users: UserOption[
               </option>
             ))}
           </Select>
-        </label>
+        </div>
         <button type="submit" className={buttonVariants({ variant: "secondary" })}>
           Apply
         </button>
         {/* D-50 (UI-49): the shared Clear Filters, one at a time (the empty state's when nothing matches). */}
-        {(userId || entity) && rows.length > 0 && <ClearFiltersLink href="/audit" />}
-        <span className="ml-auto text-[13px] text-ink-3">
+        {(userId || entity) && rows.length > 0 && <ClearFiltersLink href="/audit" className={CLEAR_LINK} />}
+        <span className={TOTAL}>
           <span className="font-semibold text-ink tnum">{total}</span> {total === 1 ? "change" : "changes"}
         </span>
       </form>
 
       {rows.length === 0 ? (
         <EmptyState
-          icon={<History strokeWidth={1.5} />}
+          icon={<History strokeWidth={1.75} />}
           title="No changes recorded"
           message={
             userId || entity
@@ -257,47 +299,62 @@ async function Corrections({ sp, users }: { sp: SearchParams; users: UserOption[
           }
         />
       ) : (
-        <Table className="min-w-[980px]">
-          <THead>
-            <tr>
-              <TH>When</TH>
-              <TH>User</TH>
-              <TH>Record</TH>
-              <TH>Patient</TH>
-              <TH>What Changed</TH>
-              <TH>Reason</TH>
-            </tr>
-          </THead>
-          <TBody>
-            {rows.map((r) => (
-              <TR key={r.id} className="align-top">
-                <TD className="whitespace-nowrap py-[12px] align-top text-[13px] tnum text-ink-2">{fmtDateTime(r.at)}</TD>
-                <TD className="py-[12px] align-top font-medium">{r.userName ?? "Unknown"}</TD>
-                <TD className="py-[12px] align-top">
-                  <span className="flex flex-col items-start gap-[4px]">
-                    <Badge tone={ACTION_TONE[r.action] ?? "neutral"}>{ACTION_LABEL[r.action] ?? r.action}</Badge>
-                    <span className="text-[12.5px] text-ink-3">{ENTITY_LABEL[r.entity] ?? r.entity}</span>
-                  </span>
-                </TD>
-                <TD className="py-[12px] align-top">
-                  {r.patientId ? (
-                    <Link href={`/patients/${r.patientId}?tab=history`} className="font-medium text-ink hover:text-accent">
-                      {r.patientName}
-                      <span className="block font-mono text-[11.5px] font-normal text-ink-3">{r.uhid}</span>
-                    </Link>
-                  ) : (
-                    "–"
-                  )}
-                </TD>
-                <TD className="max-w-[420px] py-[12px] align-top text-[13px]">
-                  <p className="text-ink">{r.summary}</p>
-                  <ChangeList changes={r.changes as Change[]} />
-                </TD>
-                <TD className="py-[12px] align-top text-[13px] text-ink-2">{r.reason ?? "–"}</TD>
-              </TR>
-            ))}
-          </TBody>
-        </Table>
+        <div className="@container">
+          <Table role="table" className={S.table} aria-label="Record corrections">
+            <THead role="rowgroup" className={S.head}>
+              <tr role="row">
+                <TH role="columnheader" className="w-[1%]">
+                  When
+                </TH>
+                <TH role="columnheader">User</TH>
+                <TH role="columnheader">Record</TH>
+                <TH role="columnheader" className="min-w-[120px]">
+                  Patient
+                </TH>
+                <TH role="columnheader" className="whitespace-normal">
+                  What Changed / Reason
+                </TH>
+              </tr>
+            </THead>
+            <TBody role="rowgroup" className={S.body}>
+              {rows.map((r) => (
+                <TR key={r.id} role="row" className={cn(S.row, "align-top")}>
+                  <td role="cell" data-label="When" className={cell(cn(TOP, "whitespace-nowrap tnum"), { label: true })}>
+                    <When at={r.at} />
+                  </td>
+                  <td role="cell" data-label="User" className={cell(cn(TOP, "font-medium"), { label: true })}>
+                    {r.userName ?? "Unknown"}
+                  </td>
+                  <td role="cell" data-label="Record" className={cell(TOP, { label: true })}>
+                    <span className="flex flex-col items-start gap-[6px]">
+                      <Badge tone={ACTION_TONE[r.action] ?? "neutral"}>{ACTION_LABEL[r.action] ?? r.action}</Badge>
+                      <span className="text-caption text-ink-3">{ENTITY_LABEL[r.entity] ?? r.entity}</span>
+                    </span>
+                  </td>
+                  <td role="cell" data-label="Patient" className={cell(TOP, { label: true })}>
+                    {r.patientId ? (
+                      <PatientCell
+                        name={r.patientName ?? ""}
+                        href={`/patients/${r.patientId}?tab=history`}
+                        uhid={r.uhid ?? ""}
+                      />
+                    ) : (
+                      <span className="text-ink-3">–</span>
+                    )}
+                  </td>
+                  {/* What changed, then why (the reason had a column of its own). */}
+                  <td role="cell" data-label="What Changed / Reason" className={cell(cn(TOP, PROSE), { label: true, full: true })}>
+                    <p className="text-body-sm text-ink wrap-anywhere">{r.summary}</p>
+                    <ChangeList changes={r.changes as Change[]} />
+                    <p data-reason className="mt-[6px] text-body-sm text-ink-2">
+                      {r.reason ?? "–"}
+                    </p>
+                  </td>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        </div>
       )}
 
       <Pagination page={page} pages={pages} href={href} />
@@ -356,12 +413,12 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
 
   return (
     <Panel bodyClassName="p-0">
-      <form method="get" className="flex flex-wrap items-end gap-[12px] border-b border-line px-[20px] py-[14px]">
+      <form method="get" className={FILTER_BAR}>
         <input type="hidden" name="view" value="security" />
         <UserFilter users={users} userId={userId} />
-        <label className="w-full sm:w-[260px]">
-          <span className="mb-[6px] block text-[12.5px] font-medium text-ink-2">Event type</span>
-          <Select name="type" defaultValue={type ?? ""}>
+        <div className="w-full sm:w-[260px]">
+          <Label htmlFor="audit-type">Event type</Label>
+          <Select id="audit-type" name="type" defaultValue={type ?? ""}>
             <option value="">All events</option>
             {Object.entries(SECURITY_CATEGORY_LABEL).map(([k, v]) => (
               <option key={k} value={k}>
@@ -369,12 +426,12 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
               </option>
             ))}
           </Select>
-        </label>
+        </div>
         <button type="submit" className={buttonVariants({ variant: "secondary" })}>
           Apply
         </button>
-        {filtered && rows.length > 0 && <ClearFiltersLink href="/audit?view=security" />}
-        <span className="ml-auto text-[13px] text-ink-3">
+        {filtered && rows.length > 0 && <ClearFiltersLink href="/audit?view=security" className={CLEAR_LINK} />}
+        <span className={TOTAL}>
           <span className="font-semibold text-ink tnum" data-security-event-total={total}>
             {total}
           </span>{" "}
@@ -384,7 +441,7 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
 
       {rows.length === 0 ? (
         <EmptyState
-          icon={<ShieldCheck strokeWidth={1.5} />}
+          icon={<ShieldCheck strokeWidth={1.75} />}
           title="No security events recorded"
           message={
             filtered
@@ -400,59 +457,73 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
           }
         />
       ) : (
-        <Table className="min-w-[1080px]">
-          <THead>
-            <tr>
-              <TH>When</TH>
-              <TH>Event</TH>
-              <TH>Done By</TH>
-              <TH>Login</TH>
-              <TH>Details</TH>
-              <TH>Source</TH>
-            </tr>
-          </THead>
-          <TBody>
-            {rows.map((r) => {
-              const meta = isSecurityAction(r.action) ? SECURITY_ACTIONS[r.action] : null;
-              return (
-                <TR key={r.id} className="align-top" data-security-event={r.action}>
-                  <TD className="whitespace-nowrap py-[12px] align-top text-[13px] tnum text-ink-2">{fmtDateTime(r.at)}</TD>
-                  <TD className="py-[12px] align-top">
-                    <span className="flex flex-col items-start gap-[4px]">
-                      <Badge tone={meta?.tone ?? "neutral"}>{meta?.label ?? r.action}</Badge>
-                      {r.entity && <span className="text-[12.5px] text-ink-3">{MASTER_LABEL[r.entity] ?? r.entity}</span>}
-                    </span>
-                  </TD>
-                  <TD className="py-[12px] align-top font-medium" data-actor>
-                    {r.actorName ?? <span className="font-normal text-ink-3">Not signed in</span>}
-                  </TD>
-                  <TD className="py-[12px] align-top" data-target>
-                    {r.targetName ? (
-                      <>
-                        {r.targetName}
-                        {r.targetUsername && <span className="block font-mono text-[11.5px] text-ink-3">{r.targetUsername}</span>}
-                      </>
-                    ) : (
-                      "–"
-                    )}
-                  </TD>
-                  <TD className="max-w-[420px] py-[12px] align-top text-[13px]">
-                    <p className="text-ink">{r.summary}</p>
-                    <ChangeList changes={r.changes} />
-                  </TD>
-                  <TD className="max-w-[220px] py-[12px] align-top text-[12px] text-ink-3">
-                    <span className="block font-mono text-ink-2">{r.ip ?? "Address not reported"}</span>
-                    {r.userAgent && (
-                      <span className="mt-[2px] block break-words" title={r.userAgent}>
-                        {r.userAgent.length > 80 ? `${r.userAgent.slice(0, 80)}…` : r.userAgent}
+        <div className="@container">
+          <Table role="table" className={S.table} aria-label="Security events">
+            <THead role="rowgroup" className={S.head}>
+              <tr role="row">
+                <TH role="columnheader" className="w-[1%]">
+                  When
+                </TH>
+                <TH role="columnheader">Event</TH>
+                <TH role="columnheader">Done By</TH>
+                <TH role="columnheader">Login</TH>
+                <TH role="columnheader" className="whitespace-normal">
+                  Details / Source
+                </TH>
+              </tr>
+            </THead>
+            <TBody role="rowgroup" className={S.body}>
+              {rows.map((r) => {
+                const meta = isSecurityAction(r.action) ? SECURITY_ACTIONS[r.action] : null;
+                return (
+                  <TR key={r.id} role="row" className={cn(S.row, "align-top")} data-security-event={r.action}>
+                    <td role="cell" data-label="When" className={cell(cn(TOP, "whitespace-nowrap tnum"), { label: true })}>
+                      <When at={r.at} />
+                    </td>
+                    {/* The event pill keeps one line from 860px of card. In a narrower card it may take two
+                        (PILLS_WRAP_NARROW): kept on one line, the table needed 670px of a 679px card at 1024 with the
+                        labelled rail kept open, and "Password set by administrator" would have scrolled it sideways
+                        there and on a 768 tablet. */}
+                    <td role="cell" data-label="Event" className={cell(cn(TOP, PILLS_WRAP_NARROW), { label: true })}>
+                      <span className="flex flex-col items-start gap-[6px]">
+                        <Badge tone={meta?.tone ?? "neutral"}>{meta?.label ?? r.action}</Badge>
+                        {r.entity && <span className="text-caption text-ink-3">{MASTER_LABEL[r.entity] ?? r.entity}</span>}
                       </span>
-                    )}
-                  </TD>
-                </TR>
-              );
-            })}
-          </TBody>
-        </Table>
+                    </td>
+                    <td role="cell" data-label="Done By" className={cell(cn(TOP, "font-medium"), { label: true })} data-actor>
+                      {r.actorName ?? <span className="whitespace-nowrap font-normal text-ink-3">Not signed in</span>}
+                    </td>
+                    <td role="cell" data-label="Login" className={cell(TOP, { label: true })} data-target>
+                      {r.targetName ? (
+                        <>
+                          {r.targetName}
+                          {r.targetUsername && (
+                            <span className="mt-[2px] block font-mono text-caption text-ink-3 wrap-anywhere">{r.targetUsername}</span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-ink-3">–</span>
+                      )}
+                    </td>
+                    {/* The details, then where the request came from (the source had a column of its own). */}
+                    <td role="cell" data-label="Details / Source" className={cell(cn(TOP, PROSE), { label: true, full: true })}>
+                      <p className="text-body-sm text-ink wrap-anywhere">{r.summary}</p>
+                      <ChangeList changes={r.changes} />
+                      <span data-source className="mt-[6px] block font-mono text-caption text-ink-2 wrap-anywhere">
+                        {r.ip ?? "Address not reported"}
+                      </span>
+                      {r.userAgent && (
+                        <span className="mt-[2px] block wrap-anywhere text-caption text-ink-3" title={r.userAgent}>
+                          {r.userAgent.length > 80 ? `${r.userAgent.slice(0, 80)}…` : r.userAgent}
+                        </span>
+                      )}
+                    </td>
+                  </TR>
+                );
+              })}
+            </TBody>
+          </Table>
+        </div>
       )}
 
       <Pagination page={page} pages={pages} href={href} />

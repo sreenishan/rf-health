@@ -200,6 +200,13 @@ export async function startDischarge(page: Page): Promise<void> {
 export const ERROR_SCREEN = /^Unable to (load this page|prepare this document)$/;
 
 /**
+ * The not-found screen's heading (`app/(app)/not-found.tsx`). Since UI-25 it
+ * is the screen's h1 (StatusScreen); it used to be an h3, so pageShown could
+ * never pass on it. pageShown keeps it that way.
+ */
+export const NOT_FOUND_SCREEN = /^This page could not be found$/;
+
+/**
  * Wait until the page's own content is on screen. page.goto resolves on the
  * load event, but React 19.2+ (Next 16) reveals streamed content a moment
  * later, so a count(), innerText() or toHaveCount(0) read straight after goto
@@ -208,12 +215,14 @@ export const ERROR_SCREEN = /^Unable to (load this page|prepare this document)$/
  *
  * The error screens render an h1 too, so this also fails when one of them is
  * shown (TL-03): a check that something is NOT shown would otherwise pass on a
- * page that never rendered. Only the error screens: No access is a screen a
+ * page that never rendered. The not-found screen's h1 (UI-25) fails it too, as
+ * that screen always did (it had no h1). Only those: No access is a screen a
  * spec may expect after this (cross-specialty.spec.ts).
  */
 export async function pageShown(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: ERROR_SCREEN })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: NOT_FOUND_SCREEN })).toHaveCount(0);
 }
 
 /**

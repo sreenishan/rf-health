@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { generateFinalBill } from "./support/final-bill";
 import { fillRemainingRequired, pageShown, panel, rx, startDischarge } from "./support/ui";
 import {
   RUN,
@@ -14,6 +15,8 @@ import {
   type NewPatient,
   type Registered,
 } from "./support/journey";
+import { releaseReport } from "./support/lab-release";
+import { signReport } from "./support/radiology-sign";
 
 /**
  * GAP-005, owner decision: transfers during an inpatient stay, in the browser.
@@ -701,8 +704,9 @@ test("each issued document names the consultant of its own time, through two con
     await choices.nth(i).selectOption(value!);
   }
   await entry.getByRole("button", { name: "Save Results" }).click();
-  await expect(page.getByText("Results saved. The report now awaits pathologist release.")).toBeVisible();
-  await page.getByRole("button", { name: "Release Report" }).click();
+  await expect(page.getByText("Results saved. The report now awaits release by the laboratory.")).toBeVisible();
+  // Release Report asks once, inline (D-43); Confirm releases.
+  await releaseReport(page);
   await page.waitForURL(/\/print\/lab-report\/\d+$/);
 
   // Its referring consultant is the one treating when it was ordered: not the
@@ -724,7 +728,8 @@ test("each issued document names the consultant of its own time, through two con
   await page.locator("#impression").fill(`No active lung disease (${RUN}).`);
   const signer = page.locator('select[name="reportedBy"]');
   await signer.selectOption((await signer.locator("option:not([disabled])").first().getAttribute("value"))!);
-  await page.getByRole("button", { name: /Sign & Report/ }).click();
+  // Sign & Report asks once, inline (D-43); Confirm signs.
+  await signReport(page);
   await page.waitForURL(new RegExp(`/print/radiology-report/${studyId}$`));
   expect(await docField(page, "Referring Consultant")).toBe(treating.second);
 
@@ -875,7 +880,7 @@ test("after same-day moves the bill has the days of the stay without them, at th
 
   await page.getByRole("button", { name: /^Post All/ }).click();
   await expect(page.getByText("All pending charges posted to the bill.")).toBeVisible();
-  await page.getByRole("button", { name: "Generate Final Bill" }).first().click();
+  await generateFinalBill(page);
   await page.waitForURL(new RegExp(`/print/bill/${a!.encounterId}$`));
   // The line itself ("Room Rent · <ward> · Day 1"), not the category's heading or subtotal row.
   const printed = page.locator("tbody tr").filter({ hasText: /Room Rent · / });

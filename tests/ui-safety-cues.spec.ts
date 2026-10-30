@@ -10,6 +10,7 @@ import {
   type Registered,
 } from "./support/journey";
 import { pageShown, panel, rx } from "./support/ui";
+import { releaseReport } from "./support/lab-release";
 
 /**
  * UI review Batch 1a, safety cues (presentation only), in the browser:
@@ -325,12 +326,12 @@ test("UI-04: a critical value is set apart from an out-of-range one on Result En
     const entry = page.locator('form:has(input[name="labOrderId"]):has([name^="v_"])');
     for (const [i, v] of values.entries()) await entry.locator(`input[name="v_${i}"]`).fill(v);
     await entry.getByRole("button", { name: "Save Results" }).click();
-    await toast(page, "Results saved. The report now awaits pathologist release.");
+    await toast(page, "Results saved. The report now awaits release by the laboratory.");
   }
 
-  // Awaiting Validation: the critical panel first in red and tinted; the low one says L, not H.
+  // Awaiting Release (D-39): the critical panel first in red and tinted; the low one says L, not H.
   await page.goto("/lab/results");
-  const awaiting = panel(page, /Awaiting Validation/);
+  const awaiting = panel(page, /Awaiting Release/);
   const critical = awaiting.getByRole("row").filter({ hasText: nil.uhid }).filter({ hasText: RBS });
   await expect(critical).toHaveAttribute("data-critical-row", "true");
   await expect(critical.locator("[data-critical-mark]")).toHaveText(/C \*\s*1 critical/);
@@ -344,7 +345,8 @@ test("UI-04: a critical value is set apart from an out-of-range one on Result En
   // Released, the same marks on Released Reports.
   for (const id of [rbsId, lytesId]) {
     await page.goto(`/lab/results/${id}`);
-    await page.getByRole("button", { name: "Release Report" }).click();
+    // Release Report asks once, inline (D-43); Confirm releases.
+    await releaseReport(page);
     await page.waitForURL(new RegExp(`/print/lab-report/${id}$`));
   }
   await page.goto("/lab/reports");

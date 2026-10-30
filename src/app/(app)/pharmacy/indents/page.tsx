@@ -1,18 +1,20 @@
 import Link from "next/link";
-import { PackageCheck } from "lucide-react";
+import { Boxes, ClipboardList, IndianRupee, Package, PackageCheck, PackageX } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { issueIndent, raiseIndent } from "@/app/actions/pharmacy";
 import { INDENT_STATUS } from "@/lib/constants";
 import { inr } from "@/lib/money";
-import { fmtDate, fmtDateTime } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { cn, fmtDate } from "@/lib/utils";
+import { StatusPill } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { SubmissionToken } from "@/components/submission-token";
-import { Input, Select } from "@/components/ui/field";
-import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui/panel";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Input, Label, Select } from "@/components/ui/field";
+import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_550, STACK_550_FOOT, STACK_660, stackCell } from "@/components/ui/stacked-table";
+import { DateTimeUnits, RefUnits } from "@/components/nowrap-units";
 import {
   getIndents,
   INDENT_REQUESTED,
@@ -22,11 +24,33 @@ import {
   type IndentRow,
   type RefusalCode,
 } from "../_lib/data";
-import { Cap, DASH, Figure, RefusalNotice } from "../_lib/ui";
+import { FigureCard, type FigureCardItem } from "@/components/figure-card";
+import { DASH, RefusalNotice } from "../_lib/ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * The open queue shares the row with the rail from 1280px (about 583px left for it at 1280 with a scrollbar,
+ * 743px at 1440), so it is a table from 550px of card (STACK_550, 8px cell sides under 700px) and stacked records
+ * on a phone: the ward and the drug wrap (a drug's word longer than the column breaks inside it), two headings
+ * take two lines, and the suggested batch may break after a "-", so it needs at most about 550px. The log, full
+ * width under both, is a table from 660px (STACK_660: a 768 tablet, every laptop, the 1024 window with the
+ * labelled rail kept open). The batch, the quantity, Issue and the status never go behind a sideways scroll.
+ */
+const S = STACK_550;
+const FOOT = STACK_550_FOOT;
+const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(S, o, className);
+/** The queue's cells sit on 10px of padding, from the top, in the table; a stacked record sets its own. */
+const TOP = "@min-[550px]:py-[10px] @min-[550px]:align-top";
+/** A figure: right-aligned in the table column, under its caption in a stacked record. */
+const NUM = "tnum tabular-nums @min-[550px]:text-right";
+const L = STACK_660;
+const logCell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(L, o, className);
+const LOG_NUM = "tnum tabular-nums @min-[660px]:text-right";
 
 /**
  * Ward indents — the internal half of the store.
@@ -40,6 +64,14 @@ export const dynamic = "force-dynamic";
  * expiry first out, never more than the chosen batch holds, never an expired
  * batch — with the batch picked by the store rather than on screen, because
  * `ward_indent` has nowhere to record one.
+ *
+ * Presentation (Wave 5): the figures on the shared figure card; the open
+ * queue's Issue From column holds the suggested batch and, under it, the
+ * store's quantity and Issue (or why there is none), and the ward's row says
+ * when it was raised under the ward, so the queue reads in a narrow column.
+ * Test hooks kept: one row per indent holding the drug's name, the issue form
+ * by its `indentId`, and the raise form by `qtyRequested`, its labels tied to
+ * the controls.
  */
 export default async function WardIndentsPage({
   searchParams,
@@ -66,6 +98,20 @@ export default async function WardIndentsPage({
   const issuedUnits = issued.reduce((n, r) => n + (r.qtyIssued ?? 0), 0);
   const issuedValue = issued.reduce((n, r) => n + (r.qtyIssued ?? 0) * r.drug.unitRate, 0);
 
+  const figures: FigureCardItem[] = [
+    { label: "Open indents", value: open.length, icon: ClipboardList, tone: open.length ? "warn" : "ok" },
+    { label: "Units requested", value: unitsRequested, icon: Package },
+    {
+      label: "Short on the shelf",
+      value: shortfall,
+      icon: PackageX,
+      tone: shortfall > 0 ? "critical" : "ok",
+      note: shortfall > 0 ? "cannot be issued in full" : "all coverable",
+    },
+    { label: "Issued", value: issued.length, icon: PackageCheck, note: `${issuedUnits} units` },
+    { label: "Issued value", value: inr(issuedValue), icon: IndianRupee },
+  ];
+
   return (
     <>
       <PageHeader
@@ -78,26 +124,14 @@ export default async function WardIndentsPage({
         actions={
           canOpenStock ? (
             <Link href="/pharmacy/stock" className={buttonVariants({ variant: "secondary" })}>
+              <Boxes size={14} strokeWidth={2} aria-hidden />
               Stock on Hand
             </Link>
           ) : undefined
         }
       />
 
-      {rows.length > 0 && (
-        <StatStrip>
-          <Figure label="Open indents" value={open.length} tone={open.length ? "warn" : "ok"} />
-          <Figure label="Units requested" value={unitsRequested} />
-          <Figure
-            label="Short on the shelf"
-            value={shortfall}
-            tone={shortfall > 0 ? "critical" : "ok"}
-            note={shortfall > 0 ? "cannot be issued in full" : "all coverable"}
-          />
-          <Figure label="Issued" value={issued.length} note={`${issuedUnits} units`} />
-          <Figure label="Issued value" value={inr(issuedValue)} />
-        </StatStrip>
-      )}
+      {rows.length > 0 && <FigureCard label="Indent summary" figures={figures} size="md" />}
 
       {refused && (
         <Refusal
@@ -108,111 +142,117 @@ export default async function WardIndentsPage({
         />
       )}
 
-      <div className="grid grid-cols-1 items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="min-w-0 space-y-4">
-          {/* ── The store's queue ──────────────────────────────────────────── */}
-          <Panel
-            className={open.length ? "border-warn-border" : undefined}
-            title={
-              <div className="flex items-baseline gap-2">
-                <h2 className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
-                  {open.length > 0 && <span className="h-1.5 w-1.5 rounded-full bg-warn" />}
-                  Open Indents
-                </h2>
-                <span className="text-[11px] text-ink-3">
-                  {open.length
-                    ? "issued first-expiry-first-out from the batch shown"
-                    : "nothing requested"}
-                </span>
-              </div>
-            }
-            bodyClassName="p-0"
-          >
-            {open.length === 0 ? (
-              <EmptyState
-                icon={<PackageCheck size={28} strokeWidth={1.5} />}
-                title="No indent is open"
-                message="Wards raise an indent when ward stock runs low. Raise one on the right and it appears here for the store to issue against."
-                action={
-                  canOpenStock ? (
-                    <Link href="/pharmacy/stock" className={buttonVariants({ variant: "primary" })}>
-                      Check stock on hand
-                    </Link>
-                  ) : undefined
-                }
-              />
-            ) : (
-              <Table>
-                <THead className="bg-warn-soft [&_th]:border-warn-border">
-                  <TR>
-                    <TH className="w-[132px]">Ward</TH>
-                    <TH>Drug</TH>
-                    <TH numeric className="w-[80px]">
-                      Requested
-                    </TH>
-                    <TH numeric className="w-[78px]">
-                      On Hand
-                    </TH>
-                    <TH className="w-[184px]">Issue From</TH>
-                    <TH className="w-[104px]">Raised</TH>
-                    <TH className="w-[152px]" />
-                  </TR>
-                </THead>
-                <TBody>
-                  {open.map((r) => (
-                    <TR key={r.id} className="hover:bg-warn-soft/40">
-                      <TD className="whitespace-nowrap font-medium">{r.ward.name}</TD>
-                      <TD>
-                        <div className="text-[12.5px] leading-tight">{r.drug.name}</div>
-                        <div className="mt-0.5 text-[11px] leading-tight text-ink-3">
-                          {r.drug.form}
-                          {r.drug.strength ? ` · ${r.drug.strength}` : ""} ·{" "}
-                          <span className="tnum">{inr(r.drug.unitRate)}</span> /{" "}
-                          {unitNoun(r.drug.form, 1)}
-                        </div>
-                      </TD>
-                      <TD numeric className="text-[13.5px] font-semibold">
-                        {r.qtyRequested}
-                      </TD>
-                      <TD
-                        numeric
-                        className={
+      {/* UI-30: the rail sits beside the open queue from xl (1280px), so at 1440
+          Raise an Indent is in view beside the queue, not under both tables;
+          Issued to Wards runs the full width under them. Below xl the three
+          stack: the queue, Raise an Indent, then the log. */}
+      <div className="grid grid-cols-1 items-start gap-stack xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]">
+        {/* ── The store's queue ──────────────────────────────────────────── */}
+        <Panel
+          className={cn("min-w-0", open.length ? "border-warn-border" : undefined)}
+          title="Open Indents"
+          note={open.length ? "issued first-expiry-first-out from the batch shown" : "nothing requested"}
+          bodyClassName="p-0"
+        >
+          {open.length === 0 ? (
+            <EmptyState
+              icon={<PackageCheck strokeWidth={1.75} />}
+              title="No indent is open"
+              message="Wards raise an indent when ward stock runs low. A raised indent appears here for the store to issue against."
+              action={
+                canOpenStock ? (
+                  <Link href="/pharmacy/stock" className={buttonVariants({ variant: "secondary" })}>
+                    Check Stock on Hand
+                  </Link>
+                ) : undefined
+              }
+            />
+          ) : (
+            <div className="@container">
+            <Table role="table" aria-label="Open indents" className={S.table}>
+              <THead role="rowgroup" className={cn(S.head, "bg-warn-soft [&_th]:border-warn-border")}>
+                <tr role="row">
+                  <TH role="columnheader" className="min-w-[100px] whitespace-normal">
+                    Ward / Raised
+                  </TH>
+                  <TH role="columnheader" className="min-w-[112px]">
+                    Drug
+                  </TH>
+                  <TH role="columnheader" numeric className="w-[1%]">
+                    Requested
+                  </TH>
+                  <TH role="columnheader" numeric className="w-[1%] whitespace-normal">
+                    On Hand
+                  </TH>
+                  <TH role="columnheader" className="w-[1%] min-w-[150px]">
+                    Issue From
+                  </TH>
+                </tr>
+              </THead>
+              <TBody role="rowgroup" className={S.body}>
+                {open.map((r) => (
+                  <TR key={r.id} role="row" className={cn(S.row, "hover:bg-warn-soft/40")}>
+                    <td role="cell" data-label="Ward / Raised" className={cell(TOP, { label: true })}>
+                      <span className="block font-medium leading-[20px] text-ink">{r.ward.name}</span>
+                      <span className={cn("block whitespace-nowrap tnum", NOTE)}>{fmtDate(r.requestedAt)}</span>
+                    </td>
+                    {/* The drug leads a stacked record (order applies to the grid only). */}
+                    <td role="cell" className={cell(cn(TOP, "order-first @min-[550px]:order-none"), { full: true })}>
+                      <span className="block font-medium leading-[20px] text-ink wrap-anywhere">{r.drug.name}</span>
+                      <span className={cn("mt-[2px] block", NOTE)}>
+                        {r.drug.form}
+                        {r.drug.strength ? (
+                          <>
+                            {" "}·{" "}
+                            <span className="whitespace-nowrap">{r.drug.strength}</span>
+                          </>
+                        ) : (
+                          ""
+                        )}{" "}
+                        ·{" "}
+                        <span className="tnum">{inr(r.drug.unitRate)}</span> / {unitNoun(r.drug.form, 1)}
+                      </span>
+                    </td>
+                    <td role="cell" data-label="Requested" className={cell(cn(TOP, NUM, "font-semibold"), { label: true })}>
+                      {r.qtyRequested}
+                    </td>
+                    <td
+                      role="cell"
+                      data-label="On Hand"
+                      className={cell(
+                        cn(
+                          TOP,
+                          NUM,
                           !r.stock || r.stock.onHand === 0
                             ? "font-semibold text-critical"
                             : r.stock.onHand < r.qtyRequested
                               ? "font-semibold text-warn"
                               : "text-ink-2"
-                        }
-                      >
-                        {r.stock?.onHand ?? 0}
-                      </TD>
-                      <TD className="text-[11.5px] leading-tight">
-                        {r.suggested ? (
-                          <>
-                            <span className="tnum font-medium text-ink">
-                              {r.suggested.batch.batchNo}
-                            </span>
-                            <span className="block text-ink-3">
-                              exp {fmtDate(r.suggested.batch.expiryAt)} ·{" "}
-                              {r.suggested.batch.qtyOnHand} on shelf
-                            </span>
-                          </>
-                        ) : (
-                          <Badge tone="critical" dot>
-                            Nothing issuable
-                          </Badge>
-                        )}
-                      </TD>
-                      <TD className="tnum whitespace-nowrap text-[12px] text-ink-2">
-                        {fmtDate(r.requestedAt)}
-                      </TD>
-                      <TD>
-                        {!canIssue ? (
-                          <span className="block text-right text-[11.5px] text-ink-3">
-                            Awaiting the store
+                        ),
+                        { label: true }
+                      )}
+                    >
+                      {r.stock?.onHand ?? 0}
+                    </td>
+                    <td role="cell" data-label="Issue From" className={cell(TOP, { label: true, full: true })}>
+                      {r.suggested ? (
+                        <div className={NOTE}>
+                          <span className="tnum font-medium text-ink">
+                            <RefUnits value={r.suggested.batch.batchNo} sep="-" whole />
                           </span>
+                          <span className="block">
+                            <span className="whitespace-nowrap">exp {fmtDate(r.suggested.batch.expiryAt)} ·</span>{" "}
+                            <span className="whitespace-nowrap">{r.suggested.batch.qtyOnHand} on shelf</span>
+                          </span>
+                        </div>
+                      ) : (
+                        <StatusPill tone="critical">Nothing issuable</StatusPill>
+                      )}
+                      <div className="mt-[8px]">
+                        {!canIssue ? (
+                          <span className={NOTE}>Awaiting the store</span>
                         ) : r.suggested ? (
-                          <form action={issueIndent} className="flex items-center justify-end gap-1.5">
+                          <form action={issueIndent} className="flex items-center gap-[6px]">
                             <NoImplicitSubmit />
                             <input type="hidden" name="indentId" value={r.id} />
                             <Input
@@ -222,139 +262,50 @@ export default async function WardIndentsPage({
                               step={1}
                               required
                               defaultValue={r.suggested.qty}
-                              aria-label={`Quantity to issue for ${r.drug.name}`}
-                              className="tnum w-[62px] shrink-0 px-1.5 text-right"
+                              aria-label={`Quantity to issue for ${r.drug.name}, ${r.ward.name}`}
+                              className="tnum h-[30px] w-[62px] shrink-0 px-[6px] text-right text-label pointer-coarse:h-[40px]"
                             />
-                            <SubmitButton size="sm">
+                            <SubmitButton size="sm" aria-label={`Issue ${r.drug.name}, ${r.ward.name}`}>
                               Issue
                             </SubmitButton>
                           </form>
                         ) : (
-                          <span className="block text-right text-[11.5px] text-ink-3">
-                            Receive a batch first
-                          </span>
+                          <span className={NOTE}>Receive a batch first</span>
                         )}
-                      </TD>
-                    </TR>
-                  ))}
-                </TBody>
-                <tfoot className="border-t-2 border-ink">
-                  <TR className="hover:bg-transparent">
-                    <TD
-                      colSpan={2}
-                      className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink"
-                    >
-                      {open.length} indent{open.length === 1 ? "" : "s"} open
-                    </TD>
-                    <TD numeric className="text-[13.5px] font-semibold text-warn">
-                      {unitsRequested}
-                    </TD>
-                    <TD colSpan={4} />
+                      </div>
+                    </td>
                   </TR>
-                </tfoot>
-              </Table>
-            )}
-          </Panel>
-
-          {/* ── What the store has already sent up ─────────────────────────── */}
-          <Panel
-            title={
-              <div className="flex items-baseline gap-2">
-                <h2 className="text-[12px] font-semibold text-ink">Issued to Wards</h2>
-                <span className="text-[11px] text-ink-3">
-                  {issued.length
-                    ? "closed indents; an issue is never reversed or returned"
-                    : "nothing issued yet"}
-                </span>
-              </div>
-            }
-            actions={
-              issued.length ? (
-                <span className="text-[11px] text-ink-3">
-                  Value{" "}
-                  <span className="tnum text-[13px] font-semibold text-ink">
-                    {inr(issuedValue)}
-                  </span>
-                </span>
-              ) : null
-            }
-            bodyClassName="p-0"
-          >
-            {issued.length === 0 ? (
-              <p className="px-3 py-4 text-[12px] leading-relaxed text-ink-3">
-                Nothing has gone up to a ward yet. Issuing an open indent above decrements the
-                batch it came from and closes the indent at the quantity actually sent.
-              </p>
-            ) : (
-              <Table>
-                <THead>
-                  <TR>
-                    <TH className="w-[132px]">Ward</TH>
-                    <TH>Drug</TH>
-                    <TH numeric className="w-[86px]">
-                      Requested
-                    </TH>
-                    <TH numeric className="w-[72px]">
-                      Issued
-                    </TH>
-                    <TH numeric className="w-[88px]">
-                      Value
-                    </TH>
-                    <TH className="w-[150px]">Issued At</TH>
-                    <TH className="w-[104px]">Status</TH>
-                  </TR>
-                </THead>
-                <TBody>
-                  {issued.map((r) => (
-                    <TR key={r.id}>
-                      <TD className="whitespace-nowrap font-medium">{r.ward.name}</TD>
-                      <TD className="text-[12.5px]">
-                        {r.drug.name}
-                        {r.drug.strength ? (
-                          <span className="text-ink-3"> · {r.drug.strength}</span>
-                        ) : null}
-                      </TD>
-                      <TD numeric className="text-ink-2">
-                        {r.qtyRequested}
-                      </TD>
-                      <TD numeric className="text-[13.5px] font-semibold">
-                        {r.qtyIssued ?? DASH}
-                      </TD>
-                      <TD numeric className="text-[12.5px] text-ink-2">
-                        {inr((r.qtyIssued ?? 0) * r.drug.unitRate)}
-                      </TD>
-                      <TD className="tnum whitespace-nowrap text-[12px] text-ink-2">
-                        {fmtDateTime(r.issuedAt)}
-                      </TD>
-                      <TD>
-                        <Badge tone="ok" dot>
-                          {INDENT_STATUS[r.status as keyof typeof INDENT_STATUS] ?? r.status}
-                        </Badge>
-                      </TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </Table>
-            )}
-          </Panel>
-        </div>
+                ))}
+              </TBody>
+              <tfoot className={FOOT.foot}>
+                <tr className={FOOT.row}>
+                  <td colSpan={2} className={cn(FOOT.cell, FOOT.title)}>
+                    {open.length} indent{open.length === 1 ? "" : "s"} open
+                  </td>
+                  <td data-label="Requested" className={cn(FOOT.cell, FOOT.figure, "font-semibold text-warn")}>
+                    {unitsRequested}
+                  </td>
+                  <td colSpan={2} className={cn(FOOT.cell, "hidden @min-[550px]:table-cell")} />
+                </tr>
+              </tfoot>
+            </Table>
+            </div>
+          )}
+        </Panel>
 
         {/* ── The ward's end of the transaction ────────────────────────────── */}
-        <aside className="sticky top-[68px] space-y-3">
-          <Panel
-            title={<h2 className="text-[12px] font-semibold text-ink">Raise an Indent</h2>}
-            bodyClassName="px-[20px] pb-[16px] pt-[14px]"
-          >
+        <aside data-pharmacy-rail className="min-w-0 space-y-stack">
+          <Panel title="Raise an Indent" bodyClassName="px-gutter-sm pb-[18px] pt-[16px] sm:px-gutter">
             {drugs.length === 0 || wards.length === 0 ? (
-              <p className="text-[11.5px] leading-relaxed text-ink-3">
+              <p className="text-body-sm text-ink-3">
                 An indent names a ward and a drug from the master, so nothing can be raised until
                 the drug master carries an item.
               </p>
             ) : (
-              <form action={raiseIndent} className="space-y-2.5">
+              <form action={raiseIndent} className="space-y-[14px]">
                 <SubmissionToken />
                 <div>
-                  <Cap htmlFor="indent-ward">Ward</Cap>
+                  <Label htmlFor="indent-ward">Ward</Label>
                   {/* Nothing chosen for the ward (UI-14): ward and drug are picked. */}
                   <Select id="indent-ward" name="wardId" required defaultValue="">
                     <option value="" disabled>
@@ -368,7 +319,7 @@ export default async function WardIndentsPage({
                   </Select>
                 </div>
                 <div>
-                  <Cap htmlFor="indent-drug">Drug</Cap>
+                  <Label htmlFor="indent-drug">Drug</Label>
                   <Select id="indent-drug" name="drugId" required defaultValue="">
                     <option value="" disabled>
                       Choose a drug…
@@ -382,7 +333,7 @@ export default async function WardIndentsPage({
                   </Select>
                 </div>
                 <div>
-                  <Cap htmlFor="indent-quantity">Quantity</Cap>
+                  <Label htmlFor="indent-quantity">Quantity</Label>
                   <Input
                     id="indent-quantity"
                     name="qtyRequested"
@@ -396,7 +347,7 @@ export default async function WardIndentsPage({
                 <SubmitButton className="w-full">
                   Raise Indent
                 </SubmitButton>
-                <p className="text-[11px] leading-snug text-ink-3">
+                <p className="text-caption text-ink-3">
                   The ward asks, the store issues. An indent moves requested → issued once and
                   stops there; ward stock is not billed to a patient.
                 </p>
@@ -404,10 +355,105 @@ export default async function WardIndentsPage({
             )}
           </Panel>
         </aside>
+
+        {/* ── What the store has already sent up ─────────────────────────── */}
+        <Panel
+          className="min-w-0 xl:col-span-2"
+          title="Issued to Wards"
+          note={issued.length ? "closed indents; an issue is never reversed or returned" : "nothing issued yet"}
+          actions={
+            issued.length ? (
+              <span className="text-label text-ink-3">
+                Value <span className="tnum text-body-sm font-semibold text-ink">{inr(issuedValue)}</span>
+              </span>
+            ) : null
+          }
+          bodyClassName="p-0"
+        >
+          {issued.length === 0 ? (
+            <EmptyState
+              variant="line"
+              title="Nothing has gone up to a ward yet. Issuing an open indent above decrements the batch it came from and closes the indent at the quantity actually sent."
+            />
+          ) : (
+            <div className="@container">
+              <Table role="table" aria-label="Indents issued to wards" className={L.table}>
+                <THead role="rowgroup" className={L.head}>
+                  <tr role="row">
+                    <TH role="columnheader" className="min-w-[100px]">
+                      Ward
+                    </TH>
+                    <TH role="columnheader" className="min-w-[130px]">
+                      Drug
+                    </TH>
+                    <TH role="columnheader" numeric className="w-[1%]">
+                      Requested
+                    </TH>
+                    <TH role="columnheader" numeric className="w-[1%]">
+                      Issued
+                    </TH>
+                    <TH role="columnheader" numeric className="w-[1%]">
+                      Value
+                    </TH>
+                    <TH role="columnheader" className="w-[1%]">
+                      Issued At
+                    </TH>
+                    <TH role="columnheader" className="w-[1%]">
+                      Status
+                    </TH>
+                  </tr>
+                </THead>
+                <TBody role="rowgroup" className={L.body}>
+                  {issued.map((r) => (
+                    <TR key={r.id} role="row" className={L.row}>
+                      <td role="cell" data-label="Ward" className={logCell("font-medium", { label: true })}>
+                        {r.ward.name}
+                      </td>
+                      {/* The drug leads a stacked record (order applies to the grid only). */}
+                      <td role="cell" className={logCell("order-first text-body-sm @min-[660px]:order-none", { full: true })}>
+                        {r.drug.name}
+                        {r.drug.strength ? (
+                          <span className="text-ink-3">
+                            <span className="whitespace-nowrap">{"\u00a0"}·</span>{" "}
+                            <span className="whitespace-nowrap">{r.drug.strength}</span>
+                          </span>
+                        ) : null}
+                      </td>
+                      <td role="cell" data-label="Requested" className={logCell(cn(LOG_NUM, "text-ink-2"), { label: true })}>
+                        {r.qtyRequested}
+                      </td>
+                      <td role="cell" data-label="Issued" className={logCell(cn(LOG_NUM, "font-semibold"), { label: true })}>
+                        {r.qtyIssued ?? DASH}
+                      </td>
+                      <td role="cell" data-label="Value" className={logCell(cn(LOG_NUM, "whitespace-nowrap text-label text-ink-2"), { label: true })}>
+                        {inr((r.qtyIssued ?? 0) * r.drug.unitRate)}
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="Issued At"
+                        className={logCell("text-label tnum text-ink-2 @min-[860px]:whitespace-nowrap", { label: true })}
+                      >
+                        <DateTimeUnits at={r.issuedAt} />
+                      </td>
+                      <td role="cell" data-label="Status" className={logCell(undefined, { label: true })}>
+                        <StatusPill tone="ok">
+                          {INDENT_STATUS[r.status as keyof typeof INDENT_STATUS] ?? r.status}
+                        </StatusPill>
+                      </td>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </div>
+          )}
+        </Panel>
       </div>
     </>
   );
 }
+
+/** The quiet caption line under a row's main fact. */
+const NOTE = "text-caption text-ink-3";
 
 /** What the store would not do, and why. */
 function Refusal({

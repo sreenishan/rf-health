@@ -129,7 +129,8 @@ async function openSpecialtyEdit(page: Page, name: string): Promise<Locator> {
   await page.goto("/masters/specialties");
   await pageShown(page);
   await page.getByRole("link", { name: `Edit ${name}`, exact: true }).click();
-  await page.waitForURL(/\/masters\/specialties\?edit=\d+$/);
+  // UI-38: an Edit link jumps to the form (#edit-form).
+  await page.waitForURL(/\/masters\/specialties\?edit=\d+(?:#edit-form)?$/);
   return panel(page, `Edit ${name}`).locator("form");
 }
 
@@ -349,7 +350,8 @@ test.describe("Cardiology, added by an administrator without code changes", () =
       const exists = (await edit.count()) > 0;
       if (exists) {
         await edit.click();
-        await page.waitForURL(/\/masters\/consultants\?edit=\d+$/);
+        // The Edit link jumps to the form (UI-38).
+        await page.waitForURL(/\/masters\/consultants\?edit=\d+(?:#edit-form)?$/);
       }
       const form = panel(page, exists ? `Edit ${CONSULTANT.name}` : "Add Consultant").locator("form");
       // The new specialty is offered as a department, with no code change.
@@ -608,7 +610,8 @@ test.describe("Cardiology, added by an administrator without code changes", () =
         await pageShown(page);
         // Refused in place by the shell (the address stays), or sent to /no-access.
         await expect(page.getByRole("heading", { name: "No access to this screen" })).toBeVisible();
-        await expect(page.getByRole("heading", { level: 1, name: "Masters & Administration" })).toHaveCount(0);
+        // UI-38: the section's own title is the page heading.
+        await expect(page.getByRole("heading", { level: 1, name: "Specialties" })).toHaveCount(0);
 
         // The administrator's Cardiology form is open; then this browser signs
         // in as the doctor, and the form is sent with surgery ticked.
@@ -915,7 +918,8 @@ const ROUTES: { path: string; title: string; roles: Role[] }[] = [
   { path: "/follow-ups", title: "Follow-ups", roles: ["front_desk", "doctor", "admin"] },
   { path: "/surgeries", title: "Surgeries", roles: ["front_desk", "doctor", "nurse", "admin"] },
   { path: "/surgeries/new", title: "Plan Surgery", roles: ["doctor"] },
-  { path: "/masters/specialties", title: "Masters & Administration", roles: ["admin"] },
+  // UI-38: each Masters section opens on its own title.
+  { path: "/masters/specialties", title: "Specialties", roles: ["admin"] },
 ];
 
 /** Who may open a surgery case record. */

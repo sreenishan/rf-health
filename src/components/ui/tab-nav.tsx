@@ -23,6 +23,10 @@ import { LinkPending } from "./link-pending";
  *                     2xl, so eight tabs fit one row from 1280: the record, UI-09)
  *    wrap             false (default: one row; the strip scrolls sideways if it must) | true (below 1280 the tabs
  *                     wrap to a second row rather than hide; one row from 1280)
+ *    trayOnPhone      optional, with wrap; below 640px the wrapped tabs sit in one bordered tray as segments (the
+ *                     SegmentedNav look: the current one raised on the surface with a ring), so several rows of
+ *                     tabs read as one set rather than unruled rows of links; from 640px the underline tabs.
+ *                     Every tab stays in view: no sideways scroll on a phone (D22)
  *    pendingIndicator optional; the pressed tab shows a spinner while its page loads (as SegmentedNav)
  *    className        on the <nav> (default bottom margin 20px); data-* attributes pass through (data-record-tabs)
  *    children         rendered inside the nav after the list, i.e. inside the scroller (CurrentTabInView)
@@ -53,6 +57,7 @@ export function TabNav({
   density = "default",
   wrap = false,
   pendingIndicator = false,
+  trayOnPhone = false,
   className,
   children,
   ...rest
@@ -62,6 +67,7 @@ export function TabNav({
   density?: "default" | "compact";
   wrap?: boolean;
   pendingIndicator?: boolean;
+  trayOnPhone?: boolean;
   className?: string;
   children?: React.ReactNode;
 } & Omit<React.HTMLAttributes<HTMLElement>, "className" | "children">) {
@@ -72,7 +78,8 @@ export function TabNav({
         className={cn(
           "flex border-b border-line",
           d.list,
-          wrap ? "flex-wrap xl:min-w-max xl:flex-nowrap" : "min-w-max"
+          wrap ? "flex-wrap xl:min-w-max xl:flex-nowrap" : "min-w-max",
+          trayOnPhone && "max-sm:gap-[2px] max-sm:rounded-control max-sm:border max-sm:border-line max-sm:bg-surface-2 max-sm:p-[2px]"
         )}
       >
         {items.map((it) => {
@@ -88,7 +95,9 @@ export function TabNav({
                   d.tab,
                   on
                     ? "border-accent font-semibold text-ink"
-                    : "border-transparent text-ink-2 hover:border-line-2 hover:text-ink"
+                    : "border-transparent text-ink-2 hover:border-line-2 hover:text-ink",
+                  trayOnPhone && "max-sm:mb-0 max-sm:h-[36px] max-sm:rounded-chip max-sm:border-b-0 max-sm:text-label",
+                  trayOnPhone && (on ? "max-sm:bg-surface max-sm:shadow-card max-sm:ring-1 max-sm:ring-line-2" : "max-sm:hover:bg-surface")
                 )}
               >
                 {Icon && (

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { ensurePassword, signInAsAdmin, signInWithPassword } from "./support/passwords";
+import { saveSignInMode } from "./support/sign-in-mode";
 
 /**
  * Sign-in and access control.
@@ -99,8 +100,8 @@ test("with demo mode off, one-click sign-in is gone and refused", async ({ page,
       await page.waitForURL(/\/dashboard/);
       await page.goto("/masters/security");
     }
-    await page.getByLabel(/Demo mode/).first().check();
-    await page.getByRole("button", { name: "Save Sign-in Mode" }).click();
+    // D-43: switching demo mode on asks once, inline; saveSignInMode presses Confirm.
+    await saveSignInMode(page, "Demo mode");
     await expect(page.getByText("Demo mode is on")).toBeVisible();
   }
 });
@@ -138,7 +139,7 @@ test("a disabled account cannot sign in, and its open session ends", async ({ pa
     await page.getByRole("link", { name: "Edit Deepak Hegde" }).click();
     // The edit form replaces the add form (it is keyed by the user); choosing a
     // value before it arrives would be lost when it remounts.
-    await page.waitForURL(/\/masters\/users\?edit=\d+$/);
+    await page.waitForURL(/\/masters\/users\?edit=\d+(?:#edit-form)?$/);
     await expect(page.getByRole("button", { name: "Save Changes" })).toBeVisible();
     await page.getByLabel("Account status").selectOption(status);
     await page.getByRole("button", { name: "Save Changes" }).click();

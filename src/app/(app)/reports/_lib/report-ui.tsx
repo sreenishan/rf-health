@@ -1,125 +1,274 @@
 import * as React from "react";
+import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
+import { columnGap, dayTicks, printsValues } from "./day-ticks";
 import type { DaySeries } from "./report-data";
 
 /**
- * The instrument vocabulary of the management screen.
+ * The instrument vocabulary of the management screen, on the shared design
+ * system (Wave 7, WAVE-PLAN section 12).
  *
- * Everything here is a flat div or an inline span — no chart library, no
- * dependency, no canvas. A proportional bar is a box with a width; a daily
- * trend is a row of boxes with heights. That keeps the page printable, keeps it
- * legible at 13px, and means a figure and the mark beside it are drawn from
- * exactly the same number.
+ * The copies that used to live here are gone: a reading is the shared
+ * `StatValue` (@/components/ui/stat), and every proportion (bed occupancy, the
+ * OPD status split, coding coverage, a backlog, who pays, a count's share of
+ * the largest) is the shared `Progress` (@/components/ui/progress), announced
+ * in the same words as before. What stays here is what only Reports draws: the
+ * daily columns (DayBars, UI-51), their caption, the panel sub-heading, the
+ * header figure and the backlog line.
  *
- * Colour rules, same as the bed board: the semantic palette only, and only
- * where it encodes something — occupied navy, backlog amber, over-threshold
- * red. Proportions that carry no status (payer vs patient) are drawn in ink.
+ * Everything is still a flat element with a width or a height: no chart
+ * library, no canvas. A figure and the mark beside it are drawn from exactly
+ * the same number, and the page stays printable.
+ *
+ * Colour rules, as everywhere: the status palette only where it encodes a
+ * status (occupied navy, backlog amber, over threshold red). A rank, a daily
+ * count and who pays are not statuses, so they wear the neutral fill or the
+ * count series' soft navy.
  */
 
-/* ── Readings ─────────────────────────────────────────────────────────────── */
-
-const FIGURE_TONE = {
-  default: "text-ink",
-  muted: "text-ink-3",
-  info: "text-info",
-  ok: "text-ok",
-  warn: "text-warn",
-  critical: "text-critical",
-} as const;
-
-const FIGURE_SIZE = {
-  lg: "text-[24px] leading-none tracking-[-0.03em]",
-  md: "text-[19px] leading-none tracking-[-0.025em]",
-  sm: "text-[15px] leading-none tracking-[-0.015em]",
-} as const;
+/* ── Panel furniture ──────────────────────────────────────────────────────── */
 
 /**
- * One reading: a large tabular numeral under a small uppercase caption. The
- * figure is the headline and the caption is the fine print — a manager scanning
- * the strip reads numbers first and only then what they are.
+ * The one figure a panel's header carries ("12 Visits", "Gross ₹4,500"): the
+ * number and its word, in the order they read, on a quiet chip.
  */
-export function Figure({
-  label,
+export function HeaderFigure({
   value,
-  unit,
+  label,
+  labelFirst = false,
   tone = "default",
-  size = "lg",
-  note,
-  after,
-  className,
 }: {
-  label: string;
   value: React.ReactNode;
-  unit?: string;
-  tone?: keyof typeof FIGURE_TONE;
-  size?: keyof typeof FIGURE_SIZE;
-  note?: React.ReactNode;
-  after?: React.ReactNode;
-  className?: string;
+  label: string;
+  /** "Gross ₹4,500" rather than "12 Visits". */
+  labelFirst?: boolean;
+  tone?: "default" | "warn" | "ok";
 }) {
+  // A plain class string, not cn(): until the type-scale tokens body-sm and caption are registered with
+  // tailwind-merge (Wave 1, utils.ts), cn() would read them as colours and drop them beside a text colour.
+  const colour = tone === "warn" ? "text-warn" : tone === "ok" ? "text-ok" : "text-ink";
+  const figure = <span className={`text-body-sm font-semibold tnum ${colour}`}>{value}</span>;
+  const word = <span className="microlabel">{label}</span>;
   return (
-    <div className={cn("min-w-0", className)}>
-      <div className="microlabel whitespace-nowrap">{label}</div>
-      <div className="mt-1 flex items-baseline gap-2.5">
-        <span className={cn("tnum font-semibold", FIGURE_SIZE[size], FIGURE_TONE[tone])}>
-          {value}
-          {unit && <span className="text-[0.62em] font-medium">{unit}</span>}
-        </span>
-        {after && <span className="self-center">{after}</span>}
-      </div>
-      {note && <div className="mt-1 text-[11px] leading-tight text-ink-3">{note}</div>}
-    </div>
-  );
-}
-
-/** Hairline between readings — a strip of figures, not a row of cards. */
-export function FigureRule() {
-  return <span aria-hidden className="h-8 w-px shrink-0 self-center bg-line" />;
-}
-
-/* ── Proportions ──────────────────────────────────────────────────────────── */
-
-export type Segment = { value: number; className: string; label?: string };
-
-/**
- * A proportion as a flat, square-ended bar on a neutral track. Segments are
- * drawn in the order given and anything unaccounted for stays track — so an
- * empty denominator renders an honest empty track rather than a full bar.
- */
-export function Meter({
-  segments,
-  total,
-  className,
-  height = "h-1.5",
-}: {
-  segments: Segment[];
-  total: number;
-  className?: string;
-  height?: string;
-}) {
-  const width = (n: number) => (total <= 0 ? 0 : Math.max(0, (n / total) * 100));
-  const described = segments
-    .filter((s) => s.value > 0 && s.label)
-    .map((s) => `${s.label} ${s.value}`)
-    .join(", ");
-  return (
-    <span
-      role="img"
-      aria-label={total > 0 ? `${described || "none"} of ${total}` : "nothing to show"}
-      className={cn("flex w-24 shrink-0 overflow-hidden rounded-[1px] bg-line", height, className)}
-    >
-      {segments.map((s, i) =>
-        s.value > 0 ? (
-          <span
-            key={i}
-            className={cn("block h-full", s.className)}
-            style={{ width: `${width(s.value)}%` }}
-          />
-        ) : null
+    <span className="inline-flex min-h-[28px] items-baseline gap-[6px] rounded-chip border border-line bg-surface-3 px-[10px] py-[4px]">
+      {labelFirst ? (
+        <>
+          {word}
+          {figure}
+        </>
+      ) : (
+        <>
+          {figure}
+          {word}
+        </>
       )}
     </span>
   );
 }
+
+/**
+ * Sub-heading inside a panel that holds two or three related readings: a
+ * micro-label on the raised band, with its count or basis on the right.
+ */
+export function SubHead({
+  title,
+  right,
+  className,
+}: {
+  title: string;
+  right?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex min-h-[36px] flex-wrap items-center justify-between gap-x-[12px] gap-y-[2px] border-b border-line bg-surface-2 px-gutter-sm py-[6px]",
+        className
+      )}
+    >
+      <h3 className="microlabel">{title}</h3>
+      {right && <span className="text-caption text-ink-3 tnum">{right}</span>}
+    </div>
+  );
+}
+
+/** A backlog count: the figure a department is actually chased about. */
+export function Backlog({
+  label,
+  value,
+  of,
+}: {
+  label: string;
+  value: number;
+  of: number;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-[12px] py-[7px] text-body-sm">
+      <span className="min-w-0 truncate text-ink-2">{label}</span>
+      <span className="flex shrink-0 items-center gap-[10px]">
+        <Progress
+          size="sm"
+          total={of}
+          segments={[{ value, tone: value > 0 ? "warn" : "ok", label }]}
+          className="w-[64px] shrink-0"
+        />
+        <span
+          className={`w-[32px] text-right text-body-sm font-semibold tnum ${value > 0 ? "text-warn" : "text-ink-3"}`}
+        >
+          {value}
+        </span>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * A count's share of the largest in its list, beside the count in a ranked
+ * table: the shared Progress in the neutral fill (a rank is not a status, and
+ * forty amber bars down a column would read as forty warnings). Decorative:
+ * the count beside it is the reading, so the bar stays out of the
+ * accessibility tree, as the bar it replaces did. A count above zero always
+ * shows a sliver, however far ahead the list's leader is.
+ */
+export function ShareBar({ value, max, className }: { value: number; max: number; className?: string }) {
+  const drawn = value > 0 && max > 0 ? Math.max(value, max * 0.03) : value;
+  return (
+    <span aria-hidden className={cn("block min-w-[40px]", className)}>
+      <Progress size="sm" total={max} segments={[{ value: drawn, tone: "neutral", label: "share" }]} />
+    </span>
+  );
+}
+
+/* ── Trends ───────────────────────────────────────────────────────────────── */
+
+/** The count series' soft fill, a step deeper under the pointer (the dashboard's hour bars). */
+const DAY_FILL = {
+  info: "bg-info/45 group-hover/day:bg-info/70",
+  ink: "bg-ink-3/45 group-hover/day:bg-ink-3/70",
+  warn: "bg-warn/55 group-hover/day:bg-warn/80",
+} as const;
+
+/**
+ * A daily series as columns on a baseline (UI-51: 72px tall, with day ticks).
+ * Every day in the period gets a column, including the empty ones: a gap in
+ * the middle of a week is information, and dropping it would redraw the shape
+ * of the trend. A day with no activity keeps a low stub so the axis reads as
+ * an axis.
+ *
+ * Each column fills an equal slot across the full width, capped at 28px so a
+ * seven-day range reads as bars, not blocks. The gap narrows as the period
+ * grows, so a year never widens the panel.
+ *
+ * `ticks` prints the days under the baseline (day-ticks.ts has the rules):
+ * every day up to a fortnight (the weekday for a week or less, else the date),
+ * past that every k-th day counted back from the last, so the latest day always
+ * carries one. Up to a fortnight a count series also prints each day's value
+ * above its day; an amount (`format`) does not fit a column and stays in the
+ * hover title. The ticks repeat the titles and the summary, so they are hidden
+ * from screen readers; the chart is announced as one image, as before.
+ */
+export function DayBars({
+  series,
+  height = 72,
+  tone = "info",
+  format,
+  scaleTo,
+  ticks = false,
+  className,
+}: {
+  series: DaySeries;
+  height?: number;
+  tone?: "ink" | "info" | "warn";
+  /** Formats the per-day value in the hover title, e.g. as rupees. */
+  format?: (n: number) => string;
+  /**
+   * Draw against this maximum instead of the series' own peak. Two series that
+   * sit side by side (admissions and discharges) must share a scale, or one
+   * bed leaving on a quiet day draws the same column as five arriving.
+   */
+  scaleTo?: number;
+  /** Print day labels (and, for a count up to a fortnight, values) under the bars. */
+  ticks?: boolean;
+  className?: string;
+}) {
+  const n = series.points.length;
+  const peak = series.points.reduce((m, p) => Math.max(m, p.value), 0);
+  const max = Math.max(scaleTo ?? 0, peak);
+  const show = (v: number) => (format ? format(v) : String(v));
+  const room = height - 2;
+  const gap = columnGap(n);
+  const values = ticks && printsValues(n, Boolean(format));
+  const labels = ticks ? dayTicks(series.points.map((p) => p.key)) : [];
+
+  return (
+    <div className={cn("min-w-0", className)}>
+      <span
+        className={cn("flex items-end border-b border-line-2", gap)}
+        style={{ height }}
+        role="img"
+        aria-label={`${series.total} across ${n} days`}
+      >
+        {series.points.map((p) => {
+          const h = max <= 0 ? 0 : Math.round((p.value / max) * room);
+          return (
+            <span
+              key={p.key}
+              title={`${p.key} · ${show(p.value)}`}
+              className="group/day flex h-full min-w-0 flex-1 items-end justify-center"
+            >
+              <span
+                className={cn(
+                  "block w-full max-w-[28px] rounded-t-[3px]",
+                  p.value > 0 ? DAY_FILL[tone] : "bg-surface-2"
+                )}
+                style={{ height: p.value > 0 ? Math.max(3, h) : 3 }}
+              />
+            </span>
+          );
+        })}
+      </span>
+      {ticks && (
+        <div aria-hidden className={cn("mt-[4px] flex", gap)}>
+          {series.points.map((p, i) => (
+            <span key={p.key} className="flex min-w-0 flex-1 flex-col items-center text-micro tnum">
+              {values && (
+                <span className={cn("font-semibold", p.value > 0 ? "text-ink-2" : "text-ink-3")}>{p.value}</span>
+              )}
+              <span className="whitespace-nowrap text-ink-3">{labels[i] ?? " "}</span>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Caption strip under a trend: what it counts, its span, and its peak (11px, UI-51). */
+export function TrendCaption({
+  left,
+  right,
+}: {
+  left: React.ReactNode;
+  right?: React.ReactNode;
+}) {
+  return (
+    <div className="mt-[8px] flex items-baseline justify-between gap-[12px] text-micro text-ink-3">
+      <span className="truncate">{left}</span>
+      {right && <span className="shrink-0 tnum">{right}</span>}
+    </div>
+  );
+}
+
+/* ── Kept for the released dashboard ─────────────────────────────────────── */
+
+/*
+ * The dashboard (#20, released) imports these two from here (its specialty
+ * table and its activity panel). They stay
+ * exactly as released so the dashboard renders pixel for pixel as before;
+ * Reports itself draws these proportions with the shared Progress (ShareBar
+ * above, and the revenue panel's payer and patient split). Moving the
+ * dashboard onto Progress is a change to a released page, outside Wave 7.
+ */
 
 /**
  * The share-of-the-largest bar that sits beside a count in a ranked table. Ink
@@ -149,7 +298,7 @@ export function RankBar({
 }
 
 /**
- * Who bears the money, as a proportion. Deliberately monochrome — every colour
+ * Who bears the money, as a proportion. Deliberately monochrome: every colour
  * in this application carries a status meaning and "who pays" is not one. Dark
  * is the patient's part, the part the counter has to collect.
  */
@@ -180,165 +329,12 @@ export function SplitBar({
   );
 }
 
-/* ── Trends ───────────────────────────────────────────────────────────────── */
+/* ── Numbers ──────────────────────────────────────────────────────────────── */
 
-/**
- * A daily series as flat columns on a baseline. Every day in the period gets a
- * column, including the empty ones — a gap in the middle of a week is
- * information, and dropping it would redraw the shape of the trend.
- *
- * A day with no activity still draws a 1px stub so the axis reads as an axis.
- */
-export function DayBars({
-  series,
-  height = 26,
-  tone = "ink",
-  format,
-  scaleTo,
-  className,
-}: {
-  series: DaySeries;
-  height?: number;
-  tone?: "ink" | "info" | "warn";
-  /** Formats the per-day value in the hover title, e.g. as rupees. */
-  format?: (n: number) => string;
-  /**
-   * Draw against this maximum instead of the series' own peak. Two series that
-   * sit side by side — admissions and discharges — must share a scale, or one
-   * bed leaving on a quiet day draws the same column as five arriving.
-   */
-  scaleTo?: number;
-  className?: string;
-}) {
-  const peak = series.points.reduce((m, p) => Math.max(m, p.value), 0);
-  const max = Math.max(scaleTo ?? 0, peak);
-  const fill = tone === "info" ? "bg-info" : tone === "warn" ? "bg-warn" : "bg-ink-2";
-  const show = (n: number) => (format ? format(n) : String(n));
-
-  return (
-    <span
-      className={cn("flex items-end gap-[2px]", className)}
-      style={{ height }}
-      role="img"
-      aria-label={`${series.total} across ${series.points.length} days`}
-    >
-      {series.points.map((p) => {
-        const h = max <= 0 ? 0 : Math.round((p.value / max) * (height - 2));
-        return (
-          <span
-            key={p.key}
-            title={`${p.key} · ${show(p.value)}`}
-            // Capped width: with a seven-day range an uncapped flex column
-            // would be ninety pixels of solid ink and read as a block, not a bar.
-            className="flex h-full min-w-[3px] max-w-[16px] flex-1 items-end"
-          >
-            <span
-              className={cn("block w-full", p.value > 0 ? fill : "bg-line-2")}
-              style={{ height: p.value > 0 ? Math.max(2, h) : 1 }}
-            />
-          </span>
-        );
-      })}
-    </span>
-  );
-}
-
-/** Caption strip under a trend: what it counts, its span, and its peak. */
-export function TrendCaption({
-  left,
-  right,
-}: {
-  left: React.ReactNode;
-  right?: React.ReactNode;
-}) {
-  return (
-    <div className="mt-1 flex items-baseline justify-between gap-3 text-[10.5px] leading-none text-ink-3">
-      <span className="truncate">{left}</span>
-      {right && <span className="tnum shrink-0">{right}</span>}
-    </div>
-  );
-}
-
-/* ── Panel furniture ──────────────────────────────────────────────────────── */
-
-/** A panel title with its basis spelled out beside it — never a bare noun. */
-export function PanelTitle({ title, note }: { title: string; note?: React.ReactNode }) {
-  return (
-    <div className="flex min-w-0 items-baseline gap-2">
-      <h2 className="shrink-0 text-[12px] font-semibold tracking-[-0.005em] text-ink">{title}</h2>
-      {note && <span className="truncate text-[11px] text-ink-3">{note}</span>}
-    </div>
-  );
-}
-
-/** Sub-heading inside a panel that holds two or three related tables. */
-export function SubHead({
-  title,
-  right,
-  className,
-}: {
-  title: string;
-  right?: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <div
-      className={cn(
-        "flex h-7 items-center justify-between gap-2 border-b border-line bg-surface-3/60 px-2.5",
-        className
-      )}
-    >
-      <span className="microlabel">{title}</span>
-      {right && <span className="tnum text-[11px] text-ink-3">{right}</span>}
-    </div>
-  );
-}
-
-/**
- * The line a panel shows instead of a figure it cannot derive. Never a blank
- * space: a panel with nothing in it still has to say what would put something
- * there.
- */
-export function NoData({ children }: { children: React.ReactNode }) {
-  return <p className="px-2.5 py-3 text-[11.5px] leading-snug text-ink-3">{children}</p>;
-}
-
-/** A backlog count — the figure a department is actually chased about. */
-export function Backlog({
-  label,
-  value,
-  of,
-}: {
-  label: string;
-  value: number;
-  of: number;
-}) {
-  return (
-    <div className="flex items-baseline justify-between gap-2 py-[5px] text-[12px] leading-snug">
-      <span className="min-w-0 truncate text-ink-2">{label}</span>
-      <span className="flex shrink-0 items-baseline gap-2">
-        <Meter
-          segments={[{ value, className: value > 0 ? "bg-warn" : "bg-ok", label }]}
-          total={of}
-          className="w-[56px] self-center"
-        />
-        <span
-          className={cn(
-            "tnum w-8 text-right text-[13px] font-semibold",
-            value > 0 ? "text-warn" : "text-ink-3"
-          )}
-        >
-          {value}
-        </span>
-      </span>
-    </div>
-  );
-}
-
-/** Em dash for a figure that has no basis yet — never 0, never NaN. */
+/** En dash for a figure that has no basis yet: never 0, never NaN. */
 export const NIL = "–";
 
-/** One decimal, or the em dash when there was nothing to average. */
+/** One decimal, or the dash when there was nothing to average. */
 export function oneDp(n: number | null): string {
   return n === null ? NIL : n.toFixed(1);
 }

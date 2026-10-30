@@ -1,18 +1,22 @@
 import Link from "next/link";
-import { FileCheck, ScanLine } from "lucide-react";
+import { FileCheck, FileClock, ScanLine } from "lucide-react";
 import { markStudyPerformed, raiseRadiologyOrder } from "@/app/actions/diagnostics";
 import { inr } from "@/lib/money";
-import { ageSex, fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
+import { ageSex, cn, fmtDate, fmtTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
-import { Input, Select } from "@/components/ui/field";
-import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/panel";
-import { Table, TBody, TD, TDCode, TH, THead, TR } from "@/components/ui/table";
+import { Input, Label, Select } from "@/components/ui/field";
+import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
+import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
+import { STACK_660, stackCell } from "@/components/ui/stacked-table";
+import { DateTimeUnits } from "@/components/nowrap-units";
+import { FigureCard, type FigureCardItem } from "@/components/figure-card";
+import { PatientCell } from "@/components/patient-cell";
 import { waitedFor } from "@/app/(app)/lab/_lib/analytes";
 import { awaitingStudy, openEncounters, radiologyRows } from "./_lib/queries";
 import { studyOptions } from "./_lib/studies";
-import { ModalityTag } from "./_lib/ui";
+import { ClampedText, StudyCell } from "./_lib/ui";
 import { requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
@@ -29,20 +33,32 @@ export const dynamic = "force-dynamic";
  * Studies arrive two ways: a consultant orders one from the consultation
  * screen or the inpatient chart (it lands here as ordered), or the department
  * desk raises one with the bar at the top, against any encounter still open.
+ *
+ * Presentation (Wave 5): the figures are the wave's one figure card
+ * (src/components/figure-card.tsx, the OPD Queue's look); the counts, and the
+ * Awaiting Report panel, stay neutral, since no waiting threshold is agreed
+ * for radiology yet (D-44; decision D24 line 7). Each row names the patient in
+ * one identity cell (UI-06) and shows the clinical question on up to two
+ * lines with the whole question in its tooltip (UI-16).
  */
 
-function Figure({ label, value }: { label: string; value: number }) {
-  return (
-    <Stat
-      label={label}
-      value={
-        <span className="block text-[24px] font-semibold leading-none tracking-[-0.02em]">
-          {value}
-        </span>
-      }
-    />
-  );
-}
+/** Cell text one step under the body size, for the facts beside the identity and the study. */
+const FACT = "text-label text-ink-2";
+
+/**
+ * Both lists are tables on a tablet and every laptop (from 660px of card, STACK_660) and stacked records on a
+ * phone, so the wait and Mark Performed never go behind a sideways scroll. The names, the study (on a 100px floor;
+ * a word longer than the column breaks inside it) and the clinical question wrap, the Clinical History heading
+ * takes two lines where it must, the Performed time keeps its date and its time as units, and on To Perform the
+ * wait is the order time's second line ("Ordered / Waiting", as on Pending Samples), so each list needs at most
+ * about 610px: it fits a 768 tablet's card (about 703px with a scrollbar) and the 1024 window's with the labelled
+ * rail kept open (about 679px).
+ */
+const S = STACK_660;
+const cell = (className: string | undefined, o: { label?: boolean; full?: boolean; end?: boolean } = {}) =>
+  stackCell(S, o, className);
+/** Two-line cells sit on 10px of padding in the table; a stacked record sets its own rhythm. */
+const ROOMY = "@min-[660px]:py-[10px]";
 
 export default async function RadiologyWorklistPage() {
   const user = await requirePageAccess();
@@ -64,6 +80,13 @@ export default async function RadiologyWorklistPage() {
   const studies = raises ? await studyOptions() : [];
   const modalities = [...new Set(studies.map((s) => s.modality))];
 
+  // Counts only, no tone: no waiting threshold is agreed for radiology yet (D-44).
+  const figures: FigureCardItem[] = [
+    { label: "To Perform", icon: ScanLine, value: toPerform.length, note: "ordered, not yet acquired" },
+    { label: "Awaiting Report", icon: FileClock, value: toReport.length, note: "waiting on a radiologist" },
+    { label: "Reported Today", icon: FileCheck, value: reportedToday, note: "signed today" },
+  ];
+
   return (
     <>
       <PageHeader
@@ -71,252 +94,253 @@ export default async function RadiologyWorklistPage() {
         subtitle={`Imaging department · ${fmtDate(now)}`}
         actions={
           <Link href="/radiology/reports" className={buttonVariants({ variant: "secondary" })}>
-            <FileCheck size={14} strokeWidth={2} />
+            <FileCheck size={14} strokeWidth={2} aria-hidden />
             Reported Studies
           </Link>
         }
       />
 
-      <StatStrip className="py-3">
-        <Figure label="To Perform" value={toPerform.length} />
-        <Figure label="Awaiting Report" value={toReport.length} />
-        <Figure label="Reported Today" value={reportedToday} />
-      </StatStrip>
+      <FigureCard label="Worklist summary" figures={figures} />
 
       <ReadOnlyNotice show={!raises && !performs && !reports} />
 
-      {/* ── Raising a study ─────────────────────────────────────────────────── */}
-      {raises && (
+      <div className="space-y-stack">
+        {/* ── Raising a study ─────────────────────────────────────────────── */}
+        {raises && (
+          <Panel
+            title="Raise Study"
+            note="against any open encounter; the study is charged at the service rate shown"
+            bodyClassName="p-0"
+          >
+            {/* The chosen encounter reads whole ("Name · UHID · age / sex · IPD Dept · Consultant"), so it has the
+                row's width from a tablet up. From 1280 the study, the clinical question and Raise Order share the
+                next row; on a tablet and at 1024 (about 270px for the question with the labelled rail kept open)
+                the study has a row of its own and the question shares the last with Raise Order, so its prompt
+                ("The clinical question this study should answer") reads whole at every width. */}
+            <form
+              action={raiseRadiologyOrder}
+              className="grid grid-cols-1 items-end gap-[12px] px-gutter-sm py-[16px] sm:px-gutter md:grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto]"
+            >
+              <SubmissionToken />
+              <div className="min-w-0 md:col-span-2 xl:col-span-3">
+                <Label htmlFor="encounterId" required>
+                  Patient / Encounter
+                </Label>
+                <Select id="encounterId" name="encounterId" required defaultValue="">
+                  <option value="" disabled>
+                    Select an open encounter
+                  </option>
+                  {encounters.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.patientName} · {e.uhid} · {ageSex(e.age, e.sex)} · {e.type.toUpperCase()}{" "}
+                      {e.department} · {e.consultantName}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+
+              <div className="min-w-0 md:col-span-2 xl:col-span-1">
+                <Label htmlFor="serviceId" required>
+                  Study
+                </Label>
+                <Select id="serviceId" name="serviceId" required defaultValue="">
+                  <option value="" disabled>
+                    Select a study
+                  </option>
+                  {modalities.map((m) => (
+                    <optgroup key={m} label={m}>
+                      {studies
+                        .filter((s) => s.modality === m)
+                        .map((s) => (
+                          <option key={s.serviceId} value={s.serviceId}>
+                            {s.name} · {inr(s.rate)}
+                          </option>
+                        ))}
+                    </optgroup>
+                  ))}
+                </Select>
+              </div>
+
+              <div className="min-w-0">
+                <Label htmlFor="clinicalHistory" required>
+                  Clinical History
+                </Label>
+                <Input
+                  id="clinicalHistory"
+                  name="clinicalHistory"
+                  required
+                  autoComplete="off"
+                  placeholder="The clinical question this study should answer"
+                  className={PROMPT_PLACEHOLDER}
+                />
+              </div>
+
+              <SubmitButton>Raise Order</SubmitButton>
+            </form>
+          </Panel>
+        )}
+
+        {/* ── Acquired, awaiting a radiologist ─────────────────────────────── */}
+        {/* D-44 (D24 line 7): neutral, as the counts are, until a waiting
+            threshold is agreed for radiology; a waiting study alone is not a warning. */}
         <Panel
-          title={
-            <div className="flex items-baseline gap-2">
-              <h2 className="text-[12px] font-semibold text-ink">Raise Study</h2>
-              <span className="text-[11px] text-ink-3">
-                against any open encounter; the study is charged at the service rate shown
-              </span>
-            </div>
-          }
+          title="Awaiting Report"
+          note="performed and waiting on a radiologist; nothing prints until it is reported"
           bodyClassName="p-0"
         >
-          <form
-            action={raiseRadiologyOrder}
-            className="grid grid-cols-1 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] items-end gap-2 px-3 py-2.5"
-          >
-            <SubmissionToken />
-            <div className="min-w-0">
-              <label className="microlabel mb-1 block" htmlFor="encounterId">
-                Patient / Encounter
-              </label>
-              <Select id="encounterId" name="encounterId" required defaultValue="">
-                <option value="" disabled>
-                  Select an open encounter
-                </option>
-                {encounters.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.patientName} · {e.uhid} · {ageSex(e.age, e.sex)} · {e.type.toUpperCase()}{" "}
-                    {e.department} · {e.consultantName}
-                  </option>
-                ))}
-              </Select>
+          {toReport.length === 0 ? (
+            <EmptyState
+              variant="compact"
+              icon={<FileClock strokeWidth={2} />}
+              title="No performed study is waiting to be read"
+              message="Studies appear here the moment they are marked performed below."
+            />
+          ) : (
+            <div className="@container">
+              <Table role="table" aria-label="Studies awaiting report" className={S.table}>
+                <THead role="rowgroup" className={S.head}>
+                  <tr role="row">
+                    <TH role="columnheader">Patient</TH>
+                    {/* The two-line clinical question keeps at least 128px, taken from Study's share. */}
+                    <TH role="columnheader" className="w-[20%] min-w-[100px]">
+                      Study
+                    </TH>
+                    <TH role="columnheader" className="min-w-[128px] whitespace-normal">
+                      Clinical History
+                    </TH>
+                    <TH role="columnheader" className="w-[150px]">
+                      Performed
+                    </TH>
+                    <TH role="columnheader" className="w-[96px]">
+                      Waiting
+                    </TH>
+                    <TH role="columnheader" className="w-[92px]" srLabel="Action" />
+                  </tr>
+                </THead>
+                <TBody role="rowgroup" className={S.body}>
+                  {toReport.map((r) => (
+                    <TR key={r.order.id} role="row" clickable className={cn(S.row, "relative")}>
+                      <td role="cell" className={cell(ROOMY, { full: true })}>
+                        <PatientCell
+                          name={r.patient.name}
+                          href={`/radiology/report/${r.order.id}`}
+                          stretch
+                          uhid={r.patient.uhid}
+                          age={r.patient.age}
+                          sex={r.patient.sex}
+                        />
+                      </td>
+                      <td role="cell" data-label="Study" className={cell(ROOMY, { label: true })}>
+                        <StudyCell name={r.order.studyName} modality={r.order.modality} />
+                      </td>
+                      <td role="cell" data-label="Clinical History" className={cell(cn(ROOMY, FACT), { label: true })}>
+                        <ClampedText text={r.order.clinicalHistory} />
+                      </td>
+                      <td role="cell" data-label="Performed" className={cell(cn("tnum", FACT), { label: true })}>
+                        {/* The date, then the time as one unit: "am" never sits on a line of its own. */}
+                        <DateTimeUnits at={r.order.performedAt} />
+                      </td>
+                      <td role="cell" data-label="Waiting" className={cell(cn("tnum", FACT), { label: true })}>
+                        {r.order.performedAt ? waitedFor(r.order.performedAt, now) : "–"}
+                      </td>
+                      <td role="cell" className={cell(undefined, { end: true })}>
+                        {/* The row's name link opens the study; this only shows where it leads. */}
+                        <span aria-hidden className={buttonVariants({ variant: reports ? "primary" : "secondary", size: "sm" })}>
+                          {reports ? "Report" : "View"}
+                        </span>
+                      </td>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
             </div>
-
-            <div className="min-w-0">
-              <label className="microlabel mb-1 block" htmlFor="serviceId">
-                Study
-              </label>
-              <Select id="serviceId" name="serviceId" required defaultValue="">
-                <option value="" disabled>
-                  Select a study
-                </option>
-                {modalities.map((m) => (
-                  <optgroup key={m} label={m}>
-                    {studies
-                      .filter((s) => s.modality === m)
-                      .map((s) => (
-                        <option key={s.serviceId} value={s.serviceId}>
-                          {s.name} · {inr(s.rate)}
-                        </option>
-                      ))}
-                  </optgroup>
-                ))}
-              </Select>
-            </div>
-
-            <div className="min-w-0">
-              <label className="microlabel mb-1 block" htmlFor="clinicalHistory">
-                Clinical History
-              </label>
-              <Input
-                id="clinicalHistory"
-                name="clinicalHistory"
-                required
-                autoComplete="off"
-                placeholder="The clinical question this study should answer"
-                className={PROMPT_PLACEHOLDER}
-              />
-            </div>
-
-            <SubmitButton>Raise Order</SubmitButton>
-          </form>
+          )}
         </Panel>
-      )}
 
-      {/* ── Acquired, awaiting a radiologist ───────────────────────────────── */}
-      <Panel
-        className={toReport.length > 0 ? "mt-4 border-warn-border" : "mt-4"}
-        title={
-          <div className="flex items-baseline gap-2">
-            <h2 className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
-              {toReport.length > 0 && <span className="h-1.5 w-1.5 rounded-full bg-warn" />}
-              Awaiting Report
-            </h2>
-            <span className="text-[11px] text-ink-3">
-              performed and waiting on a radiologist; nothing prints until it is reported
-            </span>
-          </div>
-        }
-        bodyClassName="p-0"
-      >
-        {toReport.length === 0 ? (
-          <p className="px-3 py-4 text-[12px] leading-relaxed text-ink-3">
-            No performed study is waiting to be read. Studies appear here the moment they are
-            marked performed below.
-          </p>
-        ) : (
-          <Table>
-            <THead className="bg-warn-soft [&_th]:border-warn-border">
-              <TR>
-                <TH>Patient</TH>
-                <TH className="w-[132px]">UHID</TH>
-                <TH className="w-[248px]">Study</TH>
-                <TH className="w-[96px]">Modality</TH>
-                <TH>Clinical History</TH>
-                <TH className="w-[150px]">Performed</TH>
-                <TH className="w-[88px]">Waiting</TH>
-                <TH className="w-[92px]" />
-              </TR>
-            </THead>
-            <TBody>
-              {toReport.map((r) => (
-                <TR key={r.order.id} clickable className="relative hover:bg-warn-soft/50">
-                  <TD className="whitespace-nowrap">
-                    <Link
-                      href={`/radiology/report/${r.order.id}`}
-                      className="font-semibold tracking-[-0.005em] text-ink after:absolute after:inset-0 hover:text-accent"
-                    >
-                      {r.patient.name}
-                    </Link>
-                  </TD>
-                  <TDCode>{r.patient.uhid}</TDCode>
-                  <TD className="text-ink">{r.order.studyName}</TD>
-                  <TD>
-                    <ModalityTag modality={r.order.modality} />
-                  </TD>
-                  <TD className="max-w-0 truncate text-[12px] text-ink-2">
-                    {r.order.clinicalHistory ?? "–"}
-                  </TD>
-                  <TD className="tnum text-[12px] text-ink-2">
-                    {fmtDateTime(r.order.performedAt)}
-                  </TD>
-                  <TD className="tnum text-[12px] text-ink-2">
-                    {r.order.performedAt ? waitedFor(r.order.performedAt, now) : "–"}
-                  </TD>
-                  <TD className="text-right">
-                    <span className={buttonVariants({ size: "sm" })}>{reports ? "Report" : "View"}</span>
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
-        )}
-      </Panel>
-
-      {/* ── Ordered, not yet acquired ──────────────────────────────────────── */}
-      <Panel
-        className="mt-4"
-        title={
-          <div className="flex items-baseline gap-2">
-            <h2 className="text-[12px] font-semibold text-ink">To Perform</h2>
-            <span className="text-[11px] text-ink-3">ordered studies, longest wait first</span>
-          </div>
-        }
-        bodyClassName="p-0"
-      >
-        {toPerform.length === 0 ? (
-          <EmptyState
-            icon={<ScanLine size={26} strokeWidth={1.5} />}
-            title="Nothing is waiting to be performed"
-            message={
-              raises
-                ? "Every study raised has been acquired. Raise the next study against an open encounter using the bar above."
-                : "Every study raised has been acquired."
-            }
-            action={
-              <Link href="/radiology/reports" className={buttonVariants({ size: "md" })}>
-                See reported studies
-              </Link>
-            }
-          />
-        ) : (
-          <Table>
-            <THead>
-              <TR>
-                <TH>Patient</TH>
-                <TH className="w-[132px]">UHID</TH>
-                <TH className="w-[68px] whitespace-nowrap">Age / Sex</TH>
-                <TH className="w-[248px]">Study</TH>
-                <TH className="w-[96px]">Modality</TH>
-                <TH>Clinical History</TH>
-                <TH className="w-[150px]">Consultant</TH>
-                <TH className="w-[78px]">Ordered</TH>
-                <TH className="w-[88px]">Waiting</TH>
-                {performs && <TH className="w-[136px]" />}
-              </TR>
-            </THead>
-            <TBody>
-              {toPerform.map((r) => (
-                <TR key={r.order.id}>
-                  <TD className="whitespace-nowrap">
-                    <Link
-                      href={`/patients/${r.patient.id}`}
-                      className="font-semibold tracking-[-0.005em] text-ink hover:text-accent hover:underline"
-                    >
-                      {r.patient.name}
-                    </Link>
-                  </TD>
-                  <TDCode>{r.patient.uhid}</TDCode>
-                  <TD className="tnum text-[12px] text-ink-2">
-                    {ageSex(r.patient.age, r.patient.sex)}
-                  </TD>
-                  <TD className="text-ink">{r.order.studyName}</TD>
-                  <TD>
-                    <ModalityTag modality={r.order.modality} />
-                  </TD>
-                  <TD className="max-w-0 truncate text-[12px] text-ink-2">
-                    {r.order.clinicalHistory ?? "–"}
-                  </TD>
-                  <TD className="text-[12px] text-ink-2">{r.orderedBy.name}</TD>
-                  <TD className="tnum text-[12px] text-ink-2">{fmtTime(r.order.orderedAt)}</TD>
-                  <TD className="tnum text-[12px] text-ink-2">
-                    {waitedFor(r.order.orderedAt, now)}
-                  </TD>
-                  {performs && (
-                    <TD className="text-right">
-                      <form action={markStudyPerformed}>
-                        <input type="hidden" name="orderId" value={r.order.id} />
-                        <input type="hidden" name="returnTo" value="/radiology" />
-                        <SubmitButton variant="secondary" size="sm">
-                          Mark Performed
-                        </SubmitButton>
-                      </form>
-                    </TD>
-                  )}
-                </TR>
-              ))}
-            </TBody>
-          </Table>
-        )}
-      </Panel>
+        {/* ── Ordered, not yet acquired ────────────────────────────────────── */}
+        <Panel title="To Perform" note="ordered studies, longest wait first" bodyClassName="p-0">
+          {toPerform.length === 0 ? (
+            <EmptyState
+              icon={<ScanLine strokeWidth={1.75} />}
+              title="Nothing is waiting to be performed"
+              message={
+                raises
+                  ? "Every study raised has been acquired. Raise the next study against an open encounter using the bar above."
+                  : "Every study raised has been acquired."
+              }
+              action={
+                <Link href="/radiology/reports" className={buttonVariants({ variant: "secondary", size: "md" })}>
+                  See Reported Studies
+                </Link>
+              }
+            />
+          ) : (
+            <div className="@container">
+              <Table role="table" aria-label="Studies to perform" className={S.table}>
+                <THead role="rowgroup" className={S.head}>
+                  <tr role="row">
+                    <TH role="columnheader">Patient</TH>
+                    <TH role="columnheader" className="w-[22%] min-w-[100px]">
+                      Study
+                    </TH>
+                    <TH role="columnheader" className="min-w-[128px] whitespace-normal">
+                      Clinical History
+                    </TH>
+                    <TH role="columnheader" className="w-[96px] whitespace-normal">
+                      Ordered / Waiting
+                    </TH>
+                    {performs && <TH role="columnheader" className="w-[150px]" srLabel="Action" />}
+                  </tr>
+                </THead>
+                <TBody role="rowgroup" className={S.body}>
+                  {toPerform.map((r) => (
+                    <TR key={r.order.id} role="row" className={S.row}>
+                      <td role="cell" className={cell(ROOMY, { full: true })}>
+                        <PatientCell
+                          name={r.patient.name}
+                          href={`/patients/${r.patient.id}`}
+                          uhid={r.patient.uhid}
+                          age={r.patient.age}
+                          sex={r.patient.sex}
+                        />
+                      </td>
+                      <td role="cell" data-label="Study" className={cell(ROOMY, { label: true })}>
+                        <StudyCell name={r.order.studyName} modality={r.order.modality}>
+                          <span className="min-w-0">{r.orderedBy.name}</span>
+                        </StudyCell>
+                      </td>
+                      <td role="cell" data-label="Clinical History" className={cell(cn(ROOMY, FACT), { label: true })}>
+                        <ClampedText text={r.order.clinicalHistory} />
+                      </td>
+                      {/* The order's time, and the wait since it under it (they had a column each, as on Pending Samples). */}
+                      <td role="cell" data-label="Ordered / Waiting" className={cell(cn("tnum whitespace-nowrap", FACT, ROOMY), { label: true })}>
+                        {fmtTime(r.order.orderedAt)}
+                        <span className="mt-[2px] block">{waitedFor(r.order.orderedAt, now)}</span>
+                      </td>
+                      {performs && (
+                        <td role="cell" className={cell(undefined, { end: true })}>
+                          <form action={markStudyPerformed}>
+                            <input type="hidden" name="orderId" value={r.order.id} />
+                            <input type="hidden" name="returnTo" value="/radiology" />
+                            {/* Named for its row (the visible words first), as the coding worklist's Code is. */}
+                            <SubmitButton
+                              variant="secondary"
+                              size="sm"
+                              aria-label={`Mark Performed ${r.order.studyName}, ${r.patient.name}, ${r.patient.uhid}`}
+                            >
+                              Mark Performed
+                            </SubmitButton>
+                          </form>
+                        </td>
+                      )}
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </div>
+          )}
+        </Panel>
+      </div>
     </>
   );
 }
