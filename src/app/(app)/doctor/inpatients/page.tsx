@@ -21,7 +21,7 @@ import { FigureValue, StatCell } from "@/components/ui/stat";
 import { PatientCell } from "@/components/patient-cell";
 import { HeadingFacts } from "@/components/heading-facts";
 import { YouMarker } from "@/components/you-marker";
-import { PILL, TH } from "@/components/queue-table-classes";
+import { PILL, TH, TH_PAIR } from "@/components/queue-table-classes";
 import {
   BED_CHIP,
   WARD_ACTION,
@@ -30,12 +30,15 @@ import {
   WARD_BAND_ROW,
   WARD_BED_CELL,
   WARD_CELL,
+  WARD_CONSULTANT,
   WARD_LABELLED,
   WARD_NEXT_BAND,
   WARD_NEXT_BODY,
   WARD_PATIENT,
   WARD_PATIENT_CELL,
   WARD_ROW,
+  WARD_SECOND,
+  WARD_STATUS,
   WARD_TABLE_MODE,
 } from "@/components/ward-list-classes";
 import { requirePageAccess } from "@/lib/auth";
@@ -196,7 +199,7 @@ export default async function InpatientsPage() {
         </Card>
       ) : (
         // One table at every width, the structure Ward Patients uses (@/components/ward-list-classes):
-        // a real table from 860px of the card's width, compact patient rows under it, and Open Chart
+        // a real table from 660px of the card's width, stacked patient rows under it, and Open Chart
         // always in reach on a phone (UI-26). Round order made visible: one band per ward, so a
         // consultant walks the list the way they walk the floor.
         <Card className="@container">
@@ -217,17 +220,11 @@ export default async function InpatientsPage() {
                 <th role="columnheader" scope="col" className={TH}>
                   Consultant
                 </th>
-                <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
-                  Admitted
+                <th role="columnheader" scope="col" className={cn(TH, TH_PAIR, "w-[1%]")}>
+                  Stay / Admitted
                 </th>
                 <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
-                  Stay
-                </th>
-                <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
-                  Status
-                </th>
-                <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
-                  <span className="sr-only">Actions</span>
+                  Status / Action
                 </th>
               </tr>
             </thead>
@@ -238,7 +235,7 @@ export default async function InpatientsPage() {
                 className={cn("block divide-y divide-line", WARD_TABLE_MODE.tbody, wi > 0 && WARD_NEXT_BODY)}
               >
                 <tr role="row" className={WARD_BAND_ROW}>
-                  <th role="rowheader" scope="rowgroup" colSpan={7} className={cn(WARD_BAND, wi > 0 && WARD_NEXT_BAND)}>
+                  <th role="rowheader" scope="rowgroup" colSpan={5} className={cn(WARD_BAND, wi > 0 && WARD_NEXT_BAND)}>
                     <span className="microlabel">{w.name}</span>
                     <span className="ml-[8px] text-caption tnum text-ink-3">{w.rows.length} occupied</span>
                   </th>
@@ -247,11 +244,11 @@ export default async function InpatientsPage() {
                   const chart = `/doctor/inpatients/${r.admissionId}`;
                   return (
                     <tr key={r.admissionId} role="row" className={WARD_ROW}>
-                      {/* Bed: top right of a phone row, beside the patient on a tablet, its own column in the table. */}
+                      {/* Bed: top right of a phone row, its own column in the table. */}
                       <td role="cell" className={cn(WARD_CELL, WARD_BED_CELL)}>
                         <span className={BED_CHIP}>
                           {/* The column header names it in the table; the compact rows have no header. */}
-                          <span className="sr-only @min-[860px]:hidden">Bed </span>
+                          <span className="sr-only @min-[660px]:hidden">Bed </span>
                           {r.bedNumber ?? "–"}
                         </span>
                       </td>
@@ -272,38 +269,30 @@ export default async function InpatientsPage() {
                       <td
                         role="cell"
                         data-label="Consultant"
-                        className={cn(WARD_CELL, WARD_LABELLED, "col-span-2 text-ink-2 @min-[640px]:col-span-1")}
+                        className={cn(WARD_CELL, WARD_LABELLED, "text-ink-2")}
                       >
-                        <span className="block break-words @min-[860px]:min-w-[120px]">
+                        <span className={WARD_CONSULTANT}>
                           {r.consultantName}
                           {mine(r) && <YouMarker />}
                         </span>
                       </td>
 
-                      {/* Admitted: the date, and the admission type under it. */}
+                      {/* Stay / Admitted: the day of stay, then the admission date and type under it. */}
                       <td
                         role="cell"
-                        data-label="Admitted"
-                        className={cn(WARD_CELL, WARD_LABELLED, "tnum whitespace-nowrap text-ink-2")}
+                        data-label="Stay / Admitted"
+                        className={cn(WARD_CELL, WARD_LABELLED, "tnum whitespace-nowrap")}
                       >
-                        {fmtDate(r.admittedAt)}
+                        <span className="block font-medium text-ink">Day {dayOfStay(r.admittedAt)}</span>
+                        <span className={WARD_SECOND}>{fmtDate(r.admittedAt)}</span>
                         <span className="block text-caption text-ink-3">{r.admissionType}</span>
                       </td>
 
-                      <td
-                        role="cell"
-                        data-label="Stay"
-                        className={cn(WARD_CELL, WARD_LABELLED, "tnum whitespace-nowrap font-medium text-ink")}
-                      >
-                        Day {dayOfStay(r.admittedAt)}
-                      </td>
-
-                      <td role="cell" data-label="Status" className={cn(WARD_CELL, WARD_LABELLED, "whitespace-nowrap")}>
-                        <StatusBadge status={r.status} className={PILL} />
-                      </td>
-
-                      {/* Open Chart: full width on a phone, a fixed column beside the details otherwise. */}
+                      {/* Status / Action: the status, then Open Chart (full width on a phone). */}
                       <td role="cell" className={cn(WARD_CELL, WARD_ACTION_CELL)}>
+                        <span className={WARD_STATUS}>
+                          <StatusBadge status={r.status} className={PILL} />
+                        </span>
                         <Link
                           href={chart}
                           className={cn(buttonVariants({ variant: "secondary", size: "sm" }), WARD_ACTION)}

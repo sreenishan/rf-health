@@ -20,7 +20,7 @@ import { FigureValue, StatCell } from "@/components/ui/stat";
 import { buttonVariants } from "@/components/ui/button";
 import { PatientCell } from "@/components/patient-cell";
 import { HeadingFacts } from "@/components/heading-facts";
-import { TH } from "@/components/queue-table-classes";
+import { TH, TH_PAIR } from "@/components/queue-table-classes";
 import {
   BED_CHIP,
   WARD_ACTION,
@@ -29,12 +29,14 @@ import {
   WARD_BAND_ROW,
   WARD_BED_CELL,
   WARD_CELL,
+  WARD_CONSULTANT,
   WARD_LABELLED,
   WARD_NEXT_BAND,
   WARD_NEXT_BODY,
   WARD_PATIENT,
   WARD_PATIENT_CELL,
   WARD_ROW,
+  WARD_SECOND,
   WARD_TABLE_MODE,
 } from "@/components/ward-list-classes";
 import { requirePageAccess } from "@/lib/auth";
@@ -190,11 +192,8 @@ export default async function WardPatientsPage() {
                 <th role="columnheader" scope="col" className={TH}>
                   Consultant
                 </th>
-                <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
-                  Admitted
-                </th>
-                <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
-                  Stay
+                <th role="columnheader" scope="col" className={cn(TH, TH_PAIR, "w-[1%]")}>
+                  Stay / Admitted
                 </th>
                 <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
                   <span className="sr-only">Actions</span>
@@ -213,7 +212,7 @@ export default async function WardPatientsPage() {
                   <th
                     role="rowheader"
                     scope="rowgroup"
-                    colSpan={6}
+                    colSpan={5}
                     className={cn(WARD_BAND, wi > 0 && WARD_NEXT_BAND)}
                   >
                     <span className="microlabel">{w.name}</span>
@@ -224,11 +223,11 @@ export default async function WardPatientsPage() {
                 </tr>
                 {w.rows.map((r) => (
                   <tr key={r.admissionId} role="row" className={WARD_ROW}>
-                    {/* Bed: top right of a phone row, beside the patient on a tablet, its own column in the table. */}
+                    {/* Bed: top right of a phone row, its own column in the table. */}
                     <td role="cell" className={cn(WARD_CELL, WARD_BED_CELL)}>
                       <span className={BED_CHIP}>
                         {/* The column header names it in the table; the compact rows have no header. */}
-                        <span className="sr-only @min-[860px]:hidden">Bed </span>
+                        <span className="sr-only @min-[660px]:hidden">Bed </span>
                         {r.bedNumber}
                       </span>
                     </td>
@@ -249,28 +248,22 @@ export default async function WardPatientsPage() {
                     <td
                       role="cell"
                       data-label="Consultant"
-                      className={cn(WARD_CELL, WARD_LABELLED, "col-span-2 text-ink-2 @min-[640px]:col-span-1")}
+                      className={cn(WARD_CELL, WARD_LABELLED, "text-ink-2")}
                     >
-                      <span className="block break-words @min-[860px]:min-w-[120px]">{r.consultantName}</span>
+                      <span className={WARD_CONSULTANT}>{r.consultantName}</span>
                     </td>
 
+                    {/* Stay / Admitted: the day of stay, then the admission date under it. */}
                     <td
                       role="cell"
-                      data-label="Admitted"
-                      className={cn(WARD_CELL, WARD_LABELLED, "tnum whitespace-nowrap text-ink-2")}
+                      data-label="Stay / Admitted"
+                      className={cn(WARD_CELL, WARD_LABELLED, "tnum whitespace-nowrap")}
                     >
-                      {fmtDate(r.admittedAt)}
+                      <span className="block font-medium text-ink">Day {dayOfStay(r.admittedAt)}</span>
+                      <span className={WARD_SECOND}>{fmtDate(r.admittedAt)}</span>
                     </td>
 
-                    <td
-                      role="cell"
-                      data-label="Stay"
-                      className={cn(WARD_CELL, WARD_LABELLED, "tnum whitespace-nowrap font-medium text-ink")}
-                    >
-                      Day {dayOfStay(r.admittedAt)}
-                    </td>
-
-                    {/* Ward Chart: full width on a phone, a fixed column beside the details otherwise. */}
+                    {/* Ward Chart: full width on a phone, a column as narrow as the link in the table. */}
                     <td role="cell" className={cn(WARD_CELL, WARD_ACTION_CELL)}>
                       <Link
                         href={`/nurse/inpatients/${r.admissionId}`}
