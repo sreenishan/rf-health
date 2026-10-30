@@ -213,7 +213,7 @@ export function BoardTable({
           <thead role="rowgroup" className={THEAD}>
             <tr role="row">
               <th role="columnheader" scope="col" className={cn(TH, TH_PAIR, "w-[1%]")}>
-                Acuity / Since Arrival
+                <span className="whitespace-nowrap">Acuity /</span> <span className="whitespace-nowrap">Since Arrival</span>
               </th>
               <th role="columnheader" scope="col" className={cn(TH, "w-[22%]")}>
                 Patient
@@ -222,7 +222,7 @@ export function BoardTable({
                 Presenting Complaint
               </th>
               <th role="columnheader" scope="col" className={cn(TH, TH_PAIR, "w-[15%]")}>
-                Arrival / Consultant
+                <span className="whitespace-nowrap">Arrival /</span> Consultant
               </th>
               <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
                 Stage

@@ -50,6 +50,8 @@ test("merged headings: the words are unchanged and every '/' is held to a word, 
       // Outside a no-wrap span, no slash is left free to start or end a line on its own.
       const free = th!.replace(/<span className="whitespace-nowrap">[^<]*<\/span>/g, "");
       expect(free, `${file}: "${heading}" keeps each "/" in a no-wrap span with a word`).not.toContain("/");
+      // One convention: the slash trails the part before it ("Claimed /" then "Bill Gross"), never starts a line.
+      expect(th!, `${file}: "${heading}" never starts a line with "/"`).not.toMatch(/<span className="whitespace-nowrap">\//);
     }
   }
 });

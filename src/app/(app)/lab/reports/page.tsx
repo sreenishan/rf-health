@@ -139,7 +139,7 @@ export default async function ReleasedReportsPage({
                         Patient
                       </TH>
                       <TH role="columnheader" className="min-w-[100px] whitespace-normal">
-                        Investigation <span className="whitespace-nowrap">/ Sample</span> No.
+                        <span className="whitespace-nowrap">Investigation /</span> Sample No.
                       </TH>
                       <TH role="columnheader" className="w-[1%]">
                         Released

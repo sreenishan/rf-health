@@ -193,7 +193,7 @@ export default async function WardPatientsPage() {
                   Consultant
                 </th>
                 <th role="columnheader" scope="col" className={cn(TH, TH_PAIR, "w-[1%]")}>
-                  Stay / Admitted
+                  <span className="whitespace-nowrap">Stay /</span> Admitted
                 </th>
                 <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
                   <span className="sr-only">Actions</span>

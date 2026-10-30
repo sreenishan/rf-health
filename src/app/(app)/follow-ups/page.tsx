@@ -265,11 +265,11 @@ export default async function FollowUpsPage({
             <THead role="rowgroup" className={FU_HEAD}>
               <tr role="row">
                 <TH role="columnheader" className="whitespace-normal">
-                  Patient / UHID
+                  <span className="whitespace-nowrap">Patient /</span> UHID
                 </TH>
                 <TH role="columnheader">Consultant</TH>
                 <TH role="columnheader" className="whitespace-normal">
-                  Due / Status
+                  <span className="whitespace-nowrap">Due /</span> Status
                 </TH>
                 <TH role="columnheader">Instructions</TH>
                 <TH role="columnheader" className="text-right">

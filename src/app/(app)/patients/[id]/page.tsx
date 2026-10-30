@@ -517,7 +517,7 @@ export default async function PatientProfilePage({
                     <TH role="columnheader">Consultant</TH>
                     <TH role="columnheader">Stage</TH>
                     <TH role="columnheader" className="whitespace-normal">
-                      Findings / Report
+                      <span className="whitespace-nowrap">Findings /</span> Report
                     </TH>
                   </tr>
                 </THead>
@@ -618,7 +618,7 @@ export default async function PatientProfilePage({
                     <TH role="columnheader">Consultant</TH>
                     <TH role="columnheader">Stage</TH>
                     <TH role="columnheader" className="whitespace-normal">
-                      Impression / Report
+                      <span className="whitespace-nowrap">Impression /</span> Report
                     </TH>
                   </tr>
                 </THead>

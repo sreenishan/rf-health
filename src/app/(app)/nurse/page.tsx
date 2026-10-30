@@ -292,7 +292,7 @@ export default async function NurseQueuePage() {
                   Patient
                 </th>
                 <th role="columnheader" scope="col" className={cn(TH, TH_PAIR)}>
-                  Department / Consultant
+                  <span className="whitespace-nowrap">Department /</span> Consultant
                 </th>
                 <th role="columnheader" scope="col" className={TH}>
                   Vitals

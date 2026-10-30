@@ -221,7 +221,7 @@ export default async function InpatientsPage() {
                   Consultant
                 </th>
                 <th role="columnheader" scope="col" className={cn(TH, TH_PAIR, "w-[1%]")}>
-                  Stay / Admitted
+                  <span className="whitespace-nowrap">Stay /</span> Admitted
                 </th>
                 <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
                   Status / Action

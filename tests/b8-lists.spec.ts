@@ -30,11 +30,22 @@ const WARD_PATIENTS = `${APP}/nurse/inpatients/page.tsx`;
 const FOLLOW_UPS = `${APP}/follow-ups/page.tsx`;
 const RECORD = `${APP}/patients/[id]/page.tsx`;
 
-/** The text of every <th role="columnheader"> (or <TH role="columnheader">) in a source, in order. */
+/** The JSX of every <th role="columnheader"> (or <TH role="columnheader">) in a source, in order. */
+function headingSources(src: string): string[] {
+  return [...src.matchAll(/<(?:th|TH) role="columnheader"[^>]*>([\s\S]*?)<\/(?:th|TH)>/g)].map((m) => m[1]);
+}
+
+/** The text of one heading's JSX as a screen reader reads it (a no-wrap span keeps its words). */
+const headingText = (jsx: string) =>
+  jsx
+    .replace(/<span className="sr-only">([^<]*)<\/span>/g, "[$1]")
+    .replace(/<span className="whitespace-nowrap">([^<]*)<\/span>/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** The text of every column heading in a source, in order. */
 function headings(src: string): string[] {
-  return [...src.matchAll(/<(?:th|TH) role="columnheader"[^>]*>([\s\S]*?)<\/(?:th|TH)>/g)].map((m) =>
-    m[1].replace(/<span className="sr-only">([^<]*)<\/span>/g, "[$1]").replace(/\s+/g, " ").trim()
-  );
+  return headingSources(src).map(headingText);
 }
 
 /** The part of the record page that draws the Investigations tab. */
@@ -123,4 +134,31 @@ test("the record's Laboratory and Imaging are tables from 660px, the report unde
   // The consultant keeps its place in each row (the third cell of a lab row, the fourth of an imaging row).
   expect(tab).toContain("data-lab-order={l.order.id}");
   expect(tab).toContain("data-imaging-order={r.order.id}");
+});
+
+test("every new 'A / B' heading keeps its slash with the word before it, never alone or at the start of a line", () => {
+  const pairs: [string, string[]][] = [
+    [OPD_QUEUE, ["Department / Consultant"]],
+    [NURSE_QUEUE, ["Department / Consultant"]],
+    [BOARD_UI, ["Acuity / Since Arrival", "Arrival / Consultant"]],
+    [INPATIENTS, ["Stay / Admitted"]],
+    [WARD_PATIENTS, ["Stay / Admitted"]],
+    [FOLLOW_UPS, ["Patient / UHID", "Due / Status"]],
+    [RECORD, ["Findings / Report", "Impression / Report"]],
+  ];
+  for (const [file, want] of pairs) {
+    const all = headingSources(read(file));
+    for (const heading of want) {
+      const th = all.find((h) => headingText(h) === heading);
+      expect(th, `${file}: "${heading}" is still a column heading, word for word`).toBeDefined();
+      // The slash ends a no-wrap span with the word before it ("Stay /"), so a break can only follow it.
+      expect(th!, `${file}: "${heading}" holds its "/" with the word before it`).toMatch(
+        /<span className="whitespace-nowrap">[^<]* \/<\/span>/
+      );
+      const free = th!.replace(/<span className="whitespace-nowrap">[^<]*<\/span>/g, "");
+      expect(free, `${file}: "${heading}" has no free "/"`).not.toContain("/");
+    }
+  }
+  // The casualty board's acuity heading breaks only after "Acuity /": "Since Arrival" is never split.
+  expect(read(BOARD_UI)).toContain('<span className="whitespace-nowrap">Since Arrival</span>');
 });

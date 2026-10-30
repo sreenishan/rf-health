@@ -312,7 +312,7 @@ async function Corrections({ sp, users }: { sp: SearchParams; users: UserOption[
                   Patient
                 </TH>
                 <TH role="columnheader" className="whitespace-normal">
-                  What Changed <span className="whitespace-nowrap">/ Reason</span>
+                  What <span className="whitespace-nowrap">Changed /</span> Reason
                 </TH>
               </tr>
             </THead>

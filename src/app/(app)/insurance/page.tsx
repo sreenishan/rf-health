@@ -157,10 +157,10 @@ export default async function PreauthWorklistPage() {
             <THead role="rowgroup" className={S.head}>
               <TR role="row">
                 <TH role="columnheader" className={cn(HEAD, "min-w-[140px]")}>
-                  Patient <span className="whitespace-nowrap">/ Payer</span>
+                  <span className="whitespace-nowrap">Patient /</span> Payer
                 </TH>
                 <TH role="columnheader" className={cn(HEAD, "min-w-[104px]")}>
-                  Diagnosis <span className="whitespace-nowrap">/ Request</span> <span className="whitespace-nowrap">No. /</span> Status
+                  <span className="whitespace-nowrap">Diagnosis /</span> Request <span className="whitespace-nowrap">No. /</span> Status
                 </TH>
                 <TH role="columnheader" numeric className={cn(HEAD, "w-[1%]")}>
                   <span className="whitespace-nowrap">Approved /</span> Estimated
