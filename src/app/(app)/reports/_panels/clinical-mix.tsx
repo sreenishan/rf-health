@@ -21,6 +21,12 @@ import { HeaderFigure, ShareBar, SubHead } from "../_lib/report-ui";
  */
 const TOP_N = 8;
 
+/**
+ * On a phone a diagnosis wraps between its words in place of the shared table's one-line sideways scroll (D22),
+ * as the footfall tables do: the code, the count and the share bar stay in view.
+ */
+const PHONE_WRAP = "max-sm:[&_td]:whitespace-normal";
+
 export function ClinicalMixPanel({ mix, range }: { mix: ClinicalMix; range: DateRange }) {
   const uncoded = Math.max(0, mix.codeable - mix.coded);
   const coverage = mix.codeable === 0 ? 0 : Math.round((mix.coded / mix.codeable) * 100);
@@ -89,7 +95,7 @@ export function ClinicalMixPanel({ mix, range }: { mix: ClinicalMix; range: Date
       ) : (
         <>
           <SubHead title="Top diagnoses" right={`${mix.diagnoses.reduce((n, d) => n + d.count, 0)} codings`} />
-          <Table density="compact">
+          <Table density="compact" className={PHONE_WRAP}>
             <caption className="sr-only">Most frequent ICD-10 diagnoses for encounters in {range.label}</caption>
             <THead>
               <TR>
