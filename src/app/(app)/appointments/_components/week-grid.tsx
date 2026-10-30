@@ -228,7 +228,7 @@ export function WeekGrid({
                       {/* Pinned left so the department stays readable while the
                           timetable is scrolled sideways. */}
                       <span className="sticky left-0 inline-flex max-w-[100%] items-center gap-[8px] px-[14px] py-[6px]">
-                        <span className="microlabel truncate text-ink-2">{g.department}</span>
+                        <span className="microlabel truncate text-ink-2" title={g.department}>{g.department}</span>
                         <span className="text-micro text-ink-3 tnum">
                           {g.doctors.length} {g.doctors.length === 1 ? "consultant" : "consultants"}
                         </span>
@@ -241,7 +241,7 @@ export function WeekGrid({
                         <span className="block truncate text-body font-semibold text-ink" title={doc.name}>
                           {doc.name}
                         </span>
-                        <span className="block truncate text-micro text-ink-3">{doc.department}</span>
+                        <span className="block truncate text-micro text-ink-3" title={doc.department}>{doc.department}</span>
                       </th>
                       {cols.map((c) => {
                         const cell = cellAt(doc, c.iso);
