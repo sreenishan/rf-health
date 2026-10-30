@@ -162,16 +162,16 @@ export default async function ClaimsPage() {
             <THead role="rowgroup" className={S.head}>
               <TR role="row">
                 <TH role="columnheader" className={cn(HEAD, "min-w-[140px]")}>
-                  Patient / Payer
+                  Patient <span className="whitespace-nowrap">/ Payer</span>
                 </TH>
                 <TH role="columnheader" className={cn(HEAD, "w-[1%] min-w-[120px]")}>
-                  Bill / Status
+                  <span className="whitespace-nowrap">Bill /</span> Status
                 </TH>
                 <TH role="columnheader" numeric className={cn(HEAD, "w-[1%]")}>
-                  Claimed / Bill Gross
+                  Claimed <span className="whitespace-nowrap">/ Bill</span> Gross
                 </TH>
                 <TH role="columnheader" numeric className={cn(HEAD, "w-[1%]")}>
-                  Settled / Disallowed / Outstanding
+                  <span className="whitespace-nowrap">Settled /</span> <span className="whitespace-nowrap">Disallowed /</span> Outstanding
                 </TH>
                 <TH role="columnheader" className="w-[1%]" srLabel="Action" />
               </TR>

@@ -318,7 +318,7 @@ export default async function MastersSpecialtiesPage({
                         <TH role="columnheader">Field</TH>
                         <TH role="columnheader">Key</TH>
                         <TH role="columnheader" className="whitespace-normal">
-                          Type / Required
+                          <span className="whitespace-nowrap">Type /</span> Required
                         </TH>
                         <TH role="columnheader">Status</TH>
                         <TH role="columnheader">Order</TH>

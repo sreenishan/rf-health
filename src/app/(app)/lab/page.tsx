@@ -154,7 +154,7 @@ export default async function PendingSamplesPage() {
                     Consultant
                   </TH>
                   <TH role="columnheader" className="w-[1%] whitespace-normal">
-                    Ordered / Waiting
+                    <span className="whitespace-nowrap">Ordered /</span> Waiting
                   </TH>
                   {collects && (
                     <TH role="columnheader" className="w-[1%]">

@@ -133,7 +133,7 @@ export default async function MrdWorklistPage() {
                     Consultant
                   </TH>
                   <TH role="columnheader" className="w-[1%] whitespace-normal">
-                    Closed / Stay
+                    Closed <span className="whitespace-nowrap">/ Stay</span>
                   </TH>
                   <TH role="columnheader" className="min-w-[100px]">
                     Diagnosis

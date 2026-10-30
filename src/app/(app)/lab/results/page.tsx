@@ -161,10 +161,10 @@ export default async function ResultEntryPage({
                       Patient
                     </TH>
                     <TH role="columnheader" className={INVESTIGATION_HEAD}>
-                      Investigation / Sample No.
+                      Investigation <span className="whitespace-nowrap">/ Sample</span> No.
                     </TH>
                     <TH role="columnheader" numeric className="w-[1%] whitespace-normal">
-                      Analytes / Entered
+                      Analytes <span className="whitespace-nowrap">/ Entered</span>
                     </TH>
                     <TH role="columnheader" className="min-w-[96px]">
                       Abnormal
@@ -231,7 +231,7 @@ export default async function ResultEntryPage({
                       Patient
                     </TH>
                     <TH role="columnheader" className={INVESTIGATION_HEAD}>
-                      Investigation / Sample No.
+                      Investigation <span className="whitespace-nowrap">/ Sample</span> No.
                     </TH>
                     <TH role="columnheader">Specimen</TH>
                     <TH role="columnheader" className="w-[1%]">

@@ -312,7 +312,7 @@ async function Corrections({ sp, users }: { sp: SearchParams; users: UserOption[
                   Patient
                 </TH>
                 <TH role="columnheader" className="whitespace-normal">
-                  What Changed / Reason
+                  What Changed <span className="whitespace-nowrap">/ Reason</span>
                 </TH>
               </tr>
             </THead>
@@ -468,7 +468,7 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
                 <TH role="columnheader">Done By</TH>
                 <TH role="columnheader">Login</TH>
                 <TH role="columnheader" className="whitespace-normal">
-                  Details / Source
+                  <span className="whitespace-nowrap">Details /</span> Source
                 </TH>
               </tr>
             </THead>

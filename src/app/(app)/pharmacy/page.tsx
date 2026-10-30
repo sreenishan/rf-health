@@ -201,7 +201,7 @@ export default async function DispensingWorklistPage({
                           Patient
                         </TH>
                         <TH role="columnheader" className="min-w-[96px] whitespace-normal">
-                          Consultant / Prescribed
+                          <span className="whitespace-nowrap">Consultant /</span> Prescribed
                         </TH>
                         <TH role="columnheader" numeric className="w-[1%]">
                           Lines
