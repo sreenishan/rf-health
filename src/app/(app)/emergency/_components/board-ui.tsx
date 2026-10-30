@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FIGURE_SIZE, FIGURE_TONE, FigureValue, StatCell } from "@/components/ui/stat";
 import { TONE_FILL } from "@/components/ui/tone";
 import { PatientCell } from "@/components/patient-cell";
-import { CELL, LABELLED, PILL, TABLE_MODE, TH } from "@/components/queue-table-classes";
+import { CELL, LABELLED, PILL, SECOND, STATUS_SLOT, TABLE_MODE, TH, TH_PAIR } from "@/components/queue-table-classes";
 import { CloseVisitControl } from "@/components/visit-closure";
 import { acuityMeta } from "../../appointments/_lib/scheduling";
 import type { CasualtyRow } from "../_lib/board";
@@ -121,14 +121,16 @@ export function BoardSummary({
  * (@/components/queue-table-classes): a single <table> with one <tr> per
  * arrival at every width (tests find arrivals by role row), laid out by the
  * card's own width (`@container`):
- *  - from 1040px (a 1440 window with a classic scrollbar gives the card about 1079px): a real table, its light header row pinned under the app
- *    header (61px), thin separators, every cell vertically centred;
- *  - 640 to 1039px: each row a compact grid: patient and acuity on the first
- *    line, the wait, arrival and consultant as labelled facts, the complaint
- *    under them, the stage in a column on the right;
- *  - under 640px (phone): a stacked row: patient with the acuity top right,
- *    the wait and arrival side by side, then the complaint, the consultant and
- *    the stage, nothing scrolled sideways.
+ *  - from 660px (a 768 tablet, about 703px of card, and the 1024 window with
+ *    the labelled rail kept open, 679px): a real table, its light header row
+ *    pinned under the app header (61px), thin separators, every cell
+ *    vertically centred, on five columns (Batch 8, D8 remainder): the wait
+ *    under the acuity ("Acuity / Since Arrival"), the patient, the presenting
+ *    complaint, the consultant under the arrival ("Arrival / Consultant") and
+ *    the stage;
+ *  - under 660px (phone): a stacked row: patient with the acuity top right,
+ *    the wait and the arrival (with the consultant under it) side by side, then
+ *    the complaint and the stage, nothing scrolled sideways.
  * Explicit ARIA roles keep the table semantics when CSS changes the display.
  * Only the row's grid is the board's own: its columns differ from a queue's.
  */
@@ -140,8 +142,7 @@ const TBODY = cn("block divide-y divide-line", TABLE_MODE.tbody);
 const ROW = [
   "relative grid grid-cols-2 items-start gap-x-[16px] gap-y-[10px] px-[16px] py-[14px]",
   "cursor-pointer transition-colors duration-150 motion-reduce:transition-none",
-  "@min-[640px]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.95fr)] @min-[640px]:gap-y-[8px] @min-[640px]:px-[20px]",
-  "@min-[1040px]:table-row @min-[1040px]:p-0",
+  "@min-[660px]:table-row @min-[660px]:p-0",
 ].join(" ");
 
 /** The Close visit trigger as a quiet text chip that tints on hover (the OPD Queue's row action). */
@@ -211,11 +212,8 @@ export function BoardTable({
         <table role="table" aria-label="Casualty board" className={TABLE}>
           <thead role="rowgroup" className={THEAD}>
             <tr role="row">
-              <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
-                Acuity
-              </th>
-              <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
-                Since Arrival
+              <th role="columnheader" scope="col" className={cn(TH, TH_PAIR, "w-[1%]")}>
+                Acuity / Since Arrival
               </th>
               <th role="columnheader" scope="col" className={cn(TH, "w-[22%]")}>
                 Patient
@@ -223,11 +221,8 @@ export function BoardTable({
               <th role="columnheader" scope="col" className={TH}>
                 Presenting Complaint
               </th>
-              <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
-                Arrival
-              </th>
-              <th role="columnheader" scope="col" className={cn(TH, "w-[15%]")}>
-                Consultant
+              <th role="columnheader" scope="col" className={cn(TH, TH_PAIR, "w-[15%]")}>
+                Arrival / Consultant
               </th>
               <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
                 Stage
@@ -260,33 +255,18 @@ function BoardRow({ r, justArrived, offered }: { r: CasualtyRow; justArrived: bo
         justArrived && "outline outline-2 -outline-offset-2 outline-accent"
       )}
     >
-      {/* Acuity: top right of a compact row, the first column of the table. */}
+      {/* Acuity / Since Arrival: the acuity top right of a stacked row, above the wait in the table. A case
+          still waiting says so in words (D-41). */}
       <td
         role="cell"
-        className={cn(
-          CELL,
-          "absolute right-[16px] top-[14px] whitespace-nowrap",
-          "@min-[640px]:static @min-[640px]:col-start-3 @min-[640px]:row-start-1 @min-[640px]:justify-self-start"
-        )}
+        data-label="Since Arrival"
+        className={cn(CELL, LABELLED, "col-start-1 row-start-2 whitespace-nowrap")}
       >
-        <span data-acuity={meta.value} className="inline-flex">
+        <span data-acuity={meta.value} className={cn(STATUS_SLOT, "inline-flex")}>
           <StatusPill tone={meta.tone} className={PILL}>
             {meta.label}
           </StatusPill>
         </span>
-      </td>
-
-      {/* Since arrival: a case still waiting says so in words (D-41). */}
-      <td
-        role="cell"
-        data-label="Since Arrival"
-        className={cn(
-          CELL,
-          LABELLED,
-          "col-start-1 row-start-2 whitespace-nowrap",
-          "@min-[640px]:col-start-1 @min-[640px]:row-start-2"
-        )}
-      >
         {r.waiting ? (
           <span data-waiting className="block">
             <span className={cn("block text-label font-medium", critical ? "text-critical" : "text-ink-2")}>
@@ -310,11 +290,7 @@ function BoardRow({ r, justArrived, offered }: { r: CasualtyRow; justArrived: bo
       {/* Patient: the name opens the record; the rail down the row's left edge repeats the acuity's tone. */}
       <td
         role="cell"
-        className={cn(
-          CELL,
-          "order-first col-span-2 row-start-1 pr-[150px]",
-          "@min-[640px]:col-span-2 @min-[640px]:col-start-1 @min-[640px]:row-start-1 @min-[640px]:pr-0"
-        )}
+        className={cn(CELL, "order-first col-span-2 row-start-1 pr-[150px]")}
       >
         <span aria-hidden className={cn("absolute inset-y-0 left-0 w-[3px]", TONE_FILL[meta.tone])} />
         <PatientCell
@@ -336,24 +312,19 @@ function BoardRow({ r, justArrived, offered }: { r: CasualtyRow; justArrived: bo
           CELL,
           LABELLED,
           "col-span-2 row-start-3",
-          "@min-[640px]:col-span-3 @min-[640px]:col-start-1 @min-[640px]:row-start-3",
           // In the table it takes the room left over and wraps there: the whole complaint is read, never cut
-          // (the Arrival cell beside it is three lines, so two or three lines here keep the row's height).
-          "@min-[1040px]:max-w-0"
+          // (the Arrival / Consultant cell beside it is three or four lines, so a few lines here keep the row's height).
+          "@min-[660px]:max-w-0"
         )}
       >
         <span className="block break-words text-ink-2">{r.complaint}</span>
       </td>
 
+      {/* Arrival / Consultant: how and when the patient came in, the consultant on the next line. */}
       <td
         role="cell"
-        data-label="Arrival"
-        className={cn(
-          CELL,
-          LABELLED,
-          "col-start-2 row-start-2 whitespace-nowrap",
-          "@min-[640px]:col-start-2 @min-[640px]:row-start-2"
-        )}
+        data-label="Arrival / Consultant"
+        className={cn(CELL, LABELLED, "col-start-2 row-start-2 whitespace-nowrap")}
       >
         <span className="block text-ink-2">{r.arrivalMode ?? "Walk-in"}</span>
         <span className="block text-label tnum text-ink-3">{fmtTime(r.arrivedAt)}</span>
@@ -362,33 +333,16 @@ function BoardRow({ r, justArrived, offered }: { r: CasualtyRow; justArrived: bo
             {fmtDate(r.arrivedAt)}
           </span>
         )}
-      </td>
-
-      <td
-        role="cell"
-        data-label="Consultant"
-        className={cn(
-          CELL,
-          LABELLED,
-          "col-span-2 row-start-4",
-          "@min-[640px]:col-span-1 @min-[640px]:col-start-3 @min-[640px]:row-start-2"
-        )}
-      >
-        <span className="block break-words text-ink-2 @min-[1040px]:min-w-[140px]">{r.consultantName}</span>
+        <span className={cn(SECOND, "mt-[4px] @min-[1040px]:min-w-[140px]")}>{r.consultantName}</span>
       </td>
 
       {/* Stage: the visit's status, and Close visit for the roles that may close it. */}
       <td
         role="cell"
         data-label="Stage"
-        className={cn(
-          CELL,
-          LABELLED,
-          "col-span-2 row-start-5",
-          "@min-[640px]:col-span-1 @min-[640px]:col-start-4 @min-[640px]:row-span-3 @min-[640px]:row-start-1 @min-[640px]:before:content-none"
-        )}
+        className={cn(CELL, LABELLED, "col-span-2 row-start-4")}
       >
-        <div className="flex flex-wrap items-center gap-x-[12px] gap-y-[6px] @min-[640px]:flex-col @min-[640px]:items-start @min-[640px]:gap-y-[4px]">
+        <div className="flex flex-wrap items-center gap-x-[12px] gap-y-[6px] @min-[660px]:flex-col @min-[660px]:items-start @min-[660px]:gap-y-[4px]">
           <StatusBadge status={r.encounterStatus} className={PILL} />
           <CloseVisitControl
             encounterId={r.encounterId}
