@@ -4,14 +4,15 @@ import { eq, inArray } from "drizzle-orm";
 import { clinicalNote, consultant, db, encounter, patient } from "@/lib/db";
 import type { EncounterStatus } from "@/lib/constants";
 import { inr } from "@/lib/money";
-import { fmtDateTime, fmtElapsed } from "@/lib/utils";
+import { fmtElapsed } from "@/lib/utils";
+import { DateTimeUnits } from "@/components/nowrap-units";
 import { buttonVariants } from "@/components/ui/button";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { FigureValue } from "@/components/ui/stat";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { STACK_860, stackCell } from "@/components/ui/stacked-table";
+import { STACK_660, stackCell } from "@/components/ui/stacked-table";
 import { PatientCell } from "@/components/patient-cell";
 import { boardTotals, loadBedBoard } from "../beds/board-data";
 import { countPending, OccupancyMeter, SummaryFigure } from "../beds/board-ui";
@@ -20,7 +21,7 @@ import { requirePageAccess } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 const ADVISED: EncounterStatus = "admission_advised";
-const S = STACK_860;
+const S = STACK_660;
 
 /**
  * How long a request has been sitting in the queue, in the one duration format
@@ -173,9 +174,9 @@ export default async function AdmissionsPage() {
               }
             />
           ) : (
-            // A table from 860px of card (a 1024 window gives it about 900px); below
-            // that each request is a stacked record (STACK_860), so the wait, the
-            // status and Admit never go behind a sideways scroll on a tablet or phone.
+            // A table from 660px of card (a tablet, and the 1024 window with the labelled rail kept open); below
+            // that each request is a stacked record (STACK_660), so the wait, the
+            // status and Admit never go behind a sideways scroll on a phone.
             <div className="@container">
               <Table aria-label="Admission requests" role="table" className={S.table}>
                 <THead role="rowgroup" className={S.head}>
@@ -195,7 +196,7 @@ export default async function AdmissionsPage() {
                 <TBody role="rowgroup" className={S.body}>
                   {queue.map((r) => (
                     <TR key={r.encounterId} role="row" className={S.row}>
-                      <td role="cell" className={stackCell(S, { full: true }, "@min-[860px]:py-[10px]")}>
+                      <td role="cell" className={stackCell(S, { full: true }, "@min-[660px]:py-[10px]")}>
                         {/* One identity cell (UI-06): the name opens the record; the
                             UHID, age / sex and the advising department under it. */}
                         <PatientCell
@@ -213,14 +214,14 @@ export default async function AdmissionsPage() {
                       <td
                         role="cell"
                         data-label="Advised"
-                        className={stackCell(S, { label: true }, "text-label tnum text-ink-2 @min-[860px]:whitespace-nowrap")}
+                        className={stackCell(S, { label: true }, "text-label tnum text-ink-2")}
                       >
-                        {fmtDateTime(r.advisedAt)}
+                        <DateTimeUnits at={r.advisedAt} />
                       </td>
                       <td
                         role="cell"
                         data-label="Waiting"
-                        className={stackCell(S, { label: true }, "tnum font-semibold @min-[860px]:whitespace-nowrap @min-[860px]:text-right")}
+                        className={stackCell(S, { label: true }, "tnum font-semibold @min-[660px]:whitespace-nowrap @min-[660px]:text-right")}
                       >
                         {elapsed(r.advisedAt, now)}
                       </td>
@@ -236,13 +237,13 @@ export default async function AdmissionsPage() {
                       </td>
                       {/* Stacked, Admit is the record's last row (never a fact's column, where it read as part
                           of Advised), full width on a phone as on the queue lists. */}
-                      <td role="cell" className={stackCell(S, { end: true }, "@min-[600px]:col-span-3")}>
+                      <td role="cell" className={stackCell(S, { end: true }, "@min-[480px]:col-span-3")}>
                         <Link
                           href={`/admissions/${r.encounterId}/admit`}
                           className={buttonVariants({
                             variant: "primary",
                             size: "sm",
-                            className: "w-full @min-[600px]:w-auto",
+                            className: "w-full @min-[480px]:w-auto",
                           })}
                         >
                           Admit
