@@ -41,29 +41,33 @@ const PAGE_SIZE = 50;
  * measures itself (`@container`), so the layout follows the menu rail as well as the window:
  *
  *  - from 1040px: the table, Book and Cancel side by side;
- *  - 880 to 1039px (a 1024 or 1280 laptop): the same table, with Book and Cancel stacked in the Action cell,
- *    the instructions narrower, and the consultant and the booking line free to wrap, so every column fits;
- *  - under 880px (phone, tablet, a laptop with the menu open): each follow-up is a stacked row, the patient
- *    first, the facts under their captions, then the status and the actions. Nothing scrolls sideways and no
- *    action ever leaves the card.
+ *  - 660 to 1039px (a 768 tablet, a 1024 or 1280 laptop, the 1024 window with the rail kept open): the same
+ *    table, with Book and Cancel stacked in the Action cell, the instructions narrower, the consultant and the
+ *    booking line free to wrap, and, under 860px, cells on 8px sides (as STACK_660), so every column fits;
+ *  - under 660px (phone): each follow-up is a stacked row, the patient first, the facts under their captions,
+ *    then the actions. Nothing scrolls sideways and no action ever leaves the card.
+ *
+ * Five columns (Batch 8, D8 remainder): the UHID under the patient's name ("Patient / UHID") and the status under
+ * the due day ("Due / Status"). The hotfix measured about 729px on 8px sides with seven columns; folded, the table
+ * needs about 560px with long names, so a 660px card keeps well over 12px spare.
  */
-const FU_TABLE = "block @min-[880px]:table max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal";
-const FU_HEAD = "hidden @min-[880px]:table-header-group";
-const FU_BODY = "block @min-[880px]:table-row-group";
+const FU_TABLE = "block @min-[660px]:table max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal";
+const FU_HEAD = "hidden @min-[660px]:table-header-group @min-[660px]:[&_th]:px-[8px] @min-[860px]:[&_th]:px-[12px]";
+const FU_BODY = "block @min-[660px]:table-row-group";
 const FU_ROW = [
   "grid grid-flow-row-dense grid-cols-2 items-start gap-x-[16px] gap-y-[10px] px-gutter-sm py-[14px]",
   "@min-[600px]:grid-cols-3 @min-[600px]:px-gutter",
-  "@min-[880px]:table-row @min-[880px]:p-0",
+  "@min-[660px]:table-row @min-[660px]:p-0",
 ].join(" ");
 const FU_CELL = [
   "block min-w-0",
-  "@min-[880px]:table-cell @min-[880px]:px-[12px] @min-[880px]:py-[12px] @min-[880px]:align-top",
-  "@min-[880px]:first:pl-gutter @min-[880px]:last:pr-gutter",
+  "@min-[660px]:table-cell @min-[660px]:px-[8px] @min-[660px]:py-[12px] @min-[660px]:align-top @min-[860px]:px-[12px]",
+  "@min-[660px]:first:pl-gutter @min-[660px]:last:pr-gutter",
 ].join(" ");
 /** A small caption above a fact in the stacked rows (from the cell's `data-label`); the column header says it in the table. */
 const FU_LABELLED = [
   "before:mb-[2px] before:block before:text-micro before:font-semibold before:uppercase before:tracking-[0.06em] before:text-ink-3",
-  "before:content-[attr(data-label)] @min-[880px]:before:content-none",
+  "before:content-[attr(data-label)] @min-[660px]:before:content-none",
 ].join(" ");
 
 /**
@@ -260,12 +264,14 @@ export default async function FollowUpsPage({
           <Table role="table" className={FU_TABLE}>
             <THead role="rowgroup" className={FU_HEAD}>
               <tr role="row">
-                <TH role="columnheader">Patient</TH>
-                <TH role="columnheader">UHID</TH>
+                <TH role="columnheader" className="whitespace-normal">
+                  Patient / UHID
+                </TH>
                 <TH role="columnheader">Consultant</TH>
-                <TH role="columnheader">Due</TH>
+                <TH role="columnheader" className="whitespace-normal">
+                  Due / Status
+                </TH>
                 <TH role="columnheader">Instructions</TH>
-                <TH role="columnheader">Status</TH>
                 <TH role="columnheader" className="text-right">
                   Action
                 </TH>
@@ -283,6 +289,7 @@ export default async function FollowUpsPage({
                       >
                         {f.patientName}
                       </Link>
+                      <span className="mt-[2px] block whitespace-nowrap font-mono text-caption tnum text-ink-3">{f.uhid}</span>
                       {phones.get(f.patientId) && (
                         <a
                           href={`tel:${phones.get(f.patientId)}`}
@@ -294,9 +301,6 @@ export default async function FollowUpsPage({
                         </a>
                       )}
                     </td>
-                    <td role="cell" data-label="UHID" className={cn(FU_CELL, FU_LABELLED, "whitespace-nowrap")}>
-                      <span className="font-mono text-label tnum text-ink-2">{f.uhid}</span>
-                    </td>
                     <td
                       role="cell"
                       data-label="Consultant"
@@ -304,7 +308,7 @@ export default async function FollowUpsPage({
                     >
                       <HeldName name={f.consultantName} />
                     </td>
-                    <td role="cell" data-label="Due" className={cn(FU_CELL, FU_LABELLED, "@min-[1040px]:whitespace-nowrap")}>
+                    <td role="cell" data-label="Due / Status" className={cn(FU_CELL, FU_LABELLED)}>
                       <Link
                         href={`/follow-ups/${f.id}`}
                         className="whitespace-nowrap font-medium tnum text-ink underline-offset-2 hover:text-accent hover:underline"
@@ -324,6 +328,10 @@ export default async function FollowUpsPage({
                           dueLabel(f.dueOn)
                         )}
                       </span>
+                      {/* The status under the due day (they had a column each). */}
+                      <span className="mt-[6px] block">
+                        <FollowUpBadges f={f} now={now} />
+                      </span>
                     </td>
                     <td
                       role="cell"
@@ -333,29 +341,26 @@ export default async function FollowUpsPage({
                       {/* The width cap sits on the text, not the cell: max-width on a table cell is not reliable.
                           The whole instruction is the clamp's tooltip (and on the follow-up's own page). */}
                       <span
-                        className="line-clamp-2 whitespace-pre-line @min-[880px]:max-w-[220px] @min-[1040px]:max-w-[340px]"
+                        className="line-clamp-2 whitespace-pre-line @min-[660px]:max-w-[220px] @min-[1040px]:max-w-[340px]"
                         title={f.instructions}
                       >
                         {f.instructions}
                       </span>
-                    </td>
-                    <td role="cell" data-label="Status" className={cn(FU_CELL, FU_LABELLED)}>
-                      <FollowUpBadges f={f} now={now} />
                     </td>
                     <td
                       role="cell"
                       className={cn(
                         FU_CELL,
                         "col-span-2 @min-[600px]:col-span-1 @min-[600px]:self-end",
-                        "@min-[880px]:py-[10px] @min-[880px]:whitespace-nowrap"
+                        "@min-[660px]:py-[10px] @min-[660px]:whitespace-nowrap"
                       )}
                     >
                       {/* Side by side in the stacked rows and the wide table; one above the other in the
-                          880 to 1039px table, so the Action column stays narrow enough to fit. */}
+                          660 to 1039px table, so the Action column stays narrow enough to fit. */}
                       <span
                         className={cn(
                           "flex flex-wrap items-center gap-[8px] @min-[600px]:justify-end",
-                          "@min-[880px]:flex-col @min-[880px]:flex-nowrap @min-[880px]:items-end",
+                          "@min-[660px]:flex-col @min-[660px]:flex-nowrap @min-[660px]:items-end",
                           "@min-[1040px]:flex-row @min-[1040px]:items-center"
                         )}
                       >
