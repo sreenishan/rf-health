@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Receipt } from "lucide-react";
 import { inr } from "@/lib/money";
+import { BILL_CATEGORIES } from "@/lib/constants";
 import { buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState, Panel } from "@/components/ui/panel";
@@ -147,7 +148,7 @@ export function RevenuePanel({ revenue, range }: { revenue: Revenue; range: Date
           <div className="@container">
           <div className="grid grid-cols-1 divide-y divide-line @min-[1200px]:grid-cols-2 @min-[1200px]:divide-x @min-[1200px]:divide-y-0">
             <div className="min-w-0">
-              <SubHead title="By category" right={`${revenue.categories.length} of 7 in use`} />
+              <SubHead title="By category" right={`${revenue.categories.length} of ${categoryTotal(revenue.categories)} in use`} />
               <BreakdownTable head="Category" rows={revenue.categories} gross={gross} detailed />
             </div>
             <div className="min-w-0">
@@ -165,6 +166,16 @@ export function RevenuePanel({ revenue, range }: { revenue: Revenue; range: Date
       )}
     </Panel>
   );
+}
+
+/**
+ * The "of" in "N of M in use": the bill categories the Services master offers, plus any other category a bill
+ * line in the period carries (a line posted under a name since retired, or written by an import), so the count
+ * in use is never larger than its total. It used to be a fixed 7, which read "8 of 7" once a line carried an
+ * eighth category name.
+ */
+function categoryTotal(categories: RevenueSlice[]): number {
+  return new Set<string>([...BILL_CATEGORIES, ...categories.map((c) => c.label)]).size;
 }
 
 const S = STACK_560;
@@ -236,7 +247,7 @@ function BreakdownTable({
             <TR key={r.label} role="row" className={S.row}>
               <td role="cell" title={r.label} className={stackCell(S, { full: true }, "font-medium @min-[560px]:font-normal")}>
                 <span className="flex min-w-0 flex-wrap items-center gap-[6px] @min-[560px]:flex-nowrap">
-                  <span className="min-w-0 @min-[560px]:truncate">{r.label}</span>
+                  <span className="min-w-0 break-words">{r.label}</span>
                   {r.sub && (
                     <Badge tone="neutral" className="shrink-0">
                       {r.sub}
