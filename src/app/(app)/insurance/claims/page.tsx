@@ -148,7 +148,7 @@ export default async function ClaimsPage() {
                   Go to Pre-Authorisation
                 </Link>
               ) : canOpenBilling ? (
-                <Link href="/billing" className={buttonVariants({ variant: "primary" })}>
+                <Link href="/billing" className={buttonVariants({ variant: "secondary" })}>
                   Go to Billable Encounters
                 </Link>
               ) : undefined
