@@ -172,9 +172,9 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
                 {/* Status / Action: the status top right of a stacked row, above the action in the table; the
                     action full width on a phone. */}
                 <td role="cell" className={cn(CELL, "col-span-2")}>
-                  <span className={STATUS_SLOT}>
+                  <div className={STATUS_SLOT}>
                     <QueueStatusBadge status={r.status} />
-                  </span>
+                  </div>
                   <div className="w-full @min-[660px]:w-min">
                     <QueueRowActions encounterId={r.id} done={done} consults={consults} offered={r.offered} />
                   </div>

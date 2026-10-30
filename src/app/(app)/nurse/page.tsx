@@ -394,9 +394,9 @@ export default async function NurseQueuePage() {
                         bare && "absolute right-[16px] top-[14px] @min-[660px]:static"
                       )}
                     >
-                      <span className={bare ? "whitespace-nowrap @min-[660px]:flex" : STATUS_SLOT}>
+                      <div className={bare ? "whitespace-nowrap @min-[660px]:flex" : STATUS_SLOT}>
                         <StatusBadge status={r.status} className={PILL} />
-                      </span>
+                      </div>
                       <div className="flex w-full min-w-0 flex-col items-stretch gap-[4px] @min-[660px]:w-min">
                         {!recordsVitals ? (
                           // Read only (the administrator, D-09): the visit's readings.
