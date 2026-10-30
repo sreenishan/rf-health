@@ -15,10 +15,22 @@ export const emptyWeekCell = (): WeekCell => ({ total: 0, confirmed: 0, arrived:
  * held, with a thin bar split by status against the day's capacity, and links
  * into that day's grid. All counts come from page.tsx; this file only draws.
  *
- * From 768px it is a timetable in its own scroll box: the day header row and
- * the consultant column stay pinned, so only the timetable scrolls sideways,
- * never the page. Below 768px the same figures read as a day-by-day agenda
- * (one disclosure per day, today open), not seven squeezed columns.
+ * In a card of 875px or more it is a timetable in its own scroll
+ * box: the day header row and the consultant column stay pinned, and the seven
+ * days fit the box beside its own (classic, 15px) vertical scrollbar with 12px
+ * to spare, so nothing scrolls sideways. In a narrower card (a phone, a 768
+ * tablet, a 1024 laptop with the labelled rail kept open: a 679px card) the
+ * same figures read as a day-by-day agenda (one disclosure per day, today
+ * open), not seven squeezed columns. The switch is a container query on the
+ * card, not a viewport breakpoint, so the rail's state is allowed for.
+ */
+
+/*
+ * The 875: the timetable's narrowest width, 848px (a 164px consultant column
+ * and seven day columns of about 98px, the same day columns as before), plus
+ * 15 for the box's vertical scrollbar and 12 to spare, written out in the
+ * classes below as @min-[875px]. At 1024 with the rail in icons the card is
+ * 883px, so the timetable still shows there.
  */
 
 /* Class strings built once, not per cell (the timetable draws doctors x 7). */
@@ -65,9 +77,12 @@ const LEGEND: { label: string; fill: string }[] = [
   { label: "No-show", fill: TONE_FILL.warn },
 ];
 
-function Legend() {
+function Legend({ className }: { className?: string }) {
   return (
-    <ul aria-label="Bar key" className="flex flex-wrap items-center gap-x-[12px] gap-y-[4px] text-micro text-ink-3">
+    <ul
+      aria-label="Bar key"
+      className={cn("flex flex-wrap items-center gap-x-[12px] gap-y-[4px] text-micro text-ink-3", className)}
+    >
       {LEGEND.map((l) => (
         <li key={l.label} className="inline-flex items-center gap-[5px] whitespace-nowrap">
           <span aria-hidden className={cn("h-[6px] w-[10px] rounded-full", l.fill)} />
@@ -126,26 +141,32 @@ export function WeekGrid({
   const cellAt = (c: Consultant, iso: string) => grid.get(`${c.id}|${iso}`) ?? emptyWeekCell();
 
   return (
-    <DashCard aria-label={`Week of ${range}`}>
+    <DashCard aria-label={`Week of ${range}`} className="@container">
+      {/* The key sits in the header from 640px. On a phone it has its own row
+          under the header: in the header's action slot (which never shrinks)
+          its one line is wider than a 390 phone's card by a few px. */}
       <CardHeader
         title={range}
         leading={<CalendarDays size={16} strokeWidth={1.75} aria-hidden className="text-ink-3" />}
         note="Select a day to open its slot grid"
-        action={<Legend />}
+        action={<Legend className="max-sm:hidden" />}
       />
+      <div className="border-b border-line px-gutter-sm py-[8px] sm:hidden">
+        <Legend />
+      </div>
 
       {doctors.length === 0 ? (
         <p className="px-gutter-sm py-[16px] text-body text-ink-3 sm:px-gutter">No consultants are set up yet.</p>
       ) : (
         <>
-          {/* ── Tablet and up: the timetable ─────────────────────────────── */}
+          {/* ── A card of 875px and more: the timetable ──────────────────── */}
           <div
             data-week-grid
-            className="table-scroll relative hidden max-h-[max(480px,calc(100dvh-220px))] overflow-auto overscroll-x-contain md:block"
+            className="table-scroll relative hidden max-h-[max(480px,calc(100dvh-220px))] overflow-auto overscroll-x-contain @min-[875px]:block"
           >
-            <table className="w-full min-w-[860px] table-fixed border-separate border-spacing-0 text-body">
+            <table className="w-full min-w-[848px] table-fixed border-separate border-spacing-0 text-body">
               <colgroup>
-                <col className="w-[176px] xl:w-[236px]" />
+                <col className="w-[164px] xl:w-[236px]" />
                 {cols.map((c) => (
                   <col key={c.iso} />
                 ))}
@@ -259,8 +280,8 @@ export function WeekGrid({
             </table>
           </div>
 
-          {/* ── Phone: the same week as an agenda, one day at a time ────── */}
-          <ol className="divide-y divide-line md:hidden">
+          {/* ── A narrower card: the same week as an agenda, one day at a time ── */}
+          <ol className="divide-y divide-line @min-[875px]:hidden">
             {cols.map((c) => (
               <li key={c.iso}>
                 <details open={c.isToday} className="group/day">
@@ -318,7 +339,8 @@ export function WeekGrid({
                                   className="flex min-h-[52px] items-center gap-[12px] px-[12px] py-[8px] outline-offset-[-2px] hover:bg-accent-soft/50 active:bg-accent-soft"
                                 >
                                   <span className="flex min-w-0 flex-1 flex-col gap-[4px]">
-                                    <span className="truncate text-body font-medium text-ink">{doc.name}</span>
+                                    {/* A long name wraps rather than being cut short (no title here to read it from). */}
+                                    <span className="break-words text-body font-medium text-ink">{doc.name}</span>
                                     <Breakdown cell={cell} />
                                   </span>
                                   <span className="flex w-[84px] shrink-0 flex-col items-end gap-[4px]">
