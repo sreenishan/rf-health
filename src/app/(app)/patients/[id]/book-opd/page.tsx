@@ -414,11 +414,12 @@ export default async function BookOpdPage({
             <THead>
               <tr>
                 <TH className="w-[44px]" />
-                <TH className="sm:min-w-[200px]">Consultant</TH>
+                <TH className="sm:min-w-[160px]">Consultant</TH>
                 <TH className="max-sm:hidden">Qualification</TH>
                 <TH className="w-[1%] max-sm:hidden">Reg. No.</TH>
                 <TH className="w-[1%]" numeric>
-                  Booked Today
+                  {/* Two lines on a phone, so the column stays narrow. */}
+                  <span className="max-sm:whitespace-normal">Booked Today</span>
                 </TH>
               </tr>
             </THead>
