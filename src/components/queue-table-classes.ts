@@ -73,10 +73,13 @@ export const TH = [
 ].join(" ");
 
 /**
- * With TH, on an "A / B" heading: it may take two lines (after the "/"), so the
- * heading is never wider than the facts under it.
+ * With TH, on an "A / B" heading: under an 860px card it may take two lines
+ * (after the "/", which ends a no-wrap span with the word before it), so the
+ * heading is never wider than the facts under it. From 860px the card has room
+ * to spare (about 190px or more with long names), so the heading stays on one
+ * line ("Stay / Admitted", not "Stay /" over "Admitted").
  */
-export const TH_PAIR = "whitespace-normal";
+export const TH_PAIR = "whitespace-normal @min-[860px]:whitespace-nowrap";
 
 /**
  * The second fact of an "A / B" cell (the consultant under the department, the
