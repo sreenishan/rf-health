@@ -68,7 +68,7 @@ import { consultantsOfRecord, stayMovements, type StayMovement } from "@/lib/sta
 import { StayMovementsList } from "@/components/stay-transfers";
 import { parseId } from "@/lib/ids";
 import { DateTimeUnits, HeldName } from "@/components/nowrap-units";
-import { STACK_560, STACK_660, STACK_860 } from "@/components/ui/stacked-table";
+import { STACK_560, STACK_660 } from "@/components/ui/stacked-table";
 
 export const dynamic = "force-dynamic";
 
@@ -502,44 +502,49 @@ export default async function PatientProfilePage({
             {labs.length === 0 ? (
               <EmptyState icon={<FlaskConical strokeWidth={1.5} />} title="No lab tests ordered" message="Tests a consultant orders appear here as they move from sample to released report." action={emptyAction} />
             ) : (
-              // Stacked records below 860px of card (STACK_860): the stage and View report never go behind a sideways scroll.
+              // A table from 660px of card (STACK_660: a 768 tablet and the 1024 window with the rail kept open too), stacked
+              // records on a phone, so the stage and View report never go behind a sideways scroll. The report sits under
+              // the findings ("Findings / Report", Batch 8), so the table needs about 550px on 8px sides (the hotfix measured
+              // 675px on 12px sides with its own Report column).
               <div className="@container">
-              <Table role="table" className={STACK_860.table}>
-                <THead role="rowgroup" className={STACK_860.head}>
+              <Table role="table" className={STACK_660.table}>
+                <THead role="rowgroup" className={STACK_660.head}>
                   <tr role="row">
-                    <TH role="columnheader">Test</TH>
+                    <TH role="columnheader" className="min-w-[120px]">
+                      Test
+                    </TH>
                     <TH role="columnheader">Ordered</TH>
                     <TH role="columnheader">Consultant</TH>
                     <TH role="columnheader">Stage</TH>
-                    <TH role="columnheader">Findings</TH>
-                    <TH role="columnheader" className="text-right">
-                      Report
+                    <TH role="columnheader" className="whitespace-normal">
+                      Findings / Report
                     </TH>
                   </tr>
                 </THead>
-                <TBody role="rowgroup" className={STACK_860.body}>
+                <TBody role="rowgroup" className={STACK_660.body}>
                   {labs.map((l) => (
                     <TR
                       key={l.order.id}
                       role="row"
                       data-lab-order={l.order.id}
                       data-critical-row={l.flags.critical > 0 || undefined}
-                      className={cn(STACK_860.row, l.flags.critical > 0 && cn(CRITICAL_ROW, STACK_860.critical))}
+                      className={cn(STACK_660.row, l.flags.critical > 0 && cn(CRITICAL_ROW, STACK_660.critical))}
                     >
-                      <td role="cell" className={cn(STACK_860.cell, STACK_860.full, "font-semibold")}>
+                      {/* A name longer than its column breaks inside a word rather than widening the table. */}
+                      <td role="cell" className={cn(STACK_660.cell, STACK_660.full, "font-semibold wrap-anywhere")}>
                         {l.order.testName}
                       </td>
                       <td
                         role="cell"
                         data-label="Ordered"
-                        className={cn(STACK_860.cell, STACK_860.labelled, "text-body-sm tnum text-ink-2 @min-[860px]:whitespace-nowrap")}
+                        className={cn(STACK_660.cell, STACK_660.labelled, "text-body-sm tnum text-ink-2 @min-[860px]:whitespace-nowrap")}
                       >
                         <DateTimeUnits at={l.order.orderedAt} />
                       </td>
-                      <td role="cell" data-label="Consultant" className={cn(STACK_860.cell, STACK_860.labelled, "text-ink-2")}>
+                      <td role="cell" data-label="Consultant" className={cn(STACK_660.cell, STACK_660.labelled, "text-ink-2")}>
                         {(consultantAt(l.encounter, l.order.orderedAt) ?? l.consultant).name}
                       </td>
-                      <td role="cell" data-label="Stage" className={cn(STACK_860.cell, STACK_860.labelled)}>
+                      <td role="cell" data-label="Stage" className={cn(STACK_660.cell, STACK_660.labelled)}>
                         <span className="flex flex-wrap items-center gap-1.5">
                           <Badge tone={LAB_STAGE_TONE[l.stage]} dot>
                             {LAB_ORDER_STATUS[l.stage]}
@@ -547,7 +552,11 @@ export default async function PatientProfilePage({
                           {l.order.amendedAt && <AmendedBadge />}
                         </span>
                       </td>
-                      <td role="cell" data-label="Findings" className={cn(STACK_860.cell, STACK_860.labelled, "text-body-sm")}>
+                      <td
+                        role="cell"
+                        data-label="Findings / Report"
+                        className={cn(STACK_660.cell, STACK_660.full, STACK_660.labelled, "text-body-sm")}
+                      >
                         {l.resultCount === 0 ? (
                           <span className="whitespace-nowrap text-ink-3">Awaiting results</span>
                         ) : l.abnormalCount > 0 ? (
@@ -570,15 +579,16 @@ export default async function PatientProfilePage({
                         {l.order.amendedAt && (
                           <span className="mt-[2px] block text-caption text-ink-3">Amended {fmtDateTime(l.order.amendedAt)}</span>
                         )}
-                      </td>
-                      <td role="cell" data-label="Report" className={cn(STACK_860.cell, STACK_860.labelled, STACK_860.end)}>
-                        {l.stage === "validated" ? (
-                          <TextLink href={`/print/lab-report/${l.order.id}`} className="whitespace-nowrap">
-                            View report
-                          </TextLink>
-                        ) : (
-                          <span className="whitespace-nowrap text-body-sm text-ink-3">Not released</span>
-                        )}
+                        {/* The report, on the findings' last line. */}
+                        <span className="mt-[4px] block">
+                          {l.stage === "validated" ? (
+                            <TextLink href={`/print/lab-report/${l.order.id}`} className="whitespace-nowrap">
+                              View report
+                            </TextLink>
+                          ) : (
+                            <span className="whitespace-nowrap text-ink-3">Not released</span>
+                          )}
+                        </span>
                       </td>
                     </TR>
                   ))}
@@ -592,66 +602,70 @@ export default async function PatientProfilePage({
             {imaging.length === 0 ? (
               <EmptyState icon={<ScanLine strokeWidth={1.5} />} title="No imaging ordered" message="X-rays, ultrasound, CT, MRI, ECG and echo studies appear here with their report." action={emptyAction} />
             ) : (
-              // As Laboratory: a table from 860px of card (a 1024 window gives the tab about 900px), stacked records
-              // below (STACK_860), so the stage and View report never go behind a sideways scroll.
+              // As Laboratory: a table from 660px of card (STACK_660), stacked records on a phone, so the stage and View
+              // report never go behind a sideways scroll. The report sits under the impression ("Impression / Report",
+              // Batch 8), so the table needs about 600px on 8px sides (the hotfix measured 730px on 12px sides with its own
+              // Report column).
               <div className="@container">
-              <Table role="table" className={STACK_860.table}>
-                <THead role="rowgroup" className={STACK_860.head}>
+              <Table role="table" className={STACK_660.table}>
+                <THead role="rowgroup" className={STACK_660.head}>
                   <tr role="row">
-                    <TH role="columnheader">Study</TH>
+                    <TH role="columnheader" className="min-w-[120px]">
+                      Study
+                    </TH>
                     <TH role="columnheader">Modality</TH>
                     <TH role="columnheader">Ordered</TH>
                     <TH role="columnheader">Consultant</TH>
                     <TH role="columnheader">Stage</TH>
-                    <TH role="columnheader">Impression</TH>
-                    <TH role="columnheader" className="text-right">
-                      Report
+                    <TH role="columnheader" className="whitespace-normal">
+                      Impression / Report
                     </TH>
                   </tr>
                 </THead>
-                <TBody role="rowgroup" className={STACK_860.body}>
+                <TBody role="rowgroup" className={STACK_660.body}>
                   {imaging.map((r) => (
-                    <TR key={r.order.id} role="row" data-imaging-order={r.order.id} className={STACK_860.row}>
-                      <td role="cell" className={cn(STACK_860.cell, STACK_860.full, "font-semibold")}>
+                    <TR key={r.order.id} role="row" data-imaging-order={r.order.id} className={STACK_660.row}>
+                      <td role="cell" className={cn(STACK_660.cell, STACK_660.full, "font-semibold wrap-anywhere")}>
                         {r.order.studyName}
                       </td>
-                      <td role="cell" data-label="Modality" className={cn(STACK_860.cell, STACK_860.labelled, "text-ink-2")}>
+                      <td role="cell" data-label="Modality" className={cn(STACK_660.cell, STACK_660.labelled, "text-ink-2")}>
                         {r.order.modality}
                       </td>
                       <td
                         role="cell"
                         data-label="Ordered"
-                        className={cn(STACK_860.cell, STACK_860.labelled, "text-body-sm tnum text-ink-2 @min-[860px]:whitespace-nowrap")}
+                        className={cn(STACK_660.cell, STACK_660.labelled, "text-body-sm tnum text-ink-2 @min-[860px]:whitespace-nowrap")}
                       >
                         <DateTimeUnits at={r.order.orderedAt} />
                       </td>
-                      <td role="cell" data-label="Consultant" className={cn(STACK_860.cell, STACK_860.labelled, "text-ink-2")}>
+                      <td role="cell" data-label="Consultant" className={cn(STACK_660.cell, STACK_660.labelled, "text-ink-2")}>
                         {(consultantAt(r.encounter, r.order.orderedAt) ?? r.orderedBy).name}
                       </td>
-                      <td role="cell" data-label="Stage" className={cn(STACK_860.cell, STACK_860.labelled)}>
+                      <td role="cell" data-label="Stage" className={cn(STACK_660.cell, STACK_660.labelled)}>
                         <Badge tone={RADIOLOGY_TONE[r.order.status] ?? "neutral"} dot>
                           {RADIOLOGY_STATUS[r.order.status as keyof typeof RADIOLOGY_STATUS] ?? r.order.status}
                         </Badge>
                       </td>
                       <td
                         role="cell"
-                        data-label="Impression"
-                        className={cn(STACK_860.cell, STACK_860.labelled, "col-span-2 text-body-sm text-ink-2")}
+                        data-label="Impression / Report"
+                        className={cn(STACK_660.cell, STACK_660.full, STACK_660.labelled, "text-body-sm text-ink-2")}
                       >
                         {/* The cap sits on the text (max-width on a table cell is not reliable); the whole impression is its tooltip. */}
                         <span className="line-clamp-2 @min-[860px]:max-w-[320px]" title={r.report?.impression ?? undefined}>
                           {r.report?.impression ?? "–"}
                         </span>
                         <AddendaList addenda={addenda.get(r.order.id) ?? []} variant="compact" />
-                      </td>
-                      <td role="cell" data-label="Report" className={cn(STACK_860.cell, STACK_860.labelled, STACK_860.end)}>
-                        {r.report ? (
-                          <TextLink href={`/print/radiology-report/${r.order.id}`} className="whitespace-nowrap">
-                            View report
-                          </TextLink>
-                        ) : (
-                          <span className="whitespace-nowrap text-body-sm text-ink-3">Not reported</span>
-                        )}
+                        {/* The report, on the impression's last line. */}
+                        <span className="mt-[4px] block">
+                          {r.report ? (
+                            <TextLink href={`/print/radiology-report/${r.order.id}`} className="whitespace-nowrap">
+                              View report
+                            </TextLink>
+                          ) : (
+                            <span className="whitespace-nowrap text-ink-3">Not reported</span>
+                          )}
+                        </span>
                       </td>
                     </TR>
                   ))}
