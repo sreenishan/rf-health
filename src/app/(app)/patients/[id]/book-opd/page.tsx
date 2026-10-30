@@ -414,10 +414,10 @@ export default async function BookOpdPage({
             <THead>
               <tr>
                 <TH className="w-[44px]" />
-                <TH className="w-[260px]">Consultant</TH>
-                <TH>Qualification</TH>
-                <TH className="w-[150px]">Reg. No.</TH>
-                <TH className="w-[164px]" numeric>
+                <TH className="sm:min-w-[200px]">Consultant</TH>
+                <TH className="max-sm:hidden">Qualification</TH>
+                <TH className="w-[1%] max-sm:hidden">Reg. No.</TH>
+                <TH className="w-[1%]" numeric>
                   Booked Today
                 </TH>
               </tr>
@@ -468,7 +468,13 @@ export default async function BookOpdPage({
                             className="h-[32px] w-[32px] shrink-0 rounded-full ring-1 ring-line-2"
                           />
                         ) : null}
-                        <span className="min-w-0 truncate text-body font-semibold text-ink">{c.name}</span>
+                        {/* On a phone the qualification and reg. no. sit under the name (their columns step
+                            aside), so the table never scrolls sideways; a long name wraps. */}
+                        <span className="min-w-0 whitespace-normal break-words">
+                          <span className="block text-body font-semibold text-ink">{c.name}</span>
+                          <span className="block text-label text-ink-2 sm:hidden">{c.qualification}</span>
+                          <span className="block font-mono text-label tnum text-ink-3 sm:hidden">{c.regNo}</span>
+                        </span>
                         {/* Booked with this consultant today: arrive the appointment (above) instead. */}
                         {hasAppointment && (
                           <Badge tone="neutral" className="shrink-0">
@@ -477,15 +483,15 @@ export default async function BookOpdPage({
                         )}
                       </label>
                     </TD>
-                    <TD className="p-0">
-                      <label htmlFor={inputId} className="flex min-h-[48px] cursor-pointer items-center py-[6px] px-[10px] text-ink-2">
+                    <TD className="p-0 max-sm:hidden">
+                      <label htmlFor={inputId} className="flex min-h-[48px] cursor-pointer items-center whitespace-normal py-[6px] px-[10px] text-ink-2">
                         {c.qualification}
                       </label>
                     </TD>
-                    <TD className="p-0">
+                    <TD className="p-0 max-sm:hidden">
                       <label
                         htmlFor={inputId}
-                        className="flex min-h-[48px] cursor-pointer items-center py-[6px] px-[10px] font-mono text-label tnum text-ink-2"
+                        className="flex min-h-[48px] cursor-pointer items-center whitespace-nowrap py-[6px] px-[10px] font-mono text-label tnum text-ink-2"
                       >
                         {c.regNo}
                       </label>
@@ -499,7 +505,7 @@ export default async function BookOpdPage({
                             reading the number. Neutral by design — the accent
                             belongs to the selection, not to a measure. The
                             number beside it says it in words. */}
-                        <span aria-hidden className="w-[56px]">
+                        <span aria-hidden className="w-[56px] max-sm:hidden">
                           <Progress
                             size="sm"
                             total={busiest}

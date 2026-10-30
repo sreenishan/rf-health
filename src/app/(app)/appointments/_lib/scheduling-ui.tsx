@@ -309,13 +309,15 @@ export function ChoiceChips({ items, className }: { items: ChoiceChip[]; classNa
   return (
     <ul className={cn("flex flex-wrap gap-[6px]", className)}>
       {items.map((it) => (
-        <li key={it.href}>
+        <li key={it.href} className="max-w-full">
           <Link
             href={it.href}
             aria-current={it.current ? "true" : undefined}
             aria-label={it.label}
             className={cn(
-              "inline-flex h-[30px] items-center gap-[6px] whitespace-nowrap rounded-full border px-[11px] text-label motion-safe:transition-[color,background-color,border-color] pointer-coarse:h-[36px]",
+              "inline-flex h-[30px] max-w-full items-center gap-[6px] whitespace-nowrap rounded-full border px-[11px] text-label motion-safe:transition-[color,background-color,border-color] pointer-coarse:h-[36px]",
+              // A specialty longer than a phone is wide takes two lines instead of running past the card.
+              "max-sm:h-auto max-sm:min-h-[30px] max-sm:whitespace-normal max-sm:py-[4px] max-sm:pointer-coarse:min-h-[36px]",
               it.current
                 ? "border-accent-border bg-accent-soft font-semibold text-accent"
                 : "border-line bg-surface text-ink-2 hover:border-line-2 hover:bg-surface-3 hover:text-ink active:bg-surface-2"
