@@ -592,7 +592,7 @@ export default async function ClaimRecordPage({
           <Panel title="Payer & Bill" bodyClassName={RAIL_BODY}>
             <RailList>
               <RailRow label="Payer" value={payer.name} />
-              <RailRow label="Policy no." value={ctx.policyNo ? <RefUnits value={ctx.policyNo} /> : "–"} />
+              <RailRow label="Policy no." breakAnywhere value={ctx.policyNo ? <RefUnits value={ctx.policyNo} /> : "–"} />
               <RailRow label="Patient co-pay" value={`${payer.copayPercent}%`} />
               <RailRow label="Bill no." value={billNumber ?? "Not billed yet"} />
               <RailRow label="Bill date" value={billNumber ? fmtDate(summary.billDate) : "–"} />

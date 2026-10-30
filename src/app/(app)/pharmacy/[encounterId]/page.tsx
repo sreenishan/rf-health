@@ -421,7 +421,7 @@ export default async function DispensePage({
                 value={`${payer.copayPercent}%`}
                 tone={payer.copayPercent >= 100 ? "default" : "warn"}
               />
-              <RailRow label="Policy no." value={ctx.policyNo ? <RefUnits value={ctx.policyNo} /> : "–"} />
+              <RailRow label="Policy no." breakAnywhere value={ctx.policyNo ? <RefUnits value={ctx.policyNo} /> : "–"} />
             </RailList>
             <p className="border-t border-line py-[10px] text-caption text-ink-3">
               Issuing posts a Pharmacy line to this encounter&apos;s bill at the drug&apos;s unit

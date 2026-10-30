@@ -55,14 +55,16 @@ export function RailList({
 }
 
 /** One label/value line of a rail: caption left, fact right, everything numeric on the same right edge.
- *  A value with no spaces (a policy or reference number) breaks inside the 320px rail rather than running
- *  past the card edge; pass it through RefUnits so it breaks after a "/". */
+ *  A value with no spaces (a policy number) may break inside a word with `breakAnywhere` (the four Policy no.
+ *  rows), so it stays inside the 320px rail; pass it through RefUnits so it breaks after a "/" first. Without
+ *  it a value wraps between words only, as released before waves 5 to 7. */
 export function RailRow({
   label,
   value,
   tone = "default",
   size = "sm",
   wrap = "value",
+  breakAnywhere = false,
   className,
 }: {
   label: React.ReactNode;
@@ -70,6 +72,8 @@ export function RailRow({
   tone?: RailTone;
   size?: RailSize;
   wrap?: "value" | "label";
+  /** The value may break inside a word (a long policy number with no spaces). Off by default. */
+  breakAnywhere?: boolean;
   className?: string;
 }) {
   const md = size === "md";
@@ -85,7 +89,8 @@ export function RailRow({
       <dd
         className={cn(
           "tnum text-right",
-          wrap === "label" ? "shrink-0" : "min-w-0 wrap-anywhere",
+          wrap === "label" ? "shrink-0" : "min-w-0",
+          breakAnywhere && "wrap-anywhere",
           md && "text-body-sm leading-snug",
           tone !== "muted" && "font-medium",
           FIGURE_TONE[VALUE_TONE[tone]]
