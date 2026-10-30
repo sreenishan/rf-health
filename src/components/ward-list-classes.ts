@@ -69,16 +69,16 @@ export const WARD_LABELLED = [
 export const WARD_BED_CELL =
   "absolute right-[16px] top-[14px] @min-[640px]:static @min-[640px]:col-start-4 @min-[640px]:row-start-1 @min-[640px]:self-start";
 
-/** The bed as a chip. */
+/** The bed as a chip. In the table a long bed number ("CTICU-POSTOP-01A") may break after a hyphen, so the column stays narrow. */
 export const BED_CHIP =
-  "inline-flex h-[24px] items-center whitespace-nowrap rounded-chip border border-line bg-surface-3 px-[8px] text-label font-semibold tnum text-ink";
+  "inline-flex h-[24px] items-center whitespace-nowrap rounded-chip border border-line bg-surface-3 px-[8px] text-label font-semibold tnum text-ink @min-[860px]:h-auto @min-[860px]:min-h-[24px] @min-[860px]:whitespace-normal @min-[860px]:py-[2px]";
 
 /** The patient cell: the first line of every layout, clear of the bed chip on a phone. */
 export const WARD_PATIENT_CELL =
   "order-first col-span-2 pr-[88px] @min-[640px]:order-none @min-[640px]:col-span-3 @min-[640px]:col-start-1 @min-[640px]:row-start-1 @min-[640px]:pr-0";
 
 /** The PatientCell inside it: the name a step larger in the compact layouts. */
-export const WARD_PATIENT = "text-[15px] leading-[20px] @min-[860px]:min-w-[220px] @min-[860px]:text-body";
+export const WARD_PATIENT = "text-[15px] leading-[20px] @min-[860px]:min-w-[180px] @min-[860px]:text-body";
 
 /** The chart's link cell: full width on a phone, a fixed column beside the details otherwise. */
 export const WARD_ACTION_CELL =

@@ -365,7 +365,7 @@ export default async function NurseQueuePage() {
                         href={nameToVitals ? `/nurse/vitals/${r.encounterId}` : `/patients/${r.patientId}`}
                         uhid={r.uhid}
                         uhidHref={nameToVitals ? `/patients/${r.patientId}` : undefined}
-                        className="text-[15px] leading-[20px] @min-[1080px]:min-w-[150px] @min-[1080px]:text-body"
+                        className="text-[15px] leading-[20px] @min-[1040px]:min-w-[150px] @min-[1040px]:text-body"
                       >
                         {r.level !== null && <AcuityBadge level={r.level} className="mt-0" />}
                       </PatientCell>
@@ -376,13 +376,13 @@ export default async function NurseQueuePage() {
                     </td>
 
                     <td role="cell" data-label="Department" className={cn(CELL, LABELLED, "text-ink-2")}>
-                      <span className="block break-words @min-[1080px]:min-w-[150px] @min-[1080px]:text-body-sm @min-[1090px]:min-w-[162px]">
+                      <span className="block break-words @min-[1040px]:min-w-[150px] @min-[1040px]:text-body-sm @min-[1090px]:min-w-[162px]">
                         {r.department}
                       </span>
                     </td>
 
                     <td role="cell" data-label="Consultant" className={cn(CELL, LABELLED, "text-ink-2")}>
-                      <span className="block break-words @min-[1080px]:min-w-[144px] @min-[1080px]:text-body-sm">
+                      <span className="block break-words @min-[1040px]:min-w-[144px] @min-[1040px]:text-body-sm">
                         {r.consultantName}
                       </span>
                     </td>
@@ -393,7 +393,7 @@ export default async function NurseQueuePage() {
                       className={cn(CELL, LABELLED, "col-span-2 @min-[640px]:col-span-4")}
                     >
                       {/* In the table a reading may wrap inside itself, so a long vitals line never widens the table past its card. */}
-                      <div className="@min-[1080px]:max-w-[200px] @min-[1080px]:[&_.whitespace-nowrap]:whitespace-normal">
+                      <div className="@min-[1040px]:max-w-[200px] @min-[1040px]:[&_.whitespace-nowrap]:whitespace-normal">
                         <VitalsInline v={reading} />
                         {overdue && (
                           <StatusPill tone="warn" className={cn(PILL, "mt-[6px]")}>
@@ -422,10 +422,10 @@ export default async function NurseQueuePage() {
                         CELL,
                         "col-span-2",
                         "@min-[640px]:col-span-1 @min-[640px]:col-start-5 @min-[640px]:row-span-3 @min-[640px]:row-start-1 @min-[640px]:self-center",
-                        bare && "hidden @min-[1080px]:table-cell"
+                        bare && "hidden @min-[1040px]:table-cell"
                       )}
                     >
-                      <div className="flex w-full min-w-0 flex-col items-stretch gap-[4px] @min-[1080px]:w-min">
+                      <div className="flex w-full min-w-0 flex-col items-stretch gap-[4px] @min-[1040px]:w-min">
                         {!recordsVitals ? (
                           // Read only (the administrator, D-09): the visit's readings.
                           <Link

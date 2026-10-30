@@ -121,9 +121,9 @@ export function BoardSummary({
  * (@/components/queue-table-classes): a single <table> with one <tr> per
  * arrival at every width (tests find arrivals by role row), laid out by the
  * card's own width (`@container`):
- *  - from 1080px: a real table, its light header row pinned under the app
+ *  - from 1040px (a 1440 window with a classic scrollbar gives the card about 1079px): a real table, its light header row pinned under the app
  *    header (61px), thin separators, every cell vertically centred;
- *  - 640 to 1079px: each row a compact grid: patient and acuity on the first
+ *  - 640 to 1039px: each row a compact grid: patient and acuity on the first
  *    line, the wait, arrival and consultant as labelled facts, the complaint
  *    under them, the stage in a column on the right;
  *  - under 640px (phone): a stacked row: patient with the acuity top right,
@@ -141,7 +141,7 @@ const ROW = [
   "relative grid grid-cols-2 items-start gap-x-[16px] gap-y-[10px] px-[16px] py-[14px]",
   "cursor-pointer transition-colors duration-150 motion-reduce:transition-none",
   "@min-[640px]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.95fr)] @min-[640px]:gap-y-[8px] @min-[640px]:px-[20px]",
-  "@min-[1080px]:table-row @min-[1080px]:p-0",
+  "@min-[1040px]:table-row @min-[1040px]:p-0",
 ].join(" ");
 
 /** The Close visit trigger as a quiet text chip that tints on hover (the OPD Queue's row action). */
@@ -324,7 +324,7 @@ function BoardRow({ r, justArrived, offered }: { r: CasualtyRow; justArrived: bo
           age={r.age}
           sex={r.sex}
           stretch
-          className={cn("@min-[1080px]:min-w-[170px]", critical && "[&_a]:text-critical")}
+          className={cn("@min-[1040px]:min-w-[170px]", critical && "[&_a]:text-critical")}
         />
       </td>
 
@@ -339,7 +339,7 @@ function BoardRow({ r, justArrived, offered }: { r: CasualtyRow; justArrived: bo
           "@min-[640px]:col-span-3 @min-[640px]:col-start-1 @min-[640px]:row-start-3",
           // In the table it takes the room left over and wraps there: the whole complaint is read, never cut
           // (the Arrival cell beside it is three lines, so two or three lines here keep the row's height).
-          "@min-[1080px]:max-w-0"
+          "@min-[1040px]:max-w-0"
         )}
       >
         <span className="block break-words text-ink-2">{r.complaint}</span>
@@ -374,7 +374,7 @@ function BoardRow({ r, justArrived, offered }: { r: CasualtyRow; justArrived: bo
           "@min-[640px]:col-span-1 @min-[640px]:col-start-3 @min-[640px]:row-start-2"
         )}
       >
-        <span className="block break-words text-ink-2 @min-[1080px]:min-w-[140px]">{r.consultantName}</span>
+        <span className="block break-words text-ink-2 @min-[1040px]:min-w-[140px]">{r.consultantName}</span>
       </td>
 
       {/* Stage: the visit's status, and Close visit for the roles that may close it. */}

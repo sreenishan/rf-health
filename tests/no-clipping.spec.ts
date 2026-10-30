@@ -736,6 +736,9 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
     { role: "admin", path: "/reports" },
     // The released register (Wave 2): a table from 660px of card, so also at 1024 with the rail kept open.
     { role: "front_desk", path: "/patients" },
+    // Released desk lists (hotfix): Today's OPD and the Admission Requests, tables from 660px of card as well.
+    { role: "front_desk", path: "/opd" },
+    { role: "front_desk", path: "/admissions" },
   ];
 
   for (const { role, path } of LISTS) {
@@ -749,6 +752,88 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
       expect(problems).toEqual([]);
     });
   }
+
+  // Released screens that broke with long data (hotfix): the record's Visits and Prescriptions and the Book OPD
+  // consultant list are tables at every laptop, desktop and tablet width (the 1024 window with the rail kept open
+  // too), nothing cut off, and nothing sideways on a phone.
+  for (const role of ["admin", "front_desk"] as const) {
+    test(`/patients/[id] Visits and Prescriptions, as ${role}: tables from 1024 to 1920, with the rail kept open and at 768; nothing sideways at 390`, async ({
+      page,
+      context,
+    }) => {
+      await signInAs(page, role);
+      const record = await busiestRecord(page);
+      test.skip(!record, "no patient with a visit in the current demo data");
+      const problems: string[] = [];
+      let tables = 0;
+      for (const tab of ["visits", "prescriptions"]) {
+        const r = await deskWidths(page, context, `${record}?tab=${tab}`);
+        problems.push(...r.problems);
+        tables += r.tables;
+      }
+      test.skip(tables === 0, "no visit or prescription on the record in the current demo data");
+      expect(problems).toEqual([]);
+    });
+  }
+
+  test("/patients/[id]/book-opd: the consultant list is a table from 1024 to 1920, with the rail kept open and at 768; nothing sideways at 390", async ({
+    page,
+    context,
+  }) => {
+    await signInAs(page, "front_desk");
+    const record = await busiestRecord(page);
+    test.skip(!record, "no patient with a visit in the current demo data");
+    const { tables, problems } = await deskWidths(page, context, `${record}/book-opd`);
+    expect(tables, "the consultant table was found").toBeGreaterThan(0);
+    expect(problems).toEqual([]);
+  });
+
+  test("/doctor: the OPD Queue is a table at 1440 and 1920 with a classic scrollbar, nothing cut off", async ({ page }) => {
+    await signInAs(page, "doctor");
+    const problems: string[] = [];
+    let tables = 0;
+    for (const w of [1440, 1920]) {
+      problems.push(...(await check(page, "/doctor", w, true)).problems);
+      tables += await tablesShown(page);
+      for (const name of await stackedTables(page)) problems.push(`/doctor at ${w}px: ${name}: stacked records, not a table`);
+    }
+    test.skip(tables === 0, "no OPD visit today in the current demo data");
+    expect(problems).toEqual([]);
+  });
+
+  test("/doctor/inpatients: Open Chart and every cell stay inside the card at 1024, 1280 and 1440 with a classic scrollbar", async ({
+    page,
+  }) => {
+    await signInAs(page, "doctor");
+    const problems: string[] = [];
+    let checked = 0;
+    for (const w of LAPTOPS) {
+      const r = await check(page, "/doctor/inpatients", w, true);
+      problems.push(...r.problems);
+      checked += r.checked;
+    }
+    test.skip(checked === 0, "no inpatient in the current demo data");
+    expect(problems).toEqual([]);
+  });
+
+  test("/appointments?view=week: the week fits the card at 1024, 1280 and 1440 with a classic scrollbar", async ({ page }) => {
+    await signInAs(page, "front_desk");
+    // The week box scrolls down by design (its header rows stay pinned), so only its sideways fit is checked here:
+    // every day column inside the box at rest, and the page itself never wider than the window.
+    const problems: string[] = [];
+    for (const w of LAPTOPS) {
+      await page.setViewportSize({ width: w, height: HEIGHT });
+      await page.goto("/appointments?view=week");
+      await pageShown(page);
+      const r = await page.locator("[data-week-grid]").evaluate((g) => ({
+        hidden: g.scrollWidth - g.clientWidth,
+        page: document.body.scrollWidth - document.documentElement.clientWidth,
+      }));
+      if (r.hidden > 1) problems.push(`/appointments?view=week at ${w}px: the week scrolls sideways by ${r.hidden}px`);
+      if (r.page > 1) problems.push(`/appointments?view=week at ${w}px: the page scrolls sideways by ${r.page}px`);
+    }
+    expect(problems).toEqual([]);
+  });
 
   // A landscape phone or small tablet (a 640 or 705 window, a 575 or 640px card): each Masters list is a table
   // that fits or stacked records (STACK_550, STACK_600, STACK_652), never a sideways scroll.

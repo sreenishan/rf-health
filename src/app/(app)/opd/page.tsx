@@ -27,27 +27,27 @@ import { TO_ARRIVE_HREF, appointmentsToArriveToday } from "./_lib/expected";
 export const dynamic = "force-dynamic";
 
 /*
- * Phones and narrow windows (D22: phones stop scrolling sideways). Under 700px of card, each visit is one
+ * Phones and narrow windows (D22: phones stop scrolling sideways). Under 660px of card, each visit is one
  * stacked row instead of a table row that scrolls: the token beside the patient, the consultant and the booking
- * time as captioned facts beneath, then the status and Close visit. From 700px the same rows are the table.
+ * time as captioned facts beneath, then the status and Close visit. From 660px the same rows are the table.
  * One <tr> per visit at every width, with explicit roles so the table semantics survive the display change;
  * the panel measures itself (@container), so the switch follows the menu rail too. Class lists are written out
  * in full so Tailwind's source scan finds them.
  */
-const STACK_TABLE = "@max-[700px]:block max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal";
-const STACK_HEAD = "@max-[700px]:hidden";
-const STACK_BODY = "@max-[700px]:block";
+const STACK_TABLE = "@max-[660px]:block max-sm:[&_td]:whitespace-normal max-sm:[&_th]:whitespace-normal";
+const STACK_HEAD = "@max-[660px]:hidden";
+const STACK_BODY = "@max-[660px]:block";
 const STACK_ROW = [
-  "@max-[700px]:grid @max-[700px]:grid-cols-[auto_minmax(0,1fr)_auto] @max-[700px]:items-start",
-  "@max-[700px]:gap-x-[12px] @max-[700px]:gap-y-[8px] @max-[700px]:px-gutter-sm @max-[700px]:py-[12px]",
+  "@max-[660px]:grid @max-[660px]:grid-cols-[auto_minmax(0,1fr)_auto] @max-[660px]:items-start",
+  "@max-[660px]:gap-x-[12px] @max-[660px]:gap-y-[8px] @max-[660px]:px-gutter-sm @max-[660px]:py-[12px]",
 ].join(" ");
 const STACK_CELL =
-  "@max-[700px]:block @max-[700px]:h-auto @max-[700px]:min-w-0 @max-[700px]:p-0 @max-[700px]:first:pl-0 @max-[700px]:last:pr-0";
+  "@max-[660px]:block @max-[660px]:h-auto @max-[660px]:min-w-0 @max-[660px]:p-0 @max-[660px]:first:pl-0 @max-[660px]:last:pr-0";
 /** A small caption above a fact in the stacked row (from the cell's `data-label`); the column header says it in the table. */
 const STACK_LABELLED = [
-  "@max-[700px]:before:mb-[2px] @max-[700px]:before:block @max-[700px]:before:text-micro @max-[700px]:before:font-semibold",
-  "@max-[700px]:before:uppercase @max-[700px]:before:tracking-[0.06em] @max-[700px]:before:text-ink-3",
-  "@max-[700px]:before:content-[attr(data-label)]",
+  "@max-[660px]:before:mb-[2px] @max-[660px]:before:block @max-[660px]:before:text-micro @max-[660px]:before:font-semibold",
+  "@max-[660px]:before:uppercase @max-[660px]:before:tracking-[0.06em] @max-[660px]:before:text-ink-3",
+  "@max-[660px]:before:content-[attr(data-label)]",
 ].join(" ");
 
 /**
@@ -219,7 +219,7 @@ export default async function OpdQueuePage() {
                   Token
                 </TH>
                 <TH role="columnheader">Patient</TH>
-                {/* 200px from a 900px card; narrower, the name may wrap, so the table still fits from 700px. */}
+                {/* 200px from a 900px card; narrower, the name may wrap, so the table still fits from 660px. */}
                 <TH role="columnheader" className="@min-[900px]:w-[200px]">
                   Consultant
                 </TH>
@@ -237,11 +237,11 @@ export default async function OpdQueuePage() {
                   <TD
                     role="cell"
                     numeric
-                    className={cn("text-card-title font-semibold text-ink", STACK_CELL, "@max-[700px]:row-span-3")}
+                    className={cn("text-card-title font-semibold text-ink", STACK_CELL, "@max-[660px]:row-span-3")}
                   >
                     {String(r.token).padStart(2, "0")}
                   </TD>
-                  <TD role="cell" className={cn("py-[10px]", STACK_CELL, "@max-[700px]:col-span-2")}>
+                  <TD role="cell" className={cn("py-[10px]", STACK_CELL, "@max-[660px]:col-span-2")}>
                     {/* The name opens the record and covers the row; the quick
                         view and Close visit stay clickable above it. */}
                     <PatientCell
@@ -261,11 +261,11 @@ export default async function OpdQueuePage() {
                   <TD
                     role="cell"
                     data-label="Booked"
-                    className={cn("text-label tnum text-ink-2", STACK_CELL, STACK_LABELLED, "@max-[700px]:text-right")}
+                    className={cn("text-label tnum text-ink-2", STACK_CELL, STACK_LABELLED, "@max-[660px]:text-right")}
                   >
                     {fmtTime(r.startedAt)}
                   </TD>
-                  <TD role="cell" className={cn(closes ? "py-[8px]" : undefined, STACK_CELL, "@max-[700px]:col-span-2")}>
+                  <TD role="cell" className={cn(closes ? "py-[8px]" : undefined, STACK_CELL, "@max-[660px]:col-span-2")}>
                     <StatusBadge status={r.status} />
                     <CloseVisitControl
                       encounterId={r.id}

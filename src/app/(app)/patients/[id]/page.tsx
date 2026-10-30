@@ -68,7 +68,7 @@ import { consultantsOfRecord, stayMovements, type StayMovement } from "@/lib/sta
 import { StayMovementsList } from "@/components/stay-transfers";
 import { parseId } from "@/lib/ids";
 import { DateTimeUnits, HeldName } from "@/components/nowrap-units";
-import { STACK_560, STACK_860 } from "@/components/ui/stacked-table";
+import { STACK_560, STACK_660, STACK_860 } from "@/components/ui/stacked-table";
 
 export const dynamic = "force-dynamic";
 
@@ -430,10 +430,11 @@ export default async function PatientProfilePage({
               action={emptyAction}
             />
           ) : (
-            // Stacked records below 860px of card (STACK_860), so a phone or tablet never scrolls it sideways.
+            // Stacked records below 660px of card (STACK_660), so a phone never scrolls it sideways; a table on a
+            // tablet and on the 1024 window with the labelled rail kept open.
             <div className="@container">
-              <Table role="table" className={STACK_860.table}>
-                <THead role="rowgroup" className={STACK_860.head}>
+              <Table role="table" className={STACK_660.table}>
+                <THead role="rowgroup" className={STACK_660.head}>
                   <tr role="row">
                     <TH role="columnheader">Drug</TH>
                     <TH role="columnheader">Dose</TH>
@@ -446,10 +447,10 @@ export default async function PatientProfilePage({
                     <TH role="columnheader">Visit</TH>
                   </tr>
                 </THead>
-                <TBody role="rowgroup" className={STACK_860.body}>
+                <TBody role="rowgroup" className={STACK_660.body}>
                   {rx.map((r) => {
                     const e = encById.get(r.encounterId);
-                    const S = STACK_860;
+                    const S = STACK_660;
                     return (
                       <TR key={r.id} role="row" className={S.row}>
                         <td role="cell" className={cn(S.cell, S.full, "font-semibold")}>
@@ -467,7 +468,7 @@ export default async function PatientProfilePage({
                         <td
                           role="cell"
                           data-label="Qty"
-                          className={cn(S.cell, S.labelled, "font-medium tnum tabular-nums @min-[860px]:text-right")}
+                          className={cn(S.cell, S.labelled, "font-medium tnum tabular-nums @min-[660px]:text-right")}
                         >
                           {r.quantity}
                         </td>
@@ -475,13 +476,11 @@ export default async function PatientProfilePage({
                           {fmtDate(r.orderedAt)}
                         </td>
                         <td role="cell" data-label="Visit" className={cn(S.cell, S.labelled, "text-body-sm text-ink-3")}>
-                          {/* Two units: a narrow table breaks after the department's dot, never inside a name. */}
+                          {/* Two units that wrap between words, so a long department or name never widens the table. */}
                           {e ? (
                             <>
-                              <span className="whitespace-nowrap">{e.department} ·</span>{" "}
-                              <span className="whitespace-nowrap">
-                                {(consultantAt(e, r.orderedAt) ?? { name: e.consultantName }).name}
-                              </span>
+                              <span>{e.department} ·</span>{" "}
+                              <span>{(consultantAt(e, r.orderedAt) ?? { name: e.consultantName }).name}</span>
                             </>
                           ) : (
                             "–"
@@ -839,9 +838,9 @@ function VisitsTable({
   // The Overview's narrow column (about 610px at 1280) holds five columns, not six: the department is the
   // consultant's second, quieter line (it also shows in Right Now and Visit Summary), the date sits above the
   // time, and a long name may wrap. So the Record column, with the doctor's Open link, never leaves the panel.
-  // Narrower than the table needs (a phone; a tablet for the full Visits tab), each visit is a stacked record
-  // (STACK_560 / STACK_860), so the status and the Open link are never out of view behind a sideways scroll.
-  const S = compact ? STACK_560 : STACK_860;
+  // Narrower than the table needs (a phone), each visit is a stacked record
+  // (STACK_560 / STACK_660), so the status and the Open link are never out of view behind a sideways scroll.
+  const S = compact ? STACK_560 : STACK_660;
   return (
     <div className="@container">
       <Table role="table" density={compact ? "compact" : "default"} className={S.table}>
@@ -868,7 +867,7 @@ function VisitsTable({
                     <span className="block whitespace-nowrap text-caption text-ink-3">{fmtTime(e.startedAt)}</span>
                   </td>
                 ) : (
-                  <td role="cell" data-label="Date & Time" className={cn(S.cell, S.labelled, "text-body-sm tnum text-ink-2 @min-[860px]:whitespace-nowrap")}>
+                  <td role="cell" data-label="Date & Time" className={cn(S.cell, S.labelled, "text-body-sm tnum text-ink-2")}>
                     <DateTimeUnits at={e.startedAt} />
                   </td>
                 )}
@@ -889,14 +888,14 @@ function VisitsTable({
                     <span className="block text-caption text-ink-3">{e.department}</span>
                   </td>
                 ) : (
-                  <td role="cell" data-label="Consultant" className={cn(S.cell, S.labelled, "font-medium @min-[860px]:whitespace-nowrap")}>
+                  <td role="cell" data-label="Consultant" className={cn(S.cell, S.labelled, "font-medium")}>
                     <HeldName name={e.consultantName} />
                   </td>
                 )}
                 <td
                   role="cell"
                   data-label="Status"
-                  className={cn(S.cell, S.labelled, isClosedVisit(e.status) && (compact ? "@min-[560px]:py-[8px]" : "@min-[860px]:py-[8px]"))}
+                  className={cn(S.cell, S.labelled, isClosedVisit(e.status) && (compact ? "@min-[560px]:py-[8px]" : "@min-[660px]:py-[8px]"))}
                 >
                   <StatusBadge status={e.status} />
                   <VisitClosureLine c={e} className="mt-[4px] max-w-[320px] whitespace-normal" />
@@ -1187,7 +1186,9 @@ function Overview({
                   <RailBlock size="md" label="Departments Seen">
                     <span className="mt-[2px] flex flex-wrap gap-[6px]">
                       {departments.map((d) => (
-                        <Badge key={d}>{d}</Badge>
+                        <Badge key={d} className="max-w-full whitespace-normal">
+                          {d}
+                        </Badge>
                       ))}
                     </span>
                   </RailBlock>

@@ -143,9 +143,9 @@ export function WeekGrid({
             data-week-grid
             className="table-scroll relative hidden max-h-[max(480px,calc(100dvh-220px))] overflow-auto overscroll-x-contain md:block"
           >
-            <table className="w-full min-w-[980px] table-fixed border-separate border-spacing-0 text-body">
+            <table className="w-full min-w-[860px] table-fixed border-separate border-spacing-0 text-body">
               <colgroup>
-                <col className="w-[208px] xl:w-[236px]" />
+                <col className="w-[176px] xl:w-[236px]" />
                 {cols.map((c) => (
                   <col key={c.iso} />
                 ))}
