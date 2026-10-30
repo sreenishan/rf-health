@@ -62,7 +62,7 @@ const TIME_COL = 62;
 const COL_MIN = 128;
 /** And at its widest, so a day with few doctors does not stretch a card across a 4K screen. */
 const COL_MAX = 300;
-/** The table never narrower than this, so it scrolls sideways at 1024 and below (UI-02). */
+/** A day with few doctors may still widen to this. The table is never forced wider than its columns need, so a day whose doctors fit the card (their narrowest columns) never scrolls sideways at 1024 (hotfix; UI-02 kept for a day that does not fit). */
 const TABLE_MIN = 940;
 
 /* ── Class strings, worked out once ─────────────────────────────────────── */
@@ -178,7 +178,7 @@ export function DayGrid({
   }
 
   const tableStyle = {
-    minWidth: Math.max(TABLE_MIN, TIME_COL + doctors.length * COL_MIN),
+    minWidth: TIME_COL + doctors.length * COL_MIN,
     maxWidth: Math.max(TABLE_MIN, TIME_COL + doctors.length * COL_MAX),
   };
 
