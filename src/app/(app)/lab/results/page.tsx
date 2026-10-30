@@ -351,7 +351,14 @@ async function CriticalResults() {
                 {orders.map((o) => (
                   <TR key={o.orderId} role="row" clickable className={cn(S.row, "relative")}>
                     <td role="cell" className={cell(ROOMY, { full: true })}>
-                      <PatientCell name={o.patientName} href={`/lab/results/${o.orderId}`} uhid={o.uhid} stretch />
+                      <PatientCell
+                        name={o.patientName}
+                        href={`/lab/results/${o.orderId}`}
+                        uhid={o.uhid}
+                        age={o.age}
+                        sex={o.sex}
+                        stretch
+                      />
                     </td>
                     <td role="cell" data-label="Investigation" className={cell(ROOMY, { label: true, full: true })}>
                       <span className="font-medium text-ink wrap-anywhere">{o.testName}</span>

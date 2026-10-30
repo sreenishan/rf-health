@@ -220,6 +220,9 @@ export type CriticalOrder = {
   patientId: number;
   patientName: string;
   uhid: string;
+  /** The patient's age and sex, for the identity cell's "age / sex" (PatientCell, ageSex). */
+  age: number;
+  sex: string;
   /** When the newest of its critical values was written: entered, corrected or amended. */
   at: Date;
   /** Released by a pathologist (every analyte row carries the stamp). */
@@ -273,6 +276,8 @@ export async function criticalOrders(since: Date): Promise<CriticalOrder[]> {
         patientId: patient.id,
         patientName: patient.name,
         uhid: patient.uhid,
+        age: patient.age,
+        sex: patient.sex,
       })
       .from(labResult)
       .innerJoin(labOrder, eq(labOrder.id, labResult.labOrderId))
@@ -292,6 +297,8 @@ export async function criticalOrders(since: Date): Promise<CriticalOrder[]> {
         patientId: r.patientId,
         patientName: r.patientName,
         uhid: r.uhid,
+        age: r.age,
+        sex: r.sex,
         at,
         released: !!r.validatedAt,
         amended: !!r.amendedAt,
