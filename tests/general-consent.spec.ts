@@ -191,6 +191,8 @@ test("4: declining needs a reason; the same form sent twice records once; a form
   await signInAs(page, "front_desk");
   const id = await createGeneralConsent(page, adult.id);
   const path = `/consents/general/${id}`;
+  // Loaded from the server, as a browser without script gets it (the forms then carry their action's id).
+  await open(page, id);
 
   // Both forms as they stand on one screen, each with its own token.
   const accepting = await fieldsOf(await fillAcceptance(page, { signer: "patient", name: adult.name, witness: "Lakshmi Narayanan" }));
