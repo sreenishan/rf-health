@@ -79,9 +79,9 @@ export default async function ValuablesReceiptPrint({ params }: { params: Promis
           ]}
         />
 
-        <table className="mt-3 w-full border-collapse text-[10px]" data-print-items>
+        <table className="mt-3 w-full border-collapse text-[11px]" data-print-items>
           <thead>
-            <tr className="border-y border-ink bg-surface-3 text-[9px] uppercase tracking-wide text-ink-2">
+            <tr className="border-y border-ink bg-surface-3 text-[11px] uppercase tracking-wide text-ink-2">
               <th className="w-[8mm] px-1.5 py-1 text-left font-semibold">Sl.</th>
               <th className="px-1.5 py-1 text-left font-semibold">Description</th>
               <th className="w-[22mm] px-1.5 py-1 text-left font-semibold">Type</th>
