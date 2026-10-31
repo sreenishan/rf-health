@@ -287,7 +287,7 @@ export default async function RadiologyWorklistPage() {
                       Clinical History
                     </TH>
                     <TH role="columnheader" className="w-[96px] whitespace-normal">
-                      Ordered / Waiting
+                      <span className="whitespace-nowrap">Ordered /</span> Waiting
                     </TH>
                     {performs && <TH role="columnheader" className="w-[150px]" srLabel="Action" />}
                   </tr>

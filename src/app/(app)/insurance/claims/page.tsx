@@ -148,7 +148,7 @@ export default async function ClaimsPage() {
                   Go to Pre-Authorisation
                 </Link>
               ) : canOpenBilling ? (
-                <Link href="/billing" className={buttonVariants({ variant: "primary" })}>
+                <Link href="/billing" className={buttonVariants({ variant: "secondary" })}>
                   Go to Billable Encounters
                 </Link>
               ) : undefined
@@ -162,16 +162,16 @@ export default async function ClaimsPage() {
             <THead role="rowgroup" className={S.head}>
               <TR role="row">
                 <TH role="columnheader" className={cn(HEAD, "min-w-[140px]")}>
-                  Patient / Payer
+                  <span className="whitespace-nowrap">Patient /</span> Payer
                 </TH>
                 <TH role="columnheader" className={cn(HEAD, "w-[1%] min-w-[120px]")}>
-                  Bill / Status
+                  <span className="whitespace-nowrap">Bill /</span> Status
                 </TH>
                 <TH role="columnheader" numeric className={cn(HEAD, "w-[1%]")}>
-                  Claimed / Bill Gross
+                  <span className="whitespace-nowrap">Claimed /</span> Bill Gross
                 </TH>
                 <TH role="columnheader" numeric className={cn(HEAD, "w-[1%]")}>
-                  Settled / Disallowed / Outstanding
+                  <span className="whitespace-nowrap">Settled /</span> <span className="whitespace-nowrap">Disallowed /</span> Outstanding
                 </TH>
                 <TH role="columnheader" className="w-[1%]" srLabel="Action" />
               </TR>

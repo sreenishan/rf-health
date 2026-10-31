@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { VitalsInline } from "../_lib/vitals";
 import { QueueRowActions, QueueStatusBadge, QueueTriageBadge } from "./queue-badges";
 import { CELL, LABELLED, ROW, TABLE_MODE, TH } from "./queue-table-classes";
+import { SECOND, STATUS_SLOT, TH_PAIR } from "@/components/queue-table-classes";
 import { YouMarker } from "@/components/you-marker";
 import { OpenConsultationLink } from "@/components/open-consultation-link";
 
@@ -38,10 +39,13 @@ export type QueueRow = {
  * Presentation only: rows arrive sorted and filtered.
  *
  * One structure at every width (./queue-table-classes.ts): a real table with a
- * header pinned under the app header when the card is wide enough for the
- * eight columns, and the same rows laid out as compact patient rows (name,
- * priority and status first, the action always in reach) when it is not.
- * The switch measures the card (`@container`), so it follows the sidebar.
+ * header pinned under the app header from 660px of card (a 768 tablet and the
+ * 1024 window with the rail kept open too), and the same rows laid out as
+ * stacked patient rows (name, priority and status first, the action always in
+ * reach) on a phone. The switch measures the card (`@container`), so it follows
+ * the sidebar. Five columns (Batch 8, D8 remainder): the age and sex follow the
+ * UHID (UI-06), the consultant sits under the department ("Department /
+ * Consultant") and the status above the action ("Status / Action").
  *
  * Test hooks to keep: one `table tbody tr` (role row) per visit containing the
  * UHID, department and status text; the patient name is the row's FIRST link
@@ -87,23 +91,14 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
             <th role="columnheader" scope="col" className={TH}>
               Patient
             </th>
-            <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
-              Age/Sex
-            </th>
-            <th role="columnheader" scope="col" className={TH}>
-              Department
-            </th>
-            <th role="columnheader" scope="col" className={TH}>
-              Consultant
+            <th role="columnheader" scope="col" className={cn(TH, TH_PAIR)}>
+              <span className="whitespace-nowrap">Department /</span> Consultant
             </th>
             <th role="columnheader" scope="col" className={TH}>
               Vitals
             </th>
             <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
-              Status
-            </th>
-            <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
-              <span className="sr-only">Actions</span>
+              Status / Action
             </th>
           </tr>
         </thead>
@@ -125,49 +120,40 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
                   )}
                 </td>
 
-                {/* Patient: name (the row's first link), UHID, then the casualty triage. */}
-                <td
-                  role="cell"
-                  className={cn(
-                    CELL,
-                    "order-first col-span-2 pr-[136px]",
-                    "@min-[640px]:col-span-3 @min-[640px]:row-start-1 @min-[640px]:pr-0"
-                  )}
-                >
+                {/* Patient: name (the row's first link), UHID and age/sex (UI-06), then the casualty triage. */}
+                <td role="cell" className={cn(CELL, "order-first col-span-2 pr-[136px]")}>
                   <div className="min-w-0 @min-[1040px]:min-w-[150px]">
                     <OpenConsultationLink
                       encounterId={r.id}
                       marksInConsultation={consults && !done}
-                      className="rounded-[4px] text-[15px] font-semibold leading-[20px] text-ink underline-offset-2 transition-colors hover:text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none @min-[1040px]:text-body"
+                      className="rounded-[4px] text-[15px] font-semibold leading-[20px] text-ink underline-offset-2 transition-colors hover:text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none @min-[660px]:text-body"
                     >
                       {r.name}
                     </OpenConsultationLink>
-                    <span className="mt-[1px] block font-mono text-[12px] leading-[16px] tnum text-ink-3">
-                      {r.uhid}
+                    {/* The dot ends the UHID's line when the age and sex go under it, never starts the next. */}
+                    <span className="mt-[1px] block text-[12px] leading-[16px] text-ink-3">
+                      <span className="font-mono tnum">{r.uhid}</span>
+                      <span aria-hidden className="mx-[5px]">
+                        ·
+                      </span>
+                      <wbr />
+                      <span className="tnum whitespace-nowrap">{ageSex(r.age, r.sex)}</span>
                     </span>
                     <QueueTriageBadge level={r.level} />
                   </div>
                 </td>
 
-                <td role="cell" data-label="Age/Sex" className={cn(CELL, LABELLED, "tnum whitespace-nowrap text-ink-2")}>
-                  {ageSex(r.age, r.sex)}
-                </td>
-
-                <td role="cell" data-label="Department" className={cn(CELL, LABELLED, "text-ink-2")}>
-                  <span className="block break-words @min-[1040px]:min-w-[150px] @min-[1040px]:text-[13px] @min-[1090px]:min-w-[162px]">
+                {/* Department / Consultant: one cell, the consultant on the second line. */}
+                <td role="cell" data-label="Department / Consultant" className={cn(CELL, LABELLED, "text-ink-2")}>
+                  <span className="block break-words @min-[660px]:text-[13px] @min-[1040px]:min-w-[150px] @min-[1090px]:min-w-[162px]">
                     {r.department}
                   </span>
-                </td>
-
-                <td role="cell" data-label="Consultant" className={cn(CELL, LABELLED, "text-ink-2")}>
-                  <span className="block break-words @min-[1040px]:min-w-[144px] @min-[1040px]:text-[13px]">
+                  <span className={SECOND}>
                     {r.consultantName}
-                    {/* In the table the marker sits under the name, never beside it: beside it, it widened the
-                        Consultant column, which the table took from Patient and Vitals, so their lines wrapped
-                        and the rows grew. Under the name it adds no width, and the name's line (20px), 1px and
-                        the 16px marker are no taller than the patient's name and UHID beside it (37px). */}
+                    {/* In the table the marker sits under the name, never beside it, so it adds no width to the
+                        column; the name's line, 1px and the 16px marker stay no taller than the patient cell. */}
                     {r.mine && (
-                      <YouMarker className="@min-[1040px]:ml-0 @min-[1040px]:mt-px @min-[1040px]:flex @min-[1040px]:h-[16px] @min-[1040px]:w-fit" />
+                      <YouMarker className="@min-[660px]:ml-0 @min-[660px]:mt-px @min-[660px]:flex @min-[660px]:h-[16px] @min-[660px]:w-fit" />
                     )}
                   </span>
                 </td>
@@ -175,36 +161,21 @@ export function QueueTable({ rows, now, consults }: { rows: QueueRow[]; now: Dat
                 <td
                   role="cell"
                   data-label="Vitals"
-                  className={cn(CELL, LABELLED, "col-span-2 @min-[640px]:col-span-4")}
+                  className={cn(CELL, LABELLED, "col-span-2")}
                 >
                   {/* In the table a reading may wrap inside itself, so a long vitals line never widens the table past its card. */}
-                  <div className="@min-[1040px]:max-w-[200px] @min-[1040px]:[&_.whitespace-nowrap]:whitespace-normal">
+                  <div className="@min-[660px]:max-w-[200px] @min-[660px]:[&_.whitespace-nowrap]:whitespace-normal">
                     <VitalsInline v={r.vitals} />
                   </div>
                 </td>
 
-                {/* Status: top right of a compact row, its own column in the table. */}
-                <td
-                  role="cell"
-                  className={cn(
-                    CELL,
-                    "absolute right-[16px] top-[14px] whitespace-nowrap",
-                    "@min-[640px]:static @min-[640px]:col-start-4 @min-[640px]:row-start-1 @min-[640px]:justify-self-start @min-[640px]:self-start"
-                  )}
-                >
-                  <QueueStatusBadge status={r.status} />
-                </td>
-
-                {/* Actions: full width on a phone, a fixed column beside the details otherwise. */}
-                <td
-                  role="cell"
-                  className={cn(
-                    CELL,
-                    "col-span-2",
-                    "@min-[640px]:col-span-1 @min-[640px]:col-start-5 @min-[640px]:row-span-3 @min-[640px]:row-start-1 @min-[640px]:self-center"
-                  )}
-                >
-                  <div className="w-full @min-[1040px]:w-min">
+                {/* Status / Action: the status top right of a stacked row, above the action in the table; the
+                    action full width on a phone. */}
+                <td role="cell" className={cn(CELL, "col-span-2")}>
+                  <div className={STATUS_SLOT}>
+                    <QueueStatusBadge status={r.status} />
+                  </div>
+                  <div className="w-full @min-[660px]:w-min">
                     <QueueRowActions encounterId={r.id} done={done} consults={consults} offered={r.offered} />
                   </div>
                 </td>

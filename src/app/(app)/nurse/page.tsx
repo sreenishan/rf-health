@@ -12,7 +12,7 @@ import {
 import { and, asc, eq, gte, inArray, isNotNull, lt, or } from "drizzle-orm";
 import { db, consultant, encounter, patient, triage, vitals, type Vitals } from "@/lib/db";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
-import { ageSex, cn, fmtDate, fmtTime } from "@/lib/utils";
+import { cn, fmtDate, fmtTime } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/panel";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -22,7 +22,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { PatientCell } from "@/components/patient-cell";
 import { HeadingFacts, dayFact } from "@/components/heading-facts";
 import { AcuityBadge } from "@/components/acuity-badge";
-import { CELL, LABELLED, PILL, ROW, TABLE_MODE, TH } from "@/components/queue-table-classes";
+import { CELL, LABELLED, PILL, ROW, SECOND, STATUS_SLOT, TABLE_MODE, TH, TH_PAIR } from "@/components/queue-table-classes";
 import { acuityMeta } from "@/app/(app)/appointments/_lib/scheduling";
 import {
   STILL_TO_BE_SEEN,
@@ -75,9 +75,11 @@ const LEVEL_FIGURE_TONE: Record<string, FigureTone> = { red: "critical", amber: 
  *
  * The look is the OPD Queue's (#22): the day and its counts under the title,
  * the figures as one card of cells (StatCell, FigureValue), and the queue as
- * one table that becomes compact patient rows on narrow cards
- * (@/components/queue-table-classes). Presentation only: the rows, their
- * order, the counts and every action are read and decided as before.
+ * one table from 660px of card that becomes stacked patient rows on a phone
+ * (@/components/queue-table-classes), on five columns: the age and sex after
+ * the UHID (UI-06), "Department / Consultant" and "Status / Action" (Batch 8,
+ * D8 remainder). Presentation only: the rows, their order, the counts and
+ * every action are read and decided as before.
  *
  * Test hooks to keep: one `table tbody tr` (role row) per visit holding the
  * UHID and status words; the triage `[data-acuity]` inside the row; each
@@ -271,10 +273,10 @@ export default async function NurseQueuePage() {
           />
         </Card>
       ) : (
-        // One table at every width (./queue-table-classes): a real table with a
-        // header pinned under the app header once the card is wide enough for
-        // the eight columns, the same rows as compact patient rows (name,
-        // priority and status first, the action always in reach) when it is not.
+        // One table at every width (@/components/queue-table-classes): a real table
+        // with a header pinned under the app header from 660px of card, the same
+        // rows as stacked patient rows (name, priority and status first, the
+        // action always in reach) on a phone.
         <Card className="@container">
           <table
             role="table"
@@ -289,23 +291,14 @@ export default async function NurseQueuePage() {
                 <th role="columnheader" scope="col" className={TH}>
                   Patient
                 </th>
-                <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
-                  Age/Sex
-                </th>
-                <th role="columnheader" scope="col" className={TH}>
-                  Department
-                </th>
-                <th role="columnheader" scope="col" className={TH}>
-                  Consultant
+                <th role="columnheader" scope="col" className={cn(TH, TH_PAIR)}>
+                  <span className="whitespace-nowrap">Department /</span> Consultant
                 </th>
                 <th role="columnheader" scope="col" className={TH}>
                   Vitals
                 </th>
                 <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
-                  Status
-                </th>
-                <th role="columnheader" scope="col" className={cn(TH, "w-[1%]")}>
-                  <span className="sr-only">Actions</span>
+                  Status / Action
                 </th>
               </tr>
             </thead>
@@ -336,8 +329,9 @@ export default async function NurseQueuePage() {
                 // Any other row, and a role that records none (D-09), keeps the
                 // name on the record.
                 const nameToVitals = takesVitals && r.status === WAITING;
-                // Nothing to offer on this row (a seen visit, no closure): the
-                // compact layouts drop the empty action cell; the table keeps it.
+                // Nothing to offer on this row (a seen visit, no closure): a
+                // stacked row keeps only the status, top right; the table keeps
+                // the cell with the status in it.
                 const bare = recordsVitals && !(takesVitals && stillInClinic) && offered.length === 0;
                 return (
                   <tr key={r.encounterId} role="row" className={ROW}>
@@ -351,49 +345,36 @@ export default async function NurseQueuePage() {
                       )}
                     </td>
 
-                    {/* Patient: name, UHID (UI-06 PatientCell), then the casualty triage. */}
-                    <td
-                      role="cell"
-                      className={cn(
-                        CELL,
-                        "order-first col-span-2 pr-[136px]",
-                        "@min-[640px]:col-span-3 @min-[640px]:row-start-1 @min-[640px]:pr-0"
-                      )}
-                    >
+                    {/* Patient: name, UHID and age/sex (UI-06 PatientCell), then the casualty triage. */}
+                    <td role="cell" className={cn(CELL, "order-first col-span-2 pr-[136px]")}>
                       <PatientCell
                         name={r.name}
                         href={nameToVitals ? `/nurse/vitals/${r.encounterId}` : `/patients/${r.patientId}`}
                         uhid={r.uhid}
                         uhidHref={nameToVitals ? `/patients/${r.patientId}` : undefined}
-                        className="text-[15px] leading-[20px] @min-[1040px]:min-w-[150px] @min-[1040px]:text-body"
+                        age={r.age}
+                        sex={r.sex}
+                        className="text-[15px] leading-[20px] @min-[660px]:text-body @min-[1040px]:min-w-[150px]"
                       >
                         {r.level !== null && <AcuityBadge level={r.level} className="mt-0" />}
                       </PatientCell>
                     </td>
 
-                    <td role="cell" data-label="Age/Sex" className={cn(CELL, LABELLED, "tnum whitespace-nowrap text-ink-2")}>
-                      {ageSex(r.age, r.sex)}
-                    </td>
-
-                    <td role="cell" data-label="Department" className={cn(CELL, LABELLED, "text-ink-2")}>
-                      <span className="block break-words @min-[1040px]:min-w-[150px] @min-[1040px]:text-body-sm @min-[1090px]:min-w-[162px]">
+                    {/* Department / Consultant: one cell, the consultant on the second line. */}
+                    <td role="cell" data-label="Department / Consultant" className={cn(CELL, LABELLED, "text-ink-2")}>
+                      <span className="block break-words @min-[660px]:text-body-sm @min-[1040px]:min-w-[150px] @min-[1090px]:min-w-[162px]">
                         {r.department}
                       </span>
-                    </td>
-
-                    <td role="cell" data-label="Consultant" className={cn(CELL, LABELLED, "text-ink-2")}>
-                      <span className="block break-words @min-[1040px]:min-w-[144px] @min-[1040px]:text-body-sm">
-                        {r.consultantName}
-                      </span>
+                      <span className={SECOND}>{r.consultantName}</span>
                     </td>
 
                     <td
                       role="cell"
                       data-label="Vitals"
-                      className={cn(CELL, LABELLED, "col-span-2 @min-[640px]:col-span-4")}
+                      className={cn(CELL, LABELLED, "col-span-2")}
                     >
                       {/* In the table a reading may wrap inside itself, so a long vitals line never widens the table past its card. */}
-                      <div className="@min-[1040px]:max-w-[200px] @min-[1040px]:[&_.whitespace-nowrap]:whitespace-normal">
+                      <div className="@min-[660px]:max-w-[200px] @min-[660px]:[&_.whitespace-nowrap]:whitespace-normal">
                         <VitalsInline v={reading} />
                         {overdue && (
                           <StatusPill tone="warn" className={cn(PILL, "mt-[6px]")}>
@@ -403,29 +384,20 @@ export default async function NurseQueuePage() {
                       </div>
                     </td>
 
-                    {/* Status: top right of a compact row, its own column in the table. */}
-                    <td
-                      role="cell"
-                      className={cn(
-                        CELL,
-                        "absolute right-[16px] top-[14px] whitespace-nowrap",
-                        "@min-[640px]:static @min-[640px]:col-start-4 @min-[640px]:row-start-1 @min-[640px]:justify-self-start @min-[640px]:self-start"
-                      )}
-                    >
-                      <StatusBadge status={r.status} className={PILL} />
-                    </td>
-
-                    {/* Actions: full width on a phone, a fixed column beside the details otherwise. */}
+                    {/* Status / Action: the status top right of a stacked row, above the action in the table; the
+                        action full width on a phone. A bare row's cell is the status alone, top right. */}
                     <td
                       role="cell"
                       className={cn(
                         CELL,
                         "col-span-2",
-                        "@min-[640px]:col-span-1 @min-[640px]:col-start-5 @min-[640px]:row-span-3 @min-[640px]:row-start-1 @min-[640px]:self-center",
-                        bare && "hidden @min-[1040px]:table-cell"
+                        bare && "absolute right-[16px] top-[14px] @min-[660px]:static"
                       )}
                     >
-                      <div className="flex w-full min-w-0 flex-col items-stretch gap-[4px] @min-[1040px]:w-min">
+                      <div className={bare ? "whitespace-nowrap @min-[660px]:flex" : STATUS_SLOT}>
+                        <StatusBadge status={r.status} className={PILL} />
+                      </div>
+                      <div className="flex w-full min-w-0 flex-col items-stretch gap-[4px] @min-[660px]:w-min">
                         {!recordsVitals ? (
                           // Read only (the administrator, D-09): the visit's readings.
                           <Link

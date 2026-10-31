@@ -154,7 +154,8 @@ function VolumeTable({ rows }: { rows: { label: string; count: number; pending: 
           {shown.map((r) => (
             <TR key={r.label}>
               <TD title={r.label}>
-                <span className="block truncate">{r.label}</span>
+                {/* A long test or study name wraps inside its fixed column (on a phone too, where the table keeps its cells on one line), never cut with an ellipsis. */}
+                <span className="block whitespace-normal break-words">{r.label}</span>
               </TD>
               <TD numeric className="w-[52px] font-semibold">
                 {r.count}

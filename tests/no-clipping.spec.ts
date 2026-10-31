@@ -41,6 +41,8 @@ const PHONE = 390;
 /** Where the record and the register stack their rows (or, for the register at 768, still fit as a table). */
 const TABLET_AND_PHONE = [768, PHONE] as const;
 const HEIGHT = 900;
+/** The Week view's card (its section is labelled "Week of <range>"). */
+const WEEK_CARD = 'section[aria-label^="Week of"]';
 
 /** The patient record's tabs, as its `?tab=` takes them ("" is the Overview). */
 const RECORD_TABS = ["", "visits", "prescriptions", "investigations", "follow-ups", "surgeries", "documents", "history"];
@@ -191,7 +193,8 @@ async function everyWidth(page: Page, context: BrowserContext, path: string): Pr
   const problems: string[] = [];
   let checked = 0;
   for (const w of [...LAPTOPS, ...TABLET_AND_PHONE]) {
-    // From 1024 no table may scroll sideways; below it the tables stack (STACK_640, STACK_500, STACK_860).
+    // From 1024 no table may scroll sideways; below it the tables stack (STACK_640, STACK_500, STACK_860) or, as the
+    // Investigations tab (STACK_660), stay tables that fit.
     const r = await check(page, path, w, true);
     problems.push(...r.problems);
     checked += r.checked;
@@ -353,7 +356,8 @@ test("/doctor: in the table, the You marker adds no width to the Consultant colu
   await signInAs(page, "doctor");
   const problems: string[] = [];
   let marked = 0;
-  for (const w of [1440, 1920]) {
+  // A table from 660px of card (Batch 8), so every laptop width is checked.
+  for (const w of [1024, 1280, 1440, 1920]) {
     await page.setViewportSize({ width: w, height: HEIGHT });
     await page.goto("/doctor");
     await pageShown(page);
@@ -825,13 +829,199 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
       await page.setViewportSize({ width: w, height: HEIGHT });
       await page.goto("/appointments?view=week");
       await pageShown(page);
+      // The timetable itself is shown here (a check on a hidden box would pass on nothing).
+      await expect(page.locator("[data-week-grid]"), `the timetable at ${w}px`).toBeVisible();
       const r = await page.locator("[data-week-grid]").evaluate((g) => ({
         hidden: g.scrollWidth - g.clientWidth,
         page: document.body.scrollWidth - document.documentElement.clientWidth,
       }));
       if (r.hidden > 1) problems.push(`/appointments?view=week at ${w}px: the week scrolls sideways by ${r.hidden}px`);
       if (r.page > 1) problems.push(`/appointments?view=week at ${w}px: the page scrolls sideways by ${r.page}px`);
+      const card = await page.locator(WEEK_CARD).evaluate((c) => c.scrollWidth - c.clientWidth);
+      if (card !== 0) problems.push(`/appointments?view=week at ${w}px: the Week card clips ${card}px sideways`);
     }
+    expect(problems).toEqual([]);
+  });
+
+  /** Everything drawn inside a box sits inside its width, no ellipsis hides words for good, the page never scrolls sideways. */
+  async function cutInside(page: Page, selector: string, at: string): Promise<string[]> {
+    const r = await page.locator(selector).first().evaluate((box) => {
+      const out: string[] = [];
+      const b = box.getBoundingClientRect();
+      if (box.scrollWidth - box.clientWidth !== 0) out.push(`clips ${box.scrollWidth - box.clientWidth}px sideways`);
+      for (const el of box.querySelectorAll<HTMLElement>("*")) {
+        if (!el.checkVisibility({ visibilityProperty: true })) continue;
+        const e = el.getBoundingClientRect();
+        if (e.width <= 1 || e.height <= 1) continue;
+        const text = (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+        if (e.left < b.left - 0.5 || e.right > b.right + 0.5)
+          out.push(`${el.tagName.toLowerCase()} "${text}" [${e.left.toFixed(0)}..${e.right.toFixed(0)}] leaves [${b.left.toFixed(0)}..${b.right.toFixed(0)}]`);
+        if (getComputedStyle(el).textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth && !el.closest("[title]"))
+          out.push(`${el.tagName.toLowerCase()} "${text}" is cut with an ellipsis and no title`);
+      }
+      const page = document.body.scrollWidth - document.documentElement.clientWidth;
+      if (page > 1) out.push(`the page scrolls sideways by ${page}px`);
+      return out;
+    });
+    return r.map((p) => `${at}: ${p}`);
+  }
+
+  test("/appointments?view=week at 768, at 1024 with the rail kept open and at 390: the day-by-day agenda, nothing cut off", async ({
+    page,
+    context,
+  }) => {
+    await signInAs(page, "front_desk");
+    const problems: string[] = [];
+    for (const [w, open] of [
+      [768, false],
+      [1024, true],
+      [PHONE, false],
+    ] as const) {
+      await context.clearCookies({ name: SIDEBAR_COOKIE });
+      if (open) await keepRailOpen(context, page);
+      await page.setViewportSize({ width: w, height: HEIGHT });
+      await page.goto("/appointments?view=week");
+      await pageShown(page);
+      const at = `/appointments?view=week at ${w}px${open ? " (rail kept open)" : ""}`;
+      await expect(page.locator("[data-week-grid]"), `no timetable: ${at}`).toBeHidden();
+      await expect(page.locator(`${WEEK_CARD} > ol`), `the agenda: ${at}`).toBeVisible();
+      problems.push(...(await cutInside(page, WEEK_CARD, at)));
+    }
+    await context.clearCookies({ name: SIDEBAR_COOKIE });
+    expect(problems).toEqual([]);
+  });
+
+  test("/appointments?dept=: the smallest department's doctors and Book slots sit inside the board at 1024 (rail kept open too), 1280 and 1440", async ({
+    page,
+    context,
+  }) => {
+    await signInAs(page, "front_desk");
+    await page.setViewportSize({ width: 1440, height: HEIGHT });
+    await page.goto("/appointments");
+    await pageShown(page);
+    const chips = page.getByRole("navigation", { name: "Department" }).getByRole("link");
+    test.skip((await chips.count()) < 3, "the demo data has one department");
+    // The department with the fewest consultants: the one every laptop card must hold whole.
+    let smallest = { href: "", n: Infinity };
+    for (const href of await chips.evaluateAll((as) => as.slice(1).map((a) => a.getAttribute("href") ?? ""))) {
+      await page.goto(href);
+      const n = await page.locator('[data-day-grid] thead th[scope="col"]').count();
+      if (n > 0 && n < smallest.n) smallest = { href, n };
+    }
+    test.skip(smallest.n > 4, "no department in the demo data has four consultants or fewer");
+    const problems: string[] = [];
+    for (const [w, open] of [
+      [1024, true],
+      [1024, false],
+      [1280, false],
+      [1440, false],
+    ] as const) {
+      await context.clearCookies({ name: SIDEBAR_COOKIE });
+      if (open) await keepRailOpen(context, page);
+      await page.setViewportSize({ width: w, height: HEIGHT });
+      await page.goto(smallest.href);
+      await pageShown(page);
+      const at = `${smallest.href} at ${w}px${open ? " (rail kept open)" : ""}`;
+      const r = await page.locator("[data-day-grid]").evaluate((g) => {
+        const b = g.getBoundingClientRect();
+        const right = b.left + g.clientWidth;
+        const out: string[] = [];
+        if (g.scrollWidth - g.clientWidth > 1) out.push(`the board scrolls sideways by ${g.scrollWidth - g.clientWidth}px`);
+        for (const el of g.querySelectorAll<HTMLElement>('thead th[scope="col"], a[href^="/appointments/new"]')) {
+          const e = el.getBoundingClientRect();
+          if (e.left < b.left - 0.5 || e.right > right + 0.5)
+            out.push(`${el.tagName.toLowerCase()} "${(el.textContent ?? "").trim().slice(0, 32)}" [${e.left.toFixed(0)}..${e.right.toFixed(0)}] is outside the board [${b.left.toFixed(0)}..${right.toFixed(0)}]`);
+        }
+        const page = document.body.scrollWidth - document.documentElement.clientWidth;
+        if (page > 1) out.push(`the page scrolls sideways by ${page}px`);
+        return out;
+      });
+      problems.push(...r.map((p) => `${at}: ${p}`));
+    }
+    await context.clearCookies({ name: SIDEBAR_COOKIE });
+    expect(problems).toEqual([]);
+  });
+
+  /**
+   * Batch 8 (D8 remainder): the released lists that were still stacked records at 768 and at 1024 with the rail
+   * kept open are tables there, two related facts sharing a cell under an "A / B" heading. Each is a table from
+   * 1024 to 1920, with the rail kept open and at 768, nothing cut off, nothing sideways at 390; and in the two
+   * narrowest desk cards (768, and 1024 with the rail kept open) every table needs at least 12px less than its card.
+   */
+  async function tooTight(page: Page, at: string): Promise<string[]> {
+    const r = await page.evaluate(() => {
+      const out: string[] = [];
+      for (const t of document.querySelectorAll<HTMLElement>("#main-content table")) {
+        if (!t.checkVisibility() || getComputedStyle(t).display !== "table") continue;
+        let card: number | null = null;
+        for (let a = t.parentElement; a; a = a.parentElement) {
+          const cs = getComputedStyle(a);
+          if (cs.containerType !== "normal") {
+            card = a.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+            break;
+          }
+        }
+        if (card === null) continue;
+        const prev = t.style.getPropertyValue("width");
+        t.style.setProperty("width", "min-content", "important");
+        const needed = t.getBoundingClientRect().width;
+        t.style.removeProperty("width");
+        if (prev) t.style.setProperty("width", prev);
+        const name = t.getAttribute("aria-label") || t.closest("section")?.querySelector("h2")?.textContent?.trim() || "a table";
+        if (card - needed < 12) out.push(`${name} needs ${needed.toFixed(0)}px in a ${card.toFixed(0)}px card (under 12px spare)`);
+      }
+      return out;
+    });
+    return r.map((p) => `${at}: ${p}`);
+  }
+
+  async function batch8Widths(page: Page, context: BrowserContext, path: string) {
+    const { tables, problems } = await deskWidths(page, context, path);
+    for (const [w, open] of [
+      [768, false],
+      [1024, true],
+    ] as const) {
+      await context.clearCookies({ name: SIDEBAR_COOKIE });
+      if (open) await keepRailOpen(context, page);
+      await page.setViewportSize({ width: w, height: HEIGHT });
+      await page.goto(path);
+      await pageShown(page);
+      problems.push(...(await tooTight(page, `${path} at ${w}px${open ? " (rail kept open)" : ""}`)));
+    }
+    await context.clearCookies({ name: SIDEBAR_COOKIE });
+    return { tables, problems };
+  }
+
+  const BATCH8_LISTS: { role: Parameters<typeof signInAs>[1]; path: string }[] = [
+    { role: "doctor", path: "/doctor" },
+    { role: "nurse", path: "/nurse" },
+    { role: "doctor", path: "/emergency" },
+    { role: "doctor", path: "/doctor/inpatients" },
+    { role: "nurse", path: "/nurse/inpatients" },
+    { role: "front_desk", path: "/follow-ups?view=all" },
+  ];
+
+  for (const { role, path } of BATCH8_LISTS) {
+    test(`${path}: a table from 1024 to 1920, with the rail kept open and at 768 (12px spare), nothing cut off; nothing sideways at 390`, async ({
+      page,
+      context,
+    }) => {
+      await signInAs(page, role);
+      const { tables, problems } = await batch8Widths(page, context, path);
+      test.skip(tables === 0, `no table on ${path} in the current demo data`);
+      expect(problems).toEqual([]);
+    });
+  }
+
+  test("/patients/[id]?tab=investigations: Laboratory and Imaging are tables from 1024 to 1920, with the rail kept open and at 768 (12px spare); nothing sideways at 390", async ({
+    page,
+    context,
+  }) => {
+    await signInAs(page, "doctor");
+    const record = await busiestRecord(page);
+    test.skip(!record, "no patient with a visit in the current demo data");
+    const { tables, problems } = await batch8Widths(page, context, `${record}?tab=investigations`);
+    test.skip(tables === 0, "no lab or imaging order on the record in the current demo data");
     expect(problems).toEqual([]);
   });
 
@@ -884,8 +1074,8 @@ test.describe("nothing in a table is cut off", () => {
 
     const problems: string[] = [];
     let checked = 0;
-    for (const w of [...LAPTOPS, PHONE]) {
-      // D22: on a phone the list is stacked rows; nothing scrolls sideways there either.
+    for (const w of [...LAPTOPS, 768, PHONE]) {
+      // A table from 768 (Batch 8: from 660px of card); D22: on a phone the list is stacked rows, nothing sideways.
       const r = await check(page, path, w, true);
       problems.push(...r.problems);
       checked += r.checked;

@@ -25,6 +25,7 @@ import { AppointmentsToolbar, ViewToggle } from "./_components/toolbar";
 import { DaySummary, JustBookedNotice, WeekSummary } from "./_components/summary";
 import { CancelledPanel, DayGrid, type Booking } from "./_components/day-grid";
 import { WeekGrid, emptyWeekCell, type WeekCell } from "./_components/week-grid";
+import { DepartmentFilter } from "./_components/day/department-filter";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 
@@ -39,17 +40,23 @@ export const dynamic = "force-dynamic";
  * consultants down, days across, each cell how full that clinic is. A rolling
  * week rather than Monday to Sunday, because a booking desk looks ahead from
  * today, not back to the start of the calendar week.
+ *
+ * `?dept=` (a department's name) narrows the Day view's board, the timetable
+ * and the By consultant agenda, to that department's consultants, so a day
+ * with many doctors can be read without a sideways scroll. A read of the URL
+ * only: the page summary, the header's facts and the cancelled list stay the
+ * whole day's, and an unknown name shows every department, as with no filter.
  */
 export default async function AppointmentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ date?: string; booked?: string; view?: string; range?: string; status?: string }>;
+  searchParams: Promise<{ date?: string; booked?: string; view?: string; range?: string; status?: string; dept?: string }>;
 }) {
   const user = await requirePageAccess();
   await ensureSeeded();
   // Doctors read the schedule; only the roles bookAppointment accepts book.
   const canBook = canAct(user.role, "bookAppointment") && canAccess(user.role, "/appointments/new");
-  const { date, booked, view, range, status } = await searchParams;
+  const { date, booked, view, range, status, dept } = await searchParams;
   if (view === "week") return <WeekView date={date} canBook={canBook} />;
   if (view === "list") {
     await ensureSeeded();
@@ -68,7 +75,7 @@ export default async function AppointmentsPage({
   // Open slots are booking links only for consultants in an active specialty;
   // a deactivated one keeps its column and its bookings but takes no new ones.
   const offered = new Set((await getSpecialties({ activeOnly: true })).map((s) => s.name));
-  const doctors = (await db
+  const allDoctors = (await db
       .select()
       .from(consultant)
       .orderBy(asc(consultant.name)))
@@ -76,6 +83,13 @@ export default async function AppointmentsPage({
       (a, b) =>
         deptRank(a.department) - deptRank(b.department) || a.name.localeCompare(b.name)
     );
+  // The day's departments in column order, and the one the board is narrowed
+  // to (none, the whole board, when `dept` names no department on it).
+  const departments = [...new Set(allDoctors.map((c) => c.department))];
+  const shownDept = dept && departments.includes(dept) ? dept : undefined;
+  const doctors = shownDept ? allDoctors.filter((c) => c.department === shownDept) : allDoctors;
+  const shownIds = new Set(doctors.map((c) => c.id));
+  const shown = (consultantId: number) => shownIds.has(consultantId);
 
   const rows = await db
       .select({
@@ -103,11 +117,13 @@ export default async function AppointmentsPage({
   const cells = new Map<string, Booking>();
   const perConsultant = new Map<number, number>();
   for (const r of holding) {
+    if (!shown(r.consultantId)) continue;
     cells.set(`${r.consultantId}|${slotKey(r.slotAt)}`, r);
     perConsultant.set(r.consultantId, (perConsultant.get(r.consultantId) ?? 0) + 1);
   }
 
-  const capacity = doctors.length * SLOT_TIMES.length;
+  // The whole day's figures (the header and the summary) ...
+  const capacity = allDoctors.length * SLOT_TIMES.length;
   const bookedCount = holding.length;
   const count = (st: AppointmentStatus) => rows.filter((r) => r.status === st).length;
   const confirmed = count(CONFIRMED);
@@ -116,6 +132,12 @@ export default async function AppointmentsPage({
   const noShow = count(NO_SHOW);
   const awaiting = rows.filter((r) => AWAITING.includes(r.status as AppointmentStatus)).length;
   const justBooked = rows.find((r) => r.id === justBookedId);
+  // ... and the board's, for the consultants it shows (the same figures with no filter).
+  const shownCapacity = doctors.length * SLOT_TIMES.length;
+  const shownBooked = shownDept ? holding.filter((r) => shown(r.consultantId)).length : bookedCount;
+  const shownAwaiting = shownDept
+    ? rows.filter((r) => shown(r.consultantId) && AWAITING.includes(r.status as AppointmentStatus)).length
+    : awaiting;
 
   const groups: { department: string; span: number }[] = [];
   for (const c of doctors) {
@@ -130,17 +152,18 @@ export default async function AppointmentsPage({
     <>
       <AppointmentsToolbar
         view="day"
-        subtitle={`${weekday}, ${fmtDate(day)} · ${doctors.length} consultants · ${capacity} slots in the day`}
+        subtitle={`${weekday}, ${fmtDate(day)} · ${allDoctors.length} consultants · ${capacity} slots in the day`}
         day={day}
         today={today}
         canBook={canBook}
+        dept={shownDept}
       />
 
       {justBooked && (
         <JustBookedNotice
           id={justBooked.id}
           patientName={justBooked.patientName}
-          consultantName={doctors.find((c) => c.id === justBooked.consultantId)?.name}
+          consultantName={allDoctors.find((c) => c.id === justBooked.consultantId)?.name}
           slotLabel={slotLabel(slotKey(justBooked.slotAt))}
         />
       )}
@@ -165,12 +188,18 @@ export default async function AppointmentsPage({
         offered={offered}
         canBook={canBook}
         justBookedId={justBookedId}
-        bookedCount={bookedCount}
-        capacity={capacity}
-        awaiting={awaiting}
+        bookedCount={shownBooked}
+        capacity={shownCapacity}
+        awaiting={shownAwaiting}
+        department={shownDept}
+        filter={
+          departments.length > 1 ? (
+            <DepartmentFilter departments={departments} current={shownDept} date={date ? iso : undefined} />
+          ) : undefined
+        }
       />
 
-      {cancelled.length > 0 && <CancelledPanel cancelled={cancelled} doctors={doctors} />}
+      {cancelled.length > 0 && <CancelledPanel cancelled={cancelled} doctors={allDoctors} />}
     </>
   );
 }

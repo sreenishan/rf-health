@@ -104,7 +104,7 @@ export function Backlog({
 }) {
   return (
     <div className="flex items-center justify-between gap-[12px] py-[7px] text-body-sm">
-      <span className="min-w-0 truncate text-ink-2">{label}</span>
+      <span className="min-w-0 break-words text-ink-2">{label}</span>
       <span className="flex shrink-0 items-center gap-[10px]">
         <Progress
           size="sm"
@@ -253,7 +253,9 @@ export function TrendCaption({
 }) {
   return (
     <div className="mt-[8px] flex items-baseline justify-between gap-[12px] text-micro text-ink-3">
-      <span className="truncate">{left}</span>
+      {/* Wraps rather than ending in an ellipsis: on a phone a long caption (one that names the period) takes a
+          second line, and the figure on the right keeps its place. */}
+      <span className="min-w-0 break-words">{left}</span>
       {right && <span className="shrink-0 tnum">{right}</span>}
     </div>
   );

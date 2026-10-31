@@ -111,7 +111,7 @@ export function ClinicalMixPanel({ mix, range }: { mix: ClinicalMix; range: Date
               {shown.map((d) => (
                 <TR key={d.code}>
                   <TD className="text-label font-medium text-ink-2 tnum">{d.code}</TD>
-                  <TD className="truncate">
+                  <TD className="break-words">
                     {d.title}
                     {d.primary > 0 && (
                       <Badge tone="neutral" className="ml-[6px]">

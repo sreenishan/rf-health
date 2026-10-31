@@ -130,6 +130,8 @@ export function DayGrid({
   bookedCount,
   capacity,
   awaiting,
+  department,
+  filter,
 }: {
   day: Date;
   iso: string;
@@ -145,6 +147,10 @@ export function DayGrid({
   bookedCount: number;
   capacity: number;
   awaiting: number;
+  /** The department the board is narrowed to (`?dept=`), named beside the date; undefined for the whole day. */
+  department?: string;
+  /** The department chips, under the card's header (the page leaves them out when the day has one department). */
+  filter?: React.ReactNode;
 }) {
   const last = doctors.length - 1;
 
@@ -186,13 +192,18 @@ export function DayGrid({
     <DashCard>
       <CardHeader
         title="Consulting Day"
-        note={fmtDate(day)}
+        note={department ? `${department} · ${fmtDate(day)}` : fmtDate(day)}
         action={
           <span className="tnum text-label text-ink-3">
             {bookedCount} of {capacity} slots taken · {awaiting} still to arrive
           </span>
         }
       />
+
+      {/* A day with many doctors is read a department at a time: the chips
+          narrow the columns (and the agenda's rows) to one department, so its
+          consultants fit the card instead of scrolling sideways. */}
+      {filter}
 
       <DayAgenda
         iso={iso}

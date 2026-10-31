@@ -161,10 +161,10 @@ export default async function ResultEntryPage({
                       Patient
                     </TH>
                     <TH role="columnheader" className={INVESTIGATION_HEAD}>
-                      Investigation / Sample No.
+                      Investigation <span className="whitespace-nowrap">/ Sample</span> No.
                     </TH>
                     <TH role="columnheader" numeric className="w-[1%] whitespace-normal">
-                      Analytes / Entered
+                      <span className="whitespace-nowrap">Analytes /</span> Entered
                     </TH>
                     <TH role="columnheader" className="min-w-[96px]">
                       Abnormal
@@ -231,7 +231,7 @@ export default async function ResultEntryPage({
                       Patient
                     </TH>
                     <TH role="columnheader" className={INVESTIGATION_HEAD}>
-                      Investigation / Sample No.
+                      Investigation <span className="whitespace-nowrap">/ Sample</span> No.
                     </TH>
                     <TH role="columnheader">Specimen</TH>
                     <TH role="columnheader" className="w-[1%]">
@@ -351,7 +351,14 @@ async function CriticalResults() {
                 {orders.map((o) => (
                   <TR key={o.orderId} role="row" clickable className={cn(S.row, "relative")}>
                     <td role="cell" className={cell(ROOMY, { full: true })}>
-                      <PatientCell name={o.patientName} href={`/lab/results/${o.orderId}`} uhid={o.uhid} stretch />
+                      <PatientCell
+                        name={o.patientName}
+                        href={`/lab/results/${o.orderId}`}
+                        uhid={o.uhid}
+                        age={o.age}
+                        sex={o.sex}
+                        stretch
+                      />
                     </td>
                     <td role="cell" data-label="Investigation" className={cell(ROOMY, { label: true, full: true })}>
                       <span className="font-medium text-ink wrap-anywhere">{o.testName}</span>

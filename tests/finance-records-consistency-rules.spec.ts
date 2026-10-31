@@ -204,7 +204,8 @@ test("D-50 / D8: the wave's empty-state buttons and the coding save read in Titl
     [HISTORY, "/billing", "Go to Billable Encounters"],
     [PREAUTHS, "/insurance/claims", "Go to Claims"],
     [CLAIMS, "/insurance", "Go to Pre-Authorisation"],
-    // The billing login's way out of an empty Claims list (not a repeat, so primary).
+    // The billing login's way out of an empty Claims list (not a repeat; secondary all the same, as every
+    // empty-state action is: the owner's one rule, 30 Oct).
     [CLAIMS, "/billing", "Go to Billable Encounters"],
     [RECORDS, "/mrd/records", "Show All Chapters"],
   ];

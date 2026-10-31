@@ -173,7 +173,7 @@ export default async function WardIndentsPage({
               <THead role="rowgroup" className={cn(S.head, "bg-warn-soft [&_th]:border-warn-border")}>
                 <tr role="row">
                   <TH role="columnheader" className="min-w-[100px] whitespace-normal">
-                    Ward / Raised
+                    <span className="whitespace-nowrap">Ward /</span> Raised
                   </TH>
                   <TH role="columnheader" className="min-w-[112px]">
                     Drug

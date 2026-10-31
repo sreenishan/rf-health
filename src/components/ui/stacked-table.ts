@@ -32,13 +32,14 @@
  * settings rail goes above the list, which keeps the column's 679px). Without a scrollbar each is 15 to 17px wider.
  *
  * One set per breakpoint, every class written out in full so Tailwind's source scan finds it:
- *  - STACK_860: the patient record's full-width tabs (Visits, Prescriptions, Laboratory, Imaging, Follow-ups,
- *    Surgeries), the surgery list, the Admission Requests queue and the full-width vitals histories (the Ward
+ *  - STACK_860: the patient record's full-width tabs (Visits, Prescriptions, Follow-ups, Surgeries; Laboratory
+ *    and Imaging moved to STACK_660 in Batch 8), the surgery list, the Admission Requests queue and the full-width vitals histories (the Ward
  *    Chart, Record Vitals and the bed page). Their tables need 730 to 880px (a vitals history about 760px once a
  *    reading carries its Fever or Low SpO₂ pill); a 1024 window gives the card about 900px. Tables on a laptop
  *    window at the default rail; stacked records on a tablet and a phone.
  *  - STACK_660: every full-width worklist and ledger of the lab, radiology, pharmacy, billing, insurance and
- *    records desks and the Audit Log: a table from 660px of card, so on a 768 tablet, on every laptop window and
+ *    records desks, the Audit Log and the patient record's Investigations tab (Laboratory and Imaging, whose
+ *    report link sits under "Findings / Report" and "Impression / Report"): a table from 660px of card, so on a 768 tablet, on every laptop window and
  *    on the 1024 window with the labelled rail kept open (679px with a scrollbar), and stacked records on a phone.
  *    On a card under 860px the cells and headings sit on 8px sides instead of 12px; each list needs at most about
  *    660px there with long names and seven-figure amounts, at least 12px under that card (several lists hold a
