@@ -435,7 +435,7 @@ test("9: a registration text naming several allergies, converted as one of them,
   await form.locator('select[name="allergyType"]').selectOption("environmental");
   await form.locator('select[name="severity"]').selectOption("unknown");
   await form.getByRole("button", { name: "Add Allergy" }).click();
-  await doctor.waitForURL(new RegExp(`/patients/${a.id}\?tab=consents$`));
+  await doctor.waitForURL(new RegExp(`/patients/${a.id}\\?tab=consents$`));
   await pageShown(doctor);
   await expect(doctor.getByText(ALLERGY_MESSAGES.added)).toBeVisible();
   await expect(bannerItem(doctor, "Latex")).toBeVisible();
