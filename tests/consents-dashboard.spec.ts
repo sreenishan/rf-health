@@ -263,6 +263,23 @@ test("set-up: three synthetic patients; their consents, surgeries, valuables and
       values ($1, $2, $3, 'General Surgery', now() - interval '45 days', $4, 'fit', 'Fit for surgery', $5, now() - interval '45 days', 'Test Theatre (dashboard)', date_trunc('day', now()) + $6::interval, 60) returning id`;
     ids.s2 = await one(fit, [A, `Inguinal hernia repair ${RUN.slice(-4)}`, surgeon, "completed", doctorId, "-20 days 3 hours"]);
     ids.s3 = await one(fit, [A, `Excision of lipoma ${RUN.slice(-4)}`, surgeon, "scheduled", doctorId, "60 days 3 hours"]);
+    // Every case the app plans carries its status moves (surgery_event), which the case record's Status History draws
+    // and other specs read (surgery-record-redesign opens the first case on the list): these get the moves the app writes.
+    const E = `insert into ${T("surgery_event")} (surgery_id, from_status, to_status, detail, at, by_user)
+      select id, $2, $3, $4::jsonb, case $5 when 'planned' then created_at when 'decided' then decision_at else scheduled_at end, $6
+      from ${T("surgery")} where id = $1`;
+    type Move = [number, string | null, string, string | null, "planned" | "decided" | "done"];
+    const moves: Move[] = [
+      [ids.s1, null, "tentative", null, "planned"],
+      ...[ids.s2, ids.s3].flatMap((s): Move[] => [
+        [s, null, "tentative", null, "planned"],
+        [s, "tentative", "under_review", null, "decided"],
+        [s, "under_review", "fit", JSON.stringify({ decision: "fit" }), "decided"],
+        [s, "fit", "scheduled", null, "decided"],
+      ]),
+      [ids.s2, "scheduled", "completed", null, "done"],
+    ];
+    for (const [s, from, to, detail, when] of moves) await c.query(E, [s, from, to, detail, when, doctorId]);
     const P = `insert into ${T("procedure_consent")} (patient_id, created_by, created_at, surgery_id, procedure_name, purpose, benefits, risks, alternatives, consent_version, consent_text, doctor_user_id, status`;
     const pv = ["Treat the condition", "Relief of symptoms", "Bleeding, infection, pain", "Watchful waiting", PROCEDURE_CONSENT_ACK.version, PROCEDURE_CONSENT_ACK.text];
     const name = async (s: number) => String((await c.query(`select procedure_name from ${T("surgery")} where id = $1`, [s])).rows[0].procedure_name);
