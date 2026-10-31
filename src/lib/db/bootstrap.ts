@@ -79,6 +79,20 @@ export const WIPE_ORDER = [
   s.triage,
   s.followUp,
   s.appointment,
+  // Consents and patient history (0017). Each child before its parent:
+  // consent events before both consents, a procedure consent before its surgery,
+  // items before their declaration, revisions before their rows; all before
+  // surgery, admission, encounter, drug, app_user and patient.
+  s.consentEvent,
+  s.procedureConsent,
+  s.generalConsent,
+  s.valuablesItem,
+  s.valuablesDeclaration,
+  s.patientAllergyRevision,
+  s.patientAllergy,
+  s.medicationHistoryRevision,
+  s.medicationHistory,
+  s.reportDeliveryConsent,
   s.surgeryEvent,
   s.surgery,
   s.admission,
