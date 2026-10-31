@@ -1,7 +1,10 @@
 import { History } from "lucide-react";
-import { ACTION_LABEL, ENTITY_LABEL, type AuditEntry } from "@/lib/audit";
+import { ACTION_LABEL, ENTITY_LABEL, type AuditEntry, type Change } from "@/lib/audit";
 import { fmtDateTime } from "@/lib/utils";
 import { Badge, type Tone } from "@/components/ui/badge";
+import { APPOINTMENT_STATUS, ENCOUNTER_STATUS, LAB_ORDER_STATUS, RADIOLOGY_STATUS } from "@/lib/constants";
+import { FOLLOW_UP_STATUS } from "@/lib/follow-up";
+import { SURGERY_STATUS } from "@/lib/surgery";
 
 const ACTION_TONE: Record<string, Tone> = {
   updated: "info",
@@ -15,6 +18,32 @@ const ACTION_TONE: Record<string, Tone> = {
   corrected: "info",
   amended: "warn",
 };
+
+/**
+ * The words each record's status is shown in elsewhere in the app, by the
+ * audit entry's entity (a bill's status is its visit's). Display only: an
+ * entry stored with a raw status ("billed") reads as the app's label
+ * ("Billed"); a value with no label, or one already written in words, is
+ * shown as stored.
+ */
+const STATUS_WORDS: Record<string, Record<string, string>> = {
+  appointment: APPOINTMENT_STATUS,
+  bill: ENCOUNTER_STATUS,
+  encounter: ENCOUNTER_STATUS,
+  admission: ENCOUNTER_STATUS,
+  follow_up: FOLLOW_UP_STATUS,
+  surgery: SURGERY_STATUS,
+  lab_order: LAB_ORDER_STATUS,
+  radiology_order: RADIOLOGY_STATUS,
+};
+
+/** One change as people read it: a raw `status` field and its values in the app's words. */
+function readable(entity: string, c: Change): Change {
+  if (c.field !== "status") return c;
+  const words = STATUS_WORDS[entity];
+  const word = (v: string | null) => (v !== null && words && Object.hasOwn(words, v) ? words[v] : v);
+  return { field: "Status", from: word(c.from), to: word(c.to) };
+}
 
 /**
  * A record's change history: each correction with who made it, when, why, and
@@ -52,7 +81,7 @@ export function AuditTrail({
           {e.reason && <p className="mt-[2px] text-[12.5px] text-ink-3">Reason: {e.reason}</p>}
           {e.changes.length > 0 && (
             <dl className="mt-[8px] grid gap-[4px] rounded-[8px] border border-line bg-surface-3 px-[12px] py-[8px] text-[12.5px]">
-              {e.changes.map((c, i) => (
+              {e.changes.map((raw) => readable(e.entity, raw)).map((c, i) => (
                 <div key={i} className="grid grid-cols-[120px_1fr] gap-[8px] sm:grid-cols-[140px_1fr]">
                   <dt className="text-ink-3">{c.field}</dt>
                   <dd className="min-w-0 break-words">
