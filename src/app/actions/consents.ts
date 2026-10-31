@@ -15,13 +15,14 @@ import {
   one,
   patient,
   procedureConsent,
+  reportDeliveryConsent,
   surgery,
   valuablesDeclaration,
   valuablesItem,
 } from "@/lib/db";
 import { isUniqueViolation } from "@/lib/db/errors";
 import { authorize } from "@/lib/auth";
-import { VALUABLES_CUSTODIAN_ROLES, VALUABLES_PRINT_ROLES, canViewProcedureConsents } from "@/lib/access";
+import { REPORT_DELIVERY_PRINT_ROLES, VALUABLES_CUSTODIAN_ROLES, VALUABLES_PRINT_ROLES, canViewProcedureConsents } from "@/lib/access";
 import { flash } from "@/lib/flash";
 import { AlreadySubmitted, alreadySent, alreadySubmitted, claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
 import { parseId } from "@/lib/ids";
@@ -77,6 +78,17 @@ import {
   validateVoid,
   valuablesInput,
   valuablesNo,
+  DELIVERY_METHOD_LABEL,
+  DELIVERY_SCOPE_LABEL,
+  DELIVERY_STATUS_LABEL,
+  REPORT_DELIVERY_CONSENT,
+  REPORT_DELIVERY_MESSAGES,
+  canRevokeDelivery,
+  reportDeliveryInput,
+  reportDeliveryNo,
+  scopesOverlap,
+  validateDeliveryRevocation,
+  validateReportDelivery,
 } from "@/lib/consents";
 
 /**
@@ -106,6 +118,11 @@ import {
  * or a nurse records the list with the signed receipt and returns an item in
  * the hospital's custody; a nurse voids a declaration recorded in error. Its
  * history is the audit log (there is no consent_event for it).
+ *
+ * Report delivery consent (Phase 7, OD-6, B5, B9), after it: the front desk or
+ * a doctor records how the patient agrees to receive laboratory and imaging
+ * reports, and revokes it. Collect in person is the only method accepted;
+ * nothing is ever sent. Its history is the audit log too.
  */
 
 const str = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
@@ -532,17 +549,21 @@ export async function reconsentGeneral(fd: FormData) {
  * nothing for a consent that does not exist, nor for a procedure consent a
  * role may not view (the front desk, B5). A valuables receipt (Phase 4,
  * kind "valuables") is logged in the audit log only, for the roles that print
- * one (VALUABLES_PRINT_ROLES). Each click carries its own token, so a request
+ * one (VALUABLES_PRINT_ROLES); a report delivery consent (Phase 7, kind
+ * "report_delivery") likewise, for REPORT_DELIVERY_PRINT_ROLES. Each click
+ * carries its own token, so a request
  * sent again by the network is logged once.
  */
 export async function recordConsentPrinted(fd: FormData) {
   const user = await authorize(["front_desk", "doctor", "nurse", "mrd"]);
   const consentId = parseId(str(fd, "consentId"));
   const kind = str(fd, "kind");
-  if (!consentId || (kind !== "general" && kind !== "procedure" && kind !== "valuables")) return;
+  if (!consentId || (kind !== "general" && kind !== "procedure" && kind !== "valuables" && kind !== "report_delivery")) return;
   if (kind === "procedure" && !canViewProcedureConsents(user.role)) return;
   // A valuables receipt (Phase 4): logged for the roles that print one (B5), in the audit log only.
   if (kind === "valuables" && !(VALUABLES_PRINT_ROLES as readonly string[]).includes(user.role)) return;
+  // A report delivery consent (Phase 7): logged for the roles that print one (B5), in the audit log only.
+  if (kind === "report_delivery" && !(REPORT_DELIVERY_PRINT_ROLES as readonly string[]).includes(user.role)) return;
   const sent = submissionOf(fd, "recordConsentPrinted", user.id);
   try {
     await db.transaction(async (tx) => {
@@ -597,6 +618,28 @@ export async function recordConsentPrinted(fd: FormData) {
           patientId: row.patientId,
           action: "printed",
           summary: `Valuables receipt ${valuablesNo(consentId)} printed (${VALUABLES_STATUS_LABEL[row.status]})`,
+          changes: [],
+          reason: null,
+        });
+        return;
+      }
+      if (kind === "report_delivery") {
+        const row = await tx
+          .select({ id: reportDeliveryConsent.id, patientId: reportDeliveryConsent.patientId, status: reportDeliveryConsent.status })
+          .from(reportDeliveryConsent)
+          .where(eq(reportDeliveryConsent.id, consentId))
+          .for("share")
+          .then(first);
+        if (!row) return;
+        await claimSubmission(tx, sent);
+        await tx.insert(auditLog).values({
+          at: now,
+          userId: user.id,
+          entity: "report_delivery_consent",
+          entityId: consentId,
+          patientId: row.patientId,
+          action: "printed",
+          summary: `Report delivery consent ${reportDeliveryNo(consentId)} printed (${DELIVERY_STATUS_LABEL[row.status]})`,
           changes: [],
           reason: null,
         });
@@ -1409,5 +1452,185 @@ export async function voidValuables(fd: FormData) {
   }
   revalidateValuables(patientId, declarationId);
   await flash(VALUABLES_MESSAGES.voided);
+  redirect(back);
+}
+
+/* ── Report delivery consent (Phase 7; OD-6, OD-7, B5, B9) ──────────────── */
+
+const rdDetail = (consentId: number) => `/report-delivery/${consentId}`;
+const rdNew = (patientId: number) => `/patients/${patientId}/report-delivery/new`;
+
+function revalidateDelivery(patientId: number, consentId?: number) {
+  revalidatePath(`/patients/${patientId}`);
+  if (consentId) revalidatePath(rdDetail(consentId));
+}
+
+/**
+ * Record how the patient agrees to receive their reports (the front desk or a
+ * doctor, B5), from the signed paper form: which reports (laboratory, imaging,
+ * or all), the method, who signed (a guardian under 18 or for a patient who
+ * cannot consent, OD-20), when, and the staff attestation. Only an approved
+ * method is accepted (OD-6: collect in person); a post naming any other is
+ * refused with nothing written. Nothing is sent anywhere. The mobile number
+ * registered on the patient's record is kept with it, read here, never posted.
+ * One active consent per patient for each kind of report: refused while an
+ * active one covers any of the same reports ("all" covers both), under a lock
+ * on the patient's row so two at once give one, and the partial unique index
+ * holds the same.
+ */
+export async function recordReportDeliveryConsent(fd: FormData) {
+  const user = await authorize(["front_desk", "doctor"], "recordReportDeliveryConsent");
+  const patientId = parseId(str(fd, "patientId"));
+  if (!patientId) redirect("/patients");
+  const back = rdNew(patientId);
+  const sent = submissionOf(fd, "recordReportDeliveryConsent", user.id);
+
+  const person = await db.select({ id: patient.id, age: patient.age }).from(patient).where(eq(patient.id, patientId)).then(first);
+  if (!person) {
+    await flash(REPORT_DELIVERY_MESSAGES.notFound, "error");
+    redirect("/patients");
+  }
+  const now = new Date();
+  const checked = validateReportDelivery(reportDeliveryInput(fd), { patientAge: person.age, now });
+  if (!checked.ok) {
+    const message = firstError(checked.errors);
+    await flash(message === REPORT_DELIVERY_MESSAGES.methodNotAvailable ? message : `Not recorded. ${message}`, "error");
+    redirect(back);
+  }
+  const v = checked.value;
+
+  let outcome: { id: number } | { refused: string; to: string };
+  try {
+    outcome = await sentOnce(tab(patientId), () =>
+      db.transaction(async (tx): Promise<{ id: number } | { refused: string; to: string }> => {
+        // The patient, locked against a second report delivery consent recorded at the same moment
+        // (no key update: it never blocks a row that only refers to the patient).
+        const locked = await tx
+          .select({ id: patient.id, phone: patient.phone })
+          .from(patient)
+          .where(eq(patient.id, patientId))
+          .for("no key update")
+          .then(first);
+        if (!locked) return { refused: REPORT_DELIVERY_MESSAGES.notFound, to: "/patients" };
+        const active = await tx
+          .select({ id: reportDeliveryConsent.id, scope: reportDeliveryConsent.scope })
+          .from(reportDeliveryConsent)
+          .where(and(eq(reportDeliveryConsent.patientId, patientId), eq(reportDeliveryConsent.status, "active")));
+        const clash = active.find((a) => scopesOverlap(a.scope, v.scope));
+        if (clash) return { refused: REPORT_DELIVERY_MESSAGES.scopeOnFile, to: rdDetail(clash.id) };
+        await claimSubmission(tx, sent);
+        const contact = locked.phone.trim() || null;
+        const row = await tx
+          .insert(reportDeliveryConsent)
+          .values({
+            patientId,
+            createdAt: now,
+            createdBy: user.id,
+            scope: v.scope,
+            method: v.method,
+            contactSnapshot: contact,
+            status: "active",
+            consentVersion: REPORT_DELIVERY_CONSENT.version,
+            consentText: REPORT_DELIVERY_CONSENT.text,
+            signerType: v.signerType,
+            signerName: v.signerName,
+            guardianRelationship: v.guardianRelationship,
+            guardianReason: v.guardianReason,
+            signedAt: v.signedAt,
+            attestedBy: user.id,
+          })
+          .returning({ id: reportDeliveryConsent.id })
+          .then(one);
+        await tx.insert(auditLog).values({
+          at: now,
+          userId: user.id,
+          entity: "report_delivery_consent",
+          entityId: row.id,
+          patientId,
+          action: "created",
+          summary: `Report delivery consent ${reportDeliveryNo(row.id)} recorded: ${DELIVERY_SCOPE_LABEL[v.scope]}, ${DELIVERY_METHOD_LABEL[v.method]}, signed by ${SIGNER_LABEL[v.signerType]} ${v.signerName} on ${fmtDateTime(v.signedAt)} (wording ${REPORT_DELIVERY_CONSENT.version})`,
+          changes: [
+            { field: "Reports", from: null, to: DELIVERY_SCOPE_LABEL[v.scope] },
+            { field: "Method", from: null, to: DELIVERY_METHOD_LABEL[v.method] },
+            ...(v.guardianReason ? [{ field: "Guardian", from: null, to: `${v.guardianRelationship} (${GUARDIAN_REASON_LABEL[v.guardianReason]})` }] : []),
+          ],
+          reason: null,
+        });
+        return { id: row.id };
+      })
+    );
+  } catch (e) {
+    // Recorded by someone else for the same reports at the same moment: the one-active-scope index refused the second.
+    if (!isUniqueViolation(e)) throw e;
+    outcome = { refused: REPORT_DELIVERY_MESSAGES.scopeOnFile, to: tab(patientId) };
+  }
+
+  if ("refused" in outcome) {
+    if (await alreadySubmitted(sent)) await alreadySent(tab(patientId));
+    await flash(outcome.refused, "error");
+    redirect(outcome.to);
+  }
+  revalidateDelivery(patientId, outcome.id);
+  await flash(REPORT_DELIVERY_MESSAGES.recorded);
+  redirect(rdDetail(outcome.id));
+}
+
+/**
+ * Revoke a report delivery consent (the front desk or a doctor, B5), with the
+ * reason. It applies from that moment; the consent stays on record, revoked,
+ * and prints with REVOKED across it. Reports are still handed over in person.
+ */
+export async function revokeReportDeliveryConsent(fd: FormData) {
+  const user = await authorize(["front_desk", "doctor"], "revokeReportDeliveryConsent");
+  const consentId = parseId(str(fd, "consentId"));
+  const patientId = parseId(str(fd, "patientId"));
+  if (!consentId || !patientId) redirect("/patients");
+  const back = rdDetail(consentId);
+  const sent = submissionOf(fd, "revokeReportDeliveryConsent", user.id);
+  const reason = str(fd, "revokeReason");
+  const checked = validateDeliveryRevocation({ reason });
+  if (!checked.ok) {
+    await flash(`Not revoked. ${firstError(checked.errors)}`, "error");
+    redirect(back);
+  }
+
+  const now = new Date();
+  const outcome = await sentOnce(back, () =>
+    db.transaction(async (tx): Promise<"done" | "stale" | "missing"> => {
+      const row = await tx
+        .select({ id: reportDeliveryConsent.id, patientId: reportDeliveryConsent.patientId, status: reportDeliveryConsent.status })
+        .from(reportDeliveryConsent)
+        .where(eq(reportDeliveryConsent.id, consentId))
+        .for("update")
+        .then(first);
+      if (!row || row.patientId !== patientId) return "missing";
+      if (!canRevokeDelivery(row)) return "stale";
+      await claimSubmission(tx, sent);
+      await tx
+        .update(reportDeliveryConsent)
+        .set({ status: "revoked", revokedAt: now, revokedBy: user.id, revokeReason: reason })
+        .where(and(eq(reportDeliveryConsent.id, consentId), eq(reportDeliveryConsent.status, "active")));
+      await tx.insert(auditLog).values({
+        at: now,
+        userId: user.id,
+        entity: "report_delivery_consent",
+        entityId: consentId,
+        patientId,
+        action: "revoked",
+        summary: `Report delivery consent ${reportDeliveryNo(consentId)} revoked`,
+        changes: [{ field: "Status", from: DELIVERY_STATUS_LABEL.active, to: DELIVERY_STATUS_LABEL.revoked }],
+        reason,
+      });
+      return "done";
+    })
+  );
+
+  if (outcome !== "done") {
+    if (await alreadySubmitted(sent)) await alreadySent(back);
+    await flash(outcome === "missing" ? REPORT_DELIVERY_MESSAGES.notFound : REPORT_DELIVERY_MESSAGES.stale, "error");
+    redirect(back);
+  }
+  revalidateDelivery(patientId, consentId);
+  await flash(REPORT_DELIVERY_MESSAGES.revoked);
   redirect(back);
 }

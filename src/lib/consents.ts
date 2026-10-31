@@ -1070,3 +1070,231 @@ export const VALUABLES_MESSAGES = {
   admissionNotFound: "This admission could not be found for this patient. Nothing was recorded.",
   badCustodian: "The custodian must be an active front desk or nursing login. Nothing was recorded.",
 } as const;
+
+/* ── Report delivery consent (Phase 7; OD-6, OD-7, B9) ───────────────────── */
+/*
+ * Owner decisions of 31 Oct 2026 ("approve all recommendations"):
+ *  - OD-6  Record the patient's choice only. Collect in person is the one
+ *          method in use; an SMS link to the registered mobile, email and a
+ *          patient portal are shown as not available yet and cannot be chosen.
+ *          Nothing is sent anywhere: there is no outbox, no link and no token.
+ *  - OD-7  A report delivery consent stays in force until it is revoked.
+ *  - B5    The front desk and doctors record and revoke it; nurses, medical
+ *          records and the administrator read it; the laboratory and
+ *          radiology see the method only, on the order's own screen.
+ * One active consent per patient for each kind of report: laboratory,
+ * imaging, or all reports (which covers both). The mobile number registered
+ * at the time is kept with it, read from the patient's record, never typed.
+ */
+
+/** The patient's agreement printed on the form (OD-19: a draft). */
+export const REPORT_DELIVERY_CONSENT = {
+  version: "report-delivery-v1-draft",
+  title: "Report Delivery Consent",
+  text: [
+    `${DRAFT_MARK} (version report-delivery-v1-draft). This wording is a placeholder and has not been approved by the hospital.`,
+    "I have chosen how I will receive the reports named on this form.",
+    "Reports are handed over in person, at the hospital, to me or to the person I name. The hospital does not send reports by SMS, email or a patient portal at present.",
+    "I may change or revoke this choice at any time. Revoking it applies from that moment.",
+  ].join("\n"),
+} as const;
+
+/** Every method the table allows, in the order the form shows them. */
+export const DELIVERY_METHODS = ["collect_in_person", "registered_mobile_sms_link", "registered_email", "patient_portal"] as const;
+export type DeliveryMethod = (typeof DELIVERY_METHODS)[number];
+
+export const DELIVERY_METHOD_LABEL: Record<DeliveryMethod, string> = {
+  collect_in_person: "Collect in person",
+  registered_mobile_sms_link: "SMS link to the registered mobile",
+  registered_email: "Email to the registered address",
+  patient_portal: "Patient portal",
+};
+
+export const DELIVERY_METHOD_HINT: Record<DeliveryMethod, string> = {
+  collect_in_person: "The patient, or the person they name, collects the report at the hospital.",
+  registered_mobile_sms_link: "Needs an SMS service the hospital does not have yet.",
+  registered_email: "Needs an email service and an email address on the patient's record.",
+  patient_portal: "Needs a patient portal, which the hospital does not have yet.",
+};
+
+/** OD-6: the methods a consent may record now. Anything else is shown, not offered, and refused if posted. */
+export const APPROVED_DELIVERY_METHODS: readonly DeliveryMethod[] = ["collect_in_person"];
+
+/** What an unapproved method says beside it. */
+export const NOT_AVAILABLE_YET = "Not available yet";
+
+export function deliveryMethodApproved(method: string): method is DeliveryMethod {
+  return (APPROVED_DELIVERY_METHODS as readonly string[]).includes(method);
+}
+
+/** The line every recorded preference carries while in-person handover is the only method (B9). */
+export const DELIVERY_RECORDED_LINE = "Preference recorded – reports are handed over in person";
+
+export const DELIVERY_SCOPES = ["lab", "radiology", "all"] as const;
+export type DeliveryScope = (typeof DELIVERY_SCOPES)[number];
+
+export const DELIVERY_SCOPE_LABEL: Record<DeliveryScope, string> = {
+  lab: "Laboratory reports",
+  radiology: "Imaging reports",
+  all: "All reports (laboratory and imaging)",
+};
+
+/** Two scopes cover a report in common: the same one, or either is "all". One active consent may hold it. */
+export function scopesOverlap(a: DeliveryScope, b: DeliveryScope): boolean {
+  return a === b || a === "all" || b === "all";
+}
+
+/** Does a consent of this scope cover a laboratory or imaging report? */
+export function scopeCovers(scope: DeliveryScope, kind: "lab" | "radiology"): boolean {
+  return scope === kind || scope === "all";
+}
+
+/** The scopes still free for a patient whose active consents have these scopes. */
+export function freeScopes(active: readonly DeliveryScope[]): DeliveryScope[] {
+  return DELIVERY_SCOPES.filter((s) => !active.some((a) => scopesOverlap(a, s)));
+}
+
+export type DeliveryStatus = "active" | "revoked";
+export const DELIVERY_STATUS_LABEL: Record<DeliveryStatus, string> = { active: "Active", revoked: "Revoked" };
+export const DELIVERY_STATUS_TONE: Record<DeliveryStatus, Tone> = { active: "ok", revoked: "critical" };
+/** A revoked consent prints with this across it, never as a clean copy. */
+export const DELIVERY_WATERMARK: Record<DeliveryStatus, string | null> = { active: null, revoked: "REVOKED – not valid" };
+
+/** What the form posts, as plain strings ("on" for a ticked box). */
+export type ReportDeliveryInput = {
+  version: string;
+  scope: string;
+  method: string;
+  signerType: string;
+  signerName: string;
+  guardianRelationship: string;
+  guardianReason: string;
+  cannotConsent: string;
+  signedAt: string;
+  attested: string;
+};
+
+export type ReportDeliveryValue = {
+  scope: DeliveryScope;
+  method: DeliveryMethod;
+  signerType: SignerType;
+  signerName: string;
+  guardianRelationship: string | null;
+  guardianReason: GuardianReason | null;
+  signedAt: Date;
+};
+
+export function reportDeliveryInput(fd: Pick<FormData, "get">): ReportDeliveryInput {
+  const s = (k: string) => String(fd.get(k) ?? "").trim();
+  return {
+    version: s("version"),
+    scope: s("scope"),
+    method: s("method"),
+    signerType: s("signerType"),
+    signerName: s("signerName"),
+    guardianRelationship: s("guardianRelationship"),
+    guardianReason: s("guardianReason"),
+    cannotConsent: s("cannotConsent"),
+    signedAt: s("signedAt"),
+    attested: s("attested"),
+  };
+}
+
+/**
+ * Check a report delivery consent: the wording of the day; an approved method
+ * only (OD-6: a method not yet available is refused, whatever was posted);
+ * which reports it covers; who signed (a guardian under 18 or for a patient
+ * who cannot consent, OD-20, with the relationship and reason); when, not in
+ * the future nor more than a day ago; and the staff attestation.
+ */
+export function validateReportDelivery(
+  input: ReportDeliveryInput,
+  ctx: { patientAge: number; now: Date }
+): { ok: true; value: ReportDeliveryValue } | { ok: false; errors: FieldErrors } {
+  const errors: FieldErrors = {};
+  if (input.version !== REPORT_DELIVERY_CONSENT.version) {
+    errors.version = "The consent wording has changed since this form was opened. Reload the page and record it on the current wording.";
+    return { ok: false, errors };
+  }
+  if (!(DELIVERY_METHODS as readonly string[]).includes(input.method)) {
+    errors.method = "Choose how the reports are to be handed over.";
+  } else if (!deliveryMethodApproved(input.method)) {
+    errors.method = REPORT_DELIVERY_MESSAGES.methodNotAvailable;
+    return { ok: false, errors };
+  }
+  const scope = (DELIVERY_SCOPES as readonly string[]).includes(input.scope) ? (input.scope as DeliveryScope) : null;
+  if (!scope) errors.scope = "Choose which reports this covers.";
+
+  const signerType = (SIGNER_TYPES as readonly string[]).includes(input.signerType) ? (input.signerType as SignerType) : null;
+  if (!signerType) errors.signerType = "Choose who signed: the patient or a guardian.";
+  if (!input.signerName) errors.signerName = "Enter the name of the person who signed.";
+  else if (input.signerName.length > NAME_MAX) errors.signerName = `Keep the name under ${NAME_MAX} characters.`;
+  const needsGuardian = guardianRequired(ctx.patientAge, input.cannotConsent === "on");
+  if (signerType === "patient" && needsGuardian) {
+    errors.signerType =
+      ctx.patientAge < GUARDIAN_AGE
+        ? `The patient's recorded age is ${ctx.patientAge}. Under ${GUARDIAN_AGE}, a guardian signs.`
+        : "The patient is marked as unable to consent. A guardian signs.";
+  }
+  let guardianReason: GuardianReason | null = null;
+  if (signerType === "guardian") {
+    if (!input.guardianRelationship) errors.guardianRelationship = "Enter the guardian's relationship to the patient.";
+    else if (input.guardianRelationship.length > NAME_MAX) errors.guardianRelationship = `Keep the relationship under ${NAME_MAX} characters.`;
+    guardianReason = (GUARDIAN_REASONS as readonly string[]).includes(input.guardianReason) ? (input.guardianReason as GuardianReason) : null;
+    if (!guardianReason) errors.guardianReason = "Choose why a guardian signed.";
+    else if (guardianReason === "minor" && ctx.patientAge >= GUARDIAN_AGE) {
+      errors.guardianReason = `The patient's recorded age is ${ctx.patientAge}, not a minor. Choose the reason a guardian signed.`;
+    } else if (guardianReason !== "minor" && !needsGuardian) {
+      errors.guardianReason = "Tick that the patient cannot consent for themselves when a guardian signs for an adult.";
+    }
+  }
+
+  const signedAt = parseDatetimeLocal(input.signedAt);
+  if (!signedAt) errors.signedAt = "Enter when the form was signed, as a date and time.";
+  else if (signedAt.getTime() > ctx.now.getTime() + SIGNED_FUTURE_SLACK_MS) errors.signedAt = "The signing time cannot be in the future.";
+  else if (signedAt.getTime() < ctx.now.getTime() - SIGNED_BEFORE_CREATED_MS) {
+    errors.signedAt = "The signing time is more than a day ago. Check the date on the paper form.";
+  }
+  if (input.attested !== "on") errors.attested = "Confirm that the form was signed in your presence.";
+
+  if (Object.keys(errors).length || !scope || !signerType || !signedAt) return { ok: false, errors };
+  return {
+    ok: true,
+    value: {
+      scope,
+      method: input.method as DeliveryMethod,
+      signerType,
+      signerName: input.signerName,
+      guardianRelationship: signerType === "guardian" ? input.guardianRelationship : null,
+      guardianReason: signerType === "guardian" ? guardianReason : null,
+      signedAt,
+    },
+  };
+}
+
+/** A revocation: the reason, required. */
+export function validateDeliveryRevocation(input: { reason: string }): { ok: true } | { ok: false; errors: FieldErrors } {
+  if (!input.reason) return { ok: false, errors: { reason: "Give the reason the consent is revoked." } };
+  if (input.reason.length > REASON_MAX) return { ok: false, errors: { reason: `Keep the reason under ${REASON_MAX} characters.` } };
+  return { ok: true };
+}
+
+/** May it be revoked? While it is active. */
+export function canRevokeDelivery(row: { status: DeliveryStatus }): boolean {
+  return row.status === "active";
+}
+
+/** "RD-000123": a report delivery consent's number on screen and on paper. */
+export function reportDeliveryNo(id: number): string {
+  return `RD-${String(id).padStart(6, "0")}`;
+}
+
+export const REPORT_DELIVERY_MESSAGES = {
+  recorded: `${DELIVERY_RECORDED_LINE}. Nothing is sent by SMS, email or a portal.`,
+  methodNotAvailable: "That delivery method is not available yet. Reports are handed over in person; nothing was recorded.",
+  scopeOnFile:
+    "A report delivery consent covering these reports is already active for this patient. Revoke it first to record a new one. Nothing was recorded.",
+  revoked: "Report delivery consent revoked. It no longer applies from now; reports are still handed over in person.",
+  stale: "This consent was changed by someone else since this page was opened. Nothing was recorded; check its status below.",
+  notFound: "This consent could not be found for this patient. Nothing was recorded.",
+} as const;

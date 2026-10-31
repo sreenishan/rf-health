@@ -151,6 +151,8 @@ export const ACTION_SCREENS: readonly { pattern: RegExp; action: ActionName }[] 
   // An allergy and a medicine are added by the front desk, doctors and nurses (B5, OD-9, Phase 5).
   { pattern: /^\/patients\/\d+\/allergies\/new$/, action: "addAllergy" },
   { pattern: /^\/patients\/\d+\/medications\/new$/, action: "addMedicationHistory" },
+  // A report delivery consent is recorded by the front desk and doctors (B5, OD-6, Phase 7).
+  { pattern: /^\/patients\/\d+\/report-delivery\/new$/, action: "recordReportDeliveryConsent" },
 ];
 
 /* ── Consents and patient history (owner decisions OD-2, OD-12, OD-12b, OD-14; 31 Oct 2026) ── */
@@ -219,6 +221,21 @@ export const ALLERGY_VIEW_ROLES: readonly Role[] = ["front_desk", "doctor", "nur
 /** Who may open the medication history and a medicine on it (B5, Phase 5): the allergy roles and medical records. */
 export const MEDICATION_VIEW_ROLES: readonly Role[] = ["front_desk", "doctor", "nurse", "pharmacy", "mrd", "admin"];
 
+/**
+ * Who may open a report delivery consent (B5, Phase 7, the V column): the
+ * front desk, doctors, nurses, medical records and the administrator. The
+ * laboratory and radiology see the method only, on the order's own screen;
+ * pharmacy, billing and insurance never see it.
+ */
+export const REPORT_DELIVERY_VIEW_ROLES: readonly Role[] = ["front_desk", "doctor", "nurse", "mrd", "admin"];
+
+/** Who may print a report delivery consent form: CONSENT_PRINT_ROLES (OD-14) that may also view one (B5). */
+export const REPORT_DELIVERY_PRINT_ROLES: readonly Role[] = CONSENT_PRINT_ROLES.filter((r) => REPORT_DELIVERY_VIEW_ROLES.includes(r));
+
+export function canViewReportDelivery(role: string | null | undefined): boolean {
+  return !!role && (REPORT_DELIVERY_VIEW_ROLES as readonly string[]).includes(role);
+}
+
 export function canViewAllergies(role: string | null | undefined): boolean {
   return !!role && (ALLERGY_VIEW_ROLES as readonly string[]).includes(role);
 }
@@ -231,7 +248,8 @@ export function canViewMedications(role: string | null | undefined): boolean {
  * The sections of the record's "Consents & History" tab a role is shown
  * (OD-12): the general consent to CONSENT_VIEW_ROLES, the procedure consents
  * to PROCEDURE_CONSENT_ROLES (B5), the valuables declarations to
- * VALUABLES_VIEW_ROLES (B5, Phase 4); the allergy list to ALLERGY_VIEW_ROLES
+ * VALUABLES_VIEW_ROLES (B5, Phase 4), the report delivery consents to
+ * REPORT_DELIVERY_VIEW_ROLES (B5, Phase 7); the allergy list to ALLERGY_VIEW_ROLES
  * and the medication history to MEDICATION_VIEW_ROLES (Phase 5), so pharmacy
  * is shown those two sections only. A role with no section is not shown the
  * tab, and its data is never read for it.
@@ -242,6 +260,7 @@ export function consentTabSections(role: string | null | undefined): {
   generalConsent: boolean;
   procedureConsent: boolean;
   valuables: boolean;
+  reportDelivery: boolean;
 } {
   return {
     allergies: canViewAllergies(role),
@@ -249,6 +268,7 @@ export function consentTabSections(role: string | null | undefined): {
     generalConsent: canViewConsents(role),
     procedureConsent: canViewProcedureConsents(role),
     valuables: canViewValuables(role),
+    reportDelivery: canViewReportDelivery(role),
   };
 }
 
@@ -269,6 +289,8 @@ const NARROWER: { pattern: RegExp; roles: readonly string[] }[] = [
   // An allergy and a medicine on the history (B5, Phase 5; each action also checks its own roles).
   { pattern: /^\/allergies\/\d+$/, roles: ALLERGY_VIEW_ROLES },
   { pattern: /^\/medications\/\d+$/, roles: MEDICATION_VIEW_ROLES },
+  // A report delivery consent: view and revoke (B5, Phase 7; each action also checks its own roles).
+  { pattern: /^\/report-delivery\/\d+$/, roles: REPORT_DELIVERY_VIEW_ROLES },
 ];
 
 /* ── Need-to-know, stage 1 (owner decision D-10, option B; 19 and 21 Oct 2026; P0-16) ── */
@@ -302,6 +324,8 @@ const PROCEDURE_CONSENT_PRINT = /^\/print\/consent-procedure\/[^/]+$/;
 const CONSENT_PRINT = /^\/print\/consent-[^/]+\/[^/]+$/;
 /** A valuables receipt (B5, Phase 4): VALUABLES_PRINT_ROLES only. */
 const VALUABLES_PRINT = /^\/print\/valuables-receipt\/[^/]+$/;
+/** A report delivery consent form (OD-14, B5, Phase 7): REPORT_DELIVERY_PRINT_ROLES only. */
+const REPORT_DELIVERY_PRINT = /^\/print\/report-delivery\/[^/]+$/;
 /** Every other printed document: any signed-in role prints it (until D-10 stage 2). */
 const PRINTED = /^\/print\//;
 
@@ -313,13 +337,15 @@ const PRINTED = /^\/print\//;
  * somewhere). A printed document: a bill for BILL_PRINT_ROLES only (D-10), a
  * consent form for CONSENT_PRINT_ROLES only (OD-14; a procedure consent's
  * for PROCEDURE_CONSENT_PRINT_ROLES, B5), a valuables receipt for
- * VALUABLES_PRINT_ROLES (B5), any other for every signed-in role.
+ * VALUABLES_PRINT_ROLES (B5), a report delivery consent for
+ * REPORT_DELIVERY_PRINT_ROLES (B5, Phase 7), any other for every signed-in role.
  */
 export function canAccess(role: string, pathname: string): boolean {
   if (BILL_PRINT.test(pathname)) return (BILL_PRINT_ROLES as readonly string[]).includes(role);
   if (PROCEDURE_CONSENT_PRINT.test(pathname)) return (PROCEDURE_CONSENT_PRINT_ROLES as readonly string[]).includes(role);
   if (CONSENT_PRINT.test(pathname)) return (CONSENT_PRINT_ROLES as readonly string[]).includes(role);
   if (VALUABLES_PRINT.test(pathname)) return (VALUABLES_PRINT_ROLES as readonly string[]).includes(role);
+  if (REPORT_DELIVERY_PRINT.test(pathname)) return (REPORT_DELIVERY_PRINT_ROLES as readonly string[]).includes(role);
   if (PRINTED.test(pathname)) return true;
   const actionScreen = ACTION_SCREENS.find((s) => s.pattern.test(pathname));
   if (actionScreen) return canAct(role, actionScreen.action);

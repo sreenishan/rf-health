@@ -49,6 +49,11 @@ export const ACTION_ROLES = {
   recordValuables: ["front_desk", "nurse"],
   returnValuablesItem: ["front_desk", "nurse"],
   voidValuables: ["nurse"],
+  // consents.ts, report delivery consent (B5, OD-6, Phase 7): the front desk
+  // and doctors record and revoke the patient's choice; nurses, medical
+  // records and the administrator read it. The administrator is refused both.
+  recordReportDeliveryConsent: ["front_desk", "doctor"],
+  revokeReportDeliveryConsent: ["front_desk", "doctor"],
   // patient-history.ts, allergy list and medication history (B5, OD-9, OD-16):
   // the front desk, doctors and nurses add and correct a row and mark one
   // entered in error; only a doctor verifies or refutes one. Pharmacy, medical
@@ -180,6 +185,8 @@ export const CLINICAL_ACTIONS = [
   "recordValuables",
   "returnValuablesItem",
   "voidValuables",
+  "recordReportDeliveryConsent",
+  "revokeReportDeliveryConsent",
   // patient-history.ts (B5: the administrator reads the allergy list and medication history, never writes them)
   "addAllergy",
   "updateAllergy",
