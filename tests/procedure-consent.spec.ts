@@ -103,6 +103,8 @@ let s1 = "";
 let s2 = "";
 let s3 = "";
 let c1 = "";
+/** Test 6's accepted consent, used once its surgery is completed (test 7 renames that surgery). */
+let used = "";
 let c2 = "";
 
 const ADDRESS = "No. 21, Nehru Street, Tambaram, Chennai 600045";
@@ -416,6 +418,7 @@ test("6: revoked before the surgery, then replaced, signed and accepted; once th
   await page.waitForURL((u) => /\/consents\/procedure\/\d+$/.test(u.pathname) && !u.pathname.endsWith(`/${c1}`));
   await pageShown(page);
   const c3 = /\/consents\/procedure\/(\d+)$/.exec(page.url())![1];
+  used = c3;
   await signAsDoctor(page);
   await (await fillProcedureAcceptance(page, { signer: "patient", name: p.name, witness: "Shanthi Krishnan" })).getByRole("button", { name: "Record Acceptance" }).click();
   await page.waitForLoadState("load");
@@ -460,4 +463,30 @@ test("6: revoked before the surgery, then replaced, signed and accepted; once th
   await page.goto(`/patients/${p.id}/consents/procedure/new?surgery=${s1}`);
   await pageShown(page);
   await expect(page.locator("[data-consent-refused]")).toContainText(PROCEDURE_MESSAGES.surgeryCompleted);
+});
+
+test("7: a completed surgery whose procedure was changed after the consent: never a clean 'used', and it prints PROCEDURE CHANGED", async ({ page }) => {
+  test.skip(!DB, NO_DB);
+  expect(used, "test 6 left a used consent").not.toBe("");
+  const renamed = `Laparoscopic appendicectomy ${RUN.slice(-4)}`;
+  await withClient((c) => c.query(`update ${T("surgery")} set procedure_name = $1 where id = $2`, [renamed, Number(s1)]));
+  try {
+    await signInAs(page, "doctor");
+    await page.goto(`/surgeries/${s1}`);
+    await pageShown(page);
+    await expect(consentPanel(page).locator("[data-procedure-consent-status]")).toHaveText("Accepted – procedure changed");
+    await expect(consentPanel(page).locator("[data-procedure-changed]")).toContainText(`Written for ${S1}; the surgery is now ${renamed}.`);
+    await open(page, used);
+    await expect(procedureStatusOn(page)).toHaveText("Accepted – procedure changed");
+    await expect(page.locator("[data-procedure-changed-notice]")).toContainText(`Written for ${S1}; the surgery is now ${renamed}.`);
+    await expect(page.getByText(/^Used for the surgery on /), "not shown as used for it").toHaveCount(0);
+    await page.goto(`/print/consent-procedure/${used}`);
+    await pageShown(page);
+    await expect(page.locator("[data-print-watermark]")).toHaveAttribute("data-print-watermark", "PROCEDURE CHANGED – not valid for the surgery performed");
+    await page.goto(`/patients/${p.id}?tab=consents`);
+    await pageShown(page);
+    await expect(page.locator('[data-procedure-consent-status="used_changed"]').first()).toBeVisible();
+  } finally {
+    await withClient((c) => c.query(`update ${T("surgery")} set procedure_name = $1 where id = $2`, [S1, Number(s1)]));
+  }
 });

@@ -134,7 +134,7 @@ export default async function ProcedureConsentPage({ params }: { params: Promise
           Read only. Doctors and nurses record procedure consents; your role views and prints them.
         </ReadOnlyNotice>
 
-        {c.changed && (c.shown === "pending" || c.shown === "accepted" || c.shown === "expired") && (
+        {c.changed && (c.shown === "pending" || c.shown === "accepted" || c.shown === "expired" || c.shown === "used_changed") && (
           <Notice tone="warn" title={PROCEDURE_MESSAGES.procedureChanged} data-procedure-changed-notice>
             Written for {c.procedureName}; the surgery is now {s.procedureName}. This consent does not cover it.
           </Notice>
@@ -173,7 +173,7 @@ export default async function ProcedureConsentPage({ params }: { params: Promise
             {c.signedAt && <RailRow label="Signed on paper" value={fmtDateTime(c.signedAt)} />}
             {c.attestedByName && <RailRow label="Signed in the presence of" value={c.attestedByName} />}
             {c.paperFormRef && <RailRow label="Paper form reference" value={c.paperFormRef} />}
-            {c.validUntil && c.shown !== "used" && (
+            {c.validUntil && c.shown !== "used" && c.shown !== "used_changed" && (
               <RailRow label="Valid until" value={fmtDate(c.validUntil)} tone={c.shown === "expired" ? "warn" : "default"} />
             )}
             {c.decidedAt && (

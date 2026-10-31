@@ -218,6 +218,8 @@ export function procedureStatusLine(c: ProcedureConsentView): string {
       return `Valid for this surgery until ${fmtDate(c.validUntil)}, unless revoked.`;
     case "used":
       return `Used for the surgery on ${fmtDate(c.surgery.scheduledAt ?? c.surgery.statusAt)}.`;
+    case "used_changed":
+      return `Not valid for the surgery performed on ${fmtDate(c.surgery.scheduledAt ?? c.surgery.statusAt)}: the procedure was changed after this consent was written.`;
     case "surgery_cancelled":
       return "The surgery was cancelled. This consent covers no other surgery.";
     case "expired":
@@ -231,9 +233,9 @@ export function procedureStatusLine(c: ProcedureConsentView): string {
   }
 }
 
-/** "Procedure changed since consent – new consent needed", where it still matters (pending, accepted or expired). */
+/** "Procedure changed since consent – new consent needed", where it still matters (pending, accepted, expired, or a completed surgery it did not cover). */
 export function ProcedureChangedNote({ c }: { c: ProcedureConsentView }) {
-  if (!c.changed || (c.shown !== "pending" && c.shown !== "accepted" && c.shown !== "expired")) return null;
+  if (!c.changed || (c.shown !== "pending" && c.shown !== "accepted" && c.shown !== "expired" && c.shown !== "used_changed")) return null;
   return (
     <p data-procedure-changed className="mt-[6px] flex items-start gap-[6px] text-label font-medium text-warn">
       <AlertTriangle size={14} strokeWidth={2.25} aria-hidden className="mt-[2px] shrink-0" />

@@ -154,7 +154,11 @@ function StatusCell({ r, now }: { r: DashboardRow; now: Date }) {
     label = STATUS_LABEL[s];
     tone = STATUS_TONE[s];
   } else if (r.kind === "procedure") {
-    const s = procedureShownStatus(consentRow(r), { status: r.surgeryStatus ?? "", procedureName: r.surgeryProcedure ?? "" }, now);
+    const s = procedureShownStatus(
+      { ...consentRow(r), procedureName: r.detail ?? undefined },
+      { status: r.surgeryStatus ?? "", procedureName: r.surgeryProcedure ?? "" },
+      now
+    );
     label = PROCEDURE_STATUS_LABEL[s];
     tone = PROCEDURE_STATUS_TONE[s];
   } else if (r.kind === "valuables") {

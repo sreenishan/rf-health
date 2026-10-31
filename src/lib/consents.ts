@@ -463,22 +463,25 @@ export const PROCEDURE_TEXT_FIELDS = [
 export type ProcedureTextKey = (typeof PROCEDURE_TEXT_FIELDS)[number]["key"];
 
 /**
- * What a procedure consent shows: its stored or derived status, and two more
+ * What a procedure consent shows: its stored or derived status, and three more
  * once it was accepted: "used" when its surgery is completed (never "Expired"
- * after that), and "surgery_cancelled" when its surgery was cancelled (it then
- * covers nothing).
+ * after that); "used_changed" when the surgery was completed after its
+ * procedure was changed, so the consent never covered what was performed; and
+ * "surgery_cancelled" when its surgery was cancelled (it then covers nothing).
  */
-export type ProcedureShown = EffectiveStatus | "used" | "surgery_cancelled";
+export type ProcedureShown = EffectiveStatus | "used" | "used_changed" | "surgery_cancelled";
 
 export const PROCEDURE_STATUS_LABEL: Record<ProcedureShown, string> = {
   ...STATUS_LABEL,
   used: "Accepted – used",
+  used_changed: "Accepted – procedure changed",
   surgery_cancelled: "Accepted – surgery cancelled",
 };
 
 export const PROCEDURE_STATUS_TONE: Record<ProcedureShown, Tone> = {
   ...STATUS_TONE,
   used: "done",
+  used_changed: "warn",
   surgery_cancelled: "neutral",
 };
 
@@ -496,19 +499,26 @@ export function procedureChanged(row: { procedureName: string }, surgery: Consen
   return !sameProcedure(row.procedureName, surgery.procedureName);
 }
 
-/** What a procedure consent is now, read against its surgery. */
+/**
+ * What a procedure consent is now, read against its surgery. A consent whose
+ * procedure no longer matches the completed surgery is never a clean "used"
+ * (the row's procedureName is compared when it is given).
+ */
 export function procedureShownStatus(
-  row: { status: ConsentStatus; validUntil: Date | null },
+  row: { status: ConsentStatus; validUntil: Date | null; procedureName?: string },
   surgery: ConsentSurgery,
   now: Date = new Date()
 ): ProcedureShown {
-  if (row.status === "accepted" && surgery.status === "completed") return "used";
+  if (row.status === "accepted" && surgery.status === "completed") {
+    return row.procedureName !== undefined && procedureChanged({ procedureName: row.procedureName }, surgery) ? "used_changed" : "used";
+  }
   if (row.status === "accepted" && surgery.status === "cancelled") return "surgery_cancelled";
   return effectiveStatus(row, now);
 }
 
 /** The watermark of a printed procedure consent; null for a valid accepted (or used) one. */
 export function procedurePrintWatermark(shown: ProcedureShown, changed: boolean): string | null {
+  if (shown === "used_changed") return "PROCEDURE CHANGED – not valid for the surgery performed";
   if (shown === "used") return null;
   if (shown === "surgery_cancelled") return "SURGERY CANCELLED – not valid";
   if (changed && (shown === "pending" || shown === "accepted")) return "PROCEDURE CHANGED – new consent needed";
@@ -1345,7 +1355,7 @@ export function dashboardStatus(
   now: Date = new Date()
 ): DashboardStatus | null {
   const shown: ProcedureShown = surgery ? procedureShownStatus(row, { status: surgery.status, procedureName: "" }, now) : effectiveStatus(row, now);
-  if (shown === "used" || shown === "surgery_cancelled") return "accepted";
+  if (shown === "used" || shown === "used_changed" || shown === "surgery_cancelled") return "accepted";
   if (shown === "superseded") return null;
   return shown;
 }

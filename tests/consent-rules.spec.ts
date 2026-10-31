@@ -18,6 +18,7 @@ import {
   PROCEDURE_CONSENT_ACK,
   PROCEDURE_MESSAGES,
   PROCEDURE_STATUS_LABEL,
+  PROCEDURE_STATUS_TONE,
   PROCEDURE_TEXT_FIELDS,
   PROCEDURE_VALIDITY_DAYS,
   STATUS_LABEL,
@@ -28,6 +29,7 @@ import {
   canRevokeProcedure,
   canSignProcedure,
   canTransition,
+  dashboardStatus,
   effectiveStatus,
   generalConsentNo,
   generalValidUntil,
@@ -470,6 +472,20 @@ test.describe("procedure consent rules (Phase 3)", () => {
     expect(procedureShownStatus(pc({ status: "revoked" }), SCHEDULED, NOW)).toBe("revoked");
     expect(PROCEDURE_STATUS_LABEL.used).toBe("Accepted – used");
     expect(PROCEDURE_STATUS_LABEL.surgery_cancelled).toBe("Accepted – surgery cancelled");
+  });
+
+  test("a surgery completed after its procedure was changed: never a clean 'used'; it prints PROCEDURE CHANGED", () => {
+    const done = { ...SCHEDULED, status: "completed" };
+    const renamed = { ...done, procedureName: "Open cholecystectomy" };
+    expect(procedureShownStatus(pc(), done, NOW)).toBe("used");
+    expect(procedureShownStatus(pc(), renamed, NOW)).toBe("used_changed");
+    expect(procedureShownStatus(pc({ validUntil: PAST }), renamed, NOW), "nor expired").toBe("used_changed");
+    expect(PROCEDURE_STATUS_LABEL.used_changed).toBe("Accepted – procedure changed");
+    expect(PROCEDURE_STATUS_TONE.used_changed).toBe("warn");
+    expect(procedurePrintWatermark("used_changed", true)).toBe("PROCEDURE CHANGED – not valid for the surgery performed");
+    expect(procedurePrintWatermark("used", false)).toBeNull();
+    // The dashboard counts it under its stored status, accepted, like any used consent.
+    expect(dashboardStatus(pc(), done, NOW)).toBe("accepted");
   });
 
   test("a changed procedure is not covered; the print never shows a non-valid consent clean", () => {

@@ -154,7 +154,7 @@ export default async function ProcedureConsentPrint({ params }: { params: Promis
 
         {(c.validUntil || c.revokedAt || c.declineReason) && (
           <section className="avoid-break mt-[14px] text-[11px] leading-snug text-ink-2" data-print-recorded>
-            {c.validUntil && c.shown !== "used" && <p>Valid until {fmtDate(c.validUntil)} for this surgery, unless revoked.</p>}
+            {c.validUntil && c.shown !== "used" && c.shown !== "used_changed" && <p>Valid until {fmtDate(c.validUntil)} for this surgery, unless revoked.</p>}
             {c.shown === "used" && <p>Used for the surgery on {fmtDate(c.surgery.scheduledAt ?? c.surgery.statusAt)}.</p>}
             {c.declineReason && <p>Declined: {c.declineReason}</p>}
             {c.revokedAt && (
