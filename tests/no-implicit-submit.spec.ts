@@ -76,6 +76,9 @@ const CONSEQUENTIAL: Record<string, string> = {
   // Consents (owner, 31 Oct 2026, Phase 2): recording the signed form and revoking it are decisions.
   recordGeneralConsentDecision: "records a general consent as accepted on the signed form (Record Acceptance)",
   revokeGeneralConsent: "revokes an accepted general consent (Revoke Consent)",
+  // Consents (owner, 31 Oct 2026, Phase 3): the same two forms on a procedure consent.
+  recordProcedureConsentDecision: "records a procedure consent as accepted on the signed form (Record Acceptance)",
+  revokeProcedureConsent: "revokes an accepted procedure consent (Revoke Consent)",
 };
 
 /**
@@ -84,12 +87,15 @@ const CONSEQUENTIAL: Record<string, string> = {
  * added later that day (discharge, round note, Schedule Surgery, Receive
  * Batch, Add Charge). (The lab's correction and amendment are one form, drawn
  * with one action or the other.) Since 31 Oct 2026 (consents, Phase 2), the
- * general consent's Record Acceptance and Revoke Consent forms.
+ * general consent's Record Acceptance and Revoke Consent forms, and (Phase 3)
+ * the procedure consent's.
  */
 const GUARDED = [
   "src/app/(app)/admissions/[encounterId]/admit/page.tsx › admitPatient",
   "src/app/(app)/consents/general/[cid]/page.tsx › recordGeneralConsentDecision",
   "src/app/(app)/consents/general/[cid]/page.tsx › revokeGeneralConsent",
+  "src/app/(app)/consents/procedure/[cid]/page.tsx › recordProcedureConsentDecision",
+  "src/app/(app)/consents/procedure/[cid]/page.tsx › revokeProcedureConsent",
   "src/app/(app)/billing/[encounterId]/page.tsx › addManualLine",
   "src/app/(app)/billing/[encounterId]/page.tsx › reverseBillLine",
   "src/app/(app)/doctor/consult/[encounterId]/page.tsx › saveConsultationNote",
@@ -279,7 +285,8 @@ test("every consequential form with a one-line field opens on NoImplicitSubmit",
 test("the guarded forms are exactly the ones listed (a new one is a deliberate decision)", () => {
   const { needsGuard } = check(forms());
   expect(needsGuard.map(key).sort(), "GUARDED, in this spec").toEqual([...GUARDED].sort());
-  expect(GUARDED).toHaveLength(21);
+  // 19, then 21 with the general consent (Phase 2), 23 with the procedure consent (Phase 3), owner 31 Oct 2026.
+  expect(GUARDED).toHaveLength(23);
   // Every consequential action is still posted by a form somewhere.
   const posted = new Set(forms().flatMap(enterActions));
   expect(Object.keys(CONSEQUENTIAL).filter((a) => !posted.has(a)), "CONSEQUENTIAL actions no form posts").toEqual([]);

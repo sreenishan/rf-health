@@ -144,6 +144,8 @@ export const ACTION_SCREENS: readonly { pattern: RegExp; action: ActionName }[] 
   // A general consent is created by the front desk, doctors and nurses (OD-2,
   // B5); the administrator and medical records read and print it only.
   { pattern: /^\/patients\/\d+\/consents\/general\/new$/, action: "createGeneralConsent" },
+  // A procedure consent is written by a doctor for one surgery (OD-11, B5).
+  { pattern: /^\/patients\/\d+\/consents\/procedure\/new$/, action: "createProcedureConsent" },
 ];
 
 /* ── Consents and patient history (owner decisions OD-2, OD-12, OD-12b, OD-14; 31 Oct 2026) ── */
@@ -159,6 +161,16 @@ export const CONSENT_VIEW_ROLES: readonly Role[] = ["front_desk", "doctor", "nur
 export const CONSENT_PRINT_ROLES: readonly Role[] = ["front_desk", "doctor", "nurse", "mrd", "admin"];
 
 /**
+ * Who may open a procedure consent and print its form (B5, Phase 3): doctors,
+ * nurses, medical records and the administrator. The front desk records the
+ * general consent only; a procedure consent is a clinical document.
+ */
+export const PROCEDURE_CONSENT_ROLES: readonly Role[] = ["doctor", "nurse", "mrd", "admin"];
+
+/** Who may print a procedure consent form: CONSENT_PRINT_ROLES (OD-14) that may also view one (B5). */
+export const PROCEDURE_CONSENT_PRINT_ROLES: readonly Role[] = CONSENT_PRINT_ROLES.filter((r) => PROCEDURE_CONSENT_ROLES.includes(r));
+
+/**
  * Who is shown the patient record's History tab (OD-12b): it lists clinical
  * corrections, so not the lab, radiology, billing or insurance desks.
  */
@@ -168,18 +180,23 @@ export function canViewConsents(role: string | null | undefined): boolean {
   return !!role && (CONSENT_VIEW_ROLES as readonly string[]).includes(role);
 }
 
+export function canViewProcedureConsents(role: string | null | undefined): boolean {
+  return !!role && (PROCEDURE_CONSENT_ROLES as readonly string[]).includes(role);
+}
+
 export function canSeeRecordHistory(role: string | null | undefined): boolean {
   return !!role && (RECORD_HISTORY_ROLES as readonly string[]).includes(role);
 }
 
 /**
  * The sections of the record's "Consents & History" tab a role is shown
- * (OD-12): the consent sections to CONSENT_VIEW_ROLES; the allergy and
+ * (OD-12): the general consent to CONSENT_VIEW_ROLES, the procedure consents
+ * to PROCEDURE_CONSENT_ROLES (B5); the allergy and
  * medication sections (Phase 5) to those roles and pharmacy. A role with no
  * section is not shown the tab, and its data is never read for it.
  */
-export function consentTabSections(role: string | null | undefined): { generalConsent: boolean } {
-  return { generalConsent: canViewConsents(role) };
+export function consentTabSections(role: string | null | undefined): { generalConsent: boolean; procedureConsent: boolean } {
+  return { generalConsent: canViewConsents(role), procedureConsent: canViewProcedureConsents(role) };
 }
 
 export function canSeeConsentTab(role: string | null | undefined): boolean {
@@ -192,6 +209,8 @@ const NARROWER: { pattern: RegExp; roles: readonly string[] }[] = [
   { pattern: /^\/patients\/new$/, roles: ["front_desk"] },
   // A general consent: view, decide, revoke and re-consent (each action also checks its own roles).
   { pattern: /^\/consents\/general\/\d+$/, roles: CONSENT_VIEW_ROLES },
+  // A procedure consent: view, sign, decide and revoke (B5; each action also checks its own roles).
+  { pattern: /^\/consents\/procedure\/\d+$/, roles: PROCEDURE_CONSENT_ROLES },
 ];
 
 /* ── Need-to-know, stage 1 (owner decision D-10, option B; 19 and 21 Oct 2026; P0-16) ── */
@@ -219,6 +238,8 @@ export function canSeeFollowUpPhones(role: string | null | undefined): boolean {
 
 /** A bill as printed: final, or provisional before the final bill (GAP-066). */
 const BILL_PRINT = /^\/print\/bill\/[^/]+$/;
+/** A procedure consent form (OD-14 and B5): PROCEDURE_CONSENT_PRINT_ROLES only. */
+const PROCEDURE_CONSENT_PRINT = /^\/print\/consent-procedure\/[^/]+$/;
 /** A consent form (OD-14): CONSENT_PRINT_ROLES only. */
 const CONSENT_PRINT = /^\/print\/consent-[^/]+\/[^/]+$/;
 /** Every other printed document: any signed-in role prints it (until D-10 stage 2). */
@@ -230,11 +251,13 @@ const PRINTED = /^\/print\//;
  * and the casualty intake, D-09). Anyone else opens what sits under an entry
  * in their own menu, plus a patient's record (every role reaches it from
  * somewhere). A printed document: a bill for BILL_PRINT_ROLES only (D-10), a
- * consent form for CONSENT_PRINT_ROLES only (OD-14), any other for every
+ * consent form for CONSENT_PRINT_ROLES only (OD-14; a procedure consent's
+ * for PROCEDURE_CONSENT_PRINT_ROLES, B5), any other for every
  * signed-in role.
  */
 export function canAccess(role: string, pathname: string): boolean {
   if (BILL_PRINT.test(pathname)) return (BILL_PRINT_ROLES as readonly string[]).includes(role);
+  if (PROCEDURE_CONSENT_PRINT.test(pathname)) return (PROCEDURE_CONSENT_PRINT_ROLES as readonly string[]).includes(role);
   if (CONSENT_PRINT.test(pathname)) return (CONSENT_PRINT_ROLES as readonly string[]).includes(role);
   if (PRINTED.test(pathname)) return true;
   const actionScreen = ACTION_SCREENS.find((s) => s.pattern.test(pathname));

@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, desc, eq, inArray } from "drizzle-orm";
-import { auditLog, consentEvent, db, first, generalConsent, one, patient } from "@/lib/db";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { auditLog, consentEvent, db, first, generalConsent, one, patient, procedureConsent, surgery } from "@/lib/db";
 import { isUniqueViolation } from "@/lib/db/errors";
 import { authorize } from "@/lib/auth";
+import { canViewProcedureConsents } from "@/lib/access";
 import { flash } from "@/lib/flash";
 import { AlreadySubmitted, alreadySent, alreadySubmitted, claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
 import { parseId } from "@/lib/ids";
@@ -17,23 +18,40 @@ import {
   GUARDIAN_REASON_LABEL,
   LIVE_STATUSES,
   NO_SCOPE,
+  PROCEDURE_CONSENT_ACK,
+  PROCEDURE_MESSAGES,
   SIGNER_LABEL,
   STATUS_LABEL,
   canReconsent,
   canRecordDecision,
+  canRecordProcedureDecision,
   canRevoke,
+  canRevokeProcedure,
+  canSignProcedure,
   canTransition,
   decisionInput,
   effectiveStatus,
   firstError,
   generalConsentNo,
+  isProcedureSigner,
+  procedureChanged,
+  procedureConsentNo,
+  procedureContentInput,
+  procedureDecisionInput,
+  procedureReplaceable,
+  procedureShownStatus,
+  PROCEDURE_STATUS_LABEL,
+  sameProcedure,
   supersedesOnReconsent,
+  surgeryConsentRefusal,
   validateDecision,
+  validateProcedureContent,
+  validateProcedureDecision,
   validateRevocation,
 } from "@/lib/consents";
 
 /**
- * General consent (Phase 2 of the consents plan; owner decisions OD-2, OD-3,
+ * Consents. General consent (Phase 2 of the consents plan; owner decisions OD-2, OD-3,
  * OD-7, OD-13, OD-19 to OD-21, 31 Oct 2026). The front desk, doctors and
  * nurses create a pending consent, record the patient's (or guardian's)
  * decision on the signed paper form, revoke it, and start a new one in place
@@ -49,6 +67,11 @@ import {
  * token, writes the row, its consent_event and its audit_log row together.
  * Nothing is ever deleted: a revocation or a re-consent is a new status or a
  * new row, with its history.
+ *
+ * Procedure consent (Phase 3, OD-10, OD-11, B5), at the end of this file: a
+ * doctor writes it for one surgery and signs it; a doctor or a nurse records
+ * the patient's signature and the witness; a doctor revokes it. Every write
+ * re-reads the surgery and checks it is the posted patient's.
  */
 
 const str = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
@@ -472,29 +495,73 @@ export async function reconsentGeneral(fd: FormData) {
  * page, just before the browser's print dialog, never by opening the page (a
  * GET writes nothing; a prefetch or a refresh is not a print). One
  * consent_event "printed" (its status unchanged) and one audit row. Writes
- * nothing for a consent that does not exist. Each click carries its own
- * token, so a request sent again by the network is logged once.
+ * nothing for a consent that does not exist, nor for a procedure consent a
+ * role may not view (the front desk, B5). Each click carries its own token,
+ * so a request sent again by the network is logged once.
  */
 export async function recordConsentPrinted(fd: FormData) {
   const user = await authorize(["front_desk", "doctor", "nurse", "mrd"]);
   const consentId = parseId(str(fd, "consentId"));
-  if (!consentId || str(fd, "kind") !== "general") return;
+  const kind = str(fd, "kind");
+  if (!consentId || (kind !== "general" && kind !== "procedure")) return;
+  if (kind === "procedure" && !canViewProcedureConsents(user.role)) return;
   const sent = submissionOf(fd, "recordConsentPrinted", user.id);
   try {
     await db.transaction(async (tx) => {
+      const now = new Date();
+      if (kind === "general") {
+        const row = await tx
+          .select({ id: generalConsent.id, patientId: generalConsent.patientId, status: generalConsent.status, validUntil: generalConsent.validUntil })
+          .from(generalConsent)
+          .where(eq(generalConsent.id, consentId))
+          .for("share")
+          .then(first);
+        if (!row) return;
+        await claimSubmission(tx, sent);
+        const shown = effectiveStatus(row, now);
+        await tx.insert(consentEvent).values({
+          consentKind: "general",
+          generalConsentId: consentId,
+          event: "printed",
+          fromStatus: row.status,
+          toStatus: row.status,
+          detail: { printedAs: shown },
+          at: now,
+          byUser: user.id,
+        });
+        await tx.insert(auditLog).values({
+          at: now,
+          userId: user.id,
+          entity: "general_consent",
+          entityId: consentId,
+          patientId: row.patientId,
+          action: "printed",
+          summary: `General consent ${generalConsentNo(consentId)} printed (${STATUS_LABEL[shown]})`,
+          changes: [],
+          reason: null,
+        });
+        return;
+      }
       const row = await tx
-        .select({ id: generalConsent.id, patientId: generalConsent.patientId, status: generalConsent.status, validUntil: generalConsent.validUntil })
-        .from(generalConsent)
-        .where(eq(generalConsent.id, consentId))
-        .for("share")
+        .select({
+          id: procedureConsent.id,
+          patientId: procedureConsent.patientId,
+          status: procedureConsent.status,
+          validUntil: procedureConsent.validUntil,
+          sStatus: surgery.status,
+          sProcedure: surgery.procedureName,
+        })
+        .from(procedureConsent)
+        .innerJoin(surgery, eq(surgery.id, procedureConsent.surgeryId))
+        .where(eq(procedureConsent.id, consentId))
+        .for("share", { of: procedureConsent })
         .then(first);
       if (!row) return;
       await claimSubmission(tx, sent);
-      const now = new Date();
-      const shown = effectiveStatus(row, now);
+      const shown = procedureShownStatus(row, { status: row.sStatus, procedureName: row.sProcedure }, now);
       await tx.insert(consentEvent).values({
-        consentKind: "general",
-        generalConsentId: consentId,
+        consentKind: "procedure",
+        procedureConsentId: consentId,
         event: "printed",
         fromStatus: row.status,
         toStatus: row.status,
@@ -505,11 +572,11 @@ export async function recordConsentPrinted(fd: FormData) {
       await tx.insert(auditLog).values({
         at: now,
         userId: user.id,
-        entity: "general_consent",
+        entity: "procedure_consent",
         entityId: consentId,
         patientId: row.patientId,
         action: "printed",
-        summary: `General consent ${generalConsentNo(consentId)} printed (${STATUS_LABEL[shown]})`,
+        summary: `Procedure consent ${procedureConsentNo(consentId)} printed (${PROCEDURE_STATUS_LABEL[shown]})`,
         changes: [],
         reason: null,
       });
@@ -518,4 +585,476 @@ export async function recordConsentPrinted(fd: FormData) {
     // The same click sent twice: logged once already.
     if (!(e instanceof AlreadySubmitted)) throw e;
   }
+}
+
+/* ── Procedure consent (Phase 3; OD-10, OD-11, B5) ──────────────────────── */
+
+const pcDetail = (consentId: number) => `/consents/procedure/${consentId}`;
+const pcNew = (patientId: number, surgeryId: number) => `/patients/${patientId}/consents/procedure/new?surgery=${surgeryId}`;
+
+function revalidateProcedure(patientId: number, surgeryId: number, consentId?: number) {
+  revalidatePath(`/patients/${patientId}`);
+  revalidatePath(`/surgeries/${surgeryId}`);
+  if (consentId) revalidatePath(pcDetail(consentId));
+}
+
+/** The procedure consent, locked for the move, and its surgery (share-locked), with what the actions compare. */
+async function lockProcedure(tx: Tx, consentId: number) {
+  const row = await tx
+    .select({
+      id: procedureConsent.id,
+      patientId: procedureConsent.patientId,
+      surgeryId: procedureConsent.surgeryId,
+      status: procedureConsent.status,
+      validUntil: procedureConsent.validUntil,
+      consentVersion: procedureConsent.consentVersion,
+      procedureName: procedureConsent.procedureName,
+      doctorUserId: procedureConsent.doctorUserId,
+      doctorSignedAt: procedureConsent.doctorSignedAt,
+      createdAt: procedureConsent.createdAt,
+    })
+    .from(procedureConsent)
+    .where(eq(procedureConsent.id, consentId))
+    .for("update")
+    .then(first);
+  if (!row) return undefined;
+  const s = await tx
+    .select({ patientId: surgery.patientId, status: surgery.status, procedureName: surgery.procedureName, surgeonId: surgery.surgeonId })
+    .from(surgery)
+    .where(eq(surgery.id, row.surgeryId))
+    .for("share")
+    .then(first);
+  if (!s) return undefined;
+  return { row, surgery: s };
+}
+
+/**
+ * A doctor writes a procedure consent for one surgery of the patient (OD-11):
+ * the purpose, the expected benefits, the risks and the alternatives (each
+ * required), the patient's questions and the answers given. Refused for a
+ * surgery that is not this patient's, one that is cancelled, completed or
+ * found not fit, a procedure that changed since the form was opened, and a
+ * doctor login without a consultant. When the surgery's latest consent no
+ * longer covers it (declined, revoked, expired, or written for a procedure
+ * since changed) the new one replaces it: a live one is set superseded first,
+ * and the new row names it (supersedes_id). A live consent that still covers
+ * the surgery stands, and nothing is created ("already on file"; the
+ * one-live-consent-per-surgery index gives the same answer to two doctors at
+ * the same moment). The clinical text is never edited afterwards.
+ */
+export async function createProcedureConsent(fd: FormData) {
+  const user = await authorize(["doctor"], "createProcedureConsent");
+  const patientId = parseId(str(fd, "patientId"));
+  if (!patientId) redirect("/patients");
+  const surgeryId = parseId(str(fd, "surgeryId"));
+  if (!surgeryId) {
+    // A post without a surgery (a general consent cannot stand in for one): nothing is created.
+    await flash(PROCEDURE_MESSAGES.surgeryNotFound, "error");
+    redirect(tab(patientId));
+  }
+  const form = pcNew(patientId, surgeryId);
+  if (!user.consultantId) {
+    await flash(PROCEDURE_MESSAGES.noConsultant, "error");
+    redirect(form);
+  }
+  const input = procedureContentInput(fd);
+  const checked = validateProcedureContent(input);
+  if (!checked.ok) {
+    await flash(`Not created. ${firstError(checked.errors)}`, "error");
+    redirect(form);
+  }
+  const sent = submissionOf(fd, "createProcedureConsent", user.id);
+  const now = new Date();
+
+  let outcome: { id: number } | { refused: string; to: string };
+  try {
+    outcome = await sentOnce(form, () =>
+      db.transaction(async (tx): Promise<{ id: number } | { refused: string; to: string }> => {
+        // The surgery, under a share lock: the consent is written against this row.
+        const s = await tx
+          .select({ id: surgery.id, patientId: surgery.patientId, encounterId: surgery.encounterId, status: surgery.status, procedureName: surgery.procedureName })
+          .from(surgery)
+          .where(eq(surgery.id, surgeryId))
+          .for("share")
+          .then(first);
+        if (!s || s.patientId !== patientId) return { refused: PROCEDURE_MESSAGES.surgeryNotFound, to: tab(patientId) };
+        const closed = surgeryConsentRefusal(s);
+        if (closed) return { refused: closed, to: form };
+        if (!sameProcedure(input.procedureName, s.procedureName)) return { refused: PROCEDURE_MESSAGES.procedureChangedOnForm, to: form };
+        const latest = await tx
+          .select({
+            id: procedureConsent.id,
+            status: procedureConsent.status,
+            validUntil: procedureConsent.validUntil,
+            consentVersion: procedureConsent.consentVersion,
+            procedureName: procedureConsent.procedureName,
+          })
+          .from(procedureConsent)
+          .where(eq(procedureConsent.surgeryId, surgeryId))
+          .orderBy(desc(procedureConsent.createdAt), desc(procedureConsent.id))
+          .limit(1)
+          .for("update")
+          .then(first);
+        if (latest && !procedureReplaceable(latest, s, now)) return { refused: PROCEDURE_MESSAGES.alreadyOnFile, to: pcDetail(latest.id) };
+        await claimSubmission(tx, sent);
+
+        const replaces = latest ? { id: latest.id, was: effectiveStatus(latest, now), changed: procedureChanged(latest, s) } : null;
+        if (latest && supersedesOnReconsent(latest)) {
+          if (!canTransition(latest.status, "superseded")) return { refused: PROCEDURE_MESSAGES.stale, to: pcDetail(latest.id) };
+          await tx
+            .update(procedureConsent)
+            .set({ status: "superseded" })
+            .where(and(eq(procedureConsent.id, latest.id), eq(procedureConsent.status, latest.status)));
+          await tx.insert(consentEvent).values({
+            consentKind: "procedure",
+            procedureConsentId: latest.id,
+            event: "superseded",
+            fromStatus: latest.status,
+            toStatus: "superseded",
+            reason: replaces?.changed
+              ? `Procedure changed to "${s.procedureName}"; replaced by a new consent`
+              : replaces?.was === "expired"
+                ? "Expired; replaced by a new consent"
+                : "Wording replaced; replaced by a new consent",
+            detail: null,
+            at: now,
+            byUser: user.id,
+          });
+        }
+        const row = await tx
+          .insert(procedureConsent)
+          .values({
+            patientId,
+            encounterId: s.encounterId,
+            createdAt: now,
+            createdBy: user.id,
+            surgeryId,
+            procedureName: s.procedureName,
+            purpose: input.purpose,
+            benefits: input.benefits,
+            risks: input.risks,
+            alternatives: input.alternatives,
+            patientQuestions: input.patientQuestions || null,
+            answersGiven: input.answersGiven || null,
+            consentVersion: PROCEDURE_CONSENT_ACK.version,
+            consentText: PROCEDURE_CONSENT_ACK.text,
+            doctorUserId: user.id,
+            status: "pending",
+            supersedesId: latest?.id ?? null,
+          })
+          .returning({ id: procedureConsent.id })
+          .then(one);
+        await tx.insert(consentEvent).values({
+          consentKind: "procedure",
+          procedureConsentId: row.id,
+          event: "created",
+          fromStatus: null,
+          toStatus: "pending",
+          detail: { version: PROCEDURE_CONSENT_ACK.version, surgeryId, supersedes: latest?.id ?? null },
+          at: now,
+          byUser: user.id,
+        });
+        await tx.insert(auditLog).values({
+          at: now,
+          userId: user.id,
+          entity: "procedure_consent",
+          entityId: row.id,
+          patientId,
+          action: replaces ? "reconsented" : "created",
+          summary:
+            `Procedure consent ${procedureConsentNo(row.id)} for ${s.procedureName} (surgery #${surgeryId}) created, pending signatures (wording ${PROCEDURE_CONSENT_ACK.version})` +
+            (replaces ? `, in place of ${procedureConsentNo(replaces.id)} (${replaces.changed ? "procedure changed" : STATUS_LABEL[replaces.was]})` : ""),
+          changes:
+            latest && supersedesOnReconsent(latest)
+              ? [{ field: `Status of ${procedureConsentNo(latest.id)}`, from: STATUS_LABEL[replaces!.was], to: STATUS_LABEL.superseded }]
+              : [],
+          reason: null,
+        });
+        return { id: row.id };
+      })
+    );
+  } catch (e) {
+    // Written by another doctor at the same moment: the one-live-consent-per-surgery index refused the second.
+    if (!isUniqueViolation(e)) throw e;
+    outcome = { refused: PROCEDURE_MESSAGES.alreadyOnFile, to: form };
+  }
+  if ("refused" in outcome) {
+    if (await alreadySubmitted(sent)) await alreadySent(outcome.to);
+    await flash(outcome.refused, "error");
+    redirect(outcome.to);
+  }
+  revalidateProcedure(patientId, surgeryId, outcome.id);
+  await flash(PROCEDURE_MESSAGES.created);
+  redirect(pcDetail(outcome.id));
+}
+
+/**
+ * The doctor signs the consent (their login, consultant name and
+ * registration number, as SignatureBlock prints them), confirming they
+ * explained the procedure to the patient. Only the doctor who wrote it or the
+ * surgery's surgeon; only while it is pending, unsigned, on the current
+ * wording and procedure, and the surgery is still open. The patient's
+ * acceptance is recorded only after this.
+ */
+export async function signProcedureConsent(fd: FormData) {
+  const user = await authorize(["doctor"], "signProcedureConsent");
+  const consentId = parseId(str(fd, "consentId"));
+  const patientId = parseId(str(fd, "patientId"));
+  if (!consentId || !patientId) redirect("/patients");
+  const back = pcDetail(consentId);
+  if (str(fd, "explainedByMe") !== "on") {
+    await flash("Not signed. Confirm that you explained the procedure, its risks and the alternatives to the patient.", "error");
+    redirect(back);
+  }
+  const sent = submissionOf(fd, "signProcedureConsent", user.id);
+  const now = new Date();
+
+  const outcome = await sentOnce(back, () =>
+    db.transaction(async (tx): Promise<{ done: number } | { refused: string }> => {
+      const locked = await lockProcedure(tx, consentId);
+      if (!locked || locked.row.patientId !== patientId || locked.surgery.patientId !== patientId) return { refused: PROCEDURE_MESSAGES.notFound };
+      const { row, surgery: s } = locked;
+      if (!isProcedureSigner(user, row, s)) return { refused: PROCEDURE_MESSAGES.notSigner };
+      if (!canSignProcedure(row, s)) return { refused: surgeryConsentRefusal(s) ?? PROCEDURE_MESSAGES.stale };
+      await claimSubmission(tx, sent);
+      await tx
+        .update(procedureConsent)
+        .set({ doctorSignedAt: now })
+        .where(and(eq(procedureConsent.id, consentId), eq(procedureConsent.status, "pending"), isNull(procedureConsent.doctorSignedAt)));
+      await tx.insert(consentEvent).values({
+        consentKind: "procedure",
+        procedureConsentId: consentId,
+        event: "signed",
+        fromStatus: "pending",
+        toStatus: "pending",
+        reason: null,
+        detail: { signedBy: "doctor", consultantId: user.consultantId },
+        at: now,
+        byUser: user.id,
+      });
+      await tx.insert(auditLog).values({
+        at: now,
+        userId: user.id,
+        entity: "procedure_consent",
+        entityId: consentId,
+        patientId,
+        action: "signed",
+        summary: `Procedure consent ${procedureConsentNo(consentId)} signed by the doctor, ${user.name}`,
+        changes: [],
+        reason: null,
+      });
+      return { done: row.surgeryId };
+    })
+  );
+  if ("refused" in outcome) {
+    if (await alreadySubmitted(sent)) await alreadySent(back);
+    await flash(outcome.refused, "error");
+    redirect(back);
+  }
+  revalidateProcedure(patientId, outcome.done, consentId);
+  await flash(PROCEDURE_MESSAGES.signed);
+  redirect(back);
+}
+
+/**
+ * Record the patient's (or guardian's) decision on a pending procedure
+ * consent, from the signed paper form (a doctor or a nurse, B5): accepted
+ * (the doctor has signed first; the explanation confirmed; who signed, the
+ * witness, when, an interpreter if one was used, the staff attestation) or
+ * declined (with the reason). Refused when the surgery is cancelled, completed
+ * or not fit, or its procedure has changed since the consent was written.
+ */
+export async function recordProcedureConsentDecision(fd: FormData) {
+  const user = await authorize(["doctor", "nurse"], "recordProcedureConsentDecision");
+  const consentId = parseId(str(fd, "consentId"));
+  const patientId = parseId(str(fd, "patientId"));
+  if (!consentId || !patientId) redirect("/patients");
+  const back = pcDetail(consentId);
+  const sent = submissionOf(fd, "recordProcedureConsentDecision", user.id);
+
+  const found = await db
+    .select({ patientId: procedureConsent.patientId, version: procedureConsent.consentVersion, createdAt: procedureConsent.createdAt, age: patient.age })
+    .from(procedureConsent)
+    .innerJoin(patient, eq(patient.id, procedureConsent.patientId))
+    .where(eq(procedureConsent.id, consentId))
+    .then(first);
+  if (!found || found.patientId !== patientId) {
+    await flash(PROCEDURE_MESSAGES.notFound, "error");
+    redirect(found ? back : tab(patientId));
+  }
+  const now = new Date();
+  const checked = validateProcedureDecision(procedureDecisionInput(fd), {
+    consentVersion: found.version,
+    patientAge: found.age,
+    createdAt: found.createdAt,
+    now,
+  });
+  if (!checked.ok) {
+    await flash(`Not recorded. ${firstError(checked.errors)}`, "error");
+    redirect(back);
+  }
+  const d = checked.value;
+  const to = d.decision === "accept" ? ("accepted" as const) : ("declined" as const);
+
+  const outcome = await sentOnce(back, () =>
+    db.transaction(async (tx): Promise<{ done: number } | { refused: string }> => {
+      const locked = await lockProcedure(tx, consentId);
+      if (!locked || locked.row.patientId !== patientId || locked.surgery.patientId !== patientId) return { refused: PROCEDURE_MESSAGES.notFound };
+      const { row, surgery: s } = locked;
+      if (!canRecordProcedureDecision(row, s) || !canTransition(row.status, to)) {
+        return {
+          refused:
+            row.status === "pending" && procedureChanged(row, s)
+              ? `${PROCEDURE_MESSAGES.procedureChanged}. Nothing was recorded.`
+              : row.status === "pending"
+                ? (surgeryConsentRefusal(s) ?? PROCEDURE_MESSAGES.stale)
+                : PROCEDURE_MESSAGES.stale,
+        };
+      }
+      if (d.decision === "accept" && !row.doctorSignedAt) return { refused: PROCEDURE_MESSAGES.doctorNotSigned };
+      await claimSubmission(tx, sent);
+      if (d.decision === "accept") {
+        await tx
+          .update(procedureConsent)
+          .set({
+            status: "accepted",
+            signerType: d.signerType,
+            signerName: d.signerName,
+            guardianRelationship: d.guardianRelationship,
+            guardianReason: d.guardianReason,
+            witnessName: d.witnessName,
+            interpreterName: d.interpreterName,
+            signedAt: d.signedAt,
+            attestedBy: user.id,
+            paperFormRef: d.paperFormRef,
+            validUntil: d.validUntil,
+            decidedAt: now,
+            decidedBy: user.id,
+          })
+          .where(and(eq(procedureConsent.id, consentId), eq(procedureConsent.status, "pending")));
+      } else {
+        await tx
+          .update(procedureConsent)
+          .set({ status: "declined", declineReason: d.declineReason, decidedAt: now, decidedBy: user.id })
+          .where(and(eq(procedureConsent.id, consentId), eq(procedureConsent.status, "pending")));
+      }
+      await tx.insert(consentEvent).values({
+        consentKind: "procedure",
+        procedureConsentId: consentId,
+        event: to,
+        fromStatus: "pending",
+        toStatus: to,
+        reason: d.decision === "decline" ? d.declineReason : null,
+        detail:
+          d.decision === "accept"
+            ? {
+                signerType: d.signerType,
+                guardianReason: d.guardianReason,
+                signedAt: d.signedAt.toISOString(),
+                paperFormRef: d.paperFormRef,
+                interpreter: d.interpreterName !== null,
+              }
+            : null,
+        at: now,
+        byUser: user.id,
+      });
+      const signer =
+        d.decision === "accept"
+          ? `${SIGNER_LABEL[d.signerType]} ${d.signerName}${d.guardianRelationship ? ` (${d.guardianRelationship}${d.guardianReason ? `, ${GUARDIAN_REASON_LABEL[d.guardianReason]}` : ""})` : ""}`
+          : "";
+      await tx.insert(auditLog).values({
+        at: now,
+        userId: user.id,
+        entity: "procedure_consent",
+        entityId: consentId,
+        patientId,
+        action: to,
+        summary:
+          d.decision === "accept"
+            ? `Procedure consent ${procedureConsentNo(consentId)} accepted: signed by ${signer} on ${fmtDateTime(d.signedAt)}, witnessed by ${d.witnessName}`
+            : `Procedure consent ${procedureConsentNo(consentId)} declined`,
+        changes: [{ field: "Status", from: STATUS_LABEL.pending, to: STATUS_LABEL[to] }],
+        reason: d.decision === "decline" ? d.declineReason : null,
+      });
+      return { done: row.surgeryId };
+    })
+  );
+
+  if ("refused" in outcome) {
+    // The same form sent again after it was recorded: "Already recorded", not a conflict.
+    if (await alreadySubmitted(sent)) await alreadySent(back);
+    await flash(outcome.refused, "error");
+    redirect(back);
+  }
+  revalidateProcedure(patientId, outcome.done, consentId);
+  await flash(to === "accepted" ? PROCEDURE_MESSAGES.accepted : PROCEDURE_MESSAGES.declined);
+  redirect(back);
+}
+
+/**
+ * Revoke an accepted procedure consent before its surgery (a doctor, B5), with
+ * the reason and who asked for it (OD-21: recorded and shown only; it applies
+ * from now). Not once the surgery is completed or cancelled, nor once expired.
+ */
+export async function revokeProcedureConsent(fd: FormData) {
+  const user = await authorize(["doctor"], "revokeProcedureConsent");
+  const consentId = parseId(str(fd, "consentId"));
+  const patientId = parseId(str(fd, "patientId"));
+  if (!consentId || !patientId) redirect("/patients");
+  const back = pcDetail(consentId);
+  const sent = submissionOf(fd, "revokeProcedureConsent", user.id);
+  const reason = str(fd, "revokeReason");
+  const signerName = str(fd, "revocationSignerName");
+  const checked = validateRevocation({ reason, signerName });
+  if (!checked.ok) {
+    await flash(`Not revoked. ${firstError(checked.errors)}`, "error");
+    redirect(back);
+  }
+
+  const now = new Date();
+  const outcome = await sentOnce(back, () =>
+    db.transaction(async (tx): Promise<{ done: number } | { refused: string }> => {
+      const locked = await lockProcedure(tx, consentId);
+      if (!locked || locked.row.patientId !== patientId || locked.surgery.patientId !== patientId) return { refused: PROCEDURE_MESSAGES.notFound };
+      const { row, surgery: s } = locked;
+      if (!canRevokeProcedure(row, s, now) || !canTransition(row.status, "revoked")) return { refused: PROCEDURE_MESSAGES.stale };
+      await claimSubmission(tx, sent);
+      await tx
+        .update(procedureConsent)
+        .set({ status: "revoked", revokedAt: now, revokedBy: user.id, revokeReason: reason, revocationSignerName: signerName })
+        .where(and(eq(procedureConsent.id, consentId), eq(procedureConsent.status, "accepted")));
+      await tx.insert(consentEvent).values({
+        consentKind: "procedure",
+        procedureConsentId: consentId,
+        event: "revoked",
+        fromStatus: "accepted",
+        toStatus: "revoked",
+        reason,
+        detail: { revocationSignerName: signerName },
+        at: now,
+        byUser: user.id,
+      });
+      await tx.insert(auditLog).values({
+        at: now,
+        userId: user.id,
+        entity: "procedure_consent",
+        entityId: consentId,
+        patientId,
+        action: "revoked",
+        summary: `Procedure consent ${procedureConsentNo(consentId)} revoked at the request of ${signerName}`,
+        changes: [{ field: "Status", from: STATUS_LABEL.accepted, to: STATUS_LABEL.revoked }],
+        reason,
+      });
+      return { done: row.surgeryId };
+    })
+  );
+
+  if ("refused" in outcome) {
+    if (await alreadySubmitted(sent)) await alreadySent(back);
+    await flash(outcome.refused, "error");
+    redirect(back);
+  }
+  revalidateProcedure(patientId, outcome.done, consentId);
+  await flash(PROCEDURE_MESSAGES.revoked);
+  redirect(back);
 }

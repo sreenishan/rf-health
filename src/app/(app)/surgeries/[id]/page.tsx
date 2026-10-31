@@ -28,6 +28,7 @@ import {
   sendSurgeryForReview,
 } from "@/app/actions/surgery";
 import { canAccess, requirePageAccess } from "@/lib/auth";
+import { canViewProcedureConsents } from "@/lib/access";
 import { canAct } from "@/lib/action-roles";
 import { auditEntries } from "@/lib/audit";
 import { ENCOUNTER_STATUS, type EncounterStatus } from "@/lib/constants";
@@ -95,6 +96,8 @@ import {
 import { readSurgeryReason } from "../_lib/draft";
 import { LinkedOrders, SurgeryBadge, SurgeryTimeline } from "../_lib/ui";
 import { BackLink } from "@/components/back-link";
+import { procedureConsentsForSurgery } from "@/app/(app)/consents/_lib/queries";
+import { SurgeryConsentPanel } from "@/app/(app)/consents/_lib/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -120,7 +123,12 @@ export const dynamic = "force-dynamic";
  * breadcrumb; no page breadcrumb), the patient banner, the case at a glance as
  * one card of cells (status, start, theatre, surgeon), then the moves still
  * open, the decision and the history beside the case's details (a rail list
- * from 1280px; under the history below that). Each move is its own panel,
+ * from 1280px; under the history below that).
+ *
+ * Consent (Phase 3 of the consents plan; OD-10, 31 Oct 2026): above the
+ * details, the case's procedure consent and its state, for the roles that may
+ * view one (PROCEDURE_CONSENT_ROLES). Informational only: it never blocks a
+ * move on the case. Each move is its own panel,
  * with its form's fields above a footer that holds the note and the button.
  */
 
@@ -219,7 +227,8 @@ export default async function SurgeryPage({
   const maySchedule = status === FIT && canAct(role, "scheduleSurgery");
   const mayReschedule = status === SCHEDULED && canAct(role, "rescheduleSurgery");
 
-  const [events, history, visit, capableNow, plannable] = await Promise.all([
+  const showsConsent = canViewProcedureConsents(role);
+  const [events, history, visit, capableNow, plannable, consents] = await Promise.all([
     surgeryEvents(s.id),
     auditEntries({ entity: "surgery", entityId: s.id }),
     linkedEncounter(s.encounterId),
@@ -229,6 +238,7 @@ export default async function SurgeryPage({
     status === CANCELLED && canAct(role, "planSurgery") && canAccess(role, "/surgeries/new")
       ? plannableSurgeons()
       : Promise.resolve([]),
+    showsConsent ? procedureConsentsForSurgery(s.id) : Promise.resolve([]),
   ]);
   // The patient's orders: offered on the decision form, and read back for any
   // decision that linked some (with where each order stands now).
@@ -836,7 +846,15 @@ export default async function SurgeryPage({
         </div>
 
         {/* ── The record ─────────────────────────────────────────────────── */}
-        <div className="min-w-0 xl:col-span-4">
+        <div className="flex min-w-0 flex-col gap-stack xl:col-span-4">
+          {showsConsent && (
+            <SurgeryConsentPanel
+              patientId={row.patient.id}
+              surgery={{ id: s.id, status: s.status, procedureName: s.procedureName }}
+              rows={consents}
+              canWrite={canAct(role, "createProcedureConsent") && canAccess(role, `/patients/${row.patient.id}/consents/procedure/new`)}
+            />
+          )}
           <Panel title="Details" bodyClassName={RAIL_BODY}>
             <RailList>
               <RailBlock size="md" label="Procedure">

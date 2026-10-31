@@ -1,7 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { getTableColumns } from "drizzle-orm";
+import { generalConsent, procedureConsent } from "../src/lib/db/schema";
 import {
+  CLINICAL_TEXT_MAX,
   CONSENT_MESSAGES,
   CONSENT_STATUSES,
   DRAFT_MARK,
@@ -12,19 +15,40 @@ import {
   GUARDIAN_AGE,
   NO_SCOPE,
   PRINT_WATERMARK,
+  PROCEDURE_CONSENT_ACK,
+  PROCEDURE_MESSAGES,
+  PROCEDURE_STATUS_LABEL,
+  PROCEDURE_TEXT_FIELDS,
+  PROCEDURE_VALIDITY_DAYS,
   STATUS_LABEL,
   canReconsent,
   canRecordDecision,
+  canRecordProcedureDecision,
   canRevoke,
+  canRevokeProcedure,
+  canSignProcedure,
   canTransition,
   effectiveStatus,
   generalConsentNo,
   generalValidUntil,
   guardianRequired,
   isDraftWording,
+  isProcedureSigner,
+  procedureChanged,
+  procedureConsentNo,
+  procedureContentInput,
+  procedurePrintWatermark,
+  procedureReplaceable,
+  procedureShownStatus,
+  procedureValidUntil,
   sameName,
+  sameProcedure,
   supersedesOnReconsent,
+  surgeryConsentRefusal,
+  surgeryOpenForConsent,
   validateDecision,
+  validateProcedureContent,
+  validateProcedureDecision,
   validateRevocation,
   type ConsentStatus,
   type DecisionInput,
@@ -34,6 +58,8 @@ import {
   CONSENT_PRINT_ROLES,
   CONSENT_VIEW_ROLES,
   NAV_BY_ROLE,
+  PROCEDURE_CONSENT_PRINT_ROLES,
+  PROCEDURE_CONSENT_ROLES,
   RECORD_HISTORY_ROLES,
   canAccess,
   canSeeConsentTab,
@@ -377,5 +403,233 @@ test.describe("the actions and pages, in the source", () => {
     expect(statuses?.split(",").map((s) => s.trim().replace(/'/g, ""))).toEqual([...CONSENT_STATUSES]);
     const scope = /"scope" @> '(\{[^']*\})'::jsonb/.exec(sql)?.[1];
     expect(JSON.parse(scope!)).toEqual(FULL_SCOPE);
+  });
+});
+
+/* ── Procedure consent (Phase 3; OD-7, OD-10, OD-11, B5) ───────────────── */
+
+test.describe("procedure consent rules (Phase 3)", () => {
+  const SCHEDULED = { status: "scheduled", procedureName: "Laparoscopic cholecystectomy" };
+  const FUTURE = new Date(2026, 10, 20, 10, 0);
+  const PAST = new Date(2026, 9, 1, 10, 0);
+  const pc = (over: Partial<{ status: ConsentStatus; validUntil: Date | null; consentVersion: string; procedureName: string; doctorSignedAt: Date | null }> = {}) => ({
+    status: "accepted" as ConsentStatus,
+    validUntil: FUTURE,
+    consentVersion: PROCEDURE_CONSENT_ACK.version,
+    procedureName: "Laparoscopic cholecystectomy",
+    doctorSignedAt: null as Date | null,
+    ...over,
+  });
+
+  test("the acknowledgement is a marked draft with a version id, for this procedure only; no em dash anywhere", () => {
+    expect(PROCEDURE_CONSENT_ACK.version).toBe("procedure-v1-draft");
+    expect(PROCEDURE_CONSENT_ACK.text.startsWith(DRAFT_MARK)).toBe(true);
+    expect(PROCEDURE_CONSENT_ACK.text).toContain(PROCEDURE_CONSENT_ACK.version);
+    expect(PROCEDURE_CONSENT_ACK.text).toMatch(/does not cover any other procedure, and a general consent does not cover this one/);
+    expect(PROCEDURE_TEXT_FIELDS.map((f) => f.key)).toEqual(["purpose", "benefits", "risks", "alternatives"]);
+    const strings = [
+      PROCEDURE_CONSENT_ACK.text,
+      ...Object.values(PROCEDURE_STATUS_LABEL),
+      ...Object.values(PROCEDURE_MESSAGES),
+      ...PROCEDURE_TEXT_FIELDS.flatMap((f) => [f.label, f.hint]),
+      ...(["used", "surgery_cancelled", "pending", "expired"] as const).map((s) => procedurePrintWatermark(s, false) ?? ""),
+      procedurePrintWatermark("accepted", true) ?? "",
+    ];
+    for (const s of strings) expect(s, s).not.toContain("—");
+    expect(PROCEDURE_MESSAGES.procedureChanged).toBe("Procedure changed since consent – new consent needed");
+  });
+
+  test("OD-7: valid 30 days from the signature; used once the surgery is completed, never expired after that", () => {
+    expect(PROCEDURE_VALIDITY_DAYS).toBe(30);
+    expect(procedureValidUntil(new Date(2026, 9, 31, 10, 0)).getTime() - new Date(2026, 9, 31, 10, 0).getTime()).toBe(30 * 86_400_000);
+    expect(procedureShownStatus(pc(), SCHEDULED, NOW)).toBe("accepted");
+    expect(procedureShownStatus(pc({ validUntil: PAST }), SCHEDULED, NOW)).toBe("expired");
+    expect(procedureShownStatus(pc({ validUntil: PAST }), { ...SCHEDULED, status: "completed" }, NOW), "used, not expired").toBe("used");
+    expect(procedureShownStatus(pc(), { ...SCHEDULED, status: "cancelled" }, NOW)).toBe("surgery_cancelled");
+    expect(procedureShownStatus(pc({ status: "pending", validUntil: null }), { ...SCHEDULED, status: "completed" }, NOW), "only an accepted one is used").toBe("pending");
+    expect(procedureShownStatus(pc({ status: "revoked" }), SCHEDULED, NOW)).toBe("revoked");
+    expect(PROCEDURE_STATUS_LABEL.used).toBe("Accepted – used");
+    expect(PROCEDURE_STATUS_LABEL.surgery_cancelled).toBe("Accepted – surgery cancelled");
+  });
+
+  test("a changed procedure is not covered; the print never shows a non-valid consent clean", () => {
+    expect(sameProcedure("Laparoscopic  cholecystectomy ", "laparoscopic cholecystectomy")).toBe(true);
+    expect(procedureChanged(pc(), SCHEDULED)).toBe(false);
+    expect(procedureChanged(pc(), { ...SCHEDULED, procedureName: "Open cholecystectomy" })).toBe(true);
+    expect(procedurePrintWatermark("accepted", false)).toBeNull();
+    expect(procedurePrintWatermark("used", false)).toBeNull();
+    expect(procedurePrintWatermark("accepted", true)).toBe("PROCEDURE CHANGED – new consent needed");
+    expect(procedurePrintWatermark("pending", true)).toBe("PROCEDURE CHANGED – new consent needed");
+    expect(procedurePrintWatermark("pending", false)).toBe(PRINT_WATERMARK.pending);
+    expect(procedurePrintWatermark("surgery_cancelled", false)).toBe("SURGERY CANCELLED – not valid");
+    for (const s of ["revoked", "superseded", "expired", "declined"] as const) expect(procedurePrintWatermark(s, false)).toBe(PRINT_WATERMARK[s]);
+  });
+
+  test("written only for an open surgery; a new one replaces only a consent that no longer covers it", () => {
+    expect(surgeryConsentRefusal({ status: "cancelled" })).toBe(PROCEDURE_MESSAGES.surgeryCancelled);
+    expect(surgeryConsentRefusal({ status: "completed" })).toBe(PROCEDURE_MESSAGES.surgeryCompleted);
+    expect(surgeryConsentRefusal({ status: "not_fit" })).toBe(PROCEDURE_MESSAGES.surgeryNotFit);
+    for (const s of ["tentative", "under_review", "fit", "deferred", "investigations", "scheduled"]) {
+      expect(surgeryConsentRefusal({ status: s }), s).toBeNull();
+      expect(surgeryOpenForConsent({ status: s }), s).toBe(true);
+    }
+    expect(procedureReplaceable(pc(), SCHEDULED, NOW), "a valid accepted one stands").toBe(false);
+    expect(procedureReplaceable(pc({ status: "pending", validUntil: null }), SCHEDULED, NOW), "a pending one stands").toBe(false);
+    expect(procedureReplaceable(pc(), { ...SCHEDULED, procedureName: "Open cholecystectomy" }, NOW), "procedure changed").toBe(true);
+    expect(procedureReplaceable(pc({ validUntil: PAST }), SCHEDULED, NOW), "expired").toBe(true);
+    for (const s of ["declined", "revoked", "superseded"] as const) expect(procedureReplaceable(pc({ status: s }), SCHEDULED, NOW), s).toBe(true);
+    expect(procedureReplaceable(pc({ status: "pending", validUntil: null, consentVersion: "procedure-v0" }), SCHEDULED, NOW), "old wording").toBe(true);
+  });
+
+  test("the doctor who wrote it or the surgery's surgeon signs it, before the patient's acceptance is recorded", () => {
+    const pending = pc({ status: "pending", validUntil: null });
+    expect(canSignProcedure(pending, SCHEDULED)).toBe(true);
+    expect(canSignProcedure({ ...pending, doctorSignedAt: NOW }, SCHEDULED), "signed once").toBe(false);
+    expect(canSignProcedure(pending, { ...SCHEDULED, status: "cancelled" })).toBe(false);
+    expect(canSignProcedure(pending, { ...SCHEDULED, procedureName: "Open cholecystectomy" })).toBe(false);
+    const row = { doctorUserId: 5 };
+    const surgery = { surgeonId: 3 };
+    expect(isProcedureSigner({ id: 5, role: "doctor", consultantId: 9 }, row, surgery), "the author").toBe(true);
+    expect(isProcedureSigner({ id: 6, role: "doctor", consultantId: 3 }, row, surgery), "the surgeon").toBe(true);
+    expect(isProcedureSigner({ id: 7, role: "doctor", consultantId: 4 }, row, surgery), "another doctor").toBe(false);
+    expect(isProcedureSigner({ id: 5, role: "nurse", consultantId: null }, row, surgery), "not a doctor").toBe(false);
+    expect(isProcedureSigner({ id: 8, role: "admin", consultantId: 3 }, row, surgery), "the administrator").toBe(false);
+    expect(canRecordProcedureDecision(pending, SCHEDULED)).toBe(true);
+    expect(canRecordProcedureDecision(pending, { ...SCHEDULED, status: "completed" })).toBe(false);
+    expect(canRecordProcedureDecision(pending, { ...SCHEDULED, procedureName: "Open cholecystectomy" })).toBe(false);
+    expect(canRecordProcedureDecision(pc(), SCHEDULED), "accepted already").toBe(false);
+    expect(canRevokeProcedure(pc(), SCHEDULED, NOW)).toBe(true);
+    expect(canRevokeProcedure(pc(), { ...SCHEDULED, status: "completed" }, NOW), "used").toBe(false);
+    expect(canRevokeProcedure(pc({ validUntil: PAST }), SCHEDULED, NOW), "expired").toBe(false);
+  });
+
+  test("the doctor's explanation: purpose, benefits, risks and alternatives each required", () => {
+    const fd = (over: Record<string, string> = {}) => {
+      const f = new FormData();
+      const base: Record<string, string> = {
+        procedureName: "Laparoscopic cholecystectomy",
+        purpose: "Remove the gall bladder",
+        benefits: "Relief of pain",
+        risks: "Bleeding, infection",
+        alternatives: "Medical management",
+        patientQuestions: "",
+        answersGiven: "",
+        ...over,
+      };
+      for (const [k, v] of Object.entries(base)) f.set(k, v);
+      return f;
+    };
+    expect(validateProcedureContent(procedureContentInput(fd())).ok).toBe(true);
+    for (const k of ["purpose", "benefits", "risks", "alternatives"]) {
+      const r = validateProcedureContent(procedureContentInput(fd({ [k]: "   " })));
+      expect(r.ok, k).toBe(false);
+      if (!r.ok) expect(Object.keys(r.errors), k).toEqual([k]);
+    }
+    const long = validateProcedureContent(procedureContentInput(fd({ risks: "x".repeat(CLINICAL_TEXT_MAX + 1) })));
+    expect(long.ok).toBe(false);
+  });
+
+  test("the patient's decision: explained, the same signing rules as a general consent, 30 days", () => {
+    const input = (over: Partial<DecisionInput & { explained: string; interpreterName: string }> = {}) => ({
+      ...accept({ version: PROCEDURE_CONSENT_ACK.version }),
+      explained: "on",
+      interpreterName: "",
+      ...over,
+    });
+    const pctx = (age = 42) => ({ consentVersion: PROCEDURE_CONSENT_ACK.version, patientAge: age, createdAt: CREATED, now: NOW });
+    const ok = validateProcedureDecision(input(), pctx());
+    expect(ok.ok).toBe(true);
+    if (ok.ok && ok.value.decision === "accept") {
+      expect(ok.value.validUntil.getTime() - ok.value.signedAt.getTime()).toBe(30 * 86_400_000);
+      expect(ok.value.interpreterName).toBeNull();
+    }
+    const errs = (r: ReturnType<typeof validateProcedureDecision>) => (r.ok ? {} : r.errors);
+    expect(errs(validateProcedureDecision(input({ explained: "" }), pctx())).explained).toMatch(/explained the procedure/);
+    expect(errs(validateProcedureDecision(input(), pctx(12))).signerType).toMatch(/Under 18, a guardian signs/);
+    expect(errs(validateProcedureDecision(input({ witnessName: "meenakshi raghavan" }), pctx())).witnessName).toMatch(/someone other/);
+    expect(errs(validateProcedureDecision(input({ version: GENERAL_CONSENT.version }), pctx())).version, "a general consent's form").toMatch(/wording has changed/);
+    expect(errs(validateProcedureDecision(input({ decision: "decline", declineReason: "" }), pctx())).declineReason).toMatch(/reason/);
+    const declined = validateProcedureDecision(input({ decision: "decline", declineReason: "Wants a second opinion" }), pctx());
+    expect(declined.ok && declined.value).toEqual({ decision: "decline", declineReason: "Wants a second opinion" });
+    expect(procedureConsentNo(42)).toBe("PC-000042");
+  });
+
+  test("B5: a doctor writes, signs and revokes; a doctor or a nurse records; the front desk sees no procedure consent", () => {
+    for (const a of ["createProcedureConsent", "signProcedureConsent", "revokeProcedureConsent"] as const) {
+      expect([...ACTION_ROLES[a]], a).toEqual(["doctor"]);
+    }
+    expect([...ACTION_ROLES.recordProcedureConsentDecision].sort()).toEqual(["doctor", "nurse"]);
+    for (const a of ["createProcedureConsent", "signProcedureConsent", "recordProcedureConsentDecision", "revokeProcedureConsent"] as const) {
+      expect((CLINICAL_ACTIONS as readonly string[]).includes(a), a).toBe(true);
+      expect(ADMIN_REFUSED.has(a), `${a}: the administrator is refused`).toBe(true);
+      expect(canAct("admin", a), a).toBe(false);
+    }
+    expect([...PROCEDURE_CONSENT_ROLES].sort()).toEqual(["admin", "doctor", "mrd", "nurse"]);
+    expect([...PROCEDURE_CONSENT_PRINT_ROLES].sort()).toEqual(["admin", "doctor", "mrd", "nurse"]);
+    expect(ACTION_SCREENS.find((s) => s.pattern.test("/patients/7/consents/procedure/new"))?.action).toBe("createProcedureConsent");
+    for (const role of ROLES) {
+      const views = (PROCEDURE_CONSENT_ROLES as readonly string[]).includes(role);
+      expect(canAccess(role, "/consents/procedure/12"), `${role} opens a procedure consent`).toBe(views);
+      expect(canAccess(role, "/print/consent-procedure/12"), `${role} prints one`).toBe(views);
+      expect(canAccess(role, "/patients/7/consents/procedure/new"), `${role} opens New Procedure Consent`).toBe(role === "doctor");
+      expect(consentTabSections(role).procedureConsent, `${role}: the procedure consent section`).toBe(views);
+    }
+    // The general consent's print rule is unchanged for the front desk.
+    expect(canAccess("front_desk", "/print/consent-general/12")).toBe(true);
+  });
+
+  test("a general consent can never stand in for a procedure consent (OD-11)", () => {
+    expect(Object.keys(getTableColumns(generalConsent)), "a general consent names no surgery").not.toContain("surgeryId");
+    expect(getTableColumns(procedureConsent).surgeryId.notNull).toBe(true);
+    const sql = read("drizzle/0017_consents_patient_history.sql");
+    expect(sql).toMatch(/"surgery_id" integer NOT NULL,/);
+    expect(sql).toMatch(/"procedure_consent_surgery_patient_fk"\s+FOREIGN KEY \("surgery_id", "patient_id"\) REFERENCES "public"\."surgery"\("id", "patient_id"\)/);
+    // OD-10: the surgery's moves never read a consent (informational only).
+    expect(read("src/app/actions/surgery.ts")).not.toMatch(/procedureConsent|procedure_consent/);
+  });
+
+  test("procedure writes: role check first, the token claimed before the first write, the surgery re-read for the patient, event and audit row in the transaction", () => {
+    const ACTIONS = read("src/app/actions/consents.ts");
+    const body = (name: string) => {
+      const from = ACTIONS.indexOf(`export async function ${name}(`);
+      expect(from, name).toBeGreaterThan(-1);
+      const rest = ACTIONS.slice(from + 10);
+      const next = rest.indexOf("\nexport async function");
+      return ACTIONS.slice(from, next === -1 ? undefined : from + 10 + next);
+    };
+    const roles: Record<string, string> = {
+      createProcedureConsent: '["doctor"]',
+      signProcedureConsent: '["doctor"]',
+      recordProcedureConsentDecision: '["doctor", "nurse"]',
+      revokeProcedureConsent: '["doctor"]',
+    };
+    for (const [name, r] of Object.entries(roles)) {
+      const b = body(name);
+      expect(b.split("\n")[1], name).toBe(`  const user = await authorize(${r}, "${name}");`);
+      expect(b, name).toContain(`submissionOf(fd, "${name}", user.id)`);
+      const claim = b.indexOf("await claimSubmission(tx, sent);");
+      expect(claim, name).toBeGreaterThan(-1);
+      const firstWrite = b.search(/\.(insert|update)\((procedureConsent|consentEvent|auditLog)\)/);
+      expect(firstWrite, `${name}: the first write comes after the claim`).toBeGreaterThan(claim);
+      expect(b, name).toContain("tx.insert(consentEvent)");
+      expect(b, name).toContain("tx.insert(auditLog)");
+      expect(b, name).not.toContain("recordAudit(");
+    }
+    expect(body("createProcedureConsent")).toContain("s.patientId !== patientId");
+    for (const name of ["signProcedureConsent", "recordProcedureConsentDecision", "revokeProcedureConsent"]) {
+      expect(body(name), name).toContain("locked.row.patientId !== patientId || locked.surgery.patientId !== patientId");
+    }
+    expect(body("recordProcedureConsentDecision")).toContain("PROCEDURE_MESSAGES.doctorNotSigned");
+    expect(body("signProcedureConsent")).toContain("isProcedureSigner(user, row, s)");
+
+    const print = read("src/app/(print)/print/consent-procedure/[id]/page.tsx");
+    expect(print).toContain("await requirePageAccess();");
+    expect(print).toMatch(/<RecordPrint action=\{recordConsentPrinted\} fields=\{\{ kind: "procedure"/);
+    expect(print).not.toMatch(/\.insert\(|\.update\(|db\.transaction|recordConsentPrinted\(/);
+    expect(print).toContain("notFound()");
+    const record = read("src/app/(app)/patients/[id]/page.tsx");
+    expect(record).toMatch(/tab === "consents" && consentSections\.procedureConsent \? await procedureConsentsOf\(p\.id\) : \[\]/);
+    const surgeryPage = read("src/app/(app)/surgeries/[id]/page.tsx");
+    expect(surgeryPage).toMatch(/showsConsent \? procedureConsentsForSurgery\(s\.id\) : Promise\.resolve\(\[\]\)/);
   });
 });

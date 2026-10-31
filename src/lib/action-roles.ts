@@ -36,6 +36,13 @@ export const ACTION_ROLES = {
   revokeGeneralConsent: ["front_desk", "doctor", "nurse"],
   reconsentGeneral: ["front_desk", "doctor", "nurse"],
   recordConsentPrinted: ["front_desk", "doctor", "nurse", "mrd"],
+  // consents.ts, procedure consent (B5, OD-11): a doctor writes, signs and
+  // revokes it; a doctor or a nurse records the patient's signature and the
+  // witness once the doctor has signed. The administrator is refused all four.
+  createProcedureConsent: ["doctor"],
+  signProcedureConsent: ["doctor"],
+  recordProcedureConsentDecision: ["doctor", "nurse"],
+  revokeProcedureConsent: ["doctor"],
   // clinical.ts
   openConsultation: ["doctor"],
   saveConsultationNote: ["doctor"],
@@ -146,6 +153,10 @@ export const CLINICAL_ACTIONS = [
   "recordGeneralConsentDecision",
   "revokeGeneralConsent",
   "reconsentGeneral",
+  "createProcedureConsent",
+  "signProcedureConsent",
+  "recordProcedureConsentDecision",
+  "revokeProcedureConsent",
   // clinical.ts
   "openConsultation",
   "saveConsultationNote",

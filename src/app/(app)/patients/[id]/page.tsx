@@ -37,8 +37,8 @@ import { ENCOUNTER_STATUS_ORDER, LAB_ORDER_STATUS, RADIOLOGY_STATUS, type Encoun
 import { OpenConsultationLink } from "@/components/open-consultation-link";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canSeeConsentTab, canSeeRecordHistory, canViewConsents, consentTabSections } from "@/lib/access";
-import { generalConsentsOf } from "@/app/(app)/consents/_lib/queries";
-import { GeneralConsentSection } from "@/app/(app)/consents/_lib/ui";
+import { generalConsentsOf, procedureConsentsOf } from "@/app/(app)/consents/_lib/queries";
+import { GeneralConsentSection, ProcedureConsentSection } from "@/app/(app)/consents/_lib/ui";
 import { canAct } from "@/lib/action-roles";
 import { auditEntries } from "@/lib/audit";
 import { registrationConsent, type ConsentOnRecord } from "@/lib/consent";
@@ -90,7 +90,8 @@ export const dynamic = "force-dynamic";
  *   Follow-ups      reviews consultants asked for, and how each was kept
  *   Surgeries       every surgery planned, scheduled, completed or cancelled
  *   Consents & History
- *                   the general consent and its history (OD-12; only to the
+ *                   the general consent and the procedure consents, with
+ *                   their history (OD-12; only to the
  *                   roles consentTabSections shows a section, in @/lib/access)
  *   Documents       every printable document that exists for this patient
  *   History         every correction made to this patient's records
@@ -312,6 +313,7 @@ export default async function PatientProfilePage({
   // Consents & History (OD-12): read only for a role shown the section, and only on that tab.
   const consentSections = consentTabSections(me.role);
   const generalConsents = tab === "consents" && consentSections.generalConsent ? await generalConsentsOf(p.id) : [];
+  const procedureConsents = tab === "consents" && consentSections.procedureConsent ? await procedureConsentsOf(p.id) : [];
 
   const counts: Record<TabKey, number | null> = {
     overview: null,
@@ -764,13 +766,20 @@ export default async function PatientProfilePage({
         />
       )}
 
-      {tab === "consents" && consentSections.generalConsent && (
-        <GeneralConsentSection
-          patientId={p.id}
-          rows={generalConsents}
-          canCreate={canAct(me.role, "createGeneralConsent") && canAccess(me.role, `/patients/${p.id}/consents/general/new`)}
-          canPrint={canAccess(me.role, "/print/consent-general/0")}
-        />
+      {tab === "consents" && (
+        <div className="flex flex-col gap-stack">
+          {consentSections.generalConsent && (
+            <GeneralConsentSection
+              patientId={p.id}
+              rows={generalConsents}
+              canCreate={canAct(me.role, "createGeneralConsent") && canAccess(me.role, `/patients/${p.id}/consents/general/new`)}
+              canPrint={canAccess(me.role, "/print/consent-general/0")}
+            />
+          )}
+          {consentSections.procedureConsent && (
+            <ProcedureConsentSection rows={procedureConsents} canOpenSurgery={canAccess(me.role, "/surgeries/0")} />
+          )}
+        </div>
       )}
 
       {tab === "history" && (

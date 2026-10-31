@@ -1,12 +1,24 @@
 import "server-only";
 import { asc, desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { appUser, consentEvent, db, first, generalConsent, type GeneralConsent } from "@/lib/db";
-import { effectiveStatus, type EffectiveStatus } from "@/lib/consents";
+import {
+  appUser,
+  consentEvent,
+  consultant,
+  db,
+  first,
+  generalConsent,
+  procedureConsent,
+  surgery,
+  type GeneralConsent,
+  type ProcedureConsent,
+} from "@/lib/db";
+import { effectiveStatus, procedureChanged, procedureShownStatus, type EffectiveStatus, type ProcedureShown } from "@/lib/consents";
 
 /**
- * Reads for the general consent screens: the patient record's Consents &
- * History tab, the consent's own screen and its printed form. Every caller
+ * Reads for the consent screens (general and procedure): the patient record's
+ * Consents & History tab, each consent's own screen and its printed form, and
+ * the surgery record's Consent panel. Every caller
  * has checked the role first (canViewConsents / requirePageAccess); nothing
  * here decides access.
  */
@@ -88,8 +100,8 @@ export type ConsentEventView = {
   byName: string | null;
 };
 
-/** A general consent's history, oldest first. */
-export async function generalConsentEvents(id: number): Promise<ConsentEventView[]> {
+/** A consent's history, oldest first. */
+function eventsWhere(where: ReturnType<typeof eq>): Promise<ConsentEventView[]> {
   return db
     .select({
       id: consentEvent.id,
@@ -102,6 +114,146 @@ export async function generalConsentEvents(id: number): Promise<ConsentEventView
     })
     .from(consentEvent)
     .leftJoin(appUser, eq(appUser.id, consentEvent.byUser))
-    .where(eq(consentEvent.generalConsentId, id))
+    .where(where)
     .orderBy(asc(consentEvent.at), asc(consentEvent.id));
+}
+
+/** A general consent's history, oldest first. */
+export function generalConsentEvents(id: number): Promise<ConsentEventView[]> {
+  return eventsWhere(eq(consentEvent.generalConsentId, id));
+}
+
+/** A procedure consent's history, oldest first. */
+export function procedureConsentEvents(id: number): Promise<ConsentEventView[]> {
+  return eventsWhere(eq(consentEvent.procedureConsentId, id));
+}
+
+/* ── Procedure consents (Phase 3) ───────────────────────────────────────── */
+
+const pcCreator = alias(appUser, "pc_creator");
+const pcDoctor = alias(appUser, "pc_doctor");
+const pcDoctorConsultant = alias(consultant, "pc_doctor_consultant");
+const pcSurgeon = alias(consultant, "pc_surgeon");
+const pcAttester = alias(appUser, "pc_attester");
+const pcDecider = alias(appUser, "pc_decider");
+const pcRevoker = alias(appUser, "pc_revoker");
+
+export type ProcedureConsentView = ProcedureConsent & {
+  /** What it shows now, read against its surgery (used, surgery cancelled, expired...). */
+  shown: ProcedureShown;
+  /** The surgery's procedure is no longer the one the consent was written for: new consent needed. */
+  changed: boolean;
+  surgery: {
+    id: number;
+    status: string;
+    procedureName: string;
+    surgeonId: number;
+    surgeonName: string | null;
+    scheduledAt: Date | null;
+    statusAt: Date | null;
+  };
+  createdByName: string | null;
+  doctorName: string | null;
+  /** The doctor's consultant name, qualification and registration number, as SignatureBlock prints them. */
+  doctorConsultant: { name: string; qualification: string; regNo: string; department: string } | null;
+  attestedByName: string | null;
+  decidedByName: string | null;
+  revokedByName: string | null;
+  successorId: number | null;
+};
+
+function pcBase() {
+  return db
+    .select({
+      row: procedureConsent,
+      sStatus: surgery.status,
+      sProcedure: surgery.procedureName,
+      sSurgeonId: surgery.surgeonId,
+      sScheduledAt: surgery.scheduledAt,
+      sStatusAt: surgery.statusAt,
+      surgeonName: pcSurgeon.name,
+      createdByName: pcCreator.name,
+      doctorName: pcDoctor.name,
+      dcName: pcDoctorConsultant.name,
+      dcQualification: pcDoctorConsultant.qualification,
+      dcRegNo: pcDoctorConsultant.regNo,
+      dcDepartment: pcDoctorConsultant.department,
+      attestedByName: pcAttester.name,
+      decidedByName: pcDecider.name,
+      revokedByName: pcRevoker.name,
+    })
+    .from(procedureConsent)
+    .innerJoin(surgery, eq(surgery.id, procedureConsent.surgeryId))
+    .leftJoin(pcSurgeon, eq(pcSurgeon.id, surgery.surgeonId))
+    .leftJoin(pcCreator, eq(pcCreator.id, procedureConsent.createdBy))
+    .leftJoin(pcDoctor, eq(pcDoctor.id, procedureConsent.doctorUserId))
+    .leftJoin(pcDoctorConsultant, eq(pcDoctorConsultant.id, pcDoctor.consultantId))
+    .leftJoin(pcAttester, eq(pcAttester.id, procedureConsent.attestedBy))
+    .leftJoin(pcDecider, eq(pcDecider.id, procedureConsent.decidedBy))
+    .leftJoin(pcRevoker, eq(pcRevoker.id, procedureConsent.revokedBy));
+}
+
+type PcRow = Awaited<ReturnType<typeof pcBase>>[number];
+
+function pcView(r: PcRow, successors: Map<number, number>, now: Date): ProcedureConsentView {
+  const s = { status: r.sStatus, procedureName: r.sProcedure };
+  return {
+    ...r.row,
+    shown: procedureShownStatus(r.row, s, now),
+    changed: procedureChanged(r.row, s),
+    surgery: {
+      id: r.row.surgeryId,
+      status: r.sStatus,
+      procedureName: r.sProcedure,
+      surgeonId: r.sSurgeonId,
+      surgeonName: r.surgeonName,
+      scheduledAt: r.sScheduledAt,
+      statusAt: r.sStatusAt,
+    },
+    createdByName: r.createdByName,
+    doctorName: r.doctorName,
+    doctorConsultant: r.dcName
+      ? { name: r.dcName, qualification: r.dcQualification ?? "", regNo: r.dcRegNo ?? "", department: r.dcDepartment ?? "" }
+      : null,
+    attestedByName: r.attestedByName,
+    decidedByName: r.decidedByName,
+    revokedByName: r.revokedByName,
+    successorId: successors.get(r.row.id) ?? null,
+  };
+}
+
+function successorsOf(rows: PcRow[]): Map<number, number> {
+  const m = new Map<number, number>();
+  for (const r of rows) if (r.row.supersedesId) m.set(r.row.supersedesId, r.row.id);
+  return m;
+}
+
+/** Every procedure consent of a patient, newest first. */
+export async function procedureConsentsOf(patientId: number, now: Date = new Date()): Promise<ProcedureConsentView[]> {
+  const rows = await pcBase()
+    .where(eq(procedureConsent.patientId, patientId))
+    .orderBy(desc(procedureConsent.createdAt), desc(procedureConsent.id));
+  const successors = successorsOf(rows);
+  return rows.map((r) => pcView(r, successors, now));
+}
+
+/** Every procedure consent of one surgery, newest first (the latest decides what the surgery shows). */
+export async function procedureConsentsForSurgery(surgeryId: number, now: Date = new Date()): Promise<ProcedureConsentView[]> {
+  const rows = await pcBase()
+    .where(eq(procedureConsent.surgeryId, surgeryId))
+    .orderBy(desc(procedureConsent.createdAt), desc(procedureConsent.id));
+  const successors = successorsOf(rows);
+  return rows.map((r) => pcView(r, successors, now));
+}
+
+/** One procedure consent, or undefined when no row has that id. */
+export async function procedureConsentById(id: number, now: Date = new Date()): Promise<ProcedureConsentView | undefined> {
+  const r = await pcBase().where(eq(procedureConsent.id, id)).then(first);
+  if (!r) return undefined;
+  const next = await db
+    .select({ id: procedureConsent.id })
+    .from(procedureConsent)
+    .where(eq(procedureConsent.supersedesId, id))
+    .then(first);
+  return pcView(r, new Map(next ? [[id, next.id]] : []), now);
 }

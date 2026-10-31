@@ -94,10 +94,21 @@ const KEPT: ActionName[] = [
 /**
  * Consents (owner decisions OD-2 and OD-2b, 31 Oct 2026, "approve all
  * recommendations"): a general consent is created, recorded, revoked and
- * renewed by the front desk, doctors and nurses only; the administrator reads
- * and prints it. Added to the clinical actions it is refused.
+ * renewed by the front desk, doctors and nurses only; a procedure consent
+ * (Phase 3, B5) is written, signed and revoked by a doctor and recorded by a
+ * doctor or a nurse. The administrator reads and prints both. Added to the
+ * clinical actions it is refused.
  */
-const CONSENT_ACTIONS: ActionName[] = ["createGeneralConsent", "recordGeneralConsentDecision", "revokeGeneralConsent", "reconsentGeneral"];
+const CONSENT_ACTIONS: ActionName[] = [
+  "createGeneralConsent",
+  "recordGeneralConsentDecision",
+  "revokeGeneralConsent",
+  "reconsentGeneral",
+  "createProcedureConsent",
+  "signProcedureConsent",
+  "recordProcedureConsentDecision",
+  "revokeProcedureConsent",
+];
 
 test("D-09: the administrator is refused exactly the clinical actions and the two bill corrections", () => {
   expect(DECISION_TABLE).toHaveLength(34);
@@ -111,7 +122,7 @@ test("D-09: the administrator is refused exactly the clinical actions and the tw
   const all = Object.keys(ACTION_ROLES) as ActionName[];
   const adminOnly = all.filter((a) => (ACTION_ROLES[a] as readonly string[]).includes("admin"));
   expect(adminOnly, "the masters, users, security and Reset Demo").toHaveLength(15);
-  // Every action is refused, kept, or the administrator's own: 42 + 29 + 15.
+  // Every action is refused, kept, or the administrator's own: 46 + 29 + 15.
   expect([...ADMIN_REFUSED, ...KEPT, ...adminOnly].sort()).toEqual([...all].sort());
   for (const a of all) expect(canAct("admin", a), a).toBe(!ADMIN_REFUSED.has(a));
   for (const a of KEPT) expect(canAct("admin", a), a).toBe(true);
@@ -146,8 +157,8 @@ function screens(): string[] {
 }
 
 test("D-09: the administrator opens every screen but Plan Surgery and the casualty intake, which only run actions it is refused", () => {
-  // And, since the consents (OD-2b, 31 Oct 2026), New General Consent.
-  const closed = ["/emergency/new", "/patients/1/consents/general/new", "/surgeries/new"];
+  // And, since the consents (OD-2b, 31 Oct 2026), New General Consent and New Procedure Consent.
+  const closed = ["/emergency/new", "/patients/1/consents/general/new", "/patients/1/consents/procedure/new", "/surgeries/new"];
   const all = screens();
   expect(all.length).toBeGreaterThan(50);
   for (const s of closed) expect(all, s).toContain(s);

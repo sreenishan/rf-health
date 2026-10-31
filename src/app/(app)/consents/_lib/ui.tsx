@@ -1,14 +1,29 @@
 import Link from "next/link";
-import { FilePlus2, FileSignature, Printer } from "lucide-react";
+import { AlertTriangle, FilePlus2, FileSignature, Printer } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { TextLink } from "@/components/ui/card";
 import { EmptyState, Panel } from "@/components/ui/panel";
 import { STACK_660 } from "@/components/ui/stacked-table";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { DRAFT_MARK, SIGNER_LABEL, STATUS_LABEL, STATUS_TONE, generalConsentNo, isDraftWording, type EffectiveStatus } from "@/lib/consents";
+import {
+  DRAFT_MARK,
+  PROCEDURE_MESSAGES,
+  PROCEDURE_STATUS_LABEL,
+  PROCEDURE_STATUS_TONE,
+  SIGNER_LABEL,
+  STATUS_LABEL,
+  STATUS_TONE,
+  generalConsentNo,
+  isDraftWording,
+  procedureConsentNo,
+  procedureReplaceable,
+  surgeryOpenForConsent,
+  type EffectiveStatus,
+  type ProcedureShown,
+} from "@/lib/consents";
 import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
-import type { GeneralConsentView } from "./queries";
+import type { GeneralConsentView, ProcedureConsentView } from "./queries";
 
 /**
  * The consent screens' shared pieces, on the design-system tokens and the
@@ -162,5 +177,182 @@ export function GeneralConsentSection({
         </>
       )}
     </Panel>
+  );
+}
+
+/* ── Procedure consents (Phase 3) ───────────────────────────────────────── */
+
+export function ProcedureStatusBadge({ status }: { status: ProcedureShown }) {
+  return (
+    <span data-procedure-consent-status={status} className="inline-flex">
+      <Badge tone={PROCEDURE_STATUS_TONE[status]} dot>
+        {PROCEDURE_STATUS_LABEL[status]}
+      </Badge>
+    </span>
+  );
+}
+
+/** What a procedure consent's status means for its surgery, in one line. */
+export function procedureStatusLine(c: ProcedureConsentView): string {
+  switch (c.shown) {
+    case "pending":
+      return c.doctorSignedAt
+        ? "Signed by the doctor, waiting for the patient's signed form. Not valid until the decision is recorded."
+        : "Written, waiting for the doctor's signature. Not valid until the decision is recorded.";
+    case "accepted":
+      return `Valid for this surgery until ${fmtDate(c.validUntil)}, unless revoked.`;
+    case "used":
+      return `Used for the surgery on ${fmtDate(c.surgery.scheduledAt ?? c.surgery.statusAt)}.`;
+    case "surgery_cancelled":
+      return "The surgery was cancelled. This consent covers no other surgery.";
+    case "expired":
+      return `Expired on ${fmtDate(c.validUntil)}. A new consent is needed before the surgery.`;
+    case "declined":
+      return "Declined by the patient or guardian. Not valid.";
+    case "revoked":
+      return `Revoked on ${fmtDate(c.revokedAt)}. It no longer applies from then; care already given and the records are unchanged.`;
+    case "superseded":
+      return "Replaced by a newer consent.";
+  }
+}
+
+/** "Procedure changed since consent – new consent needed", where it still matters (pending, accepted or expired). */
+export function ProcedureChangedNote({ c }: { c: ProcedureConsentView }) {
+  if (!c.changed || (c.shown !== "pending" && c.shown !== "accepted" && c.shown !== "expired")) return null;
+  return (
+    <p data-procedure-changed className="mt-[6px] flex items-start gap-[6px] text-label font-medium text-warn">
+      <AlertTriangle size={14} strokeWidth={2.25} aria-hidden className="mt-[2px] shrink-0" />
+      <span>
+        {PROCEDURE_MESSAGES.procedureChanged}. Written for {c.procedureName}; the surgery is now {c.surgery.procedureName}.
+      </span>
+    </p>
+  );
+}
+
+/** The record's Procedure Consents section: every one, newest first, with its surgery. */
+export function ProcedureConsentSection({ rows, canOpenSurgery }: { rows: ProcedureConsentView[]; canOpenSurgery: boolean }) {
+  return (
+    <Panel title="Procedure Consents" note="One for each surgery, written and signed by the doctor" bodyClassName="p-0">
+      {rows.length === 0 ? (
+        <EmptyState
+          icon={<FileSignature strokeWidth={1.5} />}
+          title="No procedure consent on record"
+          message="A doctor writes one from the surgery's record, for that surgery only. A general consent never covers a procedure."
+        />
+      ) : (
+        <div className="@container">
+          <Table role="table" className={STACK_660.table} data-procedure-consents>
+            <THead role="rowgroup" className={STACK_660.head}>
+              <tr role="row">
+                <TH role="columnheader">Consent</TH>
+                <TH role="columnheader">Procedure</TH>
+                <TH role="columnheader">Status</TH>
+                <TH role="columnheader">Doctor</TH>
+                <TH role="columnheader">Created</TH>
+                <TH role="columnheader">
+                  <span className="sr-only">Open</span>
+                </TH>
+              </tr>
+            </THead>
+            <TBody role="rowgroup" className={STACK_660.body}>
+              {rows.map((c) => {
+                const S = STACK_660;
+                return (
+                  <TR key={c.id} role="row" className={S.row} data-procedure-consent-row={c.id}>
+                    <td role="cell" className={cn(S.cell, S.full, "font-mono text-body-sm font-semibold tnum")}>
+                      {procedureConsentNo(c.id)}
+                    </td>
+                    <td role="cell" data-label="Procedure" className={cn(S.cell, S.labelled, "text-body-sm text-ink")}>
+                      <span className="break-words">{c.procedureName}</span>
+                      <span className="mt-[2px] block text-caption text-ink-3">
+                        {canOpenSurgery ? <TextLink href={`/surgeries/${c.surgeryId}`}>Surgery #{c.surgeryId}</TextLink> : `Surgery #${c.surgeryId}`}
+                      </span>
+                      <ProcedureChangedNote c={c} />
+                    </td>
+                    <td role="cell" data-label="Status" className={cn(S.cell, S.labelled)}>
+                      <ProcedureStatusBadge status={c.shown} />
+                    </td>
+                    <td role="cell" data-label="Doctor" className={cn(S.cell, S.labelled, "text-body-sm text-ink-2")}>
+                      {c.doctorName ?? "–"}
+                    </td>
+                    <td role="cell" data-label="Created" className={cn(S.cell, S.labelled, "whitespace-nowrap text-body-sm tnum text-ink-2")}>
+                      {fmtDateTime(c.createdAt)}
+                    </td>
+                    <td role="cell" className={cn(S.cell, S.end)}>
+                      <TextLink href={`/consents/procedure/${c.id}`}>View</TextLink>
+                    </td>
+                  </TR>
+                );
+              })}
+            </TBody>
+          </Table>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+/**
+ * The surgery record's Consent panel (OD-10: informational only; it blocks
+ * nothing): the surgery's latest procedure consent, its status and what it
+ * means, a warning when the procedure changed since it was written, and Write
+ * Procedure Consent for a doctor while the surgery is open and nothing valid
+ * covers it.
+ */
+export function SurgeryConsentPanel({
+  patientId,
+  surgery,
+  rows,
+  canWrite,
+}: {
+  patientId: number;
+  surgery: { id: number; status: string; procedureName: string };
+  rows: ProcedureConsentView[];
+  canWrite: boolean;
+}) {
+  const latest = rows[0];
+  const open = surgeryOpenForConsent(surgery);
+  const writable = canWrite && open && (!latest || procedureReplaceable(latest, surgery));
+  const covered = !!latest && (latest.shown === "accepted" || latest.shown === "used") && !latest.changed;
+  return (
+    <div data-surgery-consent={latest?.id ?? "none"}>
+      <Panel title="Consent" bodyClassName="px-gutter-sm py-[14px] sm:px-gutter">
+        {latest ? (
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-[8px] text-body font-semibold text-ink">
+              <span className="font-mono text-body-sm tnum">{procedureConsentNo(latest.id)}</span>
+              <ProcedureStatusBadge status={latest.shown} />
+            </p>
+            <p className="mt-[4px] text-label text-ink-3">{procedureStatusLine(latest)}</p>
+            <ProcedureChangedNote c={latest} />
+          </div>
+        ) : (
+          <p className="text-body-sm text-ink-2">No procedure consent on record for this surgery.</p>
+        )}
+        {!covered && open && (
+          <p className="mt-[8px] text-caption text-ink-3" data-consent-informational>
+            For information: this does not stop the surgery being scheduled or completed.
+          </p>
+        )}
+        {(latest || writable) && (
+          <div className="mt-[12px] flex flex-wrap items-center gap-[8px]">
+            {latest && (
+              <Link href={`/consents/procedure/${latest.id}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                Open Consent
+              </Link>
+            )}
+            {writable && (
+              <Link
+                href={`/patients/${patientId}/consents/procedure/new?surgery=${surgery.id}`}
+                className={buttonVariants({ variant: "secondary", size: "sm" })}
+              >
+                <FilePlus2 size={14} strokeWidth={2} aria-hidden />
+                {latest ? "Write New Consent" : "Write Procedure Consent"}
+              </Link>
+            )}
+          </div>
+        )}
+      </Panel>
+    </div>
   );
 }

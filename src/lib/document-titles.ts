@@ -1,7 +1,19 @@
 import type { Metadata } from "next";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
-import { admission, db, encounter, first, generalConsent, labOrder, labResult, labSample, radiologyOrder, radiologyReport } from "@/lib/db";
-import { generalConsentNo } from "@/lib/consents";
+import {
+  admission,
+  db,
+  encounter,
+  first,
+  generalConsent,
+  labOrder,
+  labResult,
+  labSample,
+  procedureConsent,
+  radiologyOrder,
+  radiologyReport,
+} from "@/lib/db";
+import { generalConsentNo, procedureConsentNo } from "@/lib/consents";
 import { getCurrentUser } from "@/lib/auth";
 import { canAccess } from "@/lib/access";
 import { billNo, STATUS_BILLED } from "@/lib/billing";
@@ -104,4 +116,14 @@ export function generalConsentTitle(raw: string): Promise<Metadata> {
     const row = await db.select({ id: generalConsent.id }).from(generalConsent).where(eq(generalConsent.id, id)).then(first);
     return row ? `General Consent ${generalConsentNo(row.id)}` : null;
   }, `/print/consent-general/${raw}`);
+}
+
+/** A procedure consent form (B5: printed by PROCEDURE_CONSENT_PRINT_ROLES only): "Procedure Consent PC-000123". */
+export function procedureConsentTitle(raw: string): Promise<Metadata> {
+  return titled(async () => {
+    const id = parseId(raw);
+    if (!id) return null;
+    const row = await db.select({ id: procedureConsent.id }).from(procedureConsent).where(eq(procedureConsent.id, id)).then(first);
+    return row ? "Procedure Consent " + procedureConsentNo(row.id) : null;
+  }, "/print/consent-procedure/" + raw);
 }
