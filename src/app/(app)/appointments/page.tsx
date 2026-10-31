@@ -41,11 +41,14 @@ export const dynamic = "force-dynamic";
  * week rather than Monday to Sunday, because a booking desk looks ahead from
  * today, not back to the start of the calendar week.
  *
- * `?dept=` (a department's name) narrows the Day view's board, the timetable
- * and the By consultant agenda, to that department's consultants, so a day
- * with many doctors can be read without a sideways scroll. A read of the URL
- * only: the page summary, the header's facts and the cancelled list stay the
- * whole day's, and an unknown name shows every department, as with no filter.
+ * `?dept=` (a department's name) narrows each view to that department's
+ * consultants: the Day view's board (the timetable and the By consultant
+ * agenda), the Week view's rows and the List view's bookings, so a day or a
+ * week with many doctors can be read without a sideways scroll. A read of the
+ * URL only: the page summary, the header's facts and the Day view's cancelled
+ * list stay the whole day's (or week's, or range's); the card says which
+ * department it shows; an unknown name shows every department, as with no
+ * filter. The view switch and each view's own navigation keep it.
  */
 export default async function AppointmentsPage({
   searchParams,
@@ -57,10 +60,20 @@ export default async function AppointmentsPage({
   // Doctors read the schedule; only the roles bookAppointment accepts book.
   const canBook = canAct(user.role, "bookAppointment") && canAccess(user.role, "/appointments/new");
   const { date, booked, view, range, status, dept } = await searchParams;
-  if (view === "week") return <WeekView date={date} canBook={canBook} />;
+  if (view === "week") return <WeekView date={date} canBook={canBook} dept={dept} />;
   if (view === "list") {
-    await ensureSeeded();
-    return <ListView date={date} range={range} status={status} canBook={canBook} toggle={<ViewToggle view="list" iso={date ?? isoDate(new Date())} />} />;
+    const { departments, shownDept } = byDepartment(await consultantsInOrder(), dept);
+    return (
+      <ListView
+        date={date}
+        range={range}
+        status={status}
+        canBook={canBook}
+        departments={departments}
+        dept={shownDept}
+        toggle={<ViewToggle view="list" iso={date ?? isoDate(new Date())} dept={shownDept} />}
+      />
+    );
   }
 
   const today = new Date();
@@ -69,25 +82,13 @@ export default async function AppointmentsPage({
   const { start, end } = dayBounds(day);
   const justBookedId = Number(booked);
 
-  // Columns follow the specialty master's order, then the consultant's name,
-  // so the same doctor sits in the same column every day of the week.
-  const deptRank = await specialtyRank();
   // Open slots are booking links only for consultants in an active specialty;
   // a deactivated one keeps its column and its bookings but takes no new ones.
   const offered = new Set((await getSpecialties({ activeOnly: true })).map((s) => s.name));
-  const allDoctors = (await db
-      .select()
-      .from(consultant)
-      .orderBy(asc(consultant.name)))
-    .sort(
-      (a, b) =>
-        deptRank(a.department) - deptRank(b.department) || a.name.localeCompare(b.name)
-    );
-  // The day's departments in column order, and the one the board is narrowed
-  // to (none, the whole board, when `dept` names no department on it).
-  const departments = [...new Set(allDoctors.map((c) => c.department))];
-  const shownDept = dept && departments.includes(dept) ? dept : undefined;
-  const doctors = shownDept ? allDoctors.filter((c) => c.department === shownDept) : allDoctors;
+  // Columns in the specialty master's order; the day's departments, the one
+  // the board is narrowed to and its consultants (byDepartment, below).
+  const allDoctors = await consultantsInOrder();
+  const { departments, shownDept, doctors } = byDepartment(allDoctors, dept);
   const shownIds = new Set(doctors.map((c) => c.id));
   const shown = (consultantId: number) => shownIds.has(consultantId);
 
@@ -194,7 +195,7 @@ export default async function AppointmentsPage({
         department={shownDept}
         filter={
           departments.length > 1 ? (
-            <DepartmentFilter departments={departments} current={shownDept} date={date ? iso : undefined} />
+            <DepartmentFilter departments={departments} current={shownDept} params={{ date: date ? iso : undefined }} />
           ) : undefined
         }
       />
@@ -204,13 +205,42 @@ export default async function AppointmentsPage({
   );
 }
 
+/* ── Consultants and departments (all three views) ──────────────────────── */
+
+type ConsultantRow = typeof consultant.$inferSelect;
+
+/**
+ * Every consultant in the specialty master's order, then by name, so the same
+ * doctor sits in the same column (or row) every day of the week.
+ */
+async function consultantsInOrder(): Promise<ConsultantRow[]> {
+  const deptRank = await specialtyRank();
+  return (await db.select().from(consultant).orderBy(asc(consultant.name))).sort(
+    (a, b) => deptRank(a.department) - deptRank(b.department) || a.name.localeCompare(b.name)
+  );
+}
+
+/**
+ * The departments in that order, the one `dept` names (none, the whole view,
+ * when it names no department a consultant is filed under) and the
+ * consultants shown.
+ */
+function byDepartment(all: ConsultantRow[], dept: string | undefined) {
+  const departments = [...new Set(all.map((c) => c.department))];
+  const shownDept = dept && departments.includes(dept) ? dept : undefined;
+  const doctors = shownDept ? all.filter((c) => c.department === shownDept) : all;
+  return { departments, shownDept, doctors };
+}
+
 /* ── Week view ──────────────────────────────────────────────────────────── */
 
 /**
  * Seven days from the chosen date: consultants down, days across. Loads and
- * counts here; WeekGrid draws it.
+ * counts here; WeekGrid draws it. With a department (`dept`) the card's rows
+ * and its day totals are that department's; the header and the summary tiles
+ * stay the whole week's.
  */
-async function WeekView({ date, canBook }: { date?: string; canBook: boolean }) {
+async function WeekView({ date, canBook, dept }: { date?: string; canBook: boolean; dept?: string }) {
   const today = new Date();
   const anchor = parseIsoDate(date, today);
   const first = parseIsoDate(isoDate(anchor), today);
@@ -218,12 +248,9 @@ async function WeekView({ date, canBook }: { date?: string; canBook: boolean }) 
   const start = days[0];
   const end = addDays(first, 7);
 
-  const deptRank = await specialtyRank();
-  const doctors = (await db
-      .select()
-      .from(consultant)
-      .orderBy(asc(consultant.name)))
-    .sort((a, b) => deptRank(a.department) - deptRank(b.department) || a.name.localeCompare(b.name));
+  const allDoctors = await consultantsInOrder();
+  const { departments, shownDept, doctors } = byDepartment(allDoctors, dept);
+  const shownIds = new Set(doctors.map((c) => c.id));
 
   const rows = await db
       .select({ consultantId: appointment.consultantId, slotAt: appointment.slotAt, status: appointment.status })
@@ -234,10 +261,17 @@ async function WeekView({ date, canBook }: { date?: string; canBook: boolean }) 
   const dayTotals = new Map<string, WeekCell & { cancelled: number }>();
   for (const d of days) dayTotals.set(isoDate(d), { ...emptyWeekCell(), cancelled: 0 });
 
+  // The whole week's figures, for the summary tiles ...
+  let weekTotal = 0;
+  let weekCancelled = 0;
   for (const r of rows) {
     const k = isoDate(r.slotAt);
     const totals = dayTotals.get(k);
     if (!totals) continue;
+    if (r.status === CANCELLED) weekCancelled += 1;
+    else weekTotal += 1;
+    // ... and the card's, for the consultants it shows.
+    if (!shownIds.has(r.consultantId)) continue;
     if (r.status === CANCELLED) {
       totals.cancelled += 1;
       continue;
@@ -255,19 +289,18 @@ async function WeekView({ date, canBook }: { date?: string; canBook: boolean }) 
   }
 
   const perDay = SLOT_TIMES.length;
-  const weekTotal = [...dayTotals.values()].reduce((n, t) => n + t.total, 0);
-  const weekCancelled = [...dayTotals.values()].reduce((n, t) => n + t.cancelled, 0);
-  const capacity = doctors.length * perDay * 7;
+  const capacity = allDoctors.length * perDay * 7;
   const range = `${fmtDate(days[0])} to ${fmtDate(days[6])}`;
 
   return (
     <>
       <AppointmentsToolbar
         view="week"
-        subtitle={`${range} · ${doctors.length} consultants`}
+        subtitle={`${range} · ${allDoctors.length} consultants`}
         day={anchor}
         today={today}
         canBook={canBook}
+        dept={shownDept}
       />
 
       <WeekSummary weekTotal={weekTotal} capacity={capacity} weekCancelled={weekCancelled} />
@@ -280,6 +313,16 @@ async function WeekView({ date, canBook }: { date?: string; canBook: boolean }) 
         grid={grid}
         dayTotals={dayTotals}
         perDay={perDay}
+        department={shownDept}
+        filter={
+          departments.length > 1 ? (
+            <DepartmentFilter
+              departments={departments}
+              current={shownDept}
+              params={{ view: "week", date: date ? isoDate(anchor) : undefined }}
+            />
+          ) : undefined
+        }
       />
     </>
   );

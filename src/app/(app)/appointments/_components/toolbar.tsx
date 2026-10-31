@@ -40,7 +40,7 @@ export function AppointmentsToolbar({
   day: Date;
   today: Date;
   canBook: boolean;
-  /** The Day view's department filter (`?dept=`), kept by Today, previous, next and Go. */
+  /** The department filter (`?dept=`), kept by Today, previous, next, Go and the view switch. */
   dept?: string;
 }) {
   const iso = isoDate(day);
@@ -52,8 +52,8 @@ export function AppointmentsToolbar({
       onToday={view === "day" && isSameDay(day, today)}
       canBook={canBook}
     >
-      <ViewToggle view={view} iso={iso} />
-      <DayNav day={day} today={today} week={view === "week"} dept={view === "day" ? dept : undefined} />
+      <ViewToggle view={view} iso={iso} dept={dept} />
+      <DayNav day={day} today={today} week={view === "week"} dept={dept} />
     </AppointmentsHeader>
   );
 }
@@ -145,7 +145,7 @@ const STEP =
  * GET form to /appointments, so Enter in the date field goes to that date
  * (navigation, not a consequential form: no NoImplicitSubmit here). In the
  * Week view a hidden `view=week` keeps the jump in the Week view; in the Day
- * view a chosen department (`dept`) rides along on every link and the jump.
+ * and Week views a chosen department (`dept`) rides along on every link and the jump.
  */
 export function DayNav({ day, today, week = false, dept }: { day: Date; today: Date; week?: boolean; dept?: string }) {
   const view = week ? "week" : undefined;
@@ -229,16 +229,17 @@ const VIEWS: { v: "day" | "week" | "list"; label: string; Icon: LucideIcon }[] =
  * The shared segmented control (SegmentedNav, md, full width on a phone in
  * three equal parts): a <nav> named "Schedule view", one link per view, the
  * current one with aria-current="page", a raised white ground and its icon in
- * the accent, so it is never shown by colour alone.
+ * the accent, so it is never shown by colour alone. A chosen department
+ * (`dept`) is kept from one view to the next.
  */
-export function ViewToggle({ view, iso }: { view: "day" | "week" | "list"; iso: string }) {
+export function ViewToggle({ view, iso, dept }: { view: "day" | "week" | "list"; iso: string; dept?: string }) {
   return (
     <SegmentedNav
       label="Schedule view"
       size="md"
       fill
       items={VIEWS.map(({ v, label, Icon }) => ({
-        href: withParams("/appointments", { date: iso, view: v === "day" ? undefined : v }),
+        href: withParams("/appointments", { date: iso, view: v === "day" ? undefined : v, dept }),
         label,
         current: view === v,
         icon: Icon,
