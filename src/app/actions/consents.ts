@@ -304,6 +304,8 @@ export async function recordGeneralConsentDecision(fd: FormData) {
             signerName: d.signerName,
             guardianRelationship: d.guardianRelationship,
             guardianReason: d.guardianReason,
+            patientAgeAtSigning: d.patientAgeAtSigning,
+            lacksCapacity: d.lacksCapacity,
             witnessName: d.witnessName,
             signedAt: d.signedAt,
             attestedBy: user.id,
@@ -328,7 +330,14 @@ export async function recordGeneralConsentDecision(fd: FormData) {
         reason: d.decision === "decline" ? d.declineReason : null,
         detail:
           d.decision === "accept"
-            ? { signerType: d.signerType, guardianReason: d.guardianReason, signedAt: d.signedAt.toISOString(), paperFormRef: d.paperFormRef }
+            ? {
+                signerType: d.signerType,
+                guardianReason: d.guardianReason,
+                patientAgeAtSigning: d.patientAgeAtSigning,
+                lacksCapacity: d.lacksCapacity,
+                signedAt: d.signedAt.toISOString(),
+                paperFormRef: d.paperFormRef,
+              }
             : null,
         at: now,
         byUser: user.id,
@@ -1025,6 +1034,8 @@ export async function recordProcedureConsentDecision(fd: FormData) {
             signerName: d.signerName,
             guardianRelationship: d.guardianRelationship,
             guardianReason: d.guardianReason,
+            patientAgeAtSigning: d.patientAgeAtSigning,
+            lacksCapacity: d.lacksCapacity,
             witnessName: d.witnessName,
             interpreterName: d.interpreterName,
             signedAt: d.signedAt,
@@ -1053,6 +1064,8 @@ export async function recordProcedureConsentDecision(fd: FormData) {
             ? {
                 signerType: d.signerType,
                 guardianReason: d.guardianReason,
+                patientAgeAtSigning: d.patientAgeAtSigning,
+                lacksCapacity: d.lacksCapacity,
                 signedAt: d.signedAt.toISOString(),
                 paperFormRef: d.paperFormRef,
                 interpreter: d.interpreterName !== null,
@@ -1536,6 +1549,8 @@ export async function recordReportDeliveryConsent(fd: FormData) {
             signerName: v.signerName,
             guardianRelationship: v.guardianRelationship,
             guardianReason: v.guardianReason,
+            patientAgeAtSigning: v.patientAgeAtSigning,
+            lacksCapacity: v.lacksCapacity,
             signedAt: v.signedAt,
             attestedBy: user.id,
           })

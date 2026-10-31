@@ -1054,6 +1054,9 @@ export const generalConsent = pgTable("general_consent", {
   guardianRelationship: text("guardian_relationship"),
   /** Why a guardian signed: minor, unconscious, lacks capacity. */
   guardianReason: text("guardian_reason"),
+  /** The patient's recorded age when the consent was signed, and whether they were marked as lacking capacity (OD-20). */
+  patientAgeAtSigning: integer("patient_age_at_signing"),
+  lacksCapacity: boolean("lacks_capacity"),
   witnessName: text("witness_name"),
   witnessUserId: integer("witness_user_id").references(() => appUser.id),
   signedAt: ts("signed_at"),
@@ -1095,6 +1098,8 @@ export const procedureConsent = pgTable("procedure_consent", {
   signerName: text("signer_name"),
   guardianRelationship: text("guardian_relationship"),
   guardianReason: text("guardian_reason"),
+  patientAgeAtSigning: integer("patient_age_at_signing"),
+  lacksCapacity: boolean("lacks_capacity"),
   witnessName: text("witness_name"),
   witnessUserId: integer("witness_user_id").references(() => appUser.id),
   signedAt: ts("signed_at"),
@@ -1299,6 +1304,9 @@ export const reportDeliveryConsent = pgTable("report_delivery_consent", {
   signerName: text("signer_name").notNull(),
   guardianRelationship: text("guardian_relationship"),
   guardianReason: text("guardian_reason"),
+  /** The patient's recorded age when it was signed, and whether they were marked as lacking capacity (OD-20). */
+  patientAgeAtSigning: integer("patient_age_at_signing").notNull(),
+  lacksCapacity: boolean("lacks_capacity").notNull(),
   signedAt: ts("signed_at").notNull(),
   attestedBy: integer("attested_by").notNull().references(() => appUser.id),
   revokedAt: ts("revoked_at"),

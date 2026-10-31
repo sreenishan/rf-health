@@ -73,7 +73,9 @@ test.describe("migration 0017: consents and patient history", () => {
     expect(entry.when).toBeGreaterThan(journal.entries[at - 1].when);
     expect(entry.breakpoints).toBe(true);
     const snapshots = fs.readdirSync(path.join(REPO, "drizzle", "meta")).filter((f) => f.endsWith("_snapshot.json"));
-    expect(snapshots).toEqual(["0000_snapshot.json", "0001_snapshot.json"]);
+    // OD-17: db:generate was never run for 0017, so it has no snapshot (the separate snapshot repair may add earlier ones).
+    expect(snapshots).not.toContain("0017_snapshot.json");
+    expect(snapshots.every((f) => Number(f.slice(0, 4)) < 17), snapshots.join(", ")).toBe(true);
   });
 
   test("additive only: ten new tables and one unique index on surgery; core and consent tables untouched", () => {

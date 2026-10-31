@@ -243,6 +243,9 @@ export type AcceptedDecision = {
   signerName: string;
   guardianRelationship: string | null;
   guardianReason: GuardianReason | null;
+  /** The patient's recorded age today and whether they were marked unable to consent: kept with the signature (OD-20). */
+  patientAgeAtSigning: number;
+  lacksCapacity: boolean;
   witnessName: string;
   signedAt: Date;
   paperFormRef: string | null;
@@ -363,6 +366,8 @@ function checkSigning(input: DecisionInput, ctx: { patientAge: number; createdAt
     signerName: input.signerName,
     guardianRelationship: signerType === "guardian" ? input.guardianRelationship : null,
     guardianReason: signerType === "guardian" ? guardianReason : null,
+    patientAgeAtSigning: ctx.patientAge,
+    lacksCapacity: cannotConsent,
     witnessName: input.witnessName,
     signedAt,
     paperFormRef: input.paperFormRef || null,
@@ -1181,6 +1186,8 @@ export type ReportDeliveryValue = {
   signerName: string;
   guardianRelationship: string | null;
   guardianReason: GuardianReason | null;
+  patientAgeAtSigning: number;
+  lacksCapacity: boolean;
   signedAt: Date;
 };
 
@@ -1267,6 +1274,8 @@ export function validateReportDelivery(
       signerName: input.signerName,
       guardianRelationship: signerType === "guardian" ? input.guardianRelationship : null,
       guardianReason: signerType === "guardian" ? guardianReason : null,
+      patientAgeAtSigning: ctx.patientAge,
+      lacksCapacity: input.cannotConsent === "on",
       signedAt,
     },
   };

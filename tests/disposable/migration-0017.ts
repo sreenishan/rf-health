@@ -137,7 +137,11 @@ async function realFingerprint(c: Client): Promise<string> {
       [...NEW_TABLES],
     ])
   )[0].n;
-  return `public tables ${t}, migration history rows ${h}, 0017 tables in public ${leaked}`;
+  // 0017's one change to an existing table is an index on surgery: an index or constraint landing in public moves these.
+  const idx = (await rows<{ n: number }>(c, `select count(*)::int n from pg_indexes where schemaname = 'public'`))[0].n;
+  const con = (await rows<{ n: number }>(c, `select count(*)::int n from pg_constraint where connamespace = 'public'::regnamespace`))[0].n;
+  const surgeryIdx = (await rows<{ n: number }>(c, `select count(*)::int n from pg_indexes where schemaname = 'public' and indexname = $1`, [SURGERY_INDEX]))[0].n;
+  return `public tables ${t}, migration history rows ${h}, 0017 tables in public ${leaked}, public indexes ${idx}, public constraints ${con}, 0017 surgery index in public ${surgeryIdx}`;
 }
 
 /** `work` inside one transaction whose search_path is `schema` alone. */
@@ -400,14 +404,56 @@ async function probes(c: Client, schema: string) {
         "general consent: the witness login cannot be the attesting login",
         (await attempt(c, `update general_consent set witness_user_id = $2, attested_by = $2 where patient_id = $1`, [pA, u1])) === "23514"
       );
+      // Every field of an acceptance but one: each refused on its own (OD-3, OD-7, OD-20).
+      const acceptAll: Record<string, string> = {
+        signer_type: "'patient'",
+        signer_name: "'Meenakshi Sundaram'",
+        witness_name: "'Lakshmi Narayanan'",
+        signed_at: "now()",
+        attested_by: "$2",
+        decided_at: "now()",
+        decided_by: "$2",
+        valid_until: "now() - interval '1 day'",
+        patient_age_at_signing: "34",
+        lacks_capacity: "false",
+      };
+      const acceptWith = (over: Record<string, string>) =>
+        `update general_consent set status = 'accepted', ${Object.entries({ ...acceptAll, ...over })
+          .map(([k, v]) => `${k} = ${v}`)
+          .join(", ")} where patient_id = $1`;
+      for (const [label, over] of [
+        ["without a validity end (OD-7: never valid for ever)", { valid_until: "null" }],
+        ["without a witness (OD-3)", { witness_name: "null" }],
+        ["with a blank witness", { witness_name: "'   '" }],
+        ["without the age it was signed at (OD-20)", { patient_age_at_signing: "null" }],
+        ["without the capacity it was signed on (OD-20)", { lacks_capacity: "null" }],
+        ["signed by a patient under 18", { patient_age_at_signing: "17" }],
+        ["signed by a patient marked as lacking capacity", { lacks_capacity: "true" }],
+        ["signed by a guardian without a reason", { signer_type: "'guardian'", signer_name: "'Sundaram K'", guardian_relationship: "'Husband'" }],
+        [
+          "signed by a guardian as a minor's for an adult",
+          { signer_type: "'guardian'", signer_name: "'Sundaram K'", guardian_relationship: "'Husband'", guardian_reason: "'minor'" },
+        ],
+      ] as const) {
+        check(`general consent: accepted ${label} is refused`, (await attempt(c, acceptWith(over), [pA, u1])) === "23514");
+      }
       check(
-        "general consent: accepted with signature, attestation and every scope item saves",
+        "general consent: a guardian's reason outside minor, unconscious, lacks capacity is refused",
+        (await attempt(c, `update general_consent set guardian_reason = 'relative' where patient_id = $1`, [pA])) === "23514"
+      );
+      check(
+        "general consent: a guardian for an adult who lacks capacity saves",
         (await attempt(
           c,
-          `update general_consent set status = 'accepted', decided_at = now(), decided_by = $2, signed_at = now(), attested_by = $2, signer_type = 'patient', signer_name = 'Meenakshi Sundaram', witness_name = 'Lakshmi Narayanan', valid_until = now() - interval '1 day' where patient_id = $1`,
+          acceptWith({ signer_type: "'guardian'", signer_name: "'Sundaram K'", guardian_relationship: "'Husband'", guardian_reason: "'lacks_capacity'", lacks_capacity: "true" }),
           [pA, u1]
         )) === "ok"
       );
+      await c.query(
+        `update general_consent set status = 'pending', signer_type = 'patient', signer_name = 'Meenakshi Sundaram', guardian_relationship = null, guardian_reason = null, lacks_capacity = false where patient_id = $1`,
+        [pA]
+      );
+      check("general consent: accepted with signature, witness, attestation, validity and every scope item saves", (await attempt(c, acceptWith({}), [pA, u1])) === "ok");
       check(
         "general consent: an expired accepted row still holds the live slot",
         (await attempt(c, `${gc("status) values ($1, $2, 'general-v1', 'Wording', $3::jsonb, 'pending')")}`, [pA, u1, scopeAll])) === "23505"
@@ -434,6 +480,15 @@ async function probes(c: Client, schema: string) {
         "general consent: revoked without a reason is refused",
         (await attempt(c, `update general_consent set status = 'revoked', revoked_at = now(), revoked_by = $2 where id = $1`, [oldId, u1])) === "23514"
       );
+      check(
+        "general consent: revoked without who asked for it is refused (OD-21)",
+        (await attempt(c, `update general_consent set status = 'revoked', revoked_at = now(), revoked_by = $2, revoke_reason = 'Patient withdrew' where id = $1`, [oldId, u1])) === "23514"
+      );
+      const pendingA = (await rows<{ id: number }>(c, `select id from general_consent where patient_id = $1 and status = 'pending'`, [pA]))[0].id;
+      check(
+        "general consent: a re-consent cannot supersede another patient's consent",
+        (await attempt(c, `${gc("status, supersedes_id) values ($1, $2, 'general-v1', 'Wording', $3::jsonb, 'pending', $4)")}`, [pB, u1, scopeAll, pendingA])) === "23503"
+      );
 
       const pc = `insert into procedure_consent (patient_id, created_by, surgery_id, procedure_name, purpose, benefits, risks, alternatives, consent_version, consent_text, doctor_user_id)
                   values ($1, $2, $3, 'Appendicectomy', 'Remove the appendix', 'Relief of pain', 'Bleeding, infection', 'Antibiotics alone', 'procedure-v1', 'Wording', $2)`;
@@ -446,17 +501,45 @@ async function probes(c: Client, schema: string) {
         "procedure consent: blank risks are refused",
         (await attempt(c, pc.replace("'Bleeding, infection'", "'   '"), [pB, u1, surgeryB])) === "23514"
       );
+      const pcAccept = `update procedure_consent set status = 'accepted', decided_at = now(), decided_by = $2, signed_at = now(), attested_by = $2, signer_type = 'guardian', signer_name = 'Selvan R', guardian_relationship = 'Father', guardian_reason = 'minor', patient_age_at_signing = 12, lacks_capacity = false, witness_name = 'Kavitha M'`;
       check(
         "procedure consent: accepted without the doctor's signature is refused",
+        (await attempt(c, `${pcAccept}, valid_until = now() + interval '30 days' where patient_id = $1`, [pB, u1])) === "23514"
+      );
+      check(
+        "procedure consent: accepted without a validity end is refused (OD-7)",
+        (await attempt(c, `${pcAccept}, doctor_signed_at = now() where patient_id = $1`, [pB, u1])) === "23514"
+      );
+      check(
+        "procedure consent: a minor signing for themselves is refused (OD-20)",
         (await attempt(
           c,
-          `update procedure_consent set status = 'accepted', decided_at = now(), decided_by = $2, signed_at = now(), attested_by = $2, signer_type = 'guardian', signer_name = 'Selvan R', guardian_relationship = 'Father', witness_name = 'Kavitha M' where patient_id = $1`,
+          `${pcAccept.replace("signer_type = 'guardian'", "signer_type = 'patient'").replace("guardian_reason = 'minor'", "guardian_reason = null")}, doctor_signed_at = now(), valid_until = now() + interval '30 days' where patient_id = $1`,
           [pB, u1]
         )) === "23514"
+      );
+      check(
+        "procedure consent: accepted by a minor's guardian, the doctor signed, valid 30 days, saves",
+        (await attempt(c, `${pcAccept}, doctor_signed_at = now(), valid_until = now() + interval '30 days' where patient_id = $1`, [pB, u1])) === "ok"
+      );
+      await c.query(
+        `update procedure_consent set status = 'pending', decided_at = null, decided_by = null, valid_until = null, doctor_signed_at = null where patient_id = $1`,
+        [pB]
       );
 
       const pcId = (await rows<{ id: number }>(c, `select id from procedure_consent where patient_id = $1`, [pB]))[0].id;
       const gcId = (await rows<{ id: number }>(c, `select id from general_consent where patient_id = $1 and status = 'pending'`, [pA]))[0].id;
+      const surgeryB2 = (
+        await rows<{ id: number }>(
+          c,
+          `insert into surgery (patient_id, procedure_name, surgeon_id, specialty, created_at) values ($1, 'Tonsillectomy', $2, 'General Surgery', $3) returning id`,
+          [pB, consultant, now]
+        )
+      )[0].id;
+      check(
+        "procedure consent: a re-consent cannot supersede the consent of another surgery",
+        (await attempt(c, pc.replace("doctor_user_id)", "doctor_user_id, supersedes_id)").replace("'Wording', $2)", "'Wording', $2, $4)"), [pB, u1, surgeryB2, pcId])) === "23503"
+      );
       check(
         "consent event: a general event with a general consent inserts",
         (await attempt(c, `insert into consent_event (consent_kind, general_consent_id, event, to_status, by_user) values ('general', $1, 'created', 'pending', $2)`, [gcId, u1])) === "ok"
@@ -483,6 +566,18 @@ async function probes(c: Client, schema: string) {
         (await attempt(c, `update patient_allergy set verification = 'verified' where patient_id = $1 and status = 'active'`, [pA])) === "23514"
       );
       check(
+        "allergy: a doctor's verification saves",
+        (await attempt(c, `update patient_allergy set verification = 'verified', verified_by = $2, verified_at = now() where patient_id = $1 and status = 'active'`, [pA, u1])) === "ok"
+      );
+      check(
+        "allergy: set back to unverified while keeping who verified it is refused (never a stale 'Verified by')",
+        (await attempt(c, `update patient_allergy set verification = 'unverified' where patient_id = $1 and status = 'active'`, [pA])) === "23514"
+      );
+      check(
+        "allergy: set back to unverified with the doctor and time cleared saves",
+        (await attempt(c, `update patient_allergy set verification = 'unverified', verified_by = null, verified_at = null where patient_id = $1 and status = 'active'`, [pA])) === "ok"
+      );
+      check(
         "allergy: refuted without notes is refused",
         (await attempt(c, `update patient_allergy set verification = 'refuted', verified_by = $2, verified_at = now() where patient_id = $1 and status = 'active'`, [pA, u1])) === "23514"
       );
@@ -494,6 +589,10 @@ async function probes(c: Client, schema: string) {
       check(
         "medication history: an end date before the start date is refused",
         (await attempt(c, `insert into medication_history (patient_id, created_by, drug_name, source, start_date, end_date) values ($1, $2, 'Metformin 500 mg', 'patient', '2026-05-01', '2026-04-01')`, [pA, u1])) === "23514"
+      );
+      check(
+        "medication history: unverified with a verifying doctor is refused",
+        (await attempt(c, `insert into medication_history (patient_id, created_by, drug_name, source, verification, verified_by, verified_at) values ($1, $2, 'Metformin 500 mg', 'patient', 'unverified', $2, now())`, [pA, u1])) === "23514"
       );
       check(
         "medication history: discontinued without a reason is refused",
@@ -530,12 +629,30 @@ async function probes(c: Client, schema: string) {
         )) === "23514"
       );
 
-      const rd = `insert into report_delivery_consent (patient_id, created_by, scope, method, contact_snapshot, consent_version, consent_text, signer_type, signer_name, signed_at, attested_by)
-                  values ($1, $2, 'lab', $3, $4, 'report-delivery-v1', 'Wording', 'patient', 'Meenakshi Sundaram', now(), $2)`;
+      check(
+        "valuables: the same witness twice (any case) does not make two witnesses",
+        (await attempt(
+          c,
+          `insert into valuables_declaration (patient_id, created_by, signer_type, signer_name, witness_name, witness2_name, signed_at, attested_by, acknowledgement_version, acknowledgement_text)
+           values ($1, $2, 'staff_on_behalf', 'Staff Nurse Revathi', 'Lakshmi N', ' lakshmi n ', now(), $2, 'valuables-v1', 'Wording')`,
+          [pA, u2]
+        )) === "23514"
+      );
+
+      const rd = `insert into report_delivery_consent (patient_id, created_by, scope, method, contact_snapshot, consent_version, consent_text, signer_type, signer_name, signed_at, attested_by, patient_age_at_signing, lacks_capacity)
+                  values ($1, $2, 'lab', $3, $4, 'report-delivery-v1', 'Wording', 'patient', 'Meenakshi Sundaram', now(), $2, 34, false)`;
       check("report delivery: an SMS link without the contact on file is refused", (await attempt(c, rd, [pA, u1, "registered_mobile_sms_link", null])) === "23514");
       check("report delivery: collect in person saves", (await attempt(c, rd, [pA, u1, "collect_in_person", null])) === "ok");
       check("report delivery: a second active consent for the same scope is refused", (await attempt(c, rd, [pA, u1, "collect_in_person", null])) === "23505");
       check("report delivery: an unknown method is refused", (await attempt(c, rd, [pB, u1, "whatsapp", null])) === "23514");
+      check(
+        "report delivery: a minor signing for themselves is refused (OD-20)",
+        (await attempt(c, rd.replace(", 34, false)", ", 12, false)"), [pB, u1, "collect_in_person", null])) === "23514"
+      );
+      check(
+        "report delivery: without the age it was signed at is refused",
+        (await attempt(c, rd.replace(", 34, false)", ", null, false)"), [pB, u1, "collect_in_person", null])) === "23502"
+      );
     },
     false
   );

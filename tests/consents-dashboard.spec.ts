@@ -244,14 +244,14 @@ test("set-up: three synthetic patients; their consents, surgeries, valuables and
     await c.query("begin");
     // A: revoked ten days ago; then re-consented (it names the revoked one), accepted by a doctor's login (no visit), expired yesterday.
     ids.g1 = await one(
-      `${G}, signer_type, signer_name, witness_name, signed_at, attested_by, decided_at, decided_by, valid_until, revoked_at, revoked_by, revoke_reason)
+      `${G}, signer_type, signer_name, witness_name, signed_at, attested_by, decided_at, decided_by, valid_until, revoked_at, revoked_by, revoke_reason, revocation_signer_name, patient_age_at_signing, lacks_capacity)
        values ($1, $2, now() - interval '10 days', $3, $4, $5::jsonb, 'revoked', 'patient', $6, 'Saroja Devi', now() - interval '10 days', $2, now() - interval '10 days', $2,
-               now() + interval '355 days', now() - interval '9 days', $2, 'Patient asked to withdraw') returning id`,
+               now() + interval '355 days', now() - interval '9 days', $2, 'Patient asked to withdraw', $6, 52, false) returning id`,
       [A, desk, ...gv, a.name]
     );
     ids.g2 = await one(
-      `${G}, signer_type, signer_name, witness_name, signed_at, attested_by, decided_at, decided_by, valid_until, supersedes_id)
-       values ($1, $2, now() - interval '2 hours', $3, $4, $5::jsonb, 'accepted', 'patient', $6, 'Saroja Devi', now() - interval '2 hours', $2, now() - interval '2 hours', $2, now() - interval '1 day', $7) returning id`,
+      `${G}, signer_type, signer_name, witness_name, signed_at, attested_by, decided_at, decided_by, valid_until, supersedes_id, patient_age_at_signing, lacks_capacity)
+       values ($1, $2, now() - interval '2 hours', $3, $4, $5::jsonb, 'accepted', 'patient', $6, 'Saroja Devi', now() - interval '2 hours', $2, now() - interval '2 hours', $2, now() - interval '1 day', $7, 52, false) returning id`,
       [A, doctorId, ...gv, a.name, ids.g1]
     );
     const S = `insert into ${T("surgery")} (patient_id, procedure_name, surgeon_id, specialty, created_at, status) values ($1, $2, $3, 'General Surgery', now(), $4) returning id`;
@@ -265,8 +265,8 @@ test("set-up: three synthetic patients; their consents, surgeries, valuables and
     const pv = ["Treat the condition", "Relief of symptoms", "Bleeding, infection, pain", "Watchful waiting", PROCEDURE_CONSENT_ACK.version, PROCEDURE_CONSENT_ACK.text];
     const name = async (s: number) => String((await c.query(`select procedure_name from ${T("surgery")} where id = $1`, [s])).rows[0].procedure_name);
     ids.p1 = await one(`${P}) values ($1, $2, now() - interval '1 hour', $3, $4, $5, $6, $7, $8, $9, $10, $2, 'pending') returning id`, [A, doctorId, ids.s1, await name(ids.s1), ...pv]);
-    const accepted = `, signer_type, signer_name, witness_name, signed_at, attested_by, doctor_signed_at, decided_at, decided_by, valid_until)
-       values ($1, $2, now() - interval '40 days', $3, $4, $5, $6, $7, $8, $9, $10, $2, 'accepted', 'patient', $11, 'Saroja Devi', now() - interval '40 days', $2, now() - interval '40 days', now() - interval '40 days', $2, now() - interval '10 days') returning id`;
+    const accepted = `, signer_type, signer_name, witness_name, signed_at, attested_by, doctor_signed_at, decided_at, decided_by, valid_until, patient_age_at_signing, lacks_capacity)
+       values ($1, $2, now() - interval '40 days', $3, $4, $5, $6, $7, $8, $9, $10, $2, 'accepted', 'patient', $11, 'Saroja Devi', now() - interval '40 days', $2, now() - interval '40 days', now() - interval '40 days', $2, now() - interval '10 days', 52, false) returning id`;
     // Used: its surgery is completed, so it stays accepted though its 30 days have passed. Expired: the surgery is still to come.
     ids.p2 = await one(`${P}${accepted}`, [A, doctorId, ids.s2, await name(ids.s2), ...pv, a.name]);
     ids.p3 = await one(`${P}${accepted}`, [A, doctorId, ids.s3, await name(ids.s3), ...pv, a.name]);
@@ -280,8 +280,8 @@ test("set-up: three synthetic patients; their consents, surgeries, valuables and
       [ids.v1]
     );
     ids.r1 = await one(
-      `insert into ${T("report_delivery_consent")} (patient_id, created_by, scope, method, consent_version, consent_text, signer_type, signer_name, signed_at, attested_by)
-       values ($1, $2, 'all', 'collect_in_person', $3, $4, 'patient', $5, now(), $2) returning id`,
+      `insert into ${T("report_delivery_consent")} (patient_id, created_by, scope, method, consent_version, consent_text, signer_type, signer_name, signed_at, attested_by, patient_age_at_signing, lacks_capacity)
+       values ($1, $2, 'all', 'collect_in_person', $3, $4, 'patient', $5, now(), $2, 52, false) returning id`,
       [A, desk, REPORT_DELIVERY_CONSENT.version, REPORT_DELIVERY_CONSENT.text, a.name]
     );
     // B: declined, then a new pending one. C: accepted and valid.
@@ -291,8 +291,8 @@ test("set-up: three synthetic patients; their consents, surgeries, valuables and
     );
     ids.g4 = await one(`${G}) values ($1, $2, now(), $3, $4, $5::jsonb, 'pending') returning id`, [B, desk, ...gv]);
     ids.g5 = await one(
-      `${G}, signer_type, signer_name, witness_name, signed_at, attested_by, decided_at, decided_by, valid_until)
-       values ($1, $2, now(), $3, $4, $5::jsonb, 'accepted', 'patient', $6, 'Saroja Devi', now(), $2, now(), $2, now() + interval '365 days') returning id`,
+      `${G}, signer_type, signer_name, witness_name, signed_at, attested_by, decided_at, decided_by, valid_until, patient_age_at_signing, lacks_capacity)
+       values ($1, $2, now(), $3, $4, $5::jsonb, 'accepted', 'patient', $6, 'Saroja Devi', now(), $2, now(), $2, now() + interval '365 days', 29, false) returning id`,
       [C, desk, ...gv, cc.name]
     );
     await c.query("commit");

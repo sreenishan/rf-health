@@ -36,7 +36,14 @@
 -- witness, signed_at, attested_by (the staff login that confirmed "signed in my
 -- presence on the printed form") and paper_form_ref (the MRD reference of the
 -- wet-ink original). A guardian always has a name and a relationship. The
--- witness is never the signer, nor the attesting login.
+-- witness is never the signer, nor the attesting login. An accepted consent
+-- (and every report delivery consent) also keeps the patient's recorded age
+-- when it was signed and whether the patient was marked as lacking capacity
+-- (OD-20), so it always shows why the patient, not a guardian, could sign; a
+-- guardian's reason is minor, unconscious or lacks capacity. An accepted
+-- consent always has a validity end (OD-7) and a witness (OD-3); a revoked one
+-- names who asked for it (OD-21). A re-consent row supersedes a row of the
+-- same patient (and, for a procedure consent, the same surgery) only.
 --
 -- Order: tables before the tables that reference them; surgery's new unique
 -- index before the composite foreign key that needs it. The rollback is
@@ -57,6 +64,8 @@ CREATE TABLE IF NOT EXISTS "general_consent" (
 	"signer_name" text,
 	"guardian_relationship" text,
 	"guardian_reason" text,
+	"patient_age_at_signing" integer,
+	"lacks_capacity" boolean,
 	"witness_name" text,
 	"witness_user_id" integer,
 	"signed_at" timestamp with time zone,
@@ -89,17 +98,30 @@ CREATE TABLE IF NOT EXISTS "general_consent" (
 		"signer_type" IS DISTINCT FROM 'guardian'
 		OR (coalesce(btrim("guardian_relationship"), '') <> '' AND coalesce(btrim("signer_name"), '') <> '')
 	),
+	CONSTRAINT "general_consent_guardian_reason_check" CHECK ("guardian_reason" IS NULL OR "guardian_reason" IN ('minor', 'unconscious', 'lacks_capacity')),
+	-- Accepted: the age and capacity it was signed on are kept, and they say why
+	-- this signer could sign (OD-20): the patient only as an adult with capacity;
+	-- a guardian always with a reason, "minor" only under 18.
+	CONSTRAINT "general_consent_signer_basis_check" CHECK (
+		"status" <> 'accepted'
+		OR ("patient_age_at_signing" IS NOT NULL AND "patient_age_at_signing" >= 0 AND "lacks_capacity" IS NOT NULL
+			AND (("signer_type" = 'patient' AND "patient_age_at_signing" >= 18 AND NOT "lacks_capacity")
+				OR ("signer_type" = 'guardian' AND "guardian_reason" IS NOT NULL
+					AND ("guardian_reason" <> 'minor' OR "patient_age_at_signing" < 18))))
+	),
 	CONSTRAINT "general_consent_witness_check" CHECK (
 		("witness_name" IS NULL OR "signer_name" IS NULL OR lower(btrim("witness_name")) <> lower(btrim("signer_name")))
 		AND ("witness_user_id" IS NULL OR "attested_by" IS NULL OR "witness_user_id" <> "attested_by")
 	),
 	CONSTRAINT "general_consent_version_check" CHECK (btrim("consent_version") <> '' AND btrim("consent_text") <> ''),
 	CONSTRAINT "general_consent_scope_check" CHECK (jsonb_typeof("scope") = 'object'),
-	-- Accepted: signed on paper, attested, every scope item ticked, decided by someone.
+	-- Accepted: signed on paper, witnessed, attested, every scope item ticked,
+	-- valid until a set time (OD-7: never for ever), decided by someone.
 	CONSTRAINT "general_consent_accepted_check" CHECK (
 		"status" <> 'accepted'
 		OR ("signed_at" IS NOT NULL AND "attested_by" IS NOT NULL AND "signer_type" IS NOT NULL
 			AND coalesce(btrim("signer_name"), '') <> ''
+			AND coalesce(btrim("witness_name"), '') <> '' AND "valid_until" IS NOT NULL
 			AND "decided_at" IS NOT NULL AND "decided_by" IS NOT NULL
 			AND "scope" @> '{"consultation_examination": true, "routine_treatment": true, "information_storage": true}'::jsonb)
 	),
@@ -109,9 +131,13 @@ CREATE TABLE IF NOT EXISTS "general_consent" (
 	),
 	CONSTRAINT "general_consent_revoked_check" CHECK (
 		"status" <> 'revoked'
-		OR ("revoked_at" IS NOT NULL AND "revoked_by" IS NOT NULL AND coalesce(btrim("revoke_reason"), '') <> '')
+		OR ("revoked_at" IS NOT NULL AND "revoked_by" IS NOT NULL AND coalesce(btrim("revoke_reason"), '') <> ''
+			AND coalesce(btrim("revocation_signer_name"), '') <> '')
 	),
-	CONSTRAINT "general_consent_supersedes_check" CHECK ("supersedes_id" IS NULL OR "supersedes_id" <> "id")
+	CONSTRAINT "general_consent_supersedes_check" CHECK ("supersedes_id" IS NULL OR "supersedes_id" <> "id"),
+	-- A re-consent supersedes a consent of the same patient only.
+	CONSTRAINT "general_consent_id_patient_id_unique" UNIQUE ("id", "patient_id"),
+	CONSTRAINT "general_consent_supersedes_same_patient_fk" FOREIGN KEY ("supersedes_id", "patient_id") REFERENCES "public"."general_consent"("id", "patient_id") ON DELETE no action ON UPDATE no action
 );--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "procedure_consent" (
 	"id" serial PRIMARY KEY NOT NULL,
@@ -123,6 +149,8 @@ CREATE TABLE IF NOT EXISTS "procedure_consent" (
 	"signer_name" text,
 	"guardian_relationship" text,
 	"guardian_reason" text,
+	"patient_age_at_signing" integer,
+	"lacks_capacity" boolean,
 	"witness_name" text,
 	"witness_user_id" integer,
 	"signed_at" timestamp with time zone,
@@ -167,6 +195,17 @@ CREATE TABLE IF NOT EXISTS "procedure_consent" (
 		"signer_type" IS DISTINCT FROM 'guardian'
 		OR (coalesce(btrim("guardian_relationship"), '') <> '' AND coalesce(btrim("signer_name"), '') <> '')
 	),
+	CONSTRAINT "procedure_consent_guardian_reason_check" CHECK ("guardian_reason" IS NULL OR "guardian_reason" IN ('minor', 'unconscious', 'lacks_capacity')),
+	-- Accepted: the age and capacity it was signed on are kept, and they say why
+	-- this signer could sign (OD-20): the patient only as an adult with capacity;
+	-- a guardian always with a reason, "minor" only under 18.
+	CONSTRAINT "procedure_consent_signer_basis_check" CHECK (
+		"status" <> 'accepted'
+		OR ("patient_age_at_signing" IS NOT NULL AND "patient_age_at_signing" >= 0 AND "lacks_capacity" IS NOT NULL
+			AND (("signer_type" = 'patient' AND "patient_age_at_signing" >= 18 AND NOT "lacks_capacity")
+				OR ("signer_type" = 'guardian' AND "guardian_reason" IS NOT NULL
+					AND ("guardian_reason" <> 'minor' OR "patient_age_at_signing" < 18))))
+	),
 	CONSTRAINT "procedure_consent_witness_check" CHECK (
 		("witness_name" IS NULL OR "signer_name" IS NULL OR lower(btrim("witness_name")) <> lower(btrim("signer_name")))
 		AND ("witness_user_id" IS NULL OR "attested_by" IS NULL OR "witness_user_id" <> "attested_by")
@@ -177,12 +216,14 @@ CREATE TABLE IF NOT EXISTS "procedure_consent" (
 		btrim("procedure_name") <> '' AND btrim("purpose") <> '' AND btrim("benefits") <> ''
 		AND btrim("risks") <> '' AND btrim("alternatives") <> ''
 	),
-	-- Accepted: patient or guardian signed and witnessed, the doctor signed, attested, decided.
+	-- Accepted: patient or guardian signed and witnessed, the doctor signed, attested,
+	-- valid until a set time (OD-7), decided.
 	CONSTRAINT "procedure_consent_accepted_check" CHECK (
 		"status" <> 'accepted'
 		OR ("signed_at" IS NOT NULL AND "attested_by" IS NOT NULL AND "signer_type" IS NOT NULL
 			AND coalesce(btrim("signer_name"), '') <> ''
 			AND "doctor_signed_at" IS NOT NULL AND coalesce(btrim("witness_name"), '') <> ''
+			AND "valid_until" IS NOT NULL
 			AND "decided_at" IS NOT NULL AND "decided_by" IS NOT NULL)
 	),
 	CONSTRAINT "procedure_consent_declined_check" CHECK (
@@ -191,9 +232,13 @@ CREATE TABLE IF NOT EXISTS "procedure_consent" (
 	),
 	CONSTRAINT "procedure_consent_revoked_check" CHECK (
 		"status" <> 'revoked'
-		OR ("revoked_at" IS NOT NULL AND "revoked_by" IS NOT NULL AND coalesce(btrim("revoke_reason"), '') <> '')
+		OR ("revoked_at" IS NOT NULL AND "revoked_by" IS NOT NULL AND coalesce(btrim("revoke_reason"), '') <> ''
+			AND coalesce(btrim("revocation_signer_name"), '') <> '')
 	),
-	CONSTRAINT "procedure_consent_supersedes_check" CHECK ("supersedes_id" IS NULL OR "supersedes_id" <> "id")
+	CONSTRAINT "procedure_consent_supersedes_check" CHECK ("supersedes_id" IS NULL OR "supersedes_id" <> "id"),
+	-- A re-consent supersedes a consent of the same patient and the same surgery only.
+	CONSTRAINT "procedure_consent_id_patient_surgery_unique" UNIQUE ("id", "patient_id", "surgery_id"),
+	CONSTRAINT "procedure_consent_supersedes_same_case_fk" FOREIGN KEY ("supersedes_id", "patient_id", "surgery_id") REFERENCES "public"."procedure_consent"("id", "patient_id", "surgery_id") ON DELETE no action ON UPDATE no action
 );--> statement-breakpoint
 -- A procedure consent's surgery belongs to the same patient. surgery is not one
 -- of the five core tables; (id, patient_id) is unique because id already is.
@@ -281,6 +326,7 @@ CREATE TABLE IF NOT EXISTS "valuables_declaration" (
 	CONSTRAINT "valuables_declaration_witness_check" CHECK (
 		("witness_name" IS NULL OR lower(btrim("witness_name")) <> lower(btrim("signer_name")))
 		AND ("witness2_name" IS NULL OR lower(btrim("witness2_name")) <> lower(btrim("signer_name")))
+		AND ("witness_name" IS NULL OR "witness2_name" IS NULL OR lower(btrim("witness_name")) <> lower(btrim("witness2_name")))
 		AND ("witness_user_id" IS NULL OR "witness_user_id" <> "attested_by")
 	),
 	CONSTRAINT "valuables_declaration_ack_check" CHECK (btrim("acknowledgement_version") <> '' AND btrim("acknowledgement_text") <> ''),
@@ -354,9 +400,11 @@ CREATE TABLE IF NOT EXISTS "patient_allergy" (
 	CONSTRAINT "patient_allergy_status_check" CHECK ("status" IN ('active', 'inactive', 'entered_in_error')),
 	CONSTRAINT "patient_allergy_source_check" CHECK ("source" IN ('patient', 'guardian', 'staff_observed', 'legacy_registration')),
 	CONSTRAINT "patient_allergy_verification_check" CHECK ("verification" IN ('unverified', 'verified', 'refuted')),
-	-- Verified or refuted always names the doctor and the time; a refutation says why.
+	-- Verified or refuted always names the doctor and the time, and an unverified
+	-- row never keeps them (so it can never read "Verified by"); a refutation says why.
 	CONSTRAINT "patient_allergy_verified_check" CHECK (
-		"verification" = 'unverified' OR ("verified_by" IS NOT NULL AND "verified_at" IS NOT NULL)
+		("verification" = 'unverified') = ("verified_by" IS NULL AND "verified_at" IS NULL)
+		AND ("verified_by" IS NULL) = ("verified_at" IS NULL)
 	),
 	CONSTRAINT "patient_allergy_refuted_check" CHECK ("verification" <> 'refuted' OR coalesce(btrim("doctor_notes"), '') <> ''),
 	-- A conversion of the registration text keeps the exact text it converted.
@@ -410,7 +458,8 @@ CREATE TABLE IF NOT EXISTS "medication_history" (
 	CONSTRAINT "medication_history_source_check" CHECK ("source" IN ('patient', 'guardian', 'staff_observed')),
 	CONSTRAINT "medication_history_verification_check" CHECK ("verification" IN ('unverified', 'verified', 'refuted')),
 	CONSTRAINT "medication_history_verified_check" CHECK (
-		"verification" = 'unverified' OR ("verified_by" IS NOT NULL AND "verified_at" IS NOT NULL)
+		("verification" = 'unverified') = ("verified_by" IS NULL AND "verified_at" IS NULL)
+		AND ("verified_by" IS NULL) = ("verified_at" IS NULL)
 	)
 );--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "medication_history_revision" (
@@ -441,6 +490,8 @@ CREATE TABLE IF NOT EXISTS "report_delivery_consent" (
 	"signer_name" text NOT NULL,
 	"guardian_relationship" text,
 	"guardian_reason" text,
+	"patient_age_at_signing" integer NOT NULL,
+	"lacks_capacity" boolean NOT NULL,
 	"signed_at" timestamp with time zone NOT NULL,
 	"attested_by" integer NOT NULL,
 	"revoked_at" timestamp with time zone,
@@ -463,6 +514,14 @@ CREATE TABLE IF NOT EXISTS "report_delivery_consent" (
 	CONSTRAINT "report_delivery_consent_signer_check" CHECK (
 		btrim("signer_name") <> ''
 		AND ("signer_type" <> 'guardian' OR coalesce(btrim("guardian_relationship"), '') <> '')
+	),
+	CONSTRAINT "report_delivery_consent_guardian_reason_check" CHECK ("guardian_reason" IS NULL OR "guardian_reason" IN ('minor', 'unconscious', 'lacks_capacity')),
+	-- The age and capacity it was signed on say why this signer could sign (OD-20).
+	CONSTRAINT "report_delivery_consent_signer_basis_check" CHECK (
+		"patient_age_at_signing" >= 0
+		AND (("signer_type" = 'patient' AND "patient_age_at_signing" >= 18 AND NOT "lacks_capacity")
+			OR ("signer_type" = 'guardian' AND "guardian_reason" IS NOT NULL
+				AND ("guardian_reason" <> 'minor' OR "patient_age_at_signing" < 18)))
 	),
 	CONSTRAINT "report_delivery_consent_revoked_check" CHECK (
 		"status" <> 'revoked'
