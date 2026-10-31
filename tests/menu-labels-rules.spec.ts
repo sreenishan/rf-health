@@ -51,6 +51,8 @@ test("the doctor's menu: OPD Queue and Inpatients, same addresses, icons and ord
     "/follow-ups",
     "/patients",
     "/beds",
+    // Consents plan, Phase 8 (B6, owner approval of 31 Oct 2026): the consents dashboard, added last.
+    "/consents",
   ]);
 });
 

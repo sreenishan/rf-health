@@ -61,16 +61,22 @@ test.describe("D-54: OPD Queue heads the front desk's menu", () => {
     "/beds",
   ];
 
+  /**
+   * Added after D-54, at the end of the menu: the consents dashboard (consents plan, Phase 8, B6; owner
+   * approval of 31 Oct 2026). D-54's rule still holds for every entry it covered.
+   */
+  const ADDED = ["/consents"];
+
   test("the rule: the landing is first, the rest keep their order, nothing else changes", () => {
     const menu = NAV_BY_ROLE.front_desk;
     expect(menu[0]).toEqual({ href: "/opd", label: "OPD Queue", icon: "ClipboardList" });
     expect(menu[0].href, "the first item is where the desk lands").toBe(landingFor("front_desk"));
-    expect(menu.map((i) => i.href)).toEqual(["/opd", ...BEFORE.filter((h) => h !== "/opd")]);
+    expect(menu.map((i) => i.href)).toEqual(["/opd", ...BEFORE.filter((h) => h !== "/opd"), ...ADDED]);
     // Order only: the same set of entries, so the same screens open.
-    expect([...menu.map((i) => i.href)].sort()).toEqual([...BEFORE].sort());
-    for (const path of [...BEFORE, "/patients/1", "/opd/x", "/billing", "/doctor", "/nurse", "/masters"]) {
+    expect([...menu.map((i) => i.href)].sort()).toEqual([...BEFORE, ...ADDED].sort());
+    for (const path of [...BEFORE, ...ADDED, "/patients/1", "/opd/x", "/billing", "/doctor", "/nurse", "/masters"]) {
       expect(canAccess("front_desk", path), path).toBe(
-        path === "/patients/1" || BEFORE.some((h) => path === h || path.startsWith(h + "/"))
+        path === "/patients/1" || [...BEFORE, ...ADDED].some((h) => path === h || path.startsWith(h + "/"))
       );
     }
     // No other role's menu moved: the OPD Queue entry of the administrator stays where it was.
