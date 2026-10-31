@@ -30,7 +30,10 @@ import { expect, test } from "@playwright/test";
  * - a fixed id is used once in its file, and an id written as a template
  *   carries a value (the row's id), so a control drawn once per row gets its
  *   own id;
- * - there are 22 of them, the count the report found.
+ * - there are 24 of them: the 22 the report found, and the 2 that the
+ *   pharmacy's allergy check of a stock item added (consents and patient
+ *   history, OD-5c: the pharmacist's reason, and the change's own reason on
+ *   that form).
  *
  * A self-test runs the same rule on small samples and proves it reports a
  * caption with no `htmlFor`, one naming another control, and a fixed id used
@@ -66,13 +69,13 @@ const INSURANCE_LABEL_FILES = [
   "src/app/(app)/insurance/claims/[encounterId]/page.tsx",
 ];
 
-/** The screens whose captions are the shared `<Label htmlFor>` rather than a `<Cap>`: all 22 captions sit on these. */
+/** The screens whose captions are the shared `<Label htmlFor>` rather than a `<Cap>`: all 24 captions sit on these. */
 const LABEL_CAPTION_FILES = new Set([...PHARMACY_LABEL_FILES, ...BILLING_LABEL_FILES, ...INSURANCE_LABEL_FILES]);
 
 /** The caption element of a file: `Label` on the pharmacy, billing and insurance screens, `Cap` everywhere else. */
 const captionTag = (file: string) => (LABEL_CAPTION_FILES.has(file) ? "Label" : "Cap");
 
-/** The captions of each screen, as the report counted them (22 in all). */
+/** The captions of each screen: the report's 22, and the pharmacy allergy check's 2 (OD-5c), 24 in all. */
 const EXPECTED: Record<string, string[]> = {
   "src/app/(app)/billing/[encounterId]/page.tsx": ["Description", "Category", "Qty", "Rate ₹", "Reason", "Note (optional)"],
   "src/app/(app)/insurance/[encounterId]/page.tsx": [
@@ -83,7 +86,13 @@ const EXPECTED: Record<string, string[]> = {
     "Payer remarks",
   ],
   "src/app/(app)/insurance/claims/[encounterId]/page.tsx": ["Settled amount ₹", "Disallowed ₹", "Payer remarks"],
-  "src/app/(app)/pharmacy/[encounterId]/page.tsx": ["Reason for the change"],
+  // The allergy check of a stock item (OD-5c) asks for the change's reason (only when it changes a mapping) and the
+  // pharmacist's reason, whose words are the shared ALLERGY_WARNING text; the dispense form's own reason follows.
+  "src/app/(app)/pharmacy/[encounterId]/page.tsx": [
+    "Reason for the change",
+    "{ALLERGY_WARNING.pharmacistReasonLabel}",
+    "Reason for the change",
+  ],
   "src/app/(app)/pharmacy/indents/page.tsx": ["Ward", "Drug", "Quantity"],
   "src/app/(app)/pharmacy/stock/page.tsx": ["Drug", "Batch No.", "Quantity", "Expiry"],
 };
@@ -131,11 +140,11 @@ function valueOf(a: ts.JsxAttribute | undefined): { text: string; template: bool
   return null;
 }
 
-/** The caption's visible text. */
+/** The caption's visible text; words drawn from an expression read as that expression, in braces. */
 function textOf(el: Jsx): string {
   if (!ts.isJsxElement(el)) return "";
   return el.children
-    .map((c) => (ts.isJsxText(c) ? c.text : ""))
+    .map((c) => (ts.isJsxText(c) ? c.text : ts.isJsxExpression(c) && c.expression ? `{${c.expression.getText()}}` : ""))
     .join("")
     .replace(/\s+/g, " ")
     .trim();
@@ -250,12 +259,13 @@ test("every caption names the control that follows it", () => {
   expect(wrong, "captions not tied to their control").toEqual([]);
 });
 
-test("the 22 captions of the billing, insurance and pharmacy screens are all covered", () => {
-  // All 22 are <Label>s: the pharmacy's 8 since Wave 5, the billing screen's 6 and the insurance desk's 8 since Wave 6.
+test("the 24 captions of the billing, insurance and pharmacy screens are all covered", () => {
+  // All 24 are <Label>s: the pharmacy's 8 since Wave 5 and 2 more with its allergy check (OD-5c), the billing screen's 6
+  // and the insurance desk's 8 since Wave 6.
   const byFile: Record<string, string[]> = {};
   for (const c of captions()) (byFile[c.file] ??= []).push(c.text);
   expect(byFile).toEqual(EXPECTED);
-  expect(Object.values(byFile).flat()).toHaveLength(22);
+  expect(Object.values(byFile).flat()).toHaveLength(24);
 });
 
 /* ── Self-test ───────────────────────────────────────────────────────────── */
