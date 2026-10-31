@@ -43,6 +43,12 @@ export const ACTION_ROLES = {
   signProcedureConsent: ["doctor"],
   recordProcedureConsentDecision: ["doctor", "nurse"],
   revokeProcedureConsent: ["doctor"],
+  // consents.ts, valuables declaration (B5, Phase 4): the front desk and nurses
+  // record a declaration and return an item in custody; only a nurse voids one.
+  // A doctor views only; the administrator is refused all three.
+  recordValuables: ["front_desk", "nurse"],
+  returnValuablesItem: ["front_desk", "nurse"],
+  voidValuables: ["nurse"],
   // clinical.ts
   openConsultation: ["doctor"],
   saveConsultationNote: ["doctor"],
@@ -157,6 +163,9 @@ export const CLINICAL_ACTIONS = [
   "signProcedureConsent",
   "recordProcedureConsentDecision",
   "revokeProcedureConsent",
+  "recordValuables",
+  "returnValuablesItem",
+  "voidValuables",
   // clinical.ts
   "openConsultation",
   "saveConsultationNote",

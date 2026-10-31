@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, FilePlus2, FileSignature, Printer } from "lucide-react";
+import { AlertTriangle, FilePlus2, FileSignature, Gem, Printer } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { TextLink } from "@/components/ui/card";
@@ -19,11 +19,17 @@ import {
   procedureConsentNo,
   procedureReplaceable,
   surgeryOpenForConsent,
+  DISPOSITION_LABEL,
+  VALUABLES_SIGNER_LABEL,
+  VALUABLES_STATUS_LABEL,
+  VALUABLES_STATUS_TONE,
+  valuablesNo,
   type EffectiveStatus,
   type ProcedureShown,
+  type ValuablesStatus,
 } from "@/lib/consents";
 import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
-import type { GeneralConsentView, ProcedureConsentView } from "./queries";
+import type { GeneralConsentView, ProcedureConsentView, ValuablesItemView, ValuablesView } from "./queries";
 
 /**
  * The consent screens' shared pieces, on the design-system tokens and the
@@ -354,5 +360,117 @@ export function SurgeryConsentPanel({
         )}
       </Panel>
     </div>
+  );
+}
+
+/* ── Valuables declarations (Phase 4) ───────────────────────────────────── */
+
+export function ValuablesStatusBadge({ status }: { status: ValuablesStatus }) {
+  return (
+    <span data-valuables-status={status} className="inline-flex">
+      <Badge tone={VALUABLES_STATUS_TONE[status]} dot>
+        {VALUABLES_STATUS_LABEL[status]}
+      </Badge>
+    </span>
+  );
+}
+
+/** Where an item is now, in one line. */
+export function itemWhere(i: ValuablesItemView): string {
+  switch (i.disposition) {
+    case "retained_by_patient":
+      return DISPOSITION_LABEL.retained_by_patient;
+    case "handed_to_relative":
+      return `Handed to ${i.receiverName ?? "a relative"}${i.receiverRelationship ? ` (${i.receiverRelationship})` : ""}`;
+    case "hospital_custody":
+      return i.returnedAt
+        ? `Returned to ${i.returnedTo ?? ""} on ${fmtDateTime(i.returnedAt)}`
+        : `In hospital custody${i.custodianName ? `, received by ${i.custodianName}` : ""}`;
+  }
+}
+
+/** "4 items: 2 in custody, 1 returned": what a declaration holds, in one line. */
+export function valuablesSummary(v: ValuablesView): string {
+  const n = v.items.length;
+  const custody = v.items.filter((i) => i.disposition === "hospital_custody");
+  const held = custody.filter((i) => !i.returnedAt).length;
+  const back = custody.length - held;
+  const parts = [`${n} item${n === 1 ? "" : "s"}`];
+  const detail = [held ? `${held} in custody` : "", back ? `${back} returned` : ""].filter(Boolean);
+  return detail.length ? `${parts[0]}: ${detail.join(", ")}` : parts[0];
+}
+
+/** The record's Valuables section: every declaration, newest first, with Record Valuables for the roles that record one. */
+export function ValuablesSection({ patientId, rows, canCreate }: { patientId: number; rows: ValuablesView[]; canCreate: boolean }) {
+  const createLink = (
+    <Link href={`/patients/${patientId}/valuables/new`} className={buttonVariants({ variant: "secondary" })}>
+      <FilePlus2 size={14} strokeWidth={2} aria-hidden />
+      Record Valuables
+    </Link>
+  );
+  return (
+    <Panel
+      title="Valuables"
+      note="Jewellery, cash and other belongings declared, and who holds each item"
+      bodyClassName="p-0"
+      actions={canCreate && rows.length > 0 ? createLink : undefined}
+    >
+      {rows.length === 0 ? (
+        <EmptyState
+          icon={<Gem strokeWidth={1.5} />}
+          title="No valuables declared"
+          message={
+            canCreate
+              ? "Record the patient's jewellery, cash and other belongings, then print the receipt for signing."
+              : "The front desk or a nurse records a valuables declaration."
+          }
+          action={canCreate ? createLink : undefined}
+        />
+      ) : (
+        <div className="@container">
+          <Table role="table" className={STACK_660.table} data-valuables-declarations>
+            <THead role="rowgroup" className={STACK_660.head}>
+              <tr role="row">
+                <TH role="columnheader">Declaration</TH>
+                <TH role="columnheader">Status</TH>
+                <TH role="columnheader">Items</TH>
+                <TH role="columnheader">Signed by</TH>
+                <TH role="columnheader">Recorded</TH>
+                <TH role="columnheader">
+                  <span className="sr-only">Open</span>
+                </TH>
+              </tr>
+            </THead>
+            <TBody role="rowgroup" className={STACK_660.body}>
+              {rows.map((v) => {
+                const S = STACK_660;
+                return (
+                  <TR key={v.id} role="row" className={S.row} data-valuables-row={v.id}>
+                    <td role="cell" className={cn(S.cell, S.full, "font-mono text-body-sm font-semibold tnum")}>
+                      {valuablesNo(v.id)}
+                    </td>
+                    <td role="cell" data-label="Status" className={cn(S.cell, S.labelled)}>
+                      <ValuablesStatusBadge status={v.status} />
+                    </td>
+                    <td role="cell" data-label="Items" className={cn(S.cell, S.labelled, "text-body-sm text-ink-2")}>
+                      {valuablesSummary(v)}
+                    </td>
+                    <td role="cell" data-label="Signed by" className={cn(S.cell, S.labelled, "text-body-sm text-ink-2")}>
+                      {v.signerName} ({VALUABLES_SIGNER_LABEL[v.signerType]})
+                    </td>
+                    <td role="cell" data-label="Recorded" className={cn(S.cell, S.labelled, "whitespace-nowrap text-body-sm tnum text-ink-2")}>
+                      {fmtDateTime(v.createdAt)}
+                    </td>
+                    <td role="cell" className={cn(S.cell, S.end)}>
+                      <TextLink href={`/valuables/${v.id}`}>View</TextLink>
+                    </td>
+                  </TR>
+                );
+              })}
+            </TBody>
+          </Table>
+        </div>
+      )}
+    </Panel>
   );
 }

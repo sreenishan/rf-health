@@ -12,8 +12,9 @@ import {
   procedureConsent,
   radiologyOrder,
   radiologyReport,
+  valuablesDeclaration,
 } from "@/lib/db";
-import { generalConsentNo, procedureConsentNo } from "@/lib/consents";
+import { generalConsentNo, procedureConsentNo, valuablesNo } from "@/lib/consents";
 import { getCurrentUser } from "@/lib/auth";
 import { canAccess } from "@/lib/access";
 import { billNo, STATUS_BILLED } from "@/lib/billing";
@@ -126,4 +127,14 @@ export function procedureConsentTitle(raw: string): Promise<Metadata> {
     const row = await db.select({ id: procedureConsent.id }).from(procedureConsent).where(eq(procedureConsent.id, id)).then(first);
     return row ? "Procedure Consent " + procedureConsentNo(row.id) : null;
   }, "/print/consent-procedure/" + raw);
+}
+
+/** A valuables receipt (B5: printed by VALUABLES_PRINT_ROLES only): "Valuables Receipt VD-000123". */
+export function valuablesReceiptTitle(raw: string): Promise<Metadata> {
+  return titled(async () => {
+    const id = parseId(raw);
+    if (!id) return null;
+    const row = await db.select({ id: valuablesDeclaration.id }).from(valuablesDeclaration).where(eq(valuablesDeclaration.id, id)).then(first);
+    return row ? `Valuables Receipt ${valuablesNo(row.id)}` : null;
+  }, `/print/valuables-receipt/${raw}`);
 }

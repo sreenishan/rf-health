@@ -1,5 +1,5 @@
 import "server-only";
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
   appUser,
@@ -10,13 +10,17 @@ import {
   generalConsent,
   procedureConsent,
   surgery,
+  valuablesDeclaration,
+  valuablesItem,
   type GeneralConsent,
   type ProcedureConsent,
+  type ValuablesDeclaration,
 } from "@/lib/db";
 import { effectiveStatus, procedureChanged, procedureShownStatus, type EffectiveStatus, type ProcedureShown } from "@/lib/consents";
 
 /**
- * Reads for the consent screens (general and procedure): the patient record's
+ * Reads for the consent screens (general and procedure) and the valuables
+ * declarations (Phase 4): the patient record's
  * Consents & History tab, each consent's own screen and its printed form, and
  * the surgery record's Consent panel. Every caller
  * has checked the role first (canViewConsents / requirePageAccess); nothing
@@ -256,4 +260,99 @@ export async function procedureConsentById(id: number, now: Date = new Date()): 
     .where(eq(procedureConsent.supersedesId, id))
     .then(first);
   return pcView(r, new Map(next ? [[id, next.id]] : []), now);
+}
+
+/* ── Valuables declarations (Phase 4) ───────────────────────────────────── */
+
+const vdCreator = alias(appUser, "vd_creator");
+const vdAttester = alias(appUser, "vd_attester");
+const vdVoider = alias(appUser, "vd_voider");
+const viCustodian = alias(appUser, "vi_custodian");
+const viReturner = alias(appUser, "vi_returner");
+
+export type ValuablesItemView = {
+  id: number;
+  itemType: (typeof valuablesItem.$inferSelect)["itemType"];
+  description: string;
+  quantity: number;
+  disposition: (typeof valuablesItem.$inferSelect)["disposition"];
+  receiverName: string | null;
+  receiverRelationship: string | null;
+  receiverPhone: string | null;
+  custodianName: string | null;
+  returnedAt: Date | null;
+  returnedTo: string | null;
+  returnedByName: string | null;
+};
+
+export type ValuablesView = ValuablesDeclaration & {
+  createdByName: string | null;
+  attestedByName: string | null;
+  voidedByName: string | null;
+  items: ValuablesItemView[];
+};
+
+function vdBase() {
+  return db
+    .select({ row: valuablesDeclaration, createdByName: vdCreator.name, attestedByName: vdAttester.name, voidedByName: vdVoider.name })
+    .from(valuablesDeclaration)
+    .leftJoin(vdCreator, eq(vdCreator.id, valuablesDeclaration.createdBy))
+    .leftJoin(vdAttester, eq(vdAttester.id, valuablesDeclaration.attestedBy))
+    .leftJoin(vdVoider, eq(vdVoider.id, valuablesDeclaration.voidedBy));
+}
+
+/** The items of these declarations, in the order they were listed, by declaration. */
+async function itemsOf(ids: number[]): Promise<Map<number, ValuablesItemView[]>> {
+  const out = new Map<number, ValuablesItemView[]>();
+  if (ids.length === 0) return out;
+  const rows = await db
+    .select({
+      declarationId: valuablesItem.declarationId,
+      id: valuablesItem.id,
+      itemType: valuablesItem.itemType,
+      description: valuablesItem.description,
+      quantity: valuablesItem.quantity,
+      disposition: valuablesItem.disposition,
+      receiverName: valuablesItem.receiverName,
+      receiverRelationship: valuablesItem.receiverRelationship,
+      receiverPhone: valuablesItem.receiverPhone,
+      custodianName: viCustodian.name,
+      returnedAt: valuablesItem.returnedAt,
+      returnedTo: valuablesItem.returnedTo,
+      returnedByName: viReturner.name,
+    })
+    .from(valuablesItem)
+    .leftJoin(viCustodian, eq(viCustodian.id, valuablesItem.custodianUserId))
+    .leftJoin(viReturner, eq(viReturner.id, valuablesItem.returnedBy))
+    .where(inArray(valuablesItem.declarationId, ids))
+    .orderBy(asc(valuablesItem.declarationId), asc(valuablesItem.id));
+  for (const { declarationId, ...item } of rows) {
+    const list = out.get(declarationId) ?? [];
+    list.push(item);
+    out.set(declarationId, list);
+  }
+  return out;
+}
+
+/** Every valuables declaration of a patient, newest first, with its items. */
+export async function valuablesOf(patientId: number): Promise<ValuablesView[]> {
+  const rows = await vdBase()
+    .where(eq(valuablesDeclaration.patientId, patientId))
+    .orderBy(desc(valuablesDeclaration.createdAt), desc(valuablesDeclaration.id));
+  const items = await itemsOf(rows.map((r) => r.row.id));
+  return rows.map((r) => ({
+    ...r.row,
+    createdByName: r.createdByName,
+    attestedByName: r.attestedByName,
+    voidedByName: r.voidedByName,
+    items: items.get(r.row.id) ?? [],
+  }));
+}
+
+/** One valuables declaration with its items, or undefined when no row has that id. */
+export async function valuablesById(id: number): Promise<ValuablesView | undefined> {
+  const r = await vdBase().where(eq(valuablesDeclaration.id, id)).then(first);
+  if (!r) return undefined;
+  const items = await itemsOf([id]);
+  return { ...r.row, createdByName: r.createdByName, attestedByName: r.attestedByName, voidedByName: r.voidedByName, items: items.get(id) ?? [] };
 }

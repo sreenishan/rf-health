@@ -3,10 +3,25 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
-import { auditLog, consentEvent, db, first, generalConsent, one, patient, procedureConsent, surgery } from "@/lib/db";
+import {
+  admission,
+  appUser,
+  auditLog,
+  consentEvent,
+  db,
+  encounter,
+  first,
+  generalConsent,
+  one,
+  patient,
+  procedureConsent,
+  surgery,
+  valuablesDeclaration,
+  valuablesItem,
+} from "@/lib/db";
 import { isUniqueViolation } from "@/lib/db/errors";
 import { authorize } from "@/lib/auth";
-import { canViewProcedureConsents } from "@/lib/access";
+import { VALUABLES_CUSTODIAN_ROLES, VALUABLES_PRINT_ROLES, canViewProcedureConsents } from "@/lib/access";
 import { flash } from "@/lib/flash";
 import { AlreadySubmitted, alreadySent, alreadySubmitted, claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
 import { parseId } from "@/lib/ids";
@@ -48,6 +63,20 @@ import {
   validateProcedureContent,
   validateProcedureDecision,
   validateRevocation,
+  DISPOSITION_LABEL,
+  VALUABLES_ACK,
+  VALUABLES_MESSAGES,
+  VALUABLES_SIGNER_LABEL,
+  VALUABLES_STATUS_LABEL,
+  allCustodyReturned,
+  canReturnItem,
+  canVoidValuables,
+  itemLine,
+  validateReturn,
+  validateValuables,
+  validateVoid,
+  valuablesInput,
+  valuablesNo,
 } from "@/lib/consents";
 
 /**
@@ -68,10 +97,15 @@ import {
  * Nothing is ever deleted: a revocation or a re-consent is a new status or a
  * new row, with its history.
  *
- * Procedure consent (Phase 3, OD-10, OD-11, B5), at the end of this file: a
+ * Procedure consent (Phase 3, OD-10, OD-11, B5), further down: a
  * doctor writes it for one surgery and signs it; a doctor or a nurse records
  * the patient's signature and the witness; a doctor revokes it. Every write
  * re-reads the surgery and checks it is the posted patient's.
+ *
+ * Valuables declaration (Phase 4, B5), at the end of this file: the front desk
+ * or a nurse records the list with the signed receipt and returns an item in
+ * the hospital's custody; a nurse voids a declaration recorded in error. Its
+ * history is the audit log (there is no consent_event for it).
  */
 
 const str = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
@@ -496,15 +530,19 @@ export async function reconsentGeneral(fd: FormData) {
  * GET writes nothing; a prefetch or a refresh is not a print). One
  * consent_event "printed" (its status unchanged) and one audit row. Writes
  * nothing for a consent that does not exist, nor for a procedure consent a
- * role may not view (the front desk, B5). Each click carries its own token,
- * so a request sent again by the network is logged once.
+ * role may not view (the front desk, B5). A valuables receipt (Phase 4,
+ * kind "valuables") is logged in the audit log only, for the roles that print
+ * one (VALUABLES_PRINT_ROLES). Each click carries its own token, so a request
+ * sent again by the network is logged once.
  */
 export async function recordConsentPrinted(fd: FormData) {
   const user = await authorize(["front_desk", "doctor", "nurse", "mrd"]);
   const consentId = parseId(str(fd, "consentId"));
   const kind = str(fd, "kind");
-  if (!consentId || (kind !== "general" && kind !== "procedure")) return;
+  if (!consentId || (kind !== "general" && kind !== "procedure" && kind !== "valuables")) return;
   if (kind === "procedure" && !canViewProcedureConsents(user.role)) return;
+  // A valuables receipt (Phase 4): logged for the roles that print one (B5), in the audit log only.
+  if (kind === "valuables" && !(VALUABLES_PRINT_ROLES as readonly string[]).includes(user.role)) return;
   const sent = submissionOf(fd, "recordConsentPrinted", user.id);
   try {
     await db.transaction(async (tx) => {
@@ -537,6 +575,28 @@ export async function recordConsentPrinted(fd: FormData) {
           patientId: row.patientId,
           action: "printed",
           summary: `General consent ${generalConsentNo(consentId)} printed (${STATUS_LABEL[shown]})`,
+          changes: [],
+          reason: null,
+        });
+        return;
+      }
+      if (kind === "valuables") {
+        const row = await tx
+          .select({ id: valuablesDeclaration.id, patientId: valuablesDeclaration.patientId, status: valuablesDeclaration.status })
+          .from(valuablesDeclaration)
+          .where(eq(valuablesDeclaration.id, consentId))
+          .for("share")
+          .then(first);
+        if (!row) return;
+        await claimSubmission(tx, sent);
+        await tx.insert(auditLog).values({
+          at: now,
+          userId: user.id,
+          entity: "valuables_declaration",
+          entityId: consentId,
+          patientId: row.patientId,
+          action: "printed",
+          summary: `Valuables receipt ${valuablesNo(consentId)} printed (${VALUABLES_STATUS_LABEL[row.status]})`,
           changes: [],
           reason: null,
         });
@@ -1056,5 +1116,298 @@ export async function revokeProcedureConsent(fd: FormData) {
   }
   revalidateProcedure(patientId, outcome.done, consentId);
   await flash(PROCEDURE_MESSAGES.revoked);
+  redirect(back);
+}
+
+/* ── Valuables declaration (Phase 4; B5) ─────────────────────────────────── */
+
+const vdDetail = (declarationId: number) => `/valuables/${declarationId}`;
+const vdNew = (patientId: number) => `/patients/${patientId}/valuables/new`;
+
+function revalidateValuables(patientId: number, declarationId?: number) {
+  revalidatePath(`/patients/${patientId}`);
+  if (declarationId) revalidatePath(vdDetail(declarationId));
+}
+
+/** The declaration, locked for a return or a void, with its items (each locked too). */
+async function lockValuables(tx: Tx, declarationId: number) {
+  const row = await tx
+    .select({ id: valuablesDeclaration.id, patientId: valuablesDeclaration.patientId, status: valuablesDeclaration.status })
+    .from(valuablesDeclaration)
+    .where(eq(valuablesDeclaration.id, declarationId))
+    .for("update")
+    .then(first);
+  if (!row) return undefined;
+  const items = await tx
+    .select({
+      id: valuablesItem.id,
+      itemType: valuablesItem.itemType,
+      description: valuablesItem.description,
+      quantity: valuablesItem.quantity,
+      disposition: valuablesItem.disposition,
+      returnedAt: valuablesItem.returnedAt,
+    })
+    .from(valuablesItem)
+    .where(eq(valuablesItem.declarationId, declarationId))
+    .orderBy(valuablesItem.id)
+    .for("update");
+  return { row, items };
+}
+
+/**
+ * Record a valuables declaration (the front desk or a nurse, B5) from the
+ * checked list and the signed paper receipt: every item with its type,
+ * description, quantity and who has it now (kept by the patient, handed to a
+ * named relative, or in the hospital's custody under a named staff
+ * custodian); who signed (the patient, a guardian, or staff on behalf of a
+ * patient who cannot sign, then with two witnesses); the witness; when; the
+ * staff attestation. The admission it belongs to, when the form names one,
+ * must be the patient's. Items are written with the declaration, in one
+ * transaction with its audit row; nothing on them is edited later.
+ */
+export async function recordValuables(fd: FormData) {
+  const user = await authorize(["front_desk", "nurse"], "recordValuables");
+  const patientId = parseId(str(fd, "patientId"));
+  if (!patientId) redirect("/patients");
+  const back = vdNew(patientId);
+  const sent = submissionOf(fd, "recordValuables", user.id);
+  const rawAdmission = str(fd, "admissionId");
+  const admissionId = rawAdmission ? parseId(rawAdmission) : null;
+
+  const person = await db.select({ id: patient.id, age: patient.age }).from(patient).where(eq(patient.id, patientId)).then(first);
+  if (!person) {
+    await flash(VALUABLES_MESSAGES.notFound, "error");
+    redirect("/patients");
+  }
+  if (rawAdmission && !admissionId) {
+    await flash(VALUABLES_MESSAGES.admissionNotFound, "error");
+    redirect(back);
+  }
+  const now = new Date();
+  const checked = validateValuables(valuablesInput(fd), { patientAge: person.age, now });
+  if (!checked.ok) {
+    await flash(`Not recorded. ${firstError(checked.errors)}`, "error");
+    redirect(back);
+  }
+  const v = checked.value;
+
+  const outcome = await sentOnce(tab(patientId), () =>
+    db.transaction(async (tx): Promise<{ id: number } | { refused: string; to: string }> => {
+      // The patient, under a share lock: the declaration is theirs.
+      const locked = await tx.select({ id: patient.id }).from(patient).where(eq(patient.id, patientId)).for("share").then(first);
+      if (!locked) return { refused: VALUABLES_MESSAGES.notFound, to: "/patients" };
+      if (admissionId) {
+        // The admission, re-read through its encounter: it must be this patient's.
+        const stay = await tx
+          .select({ id: admission.id, patientId: encounter.patientId })
+          .from(admission)
+          .innerJoin(encounter, eq(encounter.id, admission.encounterId))
+          .where(eq(admission.id, admissionId))
+          .for("share", { of: admission })
+          .then(first);
+        if (!stay || stay.patientId !== patientId) return { refused: VALUABLES_MESSAGES.admissionNotFound, to: back };
+      }
+      if (v.custodianUserId) {
+        const custodian = await tx
+          .select({ id: appUser.id, role: appUser.role, active: appUser.active })
+          .from(appUser)
+          .where(eq(appUser.id, v.custodianUserId))
+          .for("share")
+          .then(first);
+        if (!custodian || !custodian.active || !(VALUABLES_CUSTODIAN_ROLES as readonly string[]).includes(custodian.role)) {
+          return { refused: VALUABLES_MESSAGES.badCustodian, to: back };
+        }
+      }
+      await claimSubmission(tx, sent);
+      const row = await tx
+        .insert(valuablesDeclaration)
+        .values({
+          patientId,
+          admissionId,
+          createdAt: now,
+          createdBy: user.id,
+          signerType: v.signerType,
+          signerName: v.signerName,
+          guardianRelationship: v.guardianRelationship,
+          guardianReason: v.guardianReason,
+          witnessName: v.witnessName,
+          witness2Name: v.witness2Name,
+          signedAt: v.signedAt,
+          attestedBy: user.id,
+          paperFormRef: v.paperFormRef,
+          acknowledgementVersion: VALUABLES_ACK.version,
+          acknowledgementText: VALUABLES_ACK.text,
+          status: "recorded",
+        })
+        .returning({ id: valuablesDeclaration.id })
+        .then(one);
+      await tx.insert(valuablesItem).values(
+        v.items.map((i) => ({
+          declarationId: row.id,
+          itemType: i.itemType,
+          description: i.description,
+          quantity: i.quantity,
+          disposition: i.disposition,
+          receiverName: i.receiverName,
+          receiverRelationship: i.receiverRelationship,
+          receiverPhone: i.receiverPhone,
+          custodianUserId: i.disposition === "hospital_custody" ? v.custodianUserId : null,
+        }))
+      );
+      const counts = (["retained_by_patient", "handed_to_relative", "hospital_custody"] as const)
+        .map((d) => [d, v.items.filter((i) => i.disposition === d).length] as const)
+        .filter(([, n]) => n > 0)
+        .map(([d, n]) => `${n} ${DISPOSITION_LABEL[d].toLowerCase()}`);
+      await tx.insert(auditLog).values({
+        at: now,
+        userId: user.id,
+        entity: "valuables_declaration",
+        entityId: row.id,
+        patientId,
+        action: "created",
+        summary: `Valuables declaration ${valuablesNo(row.id)} recorded: ${v.items.length} item${v.items.length === 1 ? "" : "s"} (${counts.join(", ")}), signed by ${VALUABLES_SIGNER_LABEL[v.signerType]} ${v.signerName} on ${fmtDateTime(v.signedAt)}, witnessed by ${v.witnessName}${v.witness2Name ? ` and ${v.witness2Name}` : ""}`,
+        changes: v.items.map((i, n) => ({ field: `Item ${n + 1}`, from: null, to: `${itemLine(i)} (${DISPOSITION_LABEL[i.disposition]})` })),
+        reason: null,
+      });
+      return { id: row.id };
+    })
+  );
+
+  if ("refused" in outcome) {
+    if (await alreadySubmitted(sent)) await alreadySent(tab(patientId));
+    await flash(outcome.refused, "error");
+    redirect(outcome.to);
+  }
+  revalidateValuables(patientId, outcome.id);
+  await flash(VALUABLES_MESSAGES.recorded);
+  redirect(vdDetail(outcome.id));
+}
+
+/**
+ * Return an item kept in the hospital's custody (the front desk or a nurse,
+ * B5), to the person named, with the staff confirmation. Only an item in
+ * custody, not yet returned, on a declaration that stands; once every item
+ * in custody is back, the declaration reads "All returned".
+ */
+export async function returnValuablesItem(fd: FormData) {
+  const user = await authorize(["front_desk", "nurse"], "returnValuablesItem");
+  const declarationId = parseId(str(fd, "declarationId"));
+  const itemId = parseId(str(fd, "itemId"));
+  const patientId = parseId(str(fd, "patientId"));
+  if (!declarationId || !itemId || !patientId) redirect("/patients");
+  const back = vdDetail(declarationId);
+  const sent = submissionOf(fd, "returnValuablesItem", user.id);
+  const returnedTo = str(fd, "returnedTo");
+  const checked = validateReturn({ returnedTo, attested: str(fd, "attested") });
+  if (!checked.ok) {
+    await flash(`Not returned. ${firstError(checked.errors)}`, "error");
+    redirect(back);
+  }
+
+  const now = new Date();
+  const outcome = await sentOnce(back, () =>
+    db.transaction(async (tx): Promise<{ done: boolean } | { refused: string }> => {
+      const locked = await lockValuables(tx, declarationId);
+      if (!locked || locked.row.patientId !== patientId) return { refused: VALUABLES_MESSAGES.notFound };
+      const item = locked.items.find((i) => i.id === itemId);
+      if (!item) return { refused: VALUABLES_MESSAGES.notFound };
+      if (!canReturnItem(locked.row, item)) {
+        return { refused: locked.row.status !== "recorded" || item.returnedAt ? VALUABLES_MESSAGES.stale : VALUABLES_MESSAGES.notReturnable };
+      }
+      await claimSubmission(tx, sent);
+      await tx
+        .update(valuablesItem)
+        .set({ returnedAt: now, returnedTo, returnedBy: user.id })
+        .where(and(eq(valuablesItem.id, itemId), eq(valuablesItem.declarationId, declarationId), isNull(valuablesItem.returnedAt)));
+      const after = locked.items.map((i) => (i.id === itemId ? { ...i, returnedAt: now } : i));
+      const all = allCustodyReturned(after);
+      if (all) {
+        await tx
+          .update(valuablesDeclaration)
+          .set({ status: "returned" })
+          .where(and(eq(valuablesDeclaration.id, declarationId), eq(valuablesDeclaration.status, "recorded")));
+      }
+      await tx.insert(auditLog).values({
+        at: now,
+        userId: user.id,
+        entity: "valuables_declaration",
+        entityId: declarationId,
+        patientId,
+        action: "returned",
+        summary: `Valuables declaration ${valuablesNo(declarationId)}: ${itemLine(item)} returned to ${returnedTo}`,
+        changes: [
+          { field: itemLine(item), from: DISPOSITION_LABEL.hospital_custody, to: `Returned to ${returnedTo}` },
+          ...(all ? [{ field: "Status", from: VALUABLES_STATUS_LABEL.recorded, to: VALUABLES_STATUS_LABEL.returned }] : []),
+        ],
+        reason: null,
+      });
+      return { done: all };
+    })
+  );
+
+  if ("refused" in outcome) {
+    if (await alreadySubmitted(sent)) await alreadySent(back);
+    await flash(outcome.refused, "error");
+    redirect(back);
+  }
+  revalidateValuables(patientId, declarationId);
+  await flash(outcome.done ? VALUABLES_MESSAGES.allReturned : VALUABLES_MESSAGES.returned);
+  redirect(back);
+}
+
+/**
+ * Void a declaration recorded in error (a nurse, B5), with the reason. It stays
+ * on record, with its items, and prints as VOIDED; a correct list is recorded
+ * as a new declaration. Not once an item has been returned.
+ */
+export async function voidValuables(fd: FormData) {
+  const user = await authorize(["nurse"], "voidValuables");
+  const declarationId = parseId(str(fd, "declarationId"));
+  const patientId = parseId(str(fd, "patientId"));
+  if (!declarationId || !patientId) redirect("/patients");
+  const back = vdDetail(declarationId);
+  const sent = submissionOf(fd, "voidValuables", user.id);
+  const reason = str(fd, "voidReason");
+  const checked = validateVoid({ reason });
+  if (!checked.ok) {
+    await flash(`Not voided. ${firstError(checked.errors)}`, "error");
+    redirect(back);
+  }
+
+  const now = new Date();
+  const outcome = await sentOnce(back, () =>
+    db.transaction(async (tx): Promise<"done" | { refused: string }> => {
+      const locked = await lockValuables(tx, declarationId);
+      if (!locked || locked.row.patientId !== patientId) return { refused: VALUABLES_MESSAGES.notFound };
+      if (!canVoidValuables(locked.row, locked.items)) {
+        return { refused: locked.row.status === "recorded" ? VALUABLES_MESSAGES.notVoidable : VALUABLES_MESSAGES.stale };
+      }
+      await claimSubmission(tx, sent);
+      await tx
+        .update(valuablesDeclaration)
+        .set({ status: "voided", voidedAt: now, voidedBy: user.id, voidReason: reason })
+        .where(and(eq(valuablesDeclaration.id, declarationId), eq(valuablesDeclaration.status, "recorded")));
+      await tx.insert(auditLog).values({
+        at: now,
+        userId: user.id,
+        entity: "valuables_declaration",
+        entityId: declarationId,
+        patientId,
+        action: "voided",
+        summary: `Valuables declaration ${valuablesNo(declarationId)} voided`,
+        changes: [{ field: "Status", from: VALUABLES_STATUS_LABEL.recorded, to: VALUABLES_STATUS_LABEL.voided }],
+        reason,
+      });
+      return "done";
+    })
+  );
+
+  if (outcome !== "done") {
+    if (await alreadySubmitted(sent)) await alreadySent(back);
+    await flash(outcome.refused, "error");
+    redirect(back);
+  }
+  revalidateValuables(patientId, declarationId);
+  await flash(VALUABLES_MESSAGES.voided);
   redirect(back);
 }

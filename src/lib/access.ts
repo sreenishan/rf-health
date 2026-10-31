@@ -146,6 +146,8 @@ export const ACTION_SCREENS: readonly { pattern: RegExp; action: ActionName }[] 
   { pattern: /^\/patients\/\d+\/consents\/general\/new$/, action: "createGeneralConsent" },
   // A procedure consent is written by a doctor for one surgery (OD-11, B5).
   { pattern: /^\/patients\/\d+\/consents\/procedure\/new$/, action: "createProcedureConsent" },
+  // A valuables declaration is recorded by the front desk and nurses (B5, Phase 4).
+  { pattern: /^\/patients\/\d+\/valuables\/new$/, action: "recordValuables" },
 ];
 
 /* ── Consents and patient history (owner decisions OD-2, OD-12, OD-12b, OD-14; 31 Oct 2026) ── */
@@ -176,6 +178,22 @@ export const PROCEDURE_CONSENT_PRINT_ROLES: readonly Role[] = CONSENT_PRINT_ROLE
  */
 export const RECORD_HISTORY_ROLES: readonly Role[] = ["front_desk", "doctor", "nurse", "pharmacy", "mrd", "admin"];
 
+/**
+ * Who may open a valuables declaration (B5, Phase 4, the V column): the front
+ * desk, doctors, nurses, medical records and the administrator.
+ */
+export const VALUABLES_VIEW_ROLES: readonly Role[] = ["front_desk", "doctor", "nurse", "mrd", "admin"];
+
+/** Who may print a valuables receipt (B5, the P column): not a doctor, who views only. */
+export const VALUABLES_PRINT_ROLES: readonly Role[] = ["front_desk", "nurse", "mrd", "admin"];
+
+/** Whose login may be named as the custodian of items kept by the hospital: the roles that record a declaration. */
+export const VALUABLES_CUSTODIAN_ROLES: readonly Role[] = ["front_desk", "nurse"];
+
+export function canViewValuables(role: string | null | undefined): boolean {
+  return !!role && (VALUABLES_VIEW_ROLES as readonly string[]).includes(role);
+}
+
 export function canViewConsents(role: string | null | undefined): boolean {
   return !!role && (CONSENT_VIEW_ROLES as readonly string[]).includes(role);
 }
@@ -191,12 +209,17 @@ export function canSeeRecordHistory(role: string | null | undefined): boolean {
 /**
  * The sections of the record's "Consents & History" tab a role is shown
  * (OD-12): the general consent to CONSENT_VIEW_ROLES, the procedure consents
- * to PROCEDURE_CONSENT_ROLES (B5); the allergy and
+ * to PROCEDURE_CONSENT_ROLES (B5), the valuables declarations to
+ * VALUABLES_VIEW_ROLES (B5, Phase 4); the allergy and
  * medication sections (Phase 5) to those roles and pharmacy. A role with no
  * section is not shown the tab, and its data is never read for it.
  */
-export function consentTabSections(role: string | null | undefined): { generalConsent: boolean; procedureConsent: boolean } {
-  return { generalConsent: canViewConsents(role), procedureConsent: canViewProcedureConsents(role) };
+export function consentTabSections(role: string | null | undefined): {
+  generalConsent: boolean;
+  procedureConsent: boolean;
+  valuables: boolean;
+} {
+  return { generalConsent: canViewConsents(role), procedureConsent: canViewProcedureConsents(role), valuables: canViewValuables(role) };
 }
 
 export function canSeeConsentTab(role: string | null | undefined): boolean {
@@ -211,6 +234,8 @@ const NARROWER: { pattern: RegExp; roles: readonly string[] }[] = [
   { pattern: /^\/consents\/general\/\d+$/, roles: CONSENT_VIEW_ROLES },
   // A procedure consent: view, sign, decide and revoke (B5; each action also checks its own roles).
   { pattern: /^\/consents\/procedure\/\d+$/, roles: PROCEDURE_CONSENT_ROLES },
+  // A valuables declaration: view, return an item, void (B5; each action also checks its own roles).
+  { pattern: /^\/valuables\/\d+$/, roles: VALUABLES_VIEW_ROLES },
 ];
 
 /* ── Need-to-know, stage 1 (owner decision D-10, option B; 19 and 21 Oct 2026; P0-16) ── */
@@ -242,6 +267,8 @@ const BILL_PRINT = /^\/print\/bill\/[^/]+$/;
 const PROCEDURE_CONSENT_PRINT = /^\/print\/consent-procedure\/[^/]+$/;
 /** A consent form (OD-14): CONSENT_PRINT_ROLES only. */
 const CONSENT_PRINT = /^\/print\/consent-[^/]+\/[^/]+$/;
+/** A valuables receipt (B5, Phase 4): VALUABLES_PRINT_ROLES only. */
+const VALUABLES_PRINT = /^\/print\/valuables-receipt\/[^/]+$/;
 /** Every other printed document: any signed-in role prints it (until D-10 stage 2). */
 const PRINTED = /^\/print\//;
 
@@ -252,13 +279,14 @@ const PRINTED = /^\/print\//;
  * in their own menu, plus a patient's record (every role reaches it from
  * somewhere). A printed document: a bill for BILL_PRINT_ROLES only (D-10), a
  * consent form for CONSENT_PRINT_ROLES only (OD-14; a procedure consent's
- * for PROCEDURE_CONSENT_PRINT_ROLES, B5), any other for every
- * signed-in role.
+ * for PROCEDURE_CONSENT_PRINT_ROLES, B5), a valuables receipt for
+ * VALUABLES_PRINT_ROLES (B5), any other for every signed-in role.
  */
 export function canAccess(role: string, pathname: string): boolean {
   if (BILL_PRINT.test(pathname)) return (BILL_PRINT_ROLES as readonly string[]).includes(role);
   if (PROCEDURE_CONSENT_PRINT.test(pathname)) return (PROCEDURE_CONSENT_PRINT_ROLES as readonly string[]).includes(role);
   if (CONSENT_PRINT.test(pathname)) return (CONSENT_PRINT_ROLES as readonly string[]).includes(role);
+  if (VALUABLES_PRINT.test(pathname)) return (VALUABLES_PRINT_ROLES as readonly string[]).includes(role);
   if (PRINTED.test(pathname)) return true;
   const actionScreen = ACTION_SCREENS.find((s) => s.pattern.test(pathname));
   if (actionScreen) return canAct(role, actionScreen.action);

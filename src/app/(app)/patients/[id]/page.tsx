@@ -37,8 +37,8 @@ import { ENCOUNTER_STATUS_ORDER, LAB_ORDER_STATUS, RADIOLOGY_STATUS, type Encoun
 import { OpenConsultationLink } from "@/components/open-consultation-link";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canSeeConsentTab, canSeeRecordHistory, canViewConsents, consentTabSections } from "@/lib/access";
-import { generalConsentsOf, procedureConsentsOf } from "@/app/(app)/consents/_lib/queries";
-import { GeneralConsentSection, ProcedureConsentSection } from "@/app/(app)/consents/_lib/ui";
+import { generalConsentsOf, procedureConsentsOf, valuablesOf } from "@/app/(app)/consents/_lib/queries";
+import { GeneralConsentSection, ProcedureConsentSection, ValuablesSection } from "@/app/(app)/consents/_lib/ui";
 import { canAct } from "@/lib/action-roles";
 import { auditEntries } from "@/lib/audit";
 import { registrationConsent, type ConsentOnRecord } from "@/lib/consent";
@@ -90,8 +90,8 @@ export const dynamic = "force-dynamic";
  *   Follow-ups      reviews consultants asked for, and how each was kept
  *   Surgeries       every surgery planned, scheduled, completed or cancelled
  *   Consents & History
- *                   the general consent and the procedure consents, with
- *                   their history (OD-12; only to the
+ *                   the general consent, the procedure consents and the
+ *                   valuables declarations, with their history (OD-12; only to the
  *                   roles consentTabSections shows a section, in @/lib/access)
  *   Documents       every printable document that exists for this patient
  *   History         every correction made to this patient's records
@@ -314,6 +314,7 @@ export default async function PatientProfilePage({
   const consentSections = consentTabSections(me.role);
   const generalConsents = tab === "consents" && consentSections.generalConsent ? await generalConsentsOf(p.id) : [];
   const procedureConsents = tab === "consents" && consentSections.procedureConsent ? await procedureConsentsOf(p.id) : [];
+  const valuables = tab === "consents" && consentSections.valuables ? await valuablesOf(p.id) : [];
 
   const counts: Record<TabKey, number | null> = {
     overview: null,
@@ -778,6 +779,13 @@ export default async function PatientProfilePage({
           )}
           {consentSections.procedureConsent && (
             <ProcedureConsentSection rows={procedureConsents} canOpenSurgery={canAccess(me.role, "/surgeries/0")} />
+          )}
+          {consentSections.valuables && (
+            <ValuablesSection
+              patientId={p.id}
+              rows={valuables}
+              canCreate={canAct(me.role, "recordValuables") && canAccess(me.role, `/patients/${p.id}/valuables/new`)}
+            />
           )}
         </div>
       )}

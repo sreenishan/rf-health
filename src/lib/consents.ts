@@ -698,3 +698,375 @@ export const PROCEDURE_MESSAGES = {
   notFound: "This consent could not be found for this patient. Nothing was recorded.",
   procedureChanged: "Procedure changed since consent – new consent needed",
 } as const;
+
+/* ── Valuables declaration (Phase 4) ─────────────────────────────────────── */
+/*
+ * Owner decisions of 31 Oct 2026 (B5 and the critic's changes):
+ *  - Items are listed one by one (type, description, quantity) and each is
+ *    kept by the patient, handed to a relative (the receiver named), or taken
+ *    into the hospital's custody (a named staff custodian).
+ *  - The patient or a guardian acknowledges the list; an unconscious or
+ *    incapable patient's list is declared by staff on their behalf, with two
+ *    witnesses. A patient under 18 (as recorded) has a guardian or staff sign.
+ *  - Items are never edited: an item in custody is returned (to a named
+ *    person); a wrong list is voided with the reason and recorded again.
+ *  - The front desk and nurses record a declaration and return an item;
+ *    only a nurse voids one (B5). Cash is written in the description; no money
+ *    arithmetic.
+ */
+
+/** The acknowledgement printed under the list (OD-19: a draft). */
+export const VALUABLES_ACK = {
+  version: "valuables-v1-draft",
+  title: "Valuables Declaration",
+  text: [
+    `${DRAFT_MARK} (version valuables-v1-draft). This wording is a placeholder and has not been approved by the hospital.`,
+    "The items listed above are all the jewellery, cash and other valuables the patient had with them on arrival.",
+    "Each item was kept by the patient, handed to the relative named, or taken into the hospital's custody by the staff member named, as shown against it.",
+    "The hospital is responsible only for items in its custody. Items in custody are returned against this receipt and a signature.",
+  ].join("\n"),
+} as const;
+
+export const VALUABLE_TYPES = ["jewellery", "watch", "phone", "cash", "card", "document", "other"] as const;
+export type ValuableType = (typeof VALUABLE_TYPES)[number];
+export const VALUABLE_TYPE_LABEL: Record<ValuableType, string> = {
+  jewellery: "Jewellery",
+  watch: "Watch",
+  phone: "Phone",
+  cash: "Cash",
+  card: "Card",
+  document: "Document",
+  other: "Other",
+};
+
+export const DISPOSITIONS = ["retained_by_patient", "handed_to_relative", "hospital_custody"] as const;
+export type Disposition = (typeof DISPOSITIONS)[number];
+export const DISPOSITION_LABEL: Record<Disposition, string> = {
+  retained_by_patient: "Kept by the patient",
+  handed_to_relative: "Handed to a relative",
+  hospital_custody: "In hospital custody",
+};
+
+export const VALUABLES_SIGNER_TYPES = ["patient", "guardian", "staff_on_behalf"] as const;
+export type ValuablesSignerType = (typeof VALUABLES_SIGNER_TYPES)[number];
+export const VALUABLES_SIGNER_LABEL: Record<ValuablesSignerType, string> = {
+  patient: "Patient",
+  guardian: "Guardian",
+  staff_on_behalf: "Staff, on the patient's behalf",
+};
+
+export type ValuablesStatus = "recorded" | "returned" | "voided";
+export const VALUABLES_STATUS_LABEL: Record<ValuablesStatus, string> = {
+  recorded: "Recorded",
+  returned: "All returned",
+  voided: "Voided",
+};
+export const VALUABLES_STATUS_TONE: Record<ValuablesStatus, Tone> = {
+  recorded: "ok",
+  returned: "neutral",
+  voided: "critical",
+};
+/** A voided declaration prints with this across it, never as a clean receipt. */
+export const VALUABLES_WATERMARK: Record<ValuablesStatus, string | null> = {
+  recorded: null,
+  returned: null,
+  voided: "VOIDED – not valid",
+};
+
+/** At most this many items on one declaration (the form's repeating rows). */
+export const VALUABLES_MAX_ITEMS = 30;
+/** Rows the form shows unless more are asked for (?rows=). */
+export const VALUABLES_FORM_ROWS = 6;
+export const ITEM_DESCRIPTION_MAX = 200;
+export const ITEM_QUANTITY_MAX = 999;
+export const PHONE_MAX = 20;
+/** A declaration may be signed up to this long before it is recorded (entered after a busy admission). */
+export const VALUABLES_SIGNED_BEFORE_MS = 24 * 3_600_000;
+
+/** The form's row count: the default, or ?rows= within 1 to VALUABLES_MAX_ITEMS. */
+export function valuablesRows(raw: string | null | undefined): number {
+  const n = Number(raw);
+  return raw && Number.isInteger(n) && n >= 1 ? Math.min(n, VALUABLES_MAX_ITEMS) : VALUABLES_FORM_ROWS;
+}
+
+/** One item row as posted (item[n].field), plain strings. */
+export type ItemInput = {
+  type: string;
+  description: string;
+  quantity: string;
+  disposition: string;
+  receiverName: string;
+  receiverRelationship: string;
+  receiverPhone: string;
+};
+
+export type ValuablesInput = {
+  version: string;
+  signerType: string;
+  signerName: string;
+  guardianRelationship: string;
+  guardianReason: string;
+  cannotConsent: string;
+  witnessName: string;
+  witness2Name: string;
+  signedAt: string;
+  paperFormRef: string;
+  custodianUserId: string;
+  attested: string;
+  items: ItemInput[];
+};
+
+export type ValuablesItem = {
+  itemType: ValuableType;
+  description: string;
+  quantity: number;
+  disposition: Disposition;
+  receiverName: string | null;
+  receiverRelationship: string | null;
+  receiverPhone: string | null;
+};
+
+export type ValuablesDeclarationValue = {
+  signerType: ValuablesSignerType;
+  signerName: string;
+  guardianRelationship: string | null;
+  guardianReason: GuardianReason | null;
+  witnessName: string;
+  witness2Name: string | null;
+  signedAt: Date;
+  paperFormRef: string | null;
+  /** The staff custodian of the items in hospital custody; null when there are none. */
+  custodianUserId: number | null;
+  items: ValuablesItem[];
+};
+
+/** Rows read from a post: past the maximum, so a crafted post with too many rows is refused rather than cut short. */
+const ITEM_ROWS_READ = VALUABLES_MAX_ITEMS + 10;
+
+/** Read the declaration form from its post (item[0].type, item[0].description, ...). */
+export function valuablesInput(fd: Pick<FormData, "get">): ValuablesInput {
+  const s = (k: string) => String(fd.get(k) ?? "").trim();
+  const items: ItemInput[] = [];
+  for (let i = 0; i < ITEM_ROWS_READ; i++) {
+    const at = (f: string) => s(`item[${i}].${f}`);
+    items.push({
+      type: at("type"),
+      description: at("description"),
+      quantity: at("quantity"),
+      disposition: at("disposition"),
+      receiverName: at("receiverName"),
+      receiverRelationship: at("receiverRelationship"),
+      receiverPhone: at("receiverPhone"),
+    });
+  }
+  return {
+    version: s("version"),
+    signerType: s("signerType"),
+    signerName: s("signerName"),
+    guardianRelationship: s("guardianRelationship"),
+    guardianReason: s("guardianReason"),
+    cannotConsent: s("cannotConsent"),
+    witnessName: s("witnessName"),
+    witness2Name: s("witness2Name"),
+    signedAt: s("signedAt"),
+    paperFormRef: s("paperFormRef"),
+    custodianUserId: s("custodianUserId"),
+    attested: s("attested"),
+    items,
+  };
+}
+
+/** A row left empty on the form: no type, description or receiver. Its quantity and "who has it" defaults alone do not make an item. */
+export function blankItem(i: ItemInput): boolean {
+  return !i.type && !i.description && !i.receiverName && !i.receiverRelationship && !i.receiverPhone;
+}
+
+/**
+ * Check a declaration (B4: at least one item, at most 30; quantity a whole
+ * number above 0; a receiver for an item handed to a relative; a named
+ * custodian for one kept by the hospital; the witness; two witnesses when
+ * staff declare it on the patient's behalf; a guardian or staff for a patient
+ * under 18 or one who cannot sign). Field errors in the form's order, or the
+ * declaration ready to write. Item errors are keyed `item1`, `item2`... by the
+ * row's place on the form.
+ */
+export function validateValuables(
+  input: ValuablesInput,
+  ctx: { patientAge: number; now: Date }
+): { ok: true; value: ValuablesDeclarationValue } | { ok: false; errors: FieldErrors } {
+  const errors: FieldErrors = {};
+  if (input.version !== VALUABLES_ACK.version) {
+    errors.version = "The declaration wording has changed since this form was opened. Reload the page and record it on the current wording.";
+    return { ok: false, errors };
+  }
+
+  const rows = input.items.map((item, i) => ({ item, n: i + 1 })).filter((r) => !blankItem(r.item));
+  const items: ValuablesItem[] = [];
+  if (rows.length === 0) errors.items = "List at least one item.";
+  else if (rows.length > VALUABLES_MAX_ITEMS) errors.items = `List at most ${VALUABLES_MAX_ITEMS} items on one declaration.`;
+  for (const { item, n } of rows) {
+    const key = `item${n}`;
+    const type = (VALUABLE_TYPES as readonly string[]).includes(item.type) ? (item.type as ValuableType) : null;
+    const disposition = (DISPOSITIONS as readonly string[]).includes(item.disposition) ? (item.disposition as Disposition) : null;
+    const quantity = /^\d{1,4}$/.test(item.quantity) ? Number(item.quantity) : NaN;
+    if (!type) errors[key] = `Item ${n}: choose the type of item.`;
+    else if (!item.description) errors[key] = `Item ${n}: describe the item (a cash amount is written here).`;
+    else if (item.description.length > ITEM_DESCRIPTION_MAX) errors[key] = `Item ${n}: keep the description under ${ITEM_DESCRIPTION_MAX} characters.`;
+    else if (!Number.isInteger(quantity) || quantity < 1 || quantity > ITEM_QUANTITY_MAX) {
+      errors[key] = `Item ${n}: the quantity is a whole number from 1 to ${ITEM_QUANTITY_MAX}.`;
+    } else if (!disposition) errors[key] = `Item ${n}: choose who has the item now.`;
+    else if (disposition === "handed_to_relative" && !item.receiverName) {
+      errors[key] = `Item ${n}: enter the name of the relative who received it.`;
+    } else if (item.receiverName.length > NAME_MAX || item.receiverRelationship.length > NAME_MAX) {
+      errors[key] = `Item ${n}: keep the receiver's name and relationship under ${NAME_MAX} characters.`;
+    } else if (item.receiverPhone && !/^[0-9+ -]{6,20}$/.test(item.receiverPhone)) {
+      errors[key] = `Item ${n}: the receiver's phone is digits only, 6 to ${PHONE_MAX} characters.`;
+    }
+    if (errors[key] || !type || !disposition) continue;
+    const toRelative = disposition === "handed_to_relative";
+    items.push({
+      itemType: type,
+      description: item.description,
+      quantity,
+      disposition,
+      receiverName: toRelative ? item.receiverName : null,
+      receiverRelationship: toRelative ? item.receiverRelationship || null : null,
+      receiverPhone: toRelative ? item.receiverPhone || null : null,
+    });
+  }
+
+  const signerType = (VALUABLES_SIGNER_TYPES as readonly string[]).includes(input.signerType) ? (input.signerType as ValuablesSignerType) : null;
+  if (!signerType) errors.signerType = "Choose who signed: the patient, a guardian, or staff on the patient's behalf.";
+  if (!input.signerName) errors.signerName = "Enter the name of the person who signed.";
+  else if (input.signerName.length > NAME_MAX) errors.signerName = `Keep the name under ${NAME_MAX} characters.`;
+
+  const cannotSign = input.cannotConsent === "on";
+  if (signerType === "patient" && guardianRequired(ctx.patientAge, cannotSign)) {
+    errors.signerType =
+      ctx.patientAge < GUARDIAN_AGE
+        ? `The patient's recorded age is ${ctx.patientAge}. Under ${GUARDIAN_AGE}, a guardian or staff sign.`
+        : "The patient is marked as unable to sign. A guardian, or staff with two witnesses, sign.";
+  }
+  if (signerType === "staff_on_behalf" && !cannotSign && ctx.patientAge >= GUARDIAN_AGE) {
+    errors.signerType = "Staff sign on the patient's behalf only when the patient cannot sign. Tick that the patient cannot sign.";
+  }
+  let guardianReason: GuardianReason | null = null;
+  if (signerType === "guardian" || signerType === "staff_on_behalf") {
+    if (signerType === "guardian") {
+      if (!input.guardianRelationship) errors.guardianRelationship = "Enter the guardian's relationship to the patient.";
+      else if (input.guardianRelationship.length > NAME_MAX) errors.guardianRelationship = `Keep the relationship under ${NAME_MAX} characters.`;
+    }
+    guardianReason = (GUARDIAN_REASONS as readonly string[]).includes(input.guardianReason) ? (input.guardianReason as GuardianReason) : null;
+    if (!guardianReason) errors.guardianReason = "Choose why the patient did not sign.";
+    else if (guardianReason === "minor" && ctx.patientAge >= GUARDIAN_AGE) {
+      errors.guardianReason = `The patient's recorded age is ${ctx.patientAge}, not a minor. Choose why the patient did not sign.`;
+    } else if (guardianReason !== "minor" && !cannotSign) {
+      errors.guardianReason = "Tick that the patient cannot sign for themselves.";
+    }
+  }
+
+  const twoWitnesses = signerType === "staff_on_behalf";
+  if (!input.witnessName) errors.witnessName = "Enter the name of the witness.";
+  else if (input.witnessName.length > NAME_MAX) errors.witnessName = `Keep the witness's name under ${NAME_MAX} characters.`;
+  else if (input.signerName && sameName(input.witnessName, input.signerName)) {
+    errors.witnessName = "The witness must be someone other than the person who signed.";
+  }
+  if (twoWitnesses && !input.witness2Name) {
+    errors.witness2Name = "Staff declared this on the patient's behalf: enter a second witness.";
+  } else if (input.witness2Name) {
+    if (input.witness2Name.length > NAME_MAX) errors.witness2Name = `Keep the second witness's name under ${NAME_MAX} characters.`;
+    else if (input.signerName && sameName(input.witness2Name, input.signerName)) {
+      errors.witness2Name = "The second witness must be someone other than the person who signed.";
+    } else if (sameName(input.witness2Name, input.witnessName)) {
+      errors.witness2Name = "The two witnesses must be different people.";
+    }
+  }
+
+  const signedAt = parseDatetimeLocal(input.signedAt);
+  if (!signedAt) errors.signedAt = "Enter when the declaration was signed, as a date and time.";
+  else if (signedAt.getTime() > ctx.now.getTime() + SIGNED_FUTURE_SLACK_MS) errors.signedAt = "The signing time cannot be in the future.";
+  else if (signedAt.getTime() < ctx.now.getTime() - VALUABLES_SIGNED_BEFORE_MS) {
+    errors.signedAt = "The signing time is more than a day ago. Check the date on the paper form.";
+  }
+  if (input.paperFormRef.length > PAPER_REF_MAX) errors.paperFormRef = `Keep the paper form reference under ${PAPER_REF_MAX} characters.`;
+
+  const custody = items.some((i) => i.disposition === "hospital_custody");
+  const custodian = /^\d{1,9}$/.test(input.custodianUserId) ? Number(input.custodianUserId) : null;
+  if (custody && !custodian) errors.custodianUserId = "Choose the staff member who took the items into the hospital's custody.";
+  if (input.attested !== "on") errors.attested = "Confirm that the list was checked and signed in your presence.";
+
+  if (Object.keys(errors).length || !signerType || !signedAt) return { ok: false, errors };
+  return {
+    ok: true,
+    value: {
+      signerType,
+      signerName: input.signerName,
+      guardianRelationship: signerType === "guardian" ? input.guardianRelationship : null,
+      guardianReason,
+      witnessName: input.witnessName,
+      witness2Name: input.witness2Name || null,
+      signedAt,
+      paperFormRef: input.paperFormRef || null,
+      custodianUserId: custody ? custodian : null,
+      items,
+    },
+  };
+}
+
+/** May an item be returned? One in the hospital's custody, not yet returned, on a declaration that stands. */
+export function canReturnItem(
+  declaration: { status: ValuablesStatus },
+  item: { disposition: Disposition; returnedAt: Date | null }
+): boolean {
+  return declaration.status === "recorded" && item.disposition === "hospital_custody" && !item.returnedAt;
+}
+
+/** May the declaration be voided? While it stands and before any item has been returned (a return is a handover on record). */
+export function canVoidValuables(declaration: { status: ValuablesStatus }, items: { returnedAt: Date | null }[]): boolean {
+  return declaration.status === "recorded" && items.every((i) => !i.returnedAt);
+}
+
+/** Once every item in custody is back, the declaration reads "All returned". */
+export function allCustodyReturned(items: { disposition: Disposition; returnedAt: Date | null }[]): boolean {
+  const custody = items.filter((i) => i.disposition === "hospital_custody");
+  return custody.length > 0 && custody.every((i) => !!i.returnedAt);
+}
+
+/** A return: who the item was handed back to, and the staff confirmation. */
+export function validateReturn(input: { returnedTo: string; attested: string }): { ok: true } | { ok: false; errors: FieldErrors } {
+  const errors: FieldErrors = {};
+  if (!input.returnedTo) errors.returnedTo = "Enter the name of the person the item was returned to.";
+  else if (input.returnedTo.length > NAME_MAX) errors.returnedTo = `Keep the name under ${NAME_MAX} characters.`;
+  if (input.attested !== "on") errors.attested = "Confirm that the item was handed back and signed for in your presence.";
+  return Object.keys(errors).length ? { ok: false, errors } : { ok: true };
+}
+
+/** A void: the reason, required. */
+export function validateVoid(input: { reason: string }): { ok: true } | { ok: false; errors: FieldErrors } {
+  if (!input.reason) return { ok: false, errors: { reason: "Give the reason the declaration is voided." } };
+  if (input.reason.length > REASON_MAX) return { ok: false, errors: { reason: `Keep the reason under ${REASON_MAX} characters.` } };
+  return { ok: true };
+}
+
+/** "VD-000123": a declaration's number on screen and on the receipt. */
+export function valuablesNo(id: number): string {
+  return `VD-${String(id).padStart(6, "0")}`;
+}
+
+/** "3 x Gold bangle": an item as one line. */
+export function itemLine(i: { quantity: number; description: string }): string {
+  return `${i.quantity} x ${i.description}`;
+}
+
+export const VALUABLES_MESSAGES = {
+  recorded: "Valuables declaration recorded. Print the receipt for signing and give the patient or relative a copy.",
+  returned: "Item returned. The receipt shows who received it.",
+  allReturned: "Item returned. Every item in the hospital's custody is now returned.",
+  voided: "Declaration voided. It stays on record; record a new declaration if the list was wrong.",
+  stale: "This declaration was changed by someone else since this page was opened. Nothing was recorded; check it below.",
+  notFound: "This declaration could not be found for this patient. Nothing was recorded.",
+  notReturnable: "Only an item in the hospital's custody, not yet returned, on a declaration that stands, can be returned.",
+  notVoidable: "This declaration can no longer be voided: it is voided already, or an item has been returned.",
+  admissionNotFound: "This admission could not be found for this patient. Nothing was recorded.",
+  badCustodian: "The custodian must be an active front desk or nursing login. Nothing was recorded.",
+} as const;
