@@ -177,7 +177,8 @@ export function RxFields({
           <AllergyMatchList matches={matches} />
           <input type="hidden" name="allergyAck" value={ack} />
           <Field label={ALLERGY_WARNING.reasonLabel} span={12} required hint={ALLERGY_WARNING.reasonHint}>
-            <Textarea name="allergyOverrideReason" rows={2} maxLength={OVERRIDE_REASON_MAX} required autoComplete="off" />
+            {/* Keyed by what the warning showed: a reason typed for one drug never carries over to another. */}
+            <Textarea key={ack} name="allergyOverrideReason" rows={2} maxLength={OVERRIDE_REASON_MAX} required autoComplete="off" />
           </Field>
         </AllergyWarningBox>
       )}

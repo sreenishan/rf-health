@@ -124,6 +124,14 @@ test("1: the pad warns as an allergen is chosen, unverified or not, and asks for
   await expect(box.getByRole("textbox", { name: ALLERGY_WARNING.reasonLabel })).toHaveAttribute("required", "");
   await expect(box.locator('input[name="allergyAck"]')).toHaveValue(new RegExp(`^d\\d+\\|A${pen}$`));
 
+  // A reason typed for this drug does not carry over to another drug that also matches: the box is cleared.
+  const reasonBox = box.getByRole("textbox", { name: ALLERGY_WARNING.reasonLabel });
+  await reasonBox.fill(REASON);
+  await chooseDrug(pad(page), AMPICILLIN);
+  await expect(box.locator('input[name="allergyAck"]')).toHaveValue(new RegExp(`^n\\w+\\|A${pen}$`));
+  await expect(reasonBox, "the reason was written for another drug").toHaveValue("");
+  await expect(box.locator(`[data-allergy-match="A${pen}"]`)).toBeVisible();
+
   // An unrelated drug: the warning goes; added with none, and its line says nothing of allergies.
   await chooseDrug(pad(page), PARACETAMOL);
   await expect(warning(pad(page))).toHaveCount(0);
