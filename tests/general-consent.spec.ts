@@ -1,3 +1,4 @@
+import pg from "pg";
 import { expect, test, type Page } from "@playwright/test";
 import { ALREADY_SENT } from "../src/lib/submission-token";
 import { CONSENT_MESSAGES, GENERAL_CONSENT, PRINT_WATERMARK, generalConsentNo } from "../src/lib/consents";
@@ -32,6 +33,12 @@ import {
  *  4. Declining needs a reason; the same form sent twice records once; a form
  *     opened before someone else decided is told so and changes nothing.
  *  5. Two creates sent at the same moment make one consent.
+ *  6. Two acceptances of one pending consent sent at the same moment: one is
+ *     recorded, the other is told someone else changed it.
+ *  7. Re-consent after expiry (on the disposable schema only: the accepted
+ *     consent's valid_until is moved into the past): it reads Expired, cannot
+ *     be revoked, New General Consent points to it, and Start New Consent
+ *     marks it superseded and creates a pending one that names it.
  *
  * WRITES DATA: two patients and their consents. Run on a disposable copy.
  */
@@ -44,6 +51,43 @@ let adult: Registered;
 let first = "";
 
 const ADDRESS = "No. 4, Gandhi Road, Velachery, Chennai 600042";
+/** Test 6's accepted consent; test 7 lets it expire. */
+let accepted = "";
+
+/* Test 7 writes one fixture straight into the disposable schema, under the same guard as procedure-consent.spec.ts. */
+const SCHEMA = process.env.MIG_SCHEMA ?? "";
+/** rf-health-dev's project ref ends so (the same guard as tests/disposable/migration-0017.ts). */
+const DEV_REF_SUFFIX = "bczt";
+const DB_URL = process.env.DATABASE_URL ?? "";
+const DB_REF = (() => {
+  try {
+    return new URL(DB_URL).username.split(".")[1] ?? "";
+  } catch {
+    return "";
+  }
+})();
+/** Only a disposable mig_* schema (never mig_test, never public), named again in PROCEDURE_CONSENT_DB_SCHEMA, on the dev database, with a local server. */
+const DB =
+  /^mig_[a-z0-9_]+$/.test(SCHEMA) &&
+  SCHEMA !== "mig_test" &&
+  process.env.PROCEDURE_CONSENT_DB_SCHEMA === SCHEMA &&
+  DB_REF.endsWith(DEV_REF_SUFFIX) &&
+  /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\/?$/.test(process.env.HMS_URL ?? "");
+const NO_DB =
+  "needs the disposable schema's database: MIG_SCHEMA and PROCEDURE_CONSENT_DB_SCHEMA naming the same mig_* schema, DATABASE_URL (node --env-file) and HMS_URL on localhost";
+const T = (table: string) => `"${SCHEMA}"."${table}"`;
+
+/** One connection to the dev database, closed afterwards. Every statement names the disposable schema. */
+async function withClient<R>(work: (c: pg.Client) => Promise<R>): Promise<R> {
+  if (!DB) throw new Error("refusing: not this spec's disposable schema");
+  const c = new pg.Client({ connectionString: DB_URL, ssl: { rejectUnauthorized: false }, connectionTimeoutMillis: 15_000 });
+  await c.connect();
+  try {
+    return await work(c);
+  } finally {
+    await c.end().catch(() => {});
+  }
+}
 
 /** The consent's page, shown. */
 async function open(page: Page, consentId: string): Promise<void> {
@@ -253,4 +297,65 @@ test("5: two creates sent at the same moment make one consent, and it replaces t
   await pageShown(page);
   await expect(page.locator("[data-consent-on-file]")).toHaveAttribute("data-consent-on-file", current!);
   await expect(page.getByRole("button", { name: "Create Pending Consent" })).toHaveCount(0);
+});
+
+test("6: two acceptances of one pending consent sent at the same moment: one is recorded, the other is told it changed", async ({ page, context }) => {
+  await signInAs(page, "front_desk");
+  await page.goto(`/patients/${adult.id}?tab=consents`);
+  await pageShown(page);
+  const id = (await page.locator("[data-current-consent]").getAttribute("data-current-consent"))!;
+  const two = await context.newPage();
+  const forms: [string, string][][] = [];
+  for (const p of [page, two]) {
+    await open(p, id);
+    forms.push(await fieldsOf(await fillAcceptance(p, { signer: "patient", name: adult.name, witness: "Lakshmi Narayanan" })));
+  }
+  const tokenOf = (f: [string, string][]) => f.find(([k]) => k === "submissionToken")?.[1];
+  expect(tokenOf(forms[0]), "each tab's form carries its own token").not.toBe(tokenOf(forms[1]));
+  const path = `/consents/general/${id}`;
+  const answers = await Promise.all([send(page, path, forms[0]), send(two, path, forms[1])]);
+  await two.close();
+  expect(answers.filter((a) => a.flash === CONSENT_MESSAGES.accepted), JSON.stringify(answers)).toHaveLength(1);
+  expect(answers.filter((a) => a.flash === CONSENT_MESSAGES.stale), JSON.stringify(answers)).toHaveLength(1);
+  expect(await eventsOn(page, id), "one decision, one status change").toEqual(["created", "accepted"]);
+  await expect(statusOn(page)).toHaveText("Accepted");
+  accepted = id;
+});
+
+test("7: re-consent after expiry: Expired, not revocable; Start New Consent supersedes it and the new pending one names it", async ({ page }) => {
+  test.skip(!DB, NO_DB);
+  expect(accepted, "test 6 left an accepted consent").not.toBe("");
+  // A fixture write in the disposable schema only: the accepted consent's 12 months have run out.
+  await withClient((c) => c.query(`update ${T("general_consent")} set valid_until = now() - interval '1 day' where id = $1 and status = 'accepted'`, [Number(accepted)]));
+  await signInAs(page, "nurse");
+  await open(page, accepted);
+  await expect(statusOn(page)).toHaveText("Expired");
+  await expect(page.locator("form[data-revoke-form]"), "an expired consent is not revoked").toHaveCount(0);
+
+  // New General Consent points to the expired one; the slot is still held by it.
+  await page.goto(`/patients/${adult.id}/consents/general/new`);
+  await pageShown(page);
+  await expect(page.locator("[data-consent-on-file]")).toHaveAttribute("data-consent-on-file", accepted);
+  await expect(page.getByText(`The general consent on file, ${generalConsentNo(Number(accepted))}, has expired`)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create Pending Consent" })).toHaveCount(0);
+
+  // Start New Consent: the expired one is superseded (no unique violation), the new pending one names it.
+  await open(page, accepted);
+  await page.getByRole("button", { name: "Start New Consent" }).click();
+  await page.waitForURL((u) => /\/consents\/general\/\d+$/.test(u.pathname) && !u.pathname.endsWith(`/${accepted}`));
+  await pageShown(page);
+  const fresh = consentIdOf(page.url());
+  await expect(page.getByText(CONSENT_MESSAGES.reconsented)).toBeVisible();
+  await expect(statusOn(page)).toHaveText("Pending");
+  await expect(page.locator("[data-consent-facts]")).toContainText(`Replaces${generalConsentNo(Number(accepted))}`);
+  expect(await eventsOn(page, accepted)).toEqual(["created", "accepted", "superseded"]);
+  await expect(statusOn(page)).toHaveText("Superseded");
+  const rows = await withClient(async (c) =>
+    (await c.query(`select id, status, supersedes_id from ${T("general_consent")} where id = any($1::int[]) order by id`, [[Number(accepted), Number(fresh)]])).rows
+  );
+  expect(rows.map((r) => [r.id, r.status])).toEqual([
+    [Number(accepted), "superseded"],
+    [Number(fresh), "pending"],
+  ]);
+  expect(rows[1].supersedes_id).toBe(Number(accepted));
 });
