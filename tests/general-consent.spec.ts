@@ -199,6 +199,8 @@ test("4: declining needs a reason; the same form sent twice records once; a form
   const declineForm = page.locator('form[data-decision-form="decline"]');
   await declineForm.locator('textarea[name="declineReason"]').fill("Wishes to discuss with family first");
   const declining = await fieldsOf(declineForm);
+  const tokenOf = (f: [string, string][]) => f.find(([k]) => k === "submissionToken")?.[1];
+  expect(tokenOf(accepting), "each form on the screen carries its own token").not.toBe(tokenOf(declining));
 
   // No reason: refused before anything is claimed.
   const blank = await send(page, path, withField(declining, "declineReason", ""));

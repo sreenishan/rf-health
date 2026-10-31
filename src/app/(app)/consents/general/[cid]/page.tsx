@@ -86,9 +86,10 @@ export default async function GeneralConsentPage({ params }: { params: Promise<{
   const readOnly = !canAct(me.role, "recordGeneralConsentDecision");
   const guardianNeeded = p.age < GUARDIAN_AGE;
 
-  const hidden = (
+  // The consent and patient every form posts. Each form renders its own <SubmissionToken />: one token
+  // element shared by several forms is drawn once, and the forms would then claim the same token.
+  const ids = (
     <>
-      <SubmissionToken />
       <input type="hidden" name="consentId" value={c.id} />
       <input type="hidden" name="patientId" value={p.id} />
     </>
@@ -163,7 +164,8 @@ export default async function GeneralConsentPage({ params }: { params: Promise<{
           <Panel title="Record Signed Form" note="After the patient or guardian and a witness have signed the printed form" bodyClassName="p-0">
             <form action={recordGeneralConsentDecision} data-decision-form="accept">
               <NoImplicitSubmit />
-              {hidden}
+              <SubmissionToken />
+              {ids}
               <input type="hidden" name="version" value={c.consentVersion} />
               <input type="hidden" name="decision" value="accept" />
               <div className="flex flex-col gap-[18px] px-gutter-sm py-[16px] sm:px-gutter">
@@ -298,7 +300,8 @@ export default async function GeneralConsentPage({ params }: { params: Promise<{
         {decides && (
           <Panel title="Record Refusal" note="The patient or guardian declined to sign">
             <form action={recordGeneralConsentDecision} data-decision-form="decline">
-              {hidden}
+              <SubmissionToken />
+              {ids}
               <input type="hidden" name="version" value={c.consentVersion} />
               <input type="hidden" name="decision" value="decline" />
               <FieldGrid>
@@ -320,7 +323,8 @@ export default async function GeneralConsentPage({ params }: { params: Promise<{
           <Panel title="Revoke Consent" note="At the request of the patient or guardian">
             <form action={revokeGeneralConsent} data-revoke-form>
               <NoImplicitSubmit />
-              {hidden}
+              <SubmissionToken />
+              {ids}
               <p className="mb-[12px] text-caption text-ink-3">
                 Revoking applies from now. Care already given stands, and no record is deleted or hidden.
               </p>
@@ -344,7 +348,8 @@ export default async function GeneralConsentPage({ params }: { params: Promise<{
 
         {reconsents && (
           <form action={reconsentGeneral} data-reconsent-form>
-            {hidden}
+            <SubmissionToken />
+            {ids}
             <FormFooter
               action={
                 <SubmitButton className="max-sm:w-full">
