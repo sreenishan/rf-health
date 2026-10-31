@@ -1,0 +1,148 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { CONSENT_MESSAGES } from "../src/lib/consents";
+import type { Role } from "../src/lib/access";
+import { RUN, registerPatient, signInAs, type Registered } from "./support/journey";
+import { pageShown } from "./support/ui";
+import { acceptForm, createGeneralConsent, eventsOn, fieldsOf, fillAcceptance, send, statusOn, withField } from "./support/consent";
+
+/**
+ * Who may see and do what with a general consent (owner decisions OD-1, OD-2,
+ * OD-2b, OD-12, OD-14; 31 Oct 2026). Synthetic patients only.
+ *
+ *  - Lab, radiology, pharmacy, billing and insurance are not shown the
+ *    Consents & History tab (?tab=consents opens the Overview, with none of
+ *    its data), and cannot open a consent, its printed form or New General
+ *    Consent by typing the address.
+ *  - The administrator and medical records read and print a consent, and are
+ *    offered no form; the administrator's crafted post is refused and writes
+ *    nothing (OD-2b).
+ *  - Cross-patient (in place of "hospital A vs B", OD-1): a consent's form
+ *    posted with another patient's id is refused and writes nothing.
+ *
+ * The role check of every action and the routes of every screen and printed
+ * document are also in access-matrix.spec.ts, derived from the same rules.
+ * WRITES DATA: two patients, two pending consents, refusal events.
+ */
+
+test.describe.configure({ mode: "serial" });
+test.setTimeout(5 * 60_000);
+
+const NO_ACCESS = "No access to this screen";
+const ADDRESS = "No. 18, Kamarajar Salai, Madurai 625009";
+let a: Registered;
+let b: Registered;
+let ca = "";
+let cb = "";
+
+async function as(browser: Browser, role: Role): Promise<Page> {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await signInAs(page, role);
+  return page;
+}
+
+test("set-up: two synthetic patients, each with a pending general consent", async ({ page }) => {
+  await signInAs(page, "front_desk");
+  a = await registerPatient(page, { name: `Anitha Selvaraj ${RUN.slice(-4)}`, age: "34", sex: "Female", phone: `83${RUN}`, address: ADDRESS });
+  b = await registerPatient(page, { name: `Bharath Elangovan ${RUN.slice(-4)}`, age: "51", sex: "Male", phone: `84${RUN}`, address: ADDRESS });
+  ca = await createGeneralConsent(page, a.id);
+  cb = await createGeneralConsent(page, b.id);
+});
+
+for (const role of ["lab", "radiology", "pharmacy", "billing", "insurance"] as const) {
+  test(`${role}: no Consents & History tab, and no consent, printed form or New General Consent by address`, async ({ browser }) => {
+    const page = await as(browser, role);
+    await page.goto(`/patients/${a.id}`);
+    await pageShown(page);
+    const tabs = page.getByRole("navigation", { name: "Patient record" });
+    await expect(tabs.getByRole("link", { name: /^Consents & History/ })).toHaveCount(0);
+
+    await page.goto(`/patients/${a.id}?tab=consents`);
+    await pageShown(page);
+    await expect(tabs.locator('[aria-current="page"]')).toHaveText(/^Overview/);
+    await expect(page.getByRole("heading", { name: "General Consent" })).toHaveCount(0);
+    await expect(page.locator("[data-current-consent], [data-general-consents]")).toHaveCount(0);
+
+    for (const path of [`/consents/general/${ca}`, `/print/consent-general/${ca}`, `/patients/${a.id}/consents/general/new`]) {
+      await page.goto(path);
+      await expect(page.getByText(NO_ACCESS), path).toBeVisible();
+      expect(await page.content(), `${path}: no UHID`).not.toContain(a.uhid);
+    }
+    await page.context().close();
+  });
+}
+
+for (const role of ["admin", "mrd"] as const) {
+  test(`${role}: reads and prints a consent, is offered no form, and cannot open New General Consent`, async ({ browser }) => {
+    const page = await as(browser, role);
+    await page.goto(`/patients/${a.id}?tab=consents`);
+    await pageShown(page);
+    await expect(page.locator(`[data-current-consent="${ca}"]`)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Create General Consent" })).toHaveCount(0);
+
+    await page.goto(`/consents/general/${ca}`);
+    await pageShown(page);
+    await expect(statusOn(page)).toHaveText("Pending");
+    await expect(page.locator("[data-read-only-notice]")).toBeVisible();
+    await expect(acceptForm(page)).toHaveCount(0);
+    await expect(page.locator('form[data-decision-form], form[data-revoke-form], form[data-reconsent-form]')).toHaveCount(0);
+
+    await page.goto(`/print/consent-general/${ca}`);
+    await pageShown(page);
+    await expect(page.locator("[data-print-wording]")).toBeVisible();
+
+    await page.goto(`/patients/${a.id}/consents/general/new`);
+    await expect(page.getByText(NO_ACCESS)).toBeVisible();
+    await page.context().close();
+  });
+}
+
+test("an unknown consent or printed form is not found", async ({ page }) => {
+  await signInAs(page, "front_desk");
+  for (const path of ["/consents/general/2147483646", "/print/consent-general/2147483646", "/print/consent-general/abc"]) {
+    const res = await page.request.get(path, { failOnStatusCode: false });
+    const body = await res.text();
+    // Not found: a 404, or (streamed after the shell) Next's not-found marker.
+    expect(res.status() === 404 || body.includes("NEXT_HTTP_ERROR_FALLBACK;404"), `${path}: ${res.status()}`).toBe(true);
+    expect(body, path).not.toMatch(/RFH\/\d{4}\/\d{5}/);
+  }
+});
+
+test("the administrator's crafted acceptance is refused and writes nothing (OD-2b)", async ({ browser, page }) => {
+  await signInAs(page, "front_desk");
+  await page.goto(`/consents/general/${cb}`);
+  await pageShown(page);
+  const fields = await fieldsOf(await fillAcceptance(page, { signer: "patient", name: b.name, witness: "Lakshmi Narayanan" }));
+
+  const admin = await as(browser, "admin");
+  await admin.goto(`/consents/general/${cb}`);
+  await pageShown(admin);
+  const refused = await send(admin, `/consents/general/${cb}`, fields);
+  expect(refused.flash).toBe("Your role does not allow that action.");
+  await admin.context().close();
+
+  expect(await eventsOn(page, cb)).toEqual(["created"]);
+  await expect(statusOn(page)).toHaveText("Pending");
+});
+
+test("cross-patient: a consent's form posted for another patient is refused and writes nothing", async ({ page }) => {
+  await signInAs(page, "front_desk");
+  await page.goto(`/consents/general/${cb}`);
+  await pageShown(page);
+  const fields = await fieldsOf(await fillAcceptance(page, { signer: "patient", name: b.name, witness: "Lakshmi Narayanan" }));
+  const crafted = await send(page, `/consents/general/${cb}`, withField(fields, "patientId", a.id));
+  expect(crafted.flash).toBe(CONSENT_MESSAGES.notFound);
+  // The same with A's own consent id under B's form: still not B's, still refused.
+  const swapped = withField(withField(fields, "consentId", ca), "patientId", b.id);
+  expect((await send(page, `/consents/general/${cb}`, swapped)).flash).toBe(CONSENT_MESSAGES.notFound);
+
+  expect(await eventsOn(page, cb)).toEqual(["created"]);
+  await expect(statusOn(page)).toHaveText("Pending");
+  expect(await eventsOn(page, ca)).toEqual(["created"]);
+});
+
+// OD-1 (owner, 31 Oct 2026): RF Health is one hospital per deployment; there is
+// no hospital entity, so a "hospital A cannot see hospital B's consents" test
+// has nothing to run against. Separate hospitals are separate deployments and
+// databases. The cross-patient and role tests above stand in for it.
+test.skip("hospital A vs hospital B isolation (OD-1: one hospital per deployment; see the cross-patient and role tests)", () => {});

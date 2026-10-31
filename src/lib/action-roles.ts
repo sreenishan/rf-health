@@ -27,6 +27,15 @@ export const ACTION_ROLES = {
   generateFinalBill: ["billing"],
   voidBill: ["billing"],
   reverseBillLine: ["billing"],
+  // consents.ts (OD-2, B5): the front desk, doctors and nurses create, record
+  // and revoke a general consent; the administrator is refused (clinical,
+  // CLINICAL_ACTIONS; OD-2b). A print is logged for every role that prints a
+  // consent form (CONSENT_PRINT_ROLES in @/lib/access, the administrator too).
+  createGeneralConsent: ["front_desk", "doctor", "nurse"],
+  recordGeneralConsentDecision: ["front_desk", "doctor", "nurse"],
+  revokeGeneralConsent: ["front_desk", "doctor", "nurse"],
+  reconsentGeneral: ["front_desk", "doctor", "nurse"],
+  recordConsentPrinted: ["front_desk", "doctor", "nurse", "mrd"],
   // clinical.ts
   openConsultation: ["doctor"],
   saveConsultationNote: ["doctor"],
@@ -132,6 +141,11 @@ export type ActionName = keyof typeof ACTION_ROLES;
  * refusal is the same and is logged (GAP-090).
  */
 export const CLINICAL_ACTIONS = [
+  // consents.ts (OD-2, OD-2b: the administrator reads and prints consents, never records or revokes one)
+  "createGeneralConsent",
+  "recordGeneralConsentDecision",
+  "revokeGeneralConsent",
+  "reconsentGeneral",
   // clinical.ts
   "openConsultation",
   "saveConsultationNote",

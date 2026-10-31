@@ -141,12 +141,57 @@ export const ACTION_SCREENS: readonly { pattern: RegExp; action: ActionName }[] 
   // Registering a casualty arrival (with its triage) is the front desk's and
   // the nurses'; a doctor and the administrator read the board only.
   { pattern: /^\/emergency\/new$/, action: "registerCasualtyArrival" },
+  // A general consent is created by the front desk, doctors and nurses (OD-2,
+  // B5); the administrator and medical records read and print it only.
+  { pattern: /^\/patients\/\d+\/consents\/general\/new$/, action: "createGeneralConsent" },
 ];
+
+/* ── Consents and patient history (owner decisions OD-2, OD-12, OD-12b, OD-14; 31 Oct 2026) ── */
+
+/**
+ * Who may open a consent and its history (B5, the V column): the front desk,
+ * doctors, nurses, medical records and the administrator. Lab, radiology,
+ * pharmacy, billing and insurance never see a consent.
+ */
+export const CONSENT_VIEW_ROLES: readonly Role[] = ["front_desk", "doctor", "nurse", "mrd", "admin"];
+
+/** Who may print a consent form (OD-14, /print/consent-*): the same roles as view it. */
+export const CONSENT_PRINT_ROLES: readonly Role[] = ["front_desk", "doctor", "nurse", "mrd", "admin"];
+
+/**
+ * Who is shown the patient record's History tab (OD-12b): it lists clinical
+ * corrections, so not the lab, radiology, billing or insurance desks.
+ */
+export const RECORD_HISTORY_ROLES: readonly Role[] = ["front_desk", "doctor", "nurse", "pharmacy", "mrd", "admin"];
+
+export function canViewConsents(role: string | null | undefined): boolean {
+  return !!role && (CONSENT_VIEW_ROLES as readonly string[]).includes(role);
+}
+
+export function canSeeRecordHistory(role: string | null | undefined): boolean {
+  return !!role && (RECORD_HISTORY_ROLES as readonly string[]).includes(role);
+}
+
+/**
+ * The sections of the record's "Consents & History" tab a role is shown
+ * (OD-12): the consent sections to CONSENT_VIEW_ROLES; the allergy and
+ * medication sections (Phase 5) to those roles and pharmacy. A role with no
+ * section is not shown the tab, and its data is never read for it.
+ */
+export function consentTabSections(role: string | null | undefined): { generalConsent: boolean } {
+  return { generalConsent: canViewConsents(role) };
+}
+
+export function canSeeConsentTab(role: string | null | undefined): boolean {
+  return Object.values(consentTabSections(role)).some(Boolean);
+}
 
 /** Screens narrower than their menu section. The administrator is always allowed. */
 const NARROWER: { pattern: RegExp; roles: readonly string[] }[] = [
   { pattern: /^\/patients\/\d+\/edit$/, roles: ["front_desk"] },
   { pattern: /^\/patients\/new$/, roles: ["front_desk"] },
+  // A general consent: view, decide, revoke and re-consent (each action also checks its own roles).
+  { pattern: /^\/consents\/general\/\d+$/, roles: CONSENT_VIEW_ROLES },
 ];
 
 /* ── Need-to-know, stage 1 (owner decision D-10, option B; 19 and 21 Oct 2026; P0-16) ── */
@@ -174,6 +219,8 @@ export function canSeeFollowUpPhones(role: string | null | undefined): boolean {
 
 /** A bill as printed: final, or provisional before the final bill (GAP-066). */
 const BILL_PRINT = /^\/print\/bill\/[^/]+$/;
+/** A consent form (OD-14): CONSENT_PRINT_ROLES only. */
+const CONSENT_PRINT = /^\/print\/consent-[^/]+\/[^/]+$/;
 /** Every other printed document: any signed-in role prints it (until D-10 stage 2). */
 const PRINTED = /^\/print\//;
 
@@ -182,11 +229,13 @@ const PRINTED = /^\/print\//;
  * screen that only runs an action it is refused (ACTION_SCREENS: Plan Surgery
  * and the casualty intake, D-09). Anyone else opens what sits under an entry
  * in their own menu, plus a patient's record (every role reaches it from
- * somewhere). A printed document: a bill for BILL_PRINT_ROLES only (D-10), any
- * other for every signed-in role.
+ * somewhere). A printed document: a bill for BILL_PRINT_ROLES only (D-10), a
+ * consent form for CONSENT_PRINT_ROLES only (OD-14), any other for every
+ * signed-in role.
  */
 export function canAccess(role: string, pathname: string): boolean {
   if (BILL_PRINT.test(pathname)) return (BILL_PRINT_ROLES as readonly string[]).includes(role);
+  if (CONSENT_PRINT.test(pathname)) return (CONSENT_PRINT_ROLES as readonly string[]).includes(role);
   if (PRINTED.test(pathname)) return true;
   const actionScreen = ACTION_SCREENS.find((s) => s.pattern.test(pathname));
   if (actionScreen) return canAct(role, actionScreen.action);

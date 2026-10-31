@@ -73,6 +73,9 @@ const CONSEQUENTIAL: Record<string, string> = {
   scheduleSurgery: "books the theatre slot (Schedule Surgery); Start and Duration come from slotFields()",
   receiveBatch: "adds a batch to pharmacy stock (Receive Into Store)",
   addManualLine: "adds a charge to the bill (Add Charge)",
+  // Consents (owner, 31 Oct 2026, Phase 2): recording the signed form and revoking it are decisions.
+  recordGeneralConsentDecision: "records a general consent as accepted on the signed form (Record Acceptance)",
+  revokeGeneralConsent: "revokes an accepted general consent (Revoke Consent)",
 };
 
 /**
@@ -80,10 +83,13 @@ const CONSEQUENTIAL: Record<string, string> = {
  * forms of the 20 Oct decision, the consultation note, and the five the owner
  * added later that day (discharge, round note, Schedule Surgery, Receive
  * Batch, Add Charge). (The lab's correction and amendment are one form, drawn
- * with one action or the other.)
+ * with one action or the other.) Since 31 Oct 2026 (consents, Phase 2), the
+ * general consent's Record Acceptance and Revoke Consent forms.
  */
 const GUARDED = [
   "src/app/(app)/admissions/[encounterId]/admit/page.tsx › admitPatient",
+  "src/app/(app)/consents/general/[cid]/page.tsx › recordGeneralConsentDecision",
+  "src/app/(app)/consents/general/[cid]/page.tsx › revokeGeneralConsent",
   "src/app/(app)/billing/[encounterId]/page.tsx › addManualLine",
   "src/app/(app)/billing/[encounterId]/page.tsx › reverseBillLine",
   "src/app/(app)/doctor/consult/[encounterId]/page.tsx › saveConsultationNote",
@@ -273,7 +279,7 @@ test("every consequential form with a one-line field opens on NoImplicitSubmit",
 test("the guarded forms are exactly the ones listed (a new one is a deliberate decision)", () => {
   const { needsGuard } = check(forms());
   expect(needsGuard.map(key).sort(), "GUARDED, in this spec").toEqual([...GUARDED].sort());
-  expect(GUARDED).toHaveLength(19);
+  expect(GUARDED).toHaveLength(21);
   // Every consequential action is still posted by a form somewhere.
   const posted = new Set(forms().flatMap(enterActions));
   expect(Object.keys(CONSEQUENTIAL).filter((a) => !posted.has(a)), "CONSEQUENTIAL actions no form posts").toEqual([]);

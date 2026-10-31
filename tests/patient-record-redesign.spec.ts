@@ -17,7 +17,8 @@ import { pageShown, panel, rx } from "./support/ui";
  *  4. The side rail's facts read as terms and values (one dl per panel):
  *     Registration and Clinical Flags, with the consent and allergy hooks on
  *     their facts. Visit Summary's figures add up as before.
- *  5. The tabs: one nav named "Patient record", eight links, one current.
+ *  5. The tabs: one nav named "Patient record", nine links for the front desk
+ *     (eight until Consents & History, OD-12), one current.
  *
  * Read-only: nothing here writes to the database.
  */
@@ -150,18 +151,20 @@ test("D-50 (UI-49): the front desk sees one primary Book OPD Visit on the record
   }
 });
 
-test("the tabs: one nav named Patient record, eight links, the current one marked", async ({ page }) => {
+// Nine links since the Consents & History tab (owner decision OD-12, 31 Oct 2026): the front desk is shown it.
+test("the tabs: one nav named Patient record, nine links, the current one marked", async ({ page }) => {
   await signInAs(page, "front_desk");
   const record = await firstRecord(page);
   for (const [query, label] of [
     ["", "Overview"],
+    ["?tab=consents", "Consents & History"],
     ["?tab=history", "History"],
   ] as const) {
     await page.goto(record + query);
     await pageShown(page);
     const nav = page.getByRole("navigation", { name: "Patient record" });
     await expect(nav).toHaveAttribute("data-record-tabs", /.*/);
-    await expect(nav.getByRole("link")).toHaveCount(8);
+    await expect(nav.getByRole("link")).toHaveCount(9);
     const current = nav.locator('[aria-current="page"]');
     await expect(current).toHaveCount(1);
     await expect(current).toHaveText(new RegExp(`^${label}`));

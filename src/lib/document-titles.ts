@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
-import { admission, db, encounter, first, labOrder, labResult, labSample, radiologyOrder, radiologyReport } from "@/lib/db";
+import { admission, db, encounter, first, generalConsent, labOrder, labResult, labSample, radiologyOrder, radiologyReport } from "@/lib/db";
+import { generalConsentNo } from "@/lib/consents";
 import { getCurrentUser } from "@/lib/auth";
 import { canAccess } from "@/lib/access";
 import { billNo, STATUS_BILLED } from "@/lib/billing";
@@ -93,4 +94,14 @@ export function radiologyReportTitle(raw: string): Promise<Metadata> {
       .then(first);
     return row ? `Radiology Report · ${row.studyName} · ${fmtDate(row.reportedAt)}` : null;
   });
+}
+
+/** A general consent form (OD-14: printed by CONSENT_PRINT_ROLES only): "General Consent GC-000123". */
+export function generalConsentTitle(raw: string): Promise<Metadata> {
+  return titled(async () => {
+    const id = parseId(raw);
+    if (!id) return null;
+    const row = await db.select({ id: generalConsent.id }).from(generalConsent).where(eq(generalConsent.id, id)).then(first);
+    return row ? `General Consent ${generalConsentNo(row.id)}` : null;
+  }, `/print/consent-general/${raw}`);
 }

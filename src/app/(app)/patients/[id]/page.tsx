@@ -6,6 +6,7 @@ import {
   CalendarPlus,
   ClipboardList,
   ClipboardPlus,
+  FileSignature,
   FileText,
   FlaskConical,
   History,
@@ -35,6 +36,9 @@ import { BloodGroupChip, NIL_KNOWN, NOT_RECORDED, allergyState } from "@/compone
 import { ENCOUNTER_STATUS_ORDER, LAB_ORDER_STATUS, RADIOLOGY_STATUS, type EncounterStatus } from "@/lib/constants";
 import { OpenConsultationLink } from "@/components/open-consultation-link";
 import { canAccess, requirePageAccess } from "@/lib/auth";
+import { canSeeConsentTab, consentTabSections } from "@/lib/access";
+import { generalConsentsOf } from "@/app/(app)/consents/_lib/queries";
+import { GeneralConsentSection } from "@/app/(app)/consents/_lib/ui";
 import { canAct } from "@/lib/action-roles";
 import { auditEntries } from "@/lib/audit";
 import { registrationConsent, type ConsentOnRecord } from "@/lib/consent";
@@ -85,6 +89,9 @@ export const dynamic = "force-dynamic";
  *                   released, a radiology report's addenda beneath it
  *   Follow-ups      reviews consultants asked for, and how each was kept
  *   Surgeries       every surgery planned, scheduled, completed or cancelled
+ *   Consents & History
+ *                   the general consent and its history (OD-12; only to the
+ *                   roles consentTabSections shows a section, in @/lib/access)
  *   Documents       every printable document that exists for this patient
  *   History         every correction made to this patient's records
  *
@@ -105,10 +112,21 @@ const TABS = [
   { key: "investigations", label: "Investigations", icon: FlaskConical },
   { key: "follow-ups", label: "Follow-ups", icon: CalendarCheck },
   { key: "surgeries", label: "Surgeries", icon: Scissors },
+  { key: "consents", label: "Consents & History", icon: FileSignature },
   { key: "documents", label: "Documents", icon: FileText },
   { key: "history", label: "History", icon: History },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
+
+/**
+ * The tabs a role is shown (OD-12): Consents & History only to a role with a
+ * section on it (consentTabSections). A tab a role is not shown is never
+ * rendered for it either: ?tab= naming it opens the Overview, and its data is
+ * not read.
+ */
+function tabsFor(role: string): readonly (typeof TABS)[number][] {
+  return TABS.filter((t) => t.key !== "consents" || canSeeConsentTab(role));
+}
 
 const RADIOLOGY_TONE: Record<string, Tone> = { ordered: "neutral", performed: "info", reported: "ok" };
 
@@ -130,7 +148,8 @@ export default async function PatientProfilePage({
   const { tab: rawTab } = await searchParams;
   const patientId = parseId(id);
   if (!patientId) notFound();
-  const tab: TabKey = TABS.some((t) => t.key === rawTab) ? (rawTab as TabKey) : "overview";
+  const tabs = tabsFor(me.role);
+  const tab: TabKey = tabs.some((t) => t.key === rawTab) ? (rawTab as TabKey) : "overview";
 
   const p = await db.select().from(patient).where(eq(patient.id, patientId)).then(first);
   if (!p) notFound();
@@ -280,6 +299,9 @@ export default async function PatientProfilePage({
   const canPlanSurgery =
     canAct(me.role, "planSurgery") && canAccess(me.role, "/surgeries/new") && (await plannableSurgeons()).length > 0;
   const canOpenSurgeries = canAccess(me.role, "/surgeries");
+  // Consents & History (OD-12): read only for a role shown the section, and only on that tab.
+  const consentSections = consentTabSections(me.role);
+  const generalConsents = tab === "consents" && consentSections.generalConsent ? await generalConsentsOf(p.id) : [];
 
   const counts: Record<TabKey, number | null> = {
     overview: null,
@@ -288,6 +310,7 @@ export default async function PatientProfilePage({
     investigations: labs.length + imaging.length,
     "follow-ups": followUps.length,
     surgeries: surgeries.length,
+    consents: null,
     documents: docs.length,
     history: history.length,
   };
@@ -343,7 +366,7 @@ export default async function PatientProfilePage({
         density="compact"
         wrap
         pendingIndicator
-        items={TABS.map((t) => ({
+        items={tabs.map((t) => ({
           href: t.key === "overview" ? `/patients/${p.id}` : `/patients/${p.id}?tab=${t.key}`,
           label: t.label,
           icon: t.icon,
@@ -728,6 +751,15 @@ export default async function PatientProfilePage({
               </Link>
             )
           }
+        />
+      )}
+
+      {tab === "consents" && consentSections.generalConsent && (
+        <GeneralConsentSection
+          patientId={p.id}
+          rows={generalConsents}
+          canCreate={canAct(me.role, "createGeneralConsent") && canAccess(me.role, `/patients/${p.id}/consents/general/new`)}
+          canPrint={canAccess(me.role, "/print/consent-general/0")}
         />
       )}
 
