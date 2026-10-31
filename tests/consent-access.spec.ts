@@ -1,11 +1,13 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { CONSENT_MESSAGES, PROCEDURE_MESSAGES, VALUABLES_MESSAGES } from "../src/lib/consents";
+import { CONSENT_MESSAGES, PROCEDURE_MESSAGES, REPORT_DELIVERY_MESSAGES, VALUABLES_MESSAGES } from "../src/lib/consents";
 import type { Role } from "../src/lib/access";
 import { RUN, registerPatient, signInAs, type Registered } from "./support/journey";
 import { pageShown } from "./support/ui";
 import {
   acceptForm,
   createGeneralConsent,
+  deliveryHistoryOn,
+  deliveryStatusOn,
   eventsOn,
   fieldsOf,
   fillAcceptance,
@@ -13,6 +15,7 @@ import {
   planSurgery,
   procedureEventsOn,
   procedureStatusOn,
+  recordReportDelivery,
   recordValuablesDeclaration,
   send,
   statusOn,
@@ -51,6 +54,12 @@ import {
  *    and a doctor's crafted posts are refused; a return or a void posted for
  *    another patient is refused and writes nothing; an unknown declaration or
  *    receipt is not found.
+ *  - Report delivery consent (Phase 7, B5, OD-6): lab, radiology, pharmacy,
+ *    billing and insurance open no consent, form or Record Preference;
+ *    medical records and the administrator read and print one with no form;
+ *    the administrator's and a nurse's crafted posts are refused; a
+ *    revocation posted for another patient is refused and writes nothing; an
+ *    unknown consent or form is not found.
  *
  * The role check of every action and the routes of every screen and printed
  * document are also in access-matrix.spec.ts, derived from the same rules.
@@ -71,6 +80,7 @@ let sa = "";
 let pa = "";
 let sa2 = "";
 let va = "";
+let rd = "";
 
 async function as(browser: Browser, role: Role): Promise<Page> {
   const ctx = await browser.newContext();
@@ -103,6 +113,11 @@ test("set-up, Phase 4: the front desk records a valuables declaration for A, wit
   );
 });
 
+test("set-up, Phase 7: the front desk records a report delivery preference for A", async ({ page }) => {
+  await signInAs(page, "front_desk");
+  rd = await recordReportDelivery(page, a.id, { scope: "all", signer: "patient", name: a.name });
+});
+
 for (const role of ["lab", "radiology", "pharmacy", "billing", "insurance"] as const) {
   // Phase 5 (OD-12, owner 31 Oct 2026): pharmacy is shown the tab, with the allergy list and the medication history only.
   const allergiesOnly = role === "pharmacy";
@@ -119,7 +134,7 @@ for (const role of ["lab", "radiology", "pharmacy", "billing", "insurance"] as c
     if (allergiesOnly) {
       await expect(page.getByRole("heading", { name: "Allergies", exact: true })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Current & Past Medications" })).toBeVisible();
-      await expect(page.getByRole("heading", { name: /^(Procedure Consents|Valuables)$/ })).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: /^(Procedure Consents|Valuables|Report Delivery)$/ })).toHaveCount(0);
     }
     await expect(page.getByRole("heading", { name: "General Consent" })).toHaveCount(0);
     await expect(page.locator("[data-current-consent], [data-general-consents]")).toHaveCount(0);
@@ -144,6 +159,9 @@ for (const role of ["lab", "radiology", "pharmacy", "billing", "insurance"] as c
       `/valuables/${va}`,
       `/print/valuables-receipt/${va}`,
       `/patients/${a.id}/valuables/new`,
+      `/report-delivery/${rd}`,
+      `/print/report-delivery/${rd}`,
+      `/patients/${a.id}/report-delivery/new`,
     ]) {
       await page.goto(path);
       await expect(page.getByText(NO_ACCESS), path).toBeVisible();
@@ -204,6 +222,22 @@ for (const role of ["admin", "mrd"] as const) {
     await pageShown(page);
     await expect(page.locator("[data-print-items]")).toContainText("Rs 500 in notes");
     await page.goto(`/patients/${a.id}/valuables/new`);
+    await expect(page.getByText(NO_ACCESS)).toBeVisible();
+
+    // The report delivery consent (Phase 7, B5): read and printed, with no form.
+    await page.goto(`/patients/${a.id}?tab=consents`);
+    await pageShown(page);
+    await expect(page.locator(`[data-report-delivery-row="${rd}"]`)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Record Preference" })).toHaveCount(0);
+    await page.goto(`/report-delivery/${rd}`);
+    await pageShown(page);
+    await expect(deliveryStatusOn(page)).toHaveText("Active");
+    await expect(page.locator("[data-read-only-notice]")).toBeVisible();
+    await expect(page.locator("form[data-revoke-delivery-form]")).toHaveCount(0);
+    await page.goto(`/print/report-delivery/${rd}`);
+    await pageShown(page);
+    await expect(page.locator("[data-print-delivery-methods]")).toContainText("Collect in person");
+    await page.goto(`/patients/${a.id}/report-delivery/new`);
     await expect(page.getByText(NO_ACCESS)).toBeVisible();
     await page.context().close();
   });
@@ -376,6 +410,51 @@ test("valuables: the administrator's and a doctor's crafted posts are refused; a
 test("valuables: an unknown declaration or receipt is not found", async ({ page }) => {
   await signInAs(page, "front_desk");
   for (const path of ["/valuables/2147483646", "/print/valuables-receipt/2147483646", "/print/valuables-receipt/abc"]) {
+    const res = await page.request.get(path, { failOnStatusCode: false });
+    const body = await res.text();
+    expect(res.status() === 404 || body.includes("NEXT_HTTP_ERROR_FALLBACK;404"), `${path}: ${res.status()}`).toBe(true);
+    expect(body, path).not.toMatch(/RFH\/\d{4}\/\d{5}/);
+  }
+});
+
+test("report delivery: the administrator's and a nurse's crafted posts are refused; a revocation posted for another patient is refused; nothing is written", async ({ browser, page }) => {
+  await signInAs(page, "front_desk");
+  await page.goto(`/report-delivery/${rd}`);
+  await pageShown(page);
+  const revokeForm = page.locator("form[data-revoke-delivery-form]");
+  await revokeForm.locator('textarea[name="revokeReason"]').fill("Asked by the patient");
+  const revoking = await fieldsOf(revokeForm);
+  await page.goto(`/patients/${b.id}/report-delivery/new`);
+  await pageShown(page);
+  const recordForm = page.locator("form[data-report-delivery-form]");
+  await recordForm.locator('input[name="signerName"]').fill(b.name);
+  await recordForm.locator('input[name="attested"]').check();
+  const recording = await fieldsOf(recordForm);
+
+  // Cross-patient (in place of hospital A vs B, OD-1): A's consent revoked as B's.
+  expect((await send(page, `/report-delivery/${rd}`, withField(revoking, "patientId", b.id))).flash).toBe(REPORT_DELIVERY_MESSAGES.notFound);
+
+  for (const role of ["admin", "nurse"] as const) {
+    const other = await browser.newContext();
+    const op = await other.newPage();
+    await signInAs(op, role);
+    expect((await send(op, `/report-delivery/${rd}`, revoking)).flash, `${role} revokes`).toBe("Your role does not allow that action.");
+    expect((await send(op, `/patients/${b.id}/report-delivery/new`, recording)).flash, `${role} records`).toBe("Your role does not allow that action.");
+    await other.close();
+  }
+
+  await page.goto(`/report-delivery/${rd}`);
+  await pageShown(page);
+  await expect(deliveryStatusOn(page)).toHaveText("Active");
+  expect(await deliveryHistoryOn(page, rd)).toEqual(["Created"]);
+  await page.goto(`/patients/${b.id}?tab=consents`);
+  await pageShown(page);
+  await expect(page.locator("[data-report-delivery-row]")).toHaveCount(0);
+});
+
+test("report delivery: an unknown consent or form is not found", async ({ page }) => {
+  await signInAs(page, "front_desk");
+  for (const path of ["/report-delivery/2147483646", "/print/report-delivery/2147483646", "/print/report-delivery/abc"]) {
     const res = await page.request.get(path, { failOnStatusCode: false });
     const body = await res.text();
     expect(res.status() === 404 || body.includes("NEXT_HTTP_ERROR_FALLBACK;404"), `${path}: ${res.status()}`).toBe(true);

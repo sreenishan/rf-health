@@ -124,6 +124,9 @@ const CONSENT_ACTIONS: ActionName[] = [
   "discontinueMedication",
   "verifyMedication",
   "markMedicationEnteredInError",
+  // Phase 7 (B5, OD-6): the report delivery consent, recorded and revoked by the front desk and doctors.
+  "recordReportDeliveryConsent",
+  "revokeReportDeliveryConsent",
 ];
 
 test("D-09: the administrator is refused exactly the clinical actions and the two bill corrections", () => {
@@ -174,13 +177,14 @@ function screens(): string[] {
 
 test("D-09: the administrator opens every screen but Plan Surgery and the casualty intake, which only run actions it is refused", () => {
   // And, since the consents (OD-2b, 31 Oct 2026), New General Consent and New Procedure Consent; since Phase 4 (B5), Record Valuables;
-  // since Phase 5 (B5), Add Allergy and Add Medication.
+  // since Phase 5 (B5), Add Allergy and Add Medication; since Phase 7 (B5, OD-6), Record Report Delivery Preference.
   const closed = [
     "/emergency/new",
     "/patients/1/consents/general/new",
     "/patients/1/consents/procedure/new",
     "/patients/1/allergies/new",
     "/patients/1/medications/new",
+    "/patients/1/report-delivery/new",
     "/patients/1/valuables/new",
     "/surgeries/new",
   ];

@@ -85,6 +85,9 @@ const CONSEQUENTIAL: Record<string, string> = {
   returnValuablesItem: "records an item in the hospital's custody as handed back (Return Item)",
   // Allergy and medication history (owner, 31 Oct 2026, Phase 5): stopping a medicine is recorded for good.
   discontinueMedication: "records a medicine on the medication history as stopped (Discontinue Medicine)",
+  // Report delivery consent (owner, 31 Oct 2026, Phase 7): the signed preference is recorded for good.
+  // (Revoke Consent there has only its reason, a multi-line field: Enter there adds a line.)
+  recordReportDeliveryConsent: "records the patient's report delivery preference from the signed form (Record Preference)",
 };
 
 /**
@@ -105,6 +108,7 @@ const GUARDED = [
   "src/app/(app)/patients/[id]/valuables/new/page.tsx › recordValuables",
   "src/app/(app)/valuables/[vid]/page.tsx › returnValuablesItem",
   "src/app/(app)/medications/[mid]/page.tsx › discontinueMedication",
+  "src/app/(app)/patients/[id]/report-delivery/new/page.tsx › recordReportDeliveryConsent",
   "src/app/(app)/billing/[encounterId]/page.tsx › addManualLine",
   "src/app/(app)/billing/[encounterId]/page.tsx › reverseBillLine",
   "src/app/(app)/doctor/consult/[encounterId]/page.tsx › saveConsultationNote",
@@ -300,8 +304,8 @@ test("the guarded forms are exactly the ones listed (a new one is a deliberate d
   const { needsGuard } = check(forms());
   expect(needsGuard.map(key).sort(), "GUARDED, in this spec").toEqual([...GUARDED].sort());
   // 19, then 21 with the general consent (Phase 2), 23 with the procedure consent (Phase 3), 25 with the valuables (Phase 4),
-  // 26 with Discontinue Medicine (Phase 5), owner 31 Oct 2026.
-  expect(GUARDED).toHaveLength(26);
+  // 26 with Discontinue Medicine (Phase 5), 27 with Record Preference (Phase 7), owner 31 Oct 2026.
+  expect(GUARDED).toHaveLength(27);
   // Every consequential action is still posted by a form somewhere.
   const posted = new Set(forms().flatMap(enterActions));
   expect(Object.keys(CONSEQUENTIAL).filter((a) => !posted.has(a)), "CONSEQUENTIAL actions no form posts").toEqual([]);

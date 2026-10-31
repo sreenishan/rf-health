@@ -293,3 +293,59 @@ export async function valuablesHistoryOn(page: Page, id: string): Promise<string
   await pageShown(page);
   return page.locator("[data-valuables-history] li").evaluateAll((els) => els.map((e) => (e.querySelector("span")?.textContent ?? "").trim()));
 }
+
+/* ── Report delivery consent (Phase 7) ──────────────────────────────────── */
+
+export type DeliverySigning = {
+  scope?: "lab" | "radiology" | "all";
+  signer: "patient" | "guardian";
+  name: string;
+  relationship?: string;
+  reason?: "minor" | "unconscious" | "lacks_capacity" | "";
+  cannotConsent?: boolean;
+};
+
+/** "/report-delivery/123" -> "123" */
+export function reportDeliveryIdOf(url: string): string {
+  const id = /\/report-delivery\/(\d+)$/.exec(new URL(url).pathname)?.[1] ?? "";
+  expect(id, "a report delivery consent's screen").not.toBe("");
+  return id;
+}
+
+/** Open Record Report Delivery Preference for the patient and fill it (nothing is sent). */
+export async function fillReportDelivery(page: Page, patientId: string, s: DeliverySigning): Promise<Locator> {
+  await page.goto(`/patients/${patientId}/report-delivery/new`);
+  await pageShown(page);
+  const form = page.locator("form[data-report-delivery-form]");
+  await expect(form).toHaveCount(1);
+  if (s.scope) await form.locator(`input[name="scope"][value="${s.scope}"]`).check();
+  await form.locator('input[name="method"][value="collect_in_person"]').check();
+  await form.locator(`input[name="signerType"][value="${s.signer}"]`).check();
+  await form.locator('input[name="signerName"]').fill(s.name);
+  await form.locator('input[name="guardianRelationship"]').fill(s.relationship ?? "");
+  await form.locator('select[name="guardianReason"]').selectOption(s.reason ?? "");
+  if (s.cannotConsent) await form.locator('input[name="cannotConsent"]').check();
+  await form.locator('input[name="attested"]').check();
+  return form;
+}
+
+/** Record Preference, and wait for the consent's screen. Returns its id. */
+export async function recordReportDelivery(page: Page, patientId: string, s: DeliverySigning): Promise<string> {
+  const form = await fillReportDelivery(page, patientId, s);
+  await form.getByRole("button", { name: "Record Preference" }).click();
+  await page.waitForURL(/\/report-delivery\/\d+$/);
+  await pageShown(page);
+  return reportDeliveryIdOf(page.url());
+}
+
+/** The status badge on a report delivery consent's own screen. */
+export function deliveryStatusOn(page: Page): Locator {
+  return page.locator("section").filter({ has: page.getByRole("heading", { name: "Status", exact: true }) }).locator("[data-report-delivery-status]");
+}
+
+/** The consent's history (its audit rows, newest first) as the action labels shown ("Created", "Revoked", "Printed"...). */
+export async function deliveryHistoryOn(page: Page, id: string): Promise<string[]> {
+  await page.goto(`/report-delivery/${id}`);
+  await pageShown(page);
+  return page.locator("[data-report-delivery-history] li").evaluateAll((els) => els.map((e) => (e.querySelector("span")?.textContent ?? "").trim()));
+}

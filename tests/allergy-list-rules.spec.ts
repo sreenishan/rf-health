@@ -302,7 +302,15 @@ test("the front desk, doctors and nurses record; only a doctor verifies; the adm
 });
 
 test("the tab's sections: pharmacy sees the allergy list and the medication history only; medical records the medicines; the lab and billing none", () => {
-  expect(consentTabSections("pharmacy")).toEqual({ allergies: true, medications: true, generalConsent: false, procedureConsent: false, valuables: false });
+  // Phase 7 added the report delivery section (B5): pharmacy is not shown it either.
+  expect(consentTabSections("pharmacy")).toEqual({
+    allergies: true,
+    medications: true,
+    generalConsent: false,
+    procedureConsent: false,
+    valuables: false,
+    reportDelivery: false,
+  });
   expect(consentTabSections("mrd")).toMatchObject({ allergies: false, medications: true, generalConsent: true });
   for (const r of ["front_desk", "doctor", "nurse", "admin"]) expect(consentTabSections(r), r).toMatchObject({ allergies: true, medications: true });
   for (const r of ["lab", "radiology", "billing", "insurance"]) {
