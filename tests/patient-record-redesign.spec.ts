@@ -170,3 +170,14 @@ test("the tabs: one nav named Patient record, nine links, the current one marked
     await expect(current).toHaveText(new RegExp(`^${label}`));
   }
 });
+
+// OD-12 and OD-12b (owner, 31 Oct 2026): billing is shown neither Consents & History nor History.
+test("the tabs for billing: seven links, without Consents & History or History", async ({ page }) => {
+  await signInAs(page, "billing");
+  const record = await firstRecord(page);
+  await page.goto(record);
+  await pageShown(page);
+  const nav = page.getByRole("navigation", { name: "Patient record" });
+  await expect(nav.getByRole("link")).toHaveCount(7);
+  await expect(nav.getByRole("link", { name: /^(Consents & History|History)/ })).toHaveCount(0);
+});

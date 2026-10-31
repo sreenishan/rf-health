@@ -12,7 +12,9 @@ import { acceptForm, createGeneralConsent, eventsOn, fieldsOf, fillAcceptance, s
  *  - Lab, radiology, pharmacy, billing and insurance are not shown the
  *    Consents & History tab (?tab=consents opens the Overview, with none of
  *    its data), and cannot open a consent, its printed form or New General
- *    Consent by typing the address.
+ *    Consent by typing the address. Lab, radiology, billing and insurance
+ *    are not shown the History tab either (OD-12b); pharmacy keeps it, with
+ *    no consent entries in it.
  *  - The administrator and medical records read and print a consent, and are
  *    offered no form; the administrator's crafted post is refused and writes
  *    nothing (OD-2b).
@@ -62,6 +64,16 @@ for (const role of ["lab", "radiology", "pharmacy", "billing", "insurance"] as c
     await expect(tabs.locator('[aria-current="page"]')).toHaveText(/^Overview/);
     await expect(page.getByRole("heading", { name: "General Consent" })).toHaveCount(0);
     await expect(page.locator("[data-current-consent], [data-general-consents]")).toHaveCount(0);
+
+    // OD-12b: the History tab (the record's corrections) is not shown to the lab,
+    // radiology, billing or insurance desks; pharmacy keeps it, without consent entries.
+    const keepsHistory = role === "pharmacy";
+    await expect(tabs.getByRole("link", { name: /^History/ })).toHaveCount(keepsHistory ? 1 : 0);
+    await page.goto(`/patients/${a.id}?tab=history`);
+    await pageShown(page);
+    await expect(tabs.locator('[aria-current="page"]')).toHaveText(keepsHistory ? /^History/ : /^Overview/);
+    if (keepsHistory) await expect(page.getByText(/General consent GC-/)).toHaveCount(0);
+    else await expect(page.getByRole("heading", { name: "History", exact: true })).toHaveCount(0);
 
     for (const path of [`/consents/general/${ca}`, `/print/consent-general/${ca}`, `/patients/${a.id}/consents/general/new`]) {
       await page.goto(path);

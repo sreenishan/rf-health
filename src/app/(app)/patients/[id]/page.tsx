@@ -36,7 +36,7 @@ import { BloodGroupChip, NIL_KNOWN, NOT_RECORDED, allergyState } from "@/compone
 import { ENCOUNTER_STATUS_ORDER, LAB_ORDER_STATUS, RADIOLOGY_STATUS, type EncounterStatus } from "@/lib/constants";
 import { OpenConsultationLink } from "@/components/open-consultation-link";
 import { canAccess, requirePageAccess } from "@/lib/auth";
-import { canSeeConsentTab, consentTabSections } from "@/lib/access";
+import { canSeeConsentTab, canSeeRecordHistory, canViewConsents, consentTabSections } from "@/lib/access";
 import { generalConsentsOf } from "@/app/(app)/consents/_lib/queries";
 import { GeneralConsentSection } from "@/app/(app)/consents/_lib/ui";
 import { canAct } from "@/lib/action-roles";
@@ -120,13 +120,19 @@ type TabKey = (typeof TABS)[number]["key"];
 
 /**
  * The tabs a role is shown (OD-12): Consents & History only to a role with a
- * section on it (consentTabSections). A tab a role is not shown is never
- * rendered for it either: ?tab= naming it opens the Overview, and its data is
- * not read.
+ * section on it (consentTabSections); History, the record's corrections, not
+ * to the lab, radiology, billing or insurance desks (OD-12b,
+ * RECORD_HISTORY_ROLES). A tab a role is not shown is never rendered for it
+ * either: ?tab= naming it opens the Overview, and its data is not read.
  */
 function tabsFor(role: string): readonly (typeof TABS)[number][] {
-  return TABS.filter((t) => t.key !== "consents" || canSeeConsentTab(role));
+  return TABS.filter(
+    (t) => (t.key !== "consents" || canSeeConsentTab(role)) && (t.key !== "history" || canSeeRecordHistory(role))
+  );
 }
+
+/** Audit entities about consents: left out of the History tab for a role that may not view consents. */
+const CONSENT_ENTITIES = new Set(["general_consent", "procedure_consent", "valuables_declaration", "report_delivery_consent"]);
 
 const RADIOLOGY_TONE: Record<string, Tone> = { ordered: "neutral", performed: "info", reported: "ok" };
 
@@ -280,7 +286,11 @@ export default async function PatientProfilePage({
   docs.sort((a, b) => b.at.getTime() - a.at.getTime());
   const anyOpenBill = docs.some((d) => d.openHref);
 
-  const history = await auditEntries({ patientId: p.id });
+  // History (OD-12b): read only for a role shown the tab; a role that may not
+  // view consents (pharmacy) is not shown their entries either.
+  const history = canSeeRecordHistory(me.role)
+    ? (await auditEntries({ patientId: p.id })).filter((h) => canViewConsents(me.role) || !CONSENT_ENTITIES.has(h.entity))
+    : [];
   const consent = tab === "overview" ? await registrationConsent(p.id) : null;
   const followUps = await followUpsForPatient(p.id);
   // Every role reaches this record, so each control is offered only to the
