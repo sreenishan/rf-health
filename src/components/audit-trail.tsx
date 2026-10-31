@@ -17,6 +17,20 @@ const ACTION_TONE: Record<string, Tone> = {
   consultant_changed: "info",
   corrected: "info",
   amended: "warn",
+  created: "info",
+  accepted: "done",
+  declined: "warn",
+  revoked: "warn",
+  reconsented: "info",
+  signed: "done",
+  verified: "done",
+  refuted: "warn",
+  handed_over: "info",
+  returned: "info",
+  discontinued: "warn",
+  entered_in_error: "critical",
+  allergy_override: "critical",
+  printed: "neutral",
 };
 
 /**

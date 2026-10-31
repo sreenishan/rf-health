@@ -12,33 +12,59 @@ import { getCurrentUser } from "@/lib/auth";
 
 export type Change = { field: string; from: string | null; to: string | null };
 
+/** What an audit row is about. The consent and history entities (0017) are written in their actions' own transactions. */
+export type AuditEntity =
+  | "patient"
+  | "appointment"
+  | "clinical_note"
+  | "bill"
+  | "follow_up"
+  | "surgery"
+  | "prescription"
+  | "encounter"
+  | "admission"
+  | "lab_order"
+  | "radiology_order"
+  | "general_consent"
+  | "procedure_consent"
+  | "valuables_declaration"
+  | "allergy"
+  | "medication_history"
+  | "report_delivery_consent";
+
+/** What was done. */
+export type AuditAction =
+  | "updated"
+  | "rescheduled"
+  | "addendum"
+  | "voided"
+  | "rebooked"
+  | "closed"
+  | "reversed"
+  | "transferred"
+  | "consultant_changed"
+  | "corrected"
+  | "amended"
+  | "created"
+  | "accepted"
+  | "declined"
+  | "revoked"
+  | "reconsented"
+  | "signed"
+  | "verified"
+  | "refuted"
+  | "handed_over"
+  | "returned"
+  | "discontinued"
+  | "entered_in_error"
+  | "allergy_override"
+  | "printed";
+
 export async function recordAudit(entry: {
-  entity:
-    | "patient"
-    | "appointment"
-    | "clinical_note"
-    | "bill"
-    | "follow_up"
-    | "surgery"
-    | "prescription"
-    | "encounter"
-    | "admission"
-    | "lab_order"
-    | "radiology_order";
+  entity: AuditEntity;
   entityId: number;
   patientId: number | null;
-  action:
-    | "updated"
-    | "rescheduled"
-    | "addendum"
-    | "voided"
-    | "rebooked"
-    | "closed"
-    | "reversed"
-    | "transferred"
-    | "consultant_changed"
-    | "corrected"
-    | "amended";
+  action: AuditAction;
   summary: string;
   changes?: Change[];
   reason?: string | null;
@@ -82,6 +108,12 @@ export const ENTITY_LABEL: Record<string, string> = {
   admission: "Inpatient stay",
   lab_order: "Lab result",
   radiology_order: "Imaging report",
+  general_consent: "General consent",
+  procedure_consent: "Procedure consent",
+  valuables_declaration: "Valuables declaration",
+  allergy: "Allergy",
+  medication_history: "Medication history",
+  report_delivery_consent: "Report delivery consent",
 };
 
 export const ACTION_LABEL: Record<string, string> = {
@@ -96,6 +128,20 @@ export const ACTION_LABEL: Record<string, string> = {
   consultant_changed: "Consultant changed",
   corrected: "Corrected",
   amended: "Amended",
+  created: "Created",
+  accepted: "Accepted",
+  declined: "Declined",
+  revoked: "Revoked",
+  reconsented: "Re-consented",
+  signed: "Signed",
+  verified: "Verified",
+  refuted: "Refuted",
+  handed_over: "Handed over",
+  returned: "Returned",
+  discontinued: "Discontinued",
+  entered_in_error: "Entered in error",
+  allergy_override: "Allergy warning overridden",
+  printed: "Printed",
 };
 
 export type AuditEntry = {
