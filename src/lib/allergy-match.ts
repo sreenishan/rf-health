@@ -10,9 +10,11 @@ import { allergyDetail, allergySummary, substanceKey, type AllergyRowLike } from
  *
  * A drug line matches an allergy when:
  *  1. the line's stock item is the allergy's own stock item (drug_id), or
- *  2. the allergy's substance appears in the drug's name as whole words
- *     ("Penicillin" matches "Penicillin G", never "Ampicillin"; "pen" matches
- *     nothing), or
+ *  2. every word naming the allergy's substance appears in the drug's name
+ *     as a whole word ("Penicillin" matches "Penicillin G", never
+ *     "Ampicillin"; "pen" matches nothing; "Ciprofloxacin tablets" matches
+ *     "Ciprofloxacin 500mg": form, dose and route words and strengths are
+ *     not part of the substance), or
  *  3. the allergy and the drug fall in the same class of the small class list
  *     below (a penicillin allergy matches amoxicillin).
  *
@@ -132,6 +134,20 @@ const LEGACY_STOP = new Set([
   "mild", "moderate", "severe", "since", "years", "year", "childhood", "patient", "says", "said",
 ]);
 
+/** Dose units and routes: written beside a substance ("500 mg", "(oral)"), never a substance themselves. */
+const ROW_STOP = new Set(["oral", "iv", "im", "sc", "po", "mg", "ml", "mcg", "gm", "dose", "doses", "strength"]);
+
+/**
+ * The words of an allergy row that name the substance: the form, dose and
+ * route words and any number or strength ("500mg") dropped, so "Ciprofloxacin
+ * tablets" and "Metformin 500mg" are matched on the substance alone. The
+ * row's own words if nothing else is left.
+ */
+export function substanceWords(words: readonly string[]): string[] {
+  const s = words.filter((w) => !LEGACY_STOP.has(w) && !ROW_STOP.has(w) && !/^\d/.test(w));
+  return s.length > 0 ? s : [...words];
+}
+
 /* ── Matching ────────────────────────────────────────────────────────────── */
 
 /** A drug line as the check reads it: its stock item (if any) and its name as written or labelled. */
@@ -191,8 +207,10 @@ function basisFor(
     // The registration text is free prose: each substance-like word on its own.
     const word = allergy.words.find((w) => w.length >= 3 && !LEGACY_STOP.has(w) && !/^\d/.test(w) && drugWords.includes(w));
     if (word) return { kind: "name", term: word };
-  } else if (hasWords(drugWords, allergy.words)) {
-    return { kind: "name", term: allergy.words.join(" ") };
+  } else {
+    // Every word that names the substance, as a whole word of the drug name (order and strength aside).
+    const named = substanceWords(allergy.words);
+    if (named.every((w) => drugWords.includes(w))) return { kind: "name", term: named.join(" ") };
   }
   const shared = classesOf(allergy.words, true).find((c) => drugClasses.includes(c));
   return shared ? { kind: "class", className: shared.name } : null;

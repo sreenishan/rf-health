@@ -5,6 +5,7 @@ import {
   DRUG_CLASS_REVIEW,
   allergyAck,
   basisText,
+  substanceWords,
   hasWords,
   matchAllergies,
   matchLine,
@@ -66,6 +67,25 @@ test("by name: the substance as whole words of the drug name; never a part of a 
   expect(matchAllergies({ drugId: null, drugName: "Penicillin V" }, src([row({ id: 3, substance: "pen" })]))).toEqual([]);
   // An unrelated drug: nothing.
   expect(matchAllergies(PARA, src([row({ id: 4, substance: "Penicillin" })]))).toEqual([]);
+});
+
+test("by name: form, dose and route words and strengths written with the substance do not stop the warning", () => {
+  const CIPRO = { drugId: null, drugName: "Ciprofloxacin 500mg" };
+  for (const substance of ["Ciprofloxacin tablets", "Ciprofloxacin (oral)", "Ciprofloxacin 250 mg", "Inj. Ciprofloxacin"]) {
+    expect(matchAllergies(CIPRO, src([row({ id: 11, substance })])).map((x) => x.basis), substance).toEqual([{ kind: "name", term: "ciprofloxacin" }]);
+  }
+  expect(matchAllergies({ drugId: null, drugName: "Tab. Metformin 850mg" }, src([row({ id: 12, substance: "Metformin 500mg" })]))[0].basis).toEqual({
+    kind: "name",
+    term: "metformin",
+  });
+  // Another strength of the same drug: matched by name, not only by its class.
+  expect(matchAllergies({ drugId: null, drugName: "Amoxicillin 250mg" }, src([row({ id: 13, substance: "Amoxicillin 500mg" })]))[0].basis).toEqual({
+    kind: "name",
+    term: "amoxicillin",
+  });
+  expect(substanceWords(wordsOf("Ciprofloxacin tablets 500 mg (oral)"))).toEqual(["ciprofloxacin"]);
+  // Still never a part of a word, and a different substance never matches.
+  expect(matchAllergies({ drugId: null, drugName: "Levofloxacin 500mg" }, src([row({ id: 14, substance: "Ciprofloxacin tablets" })]))).toEqual([]);
 });
 
 test("by class (clinician review pending): penicillins, sulfonamides, NSAIDs", () => {
