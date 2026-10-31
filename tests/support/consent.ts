@@ -4,9 +4,11 @@ import { pageShown } from "./ui";
 
 /**
  * Steps shared by the consent specs (general-consent.spec.ts,
- * consent-access.spec.ts): create a pending general consent from the patient
- * record, record the signed form, and send a form as it stands (a crafted or
- * repeated post, as a browser without script sends it). Screens only; no SQL.
+ * consent-access.spec.ts, procedure-consent.spec.ts): create a pending general
+ * consent from the patient record, record the signed form, plan a surgery and
+ * write, sign and record its procedure consent, and send a form as it stands
+ * (a crafted or repeated post, as a browser without script sends it). Screens
+ * only; no SQL.
  */
 
 export type Fields = [string, string][];
@@ -128,6 +130,90 @@ export async function send(page: Page, path: string, fields: Fields): Promise<Se
 /** The events on a consent's history, oldest first ("created", "accepted", "printed"...). */
 export async function eventsOn(page: Page, consentId: string): Promise<string[]> {
   await page.goto(`/consents/general/${consentId}`);
+  await pageShown(page);
+  return page.locator("[data-consent-event]").evaluateAll((els) => els.map((e) => e.getAttribute("data-consent-event") ?? ""));
+}
+
+/* ── Procedure consent (Phase 3) ────────────────────────────────────────── */
+
+/** An Obstetrics & Gynaecology surgeon: a specialty tests/surgery.spec.ts never turns off. */
+export const OBG_SURGEON = "Dr. Padmaja Nair · Obstetrics & Gynaecology";
+
+/** "/consents/procedure/123" -> "123" */
+export function procedureConsentIdOf(url: string): string {
+  const id = /\/consents\/procedure\/(\d+)/.exec(url)?.[1] ?? "";
+  expect(id, "a procedure consent's screen").not.toBe("");
+  return id;
+}
+
+/** A doctor plans a surgery for the patient (tentative). Returns the surgery id. */
+export async function planSurgery(page: Page, patientId: string, procedure: string, surgeon = OBG_SURGEON): Promise<string> {
+  await page.goto(`/surgeries/new?patientId=${patientId}`);
+  await pageShown(page);
+  await page.getByLabel("Procedure").fill(procedure);
+  await page.getByLabel("Surgeon").selectOption({ label: surgeon });
+  await page.getByRole("button", { name: "Plan Surgery" }).click();
+  await page.waitForURL(/\/surgeries\/\d+$/);
+  await pageShown(page);
+  return /\/surgeries\/(\d+)$/.exec(new URL(page.url()).pathname)![1];
+}
+
+export const EXPLANATION = {
+  purpose: "To look inside the abdomen and find the cause of the pelvic pain.",
+  benefits: "A diagnosis, and treatment of what is found where it is safe to do so.",
+  risks: "Bleeding, infection, injury to the bowel or bladder, and the risks of general anaesthesia.",
+  alternatives: "Ultrasound and MRI follow-up, pain relief, or no procedure.",
+  patientQuestions: "Will I need to stay overnight?",
+  answersGiven: "Usually not; a day-care stay is planned.",
+};
+
+/** Fill New Procedure Consent's form for the surgery (nothing is sent). */
+export async function fillProcedureConsent(page: Page, patientId: string, surgeryId: string): Promise<Locator> {
+  await page.goto(`/patients/${patientId}/consents/procedure/new?surgery=${surgeryId}`);
+  await pageShown(page);
+  const form = page.locator("form[data-procedure-consent-form]");
+  await expect(form).toHaveCount(1);
+  for (const [k, v] of Object.entries(EXPLANATION)) await form.locator(`textarea[name="${k}"]`).fill(v);
+  return form;
+}
+
+/** A doctor writes the procedure consent for the surgery. Returns the consent id. */
+export async function writeProcedureConsent(page: Page, patientId: string, surgeryId: string): Promise<string> {
+  const form = await fillProcedureConsent(page, patientId, surgeryId);
+  await form.getByRole("button", { name: "Create Procedure Consent" }).click();
+  await page.waitForURL(/\/consents\/procedure\/\d+$/);
+  await pageShown(page);
+  return procedureConsentIdOf(page.url());
+}
+
+/** The doctor signs the consent on its screen. */
+export async function signAsDoctor(page: Page): Promise<void> {
+  const form = page.locator("form[data-sign-form]");
+  await form.locator('input[name="explainedByMe"]').check();
+  await form.getByRole("button", { name: "Sign as Doctor" }).click();
+  await page.waitForLoadState("load");
+  await pageShown(page);
+}
+
+/** Record Signed Form on a procedure consent, filled (the explanation confirmed unless told otherwise; nothing is sent). */
+export async function fillProcedureAcceptance(page: Page, s: Signing & { explained?: boolean; interpreter?: string }): Promise<Locator> {
+  const form = await fillAcceptance(page, s);
+  if (s.explained !== false) await form.locator('input[name="explained"]').check();
+  if (s.interpreter) await form.locator('input[name="interpreterName"]').fill(s.interpreter);
+  return form;
+}
+
+/** The status badge on a procedure consent's own screen. */
+export function procedureStatusOn(page: Page): Locator {
+  return page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Status", exact: true }) })
+    .locator("[data-procedure-consent-status]");
+}
+
+/** The events on a procedure consent's history, oldest first. */
+export async function procedureEventsOn(page: Page, consentId: string): Promise<string[]> {
+  await page.goto(`/consents/procedure/${consentId}`);
   await pageShown(page);
   return page.locator("[data-consent-event]").evaluateAll((els) => els.map((e) => e.getAttribute("data-consent-event") ?? ""));
 }

@@ -1,9 +1,23 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { CONSENT_MESSAGES } from "../src/lib/consents";
+import { CONSENT_MESSAGES, PROCEDURE_MESSAGES } from "../src/lib/consents";
 import type { Role } from "../src/lib/access";
 import { RUN, registerPatient, signInAs, type Registered } from "./support/journey";
 import { pageShown } from "./support/ui";
-import { acceptForm, createGeneralConsent, eventsOn, fieldsOf, fillAcceptance, send, statusOn, withField } from "./support/consent";
+import {
+  acceptForm,
+  createGeneralConsent,
+  eventsOn,
+  fieldsOf,
+  fillAcceptance,
+  fillProcedureConsent,
+  planSurgery,
+  procedureEventsOn,
+  procedureStatusOn,
+  send,
+  statusOn,
+  withField,
+  writeProcedureConsent,
+} from "./support/consent";
 
 /**
  * Who may see and do what with a general consent (owner decisions OD-1, OD-2,
@@ -20,10 +34,18 @@ import { acceptForm, createGeneralConsent, eventsOn, fieldsOf, fillAcceptance, s
  *    nothing (OD-2b).
  *  - Cross-patient (in place of "hospital A vs B", OD-1): a consent's form
  *    posted with another patient's id is refused and writes nothing.
+ *  - Procedure consent (Phase 3, B5): the front desk sees none (no section on
+ *    the tab, no Consent panel on the surgery, no screen, no print); lab,
+ *    radiology, pharmacy, billing and insurance neither; medical records and
+ *    the administrator read and print it with no form; a nurse cannot sign it
+ *    as the doctor or write one; the administrator's crafted signature and
+ *    consent are refused; a procedure consent's form posted for another
+ *    patient, or another patient's surgery, is refused and writes nothing.
  *
  * The role check of every action and the routes of every screen and printed
  * document are also in access-matrix.spec.ts, derived from the same rules.
- * WRITES DATA: two patients, two pending consents, refusal events.
+ * WRITES DATA: two patients, two pending general consents, a surgery with a
+ * pending procedure consent, refusal events.
  */
 
 test.describe.configure({ mode: "serial" });
@@ -35,6 +57,9 @@ let a: Registered;
 let b: Registered;
 let ca = "";
 let cb = "";
+let sa = "";
+let pa = "";
+let sa2 = "";
 
 async function as(browser: Browser, role: Role): Promise<Page> {
   const ctx = await browser.newContext();
@@ -49,6 +74,12 @@ test("set-up: two synthetic patients, each with a pending general consent", asyn
   b = await registerPatient(page, { name: `Bharath Elangovan ${RUN.slice(-4)}`, age: "51", sex: "Male", phone: `84${RUN}`, address: ADDRESS });
   ca = await createGeneralConsent(page, a.id);
   cb = await createGeneralConsent(page, b.id);
+  // Phase 3: a doctor plans a surgery for A and writes its procedure consent.
+  await signInAs(page, "doctor");
+  sa = await planSurgery(page, a.id, `Diagnostic laparoscopy ${RUN.slice(-4)}`);
+  pa = await writeProcedureConsent(page, a.id, sa);
+  // A second surgery with no consent yet: its New Procedure Consent form is the one the crafted posts start from.
+  sa2 = await planSurgery(page, a.id, `Hysteroscopy ${RUN.slice(-4)}`);
 });
 
 for (const role of ["lab", "radiology", "pharmacy", "billing", "insurance"] as const) {
@@ -75,7 +106,14 @@ for (const role of ["lab", "radiology", "pharmacy", "billing", "insurance"] as c
     if (keepsHistory) await expect(page.getByText(/General consent GC-/)).toHaveCount(0);
     else await expect(page.getByRole("heading", { name: "History", exact: true })).toHaveCount(0);
 
-    for (const path of [`/consents/general/${ca}`, `/print/consent-general/${ca}`, `/patients/${a.id}/consents/general/new`]) {
+    for (const path of [
+      `/consents/general/${ca}`,
+      `/print/consent-general/${ca}`,
+      `/patients/${a.id}/consents/general/new`,
+      `/consents/procedure/${pa}`,
+      `/print/consent-procedure/${pa}`,
+      `/patients/${a.id}/consents/procedure/new`,
+    ]) {
       await page.goto(path);
       await expect(page.getByText(NO_ACCESS), path).toBeVisible();
       expect(await page.content(), `${path}: no UHID`).not.toContain(a.uhid);
@@ -105,9 +143,96 @@ for (const role of ["admin", "mrd"] as const) {
 
     await page.goto(`/patients/${a.id}/consents/general/new`);
     await expect(page.getByText(NO_ACCESS)).toBeVisible();
+
+    // The procedure consent (B5): read and printed, with no form.
+    await page.goto(`/patients/${a.id}?tab=consents`);
+    await pageShown(page);
+    await expect(page.locator(`[data-procedure-consent-row="${pa}"]`)).toBeVisible();
+    await page.goto(`/consents/procedure/${pa}`);
+    await pageShown(page);
+    await expect(procedureStatusOn(page)).toHaveText("Pending");
+    await expect(page.locator("[data-read-only-notice]")).toBeVisible();
+    await expect(page.locator("form[data-sign-form], form[data-decision-form], form[data-revoke-form]")).toHaveCount(0);
+    await page.goto(`/print/consent-procedure/${pa}`);
+    await pageShown(page);
+    await expect(page.locator("[data-print-explanation]")).toBeVisible();
+    await page.goto(`/patients/${a.id}/consents/procedure/new?surgery=${sa}`);
+    await expect(page.getByText(NO_ACCESS)).toBeVisible();
     await page.context().close();
   });
 }
+
+test("front desk: records the general consent, and sees no procedure consent anywhere (B5)", async ({ page }) => {
+  await signInAs(page, "front_desk");
+  await page.goto(`/patients/${a.id}?tab=consents`);
+  await pageShown(page);
+  await expect(page.locator(`[data-current-consent="${ca}"]`)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Procedure Consents" })).toHaveCount(0);
+  await expect(page.locator("[data-procedure-consent-row]")).toHaveCount(0);
+  await page.goto(`/surgeries/${sa}`);
+  await pageShown(page);
+  await expect(page.locator("[data-surgery-consent]"), "no Consent panel on the surgery").toHaveCount(0);
+  for (const path of [`/consents/procedure/${pa}`, `/print/consent-procedure/${pa}`, `/patients/${a.id}/consents/procedure/new?surgery=${sa}`]) {
+    await page.goto(path);
+    await expect(page.getByText(NO_ACCESS), path).toBeVisible();
+  }
+});
+
+test("procedure consent: a nurse and the administrator cannot sign or write one; their crafted posts write nothing", async ({ browser, page }) => {
+  await signInAs(page, "doctor");
+  await page.goto(`/consents/procedure/${pa}`);
+  await pageShown(page);
+  const signForm = page.locator("form[data-sign-form]");
+  await signForm.locator('input[name="explainedByMe"]').check();
+  const signing = await fieldsOf(signForm);
+  const writing = await fieldsOf(await fillProcedureConsent(page, a.id, sa2));
+
+  const nurse = await as(browser, "nurse");
+  await nurse.goto(`/consents/procedure/${pa}`);
+  await pageShown(nurse);
+  await expect(nurse.locator("form[data-sign-form]")).toHaveCount(0);
+  await expect(nurse.locator("[data-awaiting-doctor]")).toBeVisible();
+  expect((await send(nurse, `/consents/procedure/${pa}`, signing)).flash).toBe("Your role does not allow that action.");
+  await nurse.goto(`/patients/${a.id}/consents/procedure/new?surgery=${sa}`);
+  await expect(nurse.getByText(NO_ACCESS)).toBeVisible();
+  await nurse.context().close();
+
+  const admin = await as(browser, "admin");
+  await admin.goto(`/consents/procedure/${pa}`);
+  await pageShown(admin);
+  expect((await send(admin, `/consents/procedure/${pa}`, signing)).flash).toBe("Your role does not allow that action.");
+  expect((await send(admin, `/patients/${a.id}/consents/procedure/new?surgery=${sa2}`, writing)).flash).toBe("Your role does not allow that action.");
+  await admin.context().close();
+
+  expect(await procedureEventsOn(page, pa)).toEqual(["created"]);
+  await page.goto(`/patients/${a.id}?tab=consents`);
+  await pageShown(page);
+  await expect(page.locator("[data-procedure-consent-row]")).toHaveCount(1);
+});
+
+test("procedure consent, cross-patient: a form posted for another patient, or another patient's surgery, is refused and writes nothing", async ({ page }) => {
+  await signInAs(page, "doctor");
+  await page.goto(`/consents/procedure/${pa}`);
+  await pageShown(page);
+  const declineForm = page.locator('form[data-decision-form="decline"]');
+  await declineForm.locator('textarea[name="declineReason"]').fill("Wishes to think it over");
+  const declining = await fieldsOf(declineForm);
+  expect((await send(page, `/consents/procedure/${pa}`, withField(declining, "patientId", b.id))).flash).toBe(PROCEDURE_MESSAGES.notFound);
+  // A's surgery written for B.
+  const writing = await fieldsOf(await fillProcedureConsent(page, a.id, sa2));
+  expect((await send(page, `/patients/${b.id}/consents/procedure/new?surgery=${sa2}`, withField(writing, "patientId", b.id))).flash).toBe(
+    PROCEDURE_MESSAGES.surgeryNotFound
+  );
+  // And A's surgery under B's address is not found.
+  const res = await page.request.get(`/patients/${b.id}/consents/procedure/new?surgery=${sa}`, { failOnStatusCode: false });
+  expect(res.status() === 404 || (await res.text()).includes("NEXT_HTTP_ERROR_FALLBACK;404"), String(res.status())).toBe(true);
+
+  expect(await procedureEventsOn(page, pa)).toEqual(["created"]);
+  await expect(procedureStatusOn(page)).toHaveText("Pending");
+  await page.goto(`/patients/${b.id}?tab=consents`);
+  await pageShown(page);
+  await expect(page.locator("[data-procedure-consent-row]")).toHaveCount(0);
+});
 
 test("an unknown consent or printed form is not found", async ({ page }) => {
   await signInAs(page, "front_desk");
@@ -115,6 +240,14 @@ test("an unknown consent or printed form is not found", async ({ page }) => {
     const res = await page.request.get(path, { failOnStatusCode: false });
     const body = await res.text();
     // Not found: a 404, or (streamed after the shell) Next's not-found marker.
+    expect(res.status() === 404 || body.includes("NEXT_HTTP_ERROR_FALLBACK;404"), `${path}: ${res.status()}`).toBe(true);
+    expect(body, path).not.toMatch(/RFH\/\d{4}\/\d{5}/);
+  }
+  // A procedure consent (Phase 3), as a doctor: the front desk opens none.
+  await signInAs(page, "doctor");
+  for (const path of ["/consents/procedure/2147483646", "/print/consent-procedure/2147483646", "/print/consent-procedure/abc"]) {
+    const res = await page.request.get(path, { failOnStatusCode: false });
+    const body = await res.text();
     expect(res.status() === 404 || body.includes("NEXT_HTTP_ERROR_FALLBACK;404"), `${path}: ${res.status()}`).toBe(true);
     expect(body, path).not.toMatch(/RFH\/\d{4}\/\d{5}/);
   }
