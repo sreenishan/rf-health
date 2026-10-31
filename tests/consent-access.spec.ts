@@ -26,12 +26,13 @@ import {
  * Who may see and do what with a general consent (owner decisions OD-1, OD-2,
  * OD-2b, OD-12, OD-14; 31 Oct 2026). Synthetic patients only.
  *
- *  - Lab, radiology, pharmacy, billing and insurance are not shown the
- *    Consents & History tab (?tab=consents opens the Overview, with none of
- *    its data), and cannot open a consent, its printed form or New General
- *    Consent by typing the address. Lab, radiology, billing and insurance
- *    are not shown the History tab either (OD-12b); pharmacy keeps it, with
- *    no consent entries in it.
+ *  - Lab, radiology, billing and insurance are not shown the Consents &
+ *    History tab (?tab=consents opens the Overview, with none of its data);
+ *    pharmacy is, since Phase 5, with the allergy list and the medication
+ *    history only (OD-12) and none of the consents. None of the five can open
+ *    a consent, its printed form or New General Consent by typing the
+ *    address. Lab, radiology, billing and insurance are not shown the History
+ *    tab either (OD-12b); pharmacy keeps it, with no consent entries in it.
  *  - The administrator and medical records read and print a consent, and are
  *    offered no form; the administrator's crafted post is refused and writes
  *    nothing (OD-2b).
@@ -103,16 +104,23 @@ test("set-up, Phase 4: the front desk records a valuables declaration for A, wit
 });
 
 for (const role of ["lab", "radiology", "pharmacy", "billing", "insurance"] as const) {
-  test(`${role}: no Consents & History tab, and no consent, printed form or New General Consent by address`, async ({ browser }) => {
+  // Phase 5 (OD-12, owner 31 Oct 2026): pharmacy is shown the tab, with the allergy list and the medication history only.
+  const allergiesOnly = role === "pharmacy";
+  test(`${role}: ${allergiesOnly ? "Consents & History with allergies and medications only" : "no Consents & History tab"}, and no consent, printed form or New General Consent by address`, async ({ browser }) => {
     const page = await as(browser, role);
     await page.goto(`/patients/${a.id}`);
     await pageShown(page);
     const tabs = page.getByRole("navigation", { name: "Patient record" });
-    await expect(tabs.getByRole("link", { name: /^Consents & History/ })).toHaveCount(0);
+    await expect(tabs.getByRole("link", { name: /^Consents & History/ })).toHaveCount(allergiesOnly ? 1 : 0);
 
     await page.goto(`/patients/${a.id}?tab=consents`);
     await pageShown(page);
-    await expect(tabs.locator('[aria-current="page"]')).toHaveText(/^Overview/);
+    await expect(tabs.locator('[aria-current="page"]')).toHaveText(allergiesOnly ? /^Consents & History/ : /^Overview/);
+    if (allergiesOnly) {
+      await expect(page.getByRole("heading", { name: "Allergies", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Current & Past Medications" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: /^(Procedure Consents|Valuables)$/ })).toHaveCount(0);
+    }
     await expect(page.getByRole("heading", { name: "General Consent" })).toHaveCount(0);
     await expect(page.locator("[data-current-consent], [data-general-consents]")).toHaveCount(0);
 

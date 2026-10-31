@@ -113,6 +113,17 @@ const CONSENT_ACTIONS: ActionName[] = [
   "recordValuables",
   "returnValuablesItem",
   "voidValuables",
+  // Phase 5 (B5): the allergy list and the medication history, recorded by the front desk, doctors and nurses, verified by a doctor.
+  "addAllergy",
+  "updateAllergy",
+  "verifyAllergy",
+  "refuteAllergy",
+  "markAllergyEnteredInError",
+  "addMedicationHistory",
+  "updateMedicationHistory",
+  "discontinueMedication",
+  "verifyMedication",
+  "markMedicationEnteredInError",
 ];
 
 test("D-09: the administrator is refused exactly the clinical actions and the two bill corrections", () => {
@@ -162,11 +173,14 @@ function screens(): string[] {
 }
 
 test("D-09: the administrator opens every screen but Plan Surgery and the casualty intake, which only run actions it is refused", () => {
-  // And, since the consents (OD-2b, 31 Oct 2026), New General Consent and New Procedure Consent; since Phase 4 (B5), Record Valuables.
+  // And, since the consents (OD-2b, 31 Oct 2026), New General Consent and New Procedure Consent; since Phase 4 (B5), Record Valuables;
+  // since Phase 5 (B5), Add Allergy and Add Medication.
   const closed = [
     "/emergency/new",
     "/patients/1/consents/general/new",
     "/patients/1/consents/procedure/new",
+    "/patients/1/allergies/new",
+    "/patients/1/medications/new",
     "/patients/1/valuables/new",
     "/surgeries/new",
   ];

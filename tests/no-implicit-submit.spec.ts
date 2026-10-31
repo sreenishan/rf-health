@@ -83,6 +83,8 @@ const CONSEQUENTIAL: Record<string, string> = {
   // (Void Declaration has only its reason, a multi-line field: Enter there adds a line.)
   recordValuables: "records the valuables declaration and its signed receipt (Record Declaration)",
   returnValuablesItem: "records an item in the hospital's custody as handed back (Return Item)",
+  // Allergy and medication history (owner, 31 Oct 2026, Phase 5): stopping a medicine is recorded for good.
+  discontinueMedication: "records a medicine on the medication history as stopped (Discontinue Medicine)",
 };
 
 /**
@@ -102,6 +104,7 @@ const GUARDED = [
   "src/app/(app)/consents/procedure/[cid]/page.tsx › revokeProcedureConsent",
   "src/app/(app)/patients/[id]/valuables/new/page.tsx › recordValuables",
   "src/app/(app)/valuables/[vid]/page.tsx › returnValuablesItem",
+  "src/app/(app)/medications/[mid]/page.tsx › discontinueMedication",
   "src/app/(app)/billing/[encounterId]/page.tsx › addManualLine",
   "src/app/(app)/billing/[encounterId]/page.tsx › reverseBillLine",
   "src/app/(app)/doctor/consult/[encounterId]/page.tsx › saveConsultationNote",
@@ -147,6 +150,11 @@ const ENTER_SUBMITS = [
   "raiseRadiologyOrder",
   "enterResults",
   "planSurgery",
+  // Allergy list and medication history (Phase 5, 31 Oct 2026): entries, as a prescription line is.
+  "addAllergy",
+  "updateAllergy",
+  "addMedicationHistory",
+  "updateMedicationHistory",
   // Billing, insurance and pharmacy entries.
   "raisePreauth",
   "mapPrescriptionDrug",
@@ -291,8 +299,9 @@ test("every consequential form with a one-line field opens on NoImplicitSubmit",
 test("the guarded forms are exactly the ones listed (a new one is a deliberate decision)", () => {
   const { needsGuard } = check(forms());
   expect(needsGuard.map(key).sort(), "GUARDED, in this spec").toEqual([...GUARDED].sort());
-  // 19, then 21 with the general consent (Phase 2), 23 with the procedure consent (Phase 3), 25 with the valuables (Phase 4), owner 31 Oct 2026.
-  expect(GUARDED).toHaveLength(25);
+  // 19, then 21 with the general consent (Phase 2), 23 with the procedure consent (Phase 3), 25 with the valuables (Phase 4),
+  // 26 with Discontinue Medicine (Phase 5), owner 31 Oct 2026.
+  expect(GUARDED).toHaveLength(26);
   // Every consequential action is still posted by a form somewhere.
   const posted = new Set(forms().flatMap(enterActions));
   expect(Object.keys(CONSEQUENTIAL).filter((a) => !posted.has(a)), "CONSEQUENTIAL actions no form posts").toEqual([]);

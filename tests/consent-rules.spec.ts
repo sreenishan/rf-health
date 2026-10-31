@@ -345,7 +345,8 @@ test.describe("who may do what (OD-2, OD-2b, OD-12, OD-14)", () => {
       expect(canAccess(role, "/print/consent-general/12"), `${role} prints a consent`).toBe((CONSENT_PRINT_ROLES as readonly string[]).includes(role));
       expect(canAccess(role, "/patients/7/consents/general/new"), `${role} opens New General Consent`).toBe(canAct(role, "createGeneralConsent"));
       expect(consentTabSections(role).generalConsent, `${role}: the general consent section`).toBe(views);
-      expect(canSeeConsentTab(role), `${role}: the Consents & History tab`).toBe(views);
+      // Since Phase 5 (OD-12), pharmacy is also shown the tab, for the allergy list and the medication history only.
+      expect(canSeeConsentTab(role), `${role}: the Consents & History tab`).toBe(views || role === "pharmacy");
     }
     // The other printed documents are unchanged: any signed-in role prints them; a bill, its own roles.
     expect(canAccess("lab", "/print/prescription/5")).toBe(true);
