@@ -34,6 +34,11 @@ import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { parseId } from "@/lib/ids";
+import { ALLERGY_WARNING, OVERRIDE_REASON_MAX, allergyAck, matchAllergies, type AllergyMatch, type AllergySource } from "@/lib/allergy-match";
+import { allergySourceOf } from "@/lib/patient-allergies";
+import { allergyOverridesOf } from "@/lib/allergy-overrides";
+import { AllergyMatchList, AllergyWarningBox, RxLineAllergy } from "@/components/rx-allergy";
+import { Textarea } from "@/components/ui/field";
 
 export const dynamic = "force-dynamic";
 
@@ -85,11 +90,11 @@ export default async function DispensePage({
   searchParams,
 }: {
   params: Promise<{ encounterId: string }>;
-  searchParams: Promise<{ refused?: string; rx?: string; batch?: string; qty?: string }>;
+  searchParams: Promise<{ refused?: string; rx?: string; batch?: string; qty?: string; allergyRx?: string; allergyItem?: string }>;
 }) {
   const user = await requirePageAccess();
   const { encounterId: raw } = await params;
-  const { refused, rx: refusedRx, batch: refusedBatch, qty: refusedQty } = await searchParams;
+  const { refused, rx: refusedRx, batch: refusedBatch, qty: refusedQty, allergyRx, allergyItem } = await searchParams;
   const encounterId = parseId(raw);
   if (!encounterId) notFound();
 
@@ -104,6 +109,14 @@ export default async function DispensePage({
   // administrator, D-09) reads the prescription and what went out.
   const issues = canAct(user.role, "dispenseLine");
   const maps = canAct(user.role, "mapPrescriptionDrug");
+
+  // Allergies (OD-5, OD-5c): each line's matches now, the reasons given to
+  // override them, and the warning a refused mapping brought back (ids only).
+  const allergies = await allergySourceOf(patient.id);
+  const overrides = await allergyOverridesOf(sheet.lines.map((l) => l.rx.id));
+  const warnRx = parseId(allergyRx ?? "");
+  const warnItem = parseId(allergyItem ?? "");
+  const pending = maps && warnRx && warnItem ? { rxId: warnRx, item: sheet.drugs.find((d) => d.id === warnItem) ?? null } : null;
 
   // Drugs on this prescription the store is short of or is about to lose to
   // expiry — the only stock facts that belong on a dispensing screen.
@@ -220,6 +233,7 @@ export default async function DispensePage({
                           {line.rx.dose} · {line.rx.frequency} · {line.rx.duration}
                         </div>
                         <LineIdentity line={line} />
+                        <RxLineAllergy matches={lineMatches(line, allergies)} overrides={overrides.get(line.rx.id) ?? []} />
                       </td>
                       <td role="cell" data-label="Rx" className={cell(cn(TOP, NUM, "text-ink-2"), { label: true })}>
                         {line.rx.quantity}
@@ -257,6 +271,11 @@ export default async function DispensePage({
                           disabled={isBilled}
                           canIssue={issues}
                           canMap={maps}
+                          warning={
+                            pending && pending.rxId === line.rx.id && pending.item && !isBilled
+                              ? { item: pending.item, allergies }
+                              : null
+                          }
                         />
                       </td>
                     </TR>
@@ -544,6 +563,82 @@ function LineIdentity({ line }: { line: DispenseLine }) {
   );
 }
 
+/**
+ * A line's allergy matches as the counter sees it: by what was written and by
+ * the stock item it is issued from (OD-5, OD-5c). Evaluated when the screen is
+ * drawn, so an allergy recorded after prescribing shows too. Read-only.
+ */
+function lineMatches(line: DispenseLine, allergies: AllergySource): AllergyMatch[] {
+  const drugName = line.drug && line.source === "mapped" ? `${line.rx.drugName} ${drugLabel(line.drug)}` : line.rx.drugName;
+  return matchAllergies({ drugId: line.drug?.id ?? null, drugName }, allergies);
+}
+
+/**
+ * A mapping refused for an allergy (OD-5c): the warning for the item the
+ * pharmacist chose, and the same choice again with the pharmacist's reason,
+ * bound to exactly these matches. "Choose another item" goes back to the line.
+ */
+function AllergyMapForm({
+  line,
+  item,
+  matches,
+  encounterId,
+}: {
+  line: DispenseLine;
+  item: Drug;
+  matches: AllergyMatch[];
+  encounterId: number;
+}) {
+  const change = line.source === "mapped";
+  return (
+    <form action={mapPrescriptionDrug} className="space-y-[8px]" data-allergy-map-form>
+      <input type="hidden" name="encounterId" value={encounterId} />
+      <input type="hidden" name="prescriptionId" value={line.rx.id} />
+      <input type="hidden" name="drugId" value={item.id} />
+      <input type="hidden" name="allergyAck" value={allergyAck({ drugId: item.id, drugName: drugLabel(item) }, matches)} />
+      <AllergyWarningBox title={ALLERGY_WARNING.title}>
+        <p className="text-caption text-ink-2">
+          Stock item chosen: <span className="font-medium text-ink">{drugLabel(item)}</span>
+        </p>
+        <AllergyMatchList matches={matches} />
+      </AllergyWarningBox>
+      {change && (
+        <div>
+          <Label htmlFor={`stock-item-reason-${line.rx.id}`}>Reason for the change</Label>
+          <Input
+            id={`stock-item-reason-${line.rx.id}`}
+            name="reason"
+            required
+            maxLength={200}
+            autoComplete="off"
+            className={ROW_TOOL}
+          />
+        </div>
+      )}
+      <div>
+        <Label htmlFor={`allergy-reason-${line.rx.id}`}>{ALLERGY_WARNING.pharmacistReasonLabel}</Label>
+        <Textarea
+          id={`allergy-reason-${line.rx.id}`}
+          name="allergyReason"
+          rows={2}
+          required
+          maxLength={OVERRIDE_REASON_MAX}
+          autoComplete="off"
+        />
+        <p className={cn("mt-[4px]", NOTE)}>Required. Saved in the audit trail and shown to the doctor.</p>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-[8px]">
+        <Link href={`/pharmacy/${encounterId}`} className="text-label font-medium text-accent hover:underline">
+          Choose another item
+        </Link>
+        <SubmitButton size="sm" variant="secondary" className="shrink-0">
+          Use this item despite the allergy
+        </SubmitButton>
+      </div>
+    </form>
+  );
+}
+
 /** The drug master grouped by form, in the order the pad lists forms. */
 function byForm(drugs: Drug[]): { form: string; items: Drug[] }[] {
   const known = DRUG_FORMS.filter((f) => drugs.some((d) => d.form === f)) as string[];
@@ -643,6 +738,7 @@ function IssueControl({
   disabled,
   canIssue,
   canMap,
+  warning = null,
 }: {
   line: DispenseLine;
   drugs: Drug[];
@@ -651,6 +747,8 @@ function IssueControl({
   /** The signed-in role may issue (dispenseLine) and choose stock items (mapPrescriptionDrug). */
   canIssue: boolean;
   canMap: boolean;
+  /** A mapping of this line refused for an allergy: the item chosen, to warn about. */
+  warning?: { item: Drug; allergies: AllergySource } | null;
 }) {
   if (line.outstanding === 0) {
     return (
@@ -664,6 +762,13 @@ function IssueControl({
 
   if (disabled) {
     return <span className={NOTE}>Bill closed, not issuable</span>;
+  }
+
+  if (warning && canMap && line.rx.drugId == null && line.dispensed === 0) {
+    const matches = matchAllergies({ drugId: warning.item.id, drugName: drugLabel(warning.item) }, warning.allergies);
+    if (matches.length > 0) {
+      return <AllergyMapForm line={line} item={warning.item} matches={matches} encounterId={encounterId} />;
+    }
   }
 
   if (line.source === "unmapped" || !line.drug) {
