@@ -132,7 +132,10 @@ test.describe("submission tokens", () => {
     expect(body).toContain("sentOnce(to, () => db.transaction(");
     // Claimed after every refusal, just before the line is written.
     expect(body.indexOf("await claimSubmission(tx, sent);")).toBeGreaterThan(body.indexOf('kind: "duplicate"'));
-    expect(body.indexOf("await claimSubmission(tx, sent);")).toBeLessThan(body.indexOf("tx.insert(prescription)"));
+    // (The insert may be chained over lines since Phase 6 returns the new line's id for the allergy override audit.)
+    const insert = body.search(/tx\s*\.insert\(prescription\)/);
+    expect(insert, "the line is written").toBeGreaterThan(-1);
+    expect(body.indexOf("await claimSubmission(tx, sent);")).toBeLessThan(insert);
     // Sent again without "Add it again", the line this form added is "Already recorded", not a duplicate warning.
     expect(body).toMatch(/if \(outcome\.kind === "duplicate"\) \{\s*\/\/[^\n]*\n\s*if \(await alreadySubmitted\(sent\)\) await alreadySent\(to\);/);
   });

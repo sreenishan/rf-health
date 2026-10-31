@@ -426,7 +426,7 @@ test("9: a registration text naming several allergies, converted as one of them,
   const doctor = await as(browser, "doctor");
   await openRecord(doctor, a.id, "?tab=consents");
   await doctor.locator("[data-allergy-registration]").getByRole("link", { name: "Convert to List" }).click();
-  await doctor.waitForURL(new RegExp(`/patients/${a.id}/allergies/new\?from=registration$`));
+  await doctor.waitForURL(new RegExp(`/patients/${a.id}/allergies/new\\?from=registration$`));
   await doctor.reload();
   await pageShown(doctor);
   await expect(doctor.locator("[data-converting-registration]")).toContainText("unless this entry keeps the whole text as the substance");

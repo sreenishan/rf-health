@@ -89,6 +89,8 @@ const KEPT: ActionName[] = [
   "issueIndent",
   // Consents (OD-13, OD-14, owner 31 Oct 2026): the administrator prints a consent form, so its print is logged.
   "recordConsentPrinted",
+  // The consents dashboard's filters (B6, sent by POST so a typed UHID stays out of the address): read-only; the administrator filters too.
+  "applyConsentFilters",
 ];
 
 /**
@@ -141,7 +143,7 @@ test("D-09: the administrator is refused exactly the clinical actions and the tw
   const all = Object.keys(ACTION_ROLES) as ActionName[];
   const adminOnly = all.filter((a) => (ACTION_ROLES[a] as readonly string[]).includes("admin"));
   expect(adminOnly, "the masters, users, security and Reset Demo").toHaveLength(15);
-  // Every action is refused, kept, or the administrator's own: 46 + 29 + 15.
+  // Every action is refused, kept, or the administrator's own: 46 + 30 + 15.
   expect([...ADMIN_REFUSED, ...KEPT, ...adminOnly].sort()).toEqual([...all].sort());
   for (const a of all) expect(canAct("admin", a), a).toBe(!ADMIN_REFUSED.has(a));
   for (const a of KEPT) expect(canAct("admin", a), a).toBe(true);
