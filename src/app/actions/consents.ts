@@ -476,10 +476,11 @@ export async function reconsentGeneral(fd: FormData) {
           .where(eq(generalConsent.supersedesId, consentId))
           .then(first);
         if (successor) return "taken";
+        // Every refusal before the one-time token is claimed.
+        if (supersedesOnReconsent(old) && !canTransition(old.status, "superseded")) return "stale";
         await claimSubmission(tx, sent);
         const was = effectiveStatus(old, now);
         if (supersedesOnReconsent(old)) {
-          if (!canTransition(old.status, "superseded")) return "stale";
           await tx
             .update(generalConsent)
             .set({ status: "superseded" })
@@ -812,11 +813,14 @@ export async function createProcedureConsent(fd: FormData) {
           .for("update")
           .then(first);
         if (latest && !procedureReplaceable(latest, s, now)) return { refused: PROCEDURE_MESSAGES.alreadyOnFile, to: pcDetail(latest.id) };
+        // Every refusal before the one-time token is claimed.
+        if (latest && supersedesOnReconsent(latest) && !canTransition(latest.status, "superseded")) {
+          return { refused: PROCEDURE_MESSAGES.stale, to: pcDetail(latest.id) };
+        }
         await claimSubmission(tx, sent);
 
         const replaces = latest ? { id: latest.id, was: effectiveStatus(latest, now), changed: procedureChanged(latest, s) } : null;
         if (latest && supersedesOnReconsent(latest)) {
-          if (!canTransition(latest.status, "superseded")) return { refused: PROCEDURE_MESSAGES.stale, to: pcDetail(latest.id) };
           await tx
             .update(procedureConsent)
             .set({ status: "superseded" })
