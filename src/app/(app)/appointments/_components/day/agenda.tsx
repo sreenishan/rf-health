@@ -99,7 +99,8 @@ export function DayAgenda({
                       )}
                     >
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-body font-semibold text-ink">{c.name}</span>
+                        {/* A long name wraps rather than being cut short (no title here to read it from), as in the Week agenda. */}
+                        <span className="block break-words text-body font-semibold text-ink">{c.name}</span>
                         <span className="tnum block text-label text-ink-3">
                           {n} booked · {SLOT_TIMES.length - n} free
                         </span>
@@ -130,8 +131,8 @@ export function DayAgenda({
                                 >
                                   <span className="tnum w-[64px] shrink-0 text-label font-medium text-ink-2">{slotLabel(slot)}</span>
                                   <span className="min-w-0 flex-1">
-                                    <span className="block truncate text-label font-semibold text-ink">{booking.patientName}</span>
-                                    <span className="block truncate text-micro text-ink-3">
+                                    <span className="block break-words text-label font-semibold text-ink">{booking.patientName}</span>
+                                    <span className="block break-words text-micro text-ink-3">
                                       {booking.reason ?? "Reason not recorded"}
                                     </span>
                                   </span>
