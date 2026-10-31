@@ -148,6 +148,9 @@ export const ACTION_SCREENS: readonly { pattern: RegExp; action: ActionName }[] 
   { pattern: /^\/patients\/\d+\/consents\/procedure\/new$/, action: "createProcedureConsent" },
   // A valuables declaration is recorded by the front desk and nurses (B5, Phase 4).
   { pattern: /^\/patients\/\d+\/valuables\/new$/, action: "recordValuables" },
+  // An allergy and a medicine are added by the front desk, doctors and nurses (B5, OD-9, Phase 5).
+  { pattern: /^\/patients\/\d+\/allergies\/new$/, action: "addAllergy" },
+  { pattern: /^\/patients\/\d+\/medications\/new$/, action: "addMedicationHistory" },
 ];
 
 /* ── Consents and patient history (owner decisions OD-2, OD-12, OD-12b, OD-14; 31 Oct 2026) ── */
@@ -207,19 +210,46 @@ export function canSeeRecordHistory(role: string | null | undefined): boolean {
 }
 
 /**
+ * Who may open the allergy list and an allergy (B5, Phase 5): the front desk,
+ * doctors, nurses, pharmacy and the administrator. Medical records, the lab,
+ * radiology, billing and insurance see the allergy banner only, as before.
+ */
+export const ALLERGY_VIEW_ROLES: readonly Role[] = ["front_desk", "doctor", "nurse", "pharmacy", "admin"];
+
+/** Who may open the medication history and a medicine on it (B5, Phase 5): the allergy roles and medical records. */
+export const MEDICATION_VIEW_ROLES: readonly Role[] = ["front_desk", "doctor", "nurse", "pharmacy", "mrd", "admin"];
+
+export function canViewAllergies(role: string | null | undefined): boolean {
+  return !!role && (ALLERGY_VIEW_ROLES as readonly string[]).includes(role);
+}
+
+export function canViewMedications(role: string | null | undefined): boolean {
+  return !!role && (MEDICATION_VIEW_ROLES as readonly string[]).includes(role);
+}
+
+/**
  * The sections of the record's "Consents & History" tab a role is shown
  * (OD-12): the general consent to CONSENT_VIEW_ROLES, the procedure consents
  * to PROCEDURE_CONSENT_ROLES (B5), the valuables declarations to
- * VALUABLES_VIEW_ROLES (B5, Phase 4); the allergy and
- * medication sections (Phase 5) to those roles and pharmacy. A role with no
- * section is not shown the tab, and its data is never read for it.
+ * VALUABLES_VIEW_ROLES (B5, Phase 4); the allergy list to ALLERGY_VIEW_ROLES
+ * and the medication history to MEDICATION_VIEW_ROLES (Phase 5), so pharmacy
+ * is shown those two sections only. A role with no section is not shown the
+ * tab, and its data is never read for it.
  */
 export function consentTabSections(role: string | null | undefined): {
+  allergies: boolean;
+  medications: boolean;
   generalConsent: boolean;
   procedureConsent: boolean;
   valuables: boolean;
 } {
-  return { generalConsent: canViewConsents(role), procedureConsent: canViewProcedureConsents(role), valuables: canViewValuables(role) };
+  return {
+    allergies: canViewAllergies(role),
+    medications: canViewMedications(role),
+    generalConsent: canViewConsents(role),
+    procedureConsent: canViewProcedureConsents(role),
+    valuables: canViewValuables(role),
+  };
 }
 
 export function canSeeConsentTab(role: string | null | undefined): boolean {
@@ -236,6 +266,9 @@ const NARROWER: { pattern: RegExp; roles: readonly string[] }[] = [
   { pattern: /^\/consents\/procedure\/\d+$/, roles: PROCEDURE_CONSENT_ROLES },
   // A valuables declaration: view, return an item, void (B5; each action also checks its own roles).
   { pattern: /^\/valuables\/\d+$/, roles: VALUABLES_VIEW_ROLES },
+  // An allergy and a medicine on the history (B5, Phase 5; each action also checks its own roles).
+  { pattern: /^\/allergies\/\d+$/, roles: ALLERGY_VIEW_ROLES },
+  { pattern: /^\/medications\/\d+$/, roles: MEDICATION_VIEW_ROLES },
 ];
 
 /* ── Need-to-know, stage 1 (owner decision D-10, option B; 19 and 21 Oct 2026; P0-16) ── */

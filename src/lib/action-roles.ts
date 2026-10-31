@@ -49,6 +49,20 @@ export const ACTION_ROLES = {
   recordValuables: ["front_desk", "nurse"],
   returnValuablesItem: ["front_desk", "nurse"],
   voidValuables: ["nurse"],
+  // patient-history.ts, allergy list and medication history (B5, OD-9, OD-16):
+  // the front desk, doctors and nurses add and correct a row and mark one
+  // entered in error; only a doctor verifies or refutes one. Pharmacy, medical
+  // records and the administrator read only; the administrator is refused all.
+  addAllergy: ["front_desk", "doctor", "nurse"],
+  updateAllergy: ["front_desk", "doctor", "nurse"],
+  verifyAllergy: ["doctor"],
+  refuteAllergy: ["doctor"],
+  markAllergyEnteredInError: ["front_desk", "doctor", "nurse"],
+  addMedicationHistory: ["front_desk", "doctor", "nurse"],
+  updateMedicationHistory: ["front_desk", "doctor", "nurse"],
+  discontinueMedication: ["front_desk", "doctor", "nurse"],
+  verifyMedication: ["doctor"],
+  markMedicationEnteredInError: ["front_desk", "doctor", "nurse"],
   // clinical.ts
   openConsultation: ["doctor"],
   saveConsultationNote: ["doctor"],
@@ -166,6 +180,17 @@ export const CLINICAL_ACTIONS = [
   "recordValuables",
   "returnValuablesItem",
   "voidValuables",
+  // patient-history.ts (B5: the administrator reads the allergy list and medication history, never writes them)
+  "addAllergy",
+  "updateAllergy",
+  "verifyAllergy",
+  "refuteAllergy",
+  "markAllergyEnteredInError",
+  "addMedicationHistory",
+  "updateMedicationHistory",
+  "discontinueMedication",
+  "verifyMedication",
+  "markMedicationEnteredInError",
   // clinical.ts
   "openConsultation",
   "saveConsultationNote",
