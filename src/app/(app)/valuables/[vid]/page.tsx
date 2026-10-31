@@ -238,11 +238,14 @@ export default async function ValuablesPage({ params }: { params: Promise<{ vid:
           </div>
         </Panel>
 
+        {/* The dashboard's History link lands here (Phase 8). */}
+        <div id="consent-history" className="scroll-mt-[84px]">
         <Panel title="Declaration history" note="Newest first" bodyClassName="p-0">
           <div data-valuables-history>
             <AuditTrail entries={history} showEntity={false} empty="No history yet." />
           </div>
         </Panel>
+        </div>
       </div>
     </>
   );

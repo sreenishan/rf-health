@@ -110,7 +110,7 @@ export default async function ReportDeliveryPage({ params }: { params: Promise<{
 
         {revokes && (
           <Panel title="Revoke Consent" note="At the patient's request: it applies from now">
-            <form action={revokeReportDeliveryConsent} data-revoke-delivery-form>
+            <form action={revokeReportDeliveryConsent} data-revoke-delivery-form id="revoke-consent" className="scroll-mt-[84px]">
               <SubmissionToken />
               <input type="hidden" name="consentId" value={c.id} />
               <input type="hidden" name="patientId" value={p.id} />
@@ -151,11 +151,14 @@ export default async function ReportDeliveryPage({ params }: { params: Promise<{
           </div>
         </Panel>
 
+        {/* The dashboard's History link lands here (Phase 8). */}
+        <div id="consent-history" className="scroll-mt-[84px]">
         <Panel title="Consent history" note="Newest first" bodyClassName="p-0">
           <div data-report-delivery-history>
             <AuditTrail entries={history} showEntity={false} empty="No history yet." />
           </div>
         </Panel>
+        </div>
       </div>
     </>
   );

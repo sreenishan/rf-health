@@ -30,6 +30,8 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/admissions", label: "Admission Requests", icon: "BedDouble" },
     { href: "/surgeries", label: "Surgeries", icon: "Scissors" },
     { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },
+    // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
+    { href: "/consents", label: "Consents", icon: "FileSignature" },
   ],
   doctor: [
     // D-42 (owner decision A): both lists show every consultant's patients (by
@@ -44,6 +46,8 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/follow-ups", label: "Follow-ups", icon: "CalendarCheck" },
     { href: "/patients", label: "Patients", icon: "Users" },
     { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },
+    // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
+    { href: "/consents", label: "Consents", icon: "FileSignature" },
   ],
   nurse: [
     { href: "/nurse", label: "OPD Queue", icon: "ClipboardList" },
@@ -52,6 +56,8 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/emergency", label: "Casualty", icon: "Siren" },
     { href: "/pharmacy/indents", label: "Ward Indents", icon: "PackageCheck" },
     { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },
+    // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
+    { href: "/consents", label: "Consents", icon: "FileSignature" },
   ],
   lab: [
     { href: "/lab", label: "Pending Samples", icon: "TestTube" },
@@ -74,6 +80,8 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
   mrd: [
     { href: "/mrd", label: "Coding Worklist", icon: "FileSearch" },
     { href: "/mrd/records", label: "Case Records", icon: "Files" },
+    // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
+    { href: "/consents", label: "Consents", icon: "FileSignature" },
   ],
   billing: [
     { href: "/billing", label: "Billable Encounters", icon: "Receipt" },
@@ -100,6 +108,8 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/billing", label: "Billing", icon: "Receipt" },
     { href: "/masters", label: "Masters", icon: "Settings" },
     { href: "/audit", label: "Audit Log", icon: "History" },
+    // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
+    { href: "/consents", label: "Consents", icon: "FileSignature" },
   ],
 };
 
@@ -242,6 +252,30 @@ export function canViewAllergies(role: string | null | undefined): boolean {
 
 export function canViewMedications(role: string | null | undefined): boolean {
   return !!role && (MEDICATION_VIEW_ROLES as readonly string[]).includes(role);
+}
+
+/**
+ * Who opens the consents dashboard (/consents, B6, Phase 8): the roles that
+ * view a general consent, from their menu (NAV_BY_ROLE). The administrator
+ * and medical records read it only; each row action checks its own roles.
+ */
+export const CONSENTS_DASHBOARD_ROLES: readonly Role[] = CONSENT_VIEW_ROLES;
+
+export type ConsentsDashboardKind = "general" | "procedure" | "valuables" | "report_delivery";
+
+/**
+ * The kinds the dashboard lists for a role: each one only to the roles that
+ * may open it (B5), so the front desk is never shown a procedure consent and
+ * no other role is shown anything. The server reads no row of a kind left out.
+ */
+export function consentsDashboardKinds(role: string | null | undefined): ConsentsDashboardKind[] {
+  if (!role || !(CONSENTS_DASHBOARD_ROLES as readonly string[]).includes(role)) return [];
+  const kinds: ConsentsDashboardKind[] = [];
+  if (canViewConsents(role)) kinds.push("general");
+  if (canViewProcedureConsents(role)) kinds.push("procedure");
+  if (canViewValuables(role)) kinds.push("valuables");
+  if (canViewReportDelivery(role)) kinds.push("report_delivery");
+  return kinds;
 }
 
 /**

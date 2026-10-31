@@ -1298,3 +1298,126 @@ export const REPORT_DELIVERY_MESSAGES = {
   stale: "This consent was changed by someone else since this page was opened. Nothing was recorded; check its status below.",
   notFound: "This consent could not be found for this patient. Nothing was recorded.",
 } as const;
+
+/* ── Consents dashboard (Phase 8, B6) ───────────────────────────────────── */
+
+/**
+ * The dashboard's five status tiles, for general and procedure consents
+ * together (B6). "Expired" is derived exactly as effectiveStatus() derives it
+ * (accepted and valid_until at or before now); a procedure consent whose
+ * surgery is completed ("used") or cancelled is never expired and counts as
+ * accepted, as procedureShownStatus() shows it. "Accepted" never includes an
+ * expired consent. A superseded consent has no tile.
+ */
+export const DASHBOARD_STATUSES = ["pending", "accepted", "declined", "revoked", "expired"] as const;
+export type DashboardStatus = (typeof DASHBOARD_STATUSES)[number];
+
+/** What the dashboard lists: the two consents, the valuables declarations and the report delivery consents. */
+export const DASHBOARD_KINDS = ["general", "procedure", "valuables", "report_delivery"] as const;
+export type DashboardKind = (typeof DASHBOARD_KINDS)[number];
+
+export const DASHBOARD_KIND_LABEL: Record<DashboardKind, string> = {
+  general: "General consent",
+  procedure: "Procedure consent",
+  valuables: "Valuables",
+  report_delivery: "Report delivery",
+};
+
+/** The kinds that carry a consent status, and so the tiles and the status filter. */
+export const STATUS_KINDS: readonly DashboardKind[] = ["general", "procedure"];
+
+/** At most this many rows a page (B6). */
+export const DASHBOARD_PAGE_SIZE = 50;
+
+/** The tile a general consent (no surgery) or a procedure consent (its surgery's status) counts under; null when superseded. */
+export function dashboardStatus(
+  row: { status: ConsentStatus; validUntil: Date | null },
+  surgery: { status: string } | null,
+  now: Date = new Date()
+): DashboardStatus | null {
+  const shown: ProcedureShown = surgery ? procedureShownStatus(row, { status: surgery.status, procedureName: "" }, now) : effectiveStatus(row, now);
+  if (shown === "used" || shown === "surgery_cancelled") return "accepted";
+  if (shown === "superseded") return null;
+  return shown;
+}
+
+/** The dashboard's filters, as the address carries them: ids, enums and days only, never a name. */
+export type DashboardFilters = {
+  patientId?: number;
+  /** An app_user id of a doctor login (see DOCTOR_FILTER_NOTE). */
+  doctorId?: number;
+  kind?: DashboardKind;
+  status?: DashboardStatus;
+  /** Recorded on or after this local day. */
+  from?: Date;
+  /** Recorded on or before this local day. */
+  to?: Date;
+};
+
+/** How the doctor filter reads each kind (B6). */
+export const DOCTOR_FILTER_NOTE =
+  "Procedure consents: the consenting doctor. General consents: the visit's consultant, or the doctor who created it. Valuables and report delivery have no doctor.";
+
+/** A local day from "YYYY-MM-DD"; undefined for anything else. */
+export function dashboardDay(raw: string | undefined | null): Date | undefined {
+  const value = (raw ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  const [y, m, d] = value.split("-").map(Number);
+  const day = new Date(y, m - 1, d);
+  return day.getFullYear() === y && day.getMonth() === m - 1 && day.getDate() === d ? day : undefined;
+}
+
+/** "YYYY-MM-DD" of a local day. */
+export function dashboardDayValue(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function oneOf<T extends string>(list: readonly T[], raw: string | undefined): T | undefined {
+  return raw && (list as readonly string[]).includes(raw) ? (raw as T) : undefined;
+}
+
+/**
+ * The filters from the address. Anything that is not a whole id, a known kind
+ * or status, or a real day is dropped. A range given backwards is swapped.
+ */
+export function parseDashboardFilters(
+  sp: { patient?: string; doctor?: string; type?: string; status?: string; from?: string; to?: string },
+  parseId: (raw: string | undefined) => number | null
+): DashboardFilters {
+  let from = dashboardDay(sp.from);
+  let to = dashboardDay(sp.to);
+  if (from && to && from.getTime() > to.getTime()) [from, to] = [to, from];
+  return {
+    patientId: parseId(sp.patient) ?? undefined,
+    doctorId: parseId(sp.doctor) ?? undefined,
+    kind: oneOf(DASHBOARD_KINDS, sp.type),
+    status: oneOf(DASHBOARD_STATUSES, sp.status),
+    from,
+    to,
+  };
+}
+
+/** The address of a filtered dashboard: only the filters set, as ids, enums and days. */
+export function dashboardHref(f: DashboardFilters, page = 1): string {
+  const q = new URLSearchParams();
+  if (f.patientId) q.set("patient", String(f.patientId));
+  if (f.doctorId) q.set("doctor", String(f.doctorId));
+  if (f.kind) q.set("type", f.kind);
+  if (f.status) q.set("status", f.status);
+  if (f.from) q.set("from", dashboardDayValue(f.from));
+  if (f.to) q.set("to", dashboardDayValue(f.to));
+  if (page > 1) q.set("page", String(page));
+  const s = q.toString();
+  return s ? `/consents?${s}` : "/consents";
+}
+
+/** The kinds a list shows: those the role may see, narrowed by the type filter, and by a status to the kinds that carry one. */
+export function dashboardKindsShown(visible: readonly DashboardKind[], f: Pick<DashboardFilters, "kind" | "status" | "doctorId">): DashboardKind[] {
+  return visible.filter(
+    (k) =>
+      (!f.kind || f.kind === k) &&
+      (!f.status || STATUS_KINDS.includes(k)) &&
+      // Valuables and report delivery have no doctor: a doctor filter leaves them out.
+      (!f.doctorId || STATUS_KINDS.includes(k))
+  );
+}

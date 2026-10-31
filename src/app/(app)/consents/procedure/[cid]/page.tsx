@@ -379,7 +379,7 @@ export default async function ProcedureConsentPage({ params }: { params: Promise
 
         {revokes && (
           <Panel title="Revoke Consent" note="At the request of the patient or guardian, before the surgery">
-            <form action={revokeProcedureConsent} data-revoke-form>
+            <form action={revokeProcedureConsent} data-revoke-form id="revoke-consent" className="scroll-mt-[84px]">
               <NoImplicitSubmit />
               <SubmissionToken />
               {ids}
@@ -443,6 +443,8 @@ export default async function ProcedureConsentPage({ params }: { params: Promise
           </div>
         </Panel>
 
+        {/* The dashboard's History link lands here (Phase 8). */}
+        <div id="consent-history" className="scroll-mt-[84px]">
         <Panel title="Consent history" note="Oldest first" bodyClassName="p-0">
           {events.length === 0 ? (
             <EmptyState variant="compact" title="No history yet" />
@@ -463,6 +465,7 @@ export default async function ProcedureConsentPage({ params }: { params: Promise
             </ol>
           )}
         </Panel>
+        </div>
       </div>
     </>
   );

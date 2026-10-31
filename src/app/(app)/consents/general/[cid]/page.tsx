@@ -321,7 +321,7 @@ export default async function GeneralConsentPage({ params }: { params: Promise<{
 
         {revokes && (
           <Panel title="Revoke Consent" note="At the request of the patient or guardian">
-            <form action={revokeGeneralConsent} data-revoke-form>
+            <form action={revokeGeneralConsent} data-revoke-form id="revoke-consent" className="scroll-mt-[84px]">
               <NoImplicitSubmit />
               <SubmissionToken />
               {ids}
@@ -347,7 +347,7 @@ export default async function GeneralConsentPage({ params }: { params: Promise<{
         )}
 
         {reconsents && (
-          <form action={reconsentGeneral} data-reconsent-form>
+          <form action={reconsentGeneral} data-reconsent-form id="reconsent" className="scroll-mt-[84px]">
             <SubmissionToken />
             {ids}
             <FormFooter
@@ -373,6 +373,8 @@ export default async function GeneralConsentPage({ params }: { params: Promise<{
           </div>
         </Panel>
 
+        {/* The dashboard's History link lands here (Phase 8). */}
+        <div id="consent-history" className="scroll-mt-[84px]">
         <Panel title="Consent history" note="Oldest first" bodyClassName="p-0">
           {events.length === 0 ? (
             <EmptyState variant="compact" title="No history yet" />
@@ -393,6 +395,7 @@ export default async function GeneralConsentPage({ params }: { params: Promise<{
             </ol>
           )}
         </Panel>
+        </div>
       </div>
     </>
   );
