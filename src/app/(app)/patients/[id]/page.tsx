@@ -32,13 +32,17 @@ import {
   patient,
   prescription,
   ward, first } from "@/lib/db";
-import { BloodGroupChip, NIL_KNOWN, NOT_RECORDED, allergyState } from "@/components/allergy-status";
+import { AllergyItems, BloodGroupChip, NIL_KNOWN, NOT_RECORDED } from "@/components/allergy-status";
+import { allergySummaryOf } from "@/lib/patient-allergies";
+import type { AllergySummary } from "@/lib/allergy-list";
 import { ENCOUNTER_STATUS_ORDER, LAB_ORDER_STATUS, RADIOLOGY_STATUS, type EncounterStatus } from "@/lib/constants";
 import { OpenConsultationLink } from "@/components/open-consultation-link";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canSeeConsentTab, canSeeRecordHistory, canViewConsents, consentTabSections } from "@/lib/access";
 import { generalConsentsOf, procedureConsentsOf, valuablesOf } from "@/app/(app)/consents/_lib/queries";
 import { GeneralConsentSection, ProcedureConsentSection, ValuablesSection } from "@/app/(app)/consents/_lib/ui";
+import { allergiesOf, medicationsOf } from "@/app/(app)/consents/_lib/history";
+import { AllergySection, MedicationSection } from "@/app/(app)/consents/_lib/history-ui";
 import { canAct } from "@/lib/action-roles";
 import { auditEntries } from "@/lib/audit";
 import { registrationConsent, type ConsentOnRecord } from "@/lib/consent";
@@ -90,7 +94,9 @@ export const dynamic = "force-dynamic";
  *   Follow-ups      reviews consultants asked for, and how each was kept
  *   Surgeries       every surgery planned, scheduled, completed or cancelled
  *   Consents & History
- *                   the general consent, the procedure consents and the
+ *                   the allergy list and medication history (Phase 5;
+ *                   pharmacy is shown these two only), the general consent,
+ *                   the procedure consents and the
  *                   valuables declarations, with their history (OD-12; only to the
  *                   roles consentTabSections shows a section, in @/lib/access)
  *   Documents       every printable document that exists for this patient
@@ -315,6 +321,11 @@ export default async function PatientProfilePage({
   const generalConsents = tab === "consents" && consentSections.generalConsent ? await generalConsentsOf(p.id) : [];
   const procedureConsents = tab === "consents" && consentSections.procedureConsent ? await procedureConsentsOf(p.id) : [];
   const valuables = tab === "consents" && consentSections.valuables ? await valuablesOf(p.id) : [];
+  // Phase 5: the allergy list (with the registration text, labelled) and the medication history.
+  const allergyRows = tab === "consents" && consentSections.allergies ? await allergiesOf(p.id) : [];
+  const allergyMerged = (tab === "consents" && consentSections.allergies) || tab === "overview" ? await allergySummaryOf(p) : null;
+  const medications = tab === "consents" && consentSections.medications ? await medicationsOf(p.id) : [];
+  const canAddAllergy = canAct(me.role, "addAllergy") && canAccess(me.role, `/patients/${p.id}/allergies/new`);
 
   const counts: Record<TabKey, number | null> = {
     overview: null,
@@ -403,6 +414,7 @@ export default async function PatientProfilePage({
           canOpenBeds={canOpenBeds}
           canEdit={canEdit}
           consent={consent}
+          allergySummary={allergyMerged!}
         />
       )}
 
@@ -769,6 +781,22 @@ export default async function PatientProfilePage({
 
       {tab === "consents" && (
         <div className="flex flex-col gap-stack">
+          {consentSections.allergies && (
+            <AllergySection
+              patientId={p.id}
+              rows={allergyRows}
+              legacy={allergyMerged?.legacy ?? null}
+              canAdd={canAddAllergy}
+              canConvert={canAddAllergy && me.role === "doctor"}
+            />
+          )}
+          {consentSections.medications && (
+            <MedicationSection
+              patientId={p.id}
+              rows={medications}
+              canAdd={canAct(me.role, "addMedicationHistory") && canAccess(me.role, `/patients/${p.id}/medications/new`)}
+            />
+          )}
           {consentSections.generalConsent && (
             <GeneralConsentSection
               patientId={p.id}
@@ -1027,6 +1055,7 @@ function Overview({
   canOpenBeds,
   canEdit,
   consent,
+  allergySummary,
 }: {
   p: typeof patient.$inferSelect;
   encounters: EncounterRow[];
@@ -1043,6 +1072,8 @@ function Overview({
   canEdit: boolean;
   /** Registration consent on record, or null: shown as "Consent not recorded". */
   consent: ConsentOnRecord | null;
+  /** The allergy list merged with the registration text (Phase 5, B6): the Clinical Flags read it. */
+  allergySummary: AllergySummary;
 }) {
   // A visit closed as Entered in Error or Left Without Being Seen was never a
   // visit seen: it is listed with its closure, not counted here.
@@ -1054,7 +1085,7 @@ function Overview({
   const firstSeen = seen[seen.length - 1]?.startedAt;
   const departments = [...new Set(seen.map((e) => e.department))];
   const allergies = p.allergies?.trim();
-  const allergy = allergyState(allergies);
+  const allergy = allergySummary.state;
 
   // An OPD visit still moving through today's clinic.
   const activeOpd = encounters.find(
@@ -1169,7 +1200,9 @@ function Overview({
                   className="mt-[2px] flex items-start gap-[6px] rounded-control border border-critical-border bg-critical-soft px-[10px] py-[8px] text-label font-medium text-critical"
                 >
                   <TriangleAlert size={13} strokeWidth={2.5} aria-hidden className="mt-[2px] shrink-0" />
-                  <span className="min-w-0 break-words">{allergies}</span>
+                  <span className="min-w-0 break-words">
+                    <AllergyItems summary={allergySummary} />
+                  </span>
                 </p>
               ) : allergy === "none-known" ? (
                 <p className="mt-[2px]">

@@ -4,6 +4,7 @@ import { appointment, consultant, db, encounter, first, patient } from "@/lib/db
 import { canAccess, getCurrentUser } from "@/lib/auth";
 import { currentLocation } from "@/components/patient-header";
 import { parseId } from "@/lib/ids";
+import { allergySummaryOf } from "@/lib/patient-allergies";
 
 export const dynamic = "force-dynamic";
 
@@ -74,6 +75,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         allergies: p.allergies,
         createdAt: p.createdAt,
       },
+      // Additive (consents plan B6): the allergy list merged with the registration text; `allergies` is kept as it was.
+      allergyList: await allergySummaryOf(p),
       location: await currentLocation(id),
       visits,
       upcoming,

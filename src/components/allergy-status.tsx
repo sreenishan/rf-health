@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 import { hasRecordedAllergy, isNoKnownAllergy } from "@/lib/allergy";
+import { bannerLine, verificationTone, type AllergySummary, type BannerAllergy, type LegacyAllergy } from "@/lib/allergy-list";
 import { TONE_SOFT } from "@/components/ui/tone";
 import { cn } from "@/lib/utils";
 
@@ -83,14 +84,118 @@ export function AllergyChip({
 }
 
 /**
+ * The verification words of one allergy as a small chip: green "Verified by
+ * Dr X", amber for every "not verified" (never green), grey "Refuted by".
+ * The words, not the colour alone, carry the state.
+ */
+export function VerificationChip({
+  verification,
+  label,
+  className,
+}: {
+  verification: BannerAllergy["verification"];
+  label: string;
+  className?: string;
+}) {
+  return (
+    <span
+      data-allergy-verification={verification}
+      className={cn(
+        "inline-flex items-center rounded-chip border px-[6px] text-caption font-medium normal-case leading-[18px] tracking-normal",
+        TONE_SOFT[verificationTone(verification)],
+        className
+      )}
+    >
+      {label}
+    </span>
+  );
+}
+
+/** The registration text exactly as recorded, then its label (OD-8). */
+function LegacyAllergyText({ legacy }: { legacy: LegacyAllergy }) {
+  return (
+    <span data-allergy-legacy className="inline-flex min-w-0 flex-wrap items-center gap-x-[6px] gap-y-[2px]">
+      <span className="min-w-0 break-words">{legacy.text}</span>
+      <VerificationChip verification="unverified" label={legacy.label} />
+    </span>
+  );
+}
+
+/**
+ * The allergies inside a red strip (the patient banner, the quick view, the
+ * record's Clinical Flags; consents plan B6): each structured allergy on the
+ * banner with its reaction and severity and its verification chip, then the
+ * registration text with its own label. They wrap; a semicolon separates
+ * them for a reader.
+ */
+export function AllergyItems({ summary }: { summary: Pick<AllergySummary, "items" | "legacy"> }) {
+  const parts: React.ReactNode[] = summary.items.map((a) => (
+    <span key={a.id} data-allergy-item={a.id} className="inline-flex min-w-0 flex-wrap items-center gap-x-[6px] gap-y-[2px]">
+      <span className="min-w-0 break-words">
+        <span className="font-semibold">{a.substance}</span>
+        {a.detail && <span className="font-normal"> ({a.detail})</span>}
+      </span>
+      <VerificationChip verification={a.verification} label={a.label} />
+    </span>
+  ));
+  if (summary.legacy) parts.push(<LegacyAllergyText key="legacy" legacy={summary.legacy} />);
+  return (
+    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-[10px] gap-y-[4px]">
+      {parts.map((part, i) => (
+        <span key={i} className="inline-flex min-w-0 items-center">
+          {part}
+          {i < parts.length - 1 && <span aria-hidden>;</span>}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/**
  * The allergy line on a printed document (prescription, discharge summary), in
  * the same three states: "KNOWN ALLERGIES: Penicillin" in red, or "Known
  * allergies: Nil known" / "Known allergies: Not recorded" plainly. Always
  * printed, so a blank field reads as not asked rather than as none.
+ *
+ * With the structured list (`summary`; consents plan Phase 5, B6): each
+ * allergy on the banner with its verification words ("Verified by Dr X",
+ * "Patient-reported – not verified"), and the registration text on a line of
+ * its own labelled "Recorded at registration – not verified". The
+ * registration text alone prints its line exactly as before, the label under
+ * it in the same red box.
  */
-export function AllergyPrintLine({ allergies }: { allergies: string | null | undefined }) {
+export function AllergyPrintLine({ allergies, summary }: { allergies: string | null | undefined; summary?: AllergySummary }) {
   const text = allergies?.trim() ?? "";
-  const state = allergyState(text);
+  const state = summary ? summary.state : allergyState(text);
+  if (state === "recorded" && summary) {
+    const { items, legacy } = summary;
+    return (
+      <div
+        data-allergy-print
+        className="avoid-break mt-2.5 border border-critical-border bg-critical-soft px-2 py-1 text-[11px] font-semibold text-critical"
+      >
+        {items.length > 0 ? (
+          <>
+            <p data-allergy="recorded">KNOWN ALLERGIES: {items.map(bannerLine).join("; ")}</p>
+            {legacy && (
+              <p data-allergy-legacy className="mt-0.5 font-medium">
+                {legacy.label}: {legacy.text}
+              </p>
+            )}
+          </>
+        ) : (
+          legacy && (
+            <>
+              <p data-allergy="recorded">KNOWN ALLERGIES: {legacy.text}</p>
+              <p data-allergy-legacy-label className="mt-0.5 text-[10px] font-medium">
+                {legacy.label}
+              </p>
+            </>
+          )
+        )}
+      </div>
+    );
+  }
   if (state === "recorded") {
     return (
       <p

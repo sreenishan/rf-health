@@ -11,6 +11,7 @@ import {
   prescription,
   vitals, first, type Consultant, type Prescription } from "@/lib/db";
 import { AllergyPrintLine } from "@/components/allergy-status";
+import { allergySummaryOf } from "@/lib/patient-allergies";
 import { encounterNoteTemplate } from "@/lib/specialties";
 import { documentSignedByText, recorderNames, signerOf, signersById } from "@/lib/signers";
 import { recordedByText, recorderName } from "@/lib/recorded-by";
@@ -127,6 +128,8 @@ export default async function PrescriptionDocument({
   const vitalsRecorder = recorderName(await recorderNames([latestVitals?.recordedBy]), latestVitals?.recordedBy);
 
   const allergies = pt.allergies?.trim();
+  // The allergy list merged with the registration text (consents plan B6), each with its verification words.
+  const allergySummary = await allergySummaryOf(pt);
   // The document's date is the note it quotes (else the visit), not the date of
   // any one medicine; each medicine carries its own.
   const issuedAt = note?.createdAt ?? enc.startedAt;
@@ -173,7 +176,7 @@ export default async function PrescriptionDocument({
 
       {/* Red only when the text names an allergy (the shared rule in
           @/lib/allergy); "Nil known" and "Not recorded" print plainly. */}
-      <AllergyPrintLine allergies={allergies} />
+      <AllergyPrintLine allergies={allergies} summary={allergySummary} />
 
       {latestVitals && (
         <p className="avoid-break mt-2.5 text-[10px] text-ink-2">

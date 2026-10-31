@@ -5,7 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AlertTriangle, BedDouble, CalendarDays, Eye, Phone, Stethoscope, X } from "lucide-react";
 import { canAccess } from "@/lib/access";
-import { AllergyChip, BloodGroupChip, allergyState } from "@/components/allergy-status";
+import { AllergyChip, AllergyItems, BloodGroupChip, allergyState } from "@/components/allergy-status";
+import type { AllergySummary } from "@/lib/allergy-list";
 import { APPOINTMENT_STATUS, ENCOUNTER_STATUS } from "@/lib/constants";
 import { ageSex, cn, fmtDate, fmtDateTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
@@ -30,6 +31,8 @@ type Summary = {
     allergies: string | null;
     createdAt: string;
   };
+  /** The allergy list merged with the registration text (consents plan B6). Absent from an older server. */
+  allergyList?: AllergySummary;
   location:
     | { kind: "ipd"; ward: string; bed: string; day: number }
     | { kind: "opd"; department: string; status: string }
@@ -122,7 +125,7 @@ export function PatientQuickView({ role }: { role: string }) {
   const p = data?.patient;
   const allergies = p?.allergies?.trim();
   // Always one allergy state (UI-01): red strip, "Nil known", or amber "not recorded".
-  const allergy = allergyState(allergies);
+  const allergy = data?.allergyList?.state ?? allergyState(allergies);
   const hasAllergy = allergy === "recorded";
   const editHref = p ? `/patients/${p.id}/edit` : "";
   const updateHref = p && canAccess(role, editHref) ? editHref : undefined;
@@ -214,7 +217,9 @@ export function PatientQuickView({ role }: { role: string }) {
                 <p role="note" data-allergy-banner className="flex items-center gap-[8px] border-y border-critical-border bg-critical-soft px-[20px] py-[9px] text-[13px] font-medium text-critical">
                   <AlertTriangle size={14} strokeWidth={2.25} aria-hidden className="shrink-0" />
                   <span className="font-semibold uppercase tracking-[0.05em]">Allergies</span>
-                  {allergies}
+                  <span className="min-w-0 break-words">
+                    {data.allergyList ? <AllergyItems summary={data.allergyList} /> : allergies}
+                  </span>
                 </p>
               )}
 
