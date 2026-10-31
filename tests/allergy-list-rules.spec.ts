@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   LEGACY_LABEL,
   allergySummary,
+  coversRegistrationText,
   bannerLine,
   canRefuteAllergy,
   canVerifyAllergy,
@@ -182,6 +183,24 @@ test("converting the registration text hides it only while the conversion is on 
   s = allergySummary([{ ...converted, verification: "verified", verifiedByName: "Dr. Anitha Reddy" }], " Sulpha drugs ");
   expect(s.legacy).toBeNull();
   expect(s.items[0].label).toBe("Verified by Dr. Anitha Reddy");
+});
+
+test("a registration text that names several allergies is never hidden by a row for one of them", () => {
+  // "Sulpha, latex" converted as "Sulpha": latex must stay on the banner (the registration text shows).
+  const part = row({ id: 8, substance: "Sulpha", source: "legacy_registration", legacyTextSnapshot: "Sulpha, latex" });
+  let s = allergySummary([part], "Sulpha, latex");
+  expect(s.legacy).toEqual({ text: "Sulpha, latex", label: LEGACY_LABEL });
+  expect(s.items.map((i) => i.substance)).toEqual(["Sulpha"]);
+  expect(coversRegistrationText(part, "Sulpha, latex")).toBe(false);
+  // Converted whole, the text is shown once; spacing and case of the substance do not matter.
+  const whole = { ...part, substance: "  sulpha,   LATEX " };
+  expect(coversRegistrationText(whole, "Sulpha, latex")).toBe(true);
+  expect(allergySummary([whole], "Sulpha, latex").legacy).toBeNull();
+  // A later edit of the converted row's substance un-converts it: the text shows again.
+  s = allergySummary([{ ...whole, substance: "Sulpha" }], "Sulpha, latex");
+  expect(s.legacy?.text).toBe("Sulpha, latex");
+  // Only a conversion of the registration text counts.
+  expect(coversRegistrationText({ ...whole, source: "patient" }, "Sulpha, latex")).toBe(false);
 });
 
 /* ── Editing and verification ───────────────────────────────────────────── */

@@ -16,7 +16,10 @@ import { hasRecordedAllergy, isNoKnownAllergy } from "@/lib/allergy";
  *  - The free-text registration box (patient.allergies) is kept as it is
  *    (OD-8) and shown labelled "Recorded at registration – not verified",
  *    unless a doctor converted exactly that text into a row that is itself on
- *    the banner. Text changed after a conversion shows again.
+ *    the banner AND whose substance is still that whole text. Text changed
+ *    after a conversion shows again, and so does text converted (or later
+ *    edited) to a different substance: "Sulpha, latex" converted as "Sulpha"
+ *    keeps the text on the banner, so "latex" is never hidden.
  *  - Any allergy on the banner makes it red, whatever the registration text
  *    says; "Nil known" only when the text says none and no row is on it.
  */
@@ -127,6 +130,20 @@ export function onBanner(row: { status: AllergyStatus; verification: Verificatio
   return row.status === "active" && row.verification !== "refuted";
 }
 
+/**
+ * Does this row stand in for the registration text? Only a conversion of
+ * exactly this text whose substance is still the whole text (same key): a
+ * conversion to part of it, or a later edit of the substance, does not.
+ */
+export function coversRegistrationText(
+  row: { source: AllergySource; substance: string; legacyTextSnapshot?: string | null },
+  legacyText: string | null | undefined
+): boolean {
+  const text = (legacyText ?? "").trim();
+  const snap = (row.legacyTextSnapshot ?? "").trim();
+  return row.source === "legacy_registration" && text !== "" && snap === text && substanceKey(row.substance) === substanceKey(snap);
+}
+
 /** One allergy on the banner, ready to show. */
 export type BannerAllergy = {
   id: number;
@@ -171,12 +188,13 @@ export function legacyAllergyRow(text: string | null | undefined): LegacyAllergy
 /**
  * Merge the rows and the registration text (B6). Rows on the banner (active,
  * not refuted) are listed most severe first; the registration text shows
- * unless a row on the banner converted exactly this text.
+ * unless a row on the banner converted exactly this text and its substance
+ * is still the whole of it (the same key).
  */
 export function allergySummary(rows: readonly AllergyRowLike[], legacyText: string | null | undefined): AllergySummary {
   const live = rows.filter(onBanner);
   const text = (legacyText ?? "").trim();
-  const converted = live.some((r) => r.source === "legacy_registration" && (r.legacyTextSnapshot ?? "").trim() === text && text !== "");
+  const converted = live.some((r) => coversRegistrationText(r, text));
   const legacy = converted ? null : legacyAllergyRow(text);
   const order = (s: Severity) => (s === "unknown" ? SEVERITIES.length : SEVERITIES.length - SEVERITIES.indexOf(s));
   const items = [...live]

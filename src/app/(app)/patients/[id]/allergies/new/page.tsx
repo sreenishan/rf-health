@@ -74,7 +74,7 @@ export default async function NewAllergyPage({
               <VerificationChip verification="unverified" label={LEGACY_LABEL} />
             </span>
             <span className="mt-[4px] block text-caption text-ink-3">
-              The text itself is not changed. Write one allergy per entry; add any others from the list.
+              The text itself is not changed. It stays on the banner, not verified, unless this entry keeps the whole text as the substance. Add any other allergies from the list.
             </span>
           </Notice>
         )}

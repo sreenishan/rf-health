@@ -420,3 +420,26 @@ test("8: a form for another patient is refused; the lab and billing open nothing
   await expect(mrd.getByText("No access to this screen")).toBeVisible();
   await mrd.context().close();
 });
+
+test("9: a registration text naming several allergies, converted as one of them, stays on the banner so none is hidden", async ({ browser }) => {
+  // The text is now "Sulpha drugs, latex" (test 6). Converting it as "Latex" alone must not hide "Sulpha drugs, latex".
+  const doctor = await as(browser, "doctor");
+  await openRecord(doctor, a.id, "?tab=consents");
+  await doctor.locator("[data-allergy-registration]").getByRole("link", { name: "Convert to List" }).click();
+  await doctor.waitForURL(new RegExp(`/patients/${a.id}/allergies/new\?from=registration$`));
+  await doctor.reload();
+  await pageShown(doctor);
+  await expect(doctor.locator("[data-converting-registration]")).toContainText("unless this entry keeps the whole text as the substance");
+  const form = doctor.locator("form[data-allergy-form]");
+  await form.locator('input[name="substance"]').fill("Latex");
+  await form.locator('select[name="allergyType"]').selectOption("environmental");
+  await form.locator('select[name="severity"]').selectOption("unknown");
+  await form.getByRole("button", { name: "Add Allergy" }).click();
+  await doctor.waitForURL(new RegExp(`/patients/${a.id}\?tab=consents$`));
+  await pageShown(doctor);
+  await expect(doctor.getByText(ALLERGY_MESSAGES.added)).toBeVisible();
+  await expect(bannerItem(doctor, "Latex")).toBeVisible();
+  await expect(bannerStrip(doctor).locator("[data-allergy-legacy]"), "the whole text stays: Sulpha is not hidden").toContainText(`${SULPHA}, latex`);
+  await expect(doctor.locator("[data-allergy-registration]")).toContainText(`${SULPHA}, latex`);
+  await doctor.context().close();
+});
