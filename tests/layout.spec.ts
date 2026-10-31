@@ -27,6 +27,9 @@ const LIST_ROUTES = [
   "/appointments?view=week",
   // Batch 8: the Consulting Day narrowed to one department (its chips sit inside the card).
   "/appointments?dept=Orthopaedics",
+  // Batch 9: the Week and List views narrowed to one department (the same chips, inside each card).
+  "/appointments?view=week&dept=Orthopaedics",
+  "/appointments?view=list&range=next7&dept=Orthopaedics",
   "/appointments?view=list",
   "/appointments?view=list&range=next7",
   "/appointments/new",
