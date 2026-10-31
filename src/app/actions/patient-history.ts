@@ -248,7 +248,8 @@ export async function addAllergy(fd: FormData) {
 
 /**
  * Correct an allergy (the front desk, doctors and nurses): every field of the
- * form, Active or No longer active, with the reason. A material change resets
+ * form, Active or No longer active (that one a doctor only: it takes the
+ * allergy off the banner), with the reason. A material change resets
  * verification (unless a doctor ticks "Verified now"). Refused once entered in
  * error, for another patient, or when the row changed since the form opened.
  */
@@ -282,6 +283,10 @@ export async function updateAllergy(fd: FormData) {
         if (!row || row.patientId !== patientId) return { refused: ALLERGY_MESSAGES.notFound, to: row ? back : tab(patientId) };
         if (!isAllergyEditable(row)) return { refused: ALLERGY_MESSAGES.enteredInErrorLocked, to: back };
         if (stampOf(row) !== stamp) return { refused: ALLERGY_MESSAGES.stale, to: back };
+        // Off the banner as no longer active: a doctor's decision (a crafted post from another role is refused).
+        if (row.status === "active" && status === "inactive" && user.role !== "doctor") {
+          return { refused: ALLERGY_MESSAGES.inactiveDoctorOnly, to: back };
+        }
         // Who reported a row is kept: the registration text stays its source, and no other row becomes one.
         if ((a.source === "legacy_registration") !== (row.source === "legacy_registration")) {
           return { refused: "Choose who reported it.", to: back };

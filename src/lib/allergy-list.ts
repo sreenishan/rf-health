@@ -389,5 +389,7 @@ export const ALLERGY_MESSAGES = {
   legacyChanged: "The allergy text recorded at registration has changed since you opened it. Check it and convert it again.",
   legacyDoctorOnly: "Only a doctor converts the registration text into the allergy list.",
   verifyDoctorOnly: "Only a doctor verifies an allergy.",
+  /** OD-9 (owner decision parked, safe default): taking an active allergy off the banner as no longer active is a doctor's call. */
+  inactiveDoctorOnly: "Only a doctor marks an allergy as no longer active.",
   unchanged: "Nothing was changed.",
 } as const;

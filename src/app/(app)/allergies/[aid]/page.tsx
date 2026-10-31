@@ -9,6 +9,7 @@ import { auditEntries } from "@/lib/audit";
 import { parseId } from "@/lib/ids";
 import { fmtDateTime } from "@/lib/utils";
 import {
+  ALLERGY_MESSAGES,
   ALLERGY_STATUS_LABEL,
   ALLERGY_TYPE_LABEL,
   HISTORY_REASON_MAX,
@@ -175,10 +176,15 @@ export default async function AllergyPage({ params }: { params: Promise<{ aid: s
                 legacySource={a.source === "legacy_registration"}
               />
               <FieldGrid>
-                <Field label="Status" required span={4}>
+                <Field
+                  label="Status"
+                  required
+                  span={4}
+                  hint={!isDoctor && a.status === "active" ? ALLERGY_MESSAGES.inactiveDoctorOnly : undefined}
+                >
                   <Select name="status" required defaultValue={a.status}>
                     <option value="active">{ALLERGY_STATUS_LABEL.active}</option>
-                    <option value="inactive">{ALLERGY_STATUS_LABEL.inactive}</option>
+                    {(isDoctor || a.status === "inactive") && <option value="inactive">{ALLERGY_STATUS_LABEL.inactive}</option>}
                   </Select>
                 </Field>
                 <Field label="Reason for the change" required span={8}>

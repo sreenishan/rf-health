@@ -443,3 +443,26 @@ test("9: a registration text naming several allergies, converted as one of them,
   await expect(doctor.locator("[data-allergy-registration]")).toContainText(`${SULPHA}, latex`);
   await doctor.context().close();
 });
+
+test("10: only a doctor takes an allergy off the banner as no longer active; a nurse's crafted post is refused and changes nothing", async ({ browser }) => {
+  const nurse = await as(browser, "nurse");
+  await nurse.goto(`/allergies/${pen}`);
+  await pageShown(nurse);
+  const update = nurse.locator("form[data-update-form]");
+  await expect(update.locator('select[name="status"] option[value="inactive"]'), "not offered to a nurse").toHaveCount(0);
+  await expect(update).toContainText(ALLERGY_MESSAGES.inactiveDoctorOnly);
+  await update.locator('textarea[name="reason"]').fill("Patient says it no longer happens");
+  const crafted = withField(await fieldsOf(update), "status", "inactive");
+  expect((await send(nurse, `/allergies/${pen}`, crafted)).flash).toBe(ALLERGY_MESSAGES.inactiveDoctorOnly);
+  await nurse.goto(`/allergies/${pen}`);
+  await pageShown(nurse);
+  await expect(nurse.locator("[data-allergy-facts]")).toHaveAttribute("data-row-status", "active");
+  await expect(bannerItem(nurse, "Penicillin")).toBeVisible();
+  await nurse.context().close();
+
+  const doctor = await as(browser, "doctor");
+  await doctor.goto(`/allergies/${pen}`);
+  await pageShown(doctor);
+  await expect(doctor.locator('form[data-update-form] select[name="status"] option[value="inactive"]'), "offered to a doctor").toHaveCount(1);
+  await doctor.context().close();
+});
