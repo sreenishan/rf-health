@@ -38,7 +38,7 @@ const STATUS_WORDS: Record<string, Record<string, string>> = {
 };
 
 /** One change as people read it: a raw `status` field and its values in the app's words. */
-function readable(entity: string, c: Change): Change {
+function readableChange(entity: string, c: Change): Change {
   if (c.field !== "status") return c;
   const words = STATUS_WORDS[entity];
   const word = (v: string | null) => (v !== null && words && Object.hasOwn(words, v) ? words[v] : v);
@@ -81,7 +81,7 @@ export function AuditTrail({
           {e.reason && <p className="mt-[2px] text-[12.5px] text-ink-3">Reason: {e.reason}</p>}
           {e.changes.length > 0 && (
             <dl className="mt-[8px] grid gap-[4px] rounded-[8px] border border-line bg-surface-3 px-[12px] py-[8px] text-[12.5px]">
-              {e.changes.map((raw) => readable(e.entity, raw)).map((c, i) => (
+              {e.changes.map((raw) => readableChange(e.entity, raw)).map((c, i) => (
                 <div key={i} className="grid grid-cols-[120px_1fr] gap-[8px] sm:grid-cols-[140px_1fr]">
                   <dt className="text-ink-3">{c.field}</dt>
                   <dd className="min-w-0 break-words">

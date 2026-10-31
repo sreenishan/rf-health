@@ -191,7 +191,11 @@ test("2: the history panel shows a stored status in the app's words on every scr
     await page.goto(path);
     await pageShown(page);
     const rows = await page.locator("#main-content ol dl > div").evaluateAll((ds) =>
-      ds.map((d) => ({ field: d.querySelector("dt")?.textContent ?? "", values: [...d.querySelectorAll("dd > span")].map((s) => s.textContent ?? "") }))
+      ds.map((d) => {
+        // dd: the old value, "to", the new value.
+        const spans = [...d.querySelectorAll("dd > span")].map((s) => s.textContent ?? "");
+        return { field: d.querySelector("dt")?.textContent ?? "", values: [spans[0] ?? "", spans.at(-1) ?? ""] };
+      })
     );
     for (const r of rows) {
       expect(r.field, `${path}: a field named in words`).not.toBe("status");
