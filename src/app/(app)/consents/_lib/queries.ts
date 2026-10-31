@@ -1,5 +1,5 @@
 import "server-only";
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
   appUser,
@@ -9,18 +9,28 @@ import {
   first,
   generalConsent,
   procedureConsent,
+  reportDeliveryConsent,
   surgery,
   valuablesDeclaration,
   valuablesItem,
   type GeneralConsent,
   type ProcedureConsent,
+  type ReportDeliveryConsent,
   type ValuablesDeclaration,
 } from "@/lib/db";
-import { effectiveStatus, procedureChanged, procedureShownStatus, type EffectiveStatus, type ProcedureShown } from "@/lib/consents";
+import {
+  effectiveStatus,
+  procedureChanged,
+  procedureShownStatus,
+  scopeCovers,
+  type DeliveryMethod,
+  type EffectiveStatus,
+  type ProcedureShown,
+} from "@/lib/consents";
 
 /**
  * Reads for the consent screens (general and procedure) and the valuables
- * declarations (Phase 4): the patient record's
+ * declarations (Phase 4) and the report delivery consents (Phase 7): the patient record's
  * Consents & History tab, each consent's own screen and its printed form, and
  * the surgery record's Consent panel. Every caller
  * has checked the role first (canViewConsents / requirePageAccess); nothing
@@ -355,4 +365,59 @@ export async function valuablesById(id: number): Promise<ValuablesView | undefin
   if (!r) return undefined;
   const items = await itemsOf([id]);
   return { ...r.row, createdByName: r.createdByName, attestedByName: r.attestedByName, voidedByName: r.voidedByName, items: items.get(id) ?? [] };
+}
+
+/* ── Report delivery consents (Phase 7) ─────────────────────────────────── */
+
+const rdCreator = alias(appUser, "rd_creator");
+const rdAttester = alias(appUser, "rd_attester");
+const rdRevoker = alias(appUser, "rd_revoker");
+
+export type ReportDeliveryView = ReportDeliveryConsent & {
+  createdByName: string | null;
+  attestedByName: string | null;
+  revokedByName: string | null;
+};
+
+function rdBase() {
+  return db
+    .select({ row: reportDeliveryConsent, createdByName: rdCreator.name, attestedByName: rdAttester.name, revokedByName: rdRevoker.name })
+    .from(reportDeliveryConsent)
+    .leftJoin(rdCreator, eq(rdCreator.id, reportDeliveryConsent.createdBy))
+    .leftJoin(rdAttester, eq(rdAttester.id, reportDeliveryConsent.attestedBy))
+    .leftJoin(rdRevoker, eq(rdRevoker.id, reportDeliveryConsent.revokedBy));
+}
+
+type RdRow = Awaited<ReturnType<typeof rdBase>>[number];
+
+function rdView(r: RdRow): ReportDeliveryView {
+  return { ...r.row, createdByName: r.createdByName, attestedByName: r.attestedByName, revokedByName: r.revokedByName };
+}
+
+/** Every report delivery consent of a patient, newest first. */
+export async function reportDeliveryOf(patientId: number): Promise<ReportDeliveryView[]> {
+  const rows = await rdBase()
+    .where(eq(reportDeliveryConsent.patientId, patientId))
+    .orderBy(desc(reportDeliveryConsent.createdAt), desc(reportDeliveryConsent.id));
+  return rows.map(rdView);
+}
+
+/** One report delivery consent, or undefined when no row has that id. */
+export async function reportDeliveryById(id: number): Promise<ReportDeliveryView | undefined> {
+  const r = await rdBase().where(eq(reportDeliveryConsent.id, id)).then(first);
+  return r ? rdView(r) : undefined;
+}
+
+/**
+ * The method on record for a patient's laboratory or imaging report, from the
+ * active consent covering it ("all" covers both), or null when none is: the
+ * order screen shows the method only (B5: the laboratory and radiology see no
+ * name, number or signature).
+ */
+export async function deliveryMethodFor(patientId: number, kind: "lab" | "radiology"): Promise<DeliveryMethod | null> {
+  const rows = await db
+    .select({ scope: reportDeliveryConsent.scope, method: reportDeliveryConsent.method })
+    .from(reportDeliveryConsent)
+    .where(and(eq(reportDeliveryConsent.patientId, patientId), eq(reportDeliveryConsent.status, "active")));
+  return rows.find((r) => scopeCovers(r.scope, kind))?.method ?? null;
 }

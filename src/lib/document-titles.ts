@@ -12,9 +12,10 @@ import {
   procedureConsent,
   radiologyOrder,
   radiologyReport,
+  reportDeliveryConsent,
   valuablesDeclaration,
 } from "@/lib/db";
-import { generalConsentNo, procedureConsentNo, valuablesNo } from "@/lib/consents";
+import { generalConsentNo, procedureConsentNo, reportDeliveryNo, valuablesNo } from "@/lib/consents";
 import { getCurrentUser } from "@/lib/auth";
 import { canAccess } from "@/lib/access";
 import { billNo, STATUS_BILLED } from "@/lib/billing";
@@ -137,4 +138,14 @@ export function valuablesReceiptTitle(raw: string): Promise<Metadata> {
     const row = await db.select({ id: valuablesDeclaration.id }).from(valuablesDeclaration).where(eq(valuablesDeclaration.id, id)).then(first);
     return row ? `Valuables Receipt ${valuablesNo(row.id)}` : null;
   }, `/print/valuables-receipt/${raw}`);
+}
+
+/** A report delivery consent form (B5, Phase 7: printed by REPORT_DELIVERY_PRINT_ROLES only): "Report Delivery Consent RD-000123". */
+export function reportDeliveryTitle(raw: string): Promise<Metadata> {
+  return titled(async () => {
+    const id = parseId(raw);
+    if (!id) return null;
+    const row = await db.select({ id: reportDeliveryConsent.id }).from(reportDeliveryConsent).where(eq(reportDeliveryConsent.id, id)).then(first);
+    return row ? `Report Delivery Consent ${reportDeliveryNo(row.id)}` : null;
+  }, `/print/report-delivery/${raw}`);
 }

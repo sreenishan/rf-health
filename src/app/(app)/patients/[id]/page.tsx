@@ -39,8 +39,8 @@ import { ENCOUNTER_STATUS_ORDER, LAB_ORDER_STATUS, RADIOLOGY_STATUS, type Encoun
 import { OpenConsultationLink } from "@/components/open-consultation-link";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canSeeConsentTab, canSeeRecordHistory, canViewConsents, consentTabSections } from "@/lib/access";
-import { generalConsentsOf, procedureConsentsOf, valuablesOf } from "@/app/(app)/consents/_lib/queries";
-import { GeneralConsentSection, ProcedureConsentSection, ValuablesSection } from "@/app/(app)/consents/_lib/ui";
+import { generalConsentsOf, procedureConsentsOf, reportDeliveryOf, valuablesOf } from "@/app/(app)/consents/_lib/queries";
+import { GeneralConsentSection, ProcedureConsentSection, ReportDeliverySection, ValuablesSection } from "@/app/(app)/consents/_lib/ui";
 import { allergiesOf, medicationsOf } from "@/app/(app)/consents/_lib/history";
 import { AllergySection, MedicationSection } from "@/app/(app)/consents/_lib/history-ui";
 import { canAct } from "@/lib/action-roles";
@@ -96,8 +96,9 @@ export const dynamic = "force-dynamic";
  *   Consents & History
  *                   the allergy list and medication history (Phase 5;
  *                   pharmacy is shown these two only), the general consent,
- *                   the procedure consents and the
- *                   valuables declarations, with their history (OD-12; only to the
+ *                   the procedure consents, the
+ *                   valuables declarations and the report delivery
+ *                   consents (Phase 7), with their history (OD-12; only to the
  *                   roles consentTabSections shows a section, in @/lib/access)
  *   Documents       every printable document that exists for this patient
  *   History         every correction made to this patient's records
@@ -321,6 +322,7 @@ export default async function PatientProfilePage({
   const generalConsents = tab === "consents" && consentSections.generalConsent ? await generalConsentsOf(p.id) : [];
   const procedureConsents = tab === "consents" && consentSections.procedureConsent ? await procedureConsentsOf(p.id) : [];
   const valuables = tab === "consents" && consentSections.valuables ? await valuablesOf(p.id) : [];
+  const reportDeliveries = tab === "consents" && consentSections.reportDelivery ? await reportDeliveryOf(p.id) : [];
   // Phase 5: the allergy list (with the registration text, labelled) and the medication history.
   const allergyRows = tab === "consents" && consentSections.allergies ? await allergiesOf(p.id) : [];
   const allergyMerged = (tab === "consents" && consentSections.allergies) || tab === "overview" ? await allergySummaryOf(p) : null;
@@ -813,6 +815,13 @@ export default async function PatientProfilePage({
               patientId={p.id}
               rows={valuables}
               canCreate={canAct(me.role, "recordValuables") && canAccess(me.role, `/patients/${p.id}/valuables/new`)}
+            />
+          )}
+          {consentSections.reportDelivery && (
+            <ReportDeliverySection
+              patientId={p.id}
+              rows={reportDeliveries}
+              canCreate={canAct(me.role, "recordReportDeliveryConsent") && canAccess(me.role, `/patients/${p.id}/report-delivery/new`)}
             />
           )}
         </div>

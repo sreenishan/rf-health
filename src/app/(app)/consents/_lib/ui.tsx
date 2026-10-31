@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, FilePlus2, FileSignature, Gem, Printer } from "lucide-react";
+import { AlertTriangle, FilePlus2, FileSignature, Gem, Printer, Send } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { TextLink } from "@/components/ui/card";
@@ -24,12 +24,21 @@ import {
   VALUABLES_STATUS_LABEL,
   VALUABLES_STATUS_TONE,
   valuablesNo,
+  DELIVERY_METHOD_LABEL,
+  DELIVERY_RECORDED_LINE,
+  DELIVERY_SCOPE_LABEL,
+  DELIVERY_STATUS_LABEL,
+  DELIVERY_STATUS_TONE,
+  freeScopes,
+  reportDeliveryNo,
+  type DeliveryMethod,
+  type DeliveryStatus,
   type EffectiveStatus,
   type ProcedureShown,
   type ValuablesStatus,
 } from "@/lib/consents";
 import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
-import type { GeneralConsentView, ProcedureConsentView, ValuablesItemView, ValuablesView } from "./queries";
+import type { GeneralConsentView, ProcedureConsentView, ReportDeliveryView, ValuablesItemView, ValuablesView } from "./queries";
 
 /**
  * The consent screens' shared pieces, on the design-system tokens and the
@@ -470,6 +479,131 @@ export function ValuablesSection({ patientId, rows, canCreate }: { patientId: nu
             </TBody>
           </Table>
         </div>
+      )}
+    </Panel>
+  );
+}
+
+/* ── Report delivery consents (Phase 7) ─────────────────────────────────── */
+
+export function DeliveryStatusBadge({ status }: { status: DeliveryStatus }) {
+  return (
+    <span data-report-delivery-status={status} className="inline-flex">
+      <Badge tone={DELIVERY_STATUS_TONE[status]} dot>
+        {DELIVERY_STATUS_LABEL[status]}
+      </Badge>
+    </span>
+  );
+}
+
+/** "Preference recorded – reports are handed over in person" (B9): nothing is sent while no channel is enabled. */
+export function DeliveryRecordedLine({ className }: { className?: string }) {
+  return (
+    <p data-delivery-recorded-line className={cn("text-label text-ink-2", className)}>
+      {DELIVERY_RECORDED_LINE}.
+    </p>
+  );
+}
+
+/**
+ * The method on record for one laboratory or imaging order, as the order's
+ * screen shows it (B5: the method only, no name, number or signature).
+ */
+export function DeliveryMethodText({ method }: { method: DeliveryMethod | null }) {
+  return (
+    <span data-report-delivery={method ?? "none"}>
+      {method ? DELIVERY_METHOD_LABEL[method] : "No preference recorded: hand over in person"}
+    </span>
+  );
+}
+
+/**
+ * The record's Report Delivery section: every report delivery consent, newest
+ * first, with Record Preference for the roles that record one while some kind
+ * of report is not yet covered by an active consent.
+ */
+export function ReportDeliverySection({
+  patientId,
+  rows,
+  canCreate,
+}: {
+  patientId: number;
+  rows: ReportDeliveryView[];
+  canCreate: boolean;
+}) {
+  const active = rows.filter((r) => r.status === "active");
+  const open = canCreate && freeScopes(active.map((r) => r.scope)).length > 0;
+  const createLink = (
+    <Link href={`/patients/${patientId}/report-delivery/new`} className={buttonVariants({ variant: "secondary" })}>
+      <FilePlus2 size={14} strokeWidth={2} aria-hidden />
+      Record Preference
+    </Link>
+  );
+  return (
+    <Panel
+      title="Report Delivery"
+      note="How the patient receives laboratory and imaging reports"
+      bodyClassName="p-0"
+      actions={open && rows.length > 0 ? createLink : undefined}
+    >
+      {rows.length === 0 ? (
+        <EmptyState
+          icon={<Send strokeWidth={1.5} />}
+          title="No report delivery preference recorded"
+          message={
+            canCreate
+              ? "Record how the patient will receive laboratory and imaging reports. Reports are handed over in person; nothing is sent."
+              : "The front desk or a doctor records it. Until then, reports are handed over in person."
+          }
+          action={open ? createLink : undefined}
+        />
+      ) : (
+        <>
+          {active.length > 0 && <DeliveryRecordedLine className="border-b border-line px-gutter-sm py-[10px] sm:px-gutter" />}
+          <div className="@container">
+            <Table role="table" className={STACK_660.table} data-report-deliveries>
+              <THead role="rowgroup" className={STACK_660.head}>
+                <tr role="row">
+                  <TH role="columnheader">Consent</TH>
+                  <TH role="columnheader">Reports</TH>
+                  <TH role="columnheader">Method</TH>
+                  <TH role="columnheader">Status</TH>
+                  <TH role="columnheader">Recorded</TH>
+                  <TH role="columnheader">
+                    <span className="sr-only">Open</span>
+                  </TH>
+                </tr>
+              </THead>
+              <TBody role="rowgroup" className={STACK_660.body}>
+                {rows.map((r) => {
+                  const S = STACK_660;
+                  return (
+                    <TR key={r.id} role="row" className={S.row} data-report-delivery-row={r.id}>
+                      <td role="cell" className={cn(S.cell, S.full, "font-mono text-body-sm font-semibold tnum")}>
+                        {reportDeliveryNo(r.id)}
+                      </td>
+                      <td role="cell" data-label="Reports" className={cn(S.cell, S.labelled, "text-body-sm text-ink")}>
+                        {DELIVERY_SCOPE_LABEL[r.scope]}
+                      </td>
+                      <td role="cell" data-label="Method" className={cn(S.cell, S.labelled, "text-body-sm text-ink-2")}>
+                        {DELIVERY_METHOD_LABEL[r.method]}
+                      </td>
+                      <td role="cell" data-label="Status" className={cn(S.cell, S.labelled)}>
+                        <DeliveryStatusBadge status={r.status} />
+                      </td>
+                      <td role="cell" data-label="Recorded" className={cn(S.cell, S.labelled, "whitespace-nowrap text-body-sm tnum text-ink-2")}>
+                        {fmtDateTime(r.createdAt)}
+                      </td>
+                      <td role="cell" className={cn(S.cell, S.end)}>
+                        <TextLink href={`/report-delivery/${r.id}`}>View</TextLink>
+                      </td>
+                    </TR>
+                  );
+                })}
+              </TBody>
+            </Table>
+          </div>
+        </>
       )}
     </Panel>
   );

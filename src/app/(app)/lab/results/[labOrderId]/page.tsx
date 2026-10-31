@@ -41,6 +41,8 @@ import { labContext, type LabContext } from "../../_lib/queries";
 import { releasePrompt } from "../../_lib/release-prompt";
 import { CRITICAL_ROW, CriticalMark, FlagMark, StageBadge } from "../../_lib/ui";
 import { parseId } from "@/lib/ids";
+import { deliveryMethodFor } from "@/app/(app)/consents/_lib/queries";
+import { DeliveryMethodText } from "@/app/(app)/consents/_lib/ui";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 import { ENTERED_BY, enterersName } from "@/lib/lab-attribution";
 
@@ -113,6 +115,8 @@ export default async function LabOrderPage({
   if (!ctx) notFound();
 
   const { order, patient, encounter: enc, consultant, sample, results, stage } = ctx;
+  // How the patient receives this report (Phase 7, B5): the method only, never a name, number or signature.
+  const delivery = await deliveryMethodFor(patient.id, "lab");
   const test = templateFor(order.testName);
   const user = await getCurrentUser();
   const abnormal = results.filter((r) => r.flag !== "normal").length;
@@ -598,6 +602,7 @@ export default async function LabOrderPage({
               <RailRow label="Consultant" value={consultant.name} />
               <RailRow label="Department" value={enc.department} />
               <RailRow label="Encounter" value={`${enc.type.toUpperCase()} · #${enc.id}`} />
+              <RailRow label="Report delivery" value={<DeliveryMethodText method={delivery} />} />
             </RailList>
           </Panel>
 
