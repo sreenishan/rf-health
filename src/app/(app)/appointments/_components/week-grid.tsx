@@ -23,6 +23,10 @@ export const emptyWeekCell = (): WeekCell => ({ total: 0, confirmed: 0, arrived:
  * same figures read as a day-by-day agenda (one disclosure per day, today
  * open), not seven squeezed columns. The switch is a container query on the
  * card, not a viewport breakpoint, so the rail's state is allowed for.
+ *
+ * With a department chosen (`department`, from `?dept=`) the rows and the day
+ * totals are that department's consultants', the card's note names it, and
+ * every link into a day keeps it. The chips (`filter`) sit under the header.
  */
 
 /*
@@ -101,6 +105,8 @@ export function WeekGrid({
   grid,
   dayTotals,
   perDay,
+  department,
+  filter,
 }: {
   days: Date[];
   today: Date;
@@ -112,6 +118,10 @@ export function WeekGrid({
   dayTotals: Map<string, WeekCell & { cancelled: number }>;
   /** Slots in one consultant's day. */
   perDay: number;
+  /** The department the rows are narrowed to (`?dept=`), named in the card's note; undefined for every department. */
+  department?: string;
+  /** The department chips, under the card's header (the page leaves them out when there is one department). */
+  filter?: React.ReactNode;
 }) {
   // Everything per day is worked out once and reused by both layouts.
   const cols = days.map((d) => {
@@ -119,7 +129,7 @@ export function WeekGrid({
     return {
       iso,
       d,
-      href: withParams("/appointments", { date: iso }),
+      href: withParams("/appointments", { date: iso, dept: department }),
       isToday: isSameDay(d, today),
       weekday: d.toLocaleDateString("en-IN", { weekday: "short" }),
       long: d.toLocaleDateString("en-IN", { weekday: "long" }),
@@ -148,12 +158,13 @@ export function WeekGrid({
       <CardHeader
         title={range}
         leading={<CalendarDays size={16} strokeWidth={1.75} aria-hidden className="text-ink-3" />}
-        note="Select a day to open its slot grid"
+        note={department ? `${department} · Select a day to open its slot grid` : "Select a day to open its slot grid"}
         action={<Legend className="max-sm:hidden" />}
       />
       <div className="border-b border-line px-gutter-sm py-[8px] sm:hidden">
         <Legend />
       </div>
+      {filter}
 
       {doctors.length === 0 ? (
         <p className="px-gutter-sm py-[16px] text-body text-ink-3 sm:px-gutter">No consultants are set up yet.</p>

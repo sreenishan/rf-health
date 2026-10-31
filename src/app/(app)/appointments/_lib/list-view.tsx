@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/panel";
 import { QuickViewButton } from "@/components/patient-quick-view";
 import { APPT_STATUS_ICON, ApptStatus, DashCard, SegmentedNav } from "../_components/ui";
 import { AppointmentsHeader } from "../_components/toolbar";
+import { DepartmentFilter } from "../_components/day/department-filter";
 import { ARRIVED, AWAITING, CANCELLED, NO_SHOW, SEEN, addDays, isoDate, parseIsoDate, withParams } from "./scheduling";
 
 /** Which days the list covers. "next7" and "past7" both include today. */
@@ -60,12 +61,18 @@ const HEAD = "border-b border-line bg-surface-3 px-[12px] py-[10px] text-left al
  * (newest first for the past week), with a status filter. Complements the day
  * grid and week overview, which show capacity rather than people. Each row
  * opens the patient quick view or the appointment record.
+ *
+ * A department (`dept`, already checked against `departments` by page.tsx)
+ * narrows the rows and the status counts to its consultants' bookings; the
+ * header's total stays the whole range's. The range and status links keep it.
  */
 export async function ListView({
   date,
   range: rawRange,
   status: rawStatus,
   canBook,
+  departments,
+  dept,
   toggle,
 }: {
   date?: string;
@@ -73,6 +80,10 @@ export async function ListView({
   status?: string;
   /** Only roles that can book see the Book Appointment button. */
   canBook: boolean;
+  /** Every department a consultant is filed under, in the specialty master's order. */
+  departments: string[];
+  /** The department shown, or undefined for all of them. */
+  dept?: string;
   toggle: React.ReactNode;
 }) {
   const range: RangeKey = rawRange && rawRange in RANGES ? (rawRange as RangeKey) : "today";
@@ -85,13 +96,25 @@ export async function ListView({
 
   const inRange = and(gte(appointment.slotAt, from), lt(appointment.slotAt, to));
   const statuses = STATUS_FILTERS[status].statuses;
-  const where: SQL | undefined = statuses ? and(inRange, inArray(appointment.status, [...statuses])) : inRange;
+  // A department is its consultants' bookings, as in the Day and Week views.
+  const inDept = dept ? and(inRange, eq(consultant.department, dept)) : inRange;
+  const where: SQL | undefined = statuses ? and(inDept, inArray(appointment.status, [...statuses])) : inDept;
 
-  const counts = new Map(
-    (await db.select({ status: appointment.status, n: count() }).from(appointment).where(inRange).groupBy(appointment.status)).map(
-      (r) => [r.status, Number(r.n)] as const
-    )
-  );
+  const statusCounts = async (scope: SQL | undefined) =>
+    new Map(
+      (
+        await db
+          .select({ status: appointment.status, n: count() })
+          .from(appointment)
+          .innerJoin(consultant, eq(consultant.id, appointment.consultantId))
+          .where(scope)
+          .groupBy(appointment.status)
+      ).map((r) => [r.status, Number(r.n)] as const)
+    );
+  // The chips count what they would show; the header counts the whole range.
+  const counts = await statusCounts(inDept);
+  const rangeCounts = dept ? await statusCounts(inRange) : counts;
+
   const countFor = (k: StatusKey) => {
     const s = STATUS_FILTERS[k].statuses;
     return s ? s.reduce((n, x) => n + (counts.get(x) ?? 0), 0) : [...counts.values()].reduce((a, b) => a + b, 0);
@@ -125,6 +148,7 @@ export async function ListView({
       date: iso === isoDate(today) ? undefined : iso,
       range: (over.range ?? range) === "today" ? undefined : (over.range ?? range),
       status: (over.status ?? status) === "all" ? undefined : (over.status ?? status),
+      dept,
     });
   const span = range === "today" ? fmtDate(from) : `${fmtDate(from)} to ${fmtDate(addDays(to, -1))}`;
 
@@ -137,7 +161,7 @@ export async function ListView({
     else groups.push({ key: k, day: r.slotAt, items: [r] });
   }
   const todayIso = isoDate(today);
-  const total = countFor("all");
+  const total = [...rangeCounts.values()].reduce((a, b) => a + b, 0);
 
   return (
     <>
@@ -199,13 +223,27 @@ export async function ListView({
           </nav>
         </div>
 
+        {/* The department chips, the Day and Week views' own, keeping the range and status. */}
+        {departments.length > 1 && (
+          <DepartmentFilter
+            departments={departments}
+            current={dept}
+            params={{
+              view: "list",
+              date: iso === isoDate(today) ? undefined : iso,
+              range: range === "today" ? undefined : range,
+              status: status === "all" ? undefined : status,
+            }}
+          />
+        )}
+
         {rows.length === 0 ? (
           <EmptyState
             icon={<CalendarDays strokeWidth={1.5} />}
             title="No appointments"
             message={
               status === "all"
-                ? `Nothing is booked for ${range === "today" ? "this day" : "these days"}.`
+                ? `Nothing is booked for ${range === "today" ? "this day" : "these days"}${dept ? ` in ${dept}` : ""}.`
                 : `No ${STATUS_FILTERS[status].label.toLowerCase()} appointments in this range. Try All.`
             }
             action={

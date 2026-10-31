@@ -942,6 +942,58 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
     expect(problems).toEqual([]);
   });
 
+  test("Batch 9: /appointments?view=week&dept= and ?view=list&dept=: the department chips inside the card at 1440, 1280, 1024 (rail kept open too), 768 and 390, nothing sideways", async ({
+    page,
+    context,
+  }) => {
+    await signInAs(page, "front_desk");
+    await page.setViewportSize({ width: 1440, height: HEIGHT });
+    await page.goto("/appointments?view=week");
+    await pageShown(page);
+    const chips = page.getByRole("navigation", { name: "Department" }).getByRole("link");
+    test.skip((await chips.count()) < 3, "the demo data has one department");
+    // The department with the longest name: the chip most likely to run past a phone's card.
+    const names = await chips.evaluateAll((as) => as.slice(1).map((a) => a.getAttribute("aria-label") ?? ""));
+    const dept = names.reduce((a, b) => (b.length > a.length ? b : a));
+    const problems: string[] = [];
+    for (const [w, open] of [
+      [1440, false],
+      [1280, false],
+      [1024, false],
+      [1024, true],
+      [768, false],
+      [PHONE, false],
+    ] as const) {
+      await context.clearCookies({ name: SIDEBAR_COOKIE });
+      if (open) await keepRailOpen(context, page);
+      await page.setViewportSize({ width: w, height: HEIGHT });
+      for (const [path, card] of [
+        [`/appointments?${new URLSearchParams({ view: "week", dept })}`, WEEK_CARD],
+        [`/appointments?${new URLSearchParams({ view: "list", range: "next7", dept })}`, 'section[aria-label="Appointment list"]'],
+      ] as const) {
+        await page.goto(path);
+        await pageShown(page);
+        const at = `${path} at ${w}px${open ? " (rail kept open)" : ""}`;
+        const filter = page.locator(card).getByRole("navigation", { name: "Department" });
+        await expect(filter, `the chips inside the card: ${at}`).toBeVisible();
+        await expect(filter.getByRole("link", { name: dept, exact: true }), at).toHaveAttribute("aria-current", "true");
+        // The chips themselves: inside the card, no word cut off.
+        problems.push(...(await cutInside(page, `${card} nav[aria-label="Department"]`, at)));
+        if (card === WEEK_CARD) {
+          const table = await page.locator("[data-week-grid]").isVisible();
+          if (table) {
+            const r = await page.locator("[data-week-grid]").evaluate((g) => g.scrollWidth - g.clientWidth);
+            if (r > 1) problems.push(`${at}: the week scrolls sideways by ${r}px`);
+          } else problems.push(...(await cutInside(page, WEEK_CARD, at)));
+        }
+        const r = await page.evaluate(() => document.body.scrollWidth - document.documentElement.clientWidth);
+        if (r > 1) problems.push(`${at}: the page scrolls sideways by ${r}px`);
+      }
+    }
+    await context.clearCookies({ name: SIDEBAR_COOKIE });
+    expect(problems).toEqual([]);
+  });
+
   /**
    * Batch 8 (D8 remainder): the released lists that were still stacked records at 768 and at 1024 with the rail
    * kept open are tables there, two related facts sharing a cell under an "A / B" heading. Each is a table from
