@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Ban, CheckCircle2, Clock3, FileSignature, History, Hourglass, Printer, RotateCcw, Search, XCircle } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { canAccess, requirePageAccess } from "@/lib/auth";
@@ -52,15 +51,16 @@ import { ClearFiltersLink } from "@/components/clear-filters-link";
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { Input, Label, Select } from "@/components/ui/field";
 import { Notice } from "@/components/ui/notice";
+import { applyConsentFilters } from "@/app/actions/consents";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { PatientCell } from "@/components/patient-cell";
 import { PILLS_WRAP_NARROW, STACK_660, stackCell } from "@/components/ui/stacked-table";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { dashboardCounts, dashboardDoctors, dashboardPatient, dashboardRows, patientIdByUhid, type DashboardRow } from "./_lib/dashboard";
+import { dashboardCounts, dashboardDoctors, dashboardPatient, dashboardRows, type DashboardRow } from "./_lib/dashboard";
 
 export const dynamic = "force-dynamic";
 
-type SearchParams = { patient?: string; uhid?: string; doctor?: string; type?: string; status?: string; from?: string; to?: string; page?: string };
+type SearchParams = { patient?: string; doctor?: string; type?: string; status?: string; from?: string; to?: string; page?: string };
 
 const TILE_ICON: Record<DashboardStatus, FigureCardItem["icon"]> = {
   pending: Hourglass,
@@ -253,15 +253,6 @@ export default async function ConsentsDashboardPage({ searchParams }: { searchPa
   const sp = await searchParams;
   const f = parseDashboardFilters(sp, parseId);
 
-  // A UHID typed in the filter becomes the patient's id in the address.
-  const typedUhid = (sp.uhid ?? "").trim();
-  let unknownUhid: string | null = null;
-  if (typedUhid) {
-    const id = await patientIdByUhid(typedUhid);
-    if (id) redirect(dashboardHref({ ...f, patientId: id }));
-    unknownUhid = typedUhid.slice(0, 40);
-  }
-
   const now = new Date();
   const visible = consentsDashboardKinds(me.role);
   const tileKinds = dashboardKindsShown(visible, { kind: f.kind, doctorId: f.doctorId }).filter((k) => STATUS_KINDS.includes(k));
@@ -273,7 +264,7 @@ export default async function ConsentsDashboardPage({ searchParams }: { searchPa
   ]);
   const pages = Math.max(1, Math.ceil(list.total / DASHBOARD_PAGE_SIZE));
   const page = Math.min(pages, Math.max(1, Number(sp.page) || 1));
-  const filtered = !!(f.patientId || f.doctorId || f.kind || f.status || f.from || f.to || unknownUhid);
+  const filtered = !!(f.patientId || f.doctorId || f.kind || f.status || f.from || f.to);
   const statusIgnored = !!f.status && !!f.kind && !STATUS_KINDS.includes(f.kind);
   const tilesCover = tileKinds.map((k) => DASHBOARD_KIND_LABEL[k].toLowerCase() + "s").join(" and ");
 
@@ -312,7 +303,8 @@ export default async function ConsentsDashboardPage({ searchParams }: { searchPa
       )}
 
       <Panel bodyClassName="p-0" className="@container">
-        <form method="get" className={FILTER_BAR} aria-label="Consent filters">
+        {/* Sent by POST (applyConsentFilters): a typed UHID becomes the patient's id and never reaches the address. */}
+        <form action={applyConsentFilters} className={FILTER_BAR} aria-label="Consent filters">
           <div className="col-span-12 md:col-span-6 xl:col-span-4">
             <Label htmlFor="consents-uhid">Patient UHID</Label>
             {chosen ? (
@@ -333,7 +325,7 @@ export default async function ConsentsDashboardPage({ searchParams }: { searchPa
             ) : (
               <span className="relative block">
                 <Search size={13} strokeWidth={2} aria-hidden className="pointer-events-none absolute left-[10px] top-1/2 -translate-y-1/2 text-ink-3" />
-                <Input id="consents-uhid" name="uhid" defaultValue={unknownUhid ?? ""} placeholder="e.g. RFH/2026/00103" autoComplete="off" className="pl-[30px] font-mono" />
+                <Input id="consents-uhid" name="uhid" placeholder="e.g. RFH/2026/00103" autoComplete="off" className="pl-[30px] font-mono" />
               </span>
             )}
           </div>
@@ -393,13 +385,6 @@ export default async function ConsentsDashboardPage({ searchParams }: { searchPa
           <p className="col-span-12 text-caption text-ink-3">Doctor: {DOCTOR_FILTER_NOTE}</p>
         </form>
 
-        {unknownUhid && (
-          <div className="border-b border-line px-gutter-sm py-[12px] sm:px-gutter">
-            <Notice tone="warn" title="No patient has this UHID">
-              Check the number on the patient&apos;s card and try again. The list below is not narrowed to a patient.
-            </Notice>
-          </div>
-        )}
         {statusIgnored && (
           <div className="border-b border-line px-gutter-sm py-[12px] sm:px-gutter">
             <Notice tone="info" title="Status applies to general and procedure consents">

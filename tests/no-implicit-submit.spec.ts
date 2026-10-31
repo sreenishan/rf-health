@@ -159,6 +159,8 @@ const ENTER_SUBMITS = [
   "updateAllergy",
   "addMedicationHistory",
   "updateMedicationHistory",
+  // The consents dashboard's filters (sent by POST so a typed UHID stays out of the address; read-only): Enter applies them, as in any search.
+  "applyConsentFilters",
   // Billing, insurance and pharmacy entries.
   "raisePreauth",
   "mapPrescriptionDrug",

@@ -26,6 +26,7 @@ import { REPORT_DELIVERY_PRINT_ROLES, VALUABLES_CUSTODIAN_ROLES, VALUABLES_PRINT
 import { flash } from "@/lib/flash";
 import { AlreadySubmitted, alreadySent, alreadySubmitted, claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
 import { parseId } from "@/lib/ids";
+import { patientIdByUhid } from "@/app/(app)/consents/_lib/dashboard";
 import { fmtDateTime } from "@/lib/utils";
 import {
   CONSENT_MESSAGES,
@@ -89,6 +90,9 @@ import {
   scopesOverlap,
   validateDeliveryRevocation,
   validateReportDelivery,
+  DASHBOARD_MESSAGES,
+  dashboardHref,
+  parseDashboardFilters,
 } from "@/lib/consents";
 
 /**
@@ -1648,4 +1652,31 @@ export async function revokeReportDeliveryConsent(fd: FormData) {
   revalidateDelivery(patientId, consentId);
   await flash(REPORT_DELIVERY_MESSAGES.revoked);
   redirect(back);
+}
+
+/**
+ * The consents dashboard's filters (B6), sent by POST so that a UHID typed in
+ * the patient filter never reaches the address, the history or a request log:
+ * the address carries ids, enums and days only. Read-only: it looks up one
+ * patient id by UHID and redirects to the filtered dashboard, so there is no
+ * token to claim and no audit row. A UHID that names no patient: a notice,
+ * and the other filters kept.
+ */
+export async function applyConsentFilters(fd: FormData) {
+  await authorize(["front_desk", "doctor", "nurse", "mrd"], "applyConsentFilters");
+  const s = (k: string) => String(fd.get(k) ?? "").trim() || undefined;
+  const f = parseDashboardFilters(
+    { patient: s("patient"), doctor: s("doctor"), type: s("type"), status: s("status"), from: s("from"), to: s("to") },
+    parseId
+  );
+  const uhid = (s("uhid") ?? "").slice(0, 40);
+  if (uhid && !f.patientId) {
+    const id = await patientIdByUhid(uhid);
+    if (!id) {
+      await flash(DASHBOARD_MESSAGES.unknownUhid, "warning");
+      redirect(dashboardHref(f));
+    }
+    f.patientId = id;
+  }
+  redirect(dashboardHref(f));
 }

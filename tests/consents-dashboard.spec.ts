@@ -19,6 +19,7 @@ import {
   procedureShownStatus,
   reportDeliveryNo,
   valuablesNo,
+  DASHBOARD_MESSAGES,
   type ConsentStatus,
   type DashboardStatus,
 } from "../src/lib/consents";
@@ -47,7 +48,8 @@ import { pageShown } from "./support/ui";
  *  2. The front desk: no procedure consent, even asked for by address; Revoke
  *     and Re-consent where the desk may, landing on the consent's own form.
  *  3. A doctor: the doctor, type and date filters; a UHID typed in the filter
- *     becomes the patient's id in the address (no name, no UHID); Re-consent
+ *     is sent by POST and becomes the patient's id in the address (no name,
+ *     no UHID, even when it names no patient); Re-consent
  *     on an expired procedure consent opens a new one for its surgery.
  *  4. A nurse and medical records: what each may do per row.
  *  5. The laboratory, radiology, pharmacy, billing and insurance desks are
@@ -420,8 +422,16 @@ test("3: a doctor: the doctor, type and date filters; a typed UHID becomes the p
   await expect(page.locator("[data-dashboard-patient]")).toContainText(b.uhid);
   expect((await rows(page)).sort()).toEqual([`general:${ids.g3}`, `general:${ids.g4}`].sort());
   expect(await tiles(page)).toEqual(tilesOf({ pending: 1, declined: 1 }));
+  // A UHID that names no patient: a notice; the UHID is sent by POST and never reaches the address.
+  await open(page, `/consents?type=general`);
+  await page.locator('input[name="uhid"]').fill("RFH/1999/00000");
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByText(DASHBOARD_MESSAGES.unknownUhid)).toBeVisible();
+  await page.waitForURL(/\/consents\?type=general$/);
+  expect(page.url()).not.toMatch(/uhid|RFH/i);
+  // An old address that carried a UHID is not looked up and not echoed.
   await open(page, "/consents?uhid=RFH%2F1999%2F00000");
-  await expect(page.getByText("No patient has this UHID")).toBeVisible();
+  await expect(page.locator('input[name="uhid"]')).toHaveValue("");
 
   await open(page, `/consents?patient=${a.id}`);
   expect(await actionsOf(page, `procedure:${ids.p3}`)).toEqual(["view", "print", "history", "reconsent"]);

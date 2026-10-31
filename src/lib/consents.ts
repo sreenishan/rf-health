@@ -1416,6 +1416,11 @@ export function parseDashboardFilters(
   };
 }
 
+/** The dashboard filter's one message: a UHID that names no patient (shown once; never put in the address). */
+export const DASHBOARD_MESSAGES = {
+  unknownUhid: "No patient has this UHID. Check the number on the patient's card and try again.",
+} as const;
+
 /** The address of a filtered dashboard: only the filters set, as ids, enums and days. */
 export function dashboardHref(f: DashboardFilters, page = 1): string {
   const q = new URLSearchParams();
