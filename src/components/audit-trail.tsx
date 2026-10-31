@@ -5,6 +5,9 @@ import { Badge, type Tone } from "@/components/ui/badge";
 import { APPOINTMENT_STATUS, ENCOUNTER_STATUS, LAB_ORDER_STATUS, RADIOLOGY_STATUS } from "@/lib/constants";
 import { FOLLOW_UP_STATUS } from "@/lib/follow-up";
 import { SURGERY_STATUS } from "@/lib/surgery";
+import { DELIVERY_STATUS_LABEL, STATUS_LABEL as CONSENT_STATUS_LABEL, VALUABLES_STATUS_LABEL } from "@/lib/consents";
+import { ALLERGY_STATUS_LABEL } from "@/lib/allergy-list";
+import { MEDICATION_STATUS_LABEL } from "@/lib/medication-history";
 
 const ACTION_TONE: Record<string, Tone> = {
   updated: "info",
@@ -49,6 +52,13 @@ const STATUS_WORDS: Record<string, Record<string, string>> = {
   surgery: SURGERY_STATUS,
   lab_order: LAB_ORDER_STATUS,
   radiology_order: RADIOLOGY_STATUS,
+  // Consents and patient history (consents plan B4): "superseded", "entered_in_error" and the like in the app's words.
+  general_consent: CONSENT_STATUS_LABEL,
+  procedure_consent: CONSENT_STATUS_LABEL,
+  valuables_declaration: VALUABLES_STATUS_LABEL,
+  report_delivery_consent: DELIVERY_STATUS_LABEL,
+  allergy: ALLERGY_STATUS_LABEL,
+  medication_history: MEDICATION_STATUS_LABEL,
 };
 
 /** One change as people read it: a raw `status` field and its values in the app's words. */

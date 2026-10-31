@@ -222,5 +222,8 @@ test.describe("migration 0017: consents and patient history", () => {
     }
     // No em dash in any new label.
     expect(entityLabels + actionLabels).not.toContain("—");
+    // A status change on each new entity reads in the app's words ("Superseded", "Entered in error"), not raw.
+    const words = section(read("src/components/audit-trail.tsx"), "const STATUS_WORDS");
+    for (const e of entities) expect(words, `${e} in STATUS_WORDS`).toMatch(new RegExp(`\n  ${e}: [A-Z_]+,`));
   });
 });
