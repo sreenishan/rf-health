@@ -67,6 +67,31 @@
       ]
     },
     {
+      "title": "Allergies",
+      "fields": [
+        {
+          "key": "allergies_reviewed",
+          "label": "Allergies Reviewed",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Reviewed, no known allergies",
+            "Reviewed, allergies as recorded",
+            "Not reviewed at this visit"
+          ]
+        },
+        {
+          "key": "allergy_notes",
+          "label": "Allergy Details",
+          "type": "text",
+          "span": 8,
+          "formSpan": 12,
+          "placeholder": "Allergen and reaction, if any"
+        }
+      ]
+    },
+    {
       "title": "General Examination",
       "fields": [
         {
