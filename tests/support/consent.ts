@@ -217,3 +217,79 @@ export async function procedureEventsOn(page: Page, consentId: string): Promise<
   await pageShown(page);
   return page.locator("[data-consent-event]").evaluateAll((els) => els.map((e) => e.getAttribute("data-consent-event") ?? ""));
 }
+
+/* ── Valuables declaration (Phase 4) ────────────────────────────────────── */
+
+export type Valuable = {
+  type: "jewellery" | "watch" | "phone" | "cash" | "card" | "document" | "other";
+  description: string;
+  quantity?: string;
+  disposition: "retained_by_patient" | "handed_to_relative" | "hospital_custody";
+  receiverName?: string;
+  receiverRelationship?: string;
+  receiverPhone?: string;
+};
+
+export type ValuablesSigning = {
+  signer: "patient" | "guardian" | "staff_on_behalf";
+  name: string;
+  witness: string;
+  witness2?: string;
+  relationship?: string;
+  reason?: "minor" | "unconscious" | "lacks_capacity" | "";
+  cannotSign?: boolean;
+};
+
+/** "/valuables/123" -> "123" */
+export function valuablesIdOf(url: string): string {
+  const id = /\/valuables\/(\d+)$/.exec(new URL(url).pathname)?.[1] ?? "";
+  expect(id, "a valuables declaration's screen").not.toBe("");
+  return id;
+}
+
+/** Open Record Valuables for the patient and fill it (nothing is sent). */
+export async function fillValuables(page: Page, patientId: string, items: Valuable[], s: ValuablesSigning): Promise<Locator> {
+  await page.goto(`/patients/${patientId}/valuables/new`);
+  await pageShown(page);
+  const form = page.locator("form[data-valuables-form]");
+  await expect(form).toHaveCount(1);
+  for (const [i, v] of items.entries()) {
+    await form.locator(`select[name="item[${i}].type"]`).selectOption(v.type);
+    await form.locator(`input[name="item[${i}].description"]`).fill(v.description);
+    await form.locator(`input[name="item[${i}].quantity"]`).fill(v.quantity ?? "1");
+    await form.locator(`select[name="item[${i}].disposition"]`).selectOption(v.disposition);
+    await form.locator(`input[name="item[${i}].receiverName"]`).fill(v.receiverName ?? "");
+    await form.locator(`input[name="item[${i}].receiverRelationship"]`).fill(v.receiverRelationship ?? "");
+    await form.locator(`input[name="item[${i}].receiverPhone"]`).fill(v.receiverPhone ?? "");
+  }
+  await form.locator(`input[name="signerType"][value="${s.signer}"]`).check();
+  await form.locator('input[name="signerName"]').fill(s.name);
+  await form.locator('input[name="guardianRelationship"]').fill(s.relationship ?? "");
+  await form.locator('select[name="guardianReason"]').selectOption(s.reason ?? "");
+  await form.locator('input[name="witnessName"]').fill(s.witness);
+  await form.locator('input[name="witness2Name"]').fill(s.witness2 ?? "");
+  if (s.cannotSign) await form.locator('input[name="cannotConsent"]').check();
+  await form.locator('input[name="attested"]').check();
+  return form;
+}
+
+/** Record Declaration, and wait for the declaration's screen. Returns its id. */
+export async function recordValuablesDeclaration(page: Page, patientId: string, items: Valuable[], s: ValuablesSigning): Promise<string> {
+  const form = await fillValuables(page, patientId, items, s);
+  await form.getByRole("button", { name: "Record Declaration" }).click();
+  await page.waitForURL(/\/valuables\/\d+$/);
+  await pageShown(page);
+  return valuablesIdOf(page.url());
+}
+
+/** The status badge on a declaration's own screen. */
+export function valuablesStatusOn(page: Page): Locator {
+  return page.locator("section").filter({ has: page.getByRole("heading", { name: "Status", exact: true }) }).locator("[data-valuables-status]");
+}
+
+/** The declaration's history (its audit rows, newest first) as the action labels shown ("Created", "Returned", "Printed"...). */
+export async function valuablesHistoryOn(page: Page, id: string): Promise<string[]> {
+  await page.goto(`/valuables/${id}`);
+  await pageShown(page);
+  return page.locator("[data-valuables-history] li").evaluateAll((els) => els.map((e) => (e.querySelector("span")?.textContent ?? "").trim()));
+}

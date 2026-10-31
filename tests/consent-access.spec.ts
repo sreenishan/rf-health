@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { CONSENT_MESSAGES, PROCEDURE_MESSAGES } from "../src/lib/consents";
+import { CONSENT_MESSAGES, PROCEDURE_MESSAGES, VALUABLES_MESSAGES } from "../src/lib/consents";
 import type { Role } from "../src/lib/access";
 import { RUN, registerPatient, signInAs, type Registered } from "./support/journey";
 import { pageShown } from "./support/ui";
@@ -13,8 +13,11 @@ import {
   planSurgery,
   procedureEventsOn,
   procedureStatusOn,
+  recordValuablesDeclaration,
   send,
   statusOn,
+  valuablesHistoryOn,
+  valuablesStatusOn,
   withField,
   writeProcedureConsent,
 } from "./support/consent";
@@ -41,6 +44,12 @@ import {
  *    as the doctor or write one; the administrator's crafted signature and
  *    consent are refused; a procedure consent's form posted for another
  *    patient, or another patient's surgery, is refused and writes nothing.
+ *  - Valuables (Phase 4, B5): lab, radiology, pharmacy, billing and insurance
+ *    open no declaration, receipt or Record Valuables; medical records and
+ *    the administrator read and print one with no form; the administrator's
+ *    and a doctor's crafted posts are refused; a return or a void posted for
+ *    another patient is refused and writes nothing; an unknown declaration or
+ *    receipt is not found.
  *
  * The role check of every action and the routes of every screen and printed
  * document are also in access-matrix.spec.ts, derived from the same rules.
@@ -60,6 +69,7 @@ let cb = "";
 let sa = "";
 let pa = "";
 let sa2 = "";
+let va = "";
 
 async function as(browser: Browser, role: Role): Promise<Page> {
   const ctx = await browser.newContext();
@@ -80,6 +90,16 @@ test("set-up: two synthetic patients, each with a pending general consent", asyn
   pa = await writeProcedureConsent(page, a.id, sa);
   // A second surgery with no consent yet: its New Procedure Consent form is the one the crafted posts start from.
   sa2 = await planSurgery(page, a.id, `Hysteroscopy ${RUN.slice(-4)}`);
+});
+
+test("set-up, Phase 4: the front desk records a valuables declaration for A, with an item in custody", async ({ page }) => {
+  await signInAs(page, "front_desk");
+  va = await recordValuablesDeclaration(
+    page,
+    a.id,
+    [{ type: "cash", description: "Rs 500 in notes", disposition: "hospital_custody" }],
+    { signer: "patient", name: a.name, witness: "Lakshmi Narayanan" }
+  );
 });
 
 for (const role of ["lab", "radiology", "pharmacy", "billing", "insurance"] as const) {
@@ -113,6 +133,9 @@ for (const role of ["lab", "radiology", "pharmacy", "billing", "insurance"] as c
       `/consents/procedure/${pa}`,
       `/print/consent-procedure/${pa}`,
       `/patients/${a.id}/consents/procedure/new`,
+      `/valuables/${va}`,
+      `/print/valuables-receipt/${va}`,
+      `/patients/${a.id}/valuables/new`,
     ]) {
       await page.goto(path);
       await expect(page.getByText(NO_ACCESS), path).toBeVisible();
@@ -157,6 +180,22 @@ for (const role of ["admin", "mrd"] as const) {
     await pageShown(page);
     await expect(page.locator("[data-print-explanation]")).toBeVisible();
     await page.goto(`/patients/${a.id}/consents/procedure/new?surgery=${sa}`);
+    await expect(page.getByText(NO_ACCESS)).toBeVisible();
+
+    // The valuables declaration (Phase 4, B5): read and printed, with no form.
+    await page.goto(`/patients/${a.id}?tab=consents`);
+    await pageShown(page);
+    await expect(page.locator(`[data-valuables-row="${va}"]`)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Record Valuables" })).toHaveCount(0);
+    await page.goto(`/valuables/${va}`);
+    await pageShown(page);
+    await expect(valuablesStatusOn(page)).toHaveText("Recorded");
+    await expect(page.locator("[data-read-only-notice]")).toBeVisible();
+    await expect(page.locator("form[data-return-form], form[data-void-form]")).toHaveCount(0);
+    await page.goto(`/print/valuables-receipt/${va}`);
+    await pageShown(page);
+    await expect(page.locator("[data-print-items]")).toContainText("Rs 500 in notes");
+    await page.goto(`/patients/${a.id}/valuables/new`);
     await expect(page.getByText(NO_ACCESS)).toBeVisible();
     await page.context().close();
   });
@@ -284,6 +323,56 @@ test("cross-patient: a consent's form posted for another patient is refused and 
   expect(await eventsOn(page, cb)).toEqual(["created"]);
   await expect(statusOn(page)).toHaveText("Pending");
   expect(await eventsOn(page, ca)).toEqual(["created"]);
+});
+
+test("valuables: the administrator's and a doctor's crafted posts are refused; a form posted for another patient is refused; nothing is written", async ({ browser, page }) => {
+  await signInAs(page, "nurse");
+  await page.goto(`/valuables/${va}`);
+  await pageShown(page);
+  const returnForm = page.locator("form[data-return-form]");
+  await returnForm.locator('input[name="returnedTo"]').fill(a.name);
+  await returnForm.locator('input[name="attested"]').check();
+  const returning = await fieldsOf(returnForm);
+  const voidForm = page.locator("form[data-void-form]");
+  await voidForm.locator('textarea[name="voidReason"]').fill("Recorded in error");
+  const voiding = await fieldsOf(voidForm);
+
+  // Cross-patient (in place of hospital A vs B, OD-1): A's declaration posted as B's.
+  expect((await send(page, `/valuables/${va}`, withField(returning, "patientId", b.id))).flash).toBe(VALUABLES_MESSAGES.notFound);
+  expect((await send(page, `/valuables/${va}`, withField(voiding, "patientId", b.id))).flash).toBe(VALUABLES_MESSAGES.notFound);
+
+  for (const role of ["admin", "doctor"] as const) {
+    const other = await browser.newContext();
+    const op = await other.newPage();
+    await signInAs(op, role);
+    await op.goto(`/valuables/${va}`);
+    await pageShown(op);
+    await expect(op.locator("form[data-return-form], form[data-void-form]"), role).toHaveCount(0);
+    expect((await send(op, `/valuables/${va}`, returning)).flash, `${role} returns`).toBe("Your role does not allow that action.");
+    expect((await send(op, `/valuables/${va}`, voiding)).flash, `${role} voids`).toBe("Your role does not allow that action.");
+    await op.goto(`/patients/${a.id}/valuables/new`);
+    await expect(op.getByText(NO_ACCESS), role).toBeVisible();
+    await other.close();
+  }
+
+  await page.goto(`/valuables/${va}`);
+  await pageShown(page);
+  await expect(valuablesStatusOn(page)).toHaveText("Recorded");
+  await expect(page.locator("[data-valuables-item]").first()).toHaveAttribute("data-item-state", "hospital_custody");
+  expect(await valuablesHistoryOn(page, va)).toEqual(["Created"]);
+  await page.goto(`/patients/${b.id}?tab=consents`);
+  await pageShown(page);
+  await expect(page.locator("[data-valuables-row]")).toHaveCount(0);
+});
+
+test("valuables: an unknown declaration or receipt is not found", async ({ page }) => {
+  await signInAs(page, "front_desk");
+  for (const path of ["/valuables/2147483646", "/print/valuables-receipt/2147483646", "/print/valuables-receipt/abc"]) {
+    const res = await page.request.get(path, { failOnStatusCode: false });
+    const body = await res.text();
+    expect(res.status() === 404 || body.includes("NEXT_HTTP_ERROR_FALLBACK;404"), `${path}: ${res.status()}`).toBe(true);
+    expect(body, path).not.toMatch(/RFH\/\d{4}\/\d{5}/);
+  }
 });
 
 // OD-1 (owner, 31 Oct 2026): RF Health is one hospital per deployment; there is

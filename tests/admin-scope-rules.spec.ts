@@ -97,7 +97,9 @@ const KEPT: ActionName[] = [
  * renewed by the front desk, doctors and nurses only; a procedure consent
  * (Phase 3, B5) is written, signed and revoked by a doctor and recorded by a
  * doctor or a nurse. The administrator reads and prints both. Added to the
- * clinical actions it is refused.
+ * clinical actions it is refused. Since Phase 4 (B5), the valuables
+ * declaration too: recorded and returned by the front desk and nurses, voided
+ * by a nurse; the administrator reads and prints it.
  */
 const CONSENT_ACTIONS: ActionName[] = [
   "createGeneralConsent",
@@ -108,6 +110,9 @@ const CONSENT_ACTIONS: ActionName[] = [
   "signProcedureConsent",
   "recordProcedureConsentDecision",
   "revokeProcedureConsent",
+  "recordValuables",
+  "returnValuablesItem",
+  "voidValuables",
 ];
 
 test("D-09: the administrator is refused exactly the clinical actions and the two bill corrections", () => {
@@ -157,8 +162,14 @@ function screens(): string[] {
 }
 
 test("D-09: the administrator opens every screen but Plan Surgery and the casualty intake, which only run actions it is refused", () => {
-  // And, since the consents (OD-2b, 31 Oct 2026), New General Consent and New Procedure Consent.
-  const closed = ["/emergency/new", "/patients/1/consents/general/new", "/patients/1/consents/procedure/new", "/surgeries/new"];
+  // And, since the consents (OD-2b, 31 Oct 2026), New General Consent and New Procedure Consent; since Phase 4 (B5), Record Valuables.
+  const closed = [
+    "/emergency/new",
+    "/patients/1/consents/general/new",
+    "/patients/1/consents/procedure/new",
+    "/patients/1/valuables/new",
+    "/surgeries/new",
+  ];
   const all = screens();
   expect(all.length).toBeGreaterThan(50);
   for (const s of closed) expect(all, s).toContain(s);

@@ -79,6 +79,10 @@ const CONSEQUENTIAL: Record<string, string> = {
   // Consents (owner, 31 Oct 2026, Phase 3): the same two forms on a procedure consent.
   recordProcedureConsentDecision: "records a procedure consent as accepted on the signed form (Record Acceptance)",
   revokeProcedureConsent: "revokes an accepted procedure consent (Revoke Consent)",
+  // Consents (owner, 31 Oct 2026, Phase 4): the valuables list and an item handed back are each recorded for good.
+  // (Void Declaration has only its reason, a multi-line field: Enter there adds a line.)
+  recordValuables: "records the valuables declaration and its signed receipt (Record Declaration)",
+  returnValuablesItem: "records an item in the hospital's custody as handed back (Return Item)",
 };
 
 /**
@@ -87,8 +91,8 @@ const CONSEQUENTIAL: Record<string, string> = {
  * added later that day (discharge, round note, Schedule Surgery, Receive
  * Batch, Add Charge). (The lab's correction and amendment are one form, drawn
  * with one action or the other.) Since 31 Oct 2026 (consents, Phase 2), the
- * general consent's Record Acceptance and Revoke Consent forms, and (Phase 3)
- * the procedure consent's.
+ * general consent's Record Acceptance and Revoke Consent forms, (Phase 3)
+ * the procedure consent's, and (Phase 4) Record Valuables and Return Item.
  */
 const GUARDED = [
   "src/app/(app)/admissions/[encounterId]/admit/page.tsx › admitPatient",
@@ -96,6 +100,8 @@ const GUARDED = [
   "src/app/(app)/consents/general/[cid]/page.tsx › revokeGeneralConsent",
   "src/app/(app)/consents/procedure/[cid]/page.tsx › recordProcedureConsentDecision",
   "src/app/(app)/consents/procedure/[cid]/page.tsx › revokeProcedureConsent",
+  "src/app/(app)/patients/[id]/valuables/new/page.tsx › recordValuables",
+  "src/app/(app)/valuables/[vid]/page.tsx › returnValuablesItem",
   "src/app/(app)/billing/[encounterId]/page.tsx › addManualLine",
   "src/app/(app)/billing/[encounterId]/page.tsx › reverseBillLine",
   "src/app/(app)/doctor/consult/[encounterId]/page.tsx › saveConsultationNote",
@@ -285,8 +291,8 @@ test("every consequential form with a one-line field opens on NoImplicitSubmit",
 test("the guarded forms are exactly the ones listed (a new one is a deliberate decision)", () => {
   const { needsGuard } = check(forms());
   expect(needsGuard.map(key).sort(), "GUARDED, in this spec").toEqual([...GUARDED].sort());
-  // 19, then 21 with the general consent (Phase 2), 23 with the procedure consent (Phase 3), owner 31 Oct 2026.
-  expect(GUARDED).toHaveLength(23);
+  // 19, then 21 with the general consent (Phase 2), 23 with the procedure consent (Phase 3), 25 with the valuables (Phase 4), owner 31 Oct 2026.
+  expect(GUARDED).toHaveLength(25);
   // Every consequential action is still posted by a form somewhere.
   const posted = new Set(forms().flatMap(enterActions));
   expect(Object.keys(CONSEQUENTIAL).filter((a) => !posted.has(a)), "CONSEQUENTIAL actions no form posts").toEqual([]);

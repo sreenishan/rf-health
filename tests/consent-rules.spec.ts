@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { getTableColumns } from "drizzle-orm";
-import { generalConsent, procedureConsent } from "../src/lib/db/schema";
+import { generalConsent, procedureConsent, valuablesItem } from "../src/lib/db/schema";
 import {
   CLINICAL_TEXT_MAX,
   CONSENT_MESSAGES,
@@ -52,6 +52,22 @@ import {
   validateRevocation,
   type ConsentStatus,
   type DecisionInput,
+  VALUABLES_ACK,
+  VALUABLES_MAX_ITEMS,
+  VALUABLES_MESSAGES,
+  VALUABLES_WATERMARK,
+  allCustodyReturned,
+  blankItem,
+  canReturnItem,
+  canVoidValuables,
+  validateReturn,
+  validateValuables,
+  validateVoid,
+  valuablesInput,
+  valuablesNo,
+  valuablesRows,
+  type ItemInput,
+  type ValuablesInput,
 } from "../src/lib/consents";
 import {
   ACTION_SCREENS,
@@ -61,6 +77,9 @@ import {
   PROCEDURE_CONSENT_PRINT_ROLES,
   PROCEDURE_CONSENT_ROLES,
   RECORD_HISTORY_ROLES,
+  VALUABLES_CUSTODIAN_ROLES,
+  VALUABLES_PRINT_ROLES,
+  VALUABLES_VIEW_ROLES,
   canAccess,
   canSeeConsentTab,
   canSeeRecordHistory,
@@ -631,5 +650,285 @@ test.describe("procedure consent rules (Phase 3)", () => {
     expect(record).toMatch(/tab === "consents" && consentSections\.procedureConsent \? await procedureConsentsOf\(p\.id\) : \[\]/);
     const surgeryPage = read("src/app/(app)/surgeries/[id]/page.tsx");
     expect(surgeryPage).toMatch(/showsConsent \? procedureConsentsForSurgery\(s\.id\) : Promise\.resolve\(\[\]\)/);
+  });
+});
+
+/* ── Valuables declaration (Phase 4; B5 and the critic's changes) ───────── */
+
+test.describe("valuables declaration (Phase 4)", () => {
+  const item = (over: Partial<ItemInput> = {}): ItemInput => ({
+    type: "jewellery",
+    description: "Gold chain, about 2 sovereigns",
+    quantity: "1",
+    disposition: "retained_by_patient",
+    receiverName: "",
+    receiverRelationship: "",
+    receiverPhone: "",
+    ...over,
+  });
+  const blank = (): ItemInput => item({ type: "", description: "", quantity: "1", disposition: "" });
+  const declaration = (over: Partial<ValuablesInput> = {}): ValuablesInput => ({
+    version: VALUABLES_ACK.version,
+    signerType: "patient",
+    signerName: "Meenakshi Raghavan",
+    guardianRelationship: "",
+    guardianReason: "",
+    cannotConsent: "",
+    witnessName: "Lakshmi Narayanan",
+    witness2Name: "",
+    signedAt: datetimeLocalValue(new Date(2026, 9, 31, 10, 30)),
+    paperFormRef: "",
+    custodianUserId: "",
+    attested: "on",
+    items: [item(), blank(), blank()],
+    ...over,
+  });
+  const ADULT = { patientAge: 40, now: NOW };
+
+  test("the acknowledgement is a draft with a version id (OD-19); numbering and rows", () => {
+    expect(VALUABLES_ACK.version).toBe("valuables-v1-draft");
+    expect(VALUABLES_ACK.text.startsWith(DRAFT_MARK)).toBe(true);
+    expect(isDraftWording(VALUABLES_ACK.text)).toBe(true);
+    expect(VALUABLES_ACK.text).not.toContain("—");
+    expect(valuablesNo(42)).toBe("VD-000042");
+    expect(valuablesRows(undefined)).toBe(6);
+    expect(valuablesRows("12")).toBe(12);
+    expect(valuablesRows("500")).toBe(VALUABLES_MAX_ITEMS);
+    expect(valuablesRows("0")).toBe(6);
+    expect(valuablesRows("x")).toBe(6);
+    expect(VALUABLES_WATERMARK.voided).toBe("VOIDED – not valid");
+    expect(VALUABLES_WATERMARK.recorded).toBeNull();
+  });
+
+  test("blank rows are ignored; at least one item, at most 30", () => {
+    expect(blankItem(blank())).toBe(true);
+    expect(blankItem(item())).toBe(false);
+    const none = validateValuables(declaration({ items: [blank(), blank()] }), ADULT);
+    expect(none.ok).toBe(false);
+    if (!none.ok) expect(none.errors.items).toBe("List at least one item.");
+    const many = validateValuables(declaration({ items: Array.from({ length: VALUABLES_MAX_ITEMS + 1 }, () => item()) }), ADULT);
+    expect(many.ok).toBe(false);
+    if (!many.ok) expect(many.errors.items).toBe(`List at most ${VALUABLES_MAX_ITEMS} items on one declaration.`);
+    const ok = validateValuables(declaration({ items: [blank(), item(), blank(), item({ type: "watch", description: "Titan watch" })] }), ADULT);
+    expect(ok.ok).toBe(true);
+    if (ok.ok) expect(ok.value.items.map((i) => i.itemType)).toEqual(["jewellery", "watch"]);
+  });
+
+  test("each item: a type, a description, a whole quantity above 0, and who has it now", () => {
+    const err = (i: ItemInput) => {
+      const r = validateValuables(declaration({ items: [blank(), i] }), ADULT);
+      return r.ok ? null : r.errors.item2;
+    };
+    expect(err(item({ type: "" }))).toBe("Item 2: choose the type of item.");
+    expect(err(item({ type: "car" }))).toBe("Item 2: choose the type of item.");
+    expect(err(item({ description: "" }))).toBe("Item 2: describe the item (a cash amount is written here).");
+    for (const q of ["0", "-1", "1.5", "", "abc", "1000"]) {
+      expect(err(item({ quantity: q })), q).toBe("Item 2: the quantity is a whole number from 1 to 999.");
+    }
+    expect(err(item({ disposition: "" }))).toBe("Item 2: choose who has the item now.");
+    expect(err(item({ disposition: "lost" }))).toBe("Item 2: choose who has the item now.");
+    expect(err(item({ quantity: "3" }))).toBeNull();
+  });
+
+  test("an item handed to a relative names the receiver; one in custody names a custodian", () => {
+    const toRelative = validateValuables(declaration({ items: [item({ disposition: "handed_to_relative" })] }), ADULT);
+    expect(toRelative.ok).toBe(false);
+    if (!toRelative.ok) expect(toRelative.errors.item1).toBe("Item 1: enter the name of the relative who received it.");
+    const named = validateValuables(
+      declaration({
+        items: [item({ disposition: "handed_to_relative", receiverName: "Raghavan K", receiverRelationship: "Husband", receiverPhone: "98400 12345" })],
+      }),
+      ADULT
+    );
+    expect(named.ok).toBe(true);
+    if (named.ok) expect(named.value.items[0]).toMatchObject({ receiverName: "Raghavan K", receiverRelationship: "Husband", receiverPhone: "98400 12345" });
+    // A receiver typed against an item the patient keeps is not saved as one.
+    const kept = validateValuables(declaration({ items: [item({ receiverName: "Someone" })] }), ADULT);
+    expect(kept.ok && kept.value.items[0].receiverName).toBeNull();
+    const badPhone = validateValuables(
+      declaration({ items: [item({ disposition: "handed_to_relative", receiverName: "R", receiverPhone: "call me" })] }),
+      ADULT
+    );
+    expect(badPhone.ok).toBe(false);
+
+    const custody = declaration({ items: [item({ type: "cash", description: "Rs 2,000 in notes", disposition: "hospital_custody" })] });
+    const noCustodian = validateValuables(custody, ADULT);
+    expect(noCustodian.ok).toBe(false);
+    if (!noCustodian.ok) expect(noCustodian.errors.custodianUserId).toBe("Choose the staff member who took the items into the hospital's custody.");
+    const withCustodian = validateValuables({ ...custody, custodianUserId: "7" }, ADULT);
+    expect(withCustodian.ok && withCustodian.value.custodianUserId).toBe(7);
+    // No item in custody: no custodian is kept, whatever the field says.
+    const none = validateValuables(declaration({ custodianUserId: "7" }), ADULT);
+    expect(none.ok && none.value.custodianUserId).toBeNull();
+    // The database asks the same: a receiver for a relative, a custodian for custody.
+    const sql = read("drizzle/0017_consents_patient_history.sql");
+    expect(sql).toContain(`CONSTRAINT "valuables_item_receiver_check" CHECK ("disposition" <> 'handed_to_relative' OR coalesce(btrim("receiver_name"), '') <> '')`);
+    expect(sql).toContain(`CONSTRAINT "valuables_item_custodian_check" CHECK ("disposition" <> 'hospital_custody' OR "custodian_user_id" IS NOT NULL)`);
+    expect(getTableColumns(valuablesItem).quantity.notNull).toBe(true);
+  });
+
+  test("who signs: a guardian or staff for a minor or a patient who cannot sign; staff on the patient's behalf need two witnesses", () => {
+    const MINOR = { patientAge: 15, now: NOW };
+    const minor = validateValuables(declaration(), MINOR);
+    expect(minor.ok).toBe(false);
+    if (!minor.ok) expect(minor.errors.signerType).toBe(`The patient's recorded age is 15. Under ${GUARDIAN_AGE}, a guardian or staff sign.`);
+    const guardian = validateValuables(
+      declaration({ signerType: "guardian", signerName: "Raghavan K", guardianRelationship: "Father", guardianReason: "minor" }),
+      MINOR
+    );
+    expect(guardian.ok).toBe(true);
+    const noRelationship = validateValuables(declaration({ signerType: "guardian", signerName: "Raghavan K", guardianReason: "minor" }), MINOR);
+    expect(noRelationship.ok).toBe(false);
+
+    const cannot = validateValuables(declaration({ cannotConsent: "on" }), ADULT);
+    expect(cannot.ok).toBe(false);
+    if (!cannot.ok) expect(cannot.errors.signerType).toBe("The patient is marked as unable to sign. A guardian, or staff with two witnesses, sign.");
+
+    const staff = declaration({ signerType: "staff_on_behalf", signerName: "Sister Mary Joseph", guardianReason: "unconscious", cannotConsent: "on" });
+    const oneWitness = validateValuables(staff, ADULT);
+    expect(oneWitness.ok).toBe(false);
+    if (!oneWitness.ok) expect(oneWitness.errors.witness2Name).toBe("Staff declared this on the patient's behalf: enter a second witness.");
+    const sameTwice = validateValuables({ ...staff, witness2Name: "lakshmi  narayanan" }, ADULT);
+    expect(sameTwice.ok).toBe(false);
+    if (!sameTwice.ok) expect(sameTwice.errors.witness2Name).toBe("The two witnesses must be different people.");
+    const two = validateValuables({ ...staff, witness2Name: "Arul Prakash" }, ADULT);
+    expect(two.ok).toBe(true);
+    if (two.ok) {
+      expect(two.value).toMatchObject({ signerType: "staff_on_behalf", witness2Name: "Arul Prakash", guardianReason: "unconscious", guardianRelationship: null });
+    }
+    // Staff sign only when the patient cannot.
+    const notNeeded = validateValuables({ ...staff, cannotConsent: "", witness2Name: "Arul Prakash" }, ADULT);
+    expect(notNeeded.ok).toBe(false);
+    // The database asks the same of a declaration made on the patient's behalf.
+    expect(read("drizzle/0017_consents_patient_history.sql")).toMatch(
+      /"valuables_declaration_two_witness_check" CHECK \(\s*"signer_type" <> 'staff_on_behalf'\s*OR \(coalesce\(btrim\("witness_name"\), ''\) <> '' AND coalesce\(btrim\("witness2_name"\), ''\) <> ''\)/
+    );
+  });
+
+  test("the witness is not the signer; the time, the attestation and the wording are checked", () => {
+    const same = validateValuables(declaration({ witnessName: " MEENAKSHI raghavan " }), ADULT);
+    expect(same.ok).toBe(false);
+    if (!same.ok) expect(same.errors.witnessName).toBe("The witness must be someone other than the person who signed.");
+    expect(validateValuables(declaration({ witnessName: "" }), ADULT).ok).toBe(false);
+    const future = validateValuables(declaration({ signedAt: datetimeLocalValue(new Date(2026, 9, 31, 12, 0)) }), ADULT);
+    expect(future.ok).toBe(false);
+    if (!future.ok) expect(future.errors.signedAt).toBe("The signing time cannot be in the future.");
+    expect(validateValuables(declaration({ signedAt: datetimeLocalValue(new Date(2026, 9, 29, 10, 0)) }), ADULT).ok).toBe(false);
+    const unattested = validateValuables(declaration({ attested: "" }), ADULT);
+    expect(unattested.ok).toBe(false);
+    if (!unattested.ok) expect(unattested.errors.attested).toBe("Confirm that the list was checked and signed in your presence.");
+    const stale = validateValuables(declaration({ version: "valuables-v0" }), ADULT);
+    expect(stale.ok).toBe(false);
+    if (!stale.ok) expect(Object.keys(stale.errors)).toEqual(["version"]);
+  });
+
+  test("the form is read from item[n].field, past the maximum, so a crafted post with too many rows is refused", () => {
+    const fd = new FormData();
+    fd.set("version", VALUABLES_ACK.version);
+    for (let i = 0; i < VALUABLES_MAX_ITEMS + 2; i++) {
+      fd.set(`item[${i}].type`, "other");
+      fd.set(`item[${i}].description`, `Bag ${i + 1}`);
+      fd.set(`item[${i}].quantity`, "1");
+      fd.set(`item[${i}].disposition`, "retained_by_patient");
+    }
+    const input = valuablesInput(fd);
+    expect(input.items.filter((i) => !blankItem(i))).toHaveLength(VALUABLES_MAX_ITEMS + 2);
+    expect(input.items[3]).toMatchObject({ type: "other", description: "Bag 4", quantity: "1", disposition: "retained_by_patient" });
+    expect(validateValuables(input, ADULT).ok).toBe(false);
+  });
+
+  test("return and void: only an item in custody, on a declaration that stands; a void before any return, with the reason", () => {
+    const recorded = { status: "recorded" as const };
+    expect(canReturnItem(recorded, { disposition: "hospital_custody", returnedAt: null })).toBe(true);
+    expect(canReturnItem(recorded, { disposition: "hospital_custody", returnedAt: NOW })).toBe(false);
+    expect(canReturnItem(recorded, { disposition: "retained_by_patient", returnedAt: null })).toBe(false);
+    expect(canReturnItem(recorded, { disposition: "handed_to_relative", returnedAt: null })).toBe(false);
+    expect(canReturnItem({ status: "voided" }, { disposition: "hospital_custody", returnedAt: null })).toBe(false);
+    expect(canVoidValuables(recorded, [{ returnedAt: null }])).toBe(true);
+    expect(canVoidValuables(recorded, [{ returnedAt: NOW }])).toBe(false);
+    expect(canVoidValuables({ status: "voided" }, [])).toBe(false);
+    expect(canVoidValuables({ status: "returned" }, [])).toBe(false);
+    expect(allCustodyReturned([{ disposition: "retained_by_patient", returnedAt: null }])).toBe(false);
+    expect(
+      allCustodyReturned([
+        { disposition: "hospital_custody", returnedAt: NOW },
+        { disposition: "hospital_custody", returnedAt: null },
+      ])
+    ).toBe(false);
+    expect(
+      allCustodyReturned([
+        { disposition: "hospital_custody", returnedAt: NOW },
+        { disposition: "retained_by_patient", returnedAt: null },
+      ])
+    ).toBe(true);
+    expect(validateReturn({ returnedTo: "", attested: "on" }).ok).toBe(false);
+    expect(validateReturn({ returnedTo: "Raghavan K", attested: "" }).ok).toBe(false);
+    expect(validateReturn({ returnedTo: "Raghavan K", attested: "on" }).ok).toBe(true);
+    const noReason = validateVoid({ reason: "" });
+    expect(noReason.ok).toBe(false);
+    if (!noReason.ok) expect(noReason.errors.reason).toBe("Give the reason the declaration is voided.");
+    expect(validateVoid({ reason: "Listed against the wrong patient" }).ok).toBe(true);
+    for (const m of Object.values(VALUABLES_MESSAGES)) expect(m).not.toContain("—");
+  });
+
+  test("who may do what (B5): front desk and nurses record and return, a nurse voids; doctors view; medical records and the administrator view and print", () => {
+    expect([...ACTION_ROLES.recordValuables].sort()).toEqual(["front_desk", "nurse"]);
+    expect([...ACTION_ROLES.returnValuablesItem].sort()).toEqual(["front_desk", "nurse"]);
+    expect([...ACTION_ROLES.voidValuables]).toEqual(["nurse"]);
+    for (const a of ["recordValuables", "returnValuablesItem", "voidValuables"] as const) {
+      expect((CLINICAL_ACTIONS as readonly string[]).includes(a), a).toBe(true);
+      expect(canAct("admin", a), `${a}: the administrator is refused`).toBe(false);
+    }
+    expect([...VALUABLES_VIEW_ROLES].sort()).toEqual(["admin", "doctor", "front_desk", "mrd", "nurse"]);
+    expect([...VALUABLES_PRINT_ROLES].sort()).toEqual(["admin", "front_desk", "mrd", "nurse"]);
+    expect([...VALUABLES_CUSTODIAN_ROLES].sort()).toEqual(["front_desk", "nurse"]);
+    expect(ACTION_SCREENS.find((s) => s.pattern.test("/patients/7/valuables/new"))?.action).toBe("recordValuables");
+    for (const role of ROLES) {
+      const views = (VALUABLES_VIEW_ROLES as readonly string[]).includes(role);
+      expect(canAccess(role, "/valuables/12"), `${role} opens a declaration`).toBe(views);
+      expect(canAccess(role, "/print/valuables-receipt/12"), `${role} prints a receipt`).toBe((VALUABLES_PRINT_ROLES as readonly string[]).includes(role));
+      expect(canAccess(role, "/patients/7/valuables/new"), `${role} opens Record Valuables`).toBe(["front_desk", "nurse"].includes(role));
+      expect(consentTabSections(role).valuables, `${role}: the valuables section`).toBe(views);
+    }
+    // The consent forms' print rules are unchanged.
+    expect(canAccess("doctor", "/print/consent-general/12")).toBe(true);
+    expect(canAccess("front_desk", "/print/consent-procedure/12")).toBe(false);
+  });
+
+  test("valuables writes: role check first, the token claimed before the first write, the patient re-checked, the audit row in the transaction; the receipt writes nothing", () => {
+    const ACTIONS = read("src/app/actions/consents.ts");
+    const body = (name: string) => {
+      const from = ACTIONS.indexOf(`export async function ${name}(`);
+      expect(from, name).toBeGreaterThan(-1);
+      const rest = ACTIONS.slice(from + 10);
+      const next = rest.indexOf("\nexport async function");
+      return ACTIONS.slice(from, next === -1 ? undefined : from + 10 + next);
+    };
+    const roles: Record<string, string> = {
+      recordValuables: '["front_desk", "nurse"]',
+      returnValuablesItem: '["front_desk", "nurse"]',
+      voidValuables: '["nurse"]',
+    };
+    for (const [name, r] of Object.entries(roles)) {
+      const b = body(name);
+      expect(b.split("\n")[1], name).toBe(`  const user = await authorize(${r}, "${name}");`);
+      expect(b, name).toContain(`submissionOf(fd, "${name}", user.id)`);
+      const claim = b.indexOf("await claimSubmission(tx, sent);");
+      expect(claim, name).toBeGreaterThan(-1);
+      const firstWrite = b.search(/\.(insert|update)\((valuablesDeclaration|valuablesItem|auditLog)\)/);
+      expect(firstWrite, `${name}: the first write comes after the claim`).toBeGreaterThan(claim);
+      expect(b, name).toContain("tx.insert(auditLog)");
+      expect(b, name).not.toContain("recordAudit(");
+    }
+    expect(body("recordValuables")).toContain("stay.patientId !== patientId");
+    for (const name of ["returnValuablesItem", "voidValuables"]) expect(body(name), name).toContain("locked.row.patientId !== patientId");
+
+    const print = read("src/app/(print)/print/valuables-receipt/[id]/page.tsx");
+    expect(print).toContain("await requirePageAccess();");
+    expect(print).toMatch(/<RecordPrint action=\{recordConsentPrinted\} fields=\{\{ kind: "valuables"/);
+    expect(print).not.toMatch(/\.insert\(|\.update\(|db\.transaction|recordConsentPrinted\(/);
+    expect(print).toContain("notFound()");
+    const record = read("src/app/(app)/patients/[id]/page.tsx");
+    expect(record).toMatch(/tab === "consents" && consentSections\.valuables \? await valuablesOf\(p\.id\) : \[\]/);
   });
 });
