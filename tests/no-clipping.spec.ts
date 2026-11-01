@@ -1051,6 +1051,8 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
     { role: "doctor", path: "/doctor/inpatients" },
     { role: "nurse", path: "/nurse/inpatients" },
     { role: "front_desk", path: "/follow-ups?view=all" },
+    // Screen fixes (1 Nov 2026): the Appointments List view, a table from 660px of its box with long names wrapped.
+    { role: "front_desk", path: "/appointments?view=list&range=next7" },
   ];
 
   for (const { role, path } of BATCH8_LISTS) {
