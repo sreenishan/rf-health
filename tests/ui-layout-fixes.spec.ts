@@ -685,14 +685,14 @@ test("UI-09: a record tab's focus ring is drawn inside the tab, so the strip nev
   expect(ring.width + ring.offset, "the ring sits within the tab's own box").toBeLessThanOrEqual(0);
 });
 
-test("UI-09: all eight record tabs show on one row at 1440, the current one included", async ({ page }) => {
+test("UI-09: all nine record tabs show on one row at 1440, the current one included (Consents & History added, OD-12)", async ({ page }) => {
   await signInAs(page, "front_desk");
   const record = await firstPatientRecord(page);
-  for (const tab of ["", "?tab=history", "?tab=documents"]) {
+  for (const tab of ["", "?tab=consents", "?tab=history", "?tab=documents"]) {
     await page.goto(record + tab);
     const nav = page.locator("[data-record-tabs]");
     const tabs = nav.getByRole("link");
-    await expect(tabs).toHaveCount(8);
+    await expect(tabs).toHaveCount(9);
     expect(await nav.evaluate((el) => el.scrollWidth <= el.clientWidth), "no tab hidden past the edge").toBe(true);
     const tops = new Set<number>();
     const navBox = (await nav.boundingBox())!;
@@ -717,7 +717,7 @@ for (const size of [
     await page.goto(`${record}?tab=history`);
     const nav = page.locator("[data-record-tabs]");
     const tabs = nav.getByRole("link");
-    await expect(tabs).toHaveCount(8);
+    await expect(tabs).toHaveCount(9);
     for (const t of await tabs.all()) await expect(t).toBeInViewport({ ratio: 1 });
   });
 }

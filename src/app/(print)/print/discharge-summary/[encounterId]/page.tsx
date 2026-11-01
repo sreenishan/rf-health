@@ -13,6 +13,7 @@ import {
   patient,
   ward, first } from "@/lib/db";
 import { AllergyPrintLine } from "@/components/allergy-status";
+import { allergySummaryOf } from "@/lib/patient-allergies";
 import { bedDays } from "@/lib/money";
 import { documentSignedByText, signerOf, signersById } from "@/lib/signers";
 import { ageSex, fmtDate, fmtDateTime } from "@/lib/utils";
@@ -121,6 +122,8 @@ export default async function DischargeSummaryDocument({
   const dischargedAt = adm.dischargedAt ?? new Date();
   const stay = bedDays(adm.admittedAt, dischargedAt);
   const allergies = pt.allergies?.trim();
+  // The allergy list merged with the registration text (consents plan B6), each with its verification words.
+  const allergySummary = await allergySummaryOf(pt);
   const payload = summary?.payload ?? {};
 
   return (
@@ -173,7 +176,7 @@ export default async function DischargeSummaryDocument({
 
       {/* Red only when the text names an allergy (the shared rule in
           @/lib/allergy); "Nil known" and "Not recorded" print plainly. */}
-      <AllergyPrintLine allergies={allergies} />
+      <AllergyPrintLine allergies={allergies} summary={allergySummary} />
 
       {/* ── The six sections captured at discharge ──────────────────────── */}
       {DISCHARGE_FIELDS.filter((f) => payload[f.key]).map((f) => (

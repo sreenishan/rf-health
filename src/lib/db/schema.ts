@@ -1,4 +1,4 @@
-import { pgTable, integer, text, boolean, jsonb, serial, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, integer, text, boolean, jsonb, serial, timestamp, date, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { SpecialtyField } from "../templates/specialty-fields";
 
 /**
@@ -1021,3 +1021,306 @@ export const formSubmission = pgTable("form_submission", {
 });
 
 export type FormSubmission = typeof formSubmission.$inferSelect;
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * CONSENTS AND PATIENT HISTORY (migration 0017; owner approval of 31 Oct 2026)
+ * Additive: ten new tables beside patient_consent (registration), which is
+ * unchanged, as are patient.allergies and prescription. Statuses move forward
+ * through *_event and *_revision rows; nothing is deleted. "Expired" is never
+ * stored: it is worked out when read, from valid_until.
+ *
+ * Signatures are wet ink on the printed form (OD-3): these rows keep who signed
+ * (patient or guardian), the witness, when, the staff login that attested
+ * "signed in my presence" and the MRD reference of the paper original.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** Consent statuses stored for general and procedure consents. */
+export const CONSENT_STORED_STATUSES = ["pending", "accepted", "declined", "revoked", "superseded"] as const;
+export type ConsentStoredStatus = (typeof CONSENT_STORED_STATUSES)[number];
+
+/**
+ * General consent: consultation, examination, routine treatment and storage of
+ * information. One live (pending or accepted) row per patient; re-consent marks
+ * the old row superseded and the new row points back at it (`supersedesId`).
+ */
+export const generalConsent = pgTable("general_consent", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull().references(() => patient.id),
+  encounterId: integer("encounter_id").references(() => encounter.id),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  createdBy: integer("created_by").notNull().references(() => appUser.id),
+  signerType: text("signer_type", { enum: ["patient", "guardian"] }),
+  signerName: text("signer_name"),
+  guardianRelationship: text("guardian_relationship"),
+  /** Why a guardian signed: minor, unconscious, lacks capacity. */
+  guardianReason: text("guardian_reason"),
+  /** The patient's recorded age when the consent was signed, and whether they were marked as lacking capacity (OD-20). */
+  patientAgeAtSigning: integer("patient_age_at_signing"),
+  lacksCapacity: boolean("lacks_capacity"),
+  witnessName: text("witness_name"),
+  witnessUserId: integer("witness_user_id").references(() => appUser.id),
+  signedAt: ts("signed_at"),
+  /** The staff login that confirmed "signed in my presence on the printed form". */
+  attestedBy: integer("attested_by").references(() => appUser.id),
+  /** MRD file reference of the wet-ink original. */
+  paperFormRef: text("paper_form_ref"),
+  consentVersion: text("consent_version").notNull(),
+  /** The wording verbatim, as shown when the consent was created. */
+  consentText: text("consent_text").notNull(),
+  scope: jsonb("scope")
+    .$type<{ consultation_examination: boolean; routine_treatment: boolean; information_storage: boolean }>()
+    .notNull(),
+  status: text("status", { enum: CONSENT_STORED_STATUSES }).notNull().default("pending"),
+  validUntil: ts("valid_until"),
+  decidedAt: ts("decided_at"),
+  decidedBy: integer("decided_by").references(() => appUser.id),
+  declineReason: text("decline_reason"),
+  revokedAt: ts("revoked_at"),
+  revokedBy: integer("revoked_by").references(() => appUser.id),
+  revokeReason: text("revoke_reason"),
+  revocationSignerName: text("revocation_signer_name"),
+  supersedesId: integer("supersedes_id").references((): AnyPgColumn => generalConsent.id),
+});
+
+/**
+ * Consent for one surgery case (OD-11), written by a doctor. A separate table,
+ * so a general consent can never stand in for it. Its surgery belongs to the
+ * same patient (composite foreign key in 0017). The clinical text is never
+ * edited: a correction is a new consent.
+ */
+export const procedureConsent = pgTable("procedure_consent", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull().references(() => patient.id),
+  encounterId: integer("encounter_id").references(() => encounter.id),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  createdBy: integer("created_by").notNull().references(() => appUser.id),
+  signerType: text("signer_type", { enum: ["patient", "guardian"] }),
+  signerName: text("signer_name"),
+  guardianRelationship: text("guardian_relationship"),
+  guardianReason: text("guardian_reason"),
+  patientAgeAtSigning: integer("patient_age_at_signing"),
+  lacksCapacity: boolean("lacks_capacity"),
+  witnessName: text("witness_name"),
+  witnessUserId: integer("witness_user_id").references(() => appUser.id),
+  signedAt: ts("signed_at"),
+  attestedBy: integer("attested_by").references(() => appUser.id),
+  paperFormRef: text("paper_form_ref"),
+  surgeryId: integer("surgery_id").notNull().references(() => surgery.id),
+  /** surgery.procedure_name when the consent was written. */
+  procedureName: text("procedure_name").notNull(),
+  purpose: text("purpose").notNull(),
+  benefits: text("benefits").notNull(),
+  risks: text("risks").notNull(),
+  alternatives: text("alternatives").notNull(),
+  patientQuestions: text("patient_questions"),
+  answersGiven: text("answers_given"),
+  consentVersion: text("consent_version").notNull(),
+  consentText: text("consent_text").notNull(),
+  doctorUserId: integer("doctor_user_id").notNull().references(() => appUser.id),
+  doctorSignedAt: ts("doctor_signed_at"),
+  interpreterName: text("interpreter_name"),
+  status: text("status", { enum: CONSENT_STORED_STATUSES }).notNull().default("pending"),
+  validUntil: ts("valid_until"),
+  decidedAt: ts("decided_at"),
+  decidedBy: integer("decided_by").references(() => appUser.id),
+  declineReason: text("decline_reason"),
+  revokedAt: ts("revoked_at"),
+  revokedBy: integer("revoked_by").references(() => appUser.id),
+  revokeReason: text("revoke_reason"),
+  revocationSignerName: text("revocation_signer_name"),
+  supersedesId: integer("supersedes_id").references((): AnyPgColumn => procedureConsent.id),
+});
+
+/**
+ * Every move of a general or procedure consent, every doctor's signature and
+ * every print (OD-13), with who and when. Exactly one of the two consent ids is
+ * set, the one `consentKind` names. Only ever inserted.
+ */
+export const consentEvent = pgTable("consent_event", {
+  id: serial("id").primaryKey(),
+  consentKind: text("consent_kind", { enum: ["general", "procedure"] }).notNull(),
+  generalConsentId: integer("general_consent_id").references(() => generalConsent.id),
+  procedureConsentId: integer("procedure_consent_id").references(() => procedureConsent.id),
+  event: text("event", {
+    enum: ["created", "signed", "accepted", "declined", "revoked", "superseded", "printed"],
+  }).notNull(),
+  fromStatus: text("from_status", { enum: CONSENT_STORED_STATUSES }),
+  toStatus: text("to_status", { enum: CONSENT_STORED_STATUSES }).notNull(),
+  reason: text("reason"),
+  detail: jsonb("detail").$type<Record<string, unknown>>(),
+  at: ts("at").notNull().defaultNow(),
+  byUser: integer("by_user").notNull().references(() => appUser.id),
+});
+
+/** Jewellery and valuables declared by (or for) a patient, with a printable receipt. */
+export const valuablesDeclaration = pgTable("valuables_declaration", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull().references(() => patient.id),
+  encounterId: integer("encounter_id").references(() => encounter.id),
+  admissionId: integer("admission_id").references(() => admission.id),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  createdBy: integer("created_by").notNull().references(() => appUser.id),
+  /** staff_on_behalf: an unconscious or incapable patient; two witnesses then. */
+  signerType: text("signer_type", { enum: ["patient", "guardian", "staff_on_behalf"] }).notNull(),
+  signerName: text("signer_name").notNull(),
+  guardianRelationship: text("guardian_relationship"),
+  guardianReason: text("guardian_reason"),
+  witnessName: text("witness_name"),
+  witness2Name: text("witness2_name"),
+  witnessUserId: integer("witness_user_id").references(() => appUser.id),
+  signedAt: ts("signed_at").notNull(),
+  attestedBy: integer("attested_by").notNull().references(() => appUser.id),
+  paperFormRef: text("paper_form_ref"),
+  acknowledgementVersion: text("acknowledgement_version").notNull(),
+  acknowledgementText: text("acknowledgement_text").notNull(),
+  status: text("status", { enum: ["recorded", "returned", "voided"] }).notNull().default("recorded"),
+  voidedAt: ts("voided_at"),
+  voidedBy: integer("voided_by").references(() => appUser.id),
+  voidReason: text("void_reason"),
+});
+
+/** One declared item. Inserted with its declaration; only a return is recorded on it later. */
+export const valuablesItem = pgTable("valuables_item", {
+  id: serial("id").primaryKey(),
+  declarationId: integer("declaration_id").notNull().references(() => valuablesDeclaration.id),
+  itemType: text("item_type", { enum: ["jewellery", "watch", "phone", "cash", "card", "document", "other"] }).notNull(),
+  /** As described; a cash amount is written here (no money arithmetic). */
+  description: text("description").notNull(),
+  quantity: integer("quantity").notNull(),
+  disposition: text("disposition", { enum: ["retained_by_patient", "handed_to_relative", "hospital_custody"] }).notNull(),
+  receiverName: text("receiver_name"),
+  receiverRelationship: text("receiver_relationship"),
+  receiverPhone: text("receiver_phone"),
+  /** The login that took an item into the hospital's custody. */
+  custodianUserId: integer("custodian_user_id").references(() => appUser.id),
+  returnedAt: ts("returned_at"),
+  returnedTo: text("returned_to"),
+  returnedBy: integer("returned_by").references(() => appUser.id),
+});
+
+/** Who reported an allergy or medicine. An allergy may also be legacy_registration (a doctor's conversion of patient.allergies). */
+export const HISTORY_SOURCES = ["patient", "guardian", "staff_observed"] as const;
+export const VERIFICATION_STATES = ["unverified", "verified", "refuted"] as const;
+
+/**
+ * One allergy, who reported it and whether a doctor verified it. Unverified is
+ * never shown as verified; a material edit resets verification. Never deleted:
+ * a mistake is marked entered_in_error. One active row per substance key.
+ */
+export const patientAllergy = pgTable("patient_allergy", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull().references(() => patient.id),
+  encounterId: integer("encounter_id").references(() => encounter.id),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  createdBy: integer("created_by").notNull().references(() => appUser.id),
+  allergyType: text("allergy_type", { enum: ["drug", "food", "environmental", "other"] }).notNull(),
+  substance: text("substance").notNull(),
+  /** Lower-cased, whitespace-collapsed substance, for de-duplication and matching. */
+  substanceKey: text("substance_key").notNull(),
+  drugId: integer("drug_id").references(() => drug.id),
+  reaction: text("reaction"),
+  severity: text("severity", { enum: ["mild", "moderate", "severe", "life_threatening", "unknown"] })
+    .notNull()
+    .default("unknown"),
+  onsetDate: date("onset_date", { mode: "string" }),
+  status: text("status", { enum: ["active", "inactive", "entered_in_error"] }).notNull().default("active"),
+  source: text("source", { enum: [...HISTORY_SOURCES, "legacy_registration"] }).notNull(),
+  reportedByName: text("reported_by_name"),
+  verification: text("verification", { enum: VERIFICATION_STATES }).notNull().default("unverified"),
+  verifiedBy: integer("verified_by").references(() => appUser.id),
+  verifiedAt: ts("verified_at"),
+  doctorNotes: text("doctor_notes"),
+  /** The exact patient.allergies text a legacy conversion was made from. */
+  legacyTextSnapshot: text("legacy_text_snapshot"),
+  updatedAt: ts("updated_at"),
+  updatedBy: integer("updated_by").references(() => appUser.id),
+});
+
+/** The values of an allergy row before an edit, with why and who. Only ever inserted. */
+export const patientAllergyRevision = pgTable("patient_allergy_revision", {
+  id: serial("id").primaryKey(),
+  allergyId: integer("allergy_id").notNull().references(() => patientAllergy.id),
+  snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull(),
+  reason: text("reason").notNull(),
+  at: ts("at").notNull().defaultNow(),
+  byUser: integer("by_user").notNull().references(() => appUser.id),
+});
+
+/** Medicines the patient takes or took, apart from this hospital's prescriptions (OD-16). */
+export const medicationHistory = pgTable("medication_history", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull().references(() => patient.id),
+  encounterId: integer("encounter_id").references(() => encounter.id),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  createdBy: integer("created_by").notNull().references(() => appUser.id),
+  drugName: text("drug_name").notNull(),
+  drugId: integer("drug_id").references(() => drug.id),
+  dose: text("dose"),
+  frequency: text("frequency"),
+  route: text("route", { enum: ["oral", "iv", "im", "sc", "inhaled", "topical", "other"] }),
+  startDate: date("start_date", { mode: "string" }),
+  endDate: date("end_date", { mode: "string" }),
+  /** An outside prescriber, as entered. */
+  prescriberText: text("prescriber_text"),
+  status: text("status", { enum: ["current", "discontinued", "entered_in_error"] }).notNull().default("current"),
+  discontinuedReason: text("discontinued_reason"),
+  source: text("source", { enum: HISTORY_SOURCES }).notNull(),
+  verification: text("verification", { enum: VERIFICATION_STATES }).notNull().default("unverified"),
+  verifiedBy: integer("verified_by").references(() => appUser.id),
+  verifiedAt: ts("verified_at"),
+  updatedAt: ts("updated_at"),
+  updatedBy: integer("updated_by").references(() => appUser.id),
+});
+
+/** The values of a medication history row before an edit. Only ever inserted. */
+export const medicationHistoryRevision = pgTable("medication_history_revision", {
+  id: serial("id").primaryKey(),
+  medicationId: integer("medication_id").notNull().references(() => medicationHistory.id),
+  snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull(),
+  reason: text("reason").notNull(),
+  at: ts("at").notNull().defaultNow(),
+  byUser: integer("by_user").notNull().references(() => appUser.id),
+});
+
+/**
+ * How the patient agrees to receive reports (OD-6). The choice is recorded
+ * only: nothing is sent. A message channel's contact is the one on file.
+ */
+export const reportDeliveryConsent = pgTable("report_delivery_consent", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull().references(() => patient.id),
+  encounterId: integer("encounter_id").references(() => encounter.id),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  createdBy: integer("created_by").notNull().references(() => appUser.id),
+  scope: text("scope", { enum: ["lab", "radiology", "all"] }).notNull(),
+  method: text("method", {
+    enum: ["collect_in_person", "registered_mobile_sms_link", "registered_email", "patient_portal"],
+  }).notNull(),
+  contactSnapshot: text("contact_snapshot"),
+  status: text("status", { enum: ["active", "revoked"] }).notNull().default("active"),
+  consentVersion: text("consent_version").notNull(),
+  consentText: text("consent_text").notNull(),
+  signerType: text("signer_type", { enum: ["patient", "guardian"] }).notNull(),
+  signerName: text("signer_name").notNull(),
+  guardianRelationship: text("guardian_relationship"),
+  guardianReason: text("guardian_reason"),
+  /** The patient's recorded age when it was signed, and whether they were marked as lacking capacity (OD-20). */
+  patientAgeAtSigning: integer("patient_age_at_signing").notNull(),
+  lacksCapacity: boolean("lacks_capacity").notNull(),
+  signedAt: ts("signed_at").notNull(),
+  attestedBy: integer("attested_by").notNull().references(() => appUser.id),
+  revokedAt: ts("revoked_at"),
+  revokedBy: integer("revoked_by").references(() => appUser.id),
+  revokeReason: text("revoke_reason"),
+});
+
+export type GeneralConsent = typeof generalConsent.$inferSelect;
+export type ProcedureConsent = typeof procedureConsent.$inferSelect;
+export type ConsentEvent = typeof consentEvent.$inferSelect;
+export type ValuablesDeclaration = typeof valuablesDeclaration.$inferSelect;
+export type ValuablesItem = typeof valuablesItem.$inferSelect;
+export type PatientAllergy = typeof patientAllergy.$inferSelect;
+export type PatientAllergyRevision = typeof patientAllergyRevision.$inferSelect;
+export type MedicationHistory = typeof medicationHistory.$inferSelect;
+export type MedicationHistoryRevision = typeof medicationHistoryRevision.$inferSelect;
+export type ReportDeliveryConsent = typeof reportDeliveryConsent.$inferSelect;

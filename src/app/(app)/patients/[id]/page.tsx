@@ -6,6 +6,7 @@ import {
   CalendarPlus,
   ClipboardList,
   ClipboardPlus,
+  FileSignature,
   FileText,
   FlaskConical,
   History,
@@ -31,10 +32,17 @@ import {
   patient,
   prescription,
   ward, first } from "@/lib/db";
-import { BloodGroupChip, NIL_KNOWN, NOT_RECORDED, allergyState } from "@/components/allergy-status";
+import { AllergyItems, BloodGroupChip, NIL_KNOWN, NOT_RECORDED } from "@/components/allergy-status";
+import { allergySummaryOf } from "@/lib/patient-allergies";
+import type { AllergySummary } from "@/lib/allergy-list";
 import { ENCOUNTER_STATUS_ORDER, LAB_ORDER_STATUS, RADIOLOGY_STATUS, type EncounterStatus } from "@/lib/constants";
 import { OpenConsultationLink } from "@/components/open-consultation-link";
 import { canAccess, requirePageAccess } from "@/lib/auth";
+import { canSeeConsentTab, canSeeRecordHistory, canViewConsents, consentTabSections } from "@/lib/access";
+import { generalConsentsOf, procedureConsentsOf, reportDeliveryOf, valuablesOf } from "@/app/(app)/consents/_lib/queries";
+import { GeneralConsentSection, ProcedureConsentSection, ReportDeliverySection, ValuablesSection } from "@/app/(app)/consents/_lib/ui";
+import { allergiesOf, medicationsOf } from "@/app/(app)/consents/_lib/history";
+import { AllergySection, MedicationSection } from "@/app/(app)/consents/_lib/history-ui";
 import { canAct } from "@/lib/action-roles";
 import { auditEntries } from "@/lib/audit";
 import { registrationConsent, type ConsentOnRecord } from "@/lib/consent";
@@ -85,6 +93,13 @@ export const dynamic = "force-dynamic";
  *                   released, a radiology report's addenda beneath it
  *   Follow-ups      reviews consultants asked for, and how each was kept
  *   Surgeries       every surgery planned, scheduled, completed or cancelled
+ *   Consents & History
+ *                   the allergy list and medication history (Phase 5;
+ *                   pharmacy is shown these two only), the general consent,
+ *                   the procedure consents, the
+ *                   valuables declarations and the report delivery
+ *                   consents (Phase 7), with their history (OD-12; only to the
+ *                   roles consentTabSections shows a section, in @/lib/access)
  *   Documents       every printable document that exists for this patient
  *   History         every correction made to this patient's records
  *
@@ -105,10 +120,27 @@ const TABS = [
   { key: "investigations", label: "Investigations", icon: FlaskConical },
   { key: "follow-ups", label: "Follow-ups", icon: CalendarCheck },
   { key: "surgeries", label: "Surgeries", icon: Scissors },
+  { key: "consents", label: "Consents & History", icon: FileSignature },
   { key: "documents", label: "Documents", icon: FileText },
   { key: "history", label: "History", icon: History },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
+
+/**
+ * The tabs a role is shown (OD-12): Consents & History only to a role with a
+ * section on it (consentTabSections); History, the record's corrections, not
+ * to the lab, radiology, billing or insurance desks (OD-12b,
+ * RECORD_HISTORY_ROLES). A tab a role is not shown is never rendered for it
+ * either: ?tab= naming it opens the Overview, and its data is not read.
+ */
+function tabsFor(role: string): readonly (typeof TABS)[number][] {
+  return TABS.filter(
+    (t) => (t.key !== "consents" || canSeeConsentTab(role)) && (t.key !== "history" || canSeeRecordHistory(role))
+  );
+}
+
+/** Audit entities about consents: left out of the History tab for a role that may not view consents. */
+const CONSENT_ENTITIES = new Set(["general_consent", "procedure_consent", "valuables_declaration", "report_delivery_consent"]);
 
 const RADIOLOGY_TONE: Record<string, Tone> = { ordered: "neutral", performed: "info", reported: "ok" };
 
@@ -130,7 +162,8 @@ export default async function PatientProfilePage({
   const { tab: rawTab } = await searchParams;
   const patientId = parseId(id);
   if (!patientId) notFound();
-  const tab: TabKey = TABS.some((t) => t.key === rawTab) ? (rawTab as TabKey) : "overview";
+  const tabs = tabsFor(me.role);
+  const tab: TabKey = tabs.some((t) => t.key === rawTab) ? (rawTab as TabKey) : "overview";
 
   const p = await db.select().from(patient).where(eq(patient.id, patientId)).then(first);
   if (!p) notFound();
@@ -261,7 +294,11 @@ export default async function PatientProfilePage({
   docs.sort((a, b) => b.at.getTime() - a.at.getTime());
   const anyOpenBill = docs.some((d) => d.openHref);
 
-  const history = await auditEntries({ patientId: p.id });
+  // History (OD-12b): read only for a role shown the tab; a role that may not
+  // view consents (pharmacy) is not shown their entries either.
+  const history = canSeeRecordHistory(me.role)
+    ? (await auditEntries({ patientId: p.id })).filter((h) => canViewConsents(me.role) || !CONSENT_ENTITIES.has(h.entity))
+    : [];
   const consent = tab === "overview" ? await registrationConsent(p.id) : null;
   const followUps = await followUpsForPatient(p.id);
   // Every role reaches this record, so each control is offered only to the
@@ -280,6 +317,17 @@ export default async function PatientProfilePage({
   const canPlanSurgery =
     canAct(me.role, "planSurgery") && canAccess(me.role, "/surgeries/new") && (await plannableSurgeons()).length > 0;
   const canOpenSurgeries = canAccess(me.role, "/surgeries");
+  // Consents & History (OD-12): read only for a role shown the section, and only on that tab.
+  const consentSections = consentTabSections(me.role);
+  const generalConsents = tab === "consents" && consentSections.generalConsent ? await generalConsentsOf(p.id) : [];
+  const procedureConsents = tab === "consents" && consentSections.procedureConsent ? await procedureConsentsOf(p.id) : [];
+  const valuables = tab === "consents" && consentSections.valuables ? await valuablesOf(p.id) : [];
+  const reportDeliveries = tab === "consents" && consentSections.reportDelivery ? await reportDeliveryOf(p.id) : [];
+  // Phase 5: the allergy list (with the registration text, labelled) and the medication history.
+  const allergyRows = tab === "consents" && consentSections.allergies ? await allergiesOf(p.id) : [];
+  const allergyMerged = (tab === "consents" && consentSections.allergies) || tab === "overview" ? await allergySummaryOf(p) : null;
+  const medications = tab === "consents" && consentSections.medications ? await medicationsOf(p.id) : [];
+  const canAddAllergy = canAct(me.role, "addAllergy") && canAccess(me.role, `/patients/${p.id}/allergies/new`);
 
   const counts: Record<TabKey, number | null> = {
     overview: null,
@@ -288,6 +336,7 @@ export default async function PatientProfilePage({
     investigations: labs.length + imaging.length,
     "follow-ups": followUps.length,
     surgeries: surgeries.length,
+    consents: null,
     documents: docs.length,
     history: history.length,
   };
@@ -343,7 +392,7 @@ export default async function PatientProfilePage({
         density="compact"
         wrap
         pendingIndicator
-        items={TABS.map((t) => ({
+        items={tabs.map((t) => ({
           href: t.key === "overview" ? `/patients/${p.id}` : `/patients/${p.id}?tab=${t.key}`,
           label: t.label,
           icon: t.icon,
@@ -367,6 +416,7 @@ export default async function PatientProfilePage({
           canOpenBeds={canOpenBeds}
           canEdit={canEdit}
           consent={consent}
+          allergySummary={allergyMerged!}
         />
       )}
 
@@ -731,6 +781,52 @@ export default async function PatientProfilePage({
         />
       )}
 
+      {tab === "consents" && (
+        <div className="flex flex-col gap-stack">
+          {consentSections.allergies && (
+            <AllergySection
+              patientId={p.id}
+              rows={allergyRows}
+              legacy={allergyMerged?.legacy ?? null}
+              canAdd={canAddAllergy}
+              canConvert={canAddAllergy && me.role === "doctor"}
+            />
+          )}
+          {consentSections.medications && (
+            <MedicationSection
+              patientId={p.id}
+              rows={medications}
+              canAdd={canAct(me.role, "addMedicationHistory") && canAccess(me.role, `/patients/${p.id}/medications/new`)}
+            />
+          )}
+          {consentSections.generalConsent && (
+            <GeneralConsentSection
+              patientId={p.id}
+              rows={generalConsents}
+              canCreate={canAct(me.role, "createGeneralConsent") && canAccess(me.role, `/patients/${p.id}/consents/general/new`)}
+              canPrint={canAccess(me.role, "/print/consent-general/0")}
+            />
+          )}
+          {consentSections.procedureConsent && (
+            <ProcedureConsentSection rows={procedureConsents} canOpenSurgery={canAccess(me.role, "/surgeries/0")} />
+          )}
+          {consentSections.valuables && (
+            <ValuablesSection
+              patientId={p.id}
+              rows={valuables}
+              canCreate={canAct(me.role, "recordValuables") && canAccess(me.role, `/patients/${p.id}/valuables/new`)}
+            />
+          )}
+          {consentSections.reportDelivery && (
+            <ReportDeliverySection
+              patientId={p.id}
+              rows={reportDeliveries}
+              canCreate={canAct(me.role, "recordReportDeliveryConsent") && canAccess(me.role, `/patients/${p.id}/report-delivery/new`)}
+            />
+          )}
+        </div>
+      )}
+
       {tab === "history" && (
         <Panel title="History" note={<>Corrections to this patient&rsquo;s records, newest first</>} bodyClassName="p-0">
           <AuditTrail
@@ -968,6 +1064,7 @@ function Overview({
   canOpenBeds,
   canEdit,
   consent,
+  allergySummary,
 }: {
   p: typeof patient.$inferSelect;
   encounters: EncounterRow[];
@@ -984,6 +1081,8 @@ function Overview({
   canEdit: boolean;
   /** Registration consent on record, or null: shown as "Consent not recorded". */
   consent: ConsentOnRecord | null;
+  /** The allergy list merged with the registration text (Phase 5, B6): the Clinical Flags read it. */
+  allergySummary: AllergySummary;
 }) {
   // A visit closed as Entered in Error or Left Without Being Seen was never a
   // visit seen: it is listed with its closure, not counted here.
@@ -995,7 +1094,7 @@ function Overview({
   const firstSeen = seen[seen.length - 1]?.startedAt;
   const departments = [...new Set(seen.map((e) => e.department))];
   const allergies = p.allergies?.trim();
-  const allergy = allergyState(allergies);
+  const allergy = allergySummary.state;
 
   // An OPD visit still moving through today's clinic.
   const activeOpd = encounters.find(
@@ -1110,7 +1209,9 @@ function Overview({
                   className="mt-[2px] flex items-start gap-[6px] rounded-control border border-critical-border bg-critical-soft px-[10px] py-[8px] text-label font-medium text-critical"
                 >
                   <TriangleAlert size={13} strokeWidth={2.5} aria-hidden className="mt-[2px] shrink-0" />
-                  <span className="min-w-0 break-words">{allergies}</span>
+                  <span className="min-w-0 break-words">
+                    <AllergyItems summary={allergySummary} />
+                  </span>
                 </p>
               ) : allergy === "none-known" ? (
                 <p className="mt-[2px]">

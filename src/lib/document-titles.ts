@@ -1,6 +1,21 @@
 import type { Metadata } from "next";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
-import { admission, db, encounter, first, labOrder, labResult, labSample, radiologyOrder, radiologyReport } from "@/lib/db";
+import {
+  admission,
+  db,
+  encounter,
+  first,
+  generalConsent,
+  labOrder,
+  labResult,
+  labSample,
+  procedureConsent,
+  radiologyOrder,
+  radiologyReport,
+  reportDeliveryConsent,
+  valuablesDeclaration,
+} from "@/lib/db";
+import { generalConsentNo, procedureConsentNo, reportDeliveryNo, valuablesNo } from "@/lib/consents";
 import { getCurrentUser } from "@/lib/auth";
 import { canAccess } from "@/lib/access";
 import { billNo, STATUS_BILLED } from "@/lib/billing";
@@ -93,4 +108,44 @@ export function radiologyReportTitle(raw: string): Promise<Metadata> {
       .then(first);
     return row ? `Radiology Report · ${row.studyName} · ${fmtDate(row.reportedAt)}` : null;
   });
+}
+
+/** A general consent form (OD-14: printed by CONSENT_PRINT_ROLES only): "General Consent GC-000123". */
+export function generalConsentTitle(raw: string): Promise<Metadata> {
+  return titled(async () => {
+    const id = parseId(raw);
+    if (!id) return null;
+    const row = await db.select({ id: generalConsent.id }).from(generalConsent).where(eq(generalConsent.id, id)).then(first);
+    return row ? `General Consent ${generalConsentNo(row.id)}` : null;
+  }, `/print/consent-general/${raw}`);
+}
+
+/** A procedure consent form (B5: printed by PROCEDURE_CONSENT_PRINT_ROLES only): "Procedure Consent PC-000123". */
+export function procedureConsentTitle(raw: string): Promise<Metadata> {
+  return titled(async () => {
+    const id = parseId(raw);
+    if (!id) return null;
+    const row = await db.select({ id: procedureConsent.id }).from(procedureConsent).where(eq(procedureConsent.id, id)).then(first);
+    return row ? "Procedure Consent " + procedureConsentNo(row.id) : null;
+  }, "/print/consent-procedure/" + raw);
+}
+
+/** A valuables receipt (B5: printed by VALUABLES_PRINT_ROLES only): "Valuables Receipt VD-000123". */
+export function valuablesReceiptTitle(raw: string): Promise<Metadata> {
+  return titled(async () => {
+    const id = parseId(raw);
+    if (!id) return null;
+    const row = await db.select({ id: valuablesDeclaration.id }).from(valuablesDeclaration).where(eq(valuablesDeclaration.id, id)).then(first);
+    return row ? `Valuables Receipt ${valuablesNo(row.id)}` : null;
+  }, `/print/valuables-receipt/${raw}`);
+}
+
+/** A report delivery consent form (B5, Phase 7: printed by REPORT_DELIVERY_PRINT_ROLES only): "Report Delivery Consent RD-000123". */
+export function reportDeliveryTitle(raw: string): Promise<Metadata> {
+  return titled(async () => {
+    const id = parseId(raw);
+    if (!id) return null;
+    const row = await db.select({ id: reportDeliveryConsent.id }).from(reportDeliveryConsent).where(eq(reportDeliveryConsent.id, id)).then(first);
+    return row ? `Report Delivery Consent ${reportDeliveryNo(row.id)}` : null;
+  }, `/print/report-delivery/${raw}`);
 }

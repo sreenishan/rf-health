@@ -27,6 +27,51 @@ export const ACTION_ROLES = {
   generateFinalBill: ["billing"],
   voidBill: ["billing"],
   reverseBillLine: ["billing"],
+  // consents.ts (OD-2, B5): the front desk, doctors and nurses create, record
+  // and revoke a general consent; the administrator is refused (clinical,
+  // CLINICAL_ACTIONS; OD-2b). A print is logged for every role that prints a
+  // consent form (CONSENT_PRINT_ROLES in @/lib/access, the administrator too).
+  createGeneralConsent: ["front_desk", "doctor", "nurse"],
+  recordGeneralConsentDecision: ["front_desk", "doctor", "nurse"],
+  revokeGeneralConsent: ["front_desk", "doctor", "nurse"],
+  reconsentGeneral: ["front_desk", "doctor", "nurse"],
+  recordConsentPrinted: ["front_desk", "doctor", "nurse", "mrd"],
+  // consents.ts, procedure consent (B5, OD-11): a doctor writes, signs and
+  // revokes it; a doctor or a nurse records the patient's signature and the
+  // witness once the doctor has signed. The administrator is refused all four.
+  createProcedureConsent: ["doctor"],
+  signProcedureConsent: ["doctor"],
+  recordProcedureConsentDecision: ["doctor", "nurse"],
+  revokeProcedureConsent: ["doctor"],
+  // consents.ts, valuables declaration (B5, Phase 4): the front desk and nurses
+  // record a declaration and return an item in custody; only a nurse voids one.
+  // A doctor views only; the administrator is refused all three.
+  recordValuables: ["front_desk", "nurse"],
+  returnValuablesItem: ["front_desk", "nurse"],
+  voidValuables: ["nurse"],
+  // consents.ts, report delivery consent (B5, OD-6, Phase 7): the front desk
+  // and doctors record and revoke the patient's choice; nurses, medical
+  // records and the administrator read it. The administrator is refused both.
+  recordReportDeliveryConsent: ["front_desk", "doctor"],
+  revokeReportDeliveryConsent: ["front_desk", "doctor"],
+  // consents.ts, the consents dashboard's filters (B6): sent by POST so a typed
+  // UHID never reaches the address; read-only. The roles of the dashboard
+  // (CONSENTS_DASHBOARD_ROLES; the administrator passes too).
+  applyConsentFilters: ["front_desk", "doctor", "nurse", "mrd"],
+  // patient-history.ts, allergy list and medication history (B5, OD-9, OD-16):
+  // the front desk, doctors and nurses add and correct a row and mark one
+  // entered in error; only a doctor verifies or refutes one. Pharmacy, medical
+  // records and the administrator read only; the administrator is refused all.
+  addAllergy: ["front_desk", "doctor", "nurse"],
+  updateAllergy: ["front_desk", "doctor", "nurse"],
+  verifyAllergy: ["doctor"],
+  refuteAllergy: ["doctor"],
+  markAllergyEnteredInError: ["front_desk", "doctor", "nurse"],
+  addMedicationHistory: ["front_desk", "doctor", "nurse"],
+  updateMedicationHistory: ["front_desk", "doctor", "nurse"],
+  discontinueMedication: ["front_desk", "doctor", "nurse"],
+  verifyMedication: ["doctor"],
+  markMedicationEnteredInError: ["front_desk", "doctor", "nurse"],
   // clinical.ts
   openConsultation: ["doctor"],
   saveConsultationNote: ["doctor"],
@@ -132,6 +177,31 @@ export type ActionName = keyof typeof ACTION_ROLES;
  * refusal is the same and is logged (GAP-090).
  */
 export const CLINICAL_ACTIONS = [
+  // consents.ts (OD-2, OD-2b: the administrator reads and prints consents, never records or revokes one)
+  "createGeneralConsent",
+  "recordGeneralConsentDecision",
+  "revokeGeneralConsent",
+  "reconsentGeneral",
+  "createProcedureConsent",
+  "signProcedureConsent",
+  "recordProcedureConsentDecision",
+  "revokeProcedureConsent",
+  "recordValuables",
+  "returnValuablesItem",
+  "voidValuables",
+  "recordReportDeliveryConsent",
+  "revokeReportDeliveryConsent",
+  // patient-history.ts (B5: the administrator reads the allergy list and medication history, never writes them)
+  "addAllergy",
+  "updateAllergy",
+  "verifyAllergy",
+  "refuteAllergy",
+  "markAllergyEnteredInError",
+  "addMedicationHistory",
+  "updateMedicationHistory",
+  "discontinueMedication",
+  "verifyMedication",
+  "markMedicationEnteredInError",
   // clinical.ts
   "openConsultation",
   "saveConsultationNote",

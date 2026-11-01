@@ -1,7 +1,12 @@
 import Link from "next/link";
-import { asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { AlertTriangle } from "lucide-react";
-import { db, drug, type Prescription } from "@/lib/db";
+import { db, drug, encounter, first, type Prescription } from "@/lib/db";
+import { matchAllergies } from "@/lib/allergy-match";
+import { allergySourceOf } from "@/lib/patient-allergies";
+import { allergyOverridesOf } from "@/lib/allergy-overrides";
+import { readRxDraft } from "@/lib/rx-draft";
+import { RxLineAllergy } from "@/components/rx-allergy";
 import { DRUG_FORMS } from "@/lib/constants";
 import { drugLabel, unitNoun } from "@/lib/drug-identity";
 import { inr } from "@/lib/money";
@@ -246,6 +251,11 @@ export async function InvestigationsPanel({
  *
  * A prescription line records no prescriber (there is no author column), so the
  * pad lists drugs without naming who added each one.
+ *
+ * Allergies (OD-5): each line says which of the patient's allergies it matches
+ * now (so an allergy recorded after the line was written shows too) and every
+ * reason given to override the warning, the doctor's and a pharmacist's
+ * (OD-5c). The form warns while the drug is chosen (RxFields).
  */
 export async function PrescriptionPanel({
   title,
@@ -282,6 +292,16 @@ export async function PrescriptionPanel({
     const d = r.drugId != null ? byId.get(r.drugId) : undefined;
     return d ? unitNoun(d.form, r.quantity) : null;
   };
+  const enc = await db.select({ patientId: encounter.patientId }).from(encounter).where(eq(encounter.id, encounterId)).then(first);
+  const allergies = enc ? await allergySourceOf(enc.patientId) : { rows: [], legacyText: null };
+  const overrides = await allergyOverridesOf(rxs.map((r) => r.id));
+  // A line is matched by what was written and by the stock item it is issued from.
+  const lineMatches = (r: Prescription) => {
+    const item = r.drugId ?? r.mappedDrugId;
+    const d = item != null ? byId.get(item) : undefined;
+    return matchAllergies({ drugId: item, drugName: d && r.drugId == null ? `${r.drugName} ${drugLabel(d)}` : r.drugName }, allergies);
+  };
+  const draft = canPrescribe ? await readRxDraft(encounterId) : null;
 
   return (
     <Panel
@@ -312,6 +332,7 @@ export async function PrescriptionPanel({
                 <span className="text-ink-3">for {r.duration}</span>
                 <span className="tnum text-ink-3">· Added {fmtDateTime(r.orderedAt)}</span>
               </div>
+              <RxLineAllergy matches={lineMatches(r)} overrides={overrides.get(r.id) ?? []} />
             </PadRow>
           ))}
         </PadList>
@@ -320,7 +341,7 @@ export async function PrescriptionPanel({
       )}
 
       {canPrescribe ? (
-        <form key={`rx-${rxs.length}`} action={addPrescription}>
+        <form key={`rx-${rxs.length}-${draft?.n ?? ""}`} action={addPrescription}>
           {/* Sent twice ("Add it again" ticked or not), the form adds one line. */}
           <SubmissionToken />
           <input type="hidden" name="encounterId" value={encounterId} />
@@ -330,6 +351,8 @@ export async function PrescriptionPanel({
               drugs={padDrugs}
               formOrder={DRUG_FORMS}
               lines={rxs.map((r) => ({ drugId: r.drugId ?? r.mappedDrugId, drugName: r.drugName }))}
+              allergies={allergies}
+              draft={draft}
             />
             <div className="mt-[12px] flex justify-end">
               <SubmitButton variant="secondary" className="w-full md:w-auto">

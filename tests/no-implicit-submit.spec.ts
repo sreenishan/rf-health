@@ -73,6 +73,21 @@ const CONSEQUENTIAL: Record<string, string> = {
   scheduleSurgery: "books the theatre slot (Schedule Surgery); Start and Duration come from slotFields()",
   receiveBatch: "adds a batch to pharmacy stock (Receive Into Store)",
   addManualLine: "adds a charge to the bill (Add Charge)",
+  // Consents (owner, 31 Oct 2026, Phase 2): recording the signed form and revoking it are decisions.
+  recordGeneralConsentDecision: "records a general consent as accepted on the signed form (Record Acceptance)",
+  revokeGeneralConsent: "revokes an accepted general consent (Revoke Consent)",
+  // Consents (owner, 31 Oct 2026, Phase 3): the same two forms on a procedure consent.
+  recordProcedureConsentDecision: "records a procedure consent as accepted on the signed form (Record Acceptance)",
+  revokeProcedureConsent: "revokes an accepted procedure consent (Revoke Consent)",
+  // Consents (owner, 31 Oct 2026, Phase 4): the valuables list and an item handed back are each recorded for good.
+  // (Void Declaration has only its reason, a multi-line field: Enter there adds a line.)
+  recordValuables: "records the valuables declaration and its signed receipt (Record Declaration)",
+  returnValuablesItem: "records an item in the hospital's custody as handed back (Return Item)",
+  // Allergy and medication history (owner, 31 Oct 2026, Phase 5): stopping a medicine is recorded for good.
+  discontinueMedication: "records a medicine on the medication history as stopped (Discontinue Medicine)",
+  // Report delivery consent (owner, 31 Oct 2026, Phase 7): the signed preference is recorded for good.
+  // (Revoke Consent there has only its reason, a multi-line field: Enter there adds a line.)
+  recordReportDeliveryConsent: "records the patient's report delivery preference from the signed form (Record Preference)",
 };
 
 /**
@@ -80,10 +95,20 @@ const CONSEQUENTIAL: Record<string, string> = {
  * forms of the 20 Oct decision, the consultation note, and the five the owner
  * added later that day (discharge, round note, Schedule Surgery, Receive
  * Batch, Add Charge). (The lab's correction and amendment are one form, drawn
- * with one action or the other.)
+ * with one action or the other.) Since 31 Oct 2026 (consents, Phase 2), the
+ * general consent's Record Acceptance and Revoke Consent forms, (Phase 3)
+ * the procedure consent's, and (Phase 4) Record Valuables and Return Item.
  */
 const GUARDED = [
   "src/app/(app)/admissions/[encounterId]/admit/page.tsx › admitPatient",
+  "src/app/(app)/consents/general/[cid]/page.tsx › recordGeneralConsentDecision",
+  "src/app/(app)/consents/general/[cid]/page.tsx › revokeGeneralConsent",
+  "src/app/(app)/consents/procedure/[cid]/page.tsx › recordProcedureConsentDecision",
+  "src/app/(app)/consents/procedure/[cid]/page.tsx › revokeProcedureConsent",
+  "src/app/(app)/patients/[id]/valuables/new/page.tsx › recordValuables",
+  "src/app/(app)/valuables/[vid]/page.tsx › returnValuablesItem",
+  "src/app/(app)/medications/[mid]/page.tsx › discontinueMedication",
+  "src/app/(app)/patients/[id]/report-delivery/new/page.tsx › recordReportDeliveryConsent",
   "src/app/(app)/billing/[encounterId]/page.tsx › addManualLine",
   "src/app/(app)/billing/[encounterId]/page.tsx › reverseBillLine",
   "src/app/(app)/doctor/consult/[encounterId]/page.tsx › saveConsultationNote",
@@ -129,6 +154,13 @@ const ENTER_SUBMITS = [
   "raiseRadiologyOrder",
   "enterResults",
   "planSurgery",
+  // Allergy list and medication history (Phase 5, 31 Oct 2026): entries, as a prescription line is.
+  "addAllergy",
+  "updateAllergy",
+  "addMedicationHistory",
+  "updateMedicationHistory",
+  // The consents dashboard's filters (sent by POST so a typed UHID stays out of the address; read-only): Enter applies them, as in any search.
+  "applyConsentFilters",
   // Billing, insurance and pharmacy entries.
   "raisePreauth",
   "mapPrescriptionDrug",
@@ -273,7 +305,9 @@ test("every consequential form with a one-line field opens on NoImplicitSubmit",
 test("the guarded forms are exactly the ones listed (a new one is a deliberate decision)", () => {
   const { needsGuard } = check(forms());
   expect(needsGuard.map(key).sort(), "GUARDED, in this spec").toEqual([...GUARDED].sort());
-  expect(GUARDED).toHaveLength(19);
+  // 19, then 21 with the general consent (Phase 2), 23 with the procedure consent (Phase 3), 25 with the valuables (Phase 4),
+  // 26 with Discontinue Medicine (Phase 5), 27 with Record Preference (Phase 7), owner 31 Oct 2026.
+  expect(GUARDED).toHaveLength(27);
   // Every consequential action is still posted by a form somewhere.
   const posted = new Set(forms().flatMap(enterActions));
   expect(Object.keys(CONSEQUENTIAL).filter((a) => !posted.has(a)), "CONSEQUENTIAL actions no form posts").toEqual([]);

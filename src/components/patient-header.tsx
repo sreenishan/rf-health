@@ -3,7 +3,8 @@ import { AlertTriangle, BedDouble, CalendarDays, MapPin, Phone, Stethoscope } fr
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { admission, bed, bedOccupancy, db, encounter, first, ward, type Patient } from "@/lib/db";
 import { canAccess, getCurrentUser } from "@/lib/auth";
-import { AllergyChip, BloodGroupChip, allergyState } from "@/components/allergy-status";
+import { AllergyChip, AllergyItems, BloodGroupChip } from "@/components/allergy-status";
+import { allergySummaryOf } from "@/lib/patient-allergies";
 import { ENCOUNTER_STATUS, type EncounterStatus } from "@/lib/constants";
 import { dayOfStay } from "@/lib/money";
 import { ageSex, fmtDate } from "@/lib/utils";
@@ -60,6 +61,10 @@ export async function currentLocation(patientId: number): Promise<Location> {
  * known" when someone checked and found none, and an amber "Allergies not
  * recorded" when the field is blank, with an Update link for a role that may
  * edit the patient. The blood group is a neutral chip, so red means allergy.
+ * Since the structured allergy list (consents plan, Phase 5, B6) the strip
+ * lists each allergy on it with "Verified by Dr X" or "Patient-reported – not
+ * verified", and the registration text labelled "Recorded at registration –
+ * not verified"; refuted and entered-in-error allergies are never on it.
  *
  * On desktop the banner stays pinned under the app header while the page
  * scrolls, with the patient's current location (bed, or OPD desk) beside the
@@ -99,7 +104,9 @@ export async function PatientHeader({
 
   const location = await currentLocation(patient.id);
   const allergies = patient.allergies?.trim();
-  const allergy = allergyState(allergies);
+  // The structured list merged with the registration text (consents plan B6): red when any allergy is on it.
+  const summary = await allergySummaryOf(patient);
+  const allergy = summary.state;
   const hasAllergy = allergy === "recorded";
   // "Update" on a blank allergy field, only for a role that may edit the patient.
   const me = allergy === "not-recorded" ? await getCurrentUser() : null;
@@ -223,7 +230,9 @@ export async function PatientHeader({
           >
             <AlertTriangle size={14} strokeWidth={2.25} aria-hidden className="mt-[2px] shrink-0" />
             <span className="font-semibold uppercase tracking-[0.05em]">Allergies</span>
-            <span className="min-w-0 break-words">{allergies}</span>
+            <span className="min-w-0 break-words">
+              <AllergyItems summary={summary} />
+            </span>
           </p>
         )}
       </div>

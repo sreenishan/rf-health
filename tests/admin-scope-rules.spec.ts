@@ -87,21 +87,63 @@ const KEPT: ActionName[] = [
   "receiveBatch",
   "raiseIndent",
   "issueIndent",
+  // Consents (OD-13, OD-14, owner 31 Oct 2026): the administrator prints a consent form, so its print is logged.
+  "recordConsentPrinted",
+  // The consents dashboard's filters (B6, sent by POST so a typed UHID stays out of the address): read-only; the administrator filters too.
+  "applyConsentFilters",
+];
+
+/**
+ * Consents (owner decisions OD-2 and OD-2b, 31 Oct 2026, "approve all
+ * recommendations"): a general consent is created, recorded, revoked and
+ * renewed by the front desk, doctors and nurses only; a procedure consent
+ * (Phase 3, B5) is written, signed and revoked by a doctor and recorded by a
+ * doctor or a nurse. The administrator reads and prints both. Added to the
+ * clinical actions it is refused. Since Phase 4 (B5), the valuables
+ * declaration too: recorded and returned by the front desk and nurses, voided
+ * by a nurse; the administrator reads and prints it.
+ */
+const CONSENT_ACTIONS: ActionName[] = [
+  "createGeneralConsent",
+  "recordGeneralConsentDecision",
+  "revokeGeneralConsent",
+  "reconsentGeneral",
+  "createProcedureConsent",
+  "signProcedureConsent",
+  "recordProcedureConsentDecision",
+  "revokeProcedureConsent",
+  "recordValuables",
+  "returnValuablesItem",
+  "voidValuables",
+  // Phase 5 (B5): the allergy list and the medication history, recorded by the front desk, doctors and nurses, verified by a doctor.
+  "addAllergy",
+  "updateAllergy",
+  "verifyAllergy",
+  "refuteAllergy",
+  "markAllergyEnteredInError",
+  "addMedicationHistory",
+  "updateMedicationHistory",
+  "discontinueMedication",
+  "verifyMedication",
+  "markMedicationEnteredInError",
+  // Phase 7 (B5, OD-6): the report delivery consent, recorded and revoked by the front desk and doctors.
+  "recordReportDeliveryConsent",
+  "revokeReportDeliveryConsent",
 ];
 
 test("D-09: the administrator is refused exactly the clinical actions and the two bill corrections", () => {
   expect(DECISION_TABLE).toHaveLength(34);
-  expect([...CLINICAL_ACTIONS].sort(), "the decision's 34, the fitness decision and visit closure").toEqual(
-    [...DECISION_TABLE, "recordSurgeryDecision", "closeVisit"].sort()
+  expect([...CLINICAL_ACTIONS].sort(), "the decision's 34, the fitness decision and visit closure, and the consent actions (OD-2b)").toEqual(
+    [...DECISION_TABLE, "recordSurgeryDecision", "closeVisit", ...CONSENT_ACTIONS].sort()
   );
   expect([...BILL_CORRECTIONS].sort()).toEqual(["reverseBillLine", "voidBill"]);
   expect([...ADMIN_REFUSED].sort()).toEqual([...CLINICAL_ACTIONS, ...BILL_CORRECTIONS].sort());
-  expect(ADMIN_REFUSED.size).toBe(38);
+  expect(ADMIN_REFUSED.size).toBe(38 + CONSENT_ACTIONS.length);
 
   const all = Object.keys(ACTION_ROLES) as ActionName[];
   const adminOnly = all.filter((a) => (ACTION_ROLES[a] as readonly string[]).includes("admin"));
   expect(adminOnly, "the masters, users, security and Reset Demo").toHaveLength(15);
-  // Every action is refused, kept, or the administrator's own: 38 + 28 + 15.
+  // Every action is refused, kept, or the administrator's own: 46 + 30 + 15.
   expect([...ADMIN_REFUSED, ...KEPT, ...adminOnly].sort()).toEqual([...all].sort());
   for (const a of all) expect(canAct("admin", a), a).toBe(!ADMIN_REFUSED.has(a));
   for (const a of KEPT) expect(canAct("admin", a), a).toBe(true);
@@ -136,7 +178,18 @@ function screens(): string[] {
 }
 
 test("D-09: the administrator opens every screen but Plan Surgery and the casualty intake, which only run actions it is refused", () => {
-  const closed = ["/emergency/new", "/surgeries/new"];
+  // And, since the consents (OD-2b, 31 Oct 2026), New General Consent and New Procedure Consent; since Phase 4 (B5), Record Valuables;
+  // since Phase 5 (B5), Add Allergy and Add Medication; since Phase 7 (B5, OD-6), Record Report Delivery Preference.
+  const closed = [
+    "/emergency/new",
+    "/patients/1/consents/general/new",
+    "/patients/1/consents/procedure/new",
+    "/patients/1/allergies/new",
+    "/patients/1/medications/new",
+    "/patients/1/report-delivery/new",
+    "/patients/1/valuables/new",
+    "/surgeries/new",
+  ];
   const all = screens();
   expect(all.length).toBeGreaterThan(50);
   for (const s of closed) expect(all, s).toContain(s);

@@ -43,6 +43,9 @@ import {
   type Submission,
 } from "@/lib/submission";
 import { fmtDateTime } from "@/lib/utils";
+import { ALLERGY_WARNING, OVERRIDE_REASON_MAX, allergyAck, matchAllergies, matchList, type AllergyMatch } from "@/lib/allergy-match";
+import { allergySourceOf } from "@/lib/patient-allergies";
+import { clearRxDraft, keepRxDraft } from "@/lib/rx-draft";
 import { inferModality, isImagingService, type RadiologyStage } from "@/app/(app)/radiology/_lib/studies";
 
 /**
@@ -354,8 +357,18 @@ export async function addLabOrder(fd: FormData) {
  * and the second submission is told "Already recorded" (@/lib/submission).
  * The pad shows a new form (a new token) for the next drug.
  *
+ * The allergy check (OD-5): inside the same transaction, after the duplicate
+ * check and before the token is claimed, the drug is matched against every
+ * allergy on the patient's banner, verified or not, and the registration text
+ * (@/lib/allergy-match). A match is never silently saved: the line is added
+ * only with an override reason posted against exactly the matches the warning
+ * showed (`allergyAck`), and the reason is written to the audit trail in the
+ * same transaction. A post without it (a crafted one, or a warning gone stale
+ * because an allergy was recorded meanwhile) adds nothing; the pad comes back
+ * with the drug chosen and the warning showing (@/lib/rx-draft).
+ *
  * The prescription row has no prescriber column, so nothing here records who
- * added the drug (deferred schema change).
+ * added the drug (deferred schema change); an override's audit row does.
  */
 export async function addPrescription(fd: FormData) {
   const user = await authorize(["doctor"], "addPrescription");
@@ -368,6 +381,12 @@ export async function addPrescription(fd: FormData) {
   const duration = str(fd, "duration");
   const quantity = num(fd, "quantity");
   const duplicateConfirmed = str(fd, "confirmDuplicate") === "yes";
+  const postedAck = str(fd, "allergyAck");
+  const overrideReason = str(fd, "allergyOverrideReason").replace(/\s+/g, " ");
+  if (overrideReason.length > OVERRIDE_REASON_MAX) {
+    await flash(ALLERGY_WARNING.reasonTooLong, "error");
+    redirect(to);
+  }
 
   const drugs = await db.select().from(drug);
   let chosen: Drug | null = null;
@@ -424,18 +443,46 @@ export async function addPrescription(fd: FormData) {
       );
       if (same) return { kind: "duplicate" as const, name: same.drugName };
     }
+    // The allergy check, read in this transaction (an allergy recorded a moment
+    // ago is seen) and before the claim (a refusal does not spend the token).
+    const enc = await tx.select({ patientId: encounter.patientId }).from(encounter).where(eq(encounter.id, encounterId)).then(first);
+    if (!enc) return { kind: "closed" as const };
+    const line = { drugId: chosen?.id ?? null, drugName };
+    const matches = matchAllergies(line, await allergySourceOf(enc.patientId, tx));
+    if (matches.length > 0) {
+      const ack = allergyAck(line, matches);
+      if (postedAck !== ack) return { kind: "allergy" as const, matches, stale: postedAck !== "" };
+      if (!overrideReason) return { kind: "allergy" as const, matches, stale: false };
+    }
     // Claimed under the encounter lock, after every refusal, just before the write.
     await claimSubmission(tx, sent);
-    await tx.insert(prescription).values({
-      encounterId,
-      drugId: chosen?.id ?? null,
-      drugName,
-      dose,
-      frequency,
-      duration,
-      quantity,
-      orderedAt: new Date(),
-    });
+    const at = new Date();
+    const [placed] = await tx
+      .insert(prescription)
+      .values({
+        encounterId,
+        drugId: chosen?.id ?? null,
+        drugName,
+        dose,
+        frequency,
+        duration,
+        quantity,
+        orderedAt: at,
+      })
+      .returning({ id: prescription.id });
+    if (matches.length > 0) {
+      await tx.insert(auditLog).values({
+        at,
+        userId: user.id,
+        entity: "prescription",
+        entityId: placed.id,
+        patientId: enc.patientId,
+        action: "allergy_override",
+        summary: `${drugName} prescribed despite the allergy warning: ${matchList(matches)}`,
+        changes: matches.map((m) => ({ field: "Allergy matched", from: null, to: m.substance })),
+        reason: overrideReason,
+      });
+    }
     return { kind: "placed" as const };
   }));
   if (outcome.kind === "closed") {
@@ -455,7 +502,21 @@ export async function addPrescription(fd: FormData) {
     );
     redirect(to);
   }
+  if (outcome.kind === "allergy") {
+    if (await alreadySubmitted(sent)) await alreadySent(to);
+    await keepRxDraft(to, encounterId, {
+      drugId: choice,
+      drugName: choice === NOT_STOCKED ? drugName : "",
+      dose,
+      frequency,
+      duration,
+      quantity: Number.isFinite(quantity) ? String(quantity) : "",
+    });
+    await flash((outcome.stale ? ALLERGY_WARNING.changed : ALLERGY_WARNING.refused)(drugName, outcome.matches as AllergyMatch[]), "error");
+    redirect(to);
+  }
 
+  await clearRxDraft(to);
   revalidatePath(to);
   await flash("Added to the prescription.");
   redirect(to);

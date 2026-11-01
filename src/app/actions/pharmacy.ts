@@ -35,6 +35,8 @@ import {
 import { flash } from "@/lib/flash";
 import { mappedQuantityError } from "@/lib/prescribing";
 import { alreadySent, alreadySubmitted, claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
+import { ALLERGY_WARNING, OVERRIDE_REASON_MAX, allergyAck, matchAllergies, matchList, type AllergyMatch } from "@/lib/allergy-match";
+import { allergySourceOf } from "@/lib/patient-allergies";
 
 /**
  * Pharmacy and stores mutations.
@@ -354,6 +356,13 @@ export async function dispenseLine(formData: FormData): Promise<void> {
  *
  * Takes the encounter lock that `dispenseLine` takes, so a choice and an issue
  * on the same visit never interleave.
+ *
+ * A second route to an allergen (OD-5c): the chosen item is matched against the
+ * patient's allergies in the same transaction, as the prescription pad does. A
+ * match is mapped only with the pharmacist's reason, posted against exactly the
+ * matches the warning showed (`allergyAck`), and the reason goes to the audit
+ * trail in the same transaction, where the doctor's pad shows it. Without it
+ * nothing is recorded and the counter shows the warning for that line.
  */
 export async function mapPrescriptionDrug(formData: FormData): Promise<void> {
   const user = await authorize(["pharmacy"], "mapPrescriptionDrug");
@@ -361,6 +370,8 @@ export async function mapPrescriptionDrug(formData: FormData): Promise<void> {
   const prescriptionId = Number(formData.get("prescriptionId"));
   const drugId = Number(formData.get("drugId"));
   const reason = String(formData.get("reason") ?? "").trim();
+  const postedAck = String(formData.get("allergyAck") ?? "").trim();
+  const allergyReason = String(formData.get("allergyReason") ?? "").replace(/\s+/g, " ").trim();
   const back = `/pharmacy/${encounterId}`;
 
   if (!Number.isInteger(encounterId) || encounterId <= 0 || !Number.isInteger(prescriptionId) || prescriptionId <= 0) {
@@ -377,8 +388,14 @@ export async function mapPrescriptionDrug(formData: FormData): Promise<void> {
     redirect(back);
   }
 
+  if (allergyReason.length > OVERRIDE_REASON_MAX) {
+    await flash(`Not mapped. Keep the reason to ${OVERRIDE_REASON_MAX} characters.`, "error");
+    redirect(back);
+  }
+
   const moved = "This line changed while you were looking at it. Check it and choose again.";
-  const outcome = await db.transaction(async (tx): Promise<{ ok: boolean; message: string }> => {
+  type Outcome = { ok: boolean; message: string; allergy?: boolean };
+  const outcome = await db.transaction(async (tx): Promise<Outcome> => {
     const lock = await lockChargeableEncounter(tx, encounterId);
     if (lock !== "ok") return { ok: false, message: notIssuable(lock) };
 
@@ -416,7 +433,38 @@ export async function mapPrescriptionDrug(formData: FormData): Promise<void> {
     const tooMany = mappedQuantityError(line.quantity, { form: chosen.form, label: drugLabel(chosen) });
     if (tooMany) return { ok: false, message: tooMany };
 
+    // The allergy check (OD-5c), read in this transaction, before anything is written.
+    const rxLine = { drugId: chosen.id, drugName: drugLabel(chosen) };
+    const matches: AllergyMatch[] = matchAllergies(rxLine, await allergySourceOf(line.patientId, tx));
+    if (matches.length > 0) {
+      const ack = allergyAck(rxLine, matches);
+      if (postedAck !== ack) {
+        return {
+          ok: false,
+          allergy: true,
+          message: (postedAck ? ALLERGY_WARNING.mapChanged : ALLERGY_WARNING.mapRefused)(drugLabel(chosen), matches),
+        };
+      }
+      if (!allergyReason) {
+        return { ok: false, allergy: true, message: ALLERGY_WARNING.mapRefused(drugLabel(chosen), matches) };
+      }
+    }
     const now = new Date();
+    const auditOverride = async () => {
+      if (matches.length === 0) return;
+      await tx.insert(auditLog).values({
+        at: now,
+        userId: user.id,
+        entity: "prescription",
+        entityId: prescriptionId,
+        patientId: line.patientId,
+        action: "allergy_override",
+        summary: `Stock item ${drugLabel(chosen)} chosen for ${line.drugName} despite the allergy warning: ${matchList(matches)}`,
+        changes: matches.map((m) => ({ field: "Allergy matched", from: null, to: m.substance })),
+        reason: allergyReason,
+      });
+    };
+
     if (line.mappedDrugId == null) {
       const set = await tx
         .update(prescription)
@@ -425,6 +473,7 @@ export async function mapPrescriptionDrug(formData: FormData): Promise<void> {
           and(eq(prescription.id, prescriptionId), isNull(prescription.drugId), isNull(prescription.mappedDrugId))
         );
       if (set.rowCount !== 1) return { ok: false, message: moved };
+      await auditOverride();
       return { ok: true, message: `Stock item recorded: ${drugLabel(chosen)}.` };
     }
 
@@ -466,13 +515,15 @@ export async function mapPrescriptionDrug(formData: FormData): Promise<void> {
       ],
       reason,
     });
+    await auditOverride();
     return { ok: true, message: `Stock item changed to ${drugLabel(chosen)}.` };
   });
 
   refreshStock();
   refreshEncounter(encounterId);
   await flash(outcome.message, outcome.ok ? "success" : "error");
-  redirect(back);
+  // The counter shows the warning on that line, for that item (ids only in the URL).
+  redirect(outcome.allergy ? `${back}?allergyRx=${prescriptionId}&allergyItem=${chosen.id}` : back);
 }
 
 /* ────────────────────────────────────────────────────────────────────────────

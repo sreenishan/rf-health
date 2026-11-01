@@ -27,6 +27,8 @@ import { ClinicalHistoryStrip, ModalityTag, StageBadge } from "../../_lib/ui";
 import { ChosenSigner } from "../../_lib/chosen-signer";
 import { ConfirmSubmit } from "@/components/confirm-submit";
 import { parseId } from "@/lib/ids";
+import { deliveryMethodFor } from "@/app/(app)/consents/_lib/queries";
+import { DeliveryMethodText } from "@/app/(app)/consents/_lib/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -73,6 +75,8 @@ export default async function RadiologyReportPage({
   if (!ctx) notFound();
 
   const { order, patient, encounter: enc, orderedBy, report, reportedBy, addenda } = ctx;
+  // How the patient receives this report (Phase 7, B5): the method only, never a name, number or signature.
+  const delivery = await deliveryMethodFor(patient.id, "radiology");
   const consultants = await reportingConsultants();
   const user = await getCurrentUser();
   // A login linked to a listed consultant signs in its own name (the server
@@ -450,6 +454,7 @@ export default async function RadiologyReportPage({
                 tone={order.performedAt ? "default" : "muted"}
               />
               <RailRow label="Encounter" value={`${enc.type.toUpperCase()} · #${enc.id}`} />
+              <RailRow label="Report delivery" value={<DeliveryMethodText method={delivery} />} />
             </RailList>
           </Panel>
         </aside>
