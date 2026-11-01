@@ -48,8 +48,8 @@ const LIMIT = 300;
  * "Status / Action"), on a 768 tablet and on the 1024 window with the labelled rail kept open too. To fit there
  * with long names, the patient's name, the consultant, the department and the reason wrap between words (each
  * column as narrow as its longest word), and the status sits above Open in one column, as on the queues. With
- * the long demo data the table needs about 600px, so a 660px box keeps more than 12px spare and nothing scrolls
- * sideways. Under 660px (a phone) the same rows lay out as cards: the time down the left, then the patient (with
+ * the long demo data the table needs about 620px under an 860px box (where "Status /" sits over "Action"), so a
+ * 660px box keeps more than 12px spare and nothing scrolls sideways (measured 1 Nov 2026: 617px). Under 660px (a phone) the same rows lay out as cards: the time down the left, then the patient (with
  * the UHID), the consultant and the reason, each on the full width, and last the status with Open. One set of
  * markup either way (a CSS grid per row), so nothing is rendered twice. The table, its row groups, rows and cells
  * carry their roles explicitly: under 660px they are not laid out as a table, and some browsers then drop the
