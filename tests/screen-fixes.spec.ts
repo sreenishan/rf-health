@@ -20,8 +20,8 @@ import { pageShown } from "./support/ui";
  *     app's words, with the history panel's own mapping (readableChange in
  *     @/components/audit-trail); a value with no label is shown as stored.
  *
- * Widths are checked with a classic 15px scrollbar (the page's own
- * `html { overflow-y: scroll }` is forced, as on Windows).
+ * Widths are checked with a classic scrollbar's room taken (a 17px edge where
+ * Playwright's Chromium draws no scrollbar), as no-clipping.spec.ts does.
  *
  * Page views and sign-ins; test 2 books one appointment for today only when the
  * demo data has none still to arrive (on the disposable schema).
@@ -31,16 +31,21 @@ const HEIGHT = 900;
 const LIST = "/appointments?view=list&range=next7";
 const read = (file: string) => fs.readFileSync(path.join(process.cwd(), file), "utf8");
 
-/** Keeps a classic scrollbar's room on every page of the context, as a Windows browser shows it. */
+/**
+ * A classic scrollbar's room on every page, as no-clipping.spec.ts takes it: a vertical scrollbar, and where
+ * Playwright's Chromium draws none, a 17px transparent edge on the right (the widest classic scrollbar).
+ */
 async function classicScrollbar(context: BrowserContext) {
   await context.addInitScript(() => {
-    const add = () => {
-      const st = document.createElement("style");
-      st.textContent = "html{overflow-y:scroll !important}";
-      (document.head || document.documentElement).appendChild(st);
+    const scrollbar = () => {
+      const s = document.createElement("style");
+      s.textContent = "html{overflow-y:scroll}";
+      document.head.appendChild(s);
+      const drawn = window.innerWidth - document.documentElement.clientWidth;
+      if (drawn < 15) s.textContent += `html{border-right:${17 - drawn}px solid transparent}`;
     };
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", add);
-    else add();
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", scrollbar);
+    else scrollbar();
   });
 }
 
@@ -102,7 +107,8 @@ async function fit(page: Page, selector: string): Promise<Fit> {
       box: b.clientWidth,
       outside,
       cutWithoutTitle,
-      page: document.body.scrollWidth - document.documentElement.clientWidth,
+      // With the 17px edge the root's clientWidth still counts it, so the body's overflow is read against the rest.
+      page: document.body.scrollWidth - (document.documentElement.clientWidth - (parseFloat(getComputedStyle(document.documentElement).borderRightWidth) || 0)),
     };
   });
 }
