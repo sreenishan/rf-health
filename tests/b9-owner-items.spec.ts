@@ -205,9 +205,10 @@ test("2: the history panel shows a stored status in the app's words on every scr
     return rows;
   };
 
-  // The seeded voided bill whose stored change is "status: billed to discharged" (the long demo data).
+  // The seeded voided bill whose stored change is "status: billed to discharged" (the long demo data). Since the
+  // screen fixes (1 Nov 2026) the Audit Log's own list reads it in words too ("Status: Billed to Discharged").
   await page.goto("/audit?entity=bill");
-  const row = page.locator("tr", { hasText: /status: billed/ }).first();
+  const row = page.locator("tr", { hasText: /Status: Billed to Discharged/ }).first();
   if ((await row.count()) > 0) {
     const patientHref = (await row.locator('a[href^="/patients/"]').first().getAttribute("href")) ?? "";
     const billNo = (await row.innerText()).match(/RFH\/B\/\d{4}\/(\d+)/);

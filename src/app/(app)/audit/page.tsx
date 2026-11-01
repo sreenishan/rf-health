@@ -23,6 +23,7 @@ import { TabNav } from "@/components/ui/tab-nav";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
 import { PILLS_WRAP_NARROW, STACK_660, stackCell } from "@/components/ui/stacked-table";
 import { PatientCell } from "@/components/patient-cell";
+import { readableChange } from "@/components/audit-trail";
 import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
 
@@ -152,12 +153,17 @@ function Pagination({ page, pages, href }: { page: number; pages: number; href: 
   );
 }
 
-/** Each field's old and new value. */
-function ChangeList({ changes }: { changes: Change[] }) {
+/**
+ * Each field's old and new value. With the entry's `entity` (Record Corrections), a stored status reads in the
+ * app's words, as in the history panel (readableChange, @/components/audit-trail); a value with no label is shown
+ * as stored. Display only: the stored entry is unchanged.
+ */
+function ChangeList({ changes, entity }: { changes: Change[]; entity?: string }) {
   if (changes.length === 0) return null;
+  const shown = entity ? changes.map((c) => readableChange(entity, c)) : changes;
   return (
     <ul className="mt-[6px] space-y-[2px] text-label text-ink-3">
-      {changes.map((c, i) => (
+      {shown.map((c, i) => (
         <li key={i} className="wrap-anywhere">
           {c.field}: <span className="line-through">{c.from ?? "empty"}</span> to{" "}
           <span className="font-medium text-ink">{c.to ?? "empty"}</span>
@@ -359,7 +365,7 @@ async function Corrections({ sp, users }: { sp: SearchParams; users: UserOption[
                   {/* What changed, then why (the reason had a column of its own). */}
                   <td role="cell" data-label="What Changed / Reason" className={cell(cn(TOP, PROSE), { label: true, full: true })}>
                     <p className="text-body-sm text-ink wrap-anywhere">{r.summary}</p>
-                    <ChangeList changes={r.changes as Change[]} />
+                    <ChangeList changes={r.changes as Change[]} entity={r.entity} />
                     <p data-reason className="mt-[6px] text-body-sm text-ink-2">
                       {r.reason ?? "–"}
                     </p>
