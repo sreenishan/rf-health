@@ -125,7 +125,8 @@ test("List rows say their status in words and open their appointment", async ({ 
   test.skip((await rows.count()) === 0, "no bookings within a week of today in this copy");
   const row = rows.first();
   expect(await hrefOf(row.getByRole("link", { name: "Open" }))).toMatch(RECORD);
-  const status = row.locator("td").nth(4);
+  // The status shares the last cell with Open (Status / Action, as on the queues): read the status itself.
+  const status = row.locator("td").nth(4).locator(":scope > span").first();
   expect((await status.innerText()).trim()).toMatch(STATUS_WORD);
   await expect(status.locator("svg"), "an icon beside the word").toHaveCount(1);
 });

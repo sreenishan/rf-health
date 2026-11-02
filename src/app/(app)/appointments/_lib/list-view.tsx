@@ -6,6 +6,7 @@ import { ageSex, cn, fmtDate, fmtTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/panel";
 import { QuickViewButton } from "@/components/patient-quick-view";
+import { TH_PAIR } from "@/components/queue-table-classes";
 import { APPT_STATUS_ICON, ApptStatus, DashCard, SegmentedNav } from "../_components/ui";
 import { AppointmentsHeader } from "../_components/toolbar";
 import { DepartmentFilter } from "../_components/day/department-filter";
@@ -42,19 +43,25 @@ const FILTER_ICON: Record<StatusKey, LucideIcon> = {
 const LIMIT = 300;
 
 /*
- * Layout. From 1024px the list is a table (time, patient, consultant, reason,
- * status, open). Below that the same rows lay out as cards: the time down the
- * left, then the patient (with the UHID), the consultant and the reason, each
- * on the full width, and last the status with Open. One set of markup either
- * way (a CSS grid per row), so nothing is rendered twice. The table, its row
- * groups, rows and cells carry their roles explicitly: below 1024px they are
- * not laid out as a table, and some browsers then drop the implicit roles.
- * Class strings are built once, not per row.
+ * Layout (screen fixes, 1 Nov 2026: the queues' switch, @/components/queue-table-classes). The list measures its
+ * own box (`@container`), so it follows the rail: from 660px it is a table (time, patient, consultant, reason,
+ * "Status / Action"), on a 768 tablet and on the 1024 window with the labelled rail kept open too. To fit there
+ * with long names, the patient's name, the consultant, the department and the reason wrap between words (each
+ * column as narrow as its longest word), and the status sits above Open in one column, as on the queues. With
+ * the long demo data the table needs about 620px under an 860px box (where "Status /" sits over "Action"), so a
+ * 660px box keeps more than 12px spare and nothing scrolls sideways (measured 1 Nov 2026: 617px). Under 660px (a phone) the same rows lay out as cards: the time down the left, then the patient (with
+ * the UHID), the consultant and the reason, each on the full width, and last the status with Open. One set of
+ * markup either way (a CSS grid per row), so nothing is rendered twice. The table, its row groups, rows and cells
+ * carry their roles explicitly: under 660px they are not laid out as a table, and some browsers then drop the
+ * implicit roles. Class strings are built once, not per row.
  */
 const ROW =
-  "max-lg:grid max-lg:grid-cols-[60px_minmax(0,1fr)_auto] max-lg:gap-x-[12px] max-lg:gap-y-[4px] max-lg:px-gutter-sm max-lg:py-[12px] hover:bg-accent-soft/40 motion-safe:transition-colors";
-const CELL = "lg:border-b lg:border-line lg:px-[12px] lg:py-[10px] lg:align-middle lg:first:pl-gutter lg:last:pr-gutter";
-const HEAD = "border-b border-line bg-surface-3 px-[12px] py-[10px] text-left align-middle microlabel whitespace-nowrap first:pl-gutter last:pr-gutter";
+  "@max-[660px]:grid @max-[660px]:grid-cols-[60px_minmax(0,1fr)_auto] @max-[660px]:gap-x-[12px] @max-[660px]:gap-y-[4px] @max-[660px]:px-gutter-sm @max-[660px]:py-[12px] hover:bg-accent-soft/40 motion-safe:transition-colors";
+const CELL =
+  "@min-[660px]:border-b @min-[660px]:border-line @min-[660px]:px-[8px] @min-[660px]:py-[10px] @min-[660px]:align-middle @min-[660px]:first:pl-gutter @min-[660px]:last:pr-gutter";
+const HEAD = "border-b border-line bg-surface-3 px-[8px] py-[10px] text-left align-middle microlabel whitespace-nowrap first:pl-gutter last:pr-gutter";
+/** A name or reason in the table: wraps between its words, so its column is only as wide as its longest word. */
+const WRAPS = "@min-[660px]:whitespace-normal @min-[660px]:break-words";
 
 /**
  * Appointments as one list: every booking in the chosen range, in slot order
@@ -255,11 +262,11 @@ export async function ListView({
             }
           />
         ) : (
-          <div className="table-scroll relative lg:overflow-x-auto">
-            <table role="table" aria-label="Appointments" className="w-full border-separate border-spacing-0 text-body max-lg:block lg:min-w-[880px]">
-              <thead role="rowgroup" className="max-lg:sr-only">
+          <div className="table-scroll relative overflow-x-auto @container">
+            <table role="table" aria-label="Appointments" className="w-full border-separate border-spacing-0 text-body @max-[660px]:block">
+              <thead role="rowgroup" className="@max-[660px]:sr-only">
                 <tr role="row">
-                  <th scope="col" role="columnheader" className={cn(HEAD, "w-[104px]")}>
+                  <th scope="col" role="columnheader" className={cn(HEAD, "w-[1%]")}>
                     Time
                   </th>
                   <th scope="col" role="columnheader" className={HEAD}>
@@ -271,23 +278,21 @@ export async function ListView({
                   <th scope="col" role="columnheader" className={HEAD}>
                     Reason
                   </th>
-                  <th scope="col" role="columnheader" className={cn(HEAD, "w-[140px]")}>
-                    Status
-                  </th>
-                  <th scope="col" role="columnheader" className={cn(HEAD, "w-[88px]")}>
-                    <span className="sr-only">Open</span>
+                  {/* "Status /" over "Action" in a box under 860px, so the heading is never wider than the pill under it. */}
+                  <th scope="col" role="columnheader" className={cn(HEAD, TH_PAIR, "w-[1%]")}>
+                    <span className="whitespace-nowrap">Status /</span> Action
                   </th>
                 </tr>
               </thead>
               {groups.map((g) => (
-                <tbody key={g.key} role="rowgroup" className="max-lg:block max-lg:divide-y max-lg:divide-line">
+                <tbody key={g.key} role="rowgroup" className="@max-[660px]:block @max-[660px]:divide-y @max-[660px]:divide-line">
                   {range !== "today" && (
-                    <tr role="row" className="max-lg:block">
+                    <tr role="row" className="@max-[660px]:block">
                       <th
                         scope="rowgroup"
                         role="rowheader"
-                        colSpan={6}
-                        className="border-b border-line bg-surface-2 px-gutter-sm py-[7px] text-left font-normal max-lg:block sm:px-gutter"
+                        colSpan={5}
+                        className="border-b border-line bg-surface-2 px-gutter-sm py-[7px] text-left font-normal @max-[660px]:block sm:px-gutter"
                       >
                         <span className="flex flex-wrap items-baseline gap-x-[8px]">
                           <span className="microlabel text-ink-2">
@@ -304,56 +309,65 @@ export async function ListView({
                     </tr>
                   )}
                   {g.items.map((r, i) => (
-                    <tr key={r.id} role="row" className={cn(ROW, i % 2 === 1 && "lg:bg-surface-3/50")}>
+                    <tr key={r.id} role="row" className={cn(ROW, i % 2 === 1 && "@min-[660px]:bg-surface-3/50")}>
                       <td
                         role="cell"
                         className={cn(
                           CELL,
-                          "whitespace-nowrap font-semibold text-ink tnum max-lg:col-start-1 max-lg:row-span-4 max-lg:row-start-1 max-lg:pt-[1px] max-lg:text-label"
+                          "whitespace-nowrap font-semibold text-ink tnum @max-[660px]:col-start-1 @max-[660px]:row-span-4 @max-[660px]:row-start-1 @max-[660px]:pt-[1px] @max-[660px]:text-label"
                         )}
                       >
                         {fmtTime(r.slotAt)}
                       </td>
-                      <td role="cell" className={cn(CELL, "max-lg:col-span-2 max-lg:col-start-2 max-lg:row-start-1 max-lg:min-w-0")}>
+                      <td role="cell" className={cn(CELL, "@max-[660px]:col-span-2 @max-[660px]:col-start-2 @max-[660px]:row-start-1 @max-[660px]:min-w-0")}>
                         <span className="flex items-center gap-[6px]">
                           <span className="min-w-0">
                             <Link
                               href={`/patients/${r.patientId}`}
                               title={r.patientName}
-                              className="block truncate font-semibold text-ink underline-offset-2 hover:text-accent hover:underline lg:whitespace-nowrap"
+                              className={cn("block truncate font-semibold text-ink underline-offset-2 hover:text-accent hover:underline", WRAPS)}
                             >
                               {r.patientName}
                             </Link>
-                            <span className="block truncate font-mono text-micro text-ink-3 tnum">
+                            <span className={cn("block truncate font-mono text-micro text-ink-3 tnum", WRAPS)}>
                               {r.uhid} · {ageSex(r.age, r.sex)}
                             </span>
                           </span>
                           <QuickViewButton patientId={r.patientId} name={r.patientName} />
                         </span>
                       </td>
-                      <td role="cell" className={cn(CELL, "text-ink-2 max-lg:col-span-2 max-lg:col-start-2 max-lg:row-start-2 max-lg:min-w-0")}>
-                        <span className="block truncate lg:whitespace-nowrap" title={`${r.consultantName} · ${r.department}`}>
+                      <td role="cell" className={cn(CELL, "text-ink-2 @max-[660px]:col-span-2 @max-[660px]:col-start-2 @max-[660px]:row-start-2 @max-[660px]:min-w-0")}>
+                        <span className={cn("block truncate", WRAPS)} title={`${r.consultantName} · ${r.department}`}>
                           <span className="text-ink-2">{r.consultantName}</span>
-                          <span className="text-label text-ink-3 lg:block max-lg:before:content-['_·_']">{r.department}</span>
+                          <span className="text-label text-ink-3 @min-[660px]:block @max-[660px]:before:content-['_·_']">{r.department}</span>
                         </span>
                       </td>
                       <td
                         role="cell"
                         className={cn(
                           CELL,
-                          "truncate text-label text-ink-2 max-lg:col-span-2 max-lg:col-start-2 max-lg:row-start-3 max-lg:min-w-0 lg:max-w-[260px] xl:max-w-[360px] 2xl:max-w-[480px]"
+                          "truncate text-label text-ink-2 @max-[660px]:col-span-2 @max-[660px]:col-start-2 @max-[660px]:row-start-3 @max-[660px]:min-w-0",
+                          WRAPS
                         )}
                         title={r.reason ?? undefined}
                       >
                         {r.reason ?? "–"}
                       </td>
-                      <td role="cell" className={cn(CELL, "whitespace-nowrap max-lg:col-start-2 max-lg:row-start-4 max-lg:self-center max-lg:justify-self-start")}>
-                        <ApptStatus status={r.status} />
-                      </td>
-                      <td role="cell" className={cn(CELL, "text-right max-lg:col-start-3 max-lg:row-start-4 max-lg:self-center max-lg:justify-self-end")}>
+                      {/* Status / Action: the status above Open in the table (as on the queues); on a phone the
+                          status at the left of the card's last line and Open at its right. */}
+                      <td
+                        role="cell"
+                        className={cn(
+                          CELL,
+                          "@max-[660px]:col-span-2 @max-[660px]:col-start-2 @max-[660px]:row-start-4 @max-[660px]:flex @max-[660px]:items-center @max-[660px]:justify-between @max-[660px]:gap-[12px]"
+                        )}
+                      >
+                        <span className="flex whitespace-nowrap @min-[660px]:mb-[2px]">
+                          <ApptStatus status={r.status} />
+                        </span>
                         <Link
                           href={`/appointments/${r.id}`}
-                          className="inline-flex min-h-[32px] items-center gap-[2px] whitespace-nowrap rounded-control px-[8px] text-label font-medium text-accent hover:bg-accent-soft active:bg-accent-soft/70 pointer-coarse:min-h-[40px] max-lg:-mr-[8px]"
+                          className="inline-flex min-h-[32px] items-center gap-[2px] whitespace-nowrap rounded-control px-[8px] text-label font-medium text-accent hover:bg-accent-soft active:bg-accent-soft/70 pointer-coarse:min-h-[40px] @max-[660px]:-mr-[8px] @min-[660px]:-ml-[8px]"
                         >
                           Open
                           <ChevronRight size={14} strokeWidth={2} aria-hidden />

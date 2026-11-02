@@ -475,13 +475,15 @@ export default async function BookOpdPage({
                           <span className="block text-body font-semibold text-ink">{c.name}</span>
                           <span className="block text-label text-ink-2 sm:hidden">{c.qualification}</span>
                           <span className="block font-mono text-label tnum text-ink-3 sm:hidden">{c.regNo}</span>
+                          {/* Booked with this consultant today: arrive the appointment (above) instead. The badge
+                              sits under the name, never beside it, so it adds no width to the column and the table
+                              stays inside its box on a phone and at 1024 with the rail kept open (screen fixes). */}
+                          {hasAppointment && (
+                            <span className="mt-[4px] flex">
+                              <Badge tone="neutral">Appointment {fmtTime(appointmentWith.get(c.id)!.slotAt)}</Badge>
+                            </span>
+                          )}
                         </span>
-                        {/* Booked with this consultant today: arrive the appointment (above) instead. */}
-                        {hasAppointment && (
-                          <Badge tone="neutral" className="shrink-0">
-                            Appointment {fmtTime(appointmentWith.get(c.id)!.slotAt)}
-                          </Badge>
-                        )}
                       </label>
                     </TD>
                     <TD className="p-0 max-sm:hidden">

@@ -61,8 +61,11 @@ const STATUS_WORDS: Record<string, Record<string, string>> = {
   medication_history: MEDICATION_STATUS_LABEL,
 };
 
-/** One change as people read it: a raw `status` field and its values in the app's words. */
-function readableChange(entity: string, c: Change): Change {
+/**
+ * One change as people read it: a raw `status` field and its values in the app's words. Shared with the Audit
+ * Log's Record Corrections list (screen fixes), so a correction reads the same there as in the history panel.
+ */
+export function readableChange(entity: string, c: Change): Change {
   if (c.field !== "status") return c;
   const words = STATUS_WORDS[entity];
   const word = (v: string | null) => (v !== null && words && Object.hasOwn(words, v) ? words[v] : v);
