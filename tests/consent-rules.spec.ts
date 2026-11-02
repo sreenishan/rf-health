@@ -103,7 +103,8 @@ import { datetimeLocalValue } from "../src/lib/surgery";
  */
 
 const REPO = path.resolve(__dirname, "..");
-const read = (...p: string[]) => fs.readFileSync(path.join(REPO, ...p), "utf8");
+// Line endings as stored in git (LF), whatever the checkout uses (a Windows checkout may hold CRLF).
+const read = (...p: string[]) => fs.readFileSync(path.join(REPO, ...p), "utf8").replace(/\r\n/g, "\n");
 const ROLES = Object.keys(NAV_BY_ROLE) as Role[];
 
 const NOW = new Date(2026, 9, 31, 11, 0);
