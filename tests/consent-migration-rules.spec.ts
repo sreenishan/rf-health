@@ -9,10 +9,14 @@ import * as schema from "../src/lib/db/schema";
  * Migration 0017 (consents and patient history; owner approval of 31 Oct
  * 2026): the rules a reader can check without a database.
  *
- *  - Listed in the journal after 0016, hand-written (OD-17: no snapshot is
- *    regenerated), additive only: ten new tables and one unique index on
- *    surgery; patient, encounter, prescription and patient_consent are not
- *    touched (OD-15, OD-16), nor any other core table.
+ *  - Listed in the journal after 0016, hand-written (OD-17), additive only:
+ *    ten new tables and one unique index on surgery; patient, encounter,
+ *    prescription and patient_consent are not touched (OD-15, OD-16), nor
+ *    any other core table. Its drizzle-kit
+ *    snapshot came later, from the snapshot repair (G-11) that OD-17 left
+ *    for later: drizzle/meta/0017_snapshot.json, generated from schema.ts,
+ *    holds the ten tables, and generate finds no changes
+ *    (tests/migration-snapshot.spec.ts).
  *  - Every new table has RLS on and nothing granted to Supabase's public API
  *    roles (0001's pattern); every ADD CONSTRAINT is guarded; no name is longer
  *    than Postgres keeps.
@@ -62,7 +66,7 @@ function foreignKeys(): [string, string][] {
 }
 
 test.describe("migration 0017: consents and patient history", () => {
-  test("after 0016 in the journal, hand-written, with no regenerated snapshot (OD-17)", () => {
+  test("after 0016 in the journal, hand-written (OD-17), with the snapshot the repair generated (G-11)", () => {
     const journal = JSON.parse(read("drizzle/meta/_journal.json")) as { entries: { idx: number; when: number; tag: string; breakpoints: boolean }[] };
     const tags = journal.entries.map((e) => e.tag);
     const at = tags.indexOf(TAG);
@@ -73,9 +77,21 @@ test.describe("migration 0017: consents and patient history", () => {
     expect(entry.when).toBeGreaterThan(journal.entries[at - 1].when);
     expect(entry.breakpoints).toBe(true);
     const snapshots = fs.readdirSync(path.join(REPO, "drizzle", "meta")).filter((f) => f.endsWith("_snapshot.json"));
-    // OD-17: db:generate was never run for 0017, so it has no snapshot (the separate snapshot repair may add earlier ones).
-    expect(snapshots).not.toContain("0017_snapshot.json");
-    expect(snapshots.every((f) => Number(f.slice(0, 4)) < 17), snapshots.join(", ")).toBe(true);
+    // OD-17 wrote 0017 by hand with no snapshot and left the snapshot for later. The snapshot
+    // repair (G-11) generated it from schema.ts: the latest entry has its snapshot, none is
+    // numbered past the latest entry, and generate finds no changes (tests/migration-snapshot.spec.ts).
+    const latest = journal.entries[journal.entries.length - 1];
+    expect(snapshots).toContain("0017_snapshot.json");
+    expect(snapshots).toContain(`${String(latest.idx).padStart(4, "0")}_snapshot.json`);
+    expect(snapshots.every((f) => Number(f.slice(0, 4)) <= latest.idx), snapshots.join(", ")).toBe(true);
+    // The 0017 snapshot holds the ten tables with the columns 0017 creates, so generate does not propose them again.
+    const snap = JSON.parse(read("drizzle/meta/0017_snapshot.json")) as { tables: Record<string, { columns: Record<string, unknown> }> };
+    for (const t of NEW_TABLES) {
+      const body = new RegExp(`CREATE TABLE IF NOT EXISTS "${t}" \\(([\\s\\S]*?)\\n\\);`).exec(SQL)?.[1] ?? "";
+      const sqlCols = [...body.matchAll(/^\t"(\w+)" /gm)].map((m) => m[1]).sort();
+      expect(sqlCols.length, t).toBeGreaterThan(0);
+      expect(Object.keys(snap.tables[`public.${t}`]?.columns ?? {}).sort(), t).toEqual(sqlCols);
+    }
   });
 
   test("additive only: ten new tables and one unique index on surgery; core and consent tables untouched", () => {
