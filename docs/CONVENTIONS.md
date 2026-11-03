@@ -364,6 +364,21 @@ written by hand under OD-17 and its snapshot generated afterwards).
   partial, unique and expression ones among them), RLS and the REVOKEs live
   only in the SQL files (tooling report TL-I1), so generate never writes
   them, nor IF NOT EXISTS, nor a `DO $$` guard around an `ADD CONSTRAINT`.
+  Some keys differ too. 0017's two composite UNIQUEs
+  (`general_consent_id_patient_id_unique`,
+  `procedure_consent_id_patient_surgery_unique`), its two composite foreign
+  keys (`general_consent_supersedes_same_patient_fk`,
+  `procedure_consent_supersedes_same_case_fk`) and its guarded
+  `procedure_consent_surgery_patient_fk` live only in SQL. The
+  `medication_history_revision` foreign key is named
+  `medication_history_revision_medication_fk` in the database, but the
+  snapshot records it as
+  `medication_history_revision_medication_id_medication_history_id_fk`, a
+  66-character name past the 63 Postgres keeps, so it was never created.
+  Generate drafts DROP and ALTER by the snapshot's names and never knows the
+  SQL-only keys, so rewrite by hand any draft that drops or alters one of
+  these keys or their columns (`tests/migration-snapshot.spec.ts` lists them,
+  so a new mismatch fails there).
   Add by hand what the change needs, `IF NOT EXISTS` (or the guard) so the
   file can run again, and a header comment saying what changes and why. Add
   `drizzle/rollback/<tag>.down.sql`, as every migration since 0006 has. Never

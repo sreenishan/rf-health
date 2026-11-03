@@ -204,3 +204,32 @@ test("the CHECKs and indexes live only in SQL: none in the latest snapshot; 100 
   expect(upTo0017.match(/\bCHECK\s*\(/gi)?.length ?? 0, "CHECKs in 0000-0017, named or not").toBe(100);
   expect(upTo0017.match(/\bCREATE\s+(?:UNIQUE\s+)?INDEX\b/gi)?.length ?? 0, "indexes in 0000-0017").toBe(94);
 });
+
+test("the keys named differently in SQL and in the snapshot are exactly the known ones", () => {
+  // generate drafts DROP and ALTER by the snapshot's names, so a key whose name exists only on one
+  // side has to be handled by hand (docs/CONVENTIONS.md, "Writing a migration"). A new one fails here.
+  const files = snapshotFiles();
+  type Keys = { foreignKeys?: object; uniqueConstraints?: object; compositePrimaryKeys?: object };
+  const latest = readJson<{ tables: Record<string, Keys> }>(path.join(META, files[files.length - 1]));
+  const inSnapshot = new Set(
+    Object.values(latest.tables).flatMap((t) => [t.foreignKeys, t.uniqueConstraints, t.compositePrimaryKeys].flatMap((k) => Object.keys(k ?? {}))),
+  );
+  const sql = journal()
+    .entries.map((e) => fs.readFileSync(path.join(DRIZZLE, `${e.tag}.sql`), "utf8").replace(/--.*$/gm, ""))
+    .join("\n");
+  const inSql = new Set([...sql.matchAll(/\bCONSTRAINT\s+"([^"]+)"\s+(?:FOREIGN\s+KEY|REFERENCES|UNIQUE|PRIMARY\s+KEY)\b/gi)].map((m) => m[1]));
+  // 0017's composite keys (same patient, same case) and its guarded surgery/patient key are not in schema.ts ...
+  expect([...inSql].filter((n) => !inSnapshot.has(n)).sort()).toEqual([
+    "general_consent_id_patient_id_unique",
+    "general_consent_supersedes_same_patient_fk",
+    "medication_history_revision_medication_fk",
+    "procedure_consent_id_patient_surgery_unique",
+    "procedure_consent_supersedes_same_case_fk",
+    "procedure_consent_surgery_patient_fk",
+  ]);
+  // ... and medication_history_revision's foreign key is named medication_history_revision_medication_fk in
+  // SQL, while drizzle-kit's name for it is 66 characters, past Postgres's 63, so it never existed.
+  const onlySnapshot = [...inSnapshot].filter((n) => !inSql.has(n));
+  expect(onlySnapshot).toEqual(["medication_history_revision_medication_id_medication_history_id_fk"]);
+  expect(onlySnapshot[0].length).toBeGreaterThan(63);
+});
