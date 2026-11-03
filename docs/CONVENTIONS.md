@@ -338,6 +338,81 @@ workstreams produce one coherent application rather than seven dialects.
 - Tailwind v4. Design tokens are CSS variables in `globals.css` surfaced as
   utilities: `bg-accent`, `text-ink-3`, `border-line`, `bg-ok-soft`, etc.
 
+## Writing a migration
+
+Hand-written SQL stays the norm. `npm run db:generate` (drizzle-kit) is used
+only to draft: it writes the SQL file, its journal entry (dated now, after
+every earlier one; the migrator skips an entry dated before the newest one
+applied) and its snapshot together. The latest snapshot,
+`drizzle/meta/0017_snapshot.json`, describes the schema after 0017, so
+generate on an unchanged `schema.ts` finds no changes (G-11; 0017 itself was
+written by hand under OD-17 and its snapshot generated afterwards).
+
+- **Start every migration with generate**, never by writing a journal entry or
+  a snapshot by hand, and never edit a snapshot afterwards.
+  - Schema change (a table or column in `schema.ts`, which is frozen: report
+    the change first, see below): run
+    `npm run db:generate -- --name <what>`, then rewrite the SQL it drafted.
+    Keep the snapshot it wrote.
+  - SQL-only change (an index, a CHECK, a data fix): run
+    `npm run db:generate -- --custom --name <what>`. It writes an empty SQL
+    file and copies the latest snapshot, which is right because `schema.ts`
+    did not change. Then write the SQL.
+- **Review everything generate drafts.** It knows only what `schema.ts`
+  declares: tables, columns, primary and foreign keys and plain unique
+  constraints. The CHECKs (100 as of 0017), the indexes (94 as of 0017,
+  partial, unique and expression ones among them), RLS and the REVOKEs live
+  only in the SQL files (tooling report TL-I1), so generate never writes
+  them, nor IF NOT EXISTS, nor a `DO $$` guard around an `ADD CONSTRAINT`.
+  Add by hand what the change needs, `IF NOT EXISTS` (or the guard) so the
+  file can run again, and a header comment saying what changes and why. Add
+  `drizzle/rollback/<tag>.down.sql`, as every migration since 0006 has. Never
+  adopt an introspected snapshot (`drizzle-kit pull`): it holds those
+  SQL-only objects, and the next generate would propose turning RLS off and
+  dropping them.
+- **Every new table enables RLS and revokes Supabase's public API roles**, in
+  the same file, after its `CREATE TABLE`, with one sequence line for each
+  serial or identity column (also one added later with `ADD COLUMN`, or made
+  an identity with `ALTER COLUMN ... ADD GENERATED ... AS IDENTITY`):
+
+  ```sql
+  ALTER TABLE "t" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+  REVOKE ALL ON TABLE "t" FROM anon, authenticated;--> statement-breakpoint
+  REVOKE ALL ON SEQUENCE "t_id_seq" FROM anon, authenticated;
+  ```
+
+  Never grant anything to `anon`, `authenticated` or `public`, and never
+  disable RLS. The 37 tables of `0000_baseline` are the one exemption, closed
+  by 0001. The 23 tables 0003 to 0017 added are each closed in their own
+  file.
+- **A migration creates only tables (`CREATE TABLE name (...)`) and
+  indexes.** Every other kind of object is refused by the check until it is
+  extended to cover that kind: `CREATE TABLE ... AS`, `SELECT ... INTO`,
+  `PARTITION OF`, views and materialized views (a view runs as its owner, so
+  RLS does not protect the rows it shows), sequences, functions, procedures,
+  types and the rest, and dynamic SQL (`EXECUTE`, as in a `DO` block), whose
+  statement the check cannot read. A `DO $$` guard that only checks
+  `pg_constraint` and adds a constraint (as in 0012, 0015 and 0017) creates
+  nothing and passes. If a change needs another kind, close it in the same
+  file (`REVOKE ALL ON ... FROM anon, authenticated`; for a function or
+  procedure, `REVOKE EXECUTE ON FUNCTION ... FROM public, anon,
+  authenticated`) and extend `tests/migration-rls.spec.ts` to check that
+  kind, in the same change.
+- **Never edit or re-save an applied migration**: its recorded hash depends on
+  its exact bytes, line endings included (HMIS-157). Correct it with a new one.
+- **The tests hold this.** `tests/migration-snapshot.spec.ts` runs generate on
+  a scratch copy and expects "No schema changes" (so the committed snapshot
+  matches `schema.ts`), and checks the journal, the snapshot chain and that
+  the CHECKs and indexes stay out of the snapshot.
+  `tests/migration-rls.spec.ts` checks the RLS and REVOKE lines of every table
+  and refuses every object of a kind it does not cover.
+- **Owner prerequisite (D-11 A).** Supabase's default privileges still give
+  `anon` and `authenticated` full rights on every new table, sequence and
+  function in `public` (HMIS-154). Before a migration drafted with generate is
+  applied anywhere, the owner revokes those default privileges (tables,
+  sequences and functions) in the Supabase dashboard (or turns the Data API
+  off for `public`). The per-table lines above stay required after that.
+
 ## Shared modules — import, never re-implement
 
 | Need | Import from |
