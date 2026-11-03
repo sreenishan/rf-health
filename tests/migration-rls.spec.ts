@@ -26,12 +26,14 @@ import { expect, test } from "@playwright/test";
  * SELECT ... INTO, PARTITION OF, views, materialized views, sequences,
  * functions, procedures, types and the rest. Dynamic SQL (EXECUTE, as in a DO
  * block) is refused too, since the check cannot read the statement it runs.
- * Words inside string literals and comments are not read as SQL, so they
- * neither close a table nor count as a refused form. A DO $$ block is read
- * like any other SQL: the guard 0012, 0015 and 0017 put around an ADD
- * CONSTRAINT (IF NOT EXISTS (SELECT 1 FROM pg_constraint ...)) creates
- * nothing and passes, while a CREATE or an EXECUTE inside one is read or
- * refused as it would be outside.
+ * Words inside string literals ('...' and dollar-quoted $$...$$ or
+ * $tag$...$tag$) and comments are not read as SQL, so they neither close a
+ * table nor count as a refused form. The body of a DO block is read as SQL:
+ * the guard 0012, 0015 and 0017 put around an ADD CONSTRAINT (IF NOT EXISTS
+ * (SELECT 1 FROM pg_constraint ...)) creates nothing and passes, while a
+ * CREATE or an EXECUTE inside one is read or refused as it would be outside.
+ * The closing statements count only outside a DO block, where they always
+ * run: inside one they may sit in a branch that never does.
  *
  * The 23 tables 0003 to 0017 create are listed by file, each closed by its
  * own file (10 of them in 0017, which also wraps an ADD CONSTRAINT in a DO $$
@@ -79,13 +81,39 @@ const AFTER_BASELINE: Record<string, string[]> = {
 };
 const LAST_LISTED = 17;
 
-/** SQL with its comments removed; quoted strings and identifiers kept as they are. */
+/**
+ * The dollar-quoted string ($$...$$ or $tag$...$tag$) that starts at `i`, if one does:
+ * where its body starts and ends, and the index just past it.
+ */
+function dollarQuote(sql: string, i: number): { body: number; close: number; end: number } | null {
+  if (sql[i] !== "$" || (i > 0 && /[\w$]/.test(sql[i - 1]))) return null;
+  const re = /\$(?:[A-Za-z_]\w*)?\$/y;
+  re.lastIndex = i;
+  const m = re.exec(sql);
+  if (!m) return null;
+  const body = i + m[0].length;
+  const close = sql.indexOf(m[0], body);
+  return close < 0 ? { body, close: sql.length, end: sql.length } : { body, close, end: close + m[0].length };
+}
+
+/** Whether a dollar-quoted string after `before` is the body of a DO statement (SQL, not a literal). */
+const isDoBody = (before: string) => /(?:^|;)\s*DO\s+(?:LANGUAGE\s+(?:"[^"]+"|\w+)\s+)?$/i.test(before);
+
+/**
+ * SQL with its comments removed; quoted strings, identifiers and dollar-quoted
+ * literals kept as they are. A DO body is SQL, so its comments go too.
+ */
 function stripComments(sql: string): string {
   let out = "";
   let i = 0;
   while (i < sql.length) {
     const c = sql[i];
-    if (c === "-" && sql[i + 1] === "-") {
+    const dollar = dollarQuote(sql, i);
+    if (dollar) {
+      const inner = sql.slice(dollar.body, dollar.close);
+      out += sql.slice(i, dollar.body) + (isDoBody(out) ? stripComments(inner) : inner) + sql.slice(dollar.close, dollar.end);
+      i = dollar.end;
+    } else if (c === "-" && sql[i + 1] === "-") {
       while (i < sql.length && sql[i] !== "\n") i++;
     } else if (c === "/" && sql[i + 1] === "*") {
       const end = sql.indexOf("*/", i + 2);
@@ -104,13 +132,25 @@ function stripComments(sql: string): string {
   return out;
 }
 
-/** SQL with the text inside its string literals blanked, so words there are not read as SQL. */
-function blankStrings(sql: string): string {
+/**
+ * SQL with the text inside its string literals blanked, so words there are not
+ * read as SQL: '...' and dollar-quoted $$...$$ or $tag$...$tag$. A DO body is
+ * SQL, so it is read (its own literals blanked), or with `doBodies` "blank" it
+ * is blanked whole, for statements that count only where they always run.
+ * Lengths are kept, so an index into one form holds in the other.
+ */
+function blankStrings(sql: string, doBodies: "read" | "blank" = "read"): string {
   let out = "";
   let i = 0;
   while (i < sql.length) {
     const c = sql[i];
-    if (c === "'" || c === '"') {
+    const dollar = dollarQuote(sql, i);
+    if (dollar) {
+      const inner = sql.slice(dollar.body, dollar.close);
+      const read = doBodies === "read" && isDoBody(out);
+      out += sql.slice(i, dollar.body) + (read ? blankStrings(inner, doBodies) : " ".repeat(inner.length)) + sql.slice(dollar.close, dollar.end);
+      i = dollar.end;
+    } else if (c === "'" || c === '"') {
       let j = i + 1;
       while (j < sql.length && !(sql[j] === c && sql[j + 1] !== c)) j += sql[j] === c ? 2 : 1;
       const text = sql.slice(i, j + 1);
@@ -181,7 +221,9 @@ function sequenceColumns(columnDefs: string[]): string[] {
 type Created = { table: string; at: number; end: number; sequences: string[] };
 
 /** The tables a migration creates, with the columns that own a sequence. */
-function createdTables(sql: string): Created[] {
+function createdTables(raw: string): Created[] {
+  // Read with literals blanked, so a CREATE TABLE inside a string is no table; lengths are kept.
+  const sql = blankStrings(raw);
   const out: Created[] = [];
   const re = new RegExp(String.raw`\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?${NAME}\s*\(`, "gi");
   for (const m of sql.matchAll(re)) {
@@ -252,8 +294,10 @@ function uncoveredForms(sql: string): string[] {
 function openings(file: string, raw: string, exempt: ReadonlySet<string> = new Set()): string[] {
   const sql = stripComments(raw);
   // The closing statements are searched for with string literals blanked, so text
-  // inside a string does not count; blankStrings keeps lengths, so indexes into sql hold.
-  const blanked = blankStrings(sql);
+  // inside a string does not count, and with DO bodies blanked, so a statement that
+  // may never run (IF false THEN ...) does not count either. Lengths are kept, so
+  // indexes into sql hold.
+  const blanked = blankStrings(sql, "blank");
   const after = (at: number, pattern: string) => new RegExp(pattern, "i").test(blanked.slice(at));
   const gaps: string[] = [];
   const revokeSequence = (table: string, column: string, at: number) => {
@@ -386,13 +430,30 @@ test("0017's DO $$ guard is read: the ADD CONSTRAINT inside passes, anything it 
   ]);
 });
 
-test("no migration turns RLS off or grants anything to the public API roles", () => {
+/** Statements that open an object to the public API roles whatever else the migration says. */
+const OPENS = [
+  /\bDISABLE\s+ROW\s+LEVEL\s+SECURITY\b/i,
+  /\bNO\s+FORCE\s+ROW\s+LEVEL\s+SECURITY\b/i,
+  /\bGRANT\b[^;]*\bTO\b[^;]*\b(?:anon|authenticated|public)\b/i,
+  // An owner bypasses RLS and holds every privilege, so no REVOKE closes the object to it.
+  /\bOWNER\s+TO\s+"?(?:anon|authenticated|public)\b"?(?!\w)/i,
+];
+
+test("no migration turns RLS off, grants anything to the public API roles or makes one an owner", () => {
   for (const f of migrations()) {
     const sql = stripComments(read(f));
-    expect(sql, f).not.toMatch(/\bDISABLE\s+ROW\s+LEVEL\s+SECURITY\b/i);
-    expect(sql, f).not.toMatch(/\bNO\s+FORCE\s+ROW\s+LEVEL\s+SECURITY\b/i);
-    expect(sql, f).not.toMatch(/\bGRANT\b[^;]*\bTO\b[^;]*\b(?:anon|authenticated|public)\b/i);
+    for (const pattern of OPENS) expect(sql, `${f} ${pattern}`).not.toMatch(pattern);
   }
+  // Each form is caught, and only the public API roles.
+  const opens = (sql: string) => OPENS.filter((p) => p.test(sql)).length;
+  expect(opens('ALTER TABLE "ward_round" DISABLE ROW LEVEL SECURITY;')).toBe(1);
+  expect(opens('ALTER TABLE "ward_round" NO FORCE ROW LEVEL SECURITY;')).toBe(1);
+  expect(opens('GRANT SELECT ON TABLE "ward_round" TO authenticated;')).toBe(1);
+  expect(opens('ALTER TABLE "ward_round" OWNER TO anon;')).toBe(1);
+  expect(opens('ALTER TABLE public.ward_round OWNER TO "authenticated";')).toBe(1);
+  expect(opens('ALTER SEQUENCE "ward_round_id_seq" OWNER TO public;')).toBe(1);
+  expect(opens('ALTER TABLE "ward_round" OWNER TO postgres;')).toBe(0);
+  expect(opens('ALTER TABLE "ward_round" OWNER TO anon_admin;')).toBe(0);
 });
 
 test("the check flags what drizzle-kit generate writes for a new table, until it is closed by hand", () => {
@@ -424,6 +485,14 @@ test("the check flags what drizzle-kit generate writes for a new table, until it
   expect(openings("0018_ward_round.sql", `${closing}\n${generated}`)).toHaveLength(3);
   expect(openings("0018_ward_round.sql", `${generated}\n${closing.replace(/^/gm, "-- ")}`)).toHaveLength(3);
   expect(openings("0018_ward_round.sql", `${generated}\nCOMMENT ON TABLE "ward_round" IS '${closing}';`)).toHaveLength(3);
+  // Nor inside a dollar-quoted string, with or without a tag.
+  expect(openings("0018_ward_round.sql", `${generated}\nCOMMENT ON TABLE "ward_round" IS $$${closing}$$;`)).toHaveLength(3);
+  expect(openings("0018_ward_round.sql", `${generated}\nCOMMENT ON TABLE "ward_round" IS $note$${closing}$note$;`)).toHaveLength(3);
+  // Nor inside a DO block, where a branch may never run; the same lines at the top level do count.
+  const unrun = `DO $$ BEGIN IF false THEN ${closing.replace(/--> statement-breakpoint/g, "")} END IF; END $$;`;
+  expect(openings("0018_ward_round.sql", `${generated}\n${unrun}`)).toHaveLength(3);
+  expect(openings("0018_ward_round.sql", `${generated}\nDO LANGUAGE plpgsql $body$ BEGIN ${closing} END $body$;`)).toHaveLength(3);
+  expect(openings("0018_ward_round.sql", `${generated}\n${unrun}\n${closing}`)).toEqual([]);
   // Revoking from one role only does not count.
   expect(openings("0018_ward_round.sql", `${generated}\n${closing.replace(/FROM anon, authenticated/g, "FROM anon")}`)).toHaveLength(2);
 
@@ -466,6 +535,7 @@ test("the check fails closed: any object it does not read is refused, revoked or
   // Dynamic SQL: the check cannot read the statement EXECUTE runs, whatever it is.
   refused(`DO $$ BEGIN EXECUTE 'CREATE VIEW "patient_list" AS SELECT "id" FROM "patient"'; END $$;`);
   refused("DO $$ BEGIN EXECUTE format('CREATE TABLE %I (id int)', 'leak'); END $$;");
+  refused('DO $body$ BEGIN EXECUTE $q$CREATE VIEW "patient_list" AS SELECT 1$q$; END $body$;');
 
   // Revoking it does not make it covered: the check has to be extended first.
   const view = 'CREATE VIEW "patient_list" AS SELECT "id" FROM "patient";';
@@ -480,6 +550,7 @@ test("the check fails closed: any object it does not read is refused, revoked or
   expect(openings("0019_x.sql", 'CREATE INDEX IF NOT EXISTS "vitals_taken_idx" ON "vitals" USING btree ("taken_at");')).toEqual([]);
   expect(openings("0019_x.sql", 'CREATE UNIQUE INDEX "drug_code_key" ON "drug" ("code") WHERE "active";')).toEqual([]);
   expect(openings("0019_x.sql", "-- CREATE VIEW x AS SELECT 1;\nUPDATE \"service\" SET \"name\" = 'create view; select a into b' WHERE \"id\" = 1;")).toEqual([]);
+  expect(openings("0019_x.sql", 'COMMENT ON TABLE "service" IS $$create view x as select 1; execute y$$;')).toEqual([]);
   expect(
     openings("0019_x.sql", 'WITH moved AS (SELECT "id" FROM "bed" WHERE "ward_id" = 2) INSERT INTO "bed_occupancy" ("bed_id") SELECT "id" FROM moved;'),
   ).toEqual([]);
