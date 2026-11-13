@@ -13,9 +13,9 @@ import {
   type Role,
 } from "../src/lib/access";
 import { canAct } from "../src/lib/action-roles";
-import { LAB_STAGE_WORDING, RADIOLOGY_STAGE_WORDING, orderedByText } from "../src/lib/investigation-stage";
+import { IMAGING_LAB_ORDER_STAGE, LAB_STAGE_WORDING, RADIOLOGY_STAGE_WORDING, orderedByText } from "../src/lib/investigation-stage";
 import { enteredOnBehalfText, roundNoteState, wardNotesFilter } from "../src/lib/ward-notes";
-import { IMAGING_TESTS } from "../src/app/(app)/lab/_lib/analytes";
+import { IMAGING_TESTS, matchImagingLabOrders } from "../src/app/(app)/lab/_lib/analytes";
 import { fmtDate } from "../src/lib/utils";
 import { RUN, loginName, signInAs } from "./support/journey";
 import { fillRemainingRequired, pageShown, panel } from "./support/ui";
@@ -90,6 +90,8 @@ test.describe("rules", () => {
     expect(orderedByText("Dr. Ramesh Varma", "Dr. Anitha Reddy")).toBe("Ordered by Dr. Ramesh Varma");
     expect(orderedByText(null, "Dr. Anitha Reddy")).toBe("Consultant Dr. Anitha Reddy");
     expect(roundNoteState({ signed: true, enteredBy: null, confirmedAt: null })).toBe("signed");
+    // A doctor's own note not yet signed is a draft, never called signed (L3).
+    expect(roundNoteState({ signed: false, enteredBy: null, confirmedAt: null })).toBe("draft");
     expect(roundNoteState({ signed: false, enteredBy: 4, confirmedAt: null })).toBe("awaiting");
     expect(roundNoteState({ signed: true, enteredBy: 4, confirmedAt: new Date() })).toBe("confirmed");
     expect(enteredOnBehalfText({ nurse: "Revathi", consultant: "Dr. Ramesh Varma", confirmedBy: null, confirmedAt: null })).toBe(
@@ -106,6 +108,20 @@ test.describe("rules", () => {
     expect(canAct("nurse", "confirmRoundNote")).toBe(false);
     expect(canAct("admin", "enterRoundNote")).toBe(false);
     expect(canAct("admin", "confirmRoundNote")).toBe(false);
+  });
+
+  test("1.2c: per visit and study, the oldest imaging lab order pairs with the oldest radiology order; the rest stay on no worklist", () => {
+    const labs = [
+      { id: 1, testName: "CT Brain (Plain)" },
+      { id: 2, testName: "2D Echocardiography" },
+      { id: 3, testName: "CT Brain (Plain)" },
+    ];
+    const studies = [{ id: 10, studyName: "CT Brain (Plain)" }, { id: 11, studyName: "X-Ray Chest PA View" }];
+    const { pairOf, unmatched } = matchImagingLabOrders(labs, studies);
+    expect(pairOf.get(studies[0])?.id).toBe(1);
+    expect(pairOf.has(studies[1])).toBe(false);
+    expect(unmatched.map((l) => l.id)).toEqual([2, 3]);
+    expect(IMAGING_LAB_ORDER_STAGE).toBe("Not yet registered at Radiology");
   });
 });
 
@@ -326,7 +342,9 @@ test("1.2: the worklists name the ordering doctor, where the patient is and the 
   await signInAs(page, "doctor");
   await open(page, `/patients/${stay.patientId}?tab=investigations`);
   await expect(page.locator(`tr[data-lab-order="${stay.labOrder}"]`)).toContainText(LAB_STAGE_WORDING.ordered);
-  await expect(page.locator(`tr[data-lab-order="${stay.labOrder}"]`)).toContainText(doctor);
+  // Who ordered, under the order's date; the Consultant column stays the consultant of the order's time.
+  await expect(page.locator(`tr[data-lab-order="${stay.labOrder}"] [data-ordered-by]`)).toHaveText(`Ordered by ${doctor}`);
+  await expect(page.locator(`tr[data-imaging-order="${stay.studyOrder}"] [data-ordered-by]`)).toHaveText(`Ordered by ${doctor}`);
   await expect(page.locator(`tr[data-imaging-order="${stay.studyOrder}"]`)).toContainText(RADIOLOGY_STAGE_WORDING.ordered);
   await expect(page.getByText(/^Not (released|reported)$/)).toHaveCount(0);
 
@@ -340,29 +358,49 @@ test("1.2: the worklists name the ordering doctor, where the patient is and the 
   await expect(page.locator(`tr[data-lab-order="${stay.labOrder}"] [data-investigation-stage]`)).toHaveText(LAB_STAGE_WORDING.collected);
 });
 
-test("1.2c: a lab order whose test is an imaging study is on the record, labelled", async ({ page }) => {
+test("1.2c: a lab order whose test is an imaging study is on the record, labelled, unless Radiology registered the same study", async ({ page }) => {
   const SCHEMA = process.env.MIG_SCHEMA ?? "";
   const ok = /^mig_[a-z0-9_]+$/.test(SCHEMA) && process.env.PROCEDURE_CONSENT_DB_SCHEMA === SCHEMA && !!process.env.DATABASE_URL;
   test.skip(!ok, "needs the disposable schema's database (MIG_SCHEMA, PROCEDURE_CONSENT_DB_SCHEMA, DATABASE_URL)");
   const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
   await c.connect();
-  let found: { order: number; patient: number } | undefined;
+  // Each imaging lab order, and whether a radiology order of its visit pairs with it: per visit and study,
+  // the n-th oldest lab order pairs with the n-th oldest radiology order (matchImagingLabOrders).
+  let rows: { order: number; patient: number; matched: boolean }[] = [];
   try {
-    const r = await c.query<{ order: number; patient: number }>(
-      `select o.id as "order", e.patient_id as patient from "${SCHEMA}"."lab_order" o join "${SCHEMA}"."encounter" e on e.id = o.encounter_id
-        where o.test_name = any($1::text[]) order by o.id limit 1`,
+    const r = await c.query<{ order: number; patient: number; matched: boolean }>(
+      `with l as (
+         select o.id, o.encounter_id, o.test_name,
+                row_number() over (partition by o.encounter_id, o.test_name order by o.ordered_at, o.id) as n
+           from "${SCHEMA}"."lab_order" o where o.test_name = any($1::text[])),
+       r as (select encounter_id, study_name, count(*) as c from "${SCHEMA}"."radiology_order" group by 1, 2)
+       select l.id as "order", e.patient_id as patient, l.n <= coalesce(r.c, 0) as matched
+         from l join "${SCHEMA}"."encounter" e on e.id = l.encounter_id
+         left join r on r.encounter_id = l.encounter_id and r.study_name = l.test_name
+        order by l.id`,
       [Object.keys(IMAGING_TESTS)]
     );
-    found = r.rows[0];
+    rows = r.rows;
   } finally {
     await c.end();
   }
-  test.skip(!found, "no imaging lab order in the current demo data");
+  const alone = rows.find((x) => !x.matched);
+  const paired = rows.find((x) => x.matched);
+  test.skip(!alone && !paired, "no imaging lab order in the current demo data");
   await signInAs(page, "doctor");
-  await open(page, `/patients/${found!.patient}?tab=investigations`);
-  await expect(page.locator(`tr[data-lab-order="${found!.order}"] [data-imaging-as-lab]`)).toHaveText(
-    "Imaging study ordered as a lab test (on no worklist)"
-  );
+  // One with no radiology order: listed with the lab orders, labelled, waiting for Radiology (not a lab stage).
+  if (alone) {
+    await open(page, `/patients/${alone.patient}?tab=investigations`);
+    const row = page.locator(`tr[data-lab-order="${alone.order}"]`);
+    await expect(row.locator("[data-imaging-as-lab]")).toHaveText("Imaging study ordered as a lab test (on no worklist)");
+    await expect(row.locator("[data-investigation-stage]")).toHaveText(IMAGING_LAB_ORDER_STAGE);
+    await expect(row).not.toContainText(LAB_STAGE_WORDING.ordered);
+  }
+  // One paired with the desk's radiology order: the same study, shown once, under Imaging only.
+  if (paired) {
+    await open(page, `/patients/${paired.patient}?tab=investigations`);
+    await expect(page.locator(`tr[data-lab-order="${paired.order}"]`)).toHaveCount(0);
+  }
 });
 
 test("1.4: a nurse enters a round note on the doctor's behalf, a doctor confirms it; one list with a filter on both charts", async ({ page }) => {

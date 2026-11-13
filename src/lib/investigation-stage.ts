@@ -19,6 +19,13 @@ export const RADIOLOGY_STAGE_WORDING = {
   reported: "Reported",
 } as const;
 
+/**
+ * An older imaging study raised as a lab order that the Radiology desk has not
+ * registered (no radiology order matched to it): on no worklist, so neither a
+ * lab stage nor a radiology one describes it.
+ */
+export const IMAGING_LAB_ORDER_STAGE = "Not yet registered at Radiology";
+
 export function labStageWording(stage: string): string {
   return LAB_STAGE_WORDING[stage as keyof typeof LAB_STAGE_WORDING] ?? stage;
 }

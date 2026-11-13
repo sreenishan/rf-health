@@ -20,7 +20,7 @@ import { addLabOrder, addPrescription } from "@/app/actions/clinical";
 import { ModalityTag } from "@/app/(app)/radiology/_lib/ui";
 import { RADIOLOGY_STAGE_TONE } from "@/app/(app)/radiology/_lib/studies";
 import { LAB_STAGE_TONE } from "@/app/(app)/lab/_lib/queries";
-import { labStageWording, radiologyStageWording } from "@/lib/investigation-stage";
+import { IMAGING_LAB_ORDER_STAGE, labStageWording, radiologyStageWording } from "@/lib/investigation-stage";
 import { AddendaList, AmendedBadge, OriginalValue } from "@/components/result-corrections";
 import { orderableInvestigations, type Investigation } from "./investigations";
 import { abnormalWords, criticalFirst, criticalWords, hasReleasedCritical } from "./lab-pad";
@@ -119,7 +119,7 @@ export async function InvestigationsPanel({
                         {radiologyStageWording(r.stage)}
                       </Badge>
                     ) : (
-                      <Badge tone="neutral">Not yet registered at Radiology</Badge>
+                      <Badge tone="neutral">{IMAGING_LAB_ORDER_STAGE}</Badge>
                     )}
                   </>
                 ) : (

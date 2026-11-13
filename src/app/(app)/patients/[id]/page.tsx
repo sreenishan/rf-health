@@ -60,8 +60,9 @@ import { Badge, StatusBadge, type Tone } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn, fmtDate, fmtDateTime, fmtTime, SEX_LABEL } from "@/lib/utils";
 import { dayOfStay } from "@/lib/money";
-import { LAB_STAGE_TONE, amendmentsFor, imagingLabRowsOf, labRows } from "../../lab/_lib/queries";
-import { labStageWording, radiologyStageWording } from "@/lib/investigation-stage";
+import { LAB_STAGE_TONE, amendmentsFor, patientLabRows } from "../../lab/_lib/queries";
+import { matchImagingLabOrders } from "../../lab/_lib/analytes";
+import { IMAGING_LAB_ORDER_STAGE, labStageWording, radiologyStageWording } from "@/lib/investigation-stage";
 import { CRITICAL_ROW, CriticalMark } from "../../lab/_lib/ui";
 import { ipNo, opNo } from "../../doctor/_lib/notes";
 import { billNos } from "@/lib/billing";
@@ -233,15 +234,25 @@ export default async function PatientProfilePage({
               .orderBy(desc(prescription.orderedAt)))
     : [];
 
-  // Only this patient's orders are read (1.2e), and none for the billing desk. Lab orders whose test is an
-  // imaging study (raised before imaging went to Radiology, on no worklist) are listed with the lab ones,
+  // Only this patient's orders are read (1.2e), once (L6), and none for the billing desk. A lab order whose
+  // test is an imaging study (raised before imaging went to Radiology) is the same study as the radiology
+  // order the desk registered for it, matched per visit and study as the order pad matches them, and is
+  // shown there; one with no radiology order is on no worklist, so it is listed with the lab ones,
   // labelled, so nothing is hidden (1.2c).
   const newestFirst = (a: { order: { orderedAt: Date } }, b: { order: { orderedAt: Date } }) =>
     b.order.orderedAt.getTime() - a.order.orderedAt.getTime();
-  const [labOnly, imaging, imagingInLab] = clinical
-    ? await Promise.all([labRows({ patientId: p.id }), radiologyRows({ patientId: p.id }), imagingLabRowsOf(p.id)])
-    : [[], [], []];
-  const labs = [...labOnly, ...imagingInLab].sort(newestFirst);
+  const [labRead, imaging] = clinical
+    ? await Promise.all([patientLabRows(p.id), radiologyRows({ patientId: p.id })])
+    : [{ lab: [], imaging: [] }, []];
+  // Both lists are read oldest first, as the matching needs.
+  const imagingInLab = [...new Set(labRead.imaging.map((l) => l.order.encounterId))].flatMap(
+    (encId) =>
+      matchImagingLabOrders(
+        labRead.imaging.filter((l) => l.order.encounterId === encId).map((l) => ({ testName: l.order.testName, row: l })),
+        imaging.filter((r) => r.encounter.id === encId).map((r) => ({ studyName: r.order.studyName }))
+      ).unmatched.map((u) => u.row)
+  );
+  const labs = [...labRead.lab, ...imagingInLab].sort(newestFirst);
   const imagingAsLab = new Set(imagingInLab.map((l) => l.order.id));
   imaging.sort(newestFirst);
   // Corrections after the fact (GAP-008): amended lab values, report addenda.
@@ -608,8 +619,9 @@ export default async function PatientProfilePage({
                       key={l.order.id}
                       role="row"
                       data-lab-order={l.order.id}
-                      data-critical-row={l.flags.critical > 0 || undefined}
-                      className={cn(STACK_660.row, l.flags.critical > 0 && cn(CRITICAL_ROW, STACK_660.critical))}
+                      // A critical flag only once the report is released: before it, no value, count or flag (no interim results).
+                      data-critical-row={(l.stage === "validated" && l.flags.critical > 0) || undefined}
+                      className={cn(STACK_660.row, l.stage === "validated" && l.flags.critical > 0 && cn(CRITICAL_ROW, STACK_660.critical))}
                     >
                       {/* A name longer than its column breaks inside a word rather than widening the table. */}
                       <td role="cell" className={cn(STACK_660.cell, STACK_660.full, "font-semibold wrap-anywhere")}>
@@ -626,9 +638,15 @@ export default async function PatientProfilePage({
                         className={cn(STACK_660.cell, STACK_660.labelled, "text-body-sm tnum text-ink-2 @min-[860px]:whitespace-nowrap")}
                       >
                         <DateTimeUnits at={l.order.orderedAt} />
+                        {l.orderedByName && (
+                          <span data-ordered-by className="mt-[2px] block whitespace-normal text-caption text-ink-3">
+                            Ordered by {l.orderedByName}
+                          </span>
+                        )}
                       </td>
+                      {/* The consultant treating when it was ordered, as the report's Referring Consultant names. */}
                       <td role="cell" data-label="Consultant" className={cn(STACK_660.cell, STACK_660.labelled, "text-ink-2")}>
-                        {l.orderedByName ?? (consultantAt(l.encounter, l.order.orderedAt) ?? l.consultant).name}
+                        {(consultantAt(l.encounter, l.order.orderedAt) ?? l.consultant).name}
                       </td>
                       <td role="cell" data-label="Stage" className={cn(STACK_660.cell, STACK_660.labelled)}>
                         <span className="flex flex-wrap items-center gap-1.5">
@@ -673,8 +691,9 @@ export default async function PatientProfilePage({
                               View report
                             </TextLink>
                           ) : (
-                            <span data-investigation-stage={l.stage} className="text-ink-3">
-                              {labStageWording(l.stage)}
+                            // An unregistered imaging lab order has no lab stage to speak of: it is waiting for Radiology.
+                            <span data-investigation-stage={imagingAsLab.has(l.order.id) ? "unregistered" : l.stage} className="text-ink-3">
+                              {imagingAsLab.has(l.order.id) ? IMAGING_LAB_ORDER_STAGE : labStageWording(l.stage)}
                             </span>
                           )}
                         </span>
@@ -726,9 +745,15 @@ export default async function PatientProfilePage({
                         className={cn(STACK_660.cell, STACK_660.labelled, "text-body-sm tnum text-ink-2 @min-[860px]:whitespace-nowrap")}
                       >
                         <DateTimeUnits at={r.order.orderedAt} />
+                        {r.orderedByName && (
+                          <span data-ordered-by className="mt-[2px] block whitespace-normal text-caption text-ink-3">
+                            Ordered by {r.orderedByName}
+                          </span>
+                        )}
                       </td>
+                      {/* The consultant treating when it was ordered, as the report's Referring Consultant names. */}
                       <td role="cell" data-label="Consultant" className={cn(STACK_660.cell, STACK_660.labelled, "text-ink-2")}>
-                        {r.orderedByName ?? (consultantAt(r.encounter, r.order.orderedAt) ?? r.orderedBy).name}
+                        {(consultantAt(r.encounter, r.order.orderedAt) ?? r.orderedBy).name}
                       </td>
                       <td role="cell" data-label="Stage" className={cn(STACK_660.cell, STACK_660.labelled)}>
                         <Badge tone={RADIOLOGY_TONE[r.order.status] ?? "neutral"} dot>

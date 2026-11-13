@@ -202,12 +202,16 @@ export async function labRows(opts: { patientId?: number } = {}): Promise<LabRow
 }
 
 /**
- * One patient's lab orders whose test is an imaging study (1.2c): raised as
- * lab orders before imaging went to Radiology, they are on no worklist. The
- * patient record lists them so nothing is hidden; nothing is moved.
+ * One patient's lab orders, read once (L6) and split: the laboratory tests, and
+ * the orders whose test is an imaging study (1.2c). Those were raised as lab
+ * orders before imaging went to Radiology; the record matches them to the
+ * radiology orders the desk registered for the same study
+ * (`matchImagingLabOrders`) and lists the rest, on no worklist, so nothing is
+ * hidden; nothing is moved.
  */
-export async function imagingLabRowsOf(patientId: number): Promise<LabRow[]> {
-  return (await rowsOf(patientId)).filter((r) => isImaging(r.order.testName));
+export async function patientLabRows(patientId: number): Promise<{ lab: LabRow[]; imaging: LabRow[] }> {
+  const rows = await rowsOf(patientId);
+  return { lab: rows.filter((r) => !isImaging(r.order.testName)), imaging: rows.filter((r) => isImaging(r.order.testName)) };
 }
 
 async function rowsOf(patientId?: number): Promise<LabRow[]> {

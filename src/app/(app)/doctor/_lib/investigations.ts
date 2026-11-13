@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { appUser, db, labOrder, labResult, labSample, radiologyOrder, radiologyReport, service, type Service } from "@/lib/db";
 import { labStageFrom, releasedFlagsOf, type LabPadStage, type ReleasedFlags } from "./lab-pad";
-import { IMAGING_TESTS, isImaging } from "@/app/(app)/lab/_lib/analytes";
+import { IMAGING_TESTS, isImaging, matchImagingLabOrders } from "@/app/(app)/lab/_lib/analytes";
 import { amendmentsFor, type AmendedValue } from "@/app/(app)/lab/_lib/queries";
 import { addendaFor, type AddendumView } from "@/app/(app)/radiology/_lib/queries";
 import {
@@ -87,13 +87,13 @@ export async function encounterInvestigations(encounterId: number): Promise<Inve
   );
 
   const out: Investigation[] = [];
-  // Imaging raised as a lab order, waiting to be matched to its radiology order.
-  const unmatched = new Map<string, (typeof labs)[number][]>();
+  // Imaging raised as a lab order, matched per study to its radiology order (the record uses the same rule).
+  const { pairOf, unmatched } = matchImagingLabOrders(
+    labs.filter((l) => isImaging(l.testName)),
+    studies
+  );
   for (const l of labs) {
-    if (isImaging(l.testName)) {
-      unmatched.set(l.testName, [...(unmatched.get(l.testName) ?? []), l]);
-      continue;
-    }
+    if (isImaging(l.testName)) continue;
     out.push({
       key: `lab-${l.id}`,
       kind: "lab",
@@ -115,7 +115,7 @@ export async function encounterInvestigations(encounterId: number): Promise<Inve
 
   for (const r of studies) {
     // The lab order is what billing charges for a matched pair.
-    const pair = unmatched.get(r.studyName)?.shift();
+    const pair = pairOf.get(r);
     out.push({
       key: `rad-${r.id}`,
       kind: "imaging",
@@ -135,26 +135,24 @@ export async function encounterInvestigations(encounterId: number): Promise<Inve
     });
   }
 
-  for (const rest of unmatched.values()) {
-    for (const l of rest) {
-      out.push({
-        key: `lab-${l.id}`,
-        kind: "imaging",
-        name: l.testName,
-        orderedAt: l.orderedAt,
-        rate: l.rate,
-        modality: IMAGING_TESTS[l.testName] ?? null,
-        stage: null,
-        reportHref: null,
-        amendedAt: null,
-        amendments: [],
-        impression: null,
-        addenda: [],
-        labStage: null,
-        releasedFlags: null,
-        orderedByName: names.get(l.orderedBy ?? 0) ?? null,
-      });
-    }
+  for (const l of unmatched) {
+    out.push({
+      key: `lab-${l.id}`,
+      kind: "imaging",
+      name: l.testName,
+      orderedAt: l.orderedAt,
+      rate: l.rate,
+      modality: IMAGING_TESTS[l.testName] ?? null,
+      stage: null,
+      reportHref: null,
+      amendedAt: null,
+      amendments: [],
+      impression: null,
+      addenda: [],
+      labStage: null,
+      releasedFlags: null,
+      orderedByName: names.get(l.orderedBy ?? 0) ?? null,
+    });
   }
 
   await Promise.all([attachReports(out), attachLabProgress(out)]);

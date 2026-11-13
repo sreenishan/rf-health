@@ -342,6 +342,19 @@ test("UI-04: a critical value is set apart from an out-of-range one on Result En
   await expect(low.locator("[data-flag-summary]")).not.toContainText("H");
   await expect(low.locator("[data-flag-summary]")).toContainText("1 of 4");
 
+  // Before release the record shows no flag, mark, count or value (no interim results): only where it stands.
+  await signInAs(page, "doctor");
+  await page.goto(`/patients/${nil.id}?tab=investigations`);
+  for (const id of [rbsId, lytesId]) {
+    const unreleased = page.locator(`tr[data-lab-order="${id}"]`);
+    await expect(unreleased.locator("[data-investigation-stage]")).toHaveText("Result entered, awaiting release");
+    await expect(unreleased).not.toHaveAttribute("data-critical-row", /.*/);
+    await expect(unreleased).not.toHaveClass(/critical/);
+    await expect(unreleased.locator("[data-critical-mark], [data-out-of-range]")).toHaveCount(0);
+    await expect(unreleased).not.toContainText(/outside range|within range|critical/i);
+  }
+  await signInAs(page, "lab");
+
   // Released, the same marks on Released Reports.
   for (const id of [rbsId, lytesId]) {
     await page.goto(`/lab/results/${id}`);
