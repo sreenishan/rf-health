@@ -27,10 +27,13 @@ type Summary = {
     age: number;
     sex: string;
     phone: string;
-    bloodGroup: string | null;
-    allergies: string | null;
+    /** Left out for a role not shown the clinical flags (the billing desk; CLINICAL_FLAG_ROLES). */
+    bloodGroup?: string | null;
+    allergies?: string | null;
     createdAt: string;
   };
+  /** False for a role not shown allergies or the blood group (the billing desk): the server sent neither. */
+  clinicalFlags?: boolean;
   /** The allergy list merged with the registration text (consents plan B6). Absent from an older server. */
   allergyList?: AllergySummary;
   location:
@@ -124,8 +127,10 @@ export function PatientQuickView({ role }: { role: string }) {
   if (id === null) return null;
   const p = data?.patient;
   const allergies = p?.allergies?.trim();
-  // Always one allergy state (UI-01): red strip, "Nil known", or amber "not recorded".
-  const allergy = data?.allergyList?.state ?? allergyState(allergies);
+  // The billing desk is shown no allergy state and no blood group (owner, 13 Nov 2026).
+  const flags = data?.clinicalFlags !== false;
+  // Always one allergy state (UI-01) for every other role: red strip, "Nil known", or amber "not recorded".
+  const allergy = flags ? (data?.allergyList?.state ?? allergyState(allergies)) : null;
   const hasAllergy = allergy === "recorded";
   const editHref = p ? `/patients/${p.id}/edit` : "";
   const updateHref = p && canAccess(role, editHref) ? editHref : undefined;
@@ -180,7 +185,7 @@ export function PatientQuickView({ role }: { role: string }) {
                     </span>
                   )}
                   {allergy === "not-recorded" && <AllergyChip allergies={allergies} updateHref={updateHref} />}
-                  {p.bloodGroup && (
+                  {flags && p.bloodGroup && (
                     <span className="inline-flex items-center gap-[6px]">
                       <span className="text-ink-3">Blood</span>
                       <BloodGroupChip group={p.bloodGroup} />

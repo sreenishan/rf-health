@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Banknote, Files, IndianRupee, PiggyBank, Printer, Receipt, ReceiptText, Wallet } from "lucide-react";
+import { Banknote, Files, IndianRupee, PiggyBank, Printer, Receipt, ReceiptText, Search, Wallet } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { getBilledEncounters } from "@/lib/billing";
 import { inr } from "@/lib/money";
@@ -12,7 +12,9 @@ import { PILLS_WRAP_NARROW, STACK_660, STACK_660_FOOT, stackCell } from "@/compo
 import { FigureCard, type FigureCardItem } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { RefUnits } from "@/components/nowrap-units";
-import { requirePageAccess } from "@/lib/auth";
+import { canAccess, requirePageAccess } from "@/lib/auth";
+import { Input } from "@/components/ui/field";
+import { ClearFiltersLink } from "@/components/clear-filters-link";
 
 export const dynamic = "force-dynamic";
 
@@ -51,11 +53,27 @@ const NUM = "tnum tabular-nums @min-[660px]:text-right";
  * Test hooks: in each row the first link to /billing/<id> is the bill number
  * (its text exactly the number), a link to /patients/<id>, and the print link
  * named "Print bill <number>" to /print/bill/<id>.
+ *
+ * A patient filter (hospital feedback round 1, 1.3): `?q=` keeps the bills of
+ * patients whose name or UHID contains it (any case), as the patient register's
+ * search does, and names each such patient's Bills & Payments
+ * (`[data-patient-bills]`). The figures then cover the bills listed.
  */
-export default async function BillHistoryPage() {
-  await requirePageAccess();
+export default async function BillHistoryPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const me = await requirePageAccess();
   await ensureSeeded();
-  const rows = await getBilledEncounters();
+  const query = String((await searchParams).q ?? "").trim().slice(0, 80);
+  const needle = query.toLowerCase();
+  const all = await getBilledEncounters();
+  const rows = needle
+    ? all.filter((r) => r.patientName.toLowerCase().includes(needle) || r.uhid.toLowerCase().includes(needle))
+    : all;
+  // Each patient listed once, with a link to their Bills & Payments (billing and the administrator).
+  const patients = needle
+    ? [...new Map(rows.map((r) => [r.patientId, { id: r.patientId, name: r.patientName, uhid: r.uhid }])).values()].filter((x) =>
+        canAccess(me.role, `/billing/patient/${x.id}`)
+      )
+    : [];
 
   const gross = rows.reduce((n, r) => n + r.gross, 0);
   const patientShare = rows.reduce((n, r) => n + r.patientShare, 0);
@@ -107,7 +125,63 @@ export default async function BillHistoryPage() {
       {rows.length > 0 && <FigureCard label="Bill history summary" figures={figures} size="md" />}
 
       <Panel bodyClassName="p-0">
-        {rows.length === 0 ? (
+        {/* The patient filter: a plain GET search, as the patient register's (Enter searches). */}
+        <div className="flex flex-col gap-[10px] border-b border-line px-gutter-sm py-[14px] sm:px-gutter md:flex-row md:items-center md:justify-between">
+          <form method="get" role="search" action="/billing/history" className="flex w-full items-center gap-[8px] md:w-[420px]">
+            <label className="relative block min-w-0 flex-1">
+              <span className="sr-only">Filter bills by patient name or UHID</span>
+              <Search
+                size={16}
+                strokeWidth={2}
+                aria-hidden
+                className="pointer-events-none absolute left-[12px] top-1/2 -translate-y-1/2 text-ink-3"
+              />
+              <Input
+                type="search"
+                name="q"
+                defaultValue={query}
+                placeholder="Patient name or UHID"
+                aria-label="Filter bills by patient name or UHID"
+                autoComplete="off"
+                className="pl-[36px]"
+              />
+            </label>
+            <button type="submit" className={buttonVariants({ variant: "secondary", size: "md" })}>
+              Filter
+            </button>
+          </form>
+          {query && (
+            <p className="flex flex-wrap items-center gap-x-[10px] gap-y-[4px] text-label text-ink-2">
+              <span>
+                {rows.length} bill{rows.length === 1 ? "" : "s"} for &ldquo;{query}&rdquo;
+              </span>
+              {rows.length > 0 && <ClearFiltersLink href="/billing/history" />}
+            </p>
+          )}
+        </div>
+        {patients.length > 0 && (
+          <ul className="flex flex-wrap gap-x-[16px] gap-y-[6px] border-b border-line px-gutter-sm py-[10px] text-label sm:px-gutter">
+            {patients.slice(0, 6).map((x) => (
+              <li key={x.id}>
+                <Link data-patient-bills={x.id} href={`/billing/patient/${x.id}`} className="font-medium text-accent underline-offset-2 hover:underline">
+                  Bills &amp; Payments: {x.name} <span className="font-mono text-caption tnum text-ink-3">{x.uhid}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+        {rows.length === 0 && query ? (
+          <EmptyState
+            icon={<Search strokeWidth={1.75} />}
+            title="No bills match this patient"
+            message="Check the name or the UHID, or clear the filter to see every bill."
+            action={
+              <Link href="/billing/history" className={buttonVariants({ variant: "secondary" })}>
+                Clear Filters
+              </Link>
+            }
+          />
+        ) : rows.length === 0 ? (
           <EmptyState
             icon={<Files strokeWidth={1.75} />}
             title="No bills raised yet"

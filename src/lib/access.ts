@@ -347,6 +347,44 @@ export const BILL_PRINT_ROLES: readonly Role[] = ["billing", "insurance", "admin
 /** Who is shown a patient's phone number on the follow-up list (UI-36): the desk that calls them. */
 export const FOLLOW_UP_PHONE_ROLES: readonly Role[] = ["front_desk", "admin"];
 
+/* ── Need-to-know, stage 2: billing sees billing only (hospital feedback round 1, 1.3; owner, 13 Nov 2026) ── */
+
+/**
+ * Who may print a clinical document: a prescription, a discharge summary, a
+ * lab report and an imaging report (/print/prescription/*,
+ * /print/discharge-summary/*, /print/lab-report/*, /print/radiology-report/*).
+ * Every role that printed them before but the billing desk. Insurance keeps
+ * them: a claim needs them. The four pages start with requirePageAccess(), so
+ * billing gets the No access screen and a refusal event.
+ */
+export const CLINICAL_PRINT_ROLES: readonly Role[] = ["front_desk", "doctor", "nurse", "lab", "radiology", "pharmacy", "insurance", "mrd", "admin"];
+
+/**
+ * Who is shown the patient record's clinical tabs (Prescriptions,
+ * Investigations, Follow-ups, Surgeries) and a visit's closure note: every
+ * role but the billing desk. For billing the tabs are not offered, ?tab=
+ * naming one opens the Overview, and their data is never read.
+ */
+export const RECORD_CLINICAL_TAB_ROLES: readonly Role[] = CLINICAL_PRINT_ROLES;
+
+/**
+ * Who is shown a patient's allergies (the banner, the Overview's clinical
+ * flags, the quick view) and blood group: every role but the billing desk
+ * (owner decision, 13 Nov 2026). The summary API leaves both out for billing.
+ */
+export const CLINICAL_FLAG_ROLES: readonly Role[] = CLINICAL_PRINT_ROLES;
+
+/** Who opens a patient's Bills & Payments history (/billing/patient/<id>): billing, and the administrator read-only. */
+export const BILL_HISTORY_ROLES: readonly Role[] = ["billing", "admin"];
+
+export function canSeeRecordClinical(role: string | null | undefined): boolean {
+  return !!role && (RECORD_CLINICAL_TAB_ROLES as readonly string[]).includes(role);
+}
+
+export function canSeeClinicalFlags(role: string | null | undefined): boolean {
+  return !!role && (CLINICAL_FLAG_ROLES as readonly string[]).includes(role);
+}
+
 export function canSearchPatients(role: string | null | undefined): boolean {
   return !!role && (PATIENT_SEARCH_ROLES as readonly string[]).includes(role);
 }
@@ -365,7 +403,9 @@ const CONSENT_PRINT = /^\/print\/consent-[^/]+\/[^/]+$/;
 const VALUABLES_PRINT = /^\/print\/valuables-receipt\/[^/]+$/;
 /** A report delivery consent form (OD-14, B5, Phase 7): REPORT_DELIVERY_PRINT_ROLES only. */
 const REPORT_DELIVERY_PRINT = /^\/print\/report-delivery\/[^/]+$/;
-/** Every other printed document: any signed-in role prints it (until D-10 stage 2). */
+/** A clinical document (stage 2, 1.3): CLINICAL_PRINT_ROLES only, so not the billing desk. */
+const CLINICAL_PRINT = /^\/print\/(prescription|discharge-summary|lab-report|radiology-report)\/[^/]+$/;
+/** Every other printed document: any signed-in role prints it. */
 const PRINTED = /^\/print\//;
 
 /**
@@ -377,7 +417,9 @@ const PRINTED = /^\/print\//;
  * consent form for CONSENT_PRINT_ROLES only (OD-14; a procedure consent's
  * for PROCEDURE_CONSENT_PRINT_ROLES, B5), a valuables receipt for
  * VALUABLES_PRINT_ROLES (B5), a report delivery consent for
- * REPORT_DELIVERY_PRINT_ROLES (B5, Phase 7), any other for every signed-in role.
+ * REPORT_DELIVERY_PRINT_ROLES (B5, Phase 7), a prescription, discharge
+ * summary, lab or imaging report for CLINICAL_PRINT_ROLES (stage 2: not the
+ * billing desk), any other for every signed-in role.
  */
 export function canAccess(role: string, pathname: string): boolean {
   if (BILL_PRINT.test(pathname)) return (BILL_PRINT_ROLES as readonly string[]).includes(role);
@@ -385,6 +427,7 @@ export function canAccess(role: string, pathname: string): boolean {
   if (CONSENT_PRINT.test(pathname)) return (CONSENT_PRINT_ROLES as readonly string[]).includes(role);
   if (VALUABLES_PRINT.test(pathname)) return (VALUABLES_PRINT_ROLES as readonly string[]).includes(role);
   if (REPORT_DELIVERY_PRINT.test(pathname)) return (REPORT_DELIVERY_PRINT_ROLES as readonly string[]).includes(role);
+  if (CLINICAL_PRINT.test(pathname)) return (CLINICAL_PRINT_ROLES as readonly string[]).includes(role);
   if (PRINTED.test(pathname)) return true;
   const actionScreen = ACTION_SCREENS.find((s) => s.pattern.test(pathname));
   if (actionScreen) return canAct(role, actionScreen.action);

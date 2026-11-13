@@ -23,7 +23,7 @@ import { findNoteDiagnosis, findNoteField, noteMode, opNo } from "@/app/(app)/do
 import { DocBlock } from "@/app/(app)/doctor/_lib/doc-block";
 import { encounterInvestigations } from "@/app/(app)/doctor/_lib/investigations";
 import { latestByEncounter, vitalsParts } from "@/app/(app)/doctor/_lib/vitals";
-import { requireSignedIn } from "@/lib/auth";
+import { requirePageAccess } from "@/lib/auth";
 import { consultantsOfRecord } from "@/lib/stay-movements";
 import { parseId } from "@/lib/ids";
 import { prescriptionTitle } from "@/lib/document-titles";
@@ -40,7 +40,7 @@ export default async function PrescriptionDocument({
 }: {
   params: Promise<{ encounterId: string }>;
 }) {
-  await requireSignedIn();
+  await requirePageAccess();
   const { encounterId } = await params;
   const id = parseId(encounterId);
   if (!id) notFound();

@@ -40,8 +40,9 @@ import { RUN, registerPatient, signInAs } from "./support/journey";
  *     other signed-in role is refused with nothing (no results, no phone).
  *  5. Every printed document x every role and signed out, as canAccess says:
  *     a bill prints for BILL_PRINT_ROLES only (D-10; any other role is shown
- *     No access, with no patient data); every other document for any
- *     signed-in login (the print layout's requireSignedIn); signed out, sign-in.
+ *     No access, with no patient data); a prescription, discharge summary, lab
+ *     or imaging report for CLINICAL_PRINT_ROLES (stage 2: not billing); a
+ *     consent form for its own roles; signed out, sign-in.
  *
  * Ids for the dynamic routes are read off the administrator's own screens
  * (the links they show, and the links on the records they lead to); a route

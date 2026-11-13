@@ -6,7 +6,7 @@ import { ageSex, fmtDate, fmtDateTime } from "@/lib/utils";
 import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-layout";
 import { OriginalValue } from "@/components/result-corrections";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { requireSignedIn } from "@/lib/auth";
+import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
 import { labReportTitle } from "@/lib/document-titles";
 import { enteredByText, releaseCaption } from "@/lib/lab-attribution";
@@ -41,7 +41,7 @@ export default async function LabReportDocument({
 }: {
   params: Promise<{ labOrderId: string }>;
 }) {
-  await requireSignedIn();
+  await requirePageAccess();
   const { labOrderId } = await params;
   const id = parseId(labOrderId);
   const ctx = id ? (await labContext(id)) : null;

@@ -3,6 +3,7 @@ import { AlertTriangle, BedDouble, CalendarDays, MapPin, Phone, Stethoscope } fr
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { admission, bed, bedOccupancy, db, encounter, first, ward, type Patient } from "@/lib/db";
 import { canAccess, getCurrentUser } from "@/lib/auth";
+import { canSeeClinicalFlags } from "@/lib/access";
 import { AllergyChip, AllergyItems, BloodGroupChip } from "@/components/allergy-status";
 import { allergySummaryOf } from "@/lib/patient-allergies";
 import { ENCOUNTER_STATUS, type EncounterStatus } from "@/lib/constants";
@@ -65,6 +66,9 @@ export async function currentLocation(patientId: number): Promise<Location> {
  * lists each allergy on it with "Verified by Dr X" or "Patient-reported – not
  * verified", and the registration text labelled "Recorded at registration –
  * not verified"; refuted and entered-in-error allergies are never on it.
+ * The billing desk is shown neither the allergies nor the blood group (owner
+ * decision, 13 Nov 2026; CLINICAL_FLAG_ROLES in @/lib/access): for billing they
+ * are not read at all.
  *
  * On desktop the banner stays pinned under the app header while the page
  * scrolls, with the patient's current location (bed, or OPD desk) beside the
@@ -103,15 +107,19 @@ export async function PatientHeader({
   );
 
   const location = await currentLocation(patient.id);
-  const allergies = patient.allergies?.trim();
+  const me = await getCurrentUser();
+  // Allergies and blood group to every role but the billing desk (owner, 13 Nov 2026; CLINICAL_FLAG_ROLES):
+  // for billing neither is read nor rendered.
+  const flags = canSeeClinicalFlags(me?.role);
+  const allergies = flags ? patient.allergies?.trim() : undefined;
   // The structured list merged with the registration text (consents plan B6): red when any allergy is on it.
-  const summary = await allergySummaryOf(patient);
-  const allergy = summary.state;
+  const summary = flags ? await allergySummaryOf(patient) : null;
+  const allergy = summary?.state ?? null;
   const hasAllergy = allergy === "recorded";
   // "Update" on a blank allergy field, only for a role that may edit the patient.
-  const me = allergy === "not-recorded" ? await getCurrentUser() : null;
   const editHref = `/patients/${patient.id}/edit`;
-  const updateHref = me && canAccess(me.role, editHref) ? editHref : undefined;
+  const updateHref = allergy === "not-recorded" && me && canAccess(me.role, editHref) ? editHref : undefined;
+  const bloodGroup = flags ? patient.bloodGroup : null;
   const initials = patient.name
     .split(/\s+/)
     .slice(0, 2)
@@ -188,11 +196,11 @@ export async function PatientHeader({
                     </dd>
                   </div>
                 )}
-                {patient.bloodGroup && (
+                {bloodGroup && (
                   <div className="flex items-center gap-[6px]">
                     <dt>Blood</dt>
                     <dd>
-                      <BloodGroupChip group={patient.bloodGroup} />
+                      <BloodGroupChip group={bloodGroup} />
                     </dd>
                   </div>
                 )}
@@ -222,7 +230,7 @@ export async function PatientHeader({
           {right && <div className="flex shrink-0 flex-wrap items-center gap-[8px]">{right}</div>}
         </div>
 
-        {hasAllergy && (
+        {hasAllergy && summary && (
           <p
             role="note"
             data-allergy-banner
