@@ -382,13 +382,18 @@ test("1.2: the worklists name the ordering doctor, where the patient is and the 
   const entry = page.locator('form:has(input[name="labOrderId"]):has([name^="v_"])');
   const numbers = entry.locator('input[type="number"][name^="v_"]');
   for (let i = 0; i < (await numbers.count()); i++) await numbers.nth(i).fill("5");
-  const texts = entry.locator('input[type="text"][name^="v_"], textarea[name^="v_"]');
-  for (let i = 0; i < (await texts.count()); i++) await texts.nth(i).fill("Within normal limits");
+  // A choice takes its normal answer where it has one ("No growth", "Negative"), so the free-text lines that are
+  // required only after an abnormal one (an organism, its sensitivity) stay blank; a required text line is filled.
   const choices = entry.locator('select[name^="v_"]');
   for (let i = 0; i < (await choices.count()); i++) {
-    const value = await choices.nth(i).locator("option:not([disabled])").first().getAttribute("value");
-    await choices.nth(i).selectOption(value!);
+    const options = await choices.nth(i).locator("option:not([disabled])").evaluateAll((os) =>
+      os.map((o) => ({ value: (o as HTMLOptionElement).value, text: o.textContent ?? "" }))
+    );
+    const normal = options.find((o) => /no growth|negative|non[- ]?reactive|normal|absent|nil/i.test(o.text)) ?? options[0];
+    await choices.nth(i).selectOption(normal.value);
   }
+  const texts = entry.locator('input[type="text"][name^="v_"][required], textarea[name^="v_"][required]');
+  for (let i = 0; i < (await texts.count()); i++) await texts.nth(i).fill("Within normal limits");
   await entry.getByRole("button", { name: "Save Results" }).click();
   await toast(page, "Results saved. The report now awaits release by the laboratory.");
   await open(page, "/lab/results");

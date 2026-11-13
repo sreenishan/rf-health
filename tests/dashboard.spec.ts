@@ -93,6 +93,9 @@ test("the 30-day figures equal Reports & MIS for the same dates", async ({ page 
   expect(points.reduce((a, b) => a + b, 0)).toBe(opdVisits);
 
   await page.goto(`/reports?from=${from}&to=${to}`);
+  // Reports streams in after its loading screen: read it once it is shown, not while it still says Loading
+  // (with charges in the period it renders after page.goto returns, and the panels read as empty).
+  await pageShown(page);
   const opdHeader = await reportsPanel(page, "OPD Activity").locator("header").textContent();
   expect(num(opdHeader?.match(/(\d+)\s*Visits/)?.[1])).toBe(opdVisits);
   const census = await reportsPanel(page, "Census & Occupancy").textContent();
@@ -104,6 +107,7 @@ test("the 30-day figures equal Reports & MIS for the same dates", async ({ page 
 
   // "Previous 30 days" is the dashboard's own figure for the 30 days before.
   await page.goto(`/dashboard?from=${shift(from, -30)}&to=${shift(from, -1)}`);
+  await pageShown(page);
   expect(await tileValue(page, "opd-visits")).toBe(previous.opd);
   expect(await tileValue(page, "admissions")).toBe(previous.admissions);
   expect(await tileValue(page, "discharges")).toBe(previous.discharges);
