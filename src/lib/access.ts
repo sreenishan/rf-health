@@ -315,6 +315,12 @@ export function canSeeConsentTab(role: string | null | undefined): boolean {
   return Object.values(consentTabSections(role)).some(Boolean);
 }
 
+/**
+ * Who opens a patient's Bills & Payments history (/billing/patient/<id>; need-to-know stage 2, 1.3):
+ * billing, and the administrator read-only. Held to it by NARROWER below, not only by the Billing menu.
+ */
+export const BILL_HISTORY_ROLES: readonly Role[] = ["billing", "admin"];
+
 /** Screens narrower than their menu section. The administrator is always allowed. */
 const NARROWER: { pattern: RegExp; roles: readonly string[] }[] = [
   { pattern: /^\/patients\/\d+\/edit$/, roles: ["front_desk"] },
@@ -330,6 +336,8 @@ const NARROWER: { pattern: RegExp; roles: readonly string[] }[] = [
   { pattern: /^\/medications\/\d+$/, roles: MEDICATION_VIEW_ROLES },
   // A report delivery consent: view and revoke (B5, Phase 7; each action also checks its own roles).
   { pattern: /^\/report-delivery\/\d+$/, roles: REPORT_DELIVERY_VIEW_ROLES },
+  // A patient's Bills & Payments (1.3): its own roles, whoever else is given a Billing menu later.
+  { pattern: /^\/billing\/patient\/\d+$/, roles: BILL_HISTORY_ROLES },
 ];
 
 /* ── Need-to-know, stage 1 (owner decision D-10, option B; 19 and 21 Oct 2026; P0-16) ── */
@@ -373,9 +381,6 @@ export const RECORD_CLINICAL_TAB_ROLES: readonly Role[] = CLINICAL_PRINT_ROLES;
  * (owner decision, 13 Nov 2026). The summary API leaves both out for billing.
  */
 export const CLINICAL_FLAG_ROLES: readonly Role[] = CLINICAL_PRINT_ROLES;
-
-/** Who opens a patient's Bills & Payments history (/billing/patient/<id>): billing, and the administrator read-only. */
-export const BILL_HISTORY_ROLES: readonly Role[] = ["billing", "admin"];
 
 export function canSeeRecordClinical(role: string | null | undefined): boolean {
   return !!role && (RECORD_CLINICAL_TAB_ROLES as readonly string[]).includes(role);
