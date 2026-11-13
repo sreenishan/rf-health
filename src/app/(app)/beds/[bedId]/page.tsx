@@ -332,6 +332,8 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
         templateKey: clinicalNote.templateKey,
         createdAt: clinicalNote.createdAt,
         signed: clinicalNote.signed,
+        // A ward round note a nurse entered on a doctor's behalf (1.4): awaiting a doctor's confirmation.
+        enteredBy: clinicalNote.enteredBy,
         authorName: appUser.name,
       })
       .from(clinicalNote)
@@ -559,7 +561,7 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
                             </Badge>
                           ) : (
                             <Badge tone="warn" dot>
-                              Draft
+                              {n.enteredBy != null ? "Awaiting confirmation" : "Draft"}
                             </Badge>
                           )}
                         </td>

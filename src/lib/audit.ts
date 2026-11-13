@@ -58,7 +58,8 @@ export type AuditAction =
   | "discontinued"
   | "entered_in_error"
   | "allergy_override"
-  | "printed";
+  | "printed"
+  | "confirmed";
 
 export async function recordAudit(entry: {
   entity: AuditEntity;
@@ -142,6 +143,8 @@ export const ACTION_LABEL: Record<string, string> = {
   entered_in_error: "Entered in error",
   allergy_override: "Allergy warning overridden",
   printed: "Printed",
+  // A ward round note a nurse entered, confirmed and signed by a doctor (1.4).
+  confirmed: "Confirmed",
 };
 
 export type AuditEntry = {

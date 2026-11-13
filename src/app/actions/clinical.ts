@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, asc, eq, inArray, isNull, ne, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, ne, type SQL } from "drizzle-orm";
 import {
   db,
   admission,
@@ -11,6 +11,7 @@ import {
   bed,
   bedOccupancy,
   clinicalNote,
+  consultant,
   noteAddendum,
   encounter,
   labOrder,
@@ -530,13 +531,32 @@ export async function addPrescription(fd: FormData) {
 
 /* ── Inpatient rounds and discharge ──────────────────────────────────────── */
 
+/** Nothing was written: the round form was sent with every field empty (1.4). */
+const EMPTY_ROUND_NOTE = "Nothing was saved. The round note was empty: write at least one field.";
+
+/** Inside a transaction: lock an open stay's admission row (a discharge committing now is seen). Null when the stay has ended. */
+async function lockOpenStay(tx: Tx, admissionId: number): Promise<boolean> {
+  const open = await tx
+    .select({ id: admission.id })
+    .from(admission)
+    .innerJoin(encounter, eq(encounter.id, admission.encounterId))
+    .where(and(eq(admission.id, admissionId), isNull(admission.dischargedAt), isNull(encounter.endedAt), ne(encounter.status, "billed")))
+    .for("update", { of: admission })
+    .then(first);
+  return !!open;
+}
+
 /**
  * A ward round note — same template key as the consultation, round sections,
- * plus the specialty's fields, checked as on a consultation note.
+ * plus the specialty's fields, checked as on a consultation note. Signed, with
+ * the doctor who sent it as author (the login authorize() returned), and an
+ * audit row (entity clinical_note, action created) in the same transaction.
+ * A note with every field empty writes nothing and says so.
  */
 export async function saveRoundNote(fd: FormData) {
   const doctor = await authorize(["doctor"], "saveRoundNote");
   const admissionId = num(fd, "admissionId");
+  const chart = `/doctor/inpatients/${admissionId}`;
   // The same round form sent twice signs one note (@/lib/submission).
   const sent = submissionOf(fd, "saveRoundNote", doctor.id);
   const adm = await db.select().from(admission).where(eq(admission.id, admissionId)).then(first);
@@ -552,53 +572,188 @@ export async function saveRoundNote(fd: FormData) {
   );
   if (!note.ok) {
     await flash(note.error, "error");
-    redirect(`/doctor/inpatients/${admissionId}`);
+    redirect(chart);
   }
-  if (note.hasValues) {
-    const user = await getCurrentUser();
-    // The template the round form rendered: the stay's earlier notes' template.
-    const template = await submittedTemplate(fd, enc);
-    // A round note belongs to an open stay. The admission row is locked so a
-    // discharge committing at the same moment is seen, as nursing notes do.
-    const saved = await sentOnce(`/doctor/inpatients/${admissionId}`, () => db.transaction(async (tx) => {
-      const open = await tx
-          .select({ id: admission.id })
-          .from(admission)
-          .innerJoin(encounter, eq(encounter.id, admission.encounterId))
-          .where(
-            and(
-              eq(admission.id, admissionId),
-              isNull(admission.dischargedAt),
-              isNull(encounter.endedAt),
-              ne(encounter.status, "billed")
-            )
-          )
-          .for("update", { of: admission })
-          .then(first);
-      if (!open) return false;
-      await claimSubmission(tx, sent);
-      await tx.insert(clinicalNote)
-              .values({
-                encounterId: enc.id,
-                templateKey: template.key,
-                // Marked as a round: a round holding only specialty values carries
-                // no round-section key to be told apart from a consultation by.
-                payload: { ...note.payload, [NOTE_MODE_KEY]: "round" },
-                authoredBy: user?.id ?? null,
-                createdAt: new Date(),
-                signed: true,
-              });
-      return true;
-    }));
-    if (!saved) {
-      await flash("Not saved. This stay has ended, so no more round notes can be added.", "error");
-      redirect(`/doctor/inpatients/${admissionId}`);
-    }
+  if (!note.hasValues) {
+    await flash(EMPTY_ROUND_NOTE, "error");
+    redirect(chart);
+  }
+  // The template the round form rendered: the stay's earlier notes' template.
+  const template = await submittedTemplate(fd, enc);
+  // A round note belongs to an open stay. The admission row is locked so a
+  // discharge committing at the same moment is seen, as nursing notes do.
+  const saved = await sentOnce(chart, () => db.transaction(async (tx) => {
+    if (!(await lockOpenStay(tx, admissionId))) return false;
+    await claimSubmission(tx, sent);
+    const now = new Date();
+    const [row] = await tx.insert(clinicalNote)
+            .values({
+              encounterId: enc.id,
+              templateKey: template.key,
+              // Marked as a round: a round holding only specialty values carries
+              // no round-section key to be told apart from a consultation by.
+              payload: { ...note.payload, [NOTE_MODE_KEY]: "round" },
+              authoredBy: doctor.id,
+              createdAt: now,
+              signed: true,
+            })
+            .returning({ id: clinicalNote.id });
+    // Written on this transaction (as an addendum's is), so the note and its history commit together.
+    await tx.insert(auditLog).values({
+      at: now,
+      userId: doctor.id,
+      entity: "clinical_note",
+      entityId: row.id,
+      patientId: enc.patientId,
+      action: "created",
+      summary: "Ward round note signed",
+      changes: [{ field: "Ward round note", from: null, to: "Signed" }],
+      reason: null,
+    });
+    return true;
+  }));
+  if (!saved) {
+    await flash("Not saved. This stay has ended, so no more round notes can be added.", "error");
+    redirect(chart);
   }
 
-  revalidatePath(`/doctor/inpatients/${admissionId}`);
+  revalidatePath(chart);
   await flash("Round note signed and saved.");
-  redirect(`/doctor/inpatients/${admissionId}`);
+  redirect(chart);
+}
+
+/**
+ * A ward round note a nurse enters on a doctor's behalf (hospital feedback
+ * round 1, 1.4; migration 0018), from the nurse chart: the same template and
+ * round fields as the doctor's, and the consultant who dictated it
+ * (`onBehalfOf`, the encounter's consultant of record by default). A nurse's
+ * own action rather than saveRoundNote widened: a doctor's note is signed by
+ * its author, a nurse's never is. It is stored unsigned with no author
+ * (signed false, authored_by null, entered_by the nurse, on_behalf_of the
+ * consultant) until any doctor confirms it (confirmRoundNote). An audit row in
+ * the same transaction; one note for a form sent twice; nothing for an empty
+ * note or an ended stay.
+ */
+export async function enterRoundNote(fd: FormData) {
+  const nurse = await authorize(["nurse"], "enterRoundNote");
+  const admissionId = num(fd, "admissionId");
+  const chart = `/nurse/inpatients/${admissionId}`;
+  const sent = submissionOf(fd, "enterRoundNote", nurse.id);
+  const adm = Number.isInteger(admissionId) && admissionId > 0
+    ? await db.select().from(admission).where(eq(admission.id, admissionId)).then(first)
+    : undefined;
+  if (!adm) redirect("/nurse/inpatients");
+  const enc = await db.select().from(encounter).where(eq(encounter.id, adm.encounterId)).then(first);
+  if (!enc) redirect("/nurse/inpatients");
+
+  const behalfId = num(fd, "onBehalfOf");
+  const dictating = Number.isInteger(behalfId) && behalfId > 0
+    ? await db.select({ id: consultant.id, name: consultant.name }).from(consultant).where(eq(consultant.id, behalfId)).then(first)
+    : undefined;
+  if (!dictating) {
+    await flash("Nothing was saved. Choose the doctor who dictated the note.", "error");
+    redirect(chart);
+  }
+  const note = await composeNoteForDepartment(collectTemplatePayload(fd), enc.department, str(fd, SHOWN_FIELDS_INPUT));
+  if (!note.ok) {
+    await flash(note.error, "error");
+    redirect(chart);
+  }
+  if (!note.hasValues) {
+    await flash(EMPTY_ROUND_NOTE, "error");
+    redirect(chart);
+  }
+  const template = await submittedTemplate(fd, enc);
+  const saved = await sentOnce(chart, () => db.transaction(async (tx) => {
+    if (!(await lockOpenStay(tx, admissionId))) return false;
+    await claimSubmission(tx, sent);
+    const now = new Date();
+    const [row] = await tx.insert(clinicalNote)
+            .values({
+              encounterId: enc.id,
+              templateKey: template.key,
+              payload: { ...note.payload, [NOTE_MODE_KEY]: "round" },
+              authoredBy: null,
+              createdAt: now,
+              signed: false,
+              enteredBy: nurse.id,
+              onBehalfOf: dictating.id,
+            })
+            .returning({ id: clinicalNote.id });
+    await tx.insert(auditLog).values({
+      at: now,
+      userId: nurse.id,
+      entity: "clinical_note",
+      entityId: row.id,
+      patientId: enc.patientId,
+      action: "created",
+      summary: `Ward round note entered on behalf of ${dictating.name}, awaiting a doctor's confirmation`,
+      changes: [
+        { field: "Ward round note", from: null, to: "Awaiting confirmation" },
+        { field: "On behalf of", from: null, to: dictating.name },
+      ],
+      reason: null,
+    });
+    return true;
+  }));
+  if (!saved) {
+    await flash("Not saved. This stay has ended, so no more round notes can be added.", "error");
+    redirect(chart);
+  }
+
+  revalidatePath(chart);
+  revalidatePath(`/doctor/inpatients/${admissionId}`);
+  await flash("Round note saved. It awaits a doctor's confirmation.");
+  redirect(chart);
+}
+
+/**
+ * Any doctor confirms a ward round note a nurse entered (1.4): once, in one
+ * guarded UPDATE (still unsigned, never confirmed, entered by a nurse), which
+ * signs it and makes that doctor its author, with who confirmed it and when,
+ * and an audit row (action confirmed) in the same transaction. A note already
+ * confirmed (by this doctor's second click, or another doctor) is left as it
+ * is, and the doctor is told so. A doctor's action only; the administrator is
+ * refused it (CLINICAL_ACTIONS).
+ */
+export async function confirmRoundNote(fd: FormData) {
+  const doctor = await authorize(["doctor"], "confirmRoundNote");
+  const noteId = num(fd, "noteId");
+  const to = backTo(fd, "/doctor/inpatients");
+  const sent = submissionOf(fd, "confirmRoundNote", doctor.id);
+  if (!Number.isInteger(noteId) || noteId <= 0) redirect(to);
+
+  const confirmed = await sentOnce(to, () => db.transaction(async (tx) => {
+    const now = new Date();
+    const [row] = await tx.update(clinicalNote)
+      .set({ signed: true, authoredBy: doctor.id, confirmedBy: doctor.id, confirmedAt: now })
+      .where(and(eq(clinicalNote.id, noteId), eq(clinicalNote.signed, false), isNull(clinicalNote.confirmedAt), isNotNull(clinicalNote.enteredBy)))
+      .returning({ id: clinicalNote.id, encounterId: clinicalNote.encounterId });
+    if (!row) return false;
+    await claimSubmission(tx, sent);
+    const pt = await tx.select({ patientId: encounter.patientId }).from(encounter).where(eq(encounter.id, row.encounterId)).then(first);
+    await tx.insert(auditLog).values({
+      at: now,
+      userId: doctor.id,
+      entity: "clinical_note",
+      entityId: row.id,
+      patientId: pt?.patientId ?? null,
+      action: "confirmed",
+      summary: `Ward round note entered by a nurse confirmed and signed by ${doctor.name}`,
+      changes: [{ field: "Ward round note", from: "Awaiting confirmation", to: "Confirmed" }],
+      reason: null,
+    });
+    return true;
+  }));
+  if (!confirmed) {
+    if (await alreadySubmitted(sent)) await alreadySent(to);
+    await flash("Nothing changed. This note was already confirmed, or it is not a note awaiting confirmation.", "info");
+    redirect(to);
+  }
+
+  revalidatePath(to);
+  await flash("Round note confirmed and signed.");
+  redirect(to);
 }
 
 /** Thrown inside the discharge transaction when the stay turns out to be discharged already. */

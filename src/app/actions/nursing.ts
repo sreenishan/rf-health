@@ -157,6 +157,11 @@ export async function addNursingNote(formData: FormData) {
   const shift = String(formData.get("shift") ?? "");
   const chart = `/nurse/inpatients/${admissionId}`;
   const sent = submissionOf(formData, "addNursingNote", user.id);
+  // An empty note is refused here, not only by the form's `required` (a form sent without its script).
+  if (!note) {
+    await flash("Nothing was saved. Write the observation first.", "error");
+    redirect(chart);
+  }
 
   const outcome = await sentOnce(chart, () =>
     db.transaction(async (tx) => {

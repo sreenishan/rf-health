@@ -27,8 +27,10 @@ workstreams produce one coherent application rather than seven dialects.
   refuses them when it is off.
 - **Clinical records are authored by clinical roles only** (owner decision D-09,
   option B, P0-15; 19 and 21 Oct 2026). The administrator is refused every
-  action in `ADMIN_REFUSED` (`@/lib/action-roles`): the 36 `CLINICAL_ACTIONS`
-  (notes and addenda, orders and imaging orders, prescriptions, discharge,
+  action in `ADMIN_REFUSED` (`@/lib/action-roles`): the `CLINICAL_ACTIONS`
+  (36 at D-09, the consent and history actions since OD-2b, and since 13 Nov
+  2026 a nurse's ward round note on a doctor's behalf and a doctor's
+  confirmation of it; notes and addenda, orders and imaging orders, prescriptions, discharge,
   follow-ups, the change of treating consultant, every surgery action from
   planning to completion, the fitness decision included, sample collection,
   result entry, release, correction and amendment, radiology orders, study
@@ -64,9 +66,22 @@ workstreams produce one coherent application rather than seven dialects.
     decides, so any other role gets the No access screen and a refusal event
     (GAP-090), and a link to a bill is shown only where `canAccess` allows it
     (the patient record's Documents tab lists bills only to those roles).
-    Every other document (prescription, discharge summary, lab and radiology
-    reports) still prints for any signed-in role: per-document lists are
-    stage 2, not decided yet.
+  - **Stage 2: billing sees billing only** (owner, 13 Nov 2026, hospital
+    feedback round 1). A prescription, discharge summary, lab report and
+    imaging report (`/print/prescription/*`, `/print/discharge-summary/*`,
+    `/print/lab-report/*`, `/print/radiology-report/*`) print for
+    `CLINICAL_PRINT_ROLES`: every role but billing (insurance keeps them for
+    claims). Each of the four pages starts with `requirePageAccess()`, so
+    billing gets the No access screen and a refusal event, and the record's
+    Documents tab lists only what `canAccess` lets the role print. For billing
+    the record shows no Prescriptions, Investigations, Follow-ups or Surgeries
+    tab (`RECORD_CLINICAL_TAB_ROLES`; their data is not read), no closure note
+    on a visit, and no allergies or blood group (`CLINICAL_FLAG_ROLES`: the
+    banner, the Overview's Clinical Flags, the quick view, and the summary API,
+    which leaves them out), and the bill screen no Prescriptions panel. Billing
+    (and the administrator, read-only) has a patient's Bills & Payments at
+    `/billing/patient/<id>`. The consent forms print for their own roles
+    (OD-14, B5).
   - The follow-up list shows a patient's mobile number under the name only to
     `FOLLOW_UP_PHONE_ROLES`: the front desk and the administrator (UI-36).
 - **Corrections are audited.** A change to an existing record writes an
@@ -344,9 +359,10 @@ Hand-written SQL stays the norm. `npm run db:generate` (drizzle-kit) is used
 only to draft: it writes the SQL file, its journal entry (dated now, after
 every earlier one; the migrator skips an entry dated before the newest one
 applied) and its snapshot together. The latest snapshot,
-`drizzle/meta/0017_snapshot.json`, describes the schema after 0017, so
+`drizzle/meta/0018_snapshot.json`, describes the schema after 0018, so
 generate on an unchanged `schema.ts` finds no changes (G-11; 0017 itself was
-written by hand under OD-17 and its snapshot generated afterwards).
+written by hand under OD-17 and its snapshot generated afterwards; 0018 was
+started from generate).
 
 - **Start every migration with generate**, never by writing a journal entry or
   a snapshot by hand, and never edit a snapshot afterwards.
@@ -360,7 +376,7 @@ written by hand under OD-17 and its snapshot generated afterwards).
     did not change. Then write the SQL.
 - **Review everything generate drafts.** It knows only what `schema.ts`
   declares: tables, columns, primary and foreign keys and plain unique
-  constraints. The CHECKs (100 as of 0017), the indexes (94 as of 0017,
+  constraints. The CHECKs (100 as of 0017, 102 as of 0018), the indexes (94 as of 0017 and 0018,
   partial, unique and expression ones among them), RLS and the REVOKEs live
   only in the SQL files (tooling report TL-I1), so generate never writes
   them, nor IF NOT EXISTS, nor a `DO $$` guard around an `ADD CONSTRAINT`.

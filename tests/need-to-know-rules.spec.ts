@@ -78,6 +78,8 @@ test("D-10: a link to a bill is shown only where its role may print it", () => {
   // Screens only bill-printing roles open, and the patient record, which checks.
   const onlyBillPrinters: Record<string, string> = {
     "(app)/billing/history/page.tsx": "/billing/history",
+    // A patient's Bills & Payments (hospital feedback round 1, 1.3).
+    "(app)/billing/patient/[id]/page.tsx": "/billing/patient/5",
     "(app)/billing/[encounterId]/page.tsx": "/billing/5",
     "(app)/insurance/claims/page.tsx": "/insurance/claims",
     "(app)/insurance/claims/[encounterId]/page.tsx": "/insurance/claims/5",

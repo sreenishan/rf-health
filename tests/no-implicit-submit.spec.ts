@@ -88,6 +88,8 @@ const CONSEQUENTIAL: Record<string, string> = {
   // Report delivery consent (owner, 31 Oct 2026, Phase 7): the signed preference is recorded for good.
   // (Revoke Consent there has only its reason, a multi-line field: Enter there adds a line.)
   recordReportDeliveryConsent: "records the patient's report delivery preference from the signed form (Record Preference)",
+  // Ward round notes (owner, 13 Nov 2026, hospital feedback round 1, 1.4): a nurse's round note on a doctor's behalf.
+  enterRoundNote: "files a ward round note on a doctor's behalf, never edited once saved (Save Round Note)",
 };
 
 /**
@@ -108,6 +110,7 @@ const GUARDED = [
   "src/app/(app)/patients/[id]/valuables/new/page.tsx › recordValuables",
   "src/app/(app)/valuables/[vid]/page.tsx › returnValuablesItem",
   "src/app/(app)/medications/[mid]/page.tsx › discontinueMedication",
+  "src/app/(app)/nurse/inpatients/[admissionId]/page.tsx › enterRoundNote",
   "src/app/(app)/patients/[id]/report-delivery/new/page.tsx › recordReportDeliveryConsent",
   "src/app/(app)/billing/[encounterId]/page.tsx › addManualLine",
   "src/app/(app)/billing/[encounterId]/page.tsx › reverseBillLine",
@@ -307,7 +310,8 @@ test("the guarded forms are exactly the ones listed (a new one is a deliberate d
   expect(needsGuard.map(key).sort(), "GUARDED, in this spec").toEqual([...GUARDED].sort());
   // 19, then 21 with the general consent (Phase 2), 23 with the procedure consent (Phase 3), 25 with the valuables (Phase 4),
   // 26 with Discontinue Medicine (Phase 5), 27 with Record Preference (Phase 7), owner 31 Oct 2026.
-  expect(GUARDED).toHaveLength(27);
+  // 28 with the nurse's Enter a Ward Round Note (hospital feedback round 1, 1.4), owner 13 Nov 2026.
+  expect(GUARDED).toHaveLength(28);
   // Every consequential action is still posted by a form somewhere.
   const posted = new Set(forms().flatMap(enterActions));
   expect(Object.keys(CONSEQUENTIAL).filter((a) => !posted.has(a)), "CONSEQUENTIAL actions no form posts").toEqual([]);

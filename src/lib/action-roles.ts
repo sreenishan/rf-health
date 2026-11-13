@@ -79,6 +79,10 @@ export const ACTION_ROLES = {
   addLabOrder: ["doctor"],
   addPrescription: ["doctor"],
   saveRoundNote: ["doctor"],
+  // Hospital feedback round 1 (1.4): a nurse enters a ward round note on a
+  // doctor's behalf (unsigned), and any doctor confirms it (signs it).
+  enterRoundNote: ["nurse"],
+  confirmRoundNote: ["doctor"],
   dischargePatient: ["doctor"],
   addNoteAddendum: ["doctor"],
   // diagnostics.ts
@@ -209,6 +213,8 @@ export const CLINICAL_ACTIONS = [
   "addLabOrder",
   "addPrescription",
   "saveRoundNote",
+  "enterRoundNote",
+  "confirmRoundNote",
   "dischargePatient",
   "addNoteAddendum",
   // follow-up.ts

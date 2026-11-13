@@ -121,7 +121,8 @@ test("Ward Chart: no page breadcrumb, the panels and figures keep their names, t
     "/nurse/inpatients"
   );
 
-  for (const title of [/^Latest observations$/, /^Nursing Notes$/, /^Vitals Chart$/, /^Bed Moves and Consultant Changes$/]) {
+  // The Nursing Notes table became the ward round and nursing notes list (hospital feedback round 1, 1.4).
+  for (const title of [/^Latest observations$/, /^Ward Round and Nursing Notes$/, /^Vitals Chart$/, /^Bed Moves and Consultant Changes$/]) {
     await expect(panel(page, title)).toBeVisible();
   }
   await expect(page.locator("#note-form")).toHaveCount(1);

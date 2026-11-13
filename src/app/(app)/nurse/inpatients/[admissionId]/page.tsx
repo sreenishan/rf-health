@@ -1,11 +1,12 @@
 import { notFound } from "next/navigation";
-import { Activity, BedDouble, Hourglass, NotebookPen } from "lucide-react";
+import { Activity, BedDouble, Hourglass, NotebookPen, PenLine } from "lucide-react";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import {
   db,
   admission,
   bed,
   bedOccupancy,
+  clinicalNote,
   consultant,
   encounter,
   nursingNote,
@@ -14,7 +15,7 @@ import {
   ward, first } from "@/lib/db";
 import { SHIFTS } from "@/lib/constants";
 import { dayOfStay } from "@/lib/money";
-import { fmtDate, fmtDateTime, fmtTime, fmtWhen } from "@/lib/utils";
+import { fmtDate, fmtDateTime, fmtWhen } from "@/lib/utils";
 import { PageHeader, Panel, EmptyState, Stat } from "@/components/ui/panel";
 import { Card } from "@/components/ui/card";
 import { FigureValue, StatCell } from "@/components/ui/stat";
@@ -23,29 +24,30 @@ import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Select, Textarea } from "@/components/ui/field";
-import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
-import { STACK_640, stackCell } from "@/components/ui/stacked-table";
 import { PatientHeader } from "@/components/patient-header";
 import { BackLink } from "@/components/back-link";
 import { addNursingNote, addWardVitals } from "@/app/actions/nursing";
+import { enterRoundNote } from "@/app/actions/clinical";
+import { NoImplicitSubmit } from "@/components/no-implicit-submit";
+import { TemplateForm } from "@/components/template-form";
+import { NoteDraftKeeper } from "@/components/note-draft-keeper";
+import { WardNotes, wardNotesFilter } from "@/components/ward-notes";
+import { encounterNoteTemplate, noteSpecialtySection } from "@/lib/specialties";
+import { NoteBands } from "../../../doctor/_lib/clinical-ui";
 import { VitalsFields, VitalsTable } from "../../_components/vitals";
 import { VitalsInstrument, vitalsTakenAt } from "../../../doctor/_lib/vitals";
 import { NoteActionBar } from "../../../doctor/_lib/clinical-ui";
 import { requirePageAccess } from "@/lib/auth";
-import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { recorderNames } from "@/lib/signers";
 import { canAct } from "@/lib/action-roles";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
-import { freeBedsByWard, stayMovements } from "@/lib/stay-movements";
+import { freeBedsByWard, handoverConsultants, stayMovements } from "@/lib/stay-movements";
 import { StayMovementsList, TransferBedForm } from "@/components/stay-transfers";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 import { vitalsOverdue } from "@/lib/vitals-due";
 
 export const dynamic = "force-dynamic";
-
-/** The Nursing Notes table: a table from 640px of card, stacked entries below. */
-const NOTES = STACK_640;
 
 /** SHIFTS runs morning → evening → night; a nurse charts on the shift they are on. */
 function currentShift(now: Date): string {
@@ -70,18 +72,29 @@ function currentShift(now: Date): string {
  * only: what is read, the forms, their fields, order and actions are as
  * before.
  *
- * Test hooks to keep: `#note-form` and `#vitals-form`; the panels titled
- * "Latest observations" (its header says who recorded the reading), "Nursing
- * Notes", "Vitals Chart", "Move to Another Bed" ("Now in <ward> · <bed>") and
- * "Bed Moves and Consultant Changes"; one `tbody tr` per note and reading.
+ * Hospital feedback round 1 (1.4): a nurse also enters a ward round note on
+ * a doctor's behalf ("Enter a Ward Round Note", `#round-form`: the round's
+ * own fields and the doctor who dictated it), saved unsigned until a doctor
+ * confirms it; and the stay's ward round notes and nursing notes are one
+ * time-ordered list with an All / Ward round / Nursing filter (WardNotes,
+ * shared with the doctor's chart), in place of the Nursing Notes table.
+ *
+ * Test hooks to keep: `#note-form`, `#vitals-form` and `#round-form`; the
+ * panels titled "Latest observations" (its header says who recorded the
+ * reading), "Ward Round and Nursing Notes" (`li[data-note-kind]`), "Vitals
+ * Chart", "Move to Another Bed" ("Now in <ward> · <bed>") and "Bed Moves and
+ * Consultant Changes"; one `tbody tr` per reading.
  */
 export default async function WardChartPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ admissionId: string }>;
+  searchParams: Promise<{ notes?: string }>;
 }) {
   const user = await requirePageAccess();
   const { admissionId } = await params;
+  const filter = wardNotesFilter((await searchParams).notes);
   const id = parseId(admissionId);
   if (!id) notFound();
 
@@ -117,8 +130,8 @@ export default async function WardChartPage({
       .where(eq(vitals.encounterId, row.enc.id))
       .orderBy(desc(vitals.recordedAt));
 
-  // Who recorded each note and reading, by name.
-  const recorders = await recorderNames([...notes.map((n) => n.recordedBy), ...readings.map((v) => v.recordedBy)]);
+  // Who recorded each reading, by name.
+  const recorders = await recorderNames(readings.map((v) => v.recordedBy));
 
   const day = dayOfStay(row.adm.admittedAt);
   const bedLabel = place ? `${place.bedNumber} · ${place.wardName}` : "Bed not allotted";
@@ -151,6 +164,17 @@ export default async function WardChartPage({
   // D-09) reads the chart with no form on it.
   const charts = canAct(user.role, "addNursingNote");
   const takesVitals = canAct(user.role, "addWardVitals");
+  // A ward round note on a doctor's behalf (1.4): the nurses', on an open stay.
+  const entersRound = stayOpen && canAct(user.role, "enterRoundNote");
+  const clinical = entersRound
+    ? await db.select().from(clinicalNote).where(eq(clinicalNote.encounterId, row.enc.id))
+    : [];
+  const roundTemplate = await encounterNoteTemplate(row.enc, entersRound ? clinical : undefined);
+  const specialtySection = entersRound ? await noteSpecialtySection(row.enc.department) : null;
+  // The doctor who dictated it: the consultant of record by default, any consultant of an active specialty.
+  const dictating = entersRound ? await handoverConsultants() : [];
+  if (entersRound && !dictating.some((c) => c.id === row.doc.id))
+    dictating.unshift({ id: row.doc.id, name: row.doc.name, department: row.doc.department });
 
   return (
     <>
@@ -319,6 +343,54 @@ export default async function WardChartPage({
         </div>
       )}
 
+      {entersRound && (
+        <div id="round-form" className="mt-stack scroll-mt-[80px] lg:scroll-mt-0">
+          <Panel
+            title="Enter a Ward Round Note"
+            note="On a doctor's behalf; a doctor confirms it on the inpatient chart"
+            bodyClassName="p-0"
+          >
+            <form action={enterRoundNote}>
+              <NoImplicitSubmit />
+              <SubmissionToken />
+              <input type="hidden" name="admissionId" value={row.adm.id} />
+              <input type="hidden" name="templateKey" value={roundTemplate.key} />
+              <NoteDraftKeeper
+                draftKey={`nurse-round-${user.id}-${row.adm.id}`}
+                version={clinical.filter((n) => n.enteredBy === user.id).length}
+              />
+              <div className="border-b border-line px-gutter py-[14px]">
+                <FieldGrid>
+                  <Field label="On behalf of" required span={8}>
+                    <Select name="onBehalfOf" defaultValue={String(row.doc.id)} required>
+                      {dictating.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} · {c.department}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                </FieldGrid>
+              </div>
+              <NoteBands>
+                <TemplateForm template={roundTemplate} mode="round" specialty={specialtySection} />
+              </NoteBands>
+              <NoteActionBar
+                sticky={false}
+                note={
+                  <>
+                    <PenLine size={12} aria-hidden className="shrink-0" />
+                    Saved unsigned, as entered on the doctor&rsquo;s behalf. Any doctor confirms and signs it.
+                  </>
+                }
+              >
+                <SubmitButton>Save Round Note</SubmitButton>
+              </NoteActionBar>
+            </form>
+          </Panel>
+        </div>
+      )}
+
       <div className={canMove ? "mt-stack grid grid-cols-1 gap-stack xl:grid-cols-2" : "mt-stack"}>
         {canMove && place && (
           <Panel
@@ -349,85 +421,24 @@ export default async function WardChartPage({
         </Panel>
       </div>
 
-      <Panel
-        title="Nursing Notes"
-        note={
-          <span className="tnum">
-            {notes.length} {notes.length === 1 ? "entry" : "entries"} this admission
-          </span>
-        }
-        className="mt-stack"
-        bodyClassName="p-0"
-      >
-        {notes.length === 0 ? (
-          <EmptyState
-            icon={<NotebookPen size={28} strokeWidth={1.5} />}
-            title="Nothing charted yet"
-            message={`No shift has charted an observation for ${row.pat.name} since admission. The first entry usually goes in at handover.`}
-            action={
-              <a
-                href="#note-form"
-                className={buttonVariants({ variant: "secondary", size: "sm" })}
-              >
+      {/* Ward round notes and nursing notes, one list, newest first (1.4; shared with the doctor's chart). */}
+      <div className="mt-stack">
+        <WardNotes
+          encounterId={row.enc.id}
+          admissionId={row.adm.id}
+          chartPath={`/nurse/inpatients/${row.adm.id}`}
+          template={roundTemplate}
+          filter={filter}
+          canConfirm={false}
+          emptyAction={
+            charts ? (
+              <a href="#note-form" className={buttonVariants({ variant: "secondary", size: "sm" })}>
                 Write the First Note
               </a>
-            }
-          />
-        ) : (
-          // A table from 640px of card; on a phone each entry is a stacked record
-          // (STACK_640): when and which shift, the observation in full, who wrote it.
-          <div className="@container">
-            <Table role="table" className={NOTES.table}>
-              <THead role="rowgroup" className={NOTES.head}>
-                <TR role="row">
-                  <TH role="columnheader" className="w-[104px]">Date</TH>
-                  <TH role="columnheader" className="w-[86px]">Time</TH>
-                  <TH role="columnheader" className="w-[150px]">Shift</TH>
-                  <TH role="columnheader">Observation</TH>
-                  <TH role="columnheader" className="w-[200px]">Recorded by</TH>
-                </TR>
-              </THead>
-              <TBody role="rowgroup" className={NOTES.body}>
-                {notes.map((n) => (
-                  <TR key={n.id} role="row" className={NOTES.row}>
-                    <td
-                      role="cell"
-                      data-label="Date"
-                      className={stackCell(NOTES, { label: true }, "tnum text-ink-2 @min-[640px]:whitespace-nowrap @min-[640px]:align-top")}
-                    >
-                      {fmtDate(n.recordedAt)}
-                    </td>
-                    <td
-                      role="cell"
-                      data-label="Time"
-                      className={stackCell(NOTES, { label: true }, "tnum text-ink-2 @min-[640px]:whitespace-nowrap @min-[640px]:align-top")}
-                    >
-                      <time dateTime={n.recordedAt.toISOString()}>{fmtTime(n.recordedAt)}</time>
-                    </td>
-                    <td
-                      role="cell"
-                      data-label="Shift"
-                      className={stackCell(NOTES, { label: true }, "@min-[640px]:whitespace-nowrap @min-[640px]:align-top")}
-                    >
-                      <span className="microlabel">{n.shift}</span>
-                    </td>
-                    <td
-                      role="cell"
-                      className={stackCell(NOTES, { full: true }, "leading-snug @min-[640px]:align-top")}
-                    >
-                      {n.note}
-                    </td>
-                    {/* No caption when stacked: the value already says "Recorded by …" (or "Recorder not recorded"). */}
-                    <td role="cell" className={stackCell(NOTES, {}, "text-caption text-ink-2 @min-[640px]:align-top")}>
-                      {recordedByText(recorderName(recorders, n.recordedBy))}
-                    </td>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
-          </div>
-        )}
-      </Panel>
+            ) : undefined
+          }
+        />
+      </div>
 
       <Panel
         title="Vitals Chart"

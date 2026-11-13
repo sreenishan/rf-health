@@ -131,14 +131,24 @@ const CONSENT_ACTIONS: ActionName[] = [
   "revokeReportDeliveryConsent",
 ];
 
+/**
+ * Ward round notes (hospital feedback round 1, 1.4, owner 13 Nov 2026): a
+ * nurse enters one on a doctor's behalf, and any doctor confirms it. Clinical
+ * records, so the administrator is refused both.
+ */
+const WARD_ROUND_ACTIONS: ActionName[] = ["enterRoundNote", "confirmRoundNote"];
+
 test("D-09: the administrator is refused exactly the clinical actions and the two bill corrections", () => {
   expect(DECISION_TABLE).toHaveLength(34);
-  expect([...CLINICAL_ACTIONS].sort(), "the decision's 34, the fitness decision and visit closure, and the consent actions (OD-2b)").toEqual(
-    [...DECISION_TABLE, "recordSurgeryDecision", "closeVisit", ...CONSENT_ACTIONS].sort()
-  );
+  expect(
+    [...CLINICAL_ACTIONS].sort(),
+    "the decision's 34, the fitness decision and visit closure, the consent actions (OD-2b) and the ward round actions (1.4)"
+  ).toEqual([...DECISION_TABLE, "recordSurgeryDecision", "closeVisit", ...CONSENT_ACTIONS, ...WARD_ROUND_ACTIONS].sort());
   expect([...BILL_CORRECTIONS].sort()).toEqual(["reverseBillLine", "voidBill"]);
   expect([...ADMIN_REFUSED].sort()).toEqual([...CLINICAL_ACTIONS, ...BILL_CORRECTIONS].sort());
-  expect(ADMIN_REFUSED.size).toBe(38 + CONSENT_ACTIONS.length);
+  expect(ADMIN_REFUSED.size).toBe(38 + CONSENT_ACTIONS.length + WARD_ROUND_ACTIONS.length);
+  expect(ACTION_ROLES.enterRoundNote).toEqual(["nurse"]);
+  expect(ACTION_ROLES.confirmRoundNote).toEqual(["doctor"]);
 
   const all = Object.keys(ACTION_ROLES) as ActionName[];
   const adminOnly = all.filter((a) => (ACTION_ROLES[a] as readonly string[]).includes("admin"));

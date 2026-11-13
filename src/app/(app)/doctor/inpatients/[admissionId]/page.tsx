@@ -10,7 +10,6 @@ import {
   clinicalNote,
   consultant,
   encounter,
-  nursingNote,
   patient,
   prescription,
   vitals,
@@ -18,6 +17,7 @@ import {
 import { encounterNoteTemplate, noteSpecialtySection } from "@/lib/specialties";
 import { recorderNames, signedByText, signerOf, signersById } from "@/lib/signers";
 import { recordedByText, recorderName } from "@/lib/recorded-by";
+import { WardNotes, wardNotesFilter } from "@/components/ward-notes";
 import { canAct } from "@/lib/action-roles";
 import { findTemplate } from "@/lib/templates";
 import { dayOfStay, inr } from "@/lib/money";
@@ -75,13 +75,25 @@ export const dynamic = "force-dynamic";
 /** The side column's vitals history: a compact table from 420px of card, stacked readings below. */
 const VITALS = STACK_500;
 
+/**
+ * Hospital feedback round 1 (1.4): the stay's ward round notes and nursing
+ * notes are one time-ordered list with an All / Ward round / Nursing filter
+ * (WardNotes, shared with the nurse's ward chart, `?notes=`), in place of the
+ * round notes under Clinical Notes and the Nursing Notes panel. A round note a
+ * nurse entered on a doctor's behalf says so, and any doctor confirms it there
+ * (Confirm Note). Clinical Notes keeps the consultation note and the discharge
+ * summary.
+ */
 export default async function InpatientChartPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ admissionId: string }>;
+  searchParams: Promise<{ notes?: string }>;
 }) {
   const user = await requirePageAccess();
   const { admissionId } = await params;
+  const filter = wardNotesFilter((await searchParams).notes);
   const id = parseId(admissionId);
   if (!id) notFound();
 
@@ -130,14 +142,8 @@ export default async function InpatientChartPage({
       .orderBy(desc(vitals.recordedAt));
   const latestVitals = latestByEncounter(vitalRows).get(enc.id);
 
-  const nursing = await db
-      .select()
-      .from(nursingNote)
-      .where(eq(nursingNote.admissionId, id))
-      .orderBy(desc(nursingNote.recordedAt));
-
-  // Who recorded each vitals set and nursing note, by name.
-  const recorders = await recorderNames([...vitalRows.map((v) => v.recordedBy), ...nursing.map((n) => n.recordedBy)]);
+  // Who recorded each vitals set, by name (the nursing notes name theirs in WardNotes).
+  const recorders = await recorderNames(vitalRows.map((v) => v.recordedBy));
 
   const investigations = await encounterInvestigations(enc.id);
 
@@ -216,6 +222,12 @@ export default async function InpatientChartPage({
       })),
     });
   }
+  // The round notes are in the ward notes list (1.4); Clinical Notes keeps the others.
+  const isRound = (n: (typeof notes)[number]) =>
+    n.templateKey !== DISCHARGE_TEMPLATE_KEY && noteMode(findTemplate(n.templateKey) ?? template, n.payload) === "round";
+  const chartNotes = notes.filter((n) => !isRound(n));
+  const signedCount = notes.filter((n) => n.signed).length;
+  const awaitingCount = notes.length - signedCount;
   // Drafts are per user (see NoteDraftKeeper).
   const roundDraftKey = `round-${user.id}-${adm.id}`;
   const dischargeDraftKey = `discharge-${user.id}-${adm.id}`;
@@ -268,8 +280,10 @@ export default async function InpatientChartPage({
               <span className="mt-[2px] text-label text-ink-3">{place?.wardName ?? "Not allotted"}</span>
             </StatCell>
             <StatCell label="Notes signed" icon={<FileSignature />}>
-              <FigureValue value={notes.length} size="md" className="mt-[6px]" />
-              <span className="mt-[2px] text-label text-ink-3">on this encounter</span>
+              <FigureValue value={signedCount} size="md" className="mt-[6px]" />
+              <span className="mt-[2px] text-label text-ink-3">
+                {awaitingCount > 0 ? `${awaitingCount} awaiting confirmation` : "on this encounter"}
+              </span>
             </StatCell>
             <StatCell label="Investigations" icon={<FlaskConical />}>
               <FigureValue value={investigations.length} size="md" className="mt-[6px]" />
@@ -311,17 +325,16 @@ export default async function InpatientChartPage({
         <div className="col-span-12 space-y-stack xl:col-span-7">
           <Panel
             title="Clinical Notes"
-            note={<span className="tnum">{notes.length} signed on this encounter</span>}
+            note={<span className="tnum">{chartNotes.filter((n) => n.signed).length} signed on this encounter</span>}
             bodyClassName="p-0"
           >
-            {notes.length === 0 ? (
+            {chartNotes.length === 0 ? (
               <PadEmpty>
-                {writesRound && !discharged
-                  ? "No notes signed on this encounter yet. The first ward round note below starts the chart."
-                  : "No notes signed on this encounter yet."}
+                No consultation note or discharge summary on this encounter yet. Ward round notes are listed with
+                the nursing notes.
               </PadEmpty>
             ) : (
-              notes.map((n) => {
+              chartNotes.map((n) => {
                 const isDischarge = n.templateKey === DISCHARGE_TEMPLATE_KEY;
                 // Every saved note reads in the template it was written with.
                 const t = isDischarge ? DISCHARGE_TEMPLATE : (findTemplate(n.templateKey) ?? template);
@@ -361,6 +374,15 @@ export default async function InpatientChartPage({
             )}
           </Panel>
 
+          <WardNotes
+            encounterId={enc.id}
+            admissionId={adm.id}
+            chartPath={here}
+            template={template}
+            filter={filter}
+            canConfirm={canAct(user.role, "confirmRoundNote")}
+          />
+
           {!discharged && writesRound && (
             <Panel
               title="Ward Round Note"
@@ -378,7 +400,10 @@ export default async function InpatientChartPage({
                 <input type="hidden" name="templateKey" value={template.key} />
                 {/* Keeps the round note through an order raised meanwhile or a
                     refused save; the count of this doctor's own notes retires it once they sign. */}
-                <NoteDraftKeeper draftKey={roundDraftKey} version={notes.filter((n) => n.authoredBy === user.id).length} />
+                <NoteDraftKeeper
+                  draftKey={roundDraftKey}
+                  version={notes.filter((n) => n.authoredBy === user.id && n.enteredBy == null).length}
+                />
                 <NoteBands>
                   <TemplateForm template={template} mode="round" specialty={specialtySection} />
                 </NoteBands>
@@ -467,7 +492,12 @@ export default async function InpatientChartPage({
                   size="sm"
                   note={`${fmtDate(adm.admittedAt)} to ${fmtDate(adm.dischargedAt)}`}
                 />
-                <StatValue label="Notes on chart" value={notes.length} size="sm" note="all signed" />
+                <StatValue
+                  label="Notes on chart"
+                  value={notes.length}
+                  size="sm"
+                  note={awaitingCount > 0 ? `${awaitingCount} awaiting confirmation` : "all signed"}
+                />
                 <StatValue
                   label="Investigations"
                   value={investigations.length}
@@ -559,39 +589,6 @@ export default async function InpatientChartPage({
                   </TBody>
                 </Table>
               </div>
-            )}
-          </Panel>
-
-          <Panel
-            title="Nursing Notes"
-            note={
-              <span className="tnum">
-                {nursing.length} {nursing.length === 1 ? "entry" : "entries"}
-              </span>
-            }
-            bodyClassName="p-0"
-          >
-            {nursing.length === 0 ? (
-              <PadEmpty>No nursing entries recorded on this admission yet.</PadEmpty>
-            ) : (
-              <ul className="divide-y divide-line">
-                {nursing.map((n) => (
-                  <li key={n.id} className="px-gutter py-[12px]">
-                    <div className="flex items-baseline justify-between gap-[12px]">
-                      <span className="microlabel">{n.shift}</span>
-                      <span className="text-caption tnum text-ink-3">
-                        {fmtDateTime(n.recordedAt)}
-                      </span>
-                    </div>
-                    <p className="mt-[4px] whitespace-pre-wrap break-words text-label text-ink">
-                      {n.note}
-                    </p>
-                    <p className="mt-[4px] text-caption text-ink-3">
-                      {recordedByText(recorderName(recorders, n.recordedBy))}
-                    </p>
-                  </li>
-                ))}
-              </ul>
             )}
           </Panel>
 
