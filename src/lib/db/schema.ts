@@ -311,6 +311,18 @@ export const clinicalNote = pgTable("clinical_note", {
   authoredBy: integer("authored_by").references(() => appUser.id),
   createdAt: ts("created_at").notNull(),
   signed: boolean("signed").notNull().default(false),
+  /**
+   * A ward round note a nurse entered on a doctor's behalf (migration 0018;
+   * hospital feedback round 1, 1.4). `enteredBy`: the nurse's login; null
+   * means the author entered it. `onBehalfOf`: the consultant who dictated it,
+   * always set with `enteredBy`. Such a note is stored unsigned with no
+   * author until a doctor confirms it: `confirmedBy` and `confirmedAt`, set
+   * together, once (the note is then signed and `authoredBy` is that doctor).
+   */
+  enteredBy: integer("entered_by").references(() => appUser.id),
+  onBehalfOf: integer("on_behalf_of").references(() => consultant.id),
+  confirmedBy: integer("confirmed_by").references(() => appUser.id),
+  confirmedAt: ts("confirmed_at"),
 });
 
 export const labOrder = pgTable("lab_order", {
@@ -329,6 +341,8 @@ export const labOrder = pgTable("lab_order", {
    */
   amendedAt: ts("amended_at"),
   amendedBy: integer("amended_by").references(() => appUser.id),
+  /** The doctor's login that ordered it (migration 0018). Null on orders raised before 0018. */
+  orderedBy: integer("ordered_by").references(() => appUser.id),
 });
 
 export const prescription = pgTable("prescription", {
@@ -646,6 +660,12 @@ export const radiologyOrder = pgTable("radiology_order", {
   /** ordered → performed → reported. */
   status: text("status").notNull().default("ordered"),
   performedAt: ts("performed_at"),
+  /**
+   * The doctor's login that ordered it from a consultation or the ward
+   * (migration 0018). Null on orders raised before 0018 and on a study the
+   * radiology desk raised itself: the desk is not the ordering doctor.
+   */
+  orderedBy: integer("ordered_by").references(() => appUser.id),
 });
 
 export const radiologyReport = pgTable("radiology_report", {

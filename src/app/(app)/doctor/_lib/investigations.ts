@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
-import { db, labOrder, labResult, labSample, radiologyOrder, radiologyReport, service, type Service } from "@/lib/db";
+import { appUser, db, labOrder, labResult, labSample, radiologyOrder, radiologyReport, service, type Service } from "@/lib/db";
 import { labStageFrom, releasedFlagsOf, type LabPadStage, type ReleasedFlags } from "./lab-pad";
 import { IMAGING_TESTS, isImaging } from "@/app/(app)/lab/_lib/analytes";
 import { amendmentsFor, type AmendedValue } from "@/app/(app)/lab/_lib/queries";
@@ -16,9 +16,10 @@ import {
  * one list, for the order pad and the two printed clinical documents.
  *
  * Not only the consultant's: the Radiology desk can register a study on the
- * visit too (`raiseRadiologyOrder`), and no order records who placed it, so
- * screens and documents built on this list must not credit the consultant with
- * ordering what is in it.
+ * visit too (`raiseRadiologyOrder`). A doctor's order records the doctor who
+ * placed it (`ordered_by`, 0018: `orderedByName`); an older order and a study
+ * the desk registered do not, so screens and documents built on this list must
+ * not credit the consultant with ordering what is in it.
  *
  * A laboratory test is a `lab_order`. An imaging study ordered by a consultant
  * is a `radiology_order` (it goes straight to the Radiology worklist). Before
@@ -63,6 +64,8 @@ export type Investigation = {
   labStage: LabPadStage | null;
   /** Lab only (UI-22): its released out-of-range values (critical ones by analyte, a count of the rest). */
   releasedFlags: ReleasedFlags | null;
+  /** The ordering doctor's login (0018); null on an older order and on a study the Radiology desk registered. */
+  orderedByName: string | null;
 };
 
 export async function encounterInvestigations(encounterId: number): Promise<Investigation[]> {
@@ -74,6 +77,14 @@ export async function encounterInvestigations(encounterId: number): Promise<Inve
       .where(eq(radiologyOrder.encounterId, encounterId))
       .orderBy(asc(radiologyOrder.orderedAt), asc(radiologyOrder.id)),
   ]);
+
+  // The ordering doctors' names (0018), read once for the visit's orders.
+  const ordererIds = [...new Set([...labs, ...studies].flatMap((o) => (o.orderedBy ? [o.orderedBy] : [])))];
+  const names = new Map(
+    ordererIds.length
+      ? (await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(inArray(appUser.id, ordererIds))).map((u) => [u.id, u.name])
+      : []
+  );
 
   const out: Investigation[] = [];
   // Imaging raised as a lab order, waiting to be matched to its radiology order.
@@ -98,6 +109,7 @@ export async function encounterInvestigations(encounterId: number): Promise<Inve
       addenda: [],
       labStage: "ordered",
       releasedFlags: null,
+      orderedByName: names.get(l.orderedBy ?? 0) ?? null,
     });
   }
 
@@ -119,6 +131,7 @@ export async function encounterInvestigations(encounterId: number): Promise<Inve
       addenda: [],
       labStage: null,
       releasedFlags: null,
+      orderedByName: names.get(r.orderedBy ?? pair?.orderedBy ?? 0) ?? null,
     });
   }
 
@@ -139,6 +152,7 @@ export async function encounterInvestigations(encounterId: number): Promise<Inve
         addenda: [],
         labStage: null,
         releasedFlags: null,
+        orderedByName: names.get(l.orderedBy ?? 0) ?? null,
       });
     }
   }

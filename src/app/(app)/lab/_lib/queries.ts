@@ -1,4 +1,5 @@
-import { and, asc, desc, eq, getTableName, gte, inArray, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableName, gte, inArray, notInArray, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import {
   db,
   appUser,
@@ -62,6 +63,8 @@ export type LabRow = {
   validatedAt: Date | null;
   collectedByName: string | null;
   validatedByName: string | null;
+  /** The ordering doctor's login (lab_order.ordered_by, from 0018); null on an older order. */
+  orderedByName: string | null;
 };
 
 /**
@@ -106,8 +109,21 @@ type Agg = {
   flags: FlagCounts;
 };
 
-/** One grouped pass over `lab_result`, keyed by order, and the flags of its out-of-range rows. */
-async function resultAggregates(): Promise<Map<number, Agg>> {
+/** The orders of one patient's visits, as a subquery: scopes a read to that patient's rows only. */
+function ordersOfPatient(patientId: number) {
+  return db
+    .select({ id: labOrder.id })
+    .from(labOrder)
+    .innerJoin(encounter, eq(encounter.id, labOrder.encounterId))
+    .where(eq(encounter.patientId, patientId));
+}
+
+/**
+ * One grouped pass over `lab_result`, keyed by order, and the flags of its
+ * out-of-range rows. With a patient, only that patient's orders are read.
+ */
+async function resultAggregates(patientId?: number): Promise<Map<number, Agg>> {
+  const scope: SQL | undefined = patientId ? inArray(labResult.labOrderId, ordersOfPatient(patientId)) : undefined;
   const rows = await db
       .select({
         labOrderId: labResult.labOrderId,
@@ -119,6 +135,7 @@ async function resultAggregates(): Promise<Map<number, Agg>> {
         validatedBy: sql<number | null>`max(${labResult.validatedBy})`,
       })
       .from(labResult)
+      .where(scope)
       .groupBy(labResult.labOrderId);
 
   // Only the out-of-range rows, with the test they belong to: a choice
@@ -133,7 +150,7 @@ async function resultAggregates(): Promise<Map<number, Agg>> {
     })
     .from(labResult)
     .innerJoin(labOrder, eq(labOrder.id, labResult.labOrderId))
-    .where(sql`${labResult.flag} <> 'normal'`);
+    .where(and(sql`${labResult.flag} <> 'normal'`, scope));
   const byOrder = new Map<number, typeof flagged>();
   for (const f of flagged) byOrder.set(f.labOrderId, [...(byOrder.get(f.labOrderId) ?? []), f]);
 
@@ -157,28 +174,52 @@ function stageOf(sample: LabSample | null, agg: Pick<Agg, "n" | "validated"> | u
   return agg.validated > 0 ? "validated" : "resulted";
 }
 
+/** The login that ordered the test (lab_order.ordered_by), as distinct from the visit's consultant. */
+const orderer = alias(appUser, "orderer");
+
 function baseSelect() {
   return db
-    .select({ order: labOrder, patient, encounter, consultant, sample: labSample })
+    .select({ order: labOrder, patient, encounter, consultant, sample: labSample, orderedByName: orderer.name })
     .from(labOrder)
     .innerJoin(encounter, eq(labOrder.encounterId, encounter.id))
     .innerJoin(patient, eq(encounter.patientId, patient.id))
     .innerJoin(consultant, eq(encounter.consultantId, consultant.id))
-    .leftJoin(labSample, eq(labSample.labOrderId, labOrder.id));
+    .leftJoin(labSample, eq(labSample.labOrderId, labOrder.id))
+    .leftJoin(orderer, eq(orderer.id, labOrder.orderedBy));
 }
 
 /**
- * Every laboratory order in the hospital with its stage resolved. Imaging
- * investigations raised from a consultation are excluded: they carry no
- * specimen and are performed and reported by Radiology.
+ * Every laboratory order in the hospital with its stage resolved, or with a
+ * patient only that patient's (read by patient in SQL, never the whole
+ * hospital filtered afterwards; 1.2e). Imaging investigations raised from a
+ * consultation are excluded: they carry no specimen and are performed and
+ * reported by Radiology. `consultant` is the visit's consultant now; a screen
+ * that names who asked uses `orderedByName`, or the consultant as of the
+ * order's time (consultantAsOf / consultantsOfRecord).
  */
-export async function labRows(): Promise<LabRow[]> {
-  const agg = await resultAggregates();
-  const names = await userNames();
+export async function labRows(opts: { patientId?: number } = {}): Promise<LabRow[]> {
+  return (await rowsOf(opts.patientId)).filter((r) => !isImaging(r.order.testName));
+}
 
-  return (await baseSelect()
-      .orderBy(asc(labOrder.orderedAt), asc(labOrder.id)))
-    .filter((r) => !isImaging(r.order.testName))
+/**
+ * One patient's lab orders whose test is an imaging study (1.2c): raised as
+ * lab orders before imaging went to Radiology, they are on no worklist. The
+ * patient record lists them so nothing is hidden; nothing is moved.
+ */
+export async function imagingLabRowsOf(patientId: number): Promise<LabRow[]> {
+  return (await rowsOf(patientId)).filter((r) => isImaging(r.order.testName));
+}
+
+async function rowsOf(patientId?: number): Promise<LabRow[]> {
+  const [agg, names, found] = await Promise.all([
+    resultAggregates(patientId),
+    userNames(),
+    baseSelect()
+      .where(patientId ? eq(patient.id, patientId) : undefined)
+      .orderBy(asc(labOrder.orderedAt), asc(labOrder.id)),
+  ]);
+
+  return found
     .map((r) => {
       const a = agg.get(r.order.id);
       return {

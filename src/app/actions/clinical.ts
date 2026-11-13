@@ -274,6 +274,9 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent:
  * and never a lab order. Billing charges that radiology order once (see
  * `unbilledItemsOf` in `@/lib/billing`).
  *
+ * Either order records the doctor's login that raised it (`ordered_by`, 0018),
+ * which the laboratory and radiology worklists name ("Ordered by Dr X").
+ *
  * Only on a visit that is still open: once it has been billed, or the stay has
  * ended at discharge, nothing new may land on it. That check runs under the
  * same encounter lock as posting and the final bill, so an order either lands
@@ -309,6 +312,8 @@ export async function addLabOrder(fd: FormData) {
         clinicalHistory,
         orderedAt,
         status: ORDERED,
+        // The ordering doctor (0018), named on the worklists.
+        orderedBy: user.id,
       });
     } else {
       await tx.insert(labOrder).values({
@@ -316,6 +321,7 @@ export async function addLabOrder(fd: FormData) {
         testName: svc.name,
         rate: svc.rate,
         orderedAt,
+        orderedBy: user.id,
       });
     }
     return true;

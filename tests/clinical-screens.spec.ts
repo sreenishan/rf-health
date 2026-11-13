@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { FEVER, LOW_SPO2, spo2Flag, tempFlag } from "../src/app/(app)/doctor/_lib/vitals-flags";
-import { LAB_ORDER_STATUS } from "../src/lib/constants";
+import { LAB_STAGE_WORDING } from "../src/lib/investigation-stage";
 import { signInAs } from "./support/journey";
 import { control, pageShown, panel, startDischarge } from "./support/ui";
 
@@ -108,7 +108,8 @@ test("UI-22: every laboratory test on the chart's order pad says where it stands
 }) => {
   await firstChart(page);
   const lines = panel(page, /^Investigations$/).locator("ul").first().locator(":scope > li");
-  const stages = Object.values(LAB_ORDER_STATUS);
+  // Hospital feedback round 1 (1.2d): the precise stage ("Sample not collected yet", ...), not the lab's badge label.
+  const stages = Object.values(LAB_STAGE_WORDING);
   let seenOther = false;
   for (const line of await lines.all()) {
     const text = await line.innerText();
