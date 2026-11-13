@@ -144,6 +144,10 @@ test("1.3: billing is refused the four clinical prints, and sees no allergy or b
   expect(doctorView.clinicalFlags).toBe(true);
   await open(page, `/patients/${flagged.id}`);
   await expect(page.locator("[data-allergy-banner]").first()).toBeVisible();
+  // The register shows the doctor the Blood column and the patient's blood group.
+  await open(page, `/patients?q=${encodeURIComponent(flagged.uhid)}`);
+  await expect(page.getByRole("columnheader", { name: "Blood", exact: true })).toHaveCount(1);
+  await expect(page.locator('td[data-label="Blood"]').first()).toContainText(String(doctorView.patient.bloodGroup));
 
   await signInAs(page, "billing");
   for (const path of CLINICAL_PRINTS) {
@@ -170,6 +174,18 @@ test("1.3: billing is refused the four clinical prints, and sees no allergy or b
   await expect(page.getByRole("heading", { name: "Laboratory", exact: true })).toHaveCount(0);
   await open(page, `/patients/${flagged.id}?tab=documents`);
   await expect(page.locator('a[href^="/print/prescription/"], a[href^="/print/discharge-summary/"], a[href^="/print/lab-report/"], a[href^="/print/radiology-report/"]')).toHaveCount(0);
+
+  // The register: no Blood column on the desk table and no Blood caption on a phone's stacked card.
+  await open(page, `/patients?q=${encodeURIComponent(flagged.uhid)}`);
+  await expect(page.getByRole("columnheader", { name: "Blood", exact: true })).toHaveCount(0);
+  await expect(page.locator('td[data-label="Blood"]')).toHaveCount(0);
+  const desk = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, `/patients?q=${encodeURIComponent(flagged.uhid)}`);
+  await expect(page.getByRole("link", { name: flagged.name }).first()).toBeVisible();
+  await expect(page.locator('td[data-label="Blood"]')).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText(/\bBlood\b/);
+  if (desk) await page.setViewportSize(desk);
 
   // The quick view.
   await open(page, `/patients?q=${encodeURIComponent(flagged.uhid)}`);
