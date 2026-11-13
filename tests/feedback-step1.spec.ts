@@ -22,6 +22,7 @@ import { IMAGING_TESTS, matchImagingLabOrders } from "../src/app/(app)/lab/_lib/
 import { fmtDate } from "../src/lib/utils";
 import { RUN, loginName, signInAs } from "./support/journey";
 import { fillRemainingRequired, pageShown, panel } from "./support/ui";
+import { releaseReport } from "./support/lab-release";
 
 /**
  * Hospital feedback round 1, Step 1 (owner approval of 13 Nov 2026).
@@ -368,6 +369,54 @@ test("1.2: the worklists name the ordering doctor, where the patient is and the 
   await signInAs(page, "doctor");
   await open(page, `/patients/${stay.patientId}?tab=investigations`);
   await expect(page.locator(`tr[data-lab-order="${stay.labOrder}"] [data-investigation-stage]`)).toHaveText(LAB_STAGE_WORDING.collected);
+
+  // Result Entry and Released Reports say the same as Pending Samples (owner: every lab list).
+  await signInAs(page, "lab");
+  await open(page, "/lab/results");
+  const bench = page.locator('table[aria-label="Samples on the bench"] tbody tr').filter({ has: page.locator(`a[href="/lab/results/${stay.labOrder}"]`) });
+  await expect(bench).toHaveCount(1);
+  await expect(bench.locator("[data-ordered-by]")).toHaveText(`Ordered by ${doctor}`);
+  await expect(bench.locator("[data-order-location]")).toHaveText(/\S · \S/);
+  await expect(bench.locator("[data-ordered-at]")).toContainText(today);
+  await open(page, `/lab/results/${stay.labOrder}`);
+  const entry = page.locator('form:has(input[name="labOrderId"]):has([name^="v_"])');
+  const numbers = entry.locator('input[type="number"][name^="v_"]');
+  for (let i = 0; i < (await numbers.count()); i++) await numbers.nth(i).fill("5");
+  const texts = entry.locator('input[type="text"][name^="v_"], textarea[name^="v_"]');
+  for (let i = 0; i < (await texts.count()); i++) await texts.nth(i).fill("Within normal limits");
+  const choices = entry.locator('select[name^="v_"]');
+  for (let i = 0; i < (await choices.count()); i++) {
+    const value = await choices.nth(i).locator("option:not([disabled])").first().getAttribute("value");
+    await choices.nth(i).selectOption(value!);
+  }
+  await entry.getByRole("button", { name: "Save Results" }).click();
+  await toast(page, "Results saved. The report now awaits release by the laboratory.");
+  await open(page, "/lab/results");
+  const awaitingRelease = page.locator('table[aria-label="Results awaiting release"] tbody tr').filter({ has: page.locator(`a[href="/lab/results/${stay.labOrder}"]`) });
+  await expect(awaitingRelease.locator("[data-ordered-by]")).toHaveText(`Ordered by ${doctor}`);
+  await expect(awaitingRelease.locator("[data-order-location]")).toHaveText(/\S · \S/);
+  await expect(awaitingRelease.locator("[data-ordered-at]")).toContainText(today);
+  await open(page, `/lab/results/${stay.labOrder}`);
+  await releaseReport(page);
+  await page.waitForURL(new RegExp(`/print/lab-report/${stay.labOrder}$`));
+  await open(page, `/lab/reports?q=${encodeURIComponent(stay.uhid)}`);
+  const released = page.locator('table[aria-label="Released laboratory reports"] tbody tr').filter({ has: page.locator(`a[href="/print/lab-report/${stay.labOrder}"]`) });
+  await expect(released).toHaveCount(1);
+  await expect(released.locator("[data-ordered-by]")).toHaveText(`Ordered by ${doctor}`);
+  await expect(released.locator("[data-order-location]")).toHaveText(/\S · \S/);
+  await expect(released.locator("[data-ordered-at]")).toContainText(today);
+
+  // No page-level sideways scroll on either list, from a phone to a laptop.
+  const desk = page.viewportSize();
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const path of ["/lab/results", "/lab/reports"]) {
+      await open(page, path);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(over, `${path} at ${width}px scrolls sideways by ${over}px`).toBeLessThanOrEqual(0);
+    }
+  }
+  if (desk) await page.setViewportSize(desk);
 });
 
 /** The disposable schema's database, as the consent specs reach it; null outside a disposable run. */

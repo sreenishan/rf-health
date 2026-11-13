@@ -10,7 +10,8 @@ import { BackLink } from "@/components/back-link";
 import { FigureCard } from "@/components/figure-card";
 import { PatientCell } from "@/components/patient-cell";
 import { AmendedBadge } from "@/components/result-corrections";
-import { CRITICAL_ROW, FlagSummary, StageBadge } from "../_lib/ui";
+import { CRITICAL_ROW, FlagSummary, OrderedLines, StageBadge } from "../_lib/ui";
+import { labOrderFacts } from "../_lib/order-facts";
 import { waitedFor } from "../_lib/analytes";
 import {
   CRITICAL_WINDOW_HOURS,
@@ -63,24 +64,29 @@ const SAMPLE = "mt-[2px] block font-mono text-label tnum text-ink-2";
 /** The investigation's heading, of two parts: it takes two lines where it must. */
 const INVESTIGATION_HEAD = "min-w-[100px] whitespace-normal";
 
-/** The investigation over its sample number (data-sample-no), one cell; full width in a stacked record. */
-function InvestigationTD({ row }: { row: LabRow }) {
+/**
+ * The investigation over its sample number (data-sample-no), then who asked for it and when (OrderedLines,
+ * 1.2a and 1.2b), one cell; full width in a stacked record.
+ */
+function InvestigationTD({ row, askedBy }: { row: LabRow; askedBy: string }) {
   return (
     <td role="cell" data-label="Investigation / Sample No." className={cell(ROOMY, { label: true, full: true })}>
       <span className="block font-medium text-ink wrap-anywhere">{row.order.testName}</span>
       <span data-sample-no className={SAMPLE}>
         {row.sample ? <RefUnits value={row.sample.sampleNo} whole /> : "–"}
       </span>
+      <OrderedLines askedBy={askedBy} orderedAt={row.order.orderedAt} />
     </td>
   );
 }
 
 /**
  * The row's identity cell: the name, stretched over the whole row as its one
- * link to the order, the UHID and age / sex under it. First, at full width, in
- * a stacked record.
+ * link to the order, the UHID and age / sex under it, and where the patient is
+ * (`[data-order-location]`, as on Pending Samples). First, at full width, in a
+ * stacked record.
  */
-function PatientCellTD({ row }: { row: LabRow }) {
+function PatientCellTD({ row, location }: { row: LabRow; location: string }) {
   return (
     <td role="cell" className={cell(ROOMY, { full: true })}>
       <PatientCell
@@ -89,6 +95,7 @@ function PatientCellTD({ row }: { row: LabRow }) {
         uhid={row.patient.uhid}
         age={row.patient.age}
         sex={row.patient.sex}
+        meta={<span data-order-location>{location}</span>}
         stretch
       />
     </td>
@@ -114,6 +121,7 @@ export default async function ResultEntryPage({
   const releasedToday = rows.filter(
     (r) => r.stage === "validated" && r.validatedAt && sameDay(r.validatedAt, now)
   ).length;
+  const facts = await labOrderFacts([...toRelease, ...toEnter]);
 
   return (
     <>
@@ -181,8 +189,8 @@ export default async function ResultEntryPage({
                       data-critical-row={r.flags.critical > 0 || undefined}
                       className={cn(S.row, "relative", r.flags.critical > 0 ? cn(CRITICAL_ROW, S.critical) : "hover:bg-warn-soft/50")}
                     >
-                      <PatientCellTD row={r} />
-                      <InvestigationTD row={r} />
+                      <PatientCellTD row={r} location={facts.location(r)} />
+                      <InvestigationTD row={r} askedBy={facts.askedBy(r)} />
                       {/* The analyte count, and when its values were entered under it (they had a column each). */}
                       <td
                         role="cell"
@@ -246,8 +254,8 @@ export default async function ResultEntryPage({
                 <TBody role="rowgroup" className={S.body}>
                   {toEnter.map((r) => (
                     <TR key={r.order.id} role="row" clickable className={cn(S.row, "relative")}>
-                      <PatientCellTD row={r} />
-                      <InvestigationTD row={r} />
+                      <PatientCellTD row={r} location={facts.location(r)} />
+                      <InvestigationTD row={r} askedBy={facts.askedBy(r)} />
                       <td role="cell" data-label="Specimen" className={cell("text-label text-ink-2", { label: true })}>
                         {r.sample?.specimen ?? "–"}
                       </td>

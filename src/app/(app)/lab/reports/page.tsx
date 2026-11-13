@@ -10,7 +10,8 @@ import { FigureCard } from "@/components/figure-card";
 import { ListSearch, ListSearchEmpty } from "@/components/list-search";
 import { PatientCell } from "@/components/patient-cell";
 import { AmendedBadge } from "@/components/result-corrections";
-import { CRITICAL_ROW, FlagSummary } from "../_lib/ui";
+import { CRITICAL_ROW, FlagSummary, OrderedLines } from "../_lib/ui";
+import { labOrderFacts } from "../_lib/order-facts";
 import { labRows } from "../_lib/queries";
 import { listMatches, listQuery } from "@/lib/list-search";
 import { requirePageAccess } from "@/lib/auth";
@@ -72,6 +73,8 @@ export default async function ReleasedReportsPage({
         listMatches([r.patient.name, r.patient.uhid, r.order.testName, r.sample?.sampleNo], query)
       )
     : released;
+  // Who asked and where the patient is (1.2a, 1.2b), for the rows shown.
+  const facts = await labOrderFacts(shown);
 
   return (
     <>
@@ -169,6 +172,7 @@ export default async function ReleasedReportsPage({
                             uhid={r.patient.uhid}
                             age={r.patient.age}
                             sex={r.patient.sex}
+                            meta={<span data-order-location>{facts.location(r)}</span>}
                           />
                         </td>
                         {/* The investigation over its sample number, one cell. */}
@@ -185,6 +189,7 @@ export default async function ReleasedReportsPage({
                           >
                             {r.sample ? <RefUnits value={r.sample.sampleNo} whole /> : "–"}
                           </span>
+                          <OrderedLines askedBy={facts.askedBy(r)} orderedAt={r.order.orderedAt} />
                         </td>
                         <td
                           role="cell"
