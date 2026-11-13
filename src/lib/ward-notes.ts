@@ -8,6 +8,16 @@ import { fmtDateTime } from "@/lib/utils";
 /** A round note is confirmed only while the patient is admitted (owner, 13 Nov 2026); nothing was written. */
 export const ROUND_NOTE_STAY_ENDED = "Not confirmed. This stay has ended, so its round notes can no longer be confirmed.";
 
+/**
+ * A round note a nurse entered that no doctor has confirmed yet: unsigned, with
+ * no author. Nothing that quotes a note as the doctor's (the prescription's
+ * diagnosis and advice, a pre-auth's diagnosis) reads it until it is confirmed.
+ * A doctor's own notes (entered_by null) are not affected.
+ */
+export function awaitingConfirmation(n: { enteredBy: number | null; confirmedAt: Date | null }): boolean {
+  return n.enteredBy != null && n.confirmedAt == null;
+}
+
 /** Which notes the list shows: `?notes=` on the chart (plain links, so it works without JavaScript). */
 export type WardNotesFilter = "all" | "round" | "nursing";
 

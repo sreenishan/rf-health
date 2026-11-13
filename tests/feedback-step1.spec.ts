@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import fs from "node:fs";
+import path from "node:path";
 import { Client } from "pg";
 import {
   BILL_HISTORY_ROLES,
@@ -14,7 +16,7 @@ import {
 } from "../src/lib/access";
 import { canAct } from "../src/lib/action-roles";
 import { IMAGING_LAB_ORDER_STAGE, LAB_STAGE_WORDING, RADIOLOGY_STAGE_WORDING, orderedByText } from "../src/lib/investigation-stage";
-import { ROUND_NOTE_STAY_ENDED, enteredOnBehalfText, roundNoteState, wardNotesFilter } from "../src/lib/ward-notes";
+import { ROUND_NOTE_STAY_ENDED, awaitingConfirmation, enteredOnBehalfText, roundNoteState, wardNotesFilter } from "../src/lib/ward-notes";
 import { GENERIC_TEMPLATE_KEY } from "../src/lib/templates";
 import { IMAGING_TESTS, matchImagingLabOrders } from "../src/app/(app)/lab/_lib/analytes";
 import { fmtDate } from "../src/lib/utils";
@@ -109,6 +111,15 @@ test.describe("rules", () => {
     expect(canAct("nurse", "confirmRoundNote")).toBe(false);
     expect(canAct("admin", "enterRoundNote")).toBe(false);
     expect(canAct("admin", "confirmRoundNote")).toBe(false);
+  });
+
+  test("1.4: a round note a nurse entered is not quoted as the doctor's (prescription, pre-auth diagnosis) until confirmed", () => {
+    expect(awaitingConfirmation({ enteredBy: 4, confirmedAt: null })).toBe(true);
+    expect(awaitingConfirmation({ enteredBy: 4, confirmedAt: new Date() })).toBe(false);
+    expect(awaitingConfirmation({ enteredBy: null, confirmedAt: null })).toBe(false);
+    const source = (p: string) => fs.readFileSync(path.join(__dirname, "..", p), "utf8");
+    expect(source("src/app/(print)/print/prescription/[encounterId]/page.tsx")).toContain(".filter((n) => !awaitingConfirmation(n))");
+    expect(source("src/app/(app)/insurance/_lib/data.ts")).toContain("or(isNull(clinicalNote.enteredBy), isNotNull(clinicalNote.confirmedAt))");
   });
 
   test("1.2c: per visit and study, the oldest imaging lab order pairs with the oldest radiology order; the rest stay on no worklist", () => {

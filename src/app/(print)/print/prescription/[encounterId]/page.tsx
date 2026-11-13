@@ -26,6 +26,7 @@ import { latestByEncounter, vitalsParts } from "@/app/(app)/doctor/_lib/vitals";
 import { requirePageAccess } from "@/lib/auth";
 import { consultantsOfRecord } from "@/lib/stay-movements";
 import { parseId } from "@/lib/ids";
+import { awaitingConfirmation } from "@/lib/ward-notes";
 import { prescriptionTitle } from "@/lib/document-titles";
 
 export const dynamic = "force-dynamic";
@@ -56,11 +57,12 @@ export default async function PrescriptionDocument({
   const enc = row.encounter;
   const pt = row.patient;
 
-  const notes = await db
+  // A round note a nurse entered is not quoted as the doctor's until a doctor confirms it (L1).
+  const notes = (await db
       .select()
       .from(clinicalNote)
       .where(eq(clinicalNote.encounterId, id))
-      .orderBy(asc(clinicalNote.createdAt));
+      .orderBy(asc(clinicalNote.createdAt))).filter((n) => !awaitingConfirmation(n));
   // The template the visit's notes were written in.
   const template = await encounterNoteTemplate(enc, notes);
   const note =
