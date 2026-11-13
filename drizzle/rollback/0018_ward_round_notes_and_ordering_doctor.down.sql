@@ -22,7 +22,7 @@
 -- action 'confirmed'); those rows stay, as every audit row does. Take
 -- `npm run db:backup` (or db:backup:prod) first.
 --
--- It drops only what 0018 added (the two CHECKs, the six columns with their
+-- It drops only what 0018 added (the three CHECKs, the six columns with their
 -- foreign keys). No other table or row is touched.
 --
 -- The history row (drizzle.__drizzle_migrations, created_at = 0018's "when" in
@@ -35,6 +35,7 @@
 --     row. Leave the row in place and, to restore what it adds, run
 --     drizzle/0018_ward_round_notes_and_ordering_doctor.sql by hand; or roll
 --     back the later migrations first.
+ALTER TABLE "clinical_note" DROP CONSTRAINT IF EXISTS "clinical_note_entered_signed_check";
 ALTER TABLE "clinical_note" DROP CONSTRAINT IF EXISTS "clinical_note_entered_on_behalf_check";
 ALTER TABLE "clinical_note" DROP CONSTRAINT IF EXISTS "clinical_note_confirmation_check";
 ALTER TABLE "clinical_note" DROP COLUMN IF EXISTS "confirmed_at";

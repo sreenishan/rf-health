@@ -57,7 +57,7 @@ const NEW_FKS = [
   "clinical_note_on_behalf_of_consultant_id_fk",
   "clinical_note_confirmed_by_app_user_id_fk",
 ];
-const NEW_CHECKS = ["clinical_note_confirmation_check", "clinical_note_entered_on_behalf_check"];
+const NEW_CHECKS = ["clinical_note_confirmation_check", "clinical_note_entered_on_behalf_check", "clinical_note_entered_signed_check"];
 const HISTORY = "__drizzle_migrations";
 
 class Refused extends Error {}
@@ -237,7 +237,7 @@ async function checkPresent(c: Client, schema: string) {
     );
     check(`no foreign key in ${schema} points outside it`, outside[0].n === 0, `${outside[0].n}`);
     const checks = await constraintsIn(c, schema, NEW_CHECKS);
-    check("the two CHECKs exist", checks.length === NEW_CHECKS.length, checks.join(", "));
+    check(`the ${NEW_CHECKS.length} CHECKs exist`, checks.length === NEW_CHECKS.length, checks.join(", "));
     for (const [t, cs] of Object.entries(NEW_COLUMNS)) {
       const n = (await rows<{ n: number }>(c, `select count(*)::int n from "${t}" where ${cs.map((col) => `"${col}" is not null`).join(" or ")}`))[0].n;
       check(`every new column of ${t} is NULL on every existing row`, n === 0, `${n}`);
@@ -361,6 +361,22 @@ async function probes(c: Client, schema: string) {
       check(
         "a confirmed note (who and when together) inserts",
         (await attempt(c, ins, [encounterId, doctor, true, nurse, consultantId, doctor, new Date()])) === "ok"
+      );
+      check(
+        "entered by a nurse and signed before any confirmation is refused (entered_signed CHECK)",
+        (await attempt(c, ins, [encounterId, doctor, true, nurse, consultantId, null, null])) === "23514"
+      );
+      check(
+        "entered by a nurse, confirmed but left unsigned is refused (entered_signed CHECK)",
+        (await attempt(c, ins, [encounterId, doctor, false, nurse, consultantId, doctor, new Date()])) === "23514"
+      );
+      check(
+        "entered by a nurse, confirmed and signed together is accepted (entered_signed CHECK)",
+        (await attempt(c, ins, [encounterId, doctor, true, nurse, consultantId, doctor, new Date()])) === "ok"
+      );
+      check(
+        "a doctor's own unsigned draft is accepted (entered_signed CHECK applies only to entered notes)",
+        (await attempt(c, ins, [encounterId, doctor, false, null, null, null, null])) === "ok"
       );
       check("an entered_by naming no login is refused (foreign key)", (await attempt(c, ins, [encounterId, null, false, 2147483000, consultantId, null, null])) === "23503");
       check("an on_behalf_of naming no consultant is refused (foreign key)", (await attempt(c, ins, [encounterId, null, false, nurse, 2147483000, null, null])) === "23503");

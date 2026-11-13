@@ -14,7 +14,8 @@ import {
 } from "../src/lib/access";
 import { canAct } from "../src/lib/action-roles";
 import { IMAGING_LAB_ORDER_STAGE, LAB_STAGE_WORDING, RADIOLOGY_STAGE_WORDING, orderedByText } from "../src/lib/investigation-stage";
-import { enteredOnBehalfText, roundNoteState, wardNotesFilter } from "../src/lib/ward-notes";
+import { ROUND_NOTE_STAY_ENDED, enteredOnBehalfText, roundNoteState, wardNotesFilter } from "../src/lib/ward-notes";
+import { GENERIC_TEMPLATE_KEY } from "../src/lib/templates";
 import { IMAGING_TESTS, matchImagingLabOrders } from "../src/app/(app)/lab/_lib/analytes";
 import { fmtDate } from "../src/lib/utils";
 import { RUN, loginName, signInAs } from "./support/journey";
@@ -358,12 +359,21 @@ test("1.2: the worklists name the ordering doctor, where the patient is and the 
   await expect(page.locator(`tr[data-lab-order="${stay.labOrder}"] [data-investigation-stage]`)).toHaveText(LAB_STAGE_WORDING.collected);
 });
 
-test("1.2c: a lab order whose test is an imaging study is on the record, labelled, unless Radiology registered the same study", async ({ page }) => {
-  const SCHEMA = process.env.MIG_SCHEMA ?? "";
-  const ok = /^mig_[a-z0-9_]+$/.test(SCHEMA) && process.env.PROCEDURE_CONSENT_DB_SCHEMA === SCHEMA && !!process.env.DATABASE_URL;
-  test.skip(!ok, "needs the disposable schema's database (MIG_SCHEMA, PROCEDURE_CONSENT_DB_SCHEMA, DATABASE_URL)");
+/** The disposable schema's database, as the consent specs reach it; null outside a disposable run. */
+async function disposableDb(): Promise<{ c: Client; schema: string } | null> {
+  const schema = process.env.MIG_SCHEMA ?? "";
+  const ok = /^mig_[a-z0-9_]+$/.test(schema) && process.env.PROCEDURE_CONSENT_DB_SCHEMA === schema && !!process.env.DATABASE_URL;
+  if (!ok) return null;
   const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
   await c.connect();
+  return { c, schema };
+}
+const NEEDS_DB = "needs the disposable schema's database (MIG_SCHEMA, PROCEDURE_CONSENT_DB_SCHEMA, DATABASE_URL)";
+
+test("1.2c: a lab order whose test is an imaging study is on the record, labelled, unless Radiology registered the same study", async ({ page }) => {
+  const db = await disposableDb();
+  test.skip(!db, NEEDS_DB);
+  const { c, schema: SCHEMA } = db!;
   // Each imaging lab order, and whether a radiology order of its visit pairs with it: per visit and study,
   // the n-th oldest lab order pairs with the n-th oldest radiology order (matchImagingLabOrders).
   let rows: { order: number; patient: number; matched: boolean }[] = [];
@@ -423,6 +433,38 @@ test("1.4: a nurse enters a round note on the doctor's behalf, a doctor confirms
   await page.locator("#note-form").getByRole("button", { name: "Save Note" }).click();
   await toast(page, "Nursing note added to the chart.");
 
+  // A doctor the form does not offer is refused, though the consultant exists (L2): one in a department
+  // with no active specialty, added for this check and removed after it.
+  const db = await disposableDb();
+  if (db) {
+    let ghost = 0;
+    try {
+      ghost = (
+        await db.c.query<{ id: number }>(
+          `insert into "${db.schema}"."consultant" (name, qualification, reg_no, department) values ($1, 'MBBS', $2, $3) returning id`,
+          [`Dr. Not Offered ${RUN}`, `TEST/${RUN}`, `Not Offered ${RUN}`]
+        )
+      ).rows[0].id;
+      await open(page, nurseChart);
+      const crafted = page.locator("#round-form form");
+      await crafted.locator('select[name="onBehalfOf"]').evaluate((el, id) => {
+        const s = el as HTMLSelectElement;
+        s.add(new Option("Not offered", String(id)));
+        s.value = String(id);
+      }, ghost);
+      await crafted.locator('textarea[name^="f_"]').first().fill(`Not on the form's list. Ref ${RUN}.`);
+      await fillRemainingRequired(crafted, `Not on the form's list. Ref ${RUN}.`);
+      await crafted.getByRole("button", { name: "Save Round Note" }).click();
+      await toast(page, "Nothing was saved. Choose the doctor who dictated the note.");
+      const saved = (await db.c.query<{ n: number }>(`select count(*)::int as n from "${db.schema}"."clinical_note" where on_behalf_of = $1`, [ghost])).rows[0].n;
+      expect(saved, "no note on behalf of a doctor the form does not offer").toBe(0);
+    } finally {
+      if (ghost) await db.c.query(`delete from "${db.schema}"."consultant" where id = $1`, [ghost]);
+      await db.c.end();
+    }
+    await open(page, nurseChart);
+  }
+
   // The round note: the dictating doctor defaults to the consultant of record.
   const round = page.locator("#round-form form");
   await expect(round.locator('select[name="onBehalfOf"]')).not.toHaveValue("");
@@ -473,4 +515,65 @@ test("1.4: a nurse enters a round note on the doctor's behalf, a doctor confirms
   await expect(page.locator("#round-form")).toHaveCount(0);
   await open(page, doctorChart);
   await expect(page.getByRole("button", { name: "Confirm Note" })).toHaveCount(0);
+});
+
+test("1.4: a round note is confirmed only while the patient is admitted; Confirm Note keeps the notes filter", async ({ page }) => {
+  test.skip(!stay.admissionId, "no inpatient stay from the step before");
+  const db = await disposableDb();
+  test.skip(!db, NEEDS_DB);
+  const { c, schema } = db!;
+  const ids: number[] = [];
+  try {
+    const one = async <T,>(sql: string, params: unknown[] = []): Promise<T | undefined> => (await c.query(sql, params)).rows[0] as T | undefined;
+    const nurse = await one<{ id: number }>(`select id from "${schema}"."app_user" where role = 'nurse' order by id limit 1`);
+    const ended = await one<{ admission: number; encounter: number; consultant: number }>(
+      `select a.id as admission, e.id as encounter, e.consultant_id as consultant from "${schema}"."admission" a
+         join "${schema}"."encounter" e on e.id = a.encounter_id where a.discharged_at is not null order by a.id limit 1`
+    );
+    const current = await one<{ encounter: number; consultant: number }>(
+      `select e.id as encounter, e.consultant_id as consultant from "${schema}"."admission" a
+         join "${schema}"."encounter" e on e.id = a.encounter_id where a.id = $1 and a.discharged_at is null`,
+      [Number(stay.admissionId)]
+    );
+    test.skip(!nurse || !ended || !current, "needs a nurse login, a discharged stay and the open stay");
+    // Two notes a nurse entered, awaiting a doctor: one on the discharged stay, one on the open stay.
+    const enter = `insert into "${schema}"."clinical_note" (encounter_id, template_key, payload, authored_by, created_at, signed, entered_by, on_behalf_of)
+                   values ($1, $2, $3::jsonb, null, now(), false, $4, $5) returning id`;
+    const payload = JSON.stringify({ _mode: "round" });
+    const onEnded = (await c.query<{ id: number }>(enter, [ended!.encounter, GENERIC_TEMPLATE_KEY, payload, nurse!.id, ended!.consultant])).rows[0].id;
+    ids.push(onEnded);
+    const onOpen = (await c.query<{ id: number }>(enter, [current!.encounter, GENERIC_TEMPLATE_KEY, payload, nurse!.id, current!.consultant])).rows[0].id;
+    ids.push(onOpen);
+
+    // The discharged stay's chart lists the note awaiting confirmation and offers no Confirm Note.
+    await signInAs(page, "doctor");
+    await open(page, `/doctor/inpatients/${ended!.admission}?notes=round`);
+    const endedEntry = page.locator(`li[data-note-kind="round"][data-note-id="${onEnded}"]`);
+    await expect(endedEntry.locator("[data-round-state]")).toHaveAttribute("data-round-state", "awaiting");
+    await expect(page.getByRole("button", { name: "Confirm Note" })).toHaveCount(0);
+
+    // A Confirm Note sent for it anyway (the open stay's form, pointed at it) is refused, and nothing changes.
+    const chart = `/doctor/inpatients/${stay.admissionId}?notes=round`;
+    const back = new RegExp(`/doctor/inpatients/${stay.admissionId}\\?notes=round$`);
+    await open(page, chart);
+    const form = page.locator(`li[data-note-id="${onOpen}"] form:has(input[name="noteId"])`);
+    await expect(form.locator('input[name="returnTo"]')).toHaveValue(chart);
+    await form.locator('input[name="noteId"]').evaluate((el, id) => ((el as HTMLInputElement).value = String(id)), onEnded);
+    await form.getByRole("button", { name: "Confirm Note" }).click();
+    await toast(page, ROUND_NOTE_STAY_ENDED);
+    await expect(page).toHaveURL(back);
+    const after = await one<{ signed: boolean; confirmed_at: Date | null }>(`select signed, confirmed_at from "${schema}"."clinical_note" where id = $1`, [onEnded]);
+    expect(after).toEqual({ signed: false, confirmed_at: null });
+
+    // On the open stay it confirms, and comes back to the list as it was filtered.
+    await open(page, chart);
+    await page.locator(`li[data-note-id="${onOpen}"]`).getByRole("button", { name: "Confirm Note" }).click();
+    await toast(page, "Round note confirmed and signed.");
+    await expect(page).toHaveURL(back);
+    await expect(page.locator(`li[data-note-id="${onOpen}"] [data-round-state]`)).toHaveAttribute("data-round-state", "confirmed");
+  } finally {
+    // What is left unconfirmed (the refused note on the discharged stay) is removed; a confirmed one keeps its audit row.
+    if (ids.length) await c.query(`delete from "${schema}"."clinical_note" where id = any($1::int[]) and confirmed_at is null`, [ids]);
+    await c.end();
+  }
 });

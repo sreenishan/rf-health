@@ -524,7 +524,8 @@ export default async function InpatientChartPage({
             chartPath={here}
             template={template}
             filter={filter}
-            canConfirm={canAct(user.role, "confirmRoundNote")}
+            // Only while admitted (owner, 13 Nov 2026): confirmRoundNote refuses a stay that has ended (lockOpenStay).
+            canConfirm={canAct(user.role, "confirmRoundNote") && chartOpen}
           />
         </div>
 

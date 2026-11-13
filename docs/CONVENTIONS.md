@@ -376,7 +376,7 @@ started from generate).
     did not change. Then write the SQL.
 - **Review everything generate drafts.** It knows only what `schema.ts`
   declares: tables, columns, primary and foreign keys and plain unique
-  constraints. The CHECKs (100 as of 0017, 102 as of 0018), the indexes (94 as of 0017 and 0018,
+  constraints. The CHECKs (100 as of 0017, 103 as of 0018), the indexes (94 as of 0017 and 0018,
   partial, unique and expression ones among them), RLS and the REVOKEs live
   only in the SQL files (tooling report TL-I1), so generate never writes
   them, nor IF NOT EXISTS, nor a `DO $$` guard around an `ADD CONSTRAINT`.

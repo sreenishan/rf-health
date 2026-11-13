@@ -1,9 +1,9 @@
 -- Hospital feedback round 1, Step 1 (owner approval of 13 Nov 2026). Additive
--- only: six nullable columns, their foreign keys and two CHECKs on existing
+-- only: six nullable columns, their foreign keys and three CHECKs on existing
 -- tables. No table is created (so no new RLS or REVOKE is needed: the three
 -- tables keep the RLS and grants they already have), no index, and no existing
 -- row is rewritten: every new column is NULL on every row on file, which is
--- what both CHECKs allow.
+-- what all three CHECKs allow.
 --
 -- ORDER: apply 0017_consents_patient_history before this file, or in the same
 -- db:migrate run. drizzle skips a migration whose journal 'when' is older than
@@ -29,8 +29,11 @@
 --                  by confirmRoundNote, which also signs the note and makes that
 --                  doctor its author (signed = true, authored_by).
 -- A nurse-entered note is stored signed = false and authored_by NULL until it
--- is confirmed. Notes a doctor writes are unchanged (signed, authored_by set,
--- the four columns NULL).
+-- is confirmed, and is signed exactly when it is confirmed
+-- (clinical_note_entered_signed_check, a defensive CHECK: no nurse-entered note
+-- reads as signed before a doctor confirmed it, nor confirmed but unsigned).
+-- Notes a doctor writes are unchanged (signed, authored_by set, the four
+-- columns NULL), and the CHECK does not apply to them.
 --
 -- ADD COLUMN IF NOT EXISTS skips a column (and its foreign key) already there,
 -- and each CHECK is added only when it is missing, so this file can be run
@@ -57,5 +60,14 @@ BEGIN
     WHERE conname = 'clinical_note_entered_on_behalf_check' AND conrelid = '"clinical_note"'::regclass
   ) THEN
     ALTER TABLE "clinical_note" ADD CONSTRAINT "clinical_note_entered_on_behalf_check" CHECK ("entered_by" IS NULL OR "on_behalf_of" IS NOT NULL);
+  END IF;
+END $$;--> statement-breakpoint
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'clinical_note_entered_signed_check' AND conrelid = '"clinical_note"'::regclass
+  ) THEN
+    ALTER TABLE "clinical_note" ADD CONSTRAINT "clinical_note_entered_signed_check" CHECK ("entered_by" IS NULL OR "signed" = ("confirmed_at" IS NOT NULL));
   END IF;
 END $$;

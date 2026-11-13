@@ -37,7 +37,7 @@ type Entry =
  * Test hooks: the panel "Ward Round and Nursing Notes" (`#ward-notes`); each
  * entry an `li[data-note-kind="round" | "nursing"]` with `data-note-id`; a
  * round note's heading is an h3 "Ward Round Note" and its state is
- * `[data-round-state="signed" | "awaiting" | "confirmed"]`; the filter is the
+ * `[data-round-state="signed" | "draft" | "awaiting" | "confirmed"]`; the filter is the
  * navigation "Filter notes".
  */
 export async function WardNotes({
@@ -139,6 +139,7 @@ export async function WardNotes({
                   note={e.note}
                   template={e.template}
                   chartPath={chartPath}
+                  confirmReturnTo={filter === "all" ? chartPath : `${chartPath}?notes=${filter}`}
                   canConfirm={canConfirm}
                   signed={signedByText(signerOf(signers, e.note.authoredBy))}
                   nurse={e.note.enteredBy ? (userName.get(e.note.enteredBy) ?? null) : null}
@@ -173,6 +174,7 @@ function RoundEntry({
   note,
   template,
   chartPath,
+  confirmReturnTo,
   canConfirm,
   signed,
   nurse,
@@ -182,6 +184,8 @@ function RoundEntry({
   note: ClinicalNote;
   template: ClinicalTemplate;
   chartPath: string;
+  /** Where Confirm Note comes back to: the chart with the list's current filter (`?notes=`). */
+  confirmReturnTo: string;
   canConfirm: boolean;
   signed: string;
   nurse: string | null;
@@ -198,14 +202,16 @@ function RoundEntry({
             <p className="mt-[2px] text-caption text-ink-2" data-round-state={state}>
               {state === "signed"
                 ? signed
-                : enteredOnBehalfText({ nurse, consultant: onBehalf, confirmedBy, confirmedAt: note.confirmedAt })}
+                : state === "draft"
+                  ? "Unsigned draft"
+                  : enteredOnBehalfText({ nurse, consultant: onBehalf, confirmedBy, confirmedAt: note.confirmedAt })}
             </p>
           </div>
           <span className="flex items-center gap-[8px] text-caption tnum text-ink-3">
             {fmtDateTime(note.createdAt)}
-            {state === "awaiting" ? (
+            {state === "awaiting" || state === "draft" ? (
               <Badge tone="warn" dot>
-                Awaiting confirmation
+                {state === "draft" ? "Draft" : "Awaiting confirmation"}
               </Badge>
             ) : (
               <Badge tone="ok" dot>
@@ -222,7 +228,7 @@ function RoundEntry({
           <form action={confirmRoundNote} className="flex flex-wrap items-center justify-between gap-[10px] border-t border-line px-gutter py-[10px]">
             <SubmissionToken />
             <input type="hidden" name="noteId" value={note.id} />
-            <input type="hidden" name="returnTo" value={chartPath} />
+            <input type="hidden" name="returnTo" value={confirmReturnTo} />
             <p className="text-caption text-ink-3">Confirming signs this note in your name. It cannot be undone.</p>
             <SubmitButton size="sm">Confirm Note</SubmitButton>
           </form>

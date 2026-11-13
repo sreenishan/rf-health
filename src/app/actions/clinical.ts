@@ -44,6 +44,8 @@ import {
   type Submission,
 } from "@/lib/submission";
 import { fmtDateTime } from "@/lib/utils";
+import { handoverConsultants } from "@/lib/stay-movements";
+import { ROUND_NOTE_STAY_ENDED } from "@/lib/ward-notes";
 import { ALLERGY_WARNING, OVERRIDE_REASON_MAX, allergyAck, matchAllergies, matchList, type AllergyMatch } from "@/lib/allergy-match";
 import { allergySourceOf } from "@/lib/patient-allergies";
 import { clearRxDraft, keepRxDraft } from "@/lib/rx-draft";
@@ -646,8 +648,14 @@ export async function enterRoundNote(fd: FormData) {
   const enc = await db.select().from(encounter).where(eq(encounter.id, adm.encounterId)).then(first);
   if (!enc) redirect("/nurse/inpatients");
 
+  // Only a doctor the form offers (L2): a consultant in an active specialty (handoverConsultants, as a
+  // consultant change offers), or the stay's consultant of record, whom the form always lists.
   const behalfId = num(fd, "onBehalfOf");
-  const dictating = Number.isInteger(behalfId) && behalfId > 0
+  const offered =
+    Number.isInteger(behalfId) &&
+    behalfId > 0 &&
+    (behalfId === enc.consultantId || (await handoverConsultants()).some((c) => c.id === behalfId));
+  const dictating = offered
     ? await db.select({ id: consultant.id, name: consultant.name }).from(consultant).where(eq(consultant.id, behalfId)).then(first)
     : undefined;
   if (!dictating) {
@@ -713,17 +721,29 @@ export async function enterRoundNote(fd: FormData) {
  * signs it and makes that doctor its author, with who confirmed it and when,
  * and an audit row (action confirmed) in the same transaction. A note already
  * confirmed (by this doctor's second click, or another doctor) is left as it
- * is, and the doctor is told so. A doctor's action only; the administrator is
- * refused it (CLINICAL_ACTIONS).
+ * is, and the doctor is told so. Only while the patient is admitted (owner,
+ * 13 Nov 2026): the stay's admission row is locked first (lockOpenStay, as
+ * the round note itself is written), so a note on a stay that has ended, or
+ * ends at the same moment, is refused and stays unconfirmed. A doctor's action
+ * only; the administrator is refused it (CLINICAL_ACTIONS).
  */
 export async function confirmRoundNote(fd: FormData) {
   const doctor = await authorize(["doctor"], "confirmRoundNote");
   const noteId = num(fd, "noteId");
+  // The chart, with its notes filter kept (`?notes=`, L7); any other address falls back to the list.
   const to = backTo(fd, "/doctor/inpatients");
   const sent = submissionOf(fd, "confirmRoundNote", doctor.id);
   if (!Number.isInteger(noteId) || noteId <= 0) redirect(to);
 
   const confirmed = await sentOnce(to, () => db.transaction(async (tx) => {
+    const stay = await tx
+      .select({ admissionId: admission.id })
+      .from(clinicalNote)
+      .innerJoin(admission, eq(admission.encounterId, clinicalNote.encounterId))
+      .where(eq(clinicalNote.id, noteId))
+      .then(first);
+    if (!stay) return false;
+    if (!(await lockOpenStay(tx, stay.admissionId))) return "ended" as const;
     const now = new Date();
     const [row] = await tx.update(clinicalNote)
       .set({ signed: true, authoredBy: doctor.id, confirmedBy: doctor.id, confirmedAt: now })
@@ -745,13 +765,17 @@ export async function confirmRoundNote(fd: FormData) {
     });
     return true;
   }));
+  if (confirmed === "ended") {
+    await flash(ROUND_NOTE_STAY_ENDED, "error");
+    redirect(to);
+  }
   if (!confirmed) {
     if (await alreadySubmitted(sent)) await alreadySent(to);
     await flash("Nothing changed. This note was already confirmed, or it is not a note awaiting confirmation.", "info");
     redirect(to);
   }
 
-  revalidatePath(to);
+  revalidatePath(to.split(/[?#]/)[0]);
   await flash("Round note confirmed and signed.");
   redirect(to);
 }
