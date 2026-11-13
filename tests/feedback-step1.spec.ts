@@ -1,0 +1,418 @@
+import { expect, test, type Page } from "@playwright/test";
+import { Client } from "pg";
+import {
+  BILL_HISTORY_ROLES,
+  CLINICAL_FLAG_ROLES,
+  CLINICAL_PRINT_ROLES,
+  CONSENTS_DASHBOARD_ROLES,
+  NAV_BY_ROLE,
+  RECORD_CLINICAL_TAB_ROLES,
+  canAccess,
+  canSeeClinicalFlags,
+  canSeeRecordClinical,
+  type Role,
+} from "../src/lib/access";
+import { canAct } from "../src/lib/action-roles";
+import { LAB_STAGE_WORDING, RADIOLOGY_STAGE_WORDING, orderedByText } from "../src/lib/investigation-stage";
+import { enteredOnBehalfText, roundNoteState, wardNotesFilter } from "../src/lib/ward-notes";
+import { IMAGING_TESTS } from "../src/app/(app)/lab/_lib/analytes";
+import { fmtDate } from "../src/lib/utils";
+import { RUN, loginName, signInAs } from "./support/journey";
+import { fillRemainingRequired, pageShown, panel } from "./support/ui";
+
+/**
+ * Hospital feedback round 1, Step 1 (owner approval of 13 Nov 2026).
+ *
+ *  1.1  A doctor has no Consents menu entry and is refused /consents, but keeps
+ *       the record's Consents & History tab and the surgery case's consent.
+ *  1.2  The lab and radiology worklists say who ordered (the ordering doctor,
+ *       else the consultant as of the order), where the patient is and the
+ *       order's date; the record and the order pad say each investigation's
+ *       precise stage; an imaging study raised as a lab order is shown,
+ *       labelled, on the record.
+ *  1.3  Billing sees billing only: refused the four clinical prints, shown no
+ *       clinical tab, allergy or blood group (header, quick view, the summary
+ *       API), and has each patient's Bills & Payments and a patient filter on
+ *       Bill History.
+ *  1.4  A nurse enters a ward round note on a doctor's behalf; any doctor
+ *       confirms it; the labels; one combined, filterable list of round and
+ *       nursing notes on both charts; an empty nursing note saves nothing.
+ *
+ * WRITES DATA: two investigations and one sample collection on the first
+ * inpatient's stay, one nursing note and one ward round note (confirmed).
+ * Run on a disposable copy (HMS_URL). The imaging-as-lab check reads the
+ * disposable schema (MIG_SCHEMA and PROCEDURE_CONSENT_DB_SCHEMA, as the
+ * consent specs) and is skipped without it.
+ */
+
+test.describe.configure({ mode: "serial" });
+test.setTimeout(6 * 60_000);
+
+const ROLES = Object.keys(NAV_BY_ROLE) as Role[];
+const NO_ACCESS = "No access to this screen";
+const CLINICAL_PRINTS = ["/print/prescription/1", "/print/discharge-summary/1", "/print/lab-report/1", "/print/radiology-report/1"];
+
+/* ── Rules (no server) ──────────────────────────────────────────────────── */
+
+test.describe("rules", () => {
+  test("1.1: the consents dashboard is the front desk's, nurses', records' and administrator's; a doctor keeps every other consent screen", () => {
+    expect([...CONSENTS_DASHBOARD_ROLES].sort()).toEqual(["admin", "front_desk", "mrd", "nurse"]);
+    expect(NAV_BY_ROLE.doctor.some((i) => i.href === "/consents")).toBe(false);
+    expect(canAccess("doctor", "/consents")).toBe(false);
+    expect(canAct("doctor", "applyConsentFilters")).toBe(false);
+    for (const path of ["/consents/general/2", "/consents/procedure/2", "/patients/3/consents/procedure/new", "/print/consent-procedure/2"])
+      expect(canAccess("doctor", path), path).toBe(true);
+    for (const a of ["createProcedureConsent", "signProcedureConsent", "revokeProcedureConsent"] as const) expect(canAct("doctor", a), a).toBe(true);
+  });
+
+  test("1.3: every role but billing prints a clinical document, is shown the clinical tabs and the allergies and blood group", () => {
+    for (const list of [CLINICAL_PRINT_ROLES, RECORD_CLINICAL_TAB_ROLES, CLINICAL_FLAG_ROLES])
+      expect([...list].sort()).toEqual(ROLES.filter((r) => r !== "billing").sort());
+    for (const role of ROLES) {
+      for (const doc of CLINICAL_PRINTS) expect(canAccess(role, doc), `${role} ${doc}`).toBe(role !== "billing");
+      expect(canSeeRecordClinical(role), role).toBe(role !== "billing");
+      expect(canSeeClinicalFlags(role), role).toBe(role !== "billing");
+      // Bills & Payments: billing and the administrator (read-only), from their Billing menu.
+      expect(canAccess(role, "/billing/patient/7"), `${role} Bills & Payments`).toBe((BILL_HISTORY_ROLES as readonly string[]).includes(role));
+    }
+    expect(canAccess("billing", "/print/bill/7")).toBe(true);
+    expect(canAccess("insurance", "/print/discharge-summary/7")).toBe(true);
+  });
+
+  test("1.2 and 1.4: the stage words, the ordering doctor's line and the round note's labels", () => {
+    expect(LAB_STAGE_WORDING).toEqual({
+      ordered: "Sample not collected yet",
+      collected: "Sample collected",
+      resulted: "Result entered, awaiting release",
+      validated: "Released",
+    });
+    expect(RADIOLOGY_STAGE_WORDING).toEqual({ ordered: "Not performed yet", performed: "Performed, awaiting report", reported: "Reported" });
+    expect(orderedByText("Dr. Ramesh Varma", "Dr. Anitha Reddy")).toBe("Ordered by Dr. Ramesh Varma");
+    expect(orderedByText(null, "Dr. Anitha Reddy")).toBe("Consultant Dr. Anitha Reddy");
+    expect(roundNoteState({ signed: true, enteredBy: null, confirmedAt: null })).toBe("signed");
+    expect(roundNoteState({ signed: false, enteredBy: 4, confirmedAt: null })).toBe("awaiting");
+    expect(roundNoteState({ signed: true, enteredBy: 4, confirmedAt: new Date() })).toBe("confirmed");
+    expect(enteredOnBehalfText({ nurse: "Revathi", consultant: "Dr. Ramesh Varma", confirmedBy: null, confirmedAt: null })).toBe(
+      "Entered by Revathi, on behalf of Dr. Ramesh Varma · Awaiting confirmation"
+    );
+    expect(
+      enteredOnBehalfText({ nurse: "Revathi", consultant: "Dr. Ramesh Varma", confirmedBy: "Dr. Anitha Reddy", confirmedAt: new Date(2026, 10, 13, 10, 42) })
+    ).toMatch(/^Entered by Revathi, on behalf of Dr\. Ramesh Varma · Confirmed by Dr\. Anitha Reddy, 13 Nov 2026/);
+    expect([wardNotesFilter(undefined), wardNotesFilter("round"), wardNotesFilter("nursing"), wardNotesFilter("x")]).toEqual(["all", "round", "nursing", "all"]);
+    // A nurse enters, a doctor confirms; the administrator does neither (clinical records, D-09).
+    expect(canAct("nurse", "enterRoundNote")).toBe(true);
+    expect(canAct("doctor", "enterRoundNote")).toBe(false);
+    expect(canAct("doctor", "confirmRoundNote")).toBe(true);
+    expect(canAct("nurse", "confirmRoundNote")).toBe(false);
+    expect(canAct("admin", "enterRoundNote")).toBe(false);
+    expect(canAct("admin", "confirmRoundNote")).toBe(false);
+  });
+});
+
+/* ── In the browser ─────────────────────────────────────────────────────── */
+
+async function open(page: Page, href: string): Promise<void> {
+  await page.goto(href);
+  await pageShown(page);
+}
+
+async function toast(page: Page, text: string): Promise<void> {
+  await expect(page.getByText(text, { exact: true }).first()).toBeVisible();
+}
+
+/** A patient with a recorded allergy and a blood group, found through the summary API as a doctor sees it. */
+async function patientWithFlags(page: Page): Promise<{ id: number; uhid: string; name: string }> {
+  for (let id = 1; id <= 60; id++) {
+    const res = await page.request.get(`/api/patients/${id}/summary`);
+    if (res.status() !== 200) continue;
+    const body = (await res.json()) as {
+      patient: { uhid: string; name: string; bloodGroup?: string | null };
+      allergyList?: { state: string };
+    };
+    if (body.allergyList?.state === "recorded" && body.patient.bloodGroup) return { id, uhid: body.patient.uhid, name: body.patient.name };
+  }
+  throw new Error("no patient with an allergy and a blood group in the demo data");
+}
+
+let flagged = { id: 0, uhid: "", name: "" };
+
+test("1.3: billing is refused the four clinical prints, and sees no allergy or blood group on the record, the quick view or the API", async ({ page }) => {
+  await signInAs(page, "doctor");
+  flagged = await patientWithFlags(page);
+  const doctorView = await (await page.request.get(`/api/patients/${flagged.id}/summary`)).json();
+  expect(doctorView.patient.bloodGroup).toBeTruthy();
+  expect(doctorView.clinicalFlags).toBe(true);
+  await open(page, `/patients/${flagged.id}`);
+  await expect(page.locator("[data-allergy-banner]").first()).toBeVisible();
+
+  await signInAs(page, "billing");
+  for (const path of CLINICAL_PRINTS) {
+    await page.goto(path);
+    await expect(page.getByText(NO_ACCESS).first(), path).toBeVisible();
+  }
+  // The API leaves both out for billing, on the server.
+  const res = await page.request.get(`/api/patients/${flagged.id}/summary`);
+  expect(res.status()).toBe(200);
+  const body = await res.json();
+  expect(body.clinicalFlags).toBe(false);
+  expect("bloodGroup" in body.patient || "allergies" in body.patient || "allergyList" in body).toBe(false);
+  expect(JSON.stringify(body)).not.toContain(String(doctorView.patient.bloodGroup));
+
+  // The record: no banner, no Clinical Flags, no blood group, no clinical tab, no clinical document.
+  await open(page, `/patients/${flagged.id}`);
+  await expect(page.locator("[data-allergy-banner]")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Clinical Flags" })).toHaveCount(0);
+  await expect(page.locator("[data-patient-banner]")).not.toContainText("Blood");
+  await expect(page.locator("[data-patient-banner]")).not.toContainText("Allergies");
+  const tabs = page.getByRole("navigation", { name: "Patient record" });
+  await expect(tabs.getByRole("link", { name: /^(Prescriptions|Investigations|Follow-ups|Surgeries)/ })).toHaveCount(0);
+  await open(page, `/patients/${flagged.id}?tab=investigations`);
+  await expect(page.getByRole("heading", { name: "Laboratory", exact: true })).toHaveCount(0);
+  await open(page, `/patients/${flagged.id}?tab=documents`);
+  await expect(page.locator('a[href^="/print/prescription/"], a[href^="/print/discharge-summary/"], a[href^="/print/lab-report/"], a[href^="/print/radiology-report/"]')).toHaveCount(0);
+
+  // The quick view.
+  await open(page, `/patients?q=${encodeURIComponent(flagged.uhid)}`);
+  await page.getByRole("button", { name: `Quick view: ${flagged.name}` }).first().click();
+  const drawer = page.getByRole("dialog");
+  await expect(drawer.getByText(flagged.uhid).first()).toBeVisible();
+  await expect(drawer.locator("[data-allergy-banner]")).toHaveCount(0);
+  await expect(drawer).not.toContainText("Blood");
+  await expect(drawer).not.toContainText(/Allergies/i);
+});
+
+test("1.3: Bills & Payments for billing and the administrator, the Bill History patient filter, no prescriptions on the bill", async ({ page }) => {
+  await signInAs(page, "billing");
+  await open(page, "/billing/history");
+  const first = page.locator('table[aria-label="Bills raised"] tbody tr').first();
+  test.skip((await first.count()) === 0, "no bill raised in the current demo data");
+  const patientHref = (await first.locator('a[href^="/patients/"]').first().getAttribute("href")) ?? "";
+  const pid = patientHref.split("/")[2];
+  const encounterHref = (await first.locator('a[href^="/billing/"]').first().getAttribute("href")) ?? "";
+  const uhid = (await first.locator("[data-patient-cell] .font-mono").first().innerText()).trim();
+
+  // The patient filter: only that patient's bills, and a link to their Bills & Payments.
+  await open(page, `/billing/history?q=${encodeURIComponent(uhid)}`);
+  const rows = page.locator('table[aria-label="Bills raised"] tbody tr');
+  expect(await rows.count()).toBeGreaterThan(0);
+  for (const t of await rows.allInnerTexts()) expect(t).toContain(uhid);
+  await page.locator(`[data-patient-bills="${pid}"]`).click();
+  await page.waitForURL(new RegExp(`/billing/patient/${pid}$`));
+  await pageShown(page);
+  await expect(page.getByRole("heading", { name: "Bills & Payments", level: 1 })).toBeVisible();
+  const bill = page.locator(`tr[data-bill-row="${encounterHref.split("/")[2]}"]`);
+  await expect(bill).toBeVisible();
+  await expect(bill.locator("[data-bill-kind]")).toHaveAttribute("data-bill-kind", "final");
+  await expect(bill.locator("[data-settlement]")).toHaveText(/^(Settled|Balance payable|Excess advance)$/);
+  await expect(bill.getByRole("link", { name: /^Print bill / })).toHaveAttribute("href", /^\/print\/bill\/\d+$/);
+  await expect(page.getByText(/Payments by cash, card or UPI are not recorded yet/)).toBeVisible();
+  // Reached from the record too.
+  await open(page, `/patients/${pid}`);
+  await expect(page.getByRole("link", { name: "Bills & Payments" })).toHaveAttribute("href", `/billing/patient/${pid}`);
+  // The bill's own screen: no Prescriptions panel for billing.
+  await open(page, encounterHref);
+  await expect(page.getByRole("heading", { name: "Prescriptions", exact: true })).toHaveCount(0);
+  await expect(page.locator('table[aria-label="Prescriptions on this encounter"]')).toHaveCount(0);
+
+  // The administrator reads it (no form on the page) and keeps the bill's Prescriptions panel.
+  await signInAs(page, "admin");
+  await open(page, `/billing/patient/${pid}`);
+  await expect(page.locator(`tr[data-bill-row]`).first()).toBeVisible();
+  await expect(page.locator("#main-content form")).toHaveCount(0);
+  await open(page, encounterHref);
+  await expect(page.getByRole("heading", { name: "Prescriptions", exact: true })).toBeVisible();
+
+  // Anyone else is refused, and is offered no link to it.
+  await signInAs(page, "doctor");
+  await page.goto(`/billing/patient/${pid}`);
+  await expect(page.getByText(NO_ACCESS).first()).toBeVisible();
+  await open(page, `/patients/${pid}`);
+  await expect(page.getByRole("link", { name: "Bills & Payments" })).toHaveCount(0);
+});
+
+test("1.1: a doctor has no Consents menu and is refused /consents; the record's tab and the surgery's consent stay", async ({ page }) => {
+  await signInAs(page, "doctor");
+  await expect(page.locator('nav a[href="/consents"]')).toHaveCount(0);
+  await page.goto("/consents");
+  await expect(page.getByText(NO_ACCESS).first()).toBeVisible();
+  await open(page, `/patients/${flagged.id || 3}?tab=consents`);
+  await expect(page.getByRole("navigation", { name: "Patient record" }).locator('[aria-current="page"]')).toHaveText(/^Consents & History/);
+  await open(page, "/surgeries");
+  const surgery = page.locator('#main-content a[href^="/surgeries/"]').filter({ hasNotText: /Plan Surgery/ }).first();
+  test.skip((await surgery.count()) === 0, "no surgery case in the current demo data");
+  const href = (await surgery.getAttribute("href")) ?? "";
+  test.skip(!/^\/surgeries\/\d+$/.test(href), "no surgery case linked");
+  await open(page, href);
+  await expect(page.locator("[data-surgery-consent]")).toBeVisible();
+});
+
+/* ── 1.2 and 1.4 on one inpatient stay ──────────────────────────────────── */
+
+const stay = { admissionId: "", patientId: "", uhid: "", lab: "", study: "", labOrder: "", studyOrder: "" };
+
+test("1.2: the worklists name the ordering doctor, where the patient is and the order's date; the record says each stage", async ({ page }) => {
+  const doctor = await loginName(page, "doctor");
+  await signInAs(page, "doctor");
+  await open(page, "/doctor/inpatients");
+  const chart = page.getByRole("link", { name: "Open Chart" }).first();
+  test.skip((await chart.count()) === 0, "no inpatient in the current demo data");
+  await chart.click();
+  await page.waitForURL(/\/doctor\/inpatients\/\d+$/);
+  await pageShown(page);
+  stay.admissionId = page.url().match(/\/doctor\/inpatients\/(\d+)$/)![1];
+  stay.patientId = ((await page.locator('[data-patient-banner] a[href^="/patients/"]').first().getAttribute("href")) ?? "").split("/")[2];
+  stay.uhid = (await page.locator("[data-patient-banner] .font-mono").first().innerText()).trim();
+
+  // One lab test and one imaging study from the chart's order pad.
+  const pad = panel(page, /^Investigations$/);
+  const select = pad.getByRole("combobox", { name: "Investigation", exact: true });
+  for (const kind of ["lab", "imaging"] as const) {
+    const group = kind === "lab" ? 'optgroup[label="Laboratory"] option' : 'optgroup[label^="Imaging"] option';
+    const option = (await select.locator(group).evaluateAll((els) => els.map((o) => ({ v: (o as HTMLOptionElement).value, t: o.textContent ?? "" }))))[0];
+    expect(option, `a ${kind} on the service master`).toBeTruthy();
+    const name = option.t.replace(/\s*·\s*₹[\d,]+\s*$/, "").trim();
+    if (kind === "lab") stay.lab = name;
+    else stay.study = name;
+    await select.selectOption(option.v);
+    if (kind === "imaging") await pad.getByRole("textbox", { name: "Clinical history for imaging" }).fill(`Feedback step 1 ${RUN}`);
+    await pad.getByRole("button", { name: "Add", exact: true }).click();
+    await toast(page, kind === "imaging" ? "Imaging study ordered. It is on the Radiology worklist." : "Investigation ordered.");
+  }
+  // The pad: the precise stage, and who ordered.
+  const labLine = panel(page, /^Investigations$/).getByRole("listitem").filter({ hasText: stay.lab }).last();
+  await expect(labLine).toContainText(LAB_STAGE_WORDING.ordered);
+  await expect(labLine.locator("[data-ordered-by]")).toHaveText(` by ${doctor}`);
+  const studyLine = panel(page, /^Investigations$/).getByRole("listitem").filter({ hasText: stay.study }).last();
+  await expect(studyLine).toContainText(RADIOLOGY_STAGE_WORDING.ordered);
+
+  const today = fmtDate(new Date());
+  await signInAs(page, "lab");
+  await open(page, "/lab");
+  const labRow = page.locator('table[aria-label="Samples awaiting collection"] tbody tr').filter({ hasText: stay.uhid }).filter({ hasText: stay.lab }).last();
+  await expect(labRow.locator("[data-ordered-by]")).toHaveText(`Ordered by ${doctor}`);
+  await expect(labRow.locator("[data-order-location]")).toHaveText(/\S · \S/);
+  await expect(labRow.locator("[data-ordered-at]")).toContainText(today);
+  stay.labOrder = await labRow.locator('input[name="labOrderId"]').inputValue();
+
+  await signInAs(page, "radiology");
+  await open(page, "/radiology");
+  const studyRow = page.locator('table[aria-label="Studies to perform"] tbody tr').filter({ hasText: stay.uhid }).filter({ hasText: stay.study }).last();
+  await expect(studyRow.locator("[data-ordered-by]")).toHaveText(`Ordered by ${doctor}`);
+  await expect(studyRow.locator("[data-order-location]")).toHaveText(/\S · \S/);
+  await expect(studyRow.locator("[data-ordered-at]")).toContainText(today);
+  stay.studyOrder = await studyRow.locator('input[name="orderId"]').inputValue();
+
+  // The record: the stage in words, no value before release.
+  await signInAs(page, "doctor");
+  await open(page, `/patients/${stay.patientId}?tab=investigations`);
+  await expect(page.locator(`tr[data-lab-order="${stay.labOrder}"]`)).toContainText(LAB_STAGE_WORDING.ordered);
+  await expect(page.locator(`tr[data-lab-order="${stay.labOrder}"]`)).toContainText(doctor);
+  await expect(page.locator(`tr[data-imaging-order="${stay.studyOrder}"]`)).toContainText(RADIOLOGY_STAGE_WORDING.ordered);
+  await expect(page.getByText(/^Not (released|reported)$/)).toHaveCount(0);
+
+  // Collected: the record says so.
+  await signInAs(page, "lab");
+  await open(page, "/lab");
+  await page.locator('table[aria-label="Samples awaiting collection"] tbody tr').filter({ has: page.locator(`input[name="labOrderId"][value="${stay.labOrder}"]`) }).getByRole("button", { name: /^Collect / }).click();
+  await expect(page.locator(`input[name="labOrderId"][value="${stay.labOrder}"]`)).toHaveCount(0);
+  await signInAs(page, "doctor");
+  await open(page, `/patients/${stay.patientId}?tab=investigations`);
+  await expect(page.locator(`tr[data-lab-order="${stay.labOrder}"] [data-investigation-stage]`)).toHaveText(LAB_STAGE_WORDING.collected);
+});
+
+test("1.2c: a lab order whose test is an imaging study is on the record, labelled", async ({ page }) => {
+  const SCHEMA = process.env.MIG_SCHEMA ?? "";
+  const ok = /^mig_[a-z0-9_]+$/.test(SCHEMA) && process.env.PROCEDURE_CONSENT_DB_SCHEMA === SCHEMA && !!process.env.DATABASE_URL;
+  test.skip(!ok, "needs the disposable schema's database (MIG_SCHEMA, PROCEDURE_CONSENT_DB_SCHEMA, DATABASE_URL)");
+  const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+  await c.connect();
+  let found: { order: number; patient: number } | undefined;
+  try {
+    const r = await c.query<{ order: number; patient: number }>(
+      `select o.id as "order", e.patient_id as patient from "${SCHEMA}"."lab_order" o join "${SCHEMA}"."encounter" e on e.id = o.encounter_id
+        where o.test_name = any($1::text[]) order by o.id limit 1`,
+      [Object.keys(IMAGING_TESTS)]
+    );
+    found = r.rows[0];
+  } finally {
+    await c.end();
+  }
+  test.skip(!found, "no imaging lab order in the current demo data");
+  await signInAs(page, "doctor");
+  await open(page, `/patients/${found!.patient}?tab=investigations`);
+  await expect(page.locator(`tr[data-lab-order="${found!.order}"] [data-imaging-as-lab]`)).toHaveText(
+    "Imaging study ordered as a lab test (on no worklist)"
+  );
+});
+
+test("1.4: a nurse enters a round note on the doctor's behalf, a doctor confirms it; one list with a filter on both charts", async ({ page }) => {
+  test.skip(!stay.admissionId, "no inpatient stay from the step before");
+  const nurse = await loginName(page, "nurse");
+  const doctor = await loginName(page, "doctor");
+  const nurseChart = `/nurse/inpatients/${stay.admissionId}`;
+  const doctorChart = `/doctor/inpatients/${stay.admissionId}`;
+  const roundText = `Seen on the round by the consultant, plan dictated to the nurse. Ref ${RUN}.`;
+  const nursingText = `Comfortable through the shift, charted for step 1. Ref ${RUN}.`;
+
+  await signInAs(page, "nurse");
+  await open(page, nurseChart);
+  // An empty nursing note is refused by the server (the form's required set aside).
+  const noteForm = page.locator("#note-form form");
+  await noteForm.locator('textarea[name="note"]').evaluate((el) => el.removeAttribute("required"));
+  await noteForm.getByRole("button", { name: "Save Note" }).click();
+  await toast(page, "Nothing was saved. Write the observation first.");
+  await page.locator("#note-form textarea[name=\"note\"]").fill(nursingText);
+  await page.locator("#note-form").getByRole("button", { name: "Save Note" }).click();
+  await toast(page, "Nursing note added to the chart.");
+
+  // The round note: the dictating doctor defaults to the consultant of record.
+  const round = page.locator("#round-form form");
+  await expect(round.locator('select[name="onBehalfOf"]')).not.toHaveValue("");
+  const onBehalf = (await round.locator('select[name="onBehalfOf"] option:checked').innerText()).split(" · ")[0].trim();
+  await round.locator('textarea[name^="f_"]').first().fill(roundText);
+  await fillRemainingRequired(round, roundText);
+  await round.getByRole("button", { name: "Save Round Note" }).click();
+  await toast(page, "Round note saved. It awaits a doctor's confirmation.");
+  const list = panel(page, /^Ward Round and Nursing Notes$/);
+  const entry = list.locator('li[data-note-kind="round"]').filter({ hasText: roundText });
+  await expect(entry).toHaveCount(1);
+  await expect(entry.locator("[data-round-state]")).toHaveAttribute("data-round-state", "awaiting");
+  await expect(entry.locator("[data-round-state]")).toHaveText(`Entered by ${nurse}, on behalf of ${onBehalf} · Awaiting confirmation`);
+  await expect(entry.getByRole("button", { name: "Confirm Note" })).toHaveCount(0);
+  await expect(list.locator('li[data-note-kind="nursing"]').filter({ hasText: nursingText })).toHaveCount(1);
+
+  // The filter, by plain links: Ward round only, Nursing only.
+  await open(page, `${nurseChart}?notes=round`);
+  await expect(panel(page, /^Ward Round and Nursing Notes$/).locator('li[data-note-kind="nursing"]')).toHaveCount(0);
+  await expect(panel(page, /^Ward Round and Nursing Notes$/).locator('li[data-note-kind="round"]').filter({ hasText: roundText })).toHaveCount(1);
+  await expect(page.getByRole("navigation", { name: "Filter notes" }).locator('[aria-current="page"]')).toHaveText(/^Ward round/);
+
+  // The doctor: the same list, and Confirm Note.
+  await signInAs(page, "doctor");
+  await open(page, doctorChart);
+  const docEntry = panel(page, /^Ward Round and Nursing Notes$/).locator('li[data-note-kind="round"]').filter({ hasText: roundText });
+  await expect(docEntry.locator("[data-round-state]")).toHaveAttribute("data-round-state", "awaiting");
+  await docEntry.getByRole("button", { name: "Confirm Note" }).click();
+  await toast(page, "Round note confirmed and signed.");
+  const confirmed = panel(page, /^Ward Round and Nursing Notes$/).locator('li[data-note-kind="round"]').filter({ hasText: roundText });
+  await expect(confirmed.locator("[data-round-state]")).toHaveAttribute("data-round-state", "confirmed");
+  await expect(confirmed.locator("[data-round-state]")).toContainText(`Entered by ${nurse}, on behalf of ${onBehalf} · Confirmed by ${doctor}, `);
+  await expect(confirmed.getByRole("button", { name: "Confirm Note" })).toHaveCount(0);
+  await open(page, `${doctorChart}?notes=nursing`);
+  await expect(panel(page, /^Ward Round and Nursing Notes$/).locator('li[data-note-kind="round"]')).toHaveCount(0);
+  await expect(panel(page, /^Ward Round and Nursing Notes$/).locator('li[data-note-kind="nursing"]').filter({ hasText: nursingText })).toHaveCount(1);
+
+  // The nurse's chart shows it confirmed too.
+  await signInAs(page, "nurse");
+  await open(page, nurseChart);
+  await expect(
+    panel(page, /^Ward Round and Nursing Notes$/).locator('li[data-note-kind="round"]').filter({ hasText: roundText }).locator("[data-round-state]")
+  ).toHaveAttribute("data-round-state", "confirmed");
+
+  // The administrator reads both charts with no form to enter or confirm a round note.
+  await signInAs(page, "admin");
+  await open(page, nurseChart);
+  await expect(page.locator("#round-form")).toHaveCount(0);
+  await open(page, doctorChart);
+  await expect(page.getByRole("button", { name: "Confirm Note" })).toHaveCount(0);
+});

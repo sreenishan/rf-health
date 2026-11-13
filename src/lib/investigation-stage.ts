@@ -26,3 +26,13 @@ export function labStageWording(stage: string): string {
 export function radiologyStageWording(status: string): string {
   return RADIOLOGY_STAGE_WORDING[status as keyof typeof RADIOLOGY_STAGE_WORDING] ?? status;
 }
+
+/**
+ * Who asked for an investigation, as a worklist line: "Ordered by Dr X" when
+ * the ordering doctor's login is on the order (from 0018), else the consultant
+ * treating the patient when it was ordered (consultantAsOf), never whoever
+ * treats the patient now.
+ */
+export function orderedByText(orderedByName: string | null | undefined, consultantThen: string): string {
+  return orderedByName ? `Ordered by ${orderedByName}` : `Consultant ${consultantThen}`;
+}

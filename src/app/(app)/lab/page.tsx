@@ -19,7 +19,8 @@ import { requirePageAccess } from "@/lib/auth";
 import { canAccess } from "@/lib/access";
 import { canAct } from "@/lib/action-roles";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
-import { orderLocations, orderedByText } from "@/lib/order-location";
+import { orderLocations } from "@/lib/order-location";
+import { orderedByText } from "@/lib/investigation-stage";
 import { consultantsOfRecord } from "@/lib/stay-movements";
 
 export const dynamic = "force-dynamic";
