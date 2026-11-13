@@ -289,8 +289,10 @@ async function snapshot(c: Client, schema: string): Promise<Snapshot> {
     const defs = await rows<{ t: string; d: string }>(
       c,
       `select conrelid::regclass::text as t, string_agg(conname || ' ' || pg_get_constraintdef(oid), E'\\n' order by conname) as d
-         from pg_constraint where connamespace = $1::regnamespace and not (conname = any($2::text[])) group by 1`,
-      [schema, [...NEW_FKS, ...NEW_CHECKS]]
+         from pg_constraint where connamespace = $1::regnamespace and not (conname = any($2::text[]))
+          and not (conrelid::regclass::text = any($3::text[])) group by 1`,
+      // The schema's own history table is made by the first apply: not one of the tables compared.
+      [schema, [...NEW_FKS, ...NEW_CHECKS], [HISTORY, `${schema}.${HISTORY}`]]
     );
     for (const d of defs) out[`constraints:${d.t}`] = crypto.createHash("md5").update(d.d).digest("hex");
     const idx = await rows<{ t: string; d: string }>(
