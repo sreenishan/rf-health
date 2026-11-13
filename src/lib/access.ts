@@ -46,8 +46,10 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/follow-ups", label: "Follow-ups", icon: "CalendarCheck" },
     { href: "/patients", label: "Patients", icon: "Users" },
     { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },
-    // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
-    { href: "/consents", label: "Consents", icon: "FileSignature" },
+    // No Consents dashboard (hospital feedback round 1, 13 Nov 2026): a doctor
+    // works procedure consents on the surgery case and reads a patient's
+    // consents on the record's Consents & History tab, the detail pages and
+    // the prints (CONSENT_VIEW_ROLES, PROCEDURE_CONSENT_ROLES unchanged).
   ],
   nurse: [
     { href: "/nurse", label: "OPD Queue", icon: "ClipboardList" },
@@ -255,11 +257,14 @@ export function canViewMedications(role: string | null | undefined): boolean {
 }
 
 /**
- * Who opens the consents dashboard (/consents, B6, Phase 8): the roles that
- * view a general consent, from their menu (NAV_BY_ROLE). The administrator
- * and medical records read it only; each row action checks its own roles.
+ * Who opens the consents dashboard (/consents, B6, Phase 8), from their menu
+ * (NAV_BY_ROLE): the front desk, nurses, medical records and the
+ * administrator. Not a doctor (hospital feedback round 1, 13 Nov 2026): a
+ * doctor keeps every consent on the record, the surgery case, the detail
+ * pages and the prints. The administrator and medical records read it only;
+ * each row action checks its own roles.
  */
-export const CONSENTS_DASHBOARD_ROLES: readonly Role[] = CONSENT_VIEW_ROLES;
+export const CONSENTS_DASHBOARD_ROLES: readonly Role[] = ["front_desk", "nurse", "mrd", "admin"];
 
 export type ConsentsDashboardKind = "general" | "procedure" | "valuables" | "report_delivery";
 

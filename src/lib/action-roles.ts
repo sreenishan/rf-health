@@ -57,7 +57,7 @@ export const ACTION_ROLES = {
   // consents.ts, the consents dashboard's filters (B6): sent by POST so a typed
   // UHID never reaches the address; read-only. The roles of the dashboard
   // (CONSENTS_DASHBOARD_ROLES; the administrator passes too).
-  applyConsentFilters: ["front_desk", "doctor", "nurse", "mrd"],
+  applyConsentFilters: ["front_desk", "nurse", "mrd"],
   // patient-history.ts, allergy list and medication history (B5, OD-9, OD-16):
   // the front desk, doctors and nurses add and correct a row and mark one
   // entered in error; only a doctor verifies or refutes one. Pharmacy, medical

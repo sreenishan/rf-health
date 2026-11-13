@@ -1667,7 +1667,7 @@ export async function revokeReportDeliveryConsent(fd: FormData) {
  * and the other filters kept.
  */
 export async function applyConsentFilters(fd: FormData) {
-  await authorize(["front_desk", "doctor", "nurse", "mrd"]);
+  await authorize(["front_desk", "nurse", "mrd"]);
   const s = (k: string) => String(fd.get(k) ?? "").trim() || undefined;
   const f = parseDashboardFilters(
     { patient: s("patient"), doctor: s("doctor"), type: s("type"), status: s("status"), from: s("from"), to: s("to") },
