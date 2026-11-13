@@ -374,15 +374,6 @@ export default async function InpatientChartPage({
             )}
           </Panel>
 
-          <WardNotes
-            encounterId={enc.id}
-            admissionId={adm.id}
-            chartPath={here}
-            template={template}
-            filter={filter}
-            canConfirm={canAct(user.role, "confirmRoundNote")}
-          />
-
           {!discharged && writesRound && (
             <Panel
               title="Ward Round Note"
@@ -526,6 +517,15 @@ export default async function InpatientChartPage({
               </NoteActionBar>
             </Panel>
           )}
+          {/* After the round form and the discharge, so the form's panel is the chart's first "Ward Round Note". */}
+          <WardNotes
+            encounterId={enc.id}
+            admissionId={adm.id}
+            chartPath={here}
+            template={template}
+            filter={filter}
+            canConfirm={canAct(user.role, "confirmRoundNote")}
+          />
         </div>
 
         {/* ── Ward observations and orders ──────────────────────────────── */}

@@ -886,9 +886,11 @@ export default async function PatientProfilePage({
               icon={<FileText strokeWidth={1.5} />}
               title="No documents yet"
               message={
-                printsBills
-                  ? "Prescriptions, lab and imaging reports, discharge summaries and final bills appear here once they exist."
-                  : "Prescriptions, lab and imaging reports and discharge summaries appear here once they exist."
+                !clinical
+                  ? "Final bills appear here once they exist."
+                  : printsBills
+                    ? "Prescriptions, lab and imaging reports, discharge summaries and final bills appear here once they exist."
+                    : "Prescriptions, lab and imaging reports and discharge summaries appear here once they exist."
               }
               action={emptyAction}
             />

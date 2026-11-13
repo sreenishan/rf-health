@@ -237,11 +237,15 @@ test("1.1: a doctor has no Consents menu and is refused /consents; the record's 
   await expect(page.getByText(NO_ACCESS).first()).toBeVisible();
   await open(page, `/patients/${flagged.id || 3}?tab=consents`);
   await expect(page.getByRole("navigation", { name: "Patient record" }).locator('[aria-current="page"]')).toHaveText(/^Consents & History/);
-  await open(page, "/surgeries");
-  const surgery = page.locator('#main-content a[href^="/surgeries/"]').filter({ hasNotText: /Plan Surgery/ }).first();
-  test.skip((await surgery.count()) === 0, "no surgery case in the current demo data");
-  const href = (await surgery.getAttribute("href")) ?? "";
-  test.skip(!/^\/surgeries\/\d+$/.test(href), "no surgery case linked");
+  // The first surgery case on any of the list's tabs.
+  let href = "";
+  for (const tab of ["", "?tab=scheduled", "?tab=ready", "?tab=awaiting", "?tab=pending", "?tab=completed", "?tab=closed"]) {
+    await open(page, `/surgeries${tab}`);
+    const hrefs = await page.locator('#main-content a[href^="/surgeries/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
+    href = hrefs.find((h) => /^\/surgeries\/\d+$/.test(h)) ?? "";
+    if (href) break;
+  }
+  test.skip(!href, "no surgery case in the current demo data");
   await open(page, href);
   await expect(page.locator("[data-surgery-consent]")).toBeVisible();
 });

@@ -481,7 +481,7 @@ test("3: a nurse: the doctor, type and date filters; a typed UHID becomes the pa
   await page.waitForURL(new RegExp(`/consents/procedure/${ids.p3}$`));
   await pageShown(page);
   await page.getByRole("link", { name: "Write New Consent" }).click();
-  await page.waitForURL(new RegExp(`/patients/${a.id}/consents/procedure/new\?surgery=${ids.s3}$`));
+  await page.waitForURL(new RegExp(`/patients/${a.id}/consents/procedure/new\\?surgery=${ids.s3}$`));
   await pageShown(page);
 });
 
