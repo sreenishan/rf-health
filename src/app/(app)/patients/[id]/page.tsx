@@ -38,7 +38,7 @@ import type { AllergySummary } from "@/lib/allergy-list";
 import { ENCOUNTER_STATUS_ORDER, LAB_ORDER_STATUS, RADIOLOGY_STATUS, type EncounterStatus } from "@/lib/constants";
 import { OpenConsultationLink } from "@/components/open-consultation-link";
 import { canAccess, requirePageAccess } from "@/lib/auth";
-import { canSeeConsentTab, canSeeRecordHistory, canViewConsents, consentTabSections } from "@/lib/access";
+import { canSeeClinicalFlags, canSeeConsentTab, canSeeRecordClinical, canSeeRecordHistory, canViewConsents, consentTabSections } from "@/lib/access";
 import { generalConsentsOf, procedureConsentsOf, reportDeliveryOf, valuablesOf } from "@/app/(app)/consents/_lib/queries";
 import { GeneralConsentSection, ProcedureConsentSection, ReportDeliverySection, ValuablesSection } from "@/app/(app)/consents/_lib/ui";
 import { allergiesOf, medicationsOf } from "@/app/(app)/consents/_lib/history";
@@ -60,7 +60,9 @@ import { Badge, StatusBadge, type Tone } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn, fmtDate, fmtDateTime, fmtTime, SEX_LABEL } from "@/lib/utils";
 import { dayOfStay } from "@/lib/money";
-import { LAB_STAGE_TONE, amendmentsFor, labRows } from "../../lab/_lib/queries";
+import { LAB_STAGE_TONE, amendmentsFor, patientLabRows } from "../../lab/_lib/queries";
+import { matchImagingLabOrders } from "../../lab/_lib/analytes";
+import { IMAGING_LAB_ORDER_STAGE, labStageWording, radiologyStageWording } from "@/lib/investigation-stage";
 import { CRITICAL_ROW, CriticalMark } from "../../lab/_lib/ui";
 import { ipNo, opNo } from "../../doctor/_lib/notes";
 import { billNos } from "@/lib/billing";
@@ -126,16 +128,24 @@ const TABS = [
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
+/** The clinical tabs: not shown to the billing desk (stage 2, RECORD_CLINICAL_TAB_ROLES). */
+const CLINICAL_TABS: ReadonlySet<TabKey> = new Set<TabKey>(["prescriptions", "investigations", "follow-ups", "surgeries"]);
+
 /**
  * The tabs a role is shown (OD-12): Consents & History only to a role with a
  * section on it (consentTabSections); History, the record's corrections, not
  * to the lab, radiology, billing or insurance desks (OD-12b,
- * RECORD_HISTORY_ROLES). A tab a role is not shown is never rendered for it
- * either: ?tab= naming it opens the Overview, and its data is not read.
+ * RECORD_HISTORY_ROLES); Prescriptions, Investigations, Follow-ups and
+ * Surgeries not to the billing desk (need-to-know stage 2, owner 13 Nov 2026,
+ * RECORD_CLINICAL_TAB_ROLES). A tab a role is not shown is never rendered for
+ * it either: ?tab= naming it opens the Overview, and its data is not read.
  */
 function tabsFor(role: string): readonly (typeof TABS)[number][] {
   return TABS.filter(
-    (t) => (t.key !== "consents" || canSeeConsentTab(role)) && (t.key !== "history" || canSeeRecordHistory(role))
+    (t) =>
+      (t.key !== "consents" || canSeeConsentTab(role)) &&
+      (t.key !== "history" || canSeeRecordHistory(role)) &&
+      (!CLINICAL_TABS.has(t.key) || canSeeRecordClinical(role))
   );
 }
 
@@ -164,12 +174,17 @@ export default async function PatientProfilePage({
   if (!patientId) notFound();
   const tabs = tabsFor(me.role);
   const tab: TabKey = tabs.some((t) => t.key === rawTab) ? (rawTab as TabKey) : "overview";
+  // Stage 2 (owner, 13 Nov 2026): the billing desk is not shown the clinical
+  // tabs, a visit's closure note, the allergies or the blood group, and none of
+  // it is read for it.
+  const clinical = canSeeRecordClinical(me.role);
+  const flags = canSeeClinicalFlags(me.role);
 
   const p = await db.select().from(patient).where(eq(patient.id, patientId)).then(first);
   if (!p) notFound();
 
   // ── Everything the tabs need, read once ─────────────────────────────────
-  const encounters = await db
+  const encounters = (await db
       .select({
         id: encounter.id,
         type: encounter.type,
@@ -188,7 +203,8 @@ export default async function PatientProfilePage({
       .innerJoin(consultant, eq(encounter.consultantId, consultant.id))
       .leftJoin(appUser, eq(appUser.id, encounter.closedBy))
       .where(eq(encounter.patientId, p.id))
-      .orderBy(desc(encounter.startedAt), desc(encounter.id));
+      .orderBy(desc(encounter.startedAt), desc(encounter.id))
+  ).map((e) => (clinical ? e : { ...e, closedNote: null }));
   const encIds = encounters.map((e) => e.id);
   const encById = new Map(encounters.map((e) => [e.id, e]));
 
@@ -210,7 +226,7 @@ export default async function PatientProfilePage({
               .where(and(eq(bedOccupancy.admissionId, openStay.id), isNull(bedOccupancy.toTs))).then(first))
     : undefined;
 
-  const rx = encIds.length
+  const rx = clinical && encIds.length
     ? (await db
               .select()
               .from(prescription)
@@ -218,12 +234,27 @@ export default async function PatientProfilePage({
               .orderBy(desc(prescription.orderedAt)))
     : [];
 
-  const labs = (await labRows())
-    .filter((r) => r.patient.id === p.id)
-    .sort((a, b) => b.order.orderedAt.getTime() - a.order.orderedAt.getTime());
-  const imaging = (await radiologyRows())
-    .filter((r) => r.patient.id === p.id)
-    .sort((a, b) => b.order.orderedAt.getTime() - a.order.orderedAt.getTime());
+  // Only this patient's orders are read (1.2e), once (L6), and none for the billing desk. A lab order whose
+  // test is an imaging study (raised before imaging went to Radiology) is the same study as the radiology
+  // order the desk registered for it, matched per visit and study as the order pad matches them, and is
+  // shown there; one with no radiology order is on no worklist, so it is listed with the lab ones,
+  // labelled, so nothing is hidden (1.2c).
+  const newestFirst = (a: { order: { orderedAt: Date } }, b: { order: { orderedAt: Date } }) =>
+    b.order.orderedAt.getTime() - a.order.orderedAt.getTime();
+  const [labRead, imaging] = clinical
+    ? await Promise.all([patientLabRows(p.id), radiologyRows({ patientId: p.id })])
+    : [{ lab: [], imaging: [] }, []];
+  // Both lists are read oldest first, as the matching needs.
+  const imagingInLab = [...new Set(labRead.imaging.map((l) => l.order.encounterId))].flatMap(
+    (encId) =>
+      matchImagingLabOrders(
+        labRead.imaging.filter((l) => l.order.encounterId === encId).map((l) => ({ testName: l.order.testName, row: l })),
+        imaging.filter((r) => r.encounter.id === encId).map((r) => ({ studyName: r.order.studyName }))
+      ).unmatched.map((u) => u.row)
+  );
+  const labs = [...labRead.lab, ...imagingInLab].sort(newestFirst);
+  const imagingAsLab = new Set(imagingInLab.map((l) => l.order.id));
+  imaging.sort(newestFirst);
   // Corrections after the fact (GAP-008): amended lab values, report addenda.
   const [amended, addenda] = await Promise.all([
     amendmentsFor(labs.filter((l) => l.order.amendedAt).map((l) => l.order.id)),
@@ -292,6 +323,10 @@ export default async function PatientProfilePage({
     docs.push({ key: `rad-${r.order.id}`, kind: "Imaging Report", title: `${r.order.studyName}${addenda.has(r.order.id) ? " · with addendum" : ""}`, at: r.report!.reportedAt, href: `/print/radiology-report/${r.order.id}`, icon: ScanLine });
   }
   docs.sort((a, b) => b.at.getTime() - a.at.getTime());
+  // Only documents the role may print (stage 2: the billing desk prints bills, never a clinical document).
+  const printable = docs.filter((d) => canAccess(me.role, d.href));
+  docs.length = 0;
+  docs.push(...printable);
   const anyOpenBill = docs.some((d) => d.openHref);
 
   // History (OD-12b): read only for a role shown the tab; a role that may not
@@ -300,7 +335,7 @@ export default async function PatientProfilePage({
     ? (await auditEntries({ patientId: p.id })).filter((h) => canViewConsents(me.role) || !CONSENT_ENTITIES.has(h.entity))
     : [];
   const consent = tab === "overview" ? await registrationConsent(p.id) : null;
-  const followUps = await followUpsForPatient(p.id);
+  const followUps = clinical ? await followUpsForPatient(p.id) : [];
   // Every role reaches this record, so each control is offered only to the
   // roles that can open its screen or run its action.
   const canEdit = canAccess(me.role, `/patients/${p.id}/edit`);
@@ -311,7 +346,7 @@ export default async function PatientProfilePage({
   // The OPD Queue offers Open Consultation on the same check (doctor/page.tsx, D-36).
   const opensConsultation = canAct(me.role, "openConsultation");
   const canOpenBeds = canAccess(me.role, "/beds/0");
-  const surgeries = await patientSurgeries(p.id);
+  const surgeries = clinical ? await patientSurgeries(p.id) : [];
   // Planning also needs a consultant in a specialty that performs surgery
   // (Masters, Specialties); with none, nobody is offered "Plan Surgery".
   const canPlanSurgery =
@@ -325,7 +360,7 @@ export default async function PatientProfilePage({
   const reportDeliveries = tab === "consents" && consentSections.reportDelivery ? await reportDeliveryOf(p.id) : [];
   // Phase 5: the allergy list (with the registration text, labelled) and the medication history.
   const allergyRows = tab === "consents" && consentSections.allergies ? await allergiesOf(p.id) : [];
-  const allergyMerged = (tab === "consents" && consentSections.allergies) || tab === "overview" ? await allergySummaryOf(p) : null;
+  const allergyMerged = (tab === "consents" && consentSections.allergies) || (tab === "overview" && flags) ? await allergySummaryOf(p) : null;
   const medications = tab === "consents" && consentSections.medications ? await medicationsOf(p.id) : [];
   const canAddAllergy = canAct(me.role, "addAllergy") && canAccess(me.role, `/patients/${p.id}/allergies/new`);
 
@@ -369,6 +404,13 @@ export default async function PatientProfilePage({
         <Link href={`/surgeries/new?patientId=${p.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
           <ClipboardPlus size={15} strokeWidth={2} aria-hidden />
           Plan Surgery
+        </Link>
+      )}
+      {/* The patient's bills, for the billing desk and the administrator (1.3; /billing/patient/<id>). */}
+      {canAccess(me.role, `/billing/patient/${p.id}`) && (
+        <Link href={`/billing/patient/${p.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
+          <Receipt size={15} strokeWidth={2} aria-hidden />
+          Bills &amp; Payments
         </Link>
       )}
     </>
@@ -416,7 +458,7 @@ export default async function PatientProfilePage({
           canOpenBeds={canOpenBeds}
           canEdit={canEdit}
           consent={consent}
-          allergySummary={allergyMerged!}
+          allergySummary={allergyMerged}
         />
       )}
 
@@ -577,12 +619,18 @@ export default async function PatientProfilePage({
                       key={l.order.id}
                       role="row"
                       data-lab-order={l.order.id}
-                      data-critical-row={l.flags.critical > 0 || undefined}
-                      className={cn(STACK_660.row, l.flags.critical > 0 && cn(CRITICAL_ROW, STACK_660.critical))}
+                      // A critical flag only once the report is released: before it, no value, count or flag (no interim results).
+                      data-critical-row={(l.stage === "validated" && l.flags.critical > 0) || undefined}
+                      className={cn(STACK_660.row, l.stage === "validated" && l.flags.critical > 0 && cn(CRITICAL_ROW, STACK_660.critical))}
                     >
                       {/* A name longer than its column breaks inside a word rather than widening the table. */}
                       <td role="cell" className={cn(STACK_660.cell, STACK_660.full, "font-semibold wrap-anywhere")}>
                         {l.order.testName}
+                        {imagingAsLab.has(l.order.id) && (
+                          <span data-imaging-as-lab className="mt-[2px] block text-caption font-normal text-ink-3">
+                            Imaging study ordered as a lab test (on no worklist)
+                          </span>
+                        )}
                       </td>
                       <td
                         role="cell"
@@ -590,7 +638,13 @@ export default async function PatientProfilePage({
                         className={cn(STACK_660.cell, STACK_660.labelled, "text-body-sm tnum text-ink-2 @min-[860px]:whitespace-nowrap")}
                       >
                         <DateTimeUnits at={l.order.orderedAt} />
+                        {l.orderedByName && (
+                          <span data-ordered-by className="mt-[2px] block whitespace-normal text-caption text-ink-3">
+                            Ordered by {l.orderedByName}
+                          </span>
+                        )}
                       </td>
+                      {/* The consultant treating when it was ordered, as the report's Referring Consultant names. */}
                       <td role="cell" data-label="Consultant" className={cn(STACK_660.cell, STACK_660.labelled, "text-ink-2")}>
                         {(consultantAt(l.encounter, l.order.orderedAt) ?? l.consultant).name}
                       </td>
@@ -607,7 +661,8 @@ export default async function PatientProfilePage({
                         data-label="Findings / Report"
                         className={cn(STACK_660.cell, STACK_660.full, STACK_660.labelled, "text-body-sm")}
                       >
-                        {l.resultCount === 0 ? (
+                        {/* No value and no count before release (owner, 13 Nov 2026: no interim results). */}
+                        {l.stage !== "validated" ? null : l.resultCount === 0 ? (
                           <span className="whitespace-nowrap text-ink-3">Awaiting results</span>
                         ) : l.abnormalCount > 0 ? (
                           // Red only for a critical value (UI-04); out of range is warn.
@@ -629,14 +684,17 @@ export default async function PatientProfilePage({
                         {l.order.amendedAt && (
                           <span className="mt-[2px] block text-caption text-ink-3">Amended {fmtDateTime(l.order.amendedAt)}</span>
                         )}
-                        {/* The report, on the findings' last line. */}
-                        <span className="mt-[4px] block">
+                        {/* The report, on the findings' last line; before release, where the order stands (1.2d). */}
+                        <span className={cn("block", l.stage === "validated" && "mt-[4px]")}>
                           {l.stage === "validated" ? (
                             <TextLink href={`/print/lab-report/${l.order.id}`} className="whitespace-nowrap">
                               View report
                             </TextLink>
                           ) : (
-                            <span className="whitespace-nowrap text-ink-3">Not released</span>
+                            // An unregistered imaging lab order has no lab stage to speak of: it is waiting for Radiology.
+                            <span data-investigation-stage={imagingAsLab.has(l.order.id) ? "unregistered" : l.stage} className="text-ink-3">
+                              {imagingAsLab.has(l.order.id) ? IMAGING_LAB_ORDER_STAGE : labStageWording(l.stage)}
+                            </span>
                           )}
                         </span>
                       </td>
@@ -687,7 +745,13 @@ export default async function PatientProfilePage({
                         className={cn(STACK_660.cell, STACK_660.labelled, "text-body-sm tnum text-ink-2 @min-[860px]:whitespace-nowrap")}
                       >
                         <DateTimeUnits at={r.order.orderedAt} />
+                        {r.orderedByName && (
+                          <span data-ordered-by className="mt-[2px] block whitespace-normal text-caption text-ink-3">
+                            Ordered by {r.orderedByName}
+                          </span>
+                        )}
                       </td>
+                      {/* The consultant treating when it was ordered, as the report's Referring Consultant names. */}
                       <td role="cell" data-label="Consultant" className={cn(STACK_660.cell, STACK_660.labelled, "text-ink-2")}>
                         {(consultantAt(r.encounter, r.order.orderedAt) ?? r.orderedBy).name}
                       </td>
@@ -702,18 +766,22 @@ export default async function PatientProfilePage({
                         className={cn(STACK_660.cell, STACK_660.full, STACK_660.labelled, "text-body-sm text-ink-2")}
                       >
                         {/* The cap sits on the text (max-width on a table cell is not reliable); the whole impression is its tooltip. */}
-                        <span className="line-clamp-2 @min-[860px]:max-w-[320px]" title={r.report?.impression ?? undefined}>
-                          {r.report?.impression ?? "–"}
-                        </span>
+                        {r.report && (
+                          <span className="line-clamp-2 @min-[860px]:max-w-[320px]" title={r.report.impression}>
+                            {r.report.impression}
+                          </span>
+                        )}
                         <AddendaList addenda={addenda.get(r.order.id) ?? []} variant="compact" />
                         {/* The report, on the impression's last line. */}
-                        <span className="mt-[4px] block">
+                        <span className={cn("block", r.report && "mt-[4px]")}>
                           {r.report ? (
                             <TextLink href={`/print/radiology-report/${r.order.id}`} className="whitespace-nowrap">
                               View report
                             </TextLink>
                           ) : (
-                            <span className="whitespace-nowrap text-ink-3">Not reported</span>
+                            <span data-investigation-stage={r.order.status} className="text-ink-3">
+                              {radiologyStageWording(r.order.status)}
+                            </span>
                           )}
                         </span>
                       </td>
@@ -843,9 +911,11 @@ export default async function PatientProfilePage({
               icon={<FileText strokeWidth={1.5} />}
               title="No documents yet"
               message={
-                printsBills
-                  ? "Prescriptions, lab and imaging reports, discharge summaries and final bills appear here once they exist."
-                  : "Prescriptions, lab and imaging reports and discharge summaries appear here once they exist."
+                !clinical
+                  ? "Final bills appear here once they exist."
+                  : printsBills
+                    ? "Prescriptions, lab and imaging reports, discharge summaries and final bills appear here once they exist."
+                    : "Prescriptions, lab and imaging reports and discharge summaries appear here once they exist."
               }
               action={emptyAction}
             />
@@ -1081,8 +1151,12 @@ function Overview({
   canEdit: boolean;
   /** Registration consent on record, or null: shown as "Consent not recorded". */
   consent: ConsentOnRecord | null;
-  /** The allergy list merged with the registration text (Phase 5, B6): the Clinical Flags read it. */
-  allergySummary: AllergySummary;
+  /**
+   * The allergy list merged with the registration text (Phase 5, B6): the
+   * Clinical Flags read it. Null for the billing desk, which is shown no
+   * Clinical Flags (allergies, blood group; owner, 13 Nov 2026).
+   */
+  allergySummary: AllergySummary | null;
 }) {
   // A visit closed as Entered in Error or Left Without Being Seen was never a
   // visit seen: it is listed with its closure, not counted here.
@@ -1094,7 +1168,7 @@ function Overview({
   const firstSeen = seen[seen.length - 1]?.startedAt;
   const departments = [...new Set(seen.map((e) => e.department))];
   const allergies = p.allergies?.trim();
-  const allergy = allergySummary.state;
+  const allergy = allergySummary?.state ?? null;
 
   // An OPD visit still moving through today's clinic.
   const activeOpd = encounters.find(
@@ -1194,6 +1268,7 @@ function Overview({
       <div className="col-span-12 flex min-w-0 flex-col gap-stack xl:col-span-4">
         {/* Clinical Flags first (UI-01): on a phone it is the first thing
             under the visits, ahead of the registration details. */}
+        {allergySummary && (
         <Panel title="Clinical Flags" bodyClassName={RAIL_BODY}>
           <RailList>
             <RailRow
@@ -1243,6 +1318,7 @@ function Overview({
             </RailBlock>
           </RailList>
         </Panel>
+        )}
 
         <Panel title="Registration" bodyClassName={RAIL_BODY}>
           <RailList>

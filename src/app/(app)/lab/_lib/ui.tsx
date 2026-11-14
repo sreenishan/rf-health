@@ -1,5 +1,5 @@
 import { AlertTriangle } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, fmtDate, fmtTime } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { LAB_ORDER_STATUS } from "@/lib/constants";
 import { flagLabel, flagMark, type Analyte, type Flag } from "./analytes";
@@ -132,3 +132,22 @@ export function FlagSummary({ flags, abnormal, total }: { flags: FlagCounts; abn
  * the same red, never the list's amber or grey hover.
  */
 export const CRITICAL_ROW = "bg-critical-soft/60 hover:bg-critical-soft";
+
+/**
+ * Who asked for the test and when it was ordered (1.2a, 1.2b), under the
+ * investigation on Result Entry and Released Reports: `[data-ordered-by]`
+ * ("Ordered by Dr X", else "Consultant Dr Y" as of the order; labOrderFacts) and
+ * `[data-ordered-at]` (its date and time). Lines that wrap, never a wider column.
+ */
+export function OrderedLines({ askedBy, orderedAt }: { askedBy: string; orderedAt: Date }) {
+  return (
+    <>
+      <span data-ordered-by className="mt-[2px] block text-label text-ink-2 wrap-anywhere">
+        {askedBy}
+      </span>
+      <span data-ordered-at className="block text-caption tnum text-ink-3">
+        Ordered {fmtDate(orderedAt)}, {fmtTime(orderedAt)}
+      </span>
+    </>
+  );
+}

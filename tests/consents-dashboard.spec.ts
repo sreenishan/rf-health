@@ -47,10 +47,12 @@ import { pageShown } from "./support/ui";
  *     here from the database; read-only row actions.
  *  2. The front desk: no procedure consent, even asked for by address; Revoke
  *     and Re-consent where the desk may, landing on the consent's own form.
- *  3. A doctor: the doctor, type and date filters; a UHID typed in the filter
+ *  3. A nurse: the doctor, type and date filters; a UHID typed in the filter
  *     is sent by POST and becomes the patient's id in the address (no name,
- *     no UHID, even when it names no patient); Re-consent
- *     on an expired procedure consent opens a new one for its surgery.
+ *     no UHID, even when it names no patient). A doctor: no Consents menu
+ *     entry and the dashboard refused (owner, 13 Nov 2026); the record's tab
+ *     lists the procedure consents, and Write New Consent on an expired one
+ *     opens a new one for its surgery.
  *  4. A nurse and medical records: what each may do per row.
  *  5. The laboratory, radiology, pharmacy, billing and insurance desks are
  *     refused, and have no menu entry.
@@ -132,9 +134,10 @@ test.describe("rules", () => {
     expect(dashboardKindsShown(["general", "valuables", "report_delivery"], { kind: "procedure" })).toEqual([]);
   });
 
-  test("B6: the front desk, doctors, nurses, medical records and the administrator open it from their menu; no one else", () => {
+  test("B6: the front desk, nurses, medical records and the administrator open it from their menu; no one else", () => {
     const roles = Object.keys(NAV_BY_ROLE) as Role[];
-    expect([...CONSENTS_DASHBOARD_ROLES].sort()).toEqual(["admin", "doctor", "front_desk", "mrd", "nurse"]);
+    // Not a doctor (owner, 13 Nov 2026, hospital feedback round 1, 1.1).
+    expect([...CONSENTS_DASHBOARD_ROLES].sort()).toEqual(["admin", "front_desk", "mrd", "nurse"]);
     for (const role of roles) {
       const opens = (CONSENTS_DASHBOARD_ROLES as readonly string[]).includes(role);
       expect(NAV_BY_ROLE[role].some((i) => i.href === "/consents"), `${role} menu`).toBe(opens);
@@ -143,7 +146,11 @@ test.describe("rules", () => {
     }
     // Each kind only to the roles that open it (B5): never a procedure consent to the front desk.
     expect(consentsDashboardKinds("front_desk")).toEqual(["general", "valuables", "report_delivery"]);
-    for (const role of ["doctor", "nurse", "mrd", "admin"] as const) expect(consentsDashboardKinds(role), role).toEqual([...DASHBOARD_KINDS]);
+    for (const role of ["nurse", "mrd", "admin"] as const) expect(consentsDashboardKinds(role), role).toEqual([...DASHBOARD_KINDS]);
+    // The doctor keeps every consent screen but the dashboard: the detail pages, the new-consent forms and the prints.
+    expect(canAccess("doctor", "/consents")).toBe(false);
+    for (const path of ["/consents/general/3", "/consents/procedure/3", "/patients/7/consents/procedure/new", "/print/consent-procedure/3", "/print/consent-general/3"])
+      expect(canAccess("doctor", path), path).toBe(true);
     // The new menu entry opens nothing else: a procedure consent stays closed to the front desk.
     expect(canAccess("front_desk", "/consents/procedure/3")).toBe(false);
     expect(canAccess("front_desk", "/consents/general/3")).toBe(true);
@@ -406,9 +413,10 @@ test("2: the front desk: no procedure consent, even asked for; Revoke and Re-con
   await expect(page.locator("form#revoke-consent")).toBeVisible();
 });
 
-test("3: a doctor: the doctor, type and date filters; a typed UHID becomes the patient's id; Re-consent on an expired procedure consent", async ({ page }) => {
+test("3: a nurse: the doctor, type and date filters; a typed UHID becomes the patient's id. A doctor: no dashboard; Re-consent on an expired procedure consent from the record", async ({ page }) => {
   test.skip(!DB, NO_DB);
-  await signInAs(page, "doctor");
+  // The dashboard is the nurse's (and the desk's, records' and administrator's), not a doctor's (owner, 13 Nov 2026).
+  await signInAs(page, "nurse");
   // Doctor: the procedure consents' doctor, and the general consent created by that doctor's login with no visit.
   await open(page, `/consents?patient=${a.id}&doctor=${doctorId}`);
   expect((await rows(page)).sort()).toEqual([`general:${ids.g2}`, `procedure:${ids.p1}`, `procedure:${ids.p2}`, `procedure:${ids.p3}`].sort());
@@ -450,13 +458,29 @@ test("3: a doctor: the doctor, type and date filters; a typed UHID becomes the p
   await open(page, "/consents?uhid=RFH%2F1999%2F00000");
   await expect(page.locator('input[name="uhid"]')).toHaveValue("");
 
-  await open(page, `/consents?patient=${a.id}`);
-  expect(await actionsOf(page, `procedure:${ids.p3}`)).toEqual(["view", "print", "history", "reconsent"]);
-  expect(await actionsOf(page, `procedure:${ids.p2}`), "used: nothing more to do").toEqual(["view", "print", "history"]);
-  expect(await actionsOf(page, `procedure:${ids.p1}`)).toEqual(["view", "print", "history"]);
+  // A doctor: no Consents menu entry, and the dashboard is refused by address.
+  await signInAs(page, "doctor");
+  await expect(page.locator('nav a[href="/consents"]')).toHaveCount(0);
+  await page.goto(`/consents?patient=${a.id}`);
+  await expect(page.getByText("No access to this screen").first()).toBeVisible();
+  await expect(page.locator("tr[data-dashboard-row]")).toHaveCount(0);
+  // The record's Consents & History tab lists the procedure consents with their View links.
+  await open(page, `/patients/${a.id}?tab=consents`);
+  for (const id of [ids.p1, ids.p2, ids.p3]) await expect(page.locator(`[data-procedure-consent-row="${id}"]`)).toContainText(procedureConsentNo(id));
+  // A used consent (completed surgery) and a pending one: nothing to replace.
+  for (const id of [ids.p1, ids.p2]) {
+    await open(page, `/consents/procedure/${id}`);
+    await expect(page.getByRole("link", { name: "Write New Consent" }), `procedure ${id}`).toHaveCount(0);
+  }
   // A doctor views a valuables declaration but does not print its receipt (B5).
-  expect(await actionsOf(page, `valuables:${ids.v1}`)).toEqual(["view", "history"]);
-  await page.getByRole("link", { name: `Re-consent ${procedureConsentNo(ids.p3)}` }).click();
+  await open(page, `/valuables/${ids.v1}`);
+  await expect(page.getByRole("link", { name: "Print Receipt" })).toHaveCount(0);
+  // Re-consent on the expired one, from the record's View link: a new consent for its surgery.
+  await open(page, `/patients/${a.id}?tab=consents`);
+  await page.locator(`[data-procedure-consent-row="${ids.p3}"]`).getByRole("link", { name: "View" }).click();
+  await page.waitForURL(new RegExp(`/consents/procedure/${ids.p3}$`));
+  await pageShown(page);
+  await page.getByRole("link", { name: "Write New Consent" }).click();
   await page.waitForURL(new RegExp(`/patients/${a.id}/consents/procedure/new\\?surgery=${ids.s3}$`));
   await pageShown(page);
 });
@@ -492,7 +516,8 @@ test("5: the laboratory, radiology, pharmacy, billing and insurance desks are re
 
 test("6: a table on a tablet and up with at least 12px spare, stacked on a phone; nothing scrolls sideways", async ({ page }) => {
   test.skip(!DB, NO_DB);
-  await signInAs(page, "doctor");
+  // The administrator sees every kind, as the doctor did before the dashboard left the doctor's menu (13 Nov 2026).
+  await signInAs(page, "admin");
   for (const width of [1440, 1024, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await open(page, `/consents?patient=${a.id}`);

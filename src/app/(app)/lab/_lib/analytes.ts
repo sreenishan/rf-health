@@ -592,6 +592,28 @@ export function isImaging(testName: string): boolean {
 }
 
 /**
+ * An older imaging lab order and the radiology order the desk registered for
+ * the same study are one study (billing charges the pair once, `unbilledItemsOf`).
+ * For one visit, both lists oldest first: each radiology order takes the oldest
+ * imaging lab order of the same study name not yet taken. Returns each radiology
+ * order's pair and the imaging lab orders left unmatched (on no worklist).
+ */
+export function matchImagingLabOrders<L extends { testName: string }, R extends { studyName: string }>(
+  imagingLabs: readonly L[],
+  studies: readonly R[]
+): { pairOf: Map<R, L>; unmatched: L[] } {
+  const waiting = new Map<string, L[]>();
+  for (const l of imagingLabs) waiting.set(l.testName, [...(waiting.get(l.testName) ?? []), l]);
+  const pairOf = new Map<R, L>();
+  for (const r of studies) {
+    const pair = waiting.get(r.studyName)?.shift();
+    if (pair) pairOf.set(r, pair);
+  }
+  const taken = new Set<L>(pairOf.values());
+  return { pairOf, unmatched: imagingLabs.filter((l) => !taken.has(l)) };
+}
+
+/**
  * The template for a test. A name the catalogue does not carry still results —
  * as a single free-text line — so an investigation added to the service master
  * later can never become a dead end on the bench.

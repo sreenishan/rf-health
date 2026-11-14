@@ -102,7 +102,8 @@ test("a ward note and vitals set name the nurse on the ward chart, the doctor's 
   const noteForm = page.locator("#note-form");
   await fillField(noteForm, /^Observation/, observation);
   await noteForm.getByRole("button", { name: "Save Note" }).click();
-  await expect(panel(page, /^Nursing Notes$/).getByText(observation)).toBeVisible();
+  // The stay's ward round and nursing notes are one list since hospital feedback round 1 (1.4).
+  await expect(panel(page, /^Ward Round and Nursing Notes$/).getByText(observation)).toBeVisible();
 
   const vitalsForm = page.locator("#vitals-form");
   await fillField(vitalsForm, /^BP/, bp);
@@ -111,7 +112,7 @@ test("a ward note and vitals set name the nurse on the ward chart, the doctor's 
   await expect(panel(page, /^Vitals Chart$/).getByText(bp)).toBeVisible();
 
   await test.step("the nurse's ward chart", async () => {
-    const notes = panel(page, /^Nursing Notes$/).locator("tbody tr");
+    const notes = panel(page, /^Ward Round and Nursing Notes$/).locator('li[data-note-kind="nursing"]');
     await expect(notes.filter({ hasText: observation })).toContainText(recordedBy);
     await everyRowAttributed(notes, "nursing note");
     const readings = panel(page, /^Vitals Chart$/).locator("tbody tr");
@@ -123,7 +124,7 @@ test("a ward note and vitals set name the nurse on the ward chart, the doctor's 
   await test.step("the doctor's inpatient chart", async () => {
     await signInAs(page, "doctor");
     await page.goto(`/doctor/inpatients/${admissionId}`);
-    const notes = panel(page, /^Nursing Notes$/).getByRole("listitem");
+    const notes = panel(page, /^Ward Round and Nursing Notes$/).locator('li[data-note-kind="nursing"]');
     await expect(notes.filter({ hasText: observation })).toContainText(recordedBy);
     await everyRowAttributed(notes, "nursing note");
     await expect(panelHeader(page, /^Vitals$/)).toContainText(recordedBy);

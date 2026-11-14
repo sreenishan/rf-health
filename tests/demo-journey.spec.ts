@@ -373,7 +373,7 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     const noteForm = page.locator("#note-form");
     await fillField(noteForm, /^Observation/, observation);
     await noteForm.getByRole("button", { name: "Save Note" }).click();
-    await expect(panel(page, /^Nursing Notes$/).getByText(observation)).toBeVisible();
+    await expect(panel(page, /^Ward Round and Nursing Notes$/).getByText(observation)).toBeVisible();
 
     const vitalsForm = page.locator("#vitals-form");
     await fillField(vitalsForm, /^BP/, "124/80");
@@ -406,7 +406,8 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     );
     await fillRemainingRequired(roundPanel.locator("form"), roundText);
     await roundPanel.getByRole("button", { name: "Save Round Note" }).click();
-    await expect(panel(page, /^Clinical Notes$/).getByText(roundText)).toBeVisible();
+    // Round notes are listed with the nursing notes since hospital feedback round 1 (1.4).
+    await expect(panel(page, /^Ward Round and Nursing Notes$/).getByText(roundText)).toBeVisible();
 
     // One more investigation, raised from the ward rather than the clinic.
     const labPanel = panel(page, /^Investigations$/);

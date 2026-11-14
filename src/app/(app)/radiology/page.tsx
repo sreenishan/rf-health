@@ -21,6 +21,9 @@ import { requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
+import { orderLocations } from "@/lib/order-location";
+import { orderedByText } from "@/lib/investigation-stage";
+import { consultantsOfRecord } from "@/lib/stay-movements";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +75,11 @@ export default async function RadiologyWorklistPage() {
   // Not a study still to start on a visit closed without a consultation.
   const toPerform = rows.filter(awaitingStudy);
   const toReport = rows.filter((r) => r.order.status === "performed");
+  // Where each patient is and who asked (1.2a, 1.2b): the ordering doctor, else the consultant as of the order.
+  const listed = [...toPerform, ...toReport].map((r) => r.encounter);
+  const [locations, consultantAt] = await Promise.all([orderLocations(listed), consultantsOfRecord(listed)]);
+  const askedBy = (r: (typeof rows)[number]) =>
+    orderedByText(r.orderedByName, (consultantAt(r.encounter, r.order.orderedAt) ?? r.orderedBy).name);
   const reportedToday = rows.filter(
     (r) => r.report && sameDay(r.report.reportedAt, now)
   ).length;
@@ -228,10 +236,18 @@ export default async function RadiologyWorklistPage() {
                           uhid={r.patient.uhid}
                           age={r.patient.age}
                           sex={r.patient.sex}
+                          meta={<span data-order-location>{locations.get(r.encounter.id)}</span>}
                         />
                       </td>
                       <td role="cell" data-label="Study" className={cell(ROOMY, { label: true })}>
-                        <StudyCell name={r.order.studyName} modality={r.order.modality} />
+                        <StudyCell name={r.order.studyName} modality={r.order.modality}>
+                          <span className="min-w-0" data-ordered-by>
+                            {askedBy(r)}
+                          </span>
+                        </StudyCell>
+                        <span data-ordered-at className="mt-[2px] block text-caption tnum text-ink-3">
+                          Ordered {fmtDate(r.order.orderedAt)}, {fmtTime(r.order.orderedAt)}
+                        </span>
                       </td>
                       <td role="cell" data-label="Clinical History" className={cell(cn(ROOMY, FACT), { label: true })}>
                         <ClampedText text={r.order.clinicalHistory} />
@@ -302,11 +318,14 @@ export default async function RadiologyWorklistPage() {
                           uhid={r.patient.uhid}
                           age={r.patient.age}
                           sex={r.patient.sex}
+                          meta={<span data-order-location>{locations.get(r.encounter.id)}</span>}
                         />
                       </td>
                       <td role="cell" data-label="Study" className={cell(ROOMY, { label: true })}>
                         <StudyCell name={r.order.studyName} modality={r.order.modality}>
-                          <span className="min-w-0">{r.orderedBy.name}</span>
+                          <span className="min-w-0" data-ordered-by>
+                            {askedBy(r)}
+                          </span>
                         </StudyCell>
                       </td>
                       <td role="cell" data-label="Clinical History" className={cell(cn(ROOMY, FACT), { label: true })}>
@@ -314,7 +333,10 @@ export default async function RadiologyWorklistPage() {
                       </td>
                       {/* The order's time, and the wait since it under it (they had a column each, as on Pending Samples). */}
                       <td role="cell" data-label="Ordered / Waiting" className={cell(cn("tnum whitespace-nowrap", FACT, ROOMY), { label: true })}>
-                        {fmtTime(r.order.orderedAt)}
+                        <span data-ordered-at className="block">
+                          {fmtDate(r.order.orderedAt)}
+                          <span className="block">{fmtTime(r.order.orderedAt)}</span>
+                        </span>
                         <span className="mt-[2px] block">{waitedFor(r.order.orderedAt, now)}</span>
                       </td>
                       {performs && (

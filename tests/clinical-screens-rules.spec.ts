@@ -174,8 +174,11 @@ test("UI-22: released critical values come first, in words; the rest as Abnormal
   expect(pad).toContain("{criticalFirst(rows).map((r, i) => (");
   const lab = pad.slice(pad.indexOf("criticalWords(v)"));
   expect(lab.indexOf("criticalWords(v)")).toBeLessThan(lab.indexOf("Laboratory"));
-  expect(lab.indexOf("Laboratory")).toBeLessThan(lab.indexOf("<LabStageBadge stage={r.labStage} />"));
-  expect(lab.indexOf("<LabStageBadge stage={r.labStage} />")).toBeLessThan(lab.indexOf("abnormalWords("));
+  // The stage in the pad's precise words (hospital feedback round 1, 1.2d: "Sample not collected yet", ...).
+  const stage = "{labStageWording(r.labStage)}";
+  expect(lab.indexOf(stage), "the stage on the lab line").toBeGreaterThan(-1);
+  expect(lab.indexOf("Laboratory")).toBeLessThan(lab.indexOf(stage));
+  expect(lab.indexOf(stage)).toBeLessThan(lab.indexOf("abnormalWords("));
   // Only released values are counted, and the prints' order of investigations is unchanged.
   const investigations = read("src/app/(app)/doctor/_lib/investigations.ts");
   expect(investigations).toContain('r.releasedFlags = r.labStage === "validated" ? releasedFlagsOf(');

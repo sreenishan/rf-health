@@ -682,7 +682,8 @@ test("GAP-125: a nurse charts a note and vitals while the doctor discharges: eac
       // Each entry is on the chart timed before the discharge, or was refused and is not there.
       await nurse.goto(ward);
       await pageShown(nurse);
-      const noteRow = panel(nurse, "Nursing Notes").getByRole("row").filter({ hasText: noteText });
+      // One list with the ward round notes since hospital feedback round 1 (1.4): its nursing entries.
+      const noteRow = panel(nurse, /^Ward Round and Nursing Notes$/).locator('li[data-note-kind="nursing"]').filter({ hasText: noteText });
       if (charted.flash === "Nursing note added to the chart.") {
         await expect(noteRow).toHaveCount(1);
         expect(await instant(noteRow.locator("time")), `iteration ${i}: the accepted note is timed before the discharge`).toBeLessThanOrEqual(
@@ -718,7 +719,7 @@ test("GAP-125: a nurse charts a note and vitals while the doctor discharges: eac
         );
         await nurse.goto(ward);
         await pageShown(nurse);
-        await expect(panel(nurse, "Nursing Notes").getByRole("row").filter({ hasText: late })).toHaveCount(0);
+        await expect(panel(nurse, /^Ward Round and Nursing Notes$/).locator('li[data-note-kind="nursing"]').filter({ hasText: late })).toHaveCount(0);
         await expect(panel(nurse, "Vitals Chart").getByRole("row").filter({ hasText: "118/76" })).toHaveCount(0);
       }
       await turnRound(desk, bedId);

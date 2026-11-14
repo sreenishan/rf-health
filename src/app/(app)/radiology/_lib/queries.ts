@@ -28,15 +28,23 @@ import type { RadiologyStage } from "./studies";
 
 /** The consultant who signed the report, as distinct from the one who asked. */
 const radiologist = alias(consultant, "radiologist");
+/** The doctor's login that ordered the study (radiology_order.ordered_by, from 0018). */
+const orderer = alias(appUser, "orderer");
 
 export type RadiologyRow = {
   order: RadiologyOrder;
   patient: Patient;
   encounter: Encounter;
-  /** The consultant who asked for the study. */
+  /**
+   * The visit's consultant now. A screen that names who asked uses
+   * `orderedByName`, or the consultant as of the order's time
+   * (consultantAsOf; radiologyContext already resolves it).
+   */
   orderedBy: Consultant;
   report: RadiologyReport | null;
   reportedBy: Consultant | null;
+  /** The ordering doctor's login (from 0018); null on an older order and on a study the desk raised. */
+  orderedByName: string | null;
 };
 
 function selectRows() {
@@ -48,13 +56,15 @@ function selectRows() {
       orderedBy: consultant,
       report: radiologyReport,
       reportedBy: radiologist,
+      orderedByName: orderer.name,
     })
     .from(radiologyOrder)
     .innerJoin(encounter, eq(radiologyOrder.encounterId, encounter.id))
     .innerJoin(patient, eq(encounter.patientId, patient.id))
     .innerJoin(consultant, eq(encounter.consultantId, consultant.id))
     .leftJoin(radiologyReport, eq(radiologyReport.radiologyOrderId, radiologyOrder.id))
-    .leftJoin(radiologist, eq(radiologyReport.reportedBy, radiologist.id));
+    .leftJoin(radiologist, eq(radiologyReport.reportedBy, radiologist.id))
+    .leftJoin(orderer, eq(orderer.id, radiologyOrder.orderedBy));
 }
 
 /**
@@ -67,9 +77,11 @@ export function awaitingStudy(r: Pick<RadiologyRow, "order" | "encounter">): boo
   return r.order.status === ("ordered" satisfies RadiologyStage) && !isClosedVisit(r.encounter.status);
 }
 
-/** Oldest first — the worklist is worked from the top. */
-export async function radiologyRows(): Promise<RadiologyRow[]> {
-  return await selectRows().orderBy(asc(radiologyOrder.orderedAt), asc(radiologyOrder.id));
+/** Oldest first — the worklist is worked from the top. With a patient, only that patient's studies are read (1.2e). */
+export async function radiologyRows(opts: { patientId?: number } = {}): Promise<RadiologyRow[]> {
+  return await selectRows()
+    .where(opts.patientId ? eq(patient.id, opts.patientId) : undefined)
+    .orderBy(asc(radiologyOrder.orderedAt), asc(radiologyOrder.id));
 }
 
 /** Newest first — a reported study is looked up, not worked through. */

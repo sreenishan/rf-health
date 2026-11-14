@@ -55,6 +55,7 @@ import { ConfirmSubmit } from "@/components/confirm-submit";
 import { finalBillPrompt, voidBillPrompt } from "../_lib/confirm-prompts";
 import { PayerPatientSplit } from "../_lib/figures";
 import { requirePageAccess } from "@/lib/auth";
+import { canSeeRecordClinical } from "@/lib/access";
 import { canAct } from "@/lib/action-roles";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
@@ -137,7 +138,10 @@ export default async function PostChargesPage({
   const { outstanding: unbilled, possiblyCharged } = await getPendingCharges(encounterId);
   const summary = await getBillSummary(encounterId);
   const groups = groupLinesByCategory(summary.lines);
-  const prescriptions = await getEncounterPrescriptions(encounterId);
+  // The prescriptions are clinical: not shown to, nor read for, the billing desk (stage 2, owner 13 Nov 2026).
+  // The administrator, who reads every clinical screen, keeps them.
+  const showsPrescriptions = canSeeRecordClinical(user.role);
+  const prescriptions = showsPrescriptions ? await getEncounterPrescriptions(encounterId) : [];
   const isBilled = enc.status === STATUS_BILLED;
   // Earlier versions of this bill that were voided, newest first.
   const voids = await db
@@ -673,7 +677,8 @@ export default async function PostChargesPage({
             </Panel>
           )}
 
-          {/* ── Prescriptions: clinical reference, never billed here ───────── */}
+          {/* ── Prescriptions: clinical reference, never billed here; not for the billing desk ── */}
+          {showsPrescriptions && (
           <Panel
             title="Prescriptions"
             note="advised by the consultant; medicines actually issued are billed as Pharmacy lines"
@@ -729,6 +734,7 @@ export default async function PostChargesPage({
               </div>
             )}
           </Panel>
+          )}
         </div>
 
         {/* ── The instrument ───────────────────────────────────────────────── */}

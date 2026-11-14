@@ -28,6 +28,7 @@ import { ClearFiltersLink } from "@/components/clear-filters-link";
 import { BloodGroupChip } from "@/components/allergy-status";
 import { QuickViewButton } from "@/components/patient-quick-view";
 import { canAccess, requirePageAccess } from "@/lib/auth";
+import { canSeeClinicalFlags } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -110,6 +111,9 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
   await ensureSeeded();
   // Registering is the front desk's job; other roles search the register only.
   const canRegister = canAccess(user.role, "/patients/new");
+  // The blood group is a clinical flag: not shown to the billing desk (need-to-know stage 2,
+  // owner 13 Nov 2026), in the table or on a stacked phone card.
+  const showBlood = canSeeClinicalFlags(user.role);
 
   const sp = await searchParams;
   const query = (sp.q ?? "").trim();
@@ -385,9 +389,11 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
                   <TH role="columnheader" className="hidden @min-[660px]:table-cell">
                     Phone
                   </TH>
-                  <TH role="columnheader" className="hidden @min-[760px]:table-cell">
-                    Blood
-                  </TH>
+                  {showBlood && (
+                    <TH role="columnheader" className="hidden @min-[760px]:table-cell">
+                      Blood
+                    </TH>
+                  )}
                   {/* Two people in this register share a name; the locality is
                       what tells a clerk which one is at the counter. */}
                   <TH role="columnheader" className="hidden @min-[1040px]:table-cell">
@@ -429,13 +435,15 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
                         {p.phone}
                       </td>
                       {/* A stacked record has room for Blood; the table shows it from 760px. */}
-                      <td
-                        role="cell"
-                        data-label="Blood"
-                        className={cn(REG_CELL, REG_LABELLED, "@min-[660px]:hidden @min-[760px]:table-cell")}
-                      >
-                        {p.bloodGroup ? <BloodGroupChip group={p.bloodGroup} /> : <span className="text-ink-3">–</span>}
-                      </td>
+                      {showBlood && (
+                        <td
+                          role="cell"
+                          data-label="Blood"
+                          className={cn(REG_CELL, REG_LABELLED, "@min-[660px]:hidden @min-[760px]:table-cell")}
+                        >
+                          {p.bloodGroup ? <BloodGroupChip group={p.bloodGroup} /> : <span className="text-ink-3">–</span>}
+                        </td>
+                      )}
                       <td role="cell" className={cn(REG_CELL, "hidden text-label text-ink-3 @min-[660px]:hidden @min-[1040px]:table-cell")}>
                         <span className="block max-w-[240px] truncate 2xl:max-w-[360px]" title={p.address}>
                           {p.address}

@@ -583,6 +583,8 @@ export async function raiseRadiologyOrder(fd: FormData) {
                 clinicalHistory: str(fd, "clinicalHistory") || null,
                 orderedAt: new Date(),
                 status: ORDERED,
+                // ordered_by stays null (0018): the radiology desk is not the ordering doctor, so the
+                // worklist names the visit's consultant as of this time instead.
               });
       return true;
     })));

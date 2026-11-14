@@ -408,17 +408,6 @@ test("UI-12: a raised bill's screen opens from Bill History and the record; prin
   await expect(doc.locator("[data-document-number]")).toHaveText(billNo);
   await expect(doc).toContainText(/\d{1,2}:\d{2}\s?(am|pm)/i);
   await expect(doc.getByRole("link", { name: /^Open Bill/ })).toHaveAttribute("href", `/billing/${encounterId}`);
-  // Rows without Open Bill keep its width, so every row's date and Print line up.
-  const printEdges = await page
-    .locator("[data-document]")
-    .evaluateAll((rows) =>
-      rows.map((r) => {
-        const print = [...r.querySelectorAll("span")].find((s) => s.textContent?.trim() === "Print");
-        return print ? Math.round(print.getBoundingClientRect().right) : null;
-      })
-    );
-  expect(printEdges.length, "the bill and at least one other document").toBeGreaterThan(1);
-  expect(new Set(printEdges).size, `Print at one edge on every row (${printEdges.join(", ")})`).toBe(1);
 
   // A role that cannot open billing but prints bills (the insurance desk, D-10) sees the print only.
   await signInAs(page, "insurance");
@@ -441,6 +430,23 @@ test("UI-12: a raised bill's screen opens from Bill History and the record; prin
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL(/\/login/);
   expect(await page.evaluate(() => sessionStorage.getItem("rf:print-return"))).toBeNull();
+
+  // Rows without Open Bill keep its width, so every row's date and Print line up. Read as the
+  // administrator, who is shown Open Bill and every document: the billing desk is now shown the
+  // bills only (need-to-know stage 2, owner 13 Nov 2026), often a single row.
+  await signInAs(page, "admin");
+  await page.goto(`${patientHref}?tab=documents`);
+  await expect(page.locator(`[data-document="bill-${encounterId}"]`).getByRole("link", { name: /^Open Bill/ })).toHaveCount(1);
+  const printEdges = await page
+    .locator("[data-document]")
+    .evaluateAll((rows) =>
+      rows.map((r) => {
+        const print = [...r.querySelectorAll("span")].find((s) => s.textContent?.trim() === "Print");
+        return print ? Math.round(print.getBoundingClientRect().right) : null;
+      })
+    );
+  expect(printEdges.length, "the bill and at least one other document").toBeGreaterThan(1);
+  expect(new Set(printEdges).size, `Print at one edge on every row (${printEdges.join(", ")})`).toBe(1);
 });
 
 /* ── UI-14 ─────────────────────────────────────────────────────────────── */

@@ -170,6 +170,9 @@ test("an imaging order goes to Radiology, not the lab, is billed once, and the n
   });
 
   await test.step("it is on the patient's investigations, under Imaging", async () => {
+    // As the doctor: the billing desk is not shown the record's clinical tabs (need-to-know stage 2,
+    // owner 13 Nov 2026), so ?tab=investigations opens its Overview.
+    await switchRole(page, /Doctor/, /\/doctor$/);
     await page.goto(`/patients/${PATIENT_ID}?tab=investigations`);
     const imaging = panel(page, /^Imaging$/);
     // Newest first: the study just ordered heads the table.

@@ -392,9 +392,12 @@ test("8: a form for another patient is refused; the lab and billing open nothing
       await expect(page.getByText("No access to this screen"), `${role} ${path}`).toBeVisible();
       expect(await page.content(), `${path}: no UHID`).not.toContain(a.uhid);
     }
-    // The banner is shown to every role, as before.
+    // The banner is shown to every role but billing (owner, 13 Nov 2026, hospital feedback round 1, 1.3).
     await openRecord(page, a.id);
-    await expect(bannerItem(page, "Penicillin")).toBeVisible();
+    if (role === "billing") {
+      await expect(page.locator("[data-allergy-banner]")).toHaveCount(0);
+      await expect(page.getByText("Penicillin")).toHaveCount(0);
+    } else await expect(bannerItem(page, "Penicillin")).toBeVisible();
     await page.context().close();
   }
 

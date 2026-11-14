@@ -3,6 +3,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import {
   BILL_PRINT_ROLES,
+  CLINICAL_PRINT_ROLES,
   FOLLOW_UP_PHONE_ROLES,
   NAV_BY_ROLE,
   PATIENT_SEARCH_ROLES,
@@ -36,14 +37,21 @@ test("D-10: patient search answers the patient register's roles only", () => {
   expect(canSearchPatients("")).toBe(false);
 });
 
-test("D-10: a bill prints for billing, insurance and the administrator; every other document is unchanged", () => {
+test("D-10: a bill prints for billing, insurance and the administrator; a clinical document for every role but billing (stage 2)", () => {
   expect([...BILL_PRINT_ROLES].sort()).toEqual(["admin", "billing", "insurance"]);
+  // Stage 2 (owner, 13 Nov 2026, hospital feedback round 1, 1.3): billing sees billing only; insurance keeps them for claims.
+  expect([...CLINICAL_PRINT_ROLES].sort()).toEqual(["admin", "doctor", "front_desk", "insurance", "lab", "mrd", "nurse", "pharmacy", "radiology"]);
   for (const role of ROLES) {
     expect(canAccess(role, "/print/bill/42"), `${role} prints a bill`).toBe((BILL_PRINT_ROLES as readonly string[]).includes(role));
-    // Stage 2 is not decided: every other document prints for every signed-in role.
     for (const doc of ["/print/prescription/42", "/print/discharge-summary/42", "/print/lab-report/42", "/print/radiology-report/42"]) {
-      expect(canAccess(role, doc), `${role} ${doc}`).toBe(true);
+      expect(canAccess(role, doc), `${role} ${doc}`).toBe(role !== "billing");
     }
+  }
+  // Each of the four pages is guarded by requirePageAccess(), not only the sign-in.
+  for (const dir of ["prescription/[encounterId]", "discharge-summary/[encounterId]", "lab-report/[labOrderId]", "radiology-report/[orderId]"]) {
+    const page = fs.readFileSync(path.join(SRC, "app", "(print)", "print", ...dir.split("/"), "page.tsx"), "utf8");
+    expect(page, dir).toMatch(/\{\s*await requirePageAccess\(\);/);
+    expect(page, dir).not.toContain("requireSignedIn");
   }
   // The owner: the front desk does not print bills.
   expect(canAccess("front_desk", "/print/bill/42")).toBe(false);
@@ -70,6 +78,8 @@ test("D-10: a link to a bill is shown only where its role may print it", () => {
   // Screens only bill-printing roles open, and the patient record, which checks.
   const onlyBillPrinters: Record<string, string> = {
     "(app)/billing/history/page.tsx": "/billing/history",
+    // A patient's Bills & Payments (hospital feedback round 1, 1.3).
+    "(app)/billing/patient/[id]/page.tsx": "/billing/patient/5",
     "(app)/billing/[encounterId]/page.tsx": "/billing/5",
     "(app)/insurance/claims/page.tsx": "/insurance/claims",
     "(app)/insurance/claims/[encounterId]/page.tsx": "/insurance/claims/5",

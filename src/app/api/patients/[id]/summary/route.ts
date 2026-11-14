@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
 import { appointment, consultant, db, encounter, first, patient } from "@/lib/db";
 import { canAccess, getCurrentUser } from "@/lib/auth";
+import { canSeeClinicalFlags } from "@/lib/access";
 import { currentLocation } from "@/components/patient-header";
 import { parseId } from "@/lib/ids";
 import { allergySummaryOf } from "@/lib/patient-allergies";
@@ -11,7 +12,8 @@ export const dynamic = "force-dynamic";
 /**
  * The patient quick-view drawer's data: identity, clinical flags, where the
  * patient is now, the last few visits and the next appointments. Signed-in
- * staff whose role may open a patient record only; nothing is cached.
+ * staff whose role may open a patient record only; nothing is cached. The
+ * clinical flags (allergies, blood group) are left out for the billing desk.
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
@@ -62,6 +64,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     .orderBy(asc(appointment.slotAt))
     .limit(3);
 
+  // Allergies and blood group to every role but the billing desk (owner, 13 Nov 2026; CLINICAL_FLAG_ROLES):
+  // for billing they are neither read nor sent, and `clinicalFlags: false` says so.
+  const flags = canSeeClinicalFlags(user.role);
   return NextResponse.json(
     {
       patient: {
@@ -71,12 +76,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         age: p.age,
         sex: p.sex,
         phone: p.phone,
-        bloodGroup: p.bloodGroup,
-        allergies: p.allergies,
+        ...(flags ? { bloodGroup: p.bloodGroup, allergies: p.allergies } : {}),
         createdAt: p.createdAt,
       },
+      clinicalFlags: flags,
       // Additive (consents plan B6): the allergy list merged with the registration text; `allergies` is kept as it was.
-      allergyList: await allergySummaryOf(p),
+      ...(flags ? { allergyList: await allergySummaryOf(p) } : {}),
       location: await currentLocation(id),
       visits,
       upcoming,

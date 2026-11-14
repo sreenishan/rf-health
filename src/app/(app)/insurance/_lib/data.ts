@@ -12,7 +12,7 @@
  * posted, never a share it worked out for itself.
  */
 
-import { asc, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import {
   db,
   admission,
@@ -251,7 +251,13 @@ export async function noteDiagnoses(encounterIds: number[]): Promise<Map<number,
         payload: clinicalNote.payload,
       })
       .from(clinicalNote)
-      .where(inArray(clinicalNote.encounterId, encounterIds))
+      // Not a round note a nurse entered that no doctor has confirmed yet (L1, awaitingConfirmation).
+      .where(
+        and(
+          inArray(clinicalNote.encounterId, encounterIds),
+          or(isNull(clinicalNote.enteredBy), isNotNull(clinicalNote.confirmedAt))
+        )
+      )
       .orderBy(asc(clinicalNote.id));
 
   for (const n of notes) {

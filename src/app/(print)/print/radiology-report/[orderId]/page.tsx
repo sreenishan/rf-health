@@ -3,7 +3,7 @@ import { radiologyContext } from "@/app/(app)/radiology/_lib/queries";
 import { ageSex, fmtDate } from "@/lib/utils";
 import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-layout";
 import { AddendaList } from "@/components/result-corrections";
-import { requireSignedIn } from "@/lib/auth";
+import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
 import { radiologyReportTitle } from "@/lib/document-titles";
 
@@ -28,7 +28,7 @@ export default async function RadiologyReportDocument({
 }: {
   params: Promise<{ orderId: string }>;
 }) {
-  await requireSignedIn();
+  await requirePageAccess();
   const { orderId } = await params;
   const id = parseId(orderId);
   const ctx = id ? (await radiologyContext(id)) : null;

@@ -545,7 +545,7 @@ test.describe("nothing in a clinical or ward table is cut off", () => {
     expect(problems).toEqual([]);
   });
 
-  test("/nurse/inpatients/[id]: the Nursing Notes and the Vitals Chart fit or stack", async ({ page, context }) => {
+  test("/nurse/inpatients/[id]: the ward round and nursing notes and the Vitals Chart fit or stack", async ({ page, context }) => {
     await signInAs(page, "nurse");
     const chart = await firstLink(page, "/nurse/inpatients", /^\/nurse\/inpatients\/\d+$/);
     test.skip(!chart, "no patient in the wards in the current demo data");

@@ -19,6 +19,9 @@ import { requirePageAccess } from "@/lib/auth";
 import { canAccess } from "@/lib/access";
 import { canAct } from "@/lib/action-roles";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
+import { orderLocations } from "@/lib/order-location";
+import { orderedByText } from "@/lib/investigation-stage";
+import { consultantsOfRecord } from "@/lib/stay-movements";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +47,12 @@ export const dynamic = "force-dynamic";
  * (PatientCell, UI-06: name, UHID and age / sex), so the specimen and Collect
  * stay in reach. Test hooks: one row per order holding the UHID, the test name,
  * "Visit closed" where it applies and the Collect form (`labOrderId`).
+ *
+ * Hospital feedback round 1 (1.2a, 1.2b): each row says where the patient is
+ * (`[data-order-location]`: ward and bed, OPD or Casualty), who asked
+ * (`[data-ordered-by]`: "Ordered by Dr X", else the consultant as of the
+ * order's time, never the visit's consultant now) and the order's date as well
+ * as its time (`[data-ordered-at]`).
  */
 
 const STATUS_BILLED: EncounterStatus = "billed";
@@ -77,6 +86,10 @@ export default async function PendingSamplesPage() {
   // Every order not yet drawn, whatever has happened to its visit since,
   // unless the visit was closed without a consultation.
   const pending = rows.filter(awaitingCollection);
+  const [locations, consultantAt] = await Promise.all([
+    orderLocations(pending.map((r) => r.encounter)),
+    consultantsOfRecord(pending.map((r) => r.encounter)),
+  ]);
   const collected = rows.filter((r) => r.stage === "collected");
   const awaitingRelease = rows.filter((r) => r.stage === "resulted");
   const released = rows.filter((r) => r.stage === "validated");
@@ -151,7 +164,7 @@ export default async function PendingSamplesPage() {
                     Investigation
                   </TH>
                   <TH role="columnheader" className="min-w-[72px]">
-                    Consultant
+                    Doctor
                   </TH>
                   <TH role="columnheader" className="w-[1%] whitespace-normal">
                     <span className="whitespace-nowrap">Ordered /</span> Waiting
@@ -179,6 +192,7 @@ export default async function PendingSamplesPage() {
                           uhid={r.patient.uhid}
                           age={r.patient.age}
                           sex={r.patient.sex}
+                          meta={<span data-order-location>{locations.get(r.encounter.id)}</span>}
                         />
                       </td>
                       <td role="cell" data-label="Investigation" className={cell(ROOMY, { label: true, full: true })}>
@@ -189,8 +203,10 @@ export default async function PendingSamplesPage() {
                           </StatusPill>
                         )}
                       </td>
-                      <td role="cell" data-label="Consultant" className={cell("text-label text-ink-2 wrap-anywhere", { label: true })}>
-                        {r.consultant.name}
+                      <td role="cell" data-label="Doctor" className={cell("text-label text-ink-2 wrap-anywhere", { label: true })}>
+                        <span data-ordered-by>
+                          {orderedByText(r.orderedByName, (consultantAt(r.encounter, r.order.orderedAt) ?? r.consultant).name)}
+                        </span>
                       </td>
                       {/* The order's time, and the wait since it under it (they had a column each). */}
                       <td
@@ -198,7 +214,10 @@ export default async function PendingSamplesPage() {
                         data-label="Ordered / Waiting"
                         className={cell(cn("whitespace-nowrap text-label tnum text-ink-2", ROOMY), { label: true })}
                       >
-                        {fmtTime(r.order.orderedAt)}
+                        <span data-ordered-at className="block">
+                          {fmtDate(r.order.orderedAt)}
+                          <span className="block">{fmtTime(r.order.orderedAt)}</span>
+                        </span>
                         <span className={cn("mt-[2px] block", stale ? "font-semibold text-critical" : "text-ink-2")}>
                           {waitedFor(r.order.orderedAt, now)}
                         </span>

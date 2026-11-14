@@ -17,8 +17,10 @@ import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Select, Textarea } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
 import { addLabOrder, addPrescription } from "@/app/actions/clinical";
-import { ModalityTag, StageBadge } from "@/app/(app)/radiology/_lib/ui";
-import { StageBadge as LabStageBadge } from "@/app/(app)/lab/_lib/ui";
+import { ModalityTag } from "@/app/(app)/radiology/_lib/ui";
+import { RADIOLOGY_STAGE_TONE } from "@/app/(app)/radiology/_lib/studies";
+import { LAB_STAGE_TONE } from "@/app/(app)/lab/_lib/queries";
+import { IMAGING_LAB_ORDER_STAGE, labStageWording, radiologyStageWording } from "@/lib/investigation-stage";
 import { AddendaList, AmendedBadge, OriginalValue } from "@/components/result-corrections";
 import { orderableInvestigations, type Investigation } from "./investigations";
 import { abnormalWords, criticalFirst, criticalWords, hasReleasedCritical } from "./lab-pad";
@@ -111,10 +113,13 @@ export async function InvestigationsPanel({
                 {r.kind === "imaging" ? (
                   <>
                     <ModalityTag modality={r.modality ?? "Imaging"} />
+                    {/* Where the study stands (1.2d): "Not performed yet", "Performed, awaiting report", "Reported". */}
                     {r.stage ? (
-                      <StageBadge stage={r.stage} />
+                      <Badge tone={RADIOLOGY_STAGE_TONE[r.stage] ?? "neutral"} dot>
+                        {radiologyStageWording(r.stage)}
+                      </Badge>
                     ) : (
-                      <Badge tone="neutral">Not yet registered at Radiology</Badge>
+                      <Badge tone="neutral">{IMAGING_LAB_ORDER_STAGE}</Badge>
                     )}
                   </>
                 ) : (
@@ -128,7 +133,13 @@ export async function InvestigationsPanel({
                       </Badge>
                     ))}
                     <span className="font-medium text-ink-2">Laboratory</span>
-                    {r.labStage && <LabStageBadge stage={r.labStage} />}
+                    {/* Where the test stands (1.2d): "Sample not collected yet", "Sample collected",
+                        "Result entered, awaiting release", "Released". No value before release. */}
+                    {r.labStage && (
+                      <Badge tone={LAB_STAGE_TONE[r.labStage]} dot>
+                        {labStageWording(r.labStage)}
+                      </Badge>
+                    )}
                     {r.releasedFlags && r.releasedFlags.abnormal > 0 && (
                       <Badge tone="warn" dot>
                         {abnormalWords(r.releasedFlags.abnormal)}
@@ -137,7 +148,10 @@ export async function InvestigationsPanel({
                   </>
                 )}
                 {r.amendedAt && <AmendedBadge />}
-                <span>Ordered {fmtRaised(r.orderedAt, raised)}</span>
+                <span>
+                  Ordered {fmtRaised(r.orderedAt, raised)}
+                  {r.orderedByName && <span data-ordered-by> by {r.orderedByName}</span>}
+                </span>
                 {r.reportHref && (
                   <Link href={r.reportHref} className="font-medium text-accent hover:underline">
                     View report
@@ -171,11 +185,11 @@ export async function InvestigationsPanel({
         <PadEmpty>{empty}</PadEmpty>
       )}
       {rows.some((r) => r.kind === "imaging") && (
-        // The Radiology desk can register a study on a visit too, and an order
-        // records no orderer, so this list does not say who ordered each one.
+        // The Radiology desk can register a study on a visit too. A doctor's order
+        // records the doctor (0018); an older order and a desk's study do not.
         <p className="border-t border-line px-gutter py-[10px] text-caption text-ink-3">
-          Imaging includes any study the Radiology desk registered on this visit. Who ordered each
-          study is not recorded.
+          Imaging includes any study the Radiology desk registered on this visit. The ordering doctor
+          is named where it was recorded.
         </p>
       )}
 

@@ -46,8 +46,10 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/follow-ups", label: "Follow-ups", icon: "CalendarCheck" },
     { href: "/patients", label: "Patients", icon: "Users" },
     { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },
-    // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
-    { href: "/consents", label: "Consents", icon: "FileSignature" },
+    // No Consents dashboard (hospital feedback round 1, 13 Nov 2026): a doctor
+    // works procedure consents on the surgery case and reads a patient's
+    // consents on the record's Consents & History tab, the detail pages and
+    // the prints (CONSENT_VIEW_ROLES, PROCEDURE_CONSENT_ROLES unchanged).
   ],
   nurse: [
     { href: "/nurse", label: "OPD Queue", icon: "ClipboardList" },
@@ -255,11 +257,14 @@ export function canViewMedications(role: string | null | undefined): boolean {
 }
 
 /**
- * Who opens the consents dashboard (/consents, B6, Phase 8): the roles that
- * view a general consent, from their menu (NAV_BY_ROLE). The administrator
- * and medical records read it only; each row action checks its own roles.
+ * Who opens the consents dashboard (/consents, B6, Phase 8), from their menu
+ * (NAV_BY_ROLE): the front desk, nurses, medical records and the
+ * administrator. Not a doctor (hospital feedback round 1, 13 Nov 2026): a
+ * doctor keeps every consent on the record, the surgery case, the detail
+ * pages and the prints. The administrator and medical records read it only;
+ * each row action checks its own roles.
  */
-export const CONSENTS_DASHBOARD_ROLES: readonly Role[] = CONSENT_VIEW_ROLES;
+export const CONSENTS_DASHBOARD_ROLES: readonly Role[] = ["front_desk", "nurse", "mrd", "admin"];
 
 export type ConsentsDashboardKind = "general" | "procedure" | "valuables" | "report_delivery";
 
@@ -310,6 +315,12 @@ export function canSeeConsentTab(role: string | null | undefined): boolean {
   return Object.values(consentTabSections(role)).some(Boolean);
 }
 
+/**
+ * Who opens a patient's Bills & Payments history (/billing/patient/<id>; need-to-know stage 2, 1.3):
+ * billing, and the administrator read-only. Held to it by NARROWER below, not only by the Billing menu.
+ */
+export const BILL_HISTORY_ROLES: readonly Role[] = ["billing", "admin"];
+
 /** Screens narrower than their menu section. The administrator is always allowed. */
 const NARROWER: { pattern: RegExp; roles: readonly string[] }[] = [
   { pattern: /^\/patients\/\d+\/edit$/, roles: ["front_desk"] },
@@ -325,6 +336,8 @@ const NARROWER: { pattern: RegExp; roles: readonly string[] }[] = [
   { pattern: /^\/medications\/\d+$/, roles: MEDICATION_VIEW_ROLES },
   // A report delivery consent: view and revoke (B5, Phase 7; each action also checks its own roles).
   { pattern: /^\/report-delivery\/\d+$/, roles: REPORT_DELIVERY_VIEW_ROLES },
+  // A patient's Bills & Payments (1.3): its own roles, whoever else is given a Billing menu later.
+  { pattern: /^\/billing\/patient\/\d+$/, roles: BILL_HISTORY_ROLES },
 ];
 
 /* ── Need-to-know, stage 1 (owner decision D-10, option B; 19 and 21 Oct 2026; P0-16) ── */
@@ -341,6 +354,41 @@ export const BILL_PRINT_ROLES: readonly Role[] = ["billing", "insurance", "admin
 
 /** Who is shown a patient's phone number on the follow-up list (UI-36): the desk that calls them. */
 export const FOLLOW_UP_PHONE_ROLES: readonly Role[] = ["front_desk", "admin"];
+
+/* ── Need-to-know, stage 2: billing sees billing only (hospital feedback round 1, 1.3; owner, 13 Nov 2026) ── */
+
+/**
+ * Who may print a clinical document: a prescription, a discharge summary, a
+ * lab report and an imaging report (/print/prescription/*,
+ * /print/discharge-summary/*, /print/lab-report/*, /print/radiology-report/*).
+ * Every role that printed them before but the billing desk. Insurance keeps
+ * them: a claim needs them. The four pages start with requirePageAccess(), so
+ * billing gets the No access screen and a refusal event.
+ */
+export const CLINICAL_PRINT_ROLES: readonly Role[] = ["front_desk", "doctor", "nurse", "lab", "radiology", "pharmacy", "insurance", "mrd", "admin"];
+
+/**
+ * Who is shown the patient record's clinical tabs (Prescriptions,
+ * Investigations, Follow-ups, Surgeries) and a visit's closure note: every
+ * role but the billing desk. For billing the tabs are not offered, ?tab=
+ * naming one opens the Overview, and their data is never read.
+ */
+export const RECORD_CLINICAL_TAB_ROLES: readonly Role[] = CLINICAL_PRINT_ROLES;
+
+/**
+ * Who is shown a patient's allergies (the banner, the Overview's clinical
+ * flags, the quick view) and blood group: every role but the billing desk
+ * (owner decision, 13 Nov 2026). The summary API leaves both out for billing.
+ */
+export const CLINICAL_FLAG_ROLES: readonly Role[] = CLINICAL_PRINT_ROLES;
+
+export function canSeeRecordClinical(role: string | null | undefined): boolean {
+  return !!role && (RECORD_CLINICAL_TAB_ROLES as readonly string[]).includes(role);
+}
+
+export function canSeeClinicalFlags(role: string | null | undefined): boolean {
+  return !!role && (CLINICAL_FLAG_ROLES as readonly string[]).includes(role);
+}
 
 export function canSearchPatients(role: string | null | undefined): boolean {
   return !!role && (PATIENT_SEARCH_ROLES as readonly string[]).includes(role);
@@ -360,7 +408,9 @@ const CONSENT_PRINT = /^\/print\/consent-[^/]+\/[^/]+$/;
 const VALUABLES_PRINT = /^\/print\/valuables-receipt\/[^/]+$/;
 /** A report delivery consent form (OD-14, B5, Phase 7): REPORT_DELIVERY_PRINT_ROLES only. */
 const REPORT_DELIVERY_PRINT = /^\/print\/report-delivery\/[^/]+$/;
-/** Every other printed document: any signed-in role prints it (until D-10 stage 2). */
+/** A clinical document (stage 2, 1.3): CLINICAL_PRINT_ROLES only, so not the billing desk. */
+const CLINICAL_PRINT = /^\/print\/(prescription|discharge-summary|lab-report|radiology-report)\/[^/]+$/;
+/** Every other printed document: any signed-in role prints it. */
 const PRINTED = /^\/print\//;
 
 /**
@@ -372,7 +422,9 @@ const PRINTED = /^\/print\//;
  * consent form for CONSENT_PRINT_ROLES only (OD-14; a procedure consent's
  * for PROCEDURE_CONSENT_PRINT_ROLES, B5), a valuables receipt for
  * VALUABLES_PRINT_ROLES (B5), a report delivery consent for
- * REPORT_DELIVERY_PRINT_ROLES (B5, Phase 7), any other for every signed-in role.
+ * REPORT_DELIVERY_PRINT_ROLES (B5, Phase 7), a prescription, discharge
+ * summary, lab or imaging report for CLINICAL_PRINT_ROLES (stage 2: not the
+ * billing desk), any other for every signed-in role.
  */
 export function canAccess(role: string, pathname: string): boolean {
   if (BILL_PRINT.test(pathname)) return (BILL_PRINT_ROLES as readonly string[]).includes(role);
@@ -380,6 +432,7 @@ export function canAccess(role: string, pathname: string): boolean {
   if (CONSENT_PRINT.test(pathname)) return (CONSENT_PRINT_ROLES as readonly string[]).includes(role);
   if (VALUABLES_PRINT.test(pathname)) return (VALUABLES_PRINT_ROLES as readonly string[]).includes(role);
   if (REPORT_DELIVERY_PRINT.test(pathname)) return (REPORT_DELIVERY_PRINT_ROLES as readonly string[]).includes(role);
+  if (CLINICAL_PRINT.test(pathname)) return (CLINICAL_PRINT_ROLES as readonly string[]).includes(role);
   if (PRINTED.test(pathname)) return true;
   const actionScreen = ACTION_SCREENS.find((s) => s.pattern.test(pathname));
   if (actionScreen) return canAct(role, actionScreen.action);

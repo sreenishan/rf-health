@@ -566,7 +566,8 @@ async function vitalsOnChart(page: Page, admissionId: string): Promise<string> {
 /** Rows of the stay's nursing notes holding `text`. */
 async function nursingNotes(page: Page, admissionId: string, text: string): Promise<number> {
   await open(page, `/nurse/inpatients/${admissionId}`);
-  return panel(page, "Nursing Notes").getByRole("row").filter({ hasText: text }).count();
+  // One list with the ward round notes since hospital feedback round 1 (1.4): its nursing entries.
+  return panel(page, /^Ward Round and Nursing Notes$/).locator('li[data-note-kind="nursing"]').filter({ hasText: text }).count();
 }
 
 /** At least one vacant bed on the board, turning round a bed in Cleaning if need be (as housekeeping does). */

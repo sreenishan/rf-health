@@ -22,7 +22,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { DISCHARGE_FIELDS, DISCHARGE_TEMPLATE_KEY, ipNo } from "@/app/(app)/doctor/_lib/notes";
 import { DocBlock } from "@/app/(app)/doctor/_lib/doc-block";
 import { encounterInvestigations } from "@/app/(app)/doctor/_lib/investigations";
-import { requireSignedIn } from "@/lib/auth";
+import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
 import { dischargeSummaryTitle } from "@/lib/document-titles";
 
@@ -38,7 +38,7 @@ export default async function DischargeSummaryDocument({
 }: {
   params: Promise<{ encounterId: string }>;
 }) {
-  await requireSignedIn();
+  await requirePageAccess();
   const { encounterId } = await params;
   const id = parseId(encounterId);
   if (!id) notFound();
