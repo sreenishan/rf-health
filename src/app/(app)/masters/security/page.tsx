@@ -4,7 +4,8 @@ import { saveSecurity } from "@/app/actions/masters";
 import { appUser, db, first } from "@/lib/db";
 import { isDemoMode, requirePageAccess } from "@/lib/auth";
 import { ensureSeeded } from "@/lib/db/bootstrap";
-import { resetAllowed, secureCookies } from "@/lib/deployment";
+import { isPublicDemo, manualResetAllowed, resetAllowed, secureCookies } from "@/lib/deployment";
+import { LockedFieldset, PublicDemoLockNotice } from "@/components/public-demo-lock";
 import { PASSWORD_RULE } from "@/lib/passwords";
 import { FAILURE_WINDOW_MS, MAX_FAILURES } from "@/lib/sign-in-lock";
 import { cn } from "@/lib/utils";
@@ -29,6 +30,8 @@ export default async function SecurityPage() {
   await requirePageAccess();
   await ensureSeeded();
   const demoMode = await isDemoMode();
+  // The public demo locks the sign-in mode (saveSecurity refuses it there).
+  const locked = isPublicDemo();
 
   // Logins still on a password someone else chose (seeded, or set by an
   // administrator), and active logins with no password at all (HMIS-018).
@@ -84,7 +87,9 @@ export default async function SecurityPage() {
 
       <div className="grid max-w-[880px] gap-[20px]">
         <Panel title="Sign-in Mode">
+          {locked && <PublicDemoLockNotice className="mb-[16px]" />}
           <form action={saveSecurity}>
+            <LockedFieldset locked={locked}>
             <div className="grid gap-[12px] md:grid-cols-2">
               {option(
                 "on",
@@ -107,6 +112,7 @@ export default async function SecurityPage() {
               {/* D-43: switching demo mode on asks once, inline (Confirm or Back); every other save sends at once. */}
               <SignInModeSubmit demoMode={demoMode} />
             </div>
+            </LockedFieldset>
           </form>
         </Panel>
 
@@ -149,7 +155,16 @@ export default async function SecurityPage() {
             )}
             {rule("Screen access", "Each role opens its own menu; Administrator opens all")}
             {rule("Session cookie", secureCookies() ? "Secure: sent over HTTPS only" : "Also sent over plain http on this deployment")}
-            {rule("Reset Demo", resetAllowed() ? "Available on this deployment" : "Switched off on this deployment")}
+            {rule(
+              "Reset Demo",
+              locked
+                ? resetAllowed()
+                  ? "Nightly, by the schedule: no Reset Demo button on the public demo"
+                  : "Switched off on this deployment"
+                : manualResetAllowed()
+                  ? "Available on this deployment"
+                  : "Switched off on this deployment"
+            )}
             {rule(
               "Security events",
               <TextLink href="/audit?view=security">Recorded in the Audit Log</TextLink>
