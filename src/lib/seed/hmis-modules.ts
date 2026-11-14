@@ -543,8 +543,11 @@ async function seedPharmacy(db: Db, now: Date, wards: (typeof s.ward.$inferSelec
             ? [{ months: 2, qty: 60 }, { months: 10, qty: 180 }]
             : [{ months: 6, qty: 300 }, { months: 14, qty: 260 }];
 
+      // In turn, awaited: the run-down below needs the first batch's id. (A
+      // forEach with an async callback left it at 0 when the update ran, so no
+      // drug was ever below its reorder level; 14 Nov 2026.)
       let firstBatchId = 0;
-      batches.forEach(async (b, bi) => {
+      for (const [bi, b] of batches.entries()) {
         const batchId = (await db
                 .insert(s.drugBatch)
                 .values({
@@ -555,7 +558,7 @@ async function seedPharmacy(db: Db, now: Date, wards: (typeof s.ward.$inferSelec
                 })
                 .returning({ id: s.drugBatch.id }).then(one))!.id;
         if (bi === 0) firstBatchId = batchId;
-      });
+      }
 
       // One drug is deliberately run down to just below its own reorder level.
       if (i === 4) {
