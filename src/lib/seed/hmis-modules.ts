@@ -511,6 +511,12 @@ const DRUGS: DrugSeed[] = [
   { name: "Inj. Insulin, Human Regular", form: "Injection", strength: "40 IU/ml", rate: 110, reorder: 20 },
   { name: "Tab. Glimepiride", form: "Tablet", strength: "2mg", rate: 3, reorder: 100 },
   { name: "Cap. Rabeprazole + Domperidone", form: "Capsule", strength: "20mg", rate: 6, reorder: 80 },
+  // Stocked so every line the demo seed prescribes (demo-data RX) is exactly one
+  // item here (14 Nov 2026). Appended, so the items above keep their places.
+  { name: "Syp. Paracetamol", form: "Syrup", strength: "125mg/5ml", rate: 38, reorder: 30 },
+  { name: "Inj. Pantoprazole", form: "Injection", strength: "40mg", rate: 55, reorder: 40 },
+  { name: "Inj. Ondansetron", form: "Injection", strength: "4mg", rate: 26, reorder: 40 },
+  { name: "Tab. Ferrous Sulphate + Folic Acid", form: "Tablet", strength: "100mg/0.5mg", rate: 2, reorder: 150 },
 ];
 
 async function seedPharmacy(db: Db, now: Date, wards: (typeof s.ward.$inferSelect)[]): Promise<number[]> {
