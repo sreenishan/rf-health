@@ -1,7 +1,9 @@
 import { cookies } from "next/headers";
 import { eq } from "drizzle-orm";
 import { db, appUser } from "@/lib/db";
-import { ensureSeeded, resetAllowed } from "@/lib/db/bootstrap";
+import { ensureSeeded } from "@/lib/db/bootstrap";
+import { isPublicDemo, manualResetAllowed } from "@/lib/deployment";
+import { PublicDemoBanner } from "@/components/public-demo-banner";
 import { HOSPITAL, ROLE_LABEL } from "@/lib/constants";
 import { Activity, Building2, FileText, ShieldCheck, Users } from "lucide-react";
 import { LoginRightPanel } from "./_picker/right-panel";
@@ -196,12 +198,19 @@ export default async function LoginPage({
 
   // Every active login gets a card, the administrator included (owner
   // decision, 14 Oct 2026). Where Reset Demo is switched off (the default, and
-  // always on production), the administrator's card does not promise it.
+  // always on production), the administrator's card does not promise it. On
+  // the public demo (HMS_PUBLIC_DEMO=1) it says what stays locked there.
+  const publicDemo = isPublicDemo();
+  const adminScope = publicDemo
+    ? "Every screen (clinical records read-only) and the masters; users and sign-in are view-only here"
+    : manualResetAllowed()
+      ? ROLE_SCOPE.admin
+      : "Every screen (clinical records read-only), the masters and user accounts";
   const profiles = users.map((u) => ({
     id: u.id,
     name: u.name,
     roleLabel: ROLE_LABEL[u.role] ?? u.role,
-    scope: u.role === "admin" && !resetAllowed() ? "Every screen (clinical records read-only), the masters and user accounts" : (ROLE_SCOPE[u.role] ?? ""),
+    scope: u.role === "admin" ? adminScope : (ROLE_SCOPE[u.role] ?? ""),
     landing: landingFor(u.role),
   }));
 
@@ -210,6 +219,8 @@ export default async function LoginPage({
       {/* Capped at 1440 x 1180 and centred, so a 4K screen gets a balanced
           window rather than a stretched one. */}
       <div className="mx-auto flex min-h-dvh w-full max-w-[1440px] flex-col px-[16px] sm:px-[32px] lg:h-full lg:max-h-[1180px] lg:min-h-0 lg:px-[40px]">
+        {/* The public demo's banner (HMS_PUBLIC_DEMO=1), flush with the window's top edge; the page gutters are undone around it. */}
+        {publicDemo && <PublicDemoBanner className="-mx-[16px] shrink-0 sm:-mx-[32px] lg:mx-0 lg:rounded-b-[12px] lg:border-x" />}
         {/* Header */}
         <header className="flex h-[64px] shrink-0 items-center justify-between gap-[16px] lg:h-[72px] h-860:h-[56px] h-600:h-[48px]">
           <div className="flex min-w-0 items-center gap-[12px]">
