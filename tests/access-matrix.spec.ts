@@ -572,7 +572,7 @@ test("every page route x every role and signed out: what the role may open rende
 test("every API route x every role and signed out, every method", async ({ browser }) => {
   await discoverIds(browser);
   // The expectations below are per route: a new endpoint must be added here.
-  expect(apiRoutes(), "the API routes").toEqual(["/api/alerts", "/api/patients/[id]/summary", "/api/search"]);
+  expect(apiRoutes(), "the API routes").toEqual(["/api/alerts", "/api/cron/reset-demo", "/api/patients/[id]/summary", "/api/search"]);
   const patientId = ids.get("/patients/[id]")!.path.split("/")[2];
   expect(ids.get("/patients/[id]")!.real, "a patient on record").toBe(true);
 
@@ -625,6 +625,21 @@ test("every API route x every role and signed out, every method", async ({ brows
       const expected = signedIn ? want : 401;
       check(`${s} GET summary of ${label}`, res.status === expected, `${res.status}, expected ${expected}`);
       if (res.status !== 200) check(`${s} summary of ${label} carries no patient`, !("patient" in res.body), JSON.stringify(res.body).slice(0, 80));
+    }
+
+    // The nightly reset (phase 0): no session opens it, signed in or out, as any
+    // role. Without its bearer it answers 401 and carries nothing; a guessed
+    // bearer is refused the same. It takes no write and HEAD never runs it.
+    for (const auth of [undefined, "Bearer guess", "Bearer "]) {
+      const res = await send(r, "/api/cron/reset-demo", auth ? { headers: { Authorization: auth } } : {});
+      const body = await res.text();
+      check(`${s} GET /api/cron/reset-demo (${auth ? "a wrong bearer" : "no bearer"})`, res.status() === 401 && !/RFH\/|\d{10}|"ok"/.test(body), `${res.status()} ${body.slice(0, 80)}`);
+      await res.dispose();
+    }
+    for (const method of ["POST", "PUT", "PATCH", "DELETE", "HEAD"]) {
+      const res = await send(r, "/api/cron/reset-demo", { method, headers: { Origin: new URL(baseURL()).origin }, data: method === "HEAD" ? undefined : "{}" });
+      check(`${s} ${method} /api/cron/reset-demo`, res.status() === 405, String(res.status()));
+      await res.dispose();
     }
 
     // No route takes a write; HEAD answers as GET does; OPTIONS lists methods only.
