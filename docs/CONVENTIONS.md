@@ -239,6 +239,17 @@ workstreams produce one coherent application rather than seven dialects.
 - **Safe by default.** Reset Demo, auto-seeding and non-Secure cookies need an
   explicit environment flag (`@/lib/deployment`); no password is ever written
   in the code (seeded logins use `HMS_SEED_PASSWORD`).
+- **The public demo** (`HMS_PUBLIC_DEMO=1`, owner decision 14 Nov 2026; see
+  README, Public demo). The nightly `GET /api/cron/reset-demo` is the one
+  route that answers without a session (it needs `CRON_SECRET` as its bearer)
+  and runs the same reset as the button (`resetDemoData`, `@/lib/demo-reset`).
+  The actions that could take the demo away from its visitors (`saveUser`,
+  `changePassword`, `saveSecurity`, `saveHospitalProfile`, `clearSignInLock`,
+  and the manual `resetDemo`) call `refuseOnPublicDemo` (`@/lib/public-demo`)
+  straight after their role check; their screens show the form disabled
+  under `<PublicDemoLockNotice>`. A new action that could lock visitors out
+  joins that list. Screens show a request's address masked and its browser
+  summarised (`@/lib/request-display`); what is stored is unchanged.
 - **No dead ends.** Every clickable element does something. No "coming soon",
   no placeholder copy, no screen that renders nothing on the happy path.
 - **Do not build:** audit logs, permission checks, duplicate detection, locking,

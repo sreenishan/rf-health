@@ -45,7 +45,9 @@ internet connection** at runtime; it no longer runs offline.
 |---|---|---|
 | `DATABASE_URL` | `.env.local` locally; Vercel Production (sensitive) | Supabase transaction-pooler connection string (port 6543). Server only. |
 | `HMS_ENV` | Vercel Production, value `production` | Real data here: Reset Demo, auto-seeding and `HMS_SEED_PASSWORD` refused, cookies Secure, no migrations from a request. See Environment safeguards. |
-| `HMS_ALLOW_RESET` | `.env.local` on a demo laptop, value `1` | Offers Reset Demo. Off by default everywhere. |
+| `HMS_ALLOW_RESET` | `.env.local` on a demo laptop, value `1`; the public demo, with `HMS_PUBLIC_DEMO` | Offers Reset Demo. Off by default everywhere. |
+| `HMS_PUBLIC_DEMO` | the public demo's Vercel deployment only, value `1` | The public demo: the nightly reset (with `HMS_ALLOW_RESET=1`, also on production), the banner, and the locked settings. See Public demo. |
+| `CRON_SECRET` | the public demo's Vercel project, a long random value (sensitive) | The bearer the nightly reset requires. Vercel Cron sends it by itself. Unset: the reset route answers 401. |
 | `HMS_ALLOW_SEED` | `.env.local`, value `1`, only to auto-seed an empty database | Seeds an empty database on the first request. Off by default. |
 | `HMS_INSECURE_COOKIES` | only for plain http on another address, value `1` | Cookies without `Secure`. Not needed on `http://localhost`. |
 | `HMS_SEED_PASSWORD` | the environment of whoever seeds or resets | Starting password for seeded logins, changed at first sign-in. Unset: no password. Refused with `HMS_ENV=production`. |
@@ -198,6 +200,46 @@ production deployment) refuses them even then:
   so a production database is seeded without passwords and the administrator
   sets each one.
 - `dev`, `start` and `demo` listen on 127.0.0.1 unless a `:lan` script is used.
+
+## Public demo
+
+The live site doubles as the public demo (owner decision, 14 Nov 2026: reset
+it nightly; the administrator's card on the login page stays, but
+administrator changes are blocked there). `HMS_PUBLIC_DEMO=1` turns it on:
+
+- **Nightly reset.** `vercel.json` schedules `GET /api/cron/reset-demo` at
+  `30 20 * * *` (20:30 UTC, 02:00 IST). The route runs the same reset as the
+  Reset Demo button (every table emptied, the seed run again, relative to
+  now) and records it in the Audit Log as "Demo data reset" by the nightly
+  schedule. It answers 401 unless the request carries
+  `Authorization: Bearer <CRON_SECRET>` (and always while `CRON_SECRET` is
+  unset or empty), and 403 unless reset is allowed: `HMS_ALLOW_RESET=1`, and
+  on a production-marked deployment `HMS_PUBLIC_DEMO=1` as well. Vercel sends
+  the project's `CRON_SECRET` as that bearer by itself; nothing else is
+  needed. On the Hobby plan Vercel runs a daily cron at some point within
+  the hour it is set for, so the reset may happen any time between 02:00
+  and 02:59 IST. A reset seeds without passwords on production
+  (`HMS_SEED_PASSWORD` is refused there and must stay unset): the one-click
+  cards are how visitors sign in.
+- **Locked settings.** The server refuses a change to a login (Users &
+  Roles), a password change (My Account), the sign-in mode (Masters,
+  Security), the hospital profile and clearing a sign-in lock, each with
+  "Not saved. This is a public demo: user, password, sign-in and hospital
+  settings cannot be changed here." and a "Refused on the public demo"
+  security event; those forms are shown disabled. The Reset Demo button is
+  not offered (the schedule resets). Everything else, the other masters and
+  all clinical and billing work, is as on any deployment.
+- **Banner.** "Demo environment. Data resets nightly." on every signed-in
+  screen and on the login page.
+- **Visitor records.** `npx tsx --env-file=.env.prod.local scripts/visitor-patients.ts`
+  lists, read-only, how many patients the seed did not create, with their
+  record ids and creation times only.
+
+Off the public demo (the flag unset), nothing above changes anything.
+
+The Audit Log shows every request's address masked (`203.0.113.x`, or an
+IPv6 address's first three groups then `::x`) and its browser in a few words
+("Chrome on Windows"), on every deployment; the row keeps both as reported.
 
 **Local development** (`.env.local`, next to `DATABASE_URL`): nothing is needed
 to run the app on the dev database. For presentations that use Reset Demo, add:
