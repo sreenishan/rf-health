@@ -14,6 +14,7 @@ import {
   type SecurityCategory,
 } from "@/lib/security-events";
 import { cn, fmtDate, fmtTime } from "@/lib/utils";
+import { browserSummary, maskIp } from "@/lib/request-display";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { ClearFiltersLink } from "@/components/clear-filters-link";
@@ -530,12 +531,14 @@ async function SecurityEvents({ sp, users }: { sp: SearchParams; users: UserOpti
                     <td role="cell" data-label="Details / Source" className={cell(cn(TOP, PROSE), { label: true, full: true })}>
                       <p className="text-body-sm text-ink wrap-anywhere">{r.summary}</p>
                       <ChangeList changes={r.changes} />
+                      {/* Shown masked (privacy, 14 Nov 2026): the address without its last part and the browser in a
+                          few words. The row keeps both as reported (@/lib/request-display). */}
                       <span data-source className="mt-[6px] block font-mono text-caption text-ink-2 wrap-anywhere">
-                        {r.ip ?? "Address not reported"}
+                        {maskIp(r.ip) ?? "Address not reported"}
                       </span>
                       {r.userAgent && (
-                        <span className="mt-[2px] block wrap-anywhere text-caption text-ink-3" title={r.userAgent}>
-                          {r.userAgent.length > 80 ? `${r.userAgent.slice(0, 80)}…` : r.userAgent}
+                        <span data-source-browser className="mt-[2px] block wrap-anywhere text-caption text-ink-3">
+                          {browserSummary(r.userAgent)}
                         </span>
                       )}
                     </td>
