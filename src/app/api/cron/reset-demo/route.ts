@@ -5,8 +5,11 @@ import { resetDemoData } from "@/lib/demo-reset";
 import { recordSecurityEvent, requestSource } from "@/lib/security-log";
 
 export const dynamic = "force-dynamic";
-// The wipe and seed take most of a minute on a cold function.
-export const maxDuration = 60;
+// The wipe and the seed are one transaction of sequential statements (about
+// RESET_STATEMENTS round trips; a few seconds from bom1 to Supabase Mumbai).
+// 300 s leaves wide headroom for a slow night and is within Vercel's limit with
+// Fluid compute (on by default for new projects, Hobby included).
+export const maxDuration = 300;
 
 /**
  * The nightly demo reset (owner decision, 14 Nov 2026), called by Vercel Cron
@@ -38,6 +41,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Reset is switched off on this deployment." }, { status: 403 });
   }
   const source = await requestSource();
+  const t0 = Date.now();
   try {
     // The event is written inside the reset's transaction: the reset and its
     // record commit together, and an answer of 200 means both are there.
@@ -53,12 +57,15 @@ export async function GET(request: Request) {
     if (outcome === "already-running") {
       return NextResponse.json({ error: "A reset is already running. Nothing was changed." }, { status: 409 });
     }
+    console.warn(`[hms] Nightly Reset Demo done in ${Date.now() - t0} ms`);
     return NextResponse.json({ ok: true, at });
   } catch (e) {
     // Rolled back: the data is as it was. The message only, never the request:
     // a failed query's values are already withheld from it (@/lib/db/redact),
     // and a refused HMS_SEED_PASSWORD says so here before anything is wiped.
-    console.error(`[hms] Nightly Reset Demo failed and was rolled back: ${e instanceof Error ? e.message : "unknown error"}`);
+    const cause = (e as { cause?: { code?: unknown; message?: unknown } })?.cause;
+    const why = cause ? ` (${typeof cause.code === "string" ? cause.code : "no code"}: ${typeof cause.message === "string" ? cause.message : "no message"})` : "";
+    console.error(`[hms] Nightly Reset Demo failed and was rolled back after ${Date.now() - t0} ms: ${e instanceof Error ? e.message : "unknown error"}${why}`);
     return NextResponse.json({ error: "Reset failed. Nothing was changed." }, { status: 500 });
   }
 }

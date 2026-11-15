@@ -722,7 +722,7 @@ async function seedInsurance(
     // the screen has something real to point at.
     if (i % 3 === 0) continue;
     const decidedAt = between(addHours(requestedAt, 20), requestedAt, now);
-    const runningBill = (await getBillSummary(r.encounter.id)).patientTotal + (await getBillSummary(r.encounter.id)).payerTotal;
+    const runningBill = (await getBillSummary(r.encounter.id, db)).patientTotal + (await getBillSummary(r.encounter.id, db)).payerTotal;
 
     if (i % 5 === 1) {
       // Partially approved.
@@ -752,7 +752,7 @@ async function seedInsurance(
     .filter((r) => nonCashIds.has(r.payerId));
 
   for (const [i, r] of billedNonCash.entries()) {
-    const claimedAmount = (await getBillSummary(r.encounter.id)).payerTotal;
+    const claimedAmount = (await getBillSummary(r.encounter.id, db)).payerTotal;
     if (claimedAmount <= 0) continue;
 
     const submittedAt = addDays(r.encounter.endedAt ?? now, 1);

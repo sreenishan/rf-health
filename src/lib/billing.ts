@@ -126,9 +126,9 @@ export type BillingContext = {
  * Context
  * ──────────────────────────────────────────────────────────────────────────── */
 
-/** Everything a billing screen needs about who is being billed and by whom. */
-export async function getBillingContext(encounterId: number): Promise<BillingContext | null> {
-  const [row] = await db
+/** Everything a billing screen needs about who is being billed and by whom. `reader`: a transaction to read inside it, else the database. */
+export async function getBillingContext(encounterId: number, reader: Reader = db): Promise<BillingContext | null> {
+  const [row] = await reader
       .select({ encounter, patient, consultant })
       .from(encounter)
       .innerJoin(patient, eq(patient.id, encounter.patientId))
@@ -137,14 +137,14 @@ export async function getBillingContext(encounterId: number): Promise<BillingCon
       .limit(1);
   if (!row) return null;
 
-  const [ep] = await db
+  const [ep] = await reader
       .select({ payer, policyNo: encounterPayer.policyNo })
       .from(encounterPayer)
       .innerJoin(payer, eq(payer.id, encounterPayer.payerId))
       .where(eq(encounterPayer.encounterId, encounterId))
       .limit(1);
 
-  const [adm] = await db
+  const [adm] = await reader
       .select()
       .from(admission)
       .where(eq(admission.encounterId, encounterId))
@@ -154,7 +154,7 @@ export async function getBillingContext(encounterId: number): Promise<BillingCon
   // The bed the patient currently holds (or held last), for the identity strip,
   // and from the stay's occupancies how often they moved bed.
   const stays = adm
-    ? (await db
+    ? (await reader
               .select({ ward, bedNumber: bed.bedNumber })
               .from(bedOccupancy)
               .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
@@ -780,9 +780,9 @@ export type LineReversal = {
   by: string | null;
 };
 
-/** Every reversal on this encounter's bill, oldest first. */
-export async function getLineReversals(encounterId: number): Promise<LineReversal[]> {
-  return await db
+/** Every reversal on this encounter's bill, oldest first. `reader`: a transaction to read inside it, else the database. */
+export async function getLineReversals(encounterId: number, reader: Reader = db): Promise<LineReversal[]> {
+  return await reader
       .select({
         lineId: billLineReversal.billLineId,
         reversalLineId: billLineReversal.reversalLineId,
@@ -842,9 +842,13 @@ export type BillSummary = {
  * sum nets the two: the gross, both shares, and the room differential, which is
  * worked per day at the line's rate times its (negative) qty.
  */
-export async function getBillSummary(encounterId: number): Promise<BillSummary> {
-  const [lines, reversals] = await Promise.all([getPostedLines(encounterId), getLineReversals(encounterId)]);
-  const ctx = await getBillingContext(encounterId);
+export async function getBillSummary(encounterId: number, reader: Reader = db): Promise<BillSummary> {
+  // Side by side on the pool; in turn inside a transaction (the seed, during the one-transaction reset).
+  const [lines, reversals] = await readAll<[BillLine[], LineReversal[]]>(reader, [
+    () => getPostedLines(encounterId, reader),
+    () => getLineReversals(encounterId, reader),
+  ]);
+  const ctx = await getBillingContext(encounterId, reader);
   const p = ctx?.payer ?? SELF_PAY;
 
   let gross = 0;
