@@ -220,7 +220,9 @@ export default async function LoginPage({
           window rather than a stretched one. */}
       <div className="mx-auto flex min-h-dvh w-full max-w-[1440px] flex-col px-[16px] sm:px-[32px] lg:h-full lg:max-h-[1180px] lg:min-h-0 lg:px-[40px]">
         {/* The public demo's banner (HMS_PUBLIC_DEMO=1), flush with the window's top edge; the page gutters are undone around it. */}
-        {publicDemo && <PublicDemoBanner className="-mx-[16px] shrink-0 sm:-mx-[32px] lg:mx-0 lg:rounded-b-[12px] lg:border-x" />}
+        {/* Below lg the page scrolls as a document: a full-width strip. From lg, where the page fits the window,
+            the same words sit as a pill in the header row instead (below), taking no height from the card. */}
+        {publicDemo && <PublicDemoBanner className="-mx-[16px] shrink-0 sm:-mx-[32px] lg:hidden" />}
         {/* Header */}
         <header className="flex h-[64px] shrink-0 items-center justify-between gap-[16px] lg:h-[72px] h-860:h-[56px] h-600:h-[48px]">
           <div className="flex min-w-0 items-center gap-[12px]">
@@ -232,6 +234,7 @@ export default async function LoginPage({
               </p>
             </div>
           </div>
+          {publicDemo && <PublicDemoBanner variant="pill" className="mx-auto hidden lg:flex" />}
           <p className="flex h-[32px] shrink-0 items-center gap-[8px] rounded-full border border-brand-line bg-white px-[12px] text-[12px] font-medium text-brand-ink-2 shadow-[0_1px_2px_rgb(15_29_43/0.04)] sm:text-[13px] h-600:h-[28px]">
             <ShieldCheck size={16} strokeWidth={2} aria-hidden className="text-brand-accent" />
             <span className="hidden min-[400px]:inline">Secure Healthcare Platform</span>

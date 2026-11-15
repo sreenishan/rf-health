@@ -16,7 +16,26 @@ export const PUBLIC_DEMO_BANNER_TEXT = "Demo environment. Data resets nightly.";
  * deployment, not a warning. Server-compatible (no hooks), so both the client
  * shell and the server login page render it.
  */
-export function PublicDemoBanner({ className }: { className?: string }) {
+export function PublicDemoBanner({ className, variant = "strip" }: { className?: string; variant?: "strip" | "pill" }) {
+  if (variant === "pill") {
+    // The login page from lg up, where the page fits the window with no inner
+    // scrollbars: the same words as a pill in its header row, so the banner takes
+    // no height from the sign-in card (nothing clips on a short laptop window).
+    return (
+      <p
+        role="note"
+        aria-label="Demo environment"
+        data-public-demo-banner
+        className={cn(
+          "flex h-[32px] min-w-0 items-center gap-[8px] rounded-full border border-info-border bg-info-soft px-[12px] text-label font-medium text-info h-600:h-[28px]",
+          className
+        )}
+      >
+        <Info size={14} strokeWidth={2} aria-hidden className="shrink-0" />
+        <span className="truncate">{PUBLIC_DEMO_BANNER_TEXT}</span>
+      </p>
+    );
+  }
   return (
     <div role="note" aria-label="Demo environment" data-public-demo-banner className={cn("border-b border-info-border bg-info-soft text-info", className)}>
       <p className="mx-auto flex min-h-[32px] w-full max-w-[1680px] items-center justify-center gap-[8px] px-[16px] py-[6px] text-center text-label font-medium leading-[18px] sm:px-[24px]">
