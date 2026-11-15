@@ -39,7 +39,12 @@ export async function resetDemo() {
   const method = (await getSignedIn())?.method ?? "password";
   const source = await requestSource();
   // Out of band (in resetDemoData): the database's own record of who did this is about to be wiped.
-  const { at } = await resetDemoData(`login ${user.id} (${user.username ?? user.name})`);
+  const { at, outcome } = await resetDemoData(`login ${user.id} (${user.username ?? user.name})`);
+  if (outcome === "already-running") {
+    // Another reset holds the lock: nothing was wiped, this session is intact.
+    await flash("Reset Demo is already running. Nothing was changed; reload in a minute.", "warning");
+    redirect("/dashboard");
+  }
 
   const event = {
     action: "demo.reset" as const,

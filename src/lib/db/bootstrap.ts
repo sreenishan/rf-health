@@ -1,7 +1,7 @@
 import path from "node:path";
 import { getTableName, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { db } from "./index";
+import { db, type Db } from "./index";
 import * as s from "./schema";
 import { ensureUsernames, runSeed } from "@/lib/seed";
 import { seedPassword } from "@/lib/seed/credentials";
@@ -122,11 +122,11 @@ export const WIPE_ORDER = [
   s.specialty,
 ] as const;
 
-async function wipe() {
+async function wipe(writer: Pick<Db, "execute">) {
   // One statement: every demo table emptied and every id restarted at 1, so
   // UHIDs and bill numbers begin again on a fresh demo.
   const names = WIPE_ORDER.map((t) => `"${getTableName(t)}"`).join(", ");
-  await db.execute(sql.raw(`TRUNCATE ${names} RESTART IDENTITY CASCADE`));
+  await writer.execute(sql.raw(`TRUNCATE ${names} RESTART IDENTITY CASCADE`));
 }
 
 /**
@@ -180,15 +180,44 @@ export async function ensureSeeded(): Promise<void> {
 }
 
 /**
- * §6 reset: wipe everything and re-seed in one click. Callers check
- * resetAllowed() first (HMS_ALLOW_RESET=1, never on production).
+ * The key of the transaction-scoped advisory lock one reset holds from its
+ * first statement to its commit (an arbitrary constant, used for nothing else).
  */
-export async function reseed(): Promise<void> {
+export const RESET_LOCK_KEY = 470_118_203;
+
+/** What a reset did: emptied and seeded every table, or nothing because another reset holds the lock. */
+export type ReseedOutcome = "reset" | "already-running";
+
+/**
+ * §6 reset: wipe everything and re-seed in one click. Callers check the
+ * deployment's rule first; this refuses again where reset is not allowed at all
+ * (HMS_ALLOW_RESET=1, and on production HMS_PUBLIC_DEMO=1 too).
+ *
+ * Atomic (14 Nov 2026 review): the TRUNCATE and the whole seed run in ONE
+ * transaction, so a failure anywhere (a dropped connection, a seed error, a
+ * timeout) rolls back to the data as it was; nobody ever sees an empty or
+ * half-seeded demo. The transaction first tries a transaction-scoped advisory
+ * lock (RESET_LOCK_KEY): a reset already running holds it, and a second one
+ * returns "already-running" at once with nothing changed. `inside` runs in the
+ * same transaction after the seed (the nightly schedule records its security
+ * event there, so the event and the reset commit together).
+ */
+export async function reseed(inside?: (tx: Db) => Promise<void>): Promise<ReseedOutcome> {
   if (!resetAllowed()) throw new Error("Reset Demo is switched off on this deployment.");
   // A refused HMS_SEED_PASSWORD stops the reset before anything is wiped.
   seedPassword();
   await migrateOnce();
-  await wipe();
-  await runSeed(db);
-  g.__hmsSeeded = true;
+  const outcome = await db.transaction(async (tx) => {
+    const { rows } = await tx.execute<{ locked: boolean }>(sql`select pg_try_advisory_xact_lock(${RESET_LOCK_KEY}) as locked`);
+    if (!rows[0]?.locked) return "already-running" as const;
+    // The seed's functions take the database; a transaction answers the same
+    // calls, so every one of its statements runs inside this transaction.
+    const writer = tx as unknown as Db;
+    await wipe(writer);
+    await runSeed(writer);
+    if (inside) await inside(writer);
+    return "reset" as const;
+  });
+  if (outcome === "reset") g.__hmsSeeded = true;
+  return outcome;
 }

@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { db } from "@/lib/db";
 import { bearerMatches } from "@/lib/cron-auth";
 import { resetAllowed } from "@/lib/deployment";
 import { resetDemoData } from "@/lib/demo-reset";
@@ -22,9 +21,12 @@ export const maxDuration = 60;
  *        the project's CRON_SECRET as that header by itself.
  *   403  unless this deployment allows a reset (resetAllowed: HMS_ALLOW_RESET=1,
  *        and on a production-marked deployment HMS_PUBLIC_DEMO=1 too).
+ *   409  while another reset is running (its advisory lock is held): nothing
+ *        changed.
  *   200  { ok: true, at } once every table was emptied and seeded again, the
  *        reset recorded as the first security event of the fresh data
- *        ("Demo data reset", done by nobody signed in).
+ *        ("Demo data reset", done by nobody signed in), in one transaction.
+ *   500  the reset failed and was rolled back: the data is as it was.
  *
  * Nothing it logs or answers carries the secret, a header or any record.
  */
@@ -37,21 +39,27 @@ export async function GET(request: Request) {
   }
   const source = await requestSource();
   try {
-    const { at } = await resetDemoData("the nightly schedule");
-    await recordSecurityEvent(db, {
-      action: "demo.reset",
-      actorId: null,
-      summary: `The nightly schedule reset the demo data at ${at}: every table was emptied and seeded again`,
-      changes: [{ field: "Started by", from: null, to: "Nightly schedule" }],
-      source,
-    });
+    // The event is written inside the reset's transaction: the reset and its
+    // record commit together, and an answer of 200 means both are there.
+    const { at, outcome } = await resetDemoData("the nightly schedule", (tx, startedAt) =>
+      recordSecurityEvent(tx, {
+        action: "demo.reset",
+        actorId: null,
+        summary: `The nightly schedule reset the demo data at ${startedAt}: every table was emptied and seeded again`,
+        changes: [{ field: "Started by", from: null, to: "Nightly schedule" }],
+        source,
+      })
+    );
+    if (outcome === "already-running") {
+      return NextResponse.json({ error: "A reset is already running. Nothing was changed." }, { status: 409 });
+    }
     return NextResponse.json({ ok: true, at });
   } catch (e) {
-    // The message only, never the request: a failed query's values are
-    // already withheld from it (@/lib/db/redact), and a refused
-    // HMS_SEED_PASSWORD says so here before anything is wiped.
-    console.error(`[hms] Nightly Reset Demo failed: ${e instanceof Error ? e.message : "unknown error"}`);
-    return NextResponse.json({ error: "Reset failed." }, { status: 500 });
+    // Rolled back: the data is as it was. The message only, never the request:
+    // a failed query's values are already withheld from it (@/lib/db/redact),
+    // and a refused HMS_SEED_PASSWORD says so here before anything is wiped.
+    console.error(`[hms] Nightly Reset Demo failed and was rolled back: ${e instanceof Error ? e.message : "unknown error"}`);
+    return NextResponse.json({ error: "Reset failed. Nothing was changed." }, { status: 500 });
   }
 }
 
