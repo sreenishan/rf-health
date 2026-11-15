@@ -6,7 +6,8 @@ import { recordSecurityEvent, requestSource } from "@/lib/security-log";
 
 export const dynamic = "force-dynamic";
 // The wipe and the seed are one transaction of sequential statements (about
-// RESET_STATEMENTS round trips; a few seconds from bom1 to Supabase Mumbai).
+// 1,400 round trips: 386 s measured on mig_p0 from a laptop at 272 ms per round
+// trip, so a few seconds from bom1 to Supabase Mumbai at 1-3 ms).
 // 300 s leaves wide headroom for a slow night and is within Vercel's limit with
 // Fluid compute (on by default for new projects, Hobby included).
 export const maxDuration = 300;
