@@ -35,7 +35,8 @@ function slot(days: number, fromHour: number, toHour: number): string {
 async function asDoctor(page: Page) {
   await page.goto("/login");
   await page.getByRole("button", { name: /Dr\. Ramesh Varma, Doctor/ }).click();
-  await page.waitForURL(/\/doctor$/);
+  // A doctor lands on the doctor's dashboard (owner approval, 15 Nov 2026).
+  await page.waitForURL(/\/doctor\/dashboard$/);
 }
 
 /**
