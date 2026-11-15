@@ -31,7 +31,7 @@ import { ARRIVED, CANCELLED, SEEN } from "@/app/(app)/appointments/_lib/scheduli
 
 const str = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
 
-/** The screen the form was sent from: a same-origin path only, else the role's own worklist. */
+/** The screen the form was sent from: a same-origin path only, else the role's landing screen (a doctor's is the dashboard). */
 function backTo(fd: FormData, fallback: string): string {
   const to = str(fd, "returnTo");
   return /^\/(?![/\\])[^\\\x00-\x20\x7f]*$/.test(to) ? to : fallback;
