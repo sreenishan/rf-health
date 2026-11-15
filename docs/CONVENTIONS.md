@@ -246,7 +246,9 @@ workstreams produce one coherent application rather than seven dialects.
   The actions that could take the demo away from its visitors (`saveUser`,
   `changePassword`, `saveSecurity`, `saveHospitalProfile`, `clearSignInLock`,
   and the manual `resetDemo`) call `refuseOnPublicDemo` (`@/lib/public-demo`)
-  straight after their role check; their screens show the form disabled
+  straight after their role check (each refusal is a "Refused on the public
+  demo" security event, merged per login and action a minute like every
+  refusal, GAP-090); their screens show the form disabled
   under `<PublicDemoLockNotice>`. A new action that could lock visitors out
   joins that list. Screens show a request's address masked and its browser
   summarised (`@/lib/request-display`); what is stored is unchanged.

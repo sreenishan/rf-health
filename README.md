@@ -44,7 +44,7 @@ internet connection** at runtime; it no longer runs offline.
 | Variable | Where | Purpose |
 |---|---|---|
 | `DATABASE_URL` | `.env.local` locally; Vercel Production (sensitive) | Supabase transaction-pooler connection string (port 6543). Server only. |
-| `HMS_ENV` | Vercel Production, value `production` | Real data here: Reset Demo, auto-seeding and `HMS_SEED_PASSWORD` refused, cookies Secure, no migrations from a request. See Environment safeguards. |
+| `HMS_ENV` | Vercel Production, value `production` | Real data here: Reset Demo (except with `HMS_PUBLIC_DEMO=1` and `HMS_ALLOW_RESET=1`, see Public demo), auto-seeding and `HMS_SEED_PASSWORD` refused, cookies Secure, no migrations from a request. See Environment safeguards. |
 | `HMS_ALLOW_RESET` | `.env.local` on a demo laptop, value `1`; the public demo, with `HMS_PUBLIC_DEMO` | Offers Reset Demo. Off by default everywhere. |
 | `HMS_PUBLIC_DEMO` | the public demo's Vercel deployment only, value `1` | The public demo: the nightly reset (with `HMS_ALLOW_RESET=1`, also on production), the banner, and the locked settings. See Public demo. |
 | `CRON_SECRET` | the public demo's Vercel project, a long random value (sensitive) | The bearer the nightly reset requires. Vercel Cron sends it by itself. Unset: the reset route answers 401. |
@@ -181,7 +181,11 @@ production deployment) refuses them even then:
 
 - **Reset Demo** (empties every table, the audit trail included, and re-seeds)
   is offered only with `HMS_ALLOW_RESET=1`. The action itself refuses without it,
-  whatever the browser sends.
+  whatever the browser sends. On a production-marked deployment it is refused
+  even then, except with `HMS_PUBLIC_DEMO=1` and `HMS_ALLOW_RESET=1` together
+  (the public demo's nightly reset; see Public demo). A reset runs in one
+  transaction under an advisory lock: it completes or changes nothing, and
+  only one runs at a time.
 - **Auto-seeding**: an empty database is seeded on the first request only with
   `HMS_ALLOW_SEED=1`. Otherwise every page shows "RF Health is not set up yet"
   and nothing is created.
@@ -216,7 +220,9 @@ administrator changes are blocked there). `HMS_PUBLIC_DEMO=1` turns it on:
   unset or empty), and 403 unless reset is allowed: `HMS_ALLOW_RESET=1`, and
   on a production-marked deployment `HMS_PUBLIC_DEMO=1` as well. Vercel sends
   the project's `CRON_SECRET` as that bearer by itself; nothing else is
-  needed. On the Hobby plan Vercel runs a daily cron at some point within
+  needed. Vercel runs crons only on the Production deployment, so set
+  `CRON_SECRET`, `HMS_PUBLIC_DEMO` and `HMS_ALLOW_RESET` with Production scope
+  only (never Preview or Development). On the Hobby plan Vercel runs a daily cron at some point within
   the hour it is set for, so the reset may happen any time between 02:00
   and 02:59 IST. A reset seeds without passwords on production
   (`HMS_SEED_PASSWORD` is refused there and must stay unset): the one-click
@@ -226,7 +232,9 @@ administrator changes are blocked there). `HMS_PUBLIC_DEMO=1` turns it on:
   Security), the hospital profile and clearing a sign-in lock, each with
   "Not saved. This is a public demo: user, password, sign-in and hospital
   settings cannot be changed here." and a "Refused on the public demo"
-  security event; those forms are shown disabled. The Reset Demo button is
+  security event (like every refusal, recorded once per login and action a
+  minute: repeats within that minute are refused but not written again);
+  those forms are shown disabled. The Reset Demo button is
   not offered (the schedule resets). Everything else, the other masters and
   all clinical and billing work, is as on any deployment.
 - **Banner.** "Demo environment. Data resets nightly." on every signed-in
