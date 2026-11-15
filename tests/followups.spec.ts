@@ -50,7 +50,9 @@ test("a follow-up is recorded, listed, booked once, and a second booking is refu
   });
 
   await test.step("doctor records a follow-up on the consultation", async () => {
-    await switchRole(page, /Doctor/, /\/doctor$/);
+    await switchRole(page, /Doctor/, /\/doctor\/dashboard$/);
+    // A doctor lands on the dashboard (15 Nov 2026); the queue is one link away.
+    await page.goto("/doctor");
     // The visit just opened is the newest waiting row for this patient.
     // Exact match on the status badge: "Waiting" as a substring also matches "Awaiting vitals".
     const row = page.getByRole("row").filter({ hasText: uhid }).filter({ has: page.getByText("Waiting", { exact: true }) }).last();

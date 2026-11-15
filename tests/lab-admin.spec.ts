@@ -232,7 +232,9 @@ test("a billed visit's uncollected order stays on the lab bench and is collected
   });
 
   await test.step("doctor orders an investigation and signs the note", async () => {
-    await switchRole(page, /Doctor/, /\/doctor$/);
+    await switchRole(page, /Doctor/, /\/doctor\/dashboard$/);
+    // A doctor lands on the dashboard (15 Nov 2026); the queue is one link away.
+    await page.goto("/doctor");
     const row = page
       .getByRole("row")
       .filter({ hasText: uhid })

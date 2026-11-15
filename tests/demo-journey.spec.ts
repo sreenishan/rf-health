@@ -195,7 +195,9 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
 
   /* ── 5 · Doctor consults, orders, prescribes, signs, advises admission ─── */
   await test.step("5 · Doctor: note, two lab orders, a prescription, sign, advise admission", async () => {
-    await switchRole(page, /Doctor/, /\/doctor$/);
+    await switchRole(page, /Doctor/, /\/doctor\/dashboard$/);
+    // A doctor lands on the dashboard (15 Nov 2026); the queue is one link away.
+    await page.goto("/doctor");
 
     await rowFor(page, uhid).getByRole("button", { name: /Open Consultation/ }).click();
     await page.waitForURL(/\/doctor\/consult\/\d+$/);
@@ -386,7 +388,7 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
 
   /* ── 10 · Doctor rounds, orders once more, discharges ──────────────────── */
   await test.step("10 · Doctor: round note, one more lab, discharge", async () => {
-    await switchRole(page, /Doctor/, /\/doctor$/);
+    await switchRole(page, /Doctor/, /\/doctor\/dashboard$/);
     // D-42: the doctor's menu says "Inpatients" (it was "My Inpatients").
     await sidebar(page).getByRole("link", { name: "Inpatients", exact: true }).click();
     await page.waitForURL(/\/doctor\/inpatients$/);

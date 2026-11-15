@@ -87,7 +87,9 @@ test("an imaging order goes to Radiology, not the lab, is billed once, and the n
   });
 
   await test.step("doctor orders an imaging study from the consultation", async () => {
-    await switchRole(page, /Doctor/, /\/doctor$/);
+    await switchRole(page, /Doctor/, /\/doctor\/dashboard$/);
+    // A doctor lands on the dashboard (15 Nov 2026); the queue is one link away.
+    await page.goto("/doctor");
     const row = page
       .getByRole("row")
       .filter({ hasText: uhid })
@@ -172,7 +174,7 @@ test("an imaging order goes to Radiology, not the lab, is billed once, and the n
   await test.step("it is on the patient's investigations, under Imaging", async () => {
     // As the doctor: the billing desk is not shown the record's clinical tabs (need-to-know stage 2,
     // owner 13 Nov 2026), so ?tab=investigations opens its Overview.
-    await switchRole(page, /Doctor/, /\/doctor$/);
+    await switchRole(page, /Doctor/, /\/doctor\/dashboard$/);
     await page.goto(`/patients/${PATIENT_ID}?tab=investigations`);
     const imaging = panel(page, /^Imaging$/);
     // Newest first: the study just ordered heads the table.
@@ -186,7 +188,7 @@ test("a doctor prescribes from the inpatient chart, and its notes name their sig
   /** As the pad lists it from the drug master. */
   const DRUG = "Tab. Pantoprazole 40mg";
   const doctorName = await doctorLoginName(page);
-  await loginAs(page, /, Doctor$/, /\/doctor$/);
+  await loginAs(page, /, Doctor$/, /\/doctor\/dashboard$/);
   await page.goto("/doctor/inpatients");
   // The demo's doctor login signs its own consultant's seeded notes only, so
   // open a patient under that consultant.
