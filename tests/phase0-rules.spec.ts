@@ -269,6 +269,15 @@ test("the reset is one transaction under an advisory lock, and the nightly event
   for (const f of ["src/lib/seed/demo-data.ts", "src/lib/seed/hmis-modules.ts", "src/lib/seed/index.ts"]) {
     expect(read(f), f).not.toMatch(/forEach\(async/);
   }
+  // Every read the seed makes goes through its own handle (the transaction), never the pool: a pooled
+  // read would wait on the reset's TRUNCATE locks until the statement timeout.
+  const hm = read("src/lib/seed/hmis-modules.ts");
+  expect(hm.match(/getBillSummary\([^)]*\)/g)?.every((call) => /, db\)$/.test(call))).toBe(true);
+  for (const f of ["src/lib/seed/demo-data.ts", "src/lib/seed/hmis-modules.ts", "src/lib/seed/index.ts"]) {
+    // A value import of the pool (a type-only `type db` is fine).
+    const names = [...read(f).matchAll(/import \{([^}]*)\} from "@\/lib\/db"/g)].flatMap((m) => m[1].split(",").map((n) => n.trim()));
+    expect(names, f).not.toContain("db");
+  }
   const route = read("src/app/api/cron/reset-demo/route.ts");
   expect(route).toMatch(/resetDemoData\("the nightly schedule", \(tx, startedAt\) =>\s*recordSecurityEvent\(tx,/);
   expect(route).toContain("status: 409");

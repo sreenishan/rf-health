@@ -25,6 +25,11 @@ import { signInAs } from "./support/journey";
  * The planted trigger and its function live only in MIG_SCHEMA and are
  * dropped in the same test. Every statement runs in a transaction with
  * SET LOCAL search_path (never a session SET through the pooler).
+ *
+ * Timeouts are long on purpose: the reset is one transaction of sequential
+ * statements, so its time here is the statement count times this machine's
+ * round trip to the database (about 270 ms from the test laptop, about 1-2 ms
+ * from Vercel's bom1 to Supabase Mumbai).
  */
 
 const SCHEMA = process.env.MIG_SCHEMA ?? "";
@@ -74,10 +79,10 @@ const snapshot = () =>
   });
 
 const cron = (request: import("@playwright/test").APIRequestContext) =>
-  request.get(ROUTE, { headers: { Authorization: `Bearer ${SECRET}` }, failOnStatusCode: false, timeout: 4 * 60_000 });
+  request.get(ROUTE, { headers: { Authorization: `Bearer ${SECRET}` }, failOnStatusCode: false, timeout: 20 * 60_000 });
 
 test("a reset whose seed fails half way answers 500 and leaves every row as it was", async ({ request }) => {
-  test.setTimeout(5 * 60_000);
+  test.setTimeout(25 * 60_000);
   const before = await snapshot();
   expect(before.patients).toBeGreaterThan(0);
   await inSchema(async (c) => {
@@ -98,7 +103,7 @@ test("a reset whose seed fails half way answers 500 and leaves every row as it w
 });
 
 test("two resets at the same moment: one resets, the other is told one is running (409) and changes nothing", async ({ request }) => {
-  test.setTimeout(6 * 60_000);
+  test.setTimeout(25 * 60_000);
   const started = Date.now();
   const [a, b] = await Promise.all([cron(request), cron(request)]);
   const statuses = [a.status(), b.status()].sort();
