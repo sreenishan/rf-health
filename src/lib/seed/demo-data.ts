@@ -1642,7 +1642,7 @@ export async function seedDemoData(db: Db): Promise<void> {
     return new Date(Math.floor(pulledBack / (5 * MIN)) * (5 * MIN));
   };
 
-  ADMISSIONS.forEach(async (a, idx) => {
+  for (const [idx, a] of ADMISSIONS.entries()) {
     const doctor = doctorFor(a.department, a.doctorSlot);
     const bed = bedOf(a.bed);
     const admittedAt = admissionTimestamp(a.dayOfStay, idx);
@@ -1726,7 +1726,7 @@ export async function seedDemoData(db: Db): Promise<void> {
     }
 
     // Lab orders and prescriptions raised on admission.
-    a.labs.forEach(async (test, i) => {
+    for (const [i, test] of a.labs.entries()) {
       await db.insert(s.labOrder)
                 .values({
                   encounterId: enc.id,
@@ -1734,9 +1734,9 @@ export async function seedDemoData(db: Db): Promise<void> {
                   rate: rateOf(test),
                   orderedAt: clampPast(addMinutes(admittedAt, 60 + i * 5), now),
                 });
-    });
+    }
 
-    a.drugs.forEach(async (drug, i) => {
+    for (const [i, drug] of a.drugs.entries()) {
       const r = rxOf(drug);
       await db.insert(s.prescription)
                 .values({
@@ -1748,7 +1748,7 @@ export async function seedDemoData(db: Db): Promise<void> {
                   quantity: r.quantity,
                   orderedAt: clampPast(addMinutes(admittedAt, 90 + i * 4), now),
                 });
-    });
+    }
 
     // Nursing notes: this morning, then last night, then yesterday evening.
     const noteSlots: { at: Date; shift: string }[] = [
@@ -1757,13 +1757,13 @@ export async function seedDemoData(db: Db): Promise<void> {
       { at: dayAt(now, 1, 16, 40), shift: SHIFTS[1] },
     ];
     let written = 0;
-    a.nursing.forEach(async (text, i) => {
+    for (const [i, text] of a.nursing.entries()) {
       const slot = noteSlots[i % noteSlots.length];
-      if (slot.at.getTime() < admittedAt.getTime() || slot.at.getTime() > now.getTime()) return;
+      if (slot.at.getTime() < admittedAt.getTime() || slot.at.getTime() > now.getTime()) continue;
       await db.insert(s.nursingNote)
                 .values({ admissionId: adm.id, note: text, shift: slot.shift, recordedAt: slot.at, recordedBy: nurseId });
       written += 1;
-    });
+    }
     if (written === 0 && a.nursing.length > 0) {
       // Admitted within the last few hours — log the first note against admission.
       const at = clampPast(addMinutes(admittedAt, 70), now);
@@ -1772,12 +1772,12 @@ export async function seedDemoData(db: Db): Promise<void> {
                     .values({ admissionId: adm.id, note: a.nursing[0], shift: SHIFTS[0], recordedAt: at, recordedBy: nurseId });
       }
     }
-  });
+  }
 
   /* ── Today's OPD queue ─────────────────────────────────────────────────── */
   const arrivals = opdArrivalTimes(now, OPD_QUEUE.length);
 
-  OPD_QUEUE.forEach(async (q, i) => {
+  for (const [i, q] of OPD_QUEUE.entries()) {
     const doctor = doctorFor(q.department, q.doctorSlot);
     const startedAt = arrivals[i];
 
@@ -1823,7 +1823,7 @@ export async function seedDemoData(db: Db): Promise<void> {
                 });
     }
 
-    (q.labs ?? []).forEach(async (test, k) => {
+    for (const [k, test] of (q.labs ?? []).entries()) {
       await db.insert(s.labOrder)
                 .values({
                   encounterId: enc.id,
@@ -1831,9 +1831,9 @@ export async function seedDemoData(db: Db): Promise<void> {
                   rate: rateOf(test),
                   orderedAt: clampPast(addMinutes(startedAt, 30 + k * 3), now),
                 });
-    });
+    }
 
-    (q.drugs ?? []).forEach(async (drug, k) => {
+    for (const [k, drug] of (q.drugs ?? []).entries()) {
       const r = rxOf(drug);
       await db.insert(s.prescription)
                 .values({
@@ -1845,8 +1845,8 @@ export async function seedDemoData(db: Db): Promise<void> {
                   quantity: r.quantity,
                   orderedAt: clampPast(addMinutes(startedAt, 35 + k * 3), now),
                 });
-    });
-  });
+    }
+  }
 
   /* ── 3 discharged, fully billed encounters ─────────────────────────────── */
   for (const d of DISCHARGES) {
@@ -1914,7 +1914,7 @@ export async function seedDemoData(db: Db): Promise<void> {
               signed: true,
             });
 
-    d.drugs.forEach(async (drug, i) => {
+    for (const [i, drug] of d.drugs.entries()) {
       const r = rxOf(drug);
       await db.insert(s.prescription)
                 .values({
@@ -1926,7 +1926,7 @@ export async function seedDemoData(db: Db): Promise<void> {
                   quantity: r.quantity,
                   orderedAt: addMinutes(admittedAt, 100 + i * 5),
                 });
-    });
+    }
 
     /* Billing. Shares are computed inline with the money helpers so the
      * printed bill always re-adds exactly: payerShare + patientShare = amount. */
@@ -2005,7 +2005,7 @@ export async function seedDemoData(db: Db): Promise<void> {
     }
 
     // Laboratory — one order, one line, one posting each.
-    d.labs.forEach(async (test, i) => {
+    for (const [i, test] of d.labs.entries()) {
       const order = await db
               .insert(s.labOrder)
               .values({
@@ -2023,7 +2023,7 @@ export async function seedDemoData(db: Db): Promise<void> {
                   sourceId: String(order.id),
                   billLineId: lineId,
                 });
-    });
+    }
 
     for (const p of d.procedures) await addLine("Procedure", p.name, p.qty, rateOf(p.name));
     for (const p of d.pharmacy) await addLine("Pharmacy", p.name, p.qty, rateOf(p.name));
