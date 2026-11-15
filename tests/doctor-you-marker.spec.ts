@@ -110,7 +110,8 @@ test("the administrator sees no You marker", async ({ page }) => {
 test("the rule: the visit's consultant is the login's own consultant", () => {
   const read = (rel: string) => fs.readFileSync(path.join(REPO, rel), "utf8").replace(/\r\n/g, "\n");
   const queue = read("src/app/(app)/doctor/page.tsx");
-  expect(queue).toContain("consultantId: encounter.consultantId,");
+  // The queue's read is shared with the doctor's dashboard (doctor/_lib/queue.ts).
+  expect(read("src/app/(app)/doctor/_lib/queue.ts")).toContain("consultantId: encounter.consultantId,");
   expect(queue).toContain(
     "const mine = (r: (typeof rows)[number]) => user.consultantId !== null && r.consultantId === user.consultantId;"
   );

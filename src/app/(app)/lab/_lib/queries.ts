@@ -304,9 +304,13 @@ const valueWrittenAt = sql<Date>`greatest(${labResult.enteredAt}, (select max(${
  * order listing all of its critical analytes, newest first. The flag is the
  * stored one, recomputed whenever a value is corrected or amended, so a value
  * amended out of the critical range leaves this list. Nothing is capped here;
- * a caller that shows fewer must say how many it left out.
+ * a caller that shows fewer must say how many it left out. `consultantId`
+ * narrows it, in SQL, to the orders on that consultant's visits.
  */
-export async function criticalOrders(since: Date): Promise<CriticalOrder[]> {
+export async function criticalOrders(
+  since: Date,
+  { consultantId }: { consultantId?: number | null } = {}
+): Promise<CriticalOrder[]> {
   const rows = await db
       .select({
         resultId: labResult.id,
@@ -328,7 +332,14 @@ export async function criticalOrders(since: Date): Promise<CriticalOrder[]> {
       .innerJoin(labOrder, eq(labOrder.id, labResult.labOrderId))
       .innerJoin(encounter, eq(encounter.id, labOrder.encounterId))
       .innerJoin(patient, eq(patient.id, encounter.patientId))
-      .where(and(eq(labResult.flag, "critical"), gte(valueWrittenAt, since)))
+      .where(
+        and(
+          eq(labResult.flag, "critical"),
+          gte(valueWrittenAt, since),
+          // The doctor's dashboard: one consultant's visits only (the visit's consultant, as the bell's corrections).
+          consultantId ? eq(encounter.consultantId, consultantId) : undefined
+        )
+      )
       .orderBy(asc(labResult.id));
 
   const byOrder = new Map<number, CriticalOrder>();

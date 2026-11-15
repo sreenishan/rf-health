@@ -26,7 +26,7 @@ function isWaiting(status: string): boolean {
   return i !== -1 && i < CONSULTING_STAGE;
 }
 
-export async function casualtyBoard(now: Date) {
+export async function casualtyBoard(now: Date, { consultantId }: { consultantId?: number | null } = {}) {
   const { start, end } = dayBounds(now);
 
   const rows = await db
@@ -51,13 +51,17 @@ export async function casualtyBoard(now: Date) {
       .innerJoin(patient, eq(encounter.patientId, patient.id))
       .innerJoin(consultant, eq(encounter.consultantId, consultant.id))
       .where(
-        or(
-          and(
-            gte(triage.arrivedAt, start),
-            lt(triage.arrivedAt, end),
-            notInArray(encounter.status, CLOSED_VISIT_STATUSES)
-          ),
-          and(lt(triage.arrivedAt, start), inArray(encounter.status, STILL_TO_BE_SEEN))
+        and(
+          // The doctor's dashboard: one consultant's arrivals only, read in SQL.
+          consultantId ? eq(encounter.consultantId, consultantId) : undefined,
+          or(
+            and(
+              gte(triage.arrivedAt, start),
+              lt(triage.arrivedAt, end),
+              notInArray(encounter.status, CLOSED_VISIT_STATUSES)
+            ),
+            and(lt(triage.arrivedAt, start), inArray(encounter.status, STILL_TO_BE_SEEN))
+          )
         )
       );
 
