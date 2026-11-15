@@ -69,7 +69,7 @@ async function refusalRows(page: Page): Promise<string[]> {
 
 test("the harness gives this test the server's own flags (the banner on /login says which)", async ({ page }) => {
   await page.goto("/login");
-  await expect(page.locator("[data-public-demo-banner]")).toHaveCount(PUBLIC ? 1 : 0);
+  await expect(page.locator("[data-public-demo-banner]:visible")).toHaveCount(PUBLIC ? 1 : 0);
 });
 
 /* ── 0.1 The nightly reset route ─────────────────────────────────────────── */
@@ -126,8 +126,9 @@ test("public demo: the banner on the login page and every signed-in screen, no s
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/login");
-    const banner = page.locator("[data-public-demo-banner]");
-    await expect(banner).toBeVisible();
+    // A strip below lg, a pill in the header row from lg: one of the two is shown.
+    const banner = page.locator("[data-public-demo-banner]:visible");
+    await expect(banner).toHaveCount(1);
     await expect(banner).toHaveText(BANNER);
     await expect(banner).toHaveAttribute("role", "note");
     await expectNoSideways(page, `/login at ${width}`);
@@ -159,6 +160,37 @@ test("public demo: the banner on the login page and every signed-in screen, no s
   await page.setViewportSize({ width: 1440, height: 900 });
   await signInAs(page, "nurse");
   await expect(page.locator("[data-public-demo-banner]")).toHaveText(BANNER);
+});
+
+test("public demo: the login page still fits short laptop windows with the banner, nothing clipped", async ({ page }) => {
+  test.skip(!PUBLIC, "HMS_PUBLIC_DEMO is not set for this server");
+  for (const [width, height] of [[1366, 600], [1280, 640], [1024, 600], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/login");
+    await expect(page.locator("[data-public-demo-banner]:visible")).toHaveText(BANNER);
+    const report = await page.evaluate(() => {
+      const vh = window.innerHeight;
+      const out: string[] = [];
+      if (document.documentElement.scrollHeight > vh + 1) out.push(`page scrolls: ${document.documentElement.scrollHeight} > ${vh}`);
+      if (document.documentElement.scrollWidth > window.innerWidth) out.push("page scrolls sideways");
+      // Every overflow-clipping box holds its content (a scroll list counts too: the design keeps every card in view).
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>("main *, header *"))) {
+        const cs = getComputedStyle(el);
+        if (cs.display === "none" || cs.visibility === "hidden") continue;
+        if (/(hidden|auto|scroll|clip)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1 && el.clientHeight > 2 && el.clientWidth > 2) {
+          out.push(`clipped: <${el.tagName.toLowerCase()} class="${el.className.toString().slice(0, 60)}"> ${el.scrollHeight} > ${el.clientHeight}`);
+        }
+      }
+      // Every button, link and field on the page sits fully inside the window.
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>("main button, main a, main input, main summary, [data-public-demo-banner]"))) {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === "hidden") continue;
+        if (r.top < -0.5 || r.bottom > vh + 0.5) out.push(`outside the window: ${el.tagName.toLowerCase()} "${(el.textContent ?? "").trim().slice(0, 40)}" ${Math.round(r.top)}-${Math.round(r.bottom)}`);
+      }
+      return out;
+    });
+    expect(report, `/login at ${width}x${height}`).toEqual([]);
+  }
 });
 
 /* ── 0.2 Guardrails ──────────────────────────────────────────────────────── */
@@ -331,6 +363,27 @@ test("normal demo use still works: another master saves, the front desk register
     address: "Plot 12, Lake View Colony, Pune",
   });
   expect(p.uhid).toMatch(/^RFH\/\d{4}\/\d{5}$/);
+});
+
+test("a consultant's photo must be a path on this site: another server is refused, nothing saved", async ({ page }) => {
+  await signInAs(page, "admin");
+  await page.goto("/masters/consultants");
+  await page.getByRole("link", { name: /^Edit / }).first().click();
+  await expect(page).toHaveURL(/[?&]edit=\d+/);
+  await page.waitForLoadState("networkidle");
+  const photo = page.locator('input[name="photoUrl"]');
+  const before = await photo.inputValue();
+  await photo.fill("https://tracker.example.com/pixel.png");
+  await page.getByRole("button", { name: "Save Changes" }).click();
+  await expect(page.getByText("Photo URL: give a path on this site, such as /consultants/ramesh-varma.png, or leave it empty. Nothing was saved.").first()).toBeVisible();
+  await page.reload();
+  await expect(page.locator('input[name="photoUrl"]')).toHaveValue(before);
+  // A path on this site still saves.
+  if (before) {
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "Save Changes" }).click();
+    await expect(page.getByText(/saved/i).first()).toBeVisible();
+  }
 });
 
 /* ── 0.4 Privacy ─────────────────────────────────────────────────────────── */

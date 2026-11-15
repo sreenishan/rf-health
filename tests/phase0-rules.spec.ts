@@ -11,6 +11,7 @@ import {
   publicDemoRefusedEvent,
 } from "../src/lib/security-events";
 import { exactStockMatch } from "../src/lib/drug-identity";
+import { isSiteAssetPath } from "../src/lib/asset-path";
 
 /**
  * Phase 0, live-site safety (owner decision, 14 Nov 2026), as pure rules:
@@ -231,4 +232,44 @@ test.describe("the demo seed", () => {
     const unmatched = presets.filter((p) => !exactStockMatch(p, stock));
     expect(unmatched).toEqual(["Respule, Levosalbutamol 0.63 mg"]);
   });
+});
+
+test.describe("a consultant's photo address", () => {
+  test("only a path on this site, never another server", () => {
+    for (const ok of ["/consultants/ramesh-varma.png", "/logo.png", "/brand/rf-health-mark.png", " /consultants/a_b-c.1.jpg "]) {
+      expect(isSiteAssetPath(ok), ok).toBe(true);
+    }
+    for (const bad of [
+      "", null, undefined, "https://tracker.example.com/p.png", "http://x/y.png", "//tracker.example.com/p.png", "/\tracker.example.com/p.png",
+      "javascript:alert(1)", "data:image/png;base64,AAAA", "consultants/a.png", "/consultants/../../etc", "/a//b.png", "/./a.png", "/a b.png", "/a.png?x=1", "/a.png#f",
+    ]) {
+      expect(isSiteAssetPath(bad as string | null | undefined), String(bad)).toBe(false);
+    }
+  });
+
+  test("the seed's photos all pass, saveConsultant refuses others, and Book OPD Visit renders only a site path", () => {
+    const seed = read("src/lib/seed/index.ts");
+    const photos = [...seed.matchAll(/photo: "([^"]+)"/g)].map((m) => m[1]);
+    expect(photos.length).toBeGreaterThan(5);
+    for (const p of photos) expect(isSiteAssetPath(p), p).toBe(true);
+    expect(read("src/app/actions/masters.ts")).toContain("!isSiteAssetPath(values.photoUrl)");
+    expect(read("src/app/(app)/patients/[id]/book-opd/page.tsx")).toContain("c.photoUrl && isSiteAssetPath(c.photoUrl)");
+  });
+});
+
+test("the reset is one transaction under an advisory lock, and the nightly event is written inside it", () => {
+  const boot = read("src/lib/db/bootstrap.ts");
+  const fn = boot.slice(boot.indexOf("export async function reseed("));
+  const tx = fn.indexOf("db.transaction(");
+  expect(tx).toBeGreaterThan(0);
+  expect(fn.indexOf("pg_try_advisory_xact_lock")).toBeGreaterThan(tx);
+  expect(fn.indexOf("await wipe(writer)")).toBeGreaterThan(fn.indexOf("pg_try_advisory_xact_lock"));
+  expect(fn.indexOf("await runSeed(writer)")).toBeGreaterThan(fn.indexOf("await wipe(writer)"));
+  // No seed write is left floating (an un-awaited forEach would run after the commit).
+  for (const f of ["src/lib/seed/demo-data.ts", "src/lib/seed/hmis-modules.ts", "src/lib/seed/index.ts"]) {
+    expect(read(f), f).not.toMatch(/forEach\(async/);
+  }
+  const route = read("src/app/api/cron/reset-demo/route.ts");
+  expect(route).toMatch(/resetDemoData\("the nightly schedule", \(tx, startedAt\) =>\s*recordSecurityEvent\(tx,/);
+  expect(route).toContain("status: 409");
 });

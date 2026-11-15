@@ -154,7 +154,8 @@ const NEAR_MATCHES: { written: string; oldWrongMatch: string; nowStocked?: strin
   { written: "Tab. Metformin 1000 mg", oldWrongMatch: "Tab. Metformin" },
   // Since 14 Nov 2026 the seed stocks these exact products: each resolves to its own item, still never the old wrong one.
   { written: "Inj. Pantoprazole 40 mg (vial)", oldWrongMatch: "Tab. Pantoprazole", nowStocked: "Inj. Pantoprazole 40mg" },
-  { written: "Syrup Paracetamol 125 mg/5 ml (60 ml)", oldWrongMatch: "Syp. Paracetamol", nowStocked: "Syp. Paracetamol 125mg/5ml" },
+  // Stocked too (Syp. Paracetamol 125mg/5ml), but "(60 ml)" reads as a second strength, so this name is no exact match.
+  { written: "Syrup Paracetamol 125 mg/5 ml (60 ml)", oldWrongMatch: "Syp. Paracetamol" },
 ];
 
 for (const c of NEAR_MATCHES) {
@@ -187,7 +188,7 @@ test("the old Pharmacy pick list: stocked names resolve to their own item, the r
   // names; the counter shows the resolved item to the pharmacist, unchosen.
   const expected: Record<string, string | null> = {
     "Tab. Paracetamol 650 mg (strip of 15)": "Tab. Paracetamol 650mg",
-    "Syrup Paracetamol 125 mg/5 ml (60 ml)": "Syp. Paracetamol 125mg/5ml", // stocked since 14 Nov 2026
+    "Syrup Paracetamol 125 mg/5 ml (60 ml)": null, // 125mg/5ml stocked since 14 Nov 2026, but "(60 ml)" reads as a second strength
     "Tab. Pantoprazole 40 mg (strip of 10)": "Tab. Pantoprazole 40mg",
     "Inj. Pantoprazole 40 mg (vial)": "Inj. Pantoprazole 40mg", // stocked since 14 Nov 2026
     "Inj. Ceftriaxone 1 g (vial)": "Inj. Ceftriaxone 1g",
