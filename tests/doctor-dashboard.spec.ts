@@ -311,7 +311,8 @@ test("a critical value before release names the test and patient, never the valu
     await expect(critical).toContainText(RBS);
     await expect(critical).toContainText(patient.uhid);
     await expect(critical).toContainText("awaiting release");
-    await expect(critical).not.toContainText("37");
+    // The value as the lab writes it ("Blood Glucose, Random 37 mg/dL"), not a bare "37" a UHID or time may hold.
+    await expect(critical).not.toContainText(/Glucose[^·]*\b37\b|\b37 mg\/dL/);
     await expect(critical.locator(".text-critical")).toHaveCount(0);
     // Nowhere else on the page either, and not yet a result to review.
     expect(await page.locator("main").innerText()).not.toMatch(/Blood Glucose, Random\s*37/);
@@ -345,7 +346,8 @@ test("a round note a nurse entered is listed to confirm, and leaves the list onc
   const stays = page.locator('table[aria-label="Inpatients"] tr[role="row"]:has(td)');
   const mine = stays.filter({ has: page.locator("[data-you]") });
   const row = (await mine.count()) > 0 ? mine.first() : stays.first();
-  test.skip((await stays.count()) === 0, "no open stay to write a round note on");
+  // The seeded ward always has open stays; none at all is a broken environment, not a reason to skip.
+  expect(await stays.count(), "an open stay to write a round note on").toBeGreaterThan(0);
   const ownStay = (await mine.count()) > 0;
   const chart = (await row.getByRole("link", { name: "Open Chart" }).getAttribute("href")) ?? "";
   const admissionId = chart.match(/\/doctor\/inpatients\/(\d+)$/)?.[1] ?? "";
@@ -469,6 +471,10 @@ test("the 30-day figures equal Reports & MIS and the Surgeries list for the same
   const movement = census?.match(/(\d+) in · (\d+) out/);
   expect(num(movement?.[1]), "admissions").toBe(all["admissions-30"]);
   expect(num(movement?.[2]), "discharges").toBe(all["discharges-30"]);
+  // Mine is part of all: no screen counts admissions or discharges per consultant, so this is the
+  // independent bound (each daily line adds up to its own tile, checked above).
+  for (const f of ["seen-30", "admissions-30", "discharges-30", "surgeries-30"])
+    expect(mine[f], `${f}: mine within all`).toBeLessThanOrEqual(all[f]);
 
   await page.goto(`/dashboard?from=${from}&to=${to}`);
   await pageShown(page);
