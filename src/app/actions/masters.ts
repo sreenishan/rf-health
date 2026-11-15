@@ -34,6 +34,7 @@ import { changedFields, loginSaveEvents, specialtyFieldEvent, type Change } from
 import { clearFailuresIn, lockUsername, recentFailureCount } from "@/lib/sign-in-throttle";
 import { FAILURE_WINDOW_MS, isLocked } from "@/lib/sign-in-lock";
 import { getSpecialty } from "@/lib/specialties";
+import { PHOTO_PATH_REFUSED, isSiteAssetPath } from "@/lib/asset-path";
 import {
   alreadySent,
   alreadySubmitted,
@@ -410,6 +411,12 @@ export async function saveConsultant(formData: FormData): Promise<void> {
     photoUrl: nullable(formData, "photoUrl"),
   };
   if (!values.name || !values.department) done("/masters/consultants", null);
+  // A photo is a path on this site or nothing: an outside address would be
+  // fetched by every visitor's browser on Book OPD Visit (@/lib/asset-path).
+  if (values.photoUrl && !isSiteAssetPath(values.photoUrl)) {
+    await flash(PHOTO_PATH_REFUSED, "error");
+    redirect(id ? `/masters/consultants?edit=${id}` : "/masters/consultants");
+  }
 
   // The department is a specialty from the master. An active one, unless an
   // edit keeps the consultant where they already are.
