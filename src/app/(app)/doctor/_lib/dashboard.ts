@@ -67,10 +67,16 @@ export type Glance = {
   followUpsOverdue: number;
 };
 
-export async function getGlance(now: Date, consultantId: number | null): Promise<Glance> {
+/** The OPD Queue's read for the scope, read once and shared by the glance and the unsigned consultations. */
+export type QueueRead = Awaited<ReturnType<typeof doctorQueueRows>>;
+
+export function readQueue(now: Date, consultantId: number | null): Promise<QueueRead> {
+  return doctorQueueRows(now, consultantId);
+}
+
+export async function getGlance(now: Date, consultantId: number | null, queue: QueueRead): Promise<Glance> {
   const today = startOfDay(now);
-  const [queue, inpatients, surgeries, casualty, appts, followUps] = await Promise.all([
-    doctorQueueRows(now, consultantId),
+  const [inpatients, surgeries, casualty, appts, followUps] = await Promise.all([
     db
       .select({ n: sql<number>`count(*)::int` })
       .from(admission)
@@ -137,10 +143,10 @@ const who = {
 const nurse = alias(appUser, "entered_by_nurse");
 const dictating = alias(consultant, "on_behalf_of");
 
-export async function getActions(now: Date, consultantId: number | null): Promise<Actions> {
+export async function getActions(now: Date, consultantId: number | null, queue: QueueRead): Promise<Actions> {
   const since = new Date(now.getTime() - REVIEW_WINDOW_HOURS * 3_600_000);
 
-  const [critical, releasedRows, reported, awaitingNotes, unsigned, discharges] = await Promise.all([
+  const [critical, releasedRows, reported, awaitingNotes, discharges] = await Promise.all([
     // The header bell's read (criticalOrders), narrowed to the consultant's visits.
     criticalOrders(since, { consultantId }),
 
@@ -157,7 +163,8 @@ export async function getActions(now: Date, consultantId: number | null): Promis
       .innerJoin(labOrder, eq(labOrder.id, labResult.labOrderId))
       .innerJoin(encounter, eq(encounter.id, labOrder.encounterId))
       .innerJoin(patient, eq(patient.id, encounter.patientId))
-      .where(mineOn(encounter.consultantId, consultantId))
+      // The window in WHERE as well as HAVING: a release stamps every row of an order at once.
+      .where(and(gte(labResult.validatedAt, since), mineOn(encounter.consultantId, consultantId)))
       .groupBy(labOrder.id, labOrder.testName, patient.id, patient.name, patient.uhid, patient.age, patient.sex)
       .having(
         and(
@@ -211,15 +218,6 @@ export async function getActions(now: Date, consultantId: number | null): Promis
       )
       .orderBy(asc(clinicalNote.createdAt), asc(clinicalNote.id)),
 
-    // Consultations opened and not yet signed: a note is signed as it is saved, so a
-    // visit still "in consultation" is the unsigned draft the consultation screen shows.
-    db
-      .select({ encounterId: encounter.id, startedAt: encounter.startedAt, department: encounter.department, ...who })
-      .from(encounter)
-      .innerJoin(patient, eq(patient.id, encounter.patientId))
-      .where(and(eq(encounter.status, "in_consultation"), mineOn(encounter.consultantId, consultantId)))
-      .orderBy(asc(encounter.startedAt), asc(encounter.id)),
-
     // Discharge pending, as the bed board says it: the discharge is recorded but the
     // patient still holds the bed (an open occupancy on a discharged stay).
     db
@@ -231,6 +229,23 @@ export async function getActions(now: Date, consultantId: number | null): Promis
       .where(and(isNull(bedOccupancy.toTs), isNotNull(admission.dischargedAt), mineOn(encounter.consultantId, consultantId)))
       .orderBy(asc(admission.dischargedAt), asc(admission.id)),
   ]);
+
+  // Consultations opened and not yet signed, on the OPD Queue as it stands (today's visits and casualty
+  // arrivals still to be seen; the same read, so nothing older and nothing the queue does not list). A note
+  // is signed as it is saved, so a visit still "in consultation" is the unsigned draft the consultation shows.
+  const unsigned = queue.rows
+    .filter((r) => r.status === "in_consultation")
+    .sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime() || a.id - b.id)
+    .map((r) => ({
+      encounterId: r.id,
+      startedAt: r.startedAt,
+      department: r.department,
+      patientId: r.patientId,
+      patientName: r.name,
+      uhid: r.uhid,
+      age: r.age,
+      sex: r.sex,
+    }));
 
   // Laboratory tests only: an older imaging study raised as a lab order is read with imaging.
   const releasedLab = releasedRows.filter((r) => !isImaging(r.testName));

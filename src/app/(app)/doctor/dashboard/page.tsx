@@ -32,7 +32,7 @@ import { HeadingFacts } from "@/components/heading-facts";
 import { ApptStatus } from "../../appointments/_components/ui";
 import { amendedValueText, criticalValueText } from "../../lab/_lib/queries";
 import { dayKey } from "../../reports/_lib/range";
-import { REVIEW_WINDOW_HOURS, SHOWN, getActions, getFigures, getGlance, getSchedule } from "../_lib/dashboard";
+import { REVIEW_WINDOW_HOURS, SHOWN, getActions, getFigures, getGlance, getSchedule, readQueue } from "../_lib/dashboard";
 import { DashSection, FigureTile, GlanceTile, ItemRow, ItemsCard } from "../_components/dashboard-ui";
 
 export const dynamic = "force-dynamic";
@@ -71,12 +71,14 @@ export default async function DoctorDashboardPage({
   const all = linked === null || rawScope === "all";
   const scopeId = all ? null : linked;
 
+  // The OPD Queue's read, once: the glance's OPD counts and the consultations to sign.
+  const queue = readQueue(now, scopeId);
   const [me, glance, actions, schedule, figures] = await Promise.all([
     linked
       ? db.select({ name: consultant.name, department: consultant.department }).from(consultant).where(eq(consultant.id, linked)).then(first)
       : Promise.resolve(undefined),
-    getGlance(now, scopeId),
-    getActions(now, scopeId),
+    queue.then((q) => getGlance(now, scopeId, q)),
+    queue.then((q) => getActions(now, scopeId, q)),
     getSchedule(now, scopeId),
     getFigures(now, scopeId),
   ]);
@@ -90,6 +92,10 @@ export default async function DoctorDashboardPage({
   const dates = `${fmtDate(range.from)} to ${fmtDate(range.to)}`;
 
   const results = actions.released.length + actions.reported.length;
+  // The OPD Queue and Inpatients list every consultant's patients (D-42) and mark the doctor's own "You";
+  // the casualty board lists everyone with no marker. A tile in "mine" scope says so.
+  const marked = (note: string) => (all ? note : `${note} · yours are marked You on the list`);
+  const scheduleDay = `${todayKey}&to=${todayKey}${surgeon}`;
 
   return (
     <div className="flex min-w-0 flex-col gap-section *:mb-0">
@@ -154,17 +160,24 @@ export default async function DoctorDashboardPage({
             figure="opd-waiting"
             label="OPD waiting"
             value={glance.opdWaiting}
-            note="still to be seen today"
+            note={marked("still to be seen today")}
             href="/doctor"
             icon={Hourglass}
             tone="info"
           />
-          <GlanceTile figure="opd-seen" label="OPD seen" value={glance.opdSeen} note="seen today" href="/doctor" icon={Stethoscope} />
+          <GlanceTile
+            figure="opd-seen"
+            label="OPD seen"
+            value={glance.opdSeen}
+            note={marked("seen today")}
+            href="/doctor"
+            icon={Stethoscope}
+          />
           <GlanceTile
             figure="inpatients"
             label={my("My inpatients", "Inpatients")}
             value={glance.inpatients}
-            note="currently admitted"
+            note={marked("currently admitted")}
             href="/doctor/inpatients"
             icon={BedDouble}
           />
@@ -185,7 +198,7 @@ export default async function DoctorDashboardPage({
             figure="casualty-waiting"
             label="Casualty waiting"
             value={glance.casualtyWaiting}
-            note="not yet called in"
+            note={all ? "not yet called in" : "yours, not yet called in · the board lists everyone"}
             href="/emergency"
             icon={Siren}
             tone="warn"
@@ -194,8 +207,9 @@ export default async function DoctorDashboardPage({
             figure="appointments-today"
             label="Appointments today"
             value={glance.appointments}
-            note="booked, arrived or seen"
-            href="/appointments?view=list&range=today"
+            note={all ? "every booking but a cancelled one" : "yours, every booking but a cancelled one · listed below"}
+            // The appointment list has no consultant filter: in "mine" scope the tile opens the doctor's own list here.
+            href={all ? "/appointments?view=list&range=today" : "/doctor/dashboard#appointments-title"}
             icon={CalendarDays}
           />
           <GlanceTile
@@ -363,7 +377,7 @@ export default async function DoctorDashboardPage({
           <ItemsCard
             id="unsigned-title"
             title="Consultations to sign"
-            note="opened, note not yet signed"
+            note="on today's OPD Queue, note not yet signed"
             count={actions.unsigned.length}
             countLabel={`${actions.unsigned.length} unsigned`}
             tone="info"
@@ -456,13 +470,15 @@ export default async function DoctorDashboardPage({
             note="in start order"
             count={glance.surgeriesScheduled + glance.surgeriesCompleted}
             countLabel={`${glance.surgeriesScheduled + glance.surgeriesCompleted} surgeries`}
-            list={{ href: `/surgeries?tab=scheduled&from=${todayKey}&to=${todayKey}${surgeon}`, label: "Surgeries" }}
+            list={[
+              { href: `/surgeries?tab=scheduled&from=${scheduleDay}`, label: "Scheduled" },
+              { href: `/surgeries?tab=completed&from=${scheduleDay}`, label: "Completed" },
+            ]}
             empty="No surgery on today's list."
             emptyIcon={<Scissors />}
             more={{
               count: glance.surgeriesScheduled + glance.surgeriesCompleted - schedule.surgeries.length,
-              href: `/surgeries?tab=scheduled&from=${todayKey}&to=${todayKey}${surgeon}`,
-              what: "today",
+              what: "today, on the Scheduled and Completed lists",
             }}
           >
             {schedule.surgeries.map((s) => (
@@ -492,13 +508,15 @@ export default async function DoctorDashboardPage({
             count={glance.followUpsDueToday + glance.followUpsOverdue}
             countLabel={`${glance.followUpsDueToday + glance.followUpsOverdue} follow-ups due`}
             tone="warn"
-            list={{ href: `/follow-ups?view=overdue${fuConsultant}`, label: "Follow-ups" }}
+            list={[
+              { href: `/follow-ups?view=week&from=${todayKey}&to=${todayKey}${fuConsultant}`, label: "Due today" },
+              { href: `/follow-ups?view=overdue${fuConsultant}`, label: "Overdue" },
+            ]}
             empty="No follow-up is due today or overdue."
             emptyIcon={<CalendarCheck />}
             more={{
               count: glance.followUpsDueToday + glance.followUpsOverdue - schedule.followUps.length,
-              href: `/follow-ups?view=overdue${fuConsultant}`,
-              what: "due or overdue",
+              what: "due today or overdue, on those two lists",
             }}
           >
             {schedule.followUps.map((f) => (

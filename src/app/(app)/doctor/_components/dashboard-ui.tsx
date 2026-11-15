@@ -163,7 +163,8 @@ export function ItemsCard({
   count: number;
   countLabel: string;
   tone?: "neutral" | "info" | "warn" | "critical";
-  list?: { href: string; label: string };
+  /** The list (or lists, one per part of the count) the card is read from. */
+  list?: { href: string; label: string } | { href: string; label: string }[];
   empty: string;
   emptyIcon: React.ReactNode;
   children: React.ReactNode;
@@ -178,7 +179,14 @@ export function ItemsCard({
         title={title}
         note={note}
         leading={<CountBadge count={count} tone={tone} label={countLabel} />}
-        action={list && <CardLink href={list.href}>{list.label}</CardLink>}
+        action={
+          list &&
+          (Array.isArray(list) ? list : [list]).map((l) => (
+            <CardLink key={l.href} href={l.href}>
+              {l.label}
+            </CardLink>
+          ))
+        }
       />
       {count === 0 ? (
         <EmptyState variant="compact" icon={emptyIcon} title={empty} />
