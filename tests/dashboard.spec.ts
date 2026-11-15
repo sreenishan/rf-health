@@ -50,6 +50,12 @@ const panelOf = (page: Page, title: string) =>
   page.locator("section").filter({ has: page.getByRole("heading", { name: title, exact: true }) }).last();
 const reportsPanel = panelOf;
 
+/** A StatValue's figure by its label: the value row right after the label's row, without the note. */
+async function statFigure(scope: Locator, label: string): Promise<string> {
+  const row = scope.locator(".microlabel", { hasText: new RegExp(`^${label}$`) }).first().locator("xpath=../following-sibling::div[1]");
+  return ((await row.textContent()) ?? "").trim();
+}
+
 test("the default dashboard is today, with alerts and four week-long sparklines", async ({ page }) => {
   await signInAsAdmin(page);
   await page.goto("/dashboard");
@@ -81,7 +87,9 @@ test("the 30-day figures equal Reports & MIS for the same dates", async ({ page 
     discharges: await tilePrevious(page, "discharges"),
   };
   const billed = tile(page, "billed-gross");
-  const gross = (await billed.count()) > 0 ? ((await billed.textContent())?.match(/₹[\d,]+/)?.[0] ?? "") : "₹0";
+  // The figure itself, not the cell's whole text: the note ("26 lines · ...") follows the value with no space,
+  // so a pattern over the text read "₹8,240" + "26 lines" as "₹8,24026".
+  const gross = (await billed.count()) > 0 ? await statFigure(billed, "Billed Gross") : "₹0";
 
   // A daily sparkline over the period adds up to its tile. Thirty values are too many to
   // hear in a link's name, so the line is hidden from screen readers and put in words.
@@ -102,8 +110,12 @@ test("the 30-day figures equal Reports & MIS for the same dates", async ({ page 
   const movement = census?.match(/(\d+) in · (\d+) out/);
   expect(num(movement?.[1])).toBe(admissions);
   expect(num(movement?.[2])).toBe(discharges);
-  const revenue = await reportsPanel(page, "Revenue").textContent();
-  expect(revenue?.match(/Billed Gross\s*(₹[\d,]+)/)?.[1] ?? "₹0").toBe(gross);
+  // The Revenue panel streams in after the page is shown: wait for its figures (or its empty state) before
+  // reading, or a panel still loading reads as "₹0".
+  const revenue = reportsPanel(page, "Revenue");
+  await expect(revenue).toContainText(/Billed Gross|No charge was posted/);
+  const reportsGross = (await revenue.locator(".microlabel", { hasText: /^Billed Gross$/ }).count()) > 0 ? await statFigure(revenue, "Billed Gross") : "₹0";
+  expect(reportsGross).toBe(gross);
 
   // "Previous 30 days" is the dashboard's own figure for the 30 days before.
   await page.goto(`/dashboard?from=${shift(from, -30)}&to=${shift(from, -1)}`);

@@ -8,6 +8,8 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input } from "@/components/ui/field";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader, Panel, Stat } from "@/components/ui/panel";
+import { isPublicDemo } from "@/lib/deployment";
+import { LockedFieldset, PublicDemoLockNotice } from "@/components/public-demo-lock";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +40,8 @@ export default async function AccountPage() {
   const signedIn = await getSignedIn();
   if (!signedIn) redirect("/login");
   const { user, passwordChangeRequired } = signedIn;
+  // The public demo locks passwords (changePassword refuses it there).
+  const locked = isPublicDemo();
 
   return (
     <>
@@ -75,7 +79,9 @@ export default async function AccountPage() {
         </Panel>
 
         <Panel title="Change Password">
+          {locked && <PublicDemoLockNotice className="mb-[16px]" />}
           <form action={changePassword}>
+            <LockedFieldset locked={locked}>
             <FieldGrid>
               <Field label="Current password" required span={12}>
                 <Input name="current" type="password" required autoComplete="current-password" />
@@ -93,6 +99,7 @@ export default async function AccountPage() {
                 Change Password
               </SubmitButton>
             </div>
+            </LockedFieldset>
           </form>
         </Panel>
       </div>

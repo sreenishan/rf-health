@@ -134,7 +134,7 @@ export default async function MastersConsultantsPage({
                 <Field label="Registration No." required span={12}>
                   <Input name="regNo" defaultValue={editing?.regNo} required />
                 </Field>
-                <Field label="Photo URL" span={12} hint="Optional. An initial disc shows without one.">
+                <Field label="Photo URL" span={12} hint="Optional. A path on this site, such as /consultants/ramesh-varma.png; an initial disc shows without one.">
                   <Input name="photoUrl" defaultValue={editing?.photoUrl ?? ""} />
                 </Field>
               </FieldGrid>

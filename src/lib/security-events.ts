@@ -17,6 +17,7 @@ export type SecurityCategory =
   | "sign_in"
   | "sign_in_refused"
   | "access_refused"
+  | "public_demo_refused"
   | "users"
   | "passwords"
   | "settings"
@@ -26,6 +27,7 @@ export const SECURITY_CATEGORY_LABEL: Record<SecurityCategory, string> = {
   sign_in: "Sign-ins and sign-outs",
   sign_in_refused: "Refused sign-ins",
   access_refused: "Refused screens and actions",
+  public_demo_refused: "Refused on the public demo",
   users: "User accounts and roles",
   passwords: "Passwords",
   settings: "Security settings and Reset Demo",
@@ -40,6 +42,7 @@ export const SECURITY_ACTIONS = {
   "sign_out": { label: "Signed out", category: "sign_in", tone: "neutral" },
   "access.page_refused": { label: "Screen refused", category: "access_refused", tone: "critical" },
   "access.action_refused": { label: "Action refused", category: "access_refused", tone: "critical" },
+  "access.public_demo_refused": { label: "Refused on the public demo", category: "public_demo_refused", tone: "warn" },
   "user.created": { label: "Login created", category: "users", tone: "ok" },
   "user.updated": { label: "Login details changed", category: "users", tone: "info" },
   "user.role_changed": { label: "Role changed", category: "users", tone: "warn" },
@@ -267,6 +270,49 @@ export function accessRefusedEvent(
       { field: "Sent from", from: null, to: path },
       { field: "Role", from: null, to: role },
       { field: "Allowed roles", from: null, to: allowed },
+    ],
+  };
+}
+
+/* ── The public demo (HMS_PUBLIC_DEMO=1) ────────────────────────────────── */
+
+/**
+ * The actions the public demo refuses (owner decision, 14 Nov 2026): the ones
+ * that could take the demo away from its visitors (a login disabled or its role
+ * changed, a password set, demo mode switched off, the letterhead rewritten, a
+ * sign-in lock cleared) and the manual Reset Demo, which the nightly schedule
+ * does instead. Each names what was refused as the Audit Log says it.
+ */
+export const PUBLIC_DEMO_LOCKED_ACTIONS = {
+  saveUser: "a change to a login in Users & Roles",
+  changePassword: "a password change on My Account",
+  saveSecurity: "a change to the sign-in mode",
+  saveHospitalProfile: "a change to the hospital profile",
+  clearSignInLock: "clearing a sign-in lock",
+  resetDemo: "Reset Demo (the public demo resets nightly)",
+} as const;
+
+export type PublicDemoLockedAction = keyof typeof PUBLIC_DEMO_LOCKED_ACTIONS;
+
+/**
+ * The event a refusal on the public demo records: who (the login and its role)
+ * and which action, deduplicated on the action's name like any refusal
+ * (REFUSAL_REPEAT_MS). Never anything the form held: no name, username,
+ * password, phone or address typed into it.
+ */
+export function publicDemoRefusedEvent(
+  who: { name: string; role: string },
+  action: PublicDemoLockedAction,
+  roleLabel: (role: string) => string
+): { action: SecurityAction; entity: string; summary: string; changes: Change[] } {
+  const role = roleLabel(who.role);
+  return {
+    action: "access.public_demo_refused",
+    entity: action,
+    summary: `${who.name} (${role}) was refused ${PUBLIC_DEMO_LOCKED_ACTIONS[action]}: locked on the public demo`,
+    changes: [
+      { field: "Action", from: null, to: action },
+      { field: "Role", from: null, to: role },
     ],
   };
 }

@@ -172,6 +172,15 @@ function rateOf(name: string): number {
  * Registration dates fan out over roughly the last 18 months (index 0 oldest,
  * the last few registered this week). Each UHID carries its own registration
  * year (IST), so a patient registered in an earlier year carries that year.
+ *
+ * Every phone number is fictional and follows one rule (14 Nov 2026), so no
+ * real person's number is ever on the public demo: a patient's mobile is
+ * 90000 followed by their UHID serial in five digits (9000000001 for serial
+ * 00001), and their attendant's (section 5 and the discharged stays) is 90001
+ * followed by the same serial. Ten digits starting with 9, so it reads as an
+ * Indian mobile number; the screens validate a mobile only as required, so
+ * nothing refuses it. 90000 and 90001 are kept apart from the test-data
+ * generator's 70000 marker (scripts/test-data.ts).
  * ══════════════════════════════════════════════════════════════════════════ */
 
 type PatientSeed = {
@@ -187,66 +196,66 @@ type PatientSeed = {
 const NIL = "Nil known";
 
 const PATIENTS: PatientSeed[] = [
-  { name: "Ramesh Chandra Reddy", age: 58, sex: "M", phone: "9849112478", address: "Flat 3B, Sunrise Apartments, Gandhi Nagar, Pune", bloodGroup: "O+", allergies: NIL },
-  { name: "Lakshmi Prasanna Devi", age: 52, sex: "F", phone: "9885043216", address: "House No. 214, Green Park, Pune", bloodGroup: "B+", allergies: NIL },
-  { name: "Mohammed Abdul Rahman", age: 64, sex: "M", phone: "7702318894", address: "Plot 18, Second Cross, Ashok Nagar, Pune", bloodGroup: "A+", allergies: "Penicillin" },
-  { name: "Fatima Begum", age: 47, sex: "F", phone: "8341776520", address: "Flat 7A, Shanti Residency, Doctors Colony, Pune", bloodGroup: "O+", allergies: NIL },
-  { name: "Srinivas Goud", age: 41, sex: "M", phone: "9963224170", address: "12, Vrindavan Society, Mill Road, Pune", bloodGroup: "B+", allergies: NIL },
-  { name: "Padmavathi Rani", age: 68, sex: "F", phone: "9440815563", address: "House No. 46, Karkhana, Secunderabad", bloodGroup: "AB+", allergies: "Sulpha drugs" },
-  { name: "Joseph Prakash", age: 55, sex: "M", phone: "8919247035", address: "Flat 2C, Gokul Heights, Shivaji Nagar, Pune", bloodGroup: "O-", allergies: NIL },
-  { name: "Sailaja Reddy", age: 33, sex: "F", phone: "6303558172", address: "Plot 91, Fourth Main, Vivek Nagar, Pune", bloodGroup: "A+", allergies: NIL },
-  { name: "Syed Imran Ali", age: 29, sex: "M", phone: "9704136689", address: "House No. 178, Railway Colony, Pune", bloodGroup: "B+", allergies: NIL },
-  { name: "Anuradha Devi", age: 37, sex: "F", phone: "7995410238", address: "Flat 5D, Anand Apartments, Civil Lines, Pune", bloodGroup: "O+", allergies: "Dust, pollen" },
-  { name: "Naresh Kumar Yadav", age: 34, sex: "M", phone: "9848376114", address: "23, Prerana Society, Mill Road, Pune", bloodGroup: "B+", allergies: NIL },
-  { name: "Vijaya Lakshmi Rao", age: 61, sex: "F", phone: "9391208457", address: "House No. 302, New Sarojini Nagar, Pune", bloodGroup: "A+", allergies: NIL },
-  { name: "Prabhakar Rao Deshmukh", age: 58, sex: "M", phone: "8886715390", address: "Flat 1A, Meghdoot Towers, Gandhi Nagar, Pune", bloodGroup: "O+", allergies: NIL },
-  { name: "Ayesha Sultana", age: 27, sex: "F", phone: "9502644781", address: "Plot 37, Third Cross, Market Road, Pune", bloodGroup: "B+", allergies: NIL },
-  { name: "Krishna Murthy Sarma", age: 72, sex: "M", phone: "7013829546", address: "House No. 89, Sarojini Nagar, Pune", bloodGroup: "AB+", allergies: NIL },
-  { name: "Swapna Rani Goud", age: 31, sex: "F", phone: "9866190324", address: "Flat 4B, Sai Krupa, Subhash Nagar, Pune", bloodGroup: "O+", allergies: NIL },
-  { name: "Mirza Aslam Baig", age: 45, sex: "M", phone: "8790451267", address: "58, Ganesh Nagar Society, New Town, Pune", bloodGroup: "A+", allergies: NIL },
-  { name: "Nasreen Fatima", age: 39, sex: "F", phone: "9573308914", address: "House No. 131, Sector 5, Pune", bloodGroup: "B-", allergies: NIL },
-  { name: "Bhaskar Reddy Kalvala", age: 49, sex: "M", phone: "6281470935", address: "Flat 8C, Silver Oak, Church Street, Pune", bloodGroup: "O+", allergies: NIL },
-  { name: "Sridevi Anumolu", age: 44, sex: "F", phone: "9440027618", address: "Plot 62, First Main, Padmarao Nagar, Secunderabad", bloodGroup: "A+", allergies: NIL },
-  { name: "Mahesh Babu Chowdary", age: 38, sex: "M", phone: "9701853492", address: "Flat 3B, Sunrise Apartments, Patel Nagar, Pune", bloodGroup: "B+", allergies: NIL },
-  { name: "Rukhsana Begum", age: 56, sex: "F", phone: "8500916743", address: "House No. 214, Doctors Colony, Pune", bloodGroup: "O+", allergies: NIL },
-  { name: "Daniel Raju Bhukya", age: 42, sex: "M", phone: "7386204159", address: "Plot 18, Second Cross, Riverside, Pune", bloodGroup: "A-", allergies: NIL },
-  { name: "Grace Rani Samuel", age: 35, sex: "F", phone: "9848562037", address: "Flat 7A, Shanti Residency, Old Town, Pune", bloodGroup: "O+", allergies: NIL },
-  { name: "Venkateswara Rao Peddi", age: 66, sex: "M", phone: "9959317084", address: "12, Vrindavan Society, MG Road, Pune", bloodGroup: "B+", allergies: NIL },
-  { name: "Kavitha Rani Bandaru", age: 30, sex: "F", phone: "9032845716", address: "House No. 46, Park Street, Pune", bloodGroup: "A+", allergies: NIL },
-  { name: "Shaik Mahaboob Basha", age: 51, sex: "M", phone: "8332069451", address: "Flat 2C, Gokul Heights, Lake View Colony, Pune", bloodGroup: "O+", allergies: "Ibuprofen" },
-  { name: "Sunitha Reddy Vemula", age: 28, sex: "F", phone: "9985470163", address: "Plot 91, Fourth Main, Mill Road, Pune", bloodGroup: "B+", allergies: NIL },
-  { name: "Anil Kumar Reddy", age: 46, sex: "M", phone: "7799130852", address: "House No. 178, Industrial Estate, Pune", bloodGroup: "AB+", allergies: NIL },
-  { name: "Meenakshi Sundari", age: 63, sex: "F", phone: "9490627384", address: "Flat 5D, Anand Apartments, Nehru Nagar, Pune", bloodGroup: "O+", allergies: NIL },
-  { name: "Sai Teja Kondapalli", age: 24, sex: "M", phone: "8919650274", address: "23, Prerana Society, Mill Road, Pune", bloodGroup: "A+", allergies: NIL },
-  { name: "Divya Sree Pothuri", age: 26, sex: "F", phone: "9666142803", address: "House No. 302, Civil Lines, Pune", bloodGroup: "B+", allergies: NIL },
-  { name: "Mohammed Ghouse Pasha", age: 59, sex: "M", phone: "7013495728", address: "Flat 1A, Meghdoot Towers, Sector 11, Pune", bloodGroup: "O+", allergies: NIL },
-  { name: "Zainab Khatoon", age: 33, sex: "F", phone: "9848201956", address: "Plot 37, Third Cross, Ashok Nagar, Pune", bloodGroup: "A+", allergies: NIL },
-  { name: "Karthik Reddy Sangepu", age: 36, sex: "M", phone: "9573816420", address: "House No. 89, Subhash Nagar, Pune", bloodGroup: "O+", allergies: NIL },
-  { name: "Sravanthi Yalamanchili", age: 29, sex: "F", phone: "8801347659", address: "Flat 4B, Sai Krupa, Teachers Colony, Pune", bloodGroup: "B+", allergies: NIL },
-  { name: "Nagarjuna Rao Bollam", age: 53, sex: "M", phone: "6302975184", address: "58, Ganesh Nagar Society, New Colony, Pune", bloodGroup: "A+", allergies: NIL },
-  { name: "Jyothi Lakshmi Nalla", age: 48, sex: "F", phone: "9440583017", address: "House No. 131, Old Doctors Colony, Pune", bloodGroup: "O+", allergies: NIL },
-  { name: "Uday Kiran Muppidi", age: 27, sex: "M", phone: "9885621304", address: "Flat 8C, Silver Oak, Vivek Nagar, Pune", bloodGroup: "B+", allergies: NIL },
-  { name: "Pushpa Latha Gone", age: 57, sex: "F", phone: "7893042561", address: "Plot 62, First Main, Sarojini Nagar, Pune", bloodGroup: "A+", allergies: NIL },
-  { name: "Abdul Kareem Siddiqui", age: 70, sex: "M", phone: "9502187634", address: "Flat 3B, Sunrise Apartments, Hill Road, Pune", bloodGroup: "O+", allergies: NIL },
-  { name: "Sameena Banu", age: 25, sex: "F", phone: "8464379015", address: "House No. 214, New Town, Pune", bloodGroup: "B+", allergies: NIL },
-  { name: "Immanuel Prasad Rayapati", age: 44, sex: "M", phone: "9704558231", address: "Plot 18, Second Cross, Sainikpuri, Secunderabad", bloodGroup: "A+", allergies: NIL },
-  { name: "Esther Vijaya Kumari", age: 38, sex: "F", phone: "9346702815", address: "Flat 7A, Shanti Residency, College Road, Pune", bloodGroup: "O+", allergies: NIL },
-  { name: "Harsha Vardhan Reddy", age: 32, sex: "M", phone: "7981345620", address: "12, Vrindavan Society, Patel Nagar, Pune", bloodGroup: "AB+", allergies: NIL },
-  { name: "Shanthi Kumari Adepu", age: 65, sex: "F", phone: "9866037452", address: "House No. 46, New Colony, Pune", bloodGroup: "B+", allergies: NIL },
-  { name: "Aarav Reddy Kalluri", age: 0, sex: "M", phone: "8790264913", address: "Flat 2C, Gokul Heights, Laxmi Nagar, Pune", bloodGroup: "O+", allergies: NIL },
-  { name: "Zoya Fatima", age: 6, sex: "F", phone: "9391740568", address: "Plot 91, Fourth Main, Anand Nagar, Pune", bloodGroup: "A+", allergies: NIL },
-  { name: "Sai Nithin Goud", age: 8, sex: "M", phone: "6305118479", address: "House No. 178, Alwal, Secunderabad", bloodGroup: "B+", allergies: NIL },
-  { name: "Aaradhya Chowdary", age: 4, sex: "F", phone: "9959204837", address: "Flat 5D, Anand Apartments, Station Road, Pune", bloodGroup: "O+", allergies: NIL },
-  { name: "Ayaan Khan", age: 2, sex: "M", phone: "9848630275", address: "23, Prerana Society, Kamala Nagar, Pune", bloodGroup: "A+", allergies: NIL },
-  { name: "Joshua Raj Kommu", age: 11, sex: "M", phone: "8332714096", address: "House No. 302, Marredpally, Secunderabad", bloodGroup: "O+", allergies: "Peanuts" },
-  { name: "Vihaan Kotha", age: 5, sex: "M", phone: "9985063418", address: "Flat 1A, Meghdoot Towers, Garden Colony, Pune", bloodGroup: "B+", allergies: NIL },
-  { name: "Nithya Sri Vadlamudi", age: 13, sex: "F", phone: "7702489153", address: "Plot 37, Third Cross, Indira Nagar, Pune", bloodGroup: "A+", allergies: NIL },
-  { name: "Ramadevi Konda", age: 74, sex: "F", phone: "9440362708", address: "House No. 89, West Marredpally, Secunderabad", bloodGroup: "O+", allergies: NIL },
-  { name: "Satyanarayana Murthy Ghanta", age: 79, sex: "M", phone: "9705871462", address: "Flat 4B, Sai Krupa, Model Town, Pune", bloodGroup: "B+", allergies: NIL },
-  { name: "Keerthi Priya Dandu", age: 23, sex: "F", phone: "8919038645", address: "58, Ganesh Nagar Society, Bank Colony, Pune", bloodGroup: "A+", allergies: NIL },
-  { name: "Vamshi Krishna Bandi", age: 35, sex: "M", phone: "9573194082", address: "House No. 131, Bowenpally, Secunderabad", bloodGroup: "O+", allergies: NIL },
-  { name: "Anusha Reddy Chinta", age: 29, sex: "F", phone: "6281735940", address: "Flat 8C, Silver Oak, Rajaji Nagar, Pune", bloodGroup: "B+", allergies: NIL },
-  { name: "Mohammed Ilyas Khan", age: 40, sex: "M", phone: "9848904317", address: "Plot 62, First Main, Vijay Nagar, Pune", bloodGroup: "A+", allergies: NIL },
+  { name: "Ramesh Chandra Reddy", age: 58, sex: "M", phone: "9000000001", address: "Flat 3B, Sunrise Apartments, Gandhi Nagar, Pune", bloodGroup: "O+", allergies: NIL },
+  { name: "Lakshmi Prasanna Devi", age: 52, sex: "F", phone: "9000000002", address: "House No. 214, Green Park, Pune", bloodGroup: "B+", allergies: NIL },
+  { name: "Mohammed Abdul Rahman", age: 64, sex: "M", phone: "9000000003", address: "Plot 18, Second Cross, Ashok Nagar, Pune", bloodGroup: "A+", allergies: "Penicillin" },
+  { name: "Fatima Begum", age: 47, sex: "F", phone: "9000000004", address: "Flat 7A, Shanti Residency, Doctors Colony, Pune", bloodGroup: "O+", allergies: NIL },
+  { name: "Srinivas Goud", age: 41, sex: "M", phone: "9000000005", address: "12, Vrindavan Society, Mill Road, Pune", bloodGroup: "B+", allergies: NIL },
+  { name: "Padmavathi Rani", age: 68, sex: "F", phone: "9000000006", address: "House No. 46, Karkhana, Secunderabad", bloodGroup: "AB+", allergies: "Sulpha drugs" },
+  { name: "Joseph Prakash", age: 55, sex: "M", phone: "9000000007", address: "Flat 2C, Gokul Heights, Shivaji Nagar, Pune", bloodGroup: "O-", allergies: NIL },
+  { name: "Sailaja Reddy", age: 33, sex: "F", phone: "9000000008", address: "Plot 91, Fourth Main, Vivek Nagar, Pune", bloodGroup: "A+", allergies: NIL },
+  { name: "Syed Imran Ali", age: 29, sex: "M", phone: "9000000009", address: "House No. 178, Railway Colony, Pune", bloodGroup: "B+", allergies: NIL },
+  { name: "Anuradha Devi", age: 37, sex: "F", phone: "9000000010", address: "Flat 5D, Anand Apartments, Civil Lines, Pune", bloodGroup: "O+", allergies: "Dust, pollen" },
+  { name: "Naresh Kumar Yadav", age: 34, sex: "M", phone: "9000000011", address: "23, Prerana Society, Mill Road, Pune", bloodGroup: "B+", allergies: NIL },
+  { name: "Vijaya Lakshmi Rao", age: 61, sex: "F", phone: "9000000012", address: "House No. 302, New Sarojini Nagar, Pune", bloodGroup: "A+", allergies: NIL },
+  { name: "Prabhakar Rao Deshmukh", age: 58, sex: "M", phone: "9000000013", address: "Flat 1A, Meghdoot Towers, Gandhi Nagar, Pune", bloodGroup: "O+", allergies: NIL },
+  { name: "Ayesha Sultana", age: 27, sex: "F", phone: "9000000014", address: "Plot 37, Third Cross, Market Road, Pune", bloodGroup: "B+", allergies: NIL },
+  { name: "Krishna Murthy Sarma", age: 72, sex: "M", phone: "9000000015", address: "House No. 89, Sarojini Nagar, Pune", bloodGroup: "AB+", allergies: NIL },
+  { name: "Swapna Rani Goud", age: 31, sex: "F", phone: "9000000016", address: "Flat 4B, Sai Krupa, Subhash Nagar, Pune", bloodGroup: "O+", allergies: NIL },
+  { name: "Mirza Aslam Baig", age: 45, sex: "M", phone: "9000000017", address: "58, Ganesh Nagar Society, New Town, Pune", bloodGroup: "A+", allergies: NIL },
+  { name: "Nasreen Fatima", age: 39, sex: "F", phone: "9000000018", address: "House No. 131, Sector 5, Pune", bloodGroup: "B-", allergies: NIL },
+  { name: "Bhaskar Reddy Kalvala", age: 49, sex: "M", phone: "9000000019", address: "Flat 8C, Silver Oak, Church Street, Pune", bloodGroup: "O+", allergies: NIL },
+  { name: "Sridevi Anumolu", age: 44, sex: "F", phone: "9000000020", address: "Plot 62, First Main, Padmarao Nagar, Secunderabad", bloodGroup: "A+", allergies: NIL },
+  { name: "Mahesh Babu Chowdary", age: 38, sex: "M", phone: "9000000021", address: "Flat 3B, Sunrise Apartments, Patel Nagar, Pune", bloodGroup: "B+", allergies: NIL },
+  { name: "Rukhsana Begum", age: 56, sex: "F", phone: "9000000022", address: "House No. 214, Doctors Colony, Pune", bloodGroup: "O+", allergies: NIL },
+  { name: "Daniel Raju Bhukya", age: 42, sex: "M", phone: "9000000023", address: "Plot 18, Second Cross, Riverside, Pune", bloodGroup: "A-", allergies: NIL },
+  { name: "Grace Rani Samuel", age: 35, sex: "F", phone: "9000000024", address: "Flat 7A, Shanti Residency, Old Town, Pune", bloodGroup: "O+", allergies: NIL },
+  { name: "Venkateswara Rao Peddi", age: 66, sex: "M", phone: "9000000025", address: "12, Vrindavan Society, MG Road, Pune", bloodGroup: "B+", allergies: NIL },
+  { name: "Kavitha Rani Bandaru", age: 30, sex: "F", phone: "9000000026", address: "House No. 46, Park Street, Pune", bloodGroup: "A+", allergies: NIL },
+  { name: "Shaik Mahaboob Basha", age: 51, sex: "M", phone: "9000000027", address: "Flat 2C, Gokul Heights, Lake View Colony, Pune", bloodGroup: "O+", allergies: "Ibuprofen" },
+  { name: "Sunitha Reddy Vemula", age: 28, sex: "F", phone: "9000000028", address: "Plot 91, Fourth Main, Mill Road, Pune", bloodGroup: "B+", allergies: NIL },
+  { name: "Anil Kumar Reddy", age: 46, sex: "M", phone: "9000000029", address: "House No. 178, Industrial Estate, Pune", bloodGroup: "AB+", allergies: NIL },
+  { name: "Meenakshi Sundari", age: 63, sex: "F", phone: "9000000030", address: "Flat 5D, Anand Apartments, Nehru Nagar, Pune", bloodGroup: "O+", allergies: NIL },
+  { name: "Sai Teja Kondapalli", age: 24, sex: "M", phone: "9000000031", address: "23, Prerana Society, Mill Road, Pune", bloodGroup: "A+", allergies: NIL },
+  { name: "Divya Sree Pothuri", age: 26, sex: "F", phone: "9000000032", address: "House No. 302, Civil Lines, Pune", bloodGroup: "B+", allergies: NIL },
+  { name: "Mohammed Ghouse Pasha", age: 59, sex: "M", phone: "9000000033", address: "Flat 1A, Meghdoot Towers, Sector 11, Pune", bloodGroup: "O+", allergies: NIL },
+  { name: "Zainab Khatoon", age: 33, sex: "F", phone: "9000000034", address: "Plot 37, Third Cross, Ashok Nagar, Pune", bloodGroup: "A+", allergies: NIL },
+  { name: "Karthik Reddy Sangepu", age: 36, sex: "M", phone: "9000000035", address: "House No. 89, Subhash Nagar, Pune", bloodGroup: "O+", allergies: NIL },
+  { name: "Sravanthi Yalamanchili", age: 29, sex: "F", phone: "9000000036", address: "Flat 4B, Sai Krupa, Teachers Colony, Pune", bloodGroup: "B+", allergies: NIL },
+  { name: "Nagarjuna Rao Bollam", age: 53, sex: "M", phone: "9000000037", address: "58, Ganesh Nagar Society, New Colony, Pune", bloodGroup: "A+", allergies: NIL },
+  { name: "Jyothi Lakshmi Nalla", age: 48, sex: "F", phone: "9000000038", address: "House No. 131, Old Doctors Colony, Pune", bloodGroup: "O+", allergies: NIL },
+  { name: "Uday Kiran Muppidi", age: 27, sex: "M", phone: "9000000039", address: "Flat 8C, Silver Oak, Vivek Nagar, Pune", bloodGroup: "B+", allergies: NIL },
+  { name: "Pushpa Latha Gone", age: 57, sex: "F", phone: "9000000040", address: "Plot 62, First Main, Sarojini Nagar, Pune", bloodGroup: "A+", allergies: NIL },
+  { name: "Abdul Kareem Siddiqui", age: 70, sex: "M", phone: "9000000041", address: "Flat 3B, Sunrise Apartments, Hill Road, Pune", bloodGroup: "O+", allergies: NIL },
+  { name: "Sameena Banu", age: 25, sex: "F", phone: "9000000042", address: "House No. 214, New Town, Pune", bloodGroup: "B+", allergies: NIL },
+  { name: "Immanuel Prasad Rayapati", age: 44, sex: "M", phone: "9000000043", address: "Plot 18, Second Cross, Sainikpuri, Secunderabad", bloodGroup: "A+", allergies: NIL },
+  { name: "Esther Vijaya Kumari", age: 38, sex: "F", phone: "9000000044", address: "Flat 7A, Shanti Residency, College Road, Pune", bloodGroup: "O+", allergies: NIL },
+  { name: "Harsha Vardhan Reddy", age: 32, sex: "M", phone: "9000000045", address: "12, Vrindavan Society, Patel Nagar, Pune", bloodGroup: "AB+", allergies: NIL },
+  { name: "Shanthi Kumari Adepu", age: 65, sex: "F", phone: "9000000046", address: "House No. 46, New Colony, Pune", bloodGroup: "B+", allergies: NIL },
+  { name: "Aarav Reddy Kalluri", age: 0, sex: "M", phone: "9000000047", address: "Flat 2C, Gokul Heights, Laxmi Nagar, Pune", bloodGroup: "O+", allergies: NIL },
+  { name: "Zoya Fatima", age: 6, sex: "F", phone: "9000000048", address: "Plot 91, Fourth Main, Anand Nagar, Pune", bloodGroup: "A+", allergies: NIL },
+  { name: "Sai Nithin Goud", age: 8, sex: "M", phone: "9000000049", address: "House No. 178, Alwal, Secunderabad", bloodGroup: "B+", allergies: NIL },
+  { name: "Aaradhya Chowdary", age: 4, sex: "F", phone: "9000000050", address: "Flat 5D, Anand Apartments, Station Road, Pune", bloodGroup: "O+", allergies: NIL },
+  { name: "Ayaan Khan", age: 2, sex: "M", phone: "9000000051", address: "23, Prerana Society, Kamala Nagar, Pune", bloodGroup: "A+", allergies: NIL },
+  { name: "Joshua Raj Kommu", age: 11, sex: "M", phone: "9000000052", address: "House No. 302, Marredpally, Secunderabad", bloodGroup: "O+", allergies: "Peanuts" },
+  { name: "Vihaan Kotha", age: 5, sex: "M", phone: "9000000053", address: "Flat 1A, Meghdoot Towers, Garden Colony, Pune", bloodGroup: "B+", allergies: NIL },
+  { name: "Nithya Sri Vadlamudi", age: 13, sex: "F", phone: "9000000054", address: "Plot 37, Third Cross, Indira Nagar, Pune", bloodGroup: "A+", allergies: NIL },
+  { name: "Ramadevi Konda", age: 74, sex: "F", phone: "9000000055", address: "House No. 89, West Marredpally, Secunderabad", bloodGroup: "O+", allergies: NIL },
+  { name: "Satyanarayana Murthy Ghanta", age: 79, sex: "M", phone: "9000000056", address: "Flat 4B, Sai Krupa, Model Town, Pune", bloodGroup: "B+", allergies: NIL },
+  { name: "Keerthi Priya Dandu", age: 23, sex: "F", phone: "9000000057", address: "58, Ganesh Nagar Society, Bank Colony, Pune", bloodGroup: "A+", allergies: NIL },
+  { name: "Vamshi Krishna Bandi", age: 35, sex: "M", phone: "9000000058", address: "House No. 131, Bowenpally, Secunderabad", bloodGroup: "O+", allergies: NIL },
+  { name: "Anusha Reddy Chinta", age: 29, sex: "F", phone: "9000000059", address: "Flat 8C, Silver Oak, Rajaji Nagar, Pune", bloodGroup: "B+", allergies: NIL },
+  { name: "Mohammed Ilyas Khan", age: 40, sex: "M", phone: "9000000060", address: "Plot 62, First Main, Vijay Nagar, Pune", bloodGroup: "A+", allergies: NIL },
 ];
 
 /** Fixed jitter so registrations do not fall on a perfectly even ladder. */
@@ -276,14 +285,14 @@ const RX: Record<string, RxPreset> = {
   "Inj. Tramadol 50 mg": { dose: "50 mg IV", frequency: "SOS for pain", duration: "3 days", quantity: 6 },
   "Inj. Ondansetron 4 mg": { dose: "4 mg IV", frequency: "8th hourly SOS", duration: "2 days", quantity: 6 },
   "IV Fluid, Ringer Lactate 500 ml": { dose: "500 ml", frequency: "8th hourly", duration: "2 days", quantity: 6 },
-  "IV Fluid, Normal Saline 0.9% 500 ml": { dose: "500 ml", frequency: "12th hourly", duration: "2 days", quantity: 4 },
+  "IV Fluid, Normal Saline 500 ml": { dose: "500 ml", frequency: "12th hourly", duration: "2 days", quantity: 4 },
   "Tab. Metformin 500 mg": { dose: "500 mg", frequency: "1-0-1 after food", duration: "30 days", quantity: 60 },
   "Tab. Amlodipine 5 mg": { dose: "5 mg", frequency: "1-0-0", duration: "30 days", quantity: 30 },
-  "Tab. Calcium + Vitamin D3": { dose: "500 mg", frequency: "0-0-1", duration: "30 days", quantity: 30 },
-  "Tab. Iron + Folic Acid": { dose: "1 tablet", frequency: "0-1-0 after food", duration: "30 days", quantity: 30 },
-  "ORS Sachet (WHO Formula)": { dose: "1 sachet in 1 litre water", frequency: "After every loose stool", duration: "3 days", quantity: 10 },
+  "Tab. Calcium + Vitamin D3 500 mg": { dose: "500 mg", frequency: "0-0-1", duration: "30 days", quantity: 30 },
+  "Tab. Ferrous Sulphate + Folic Acid 100 mg/0.5 mg": { dose: "1 tablet", frequency: "0-1-0 after food", duration: "30 days", quantity: 30 },
+  "Sachet, ORS 21.8 g": { dose: "1 sachet in 1 litre water", frequency: "After every loose stool", duration: "3 days", quantity: 10 },
   "Respule, Levosalbutamol 0.63 mg": { dose: "0.63 mg nebulised", frequency: "6th hourly", duration: "3 days", quantity: 12 },
-  "Inj. Human Insulin (Regular)": { dose: "6 units subcutaneous", frequency: "TID before meals", duration: "5 days", quantity: 1 },
+  "Inj. Insulin, Human Regular 40 IU/ml": { dose: "6 units subcutaneous", frequency: "TID before meals", duration: "5 days", quantity: 1 },
 };
 
 function rxOf(drug: string): RxPreset {
@@ -386,7 +395,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 4,
     admissionType: "Emergency",
     attendantName: "Sujatha Reddy (wife)",
-    attendantPhone: "9849112480",
+    attendantPhone: "9000100001",
     advance: 15000,
     payer: "Cash",
     policyNo: null,
@@ -402,7 +411,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     },
     vitals: { bp: "150/90", pulse: 96, temp: 100.4, spo2: 97, weight: 78 },
     labs: ["Complete Blood Picture (CBP)", "Random Blood Sugar (RBS)", "HbA1c (Glycated Haemoglobin)", "Renal Function Test (RFT)"],
-    drugs: ["Inj. Ceftriaxone 1 g", "Inj. Human Insulin (Regular)", "Tab. Paracetamol 650 mg"],
+    drugs: ["Inj. Ceftriaxone 1 g", "Inj. Insulin, Human Regular 40 IU/ml", "Tab. Paracetamol 650 mg"],
     nursing: [
       "Dressing of right foot done, slough reduced, granulation tissue appearing. Blood sugar 168 mg/dL before breakfast, insulin given as charted.",
       "Patient slept well. No fever spike during the night. Foot elevated on a pillow as advised.",
@@ -418,7 +427,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 7,
     admissionType: "Emergency",
     attendantName: "Suresh Kumar (son)",
-    attendantPhone: "9440815564",
+    attendantPhone: "9000100006",
     advance: 20000,
     payer: "Arogya TPA Services",
     policyNo: "MA/2026/338291",
@@ -450,7 +459,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 3,
     admissionType: "Emergency",
     attendantName: "Sunitha Yadav (wife)",
-    attendantPhone: "9848376115",
+    attendantPhone: "9000100011",
     advance: 12000,
     payer: "Cash",
     policyNo: null,
@@ -480,7 +489,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 2,
     admissionType: "Emergency",
     attendantName: "Latha Goud (mother)",
-    attendantPhone: "6305118480",
+    attendantPhone: "9000100049",
     advance: 10000,
     payer: "Cash",
     policyNo: null,
@@ -494,7 +503,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     },
     vitals: { bp: "96/62", pulse: 108, temp: 99.2, spo2: 99, weight: 24 },
     labs: ["Complete Blood Picture (CBP)", "Serum Electrolytes (Na / K / Cl)", "Urine Routine & Microscopy"],
-    drugs: ["IV Fluid, Ringer Lactate 500 ml", "ORS Sachet (WHO Formula)", "Inj. Ondansetron 4 mg"],
+    drugs: ["IV Fluid, Ringer Lactate 500 ml", "Sachet, ORS 21.8 g", "Inj. Ondansetron 4 mg"],
     nursing: [
       "Three loose stools since midnight, less watery. Taking ORS well. Urine output improved.",
       "Child active and playful. Mother counselled on hand hygiene and ORS preparation.",
@@ -509,7 +518,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 5,
     admissionType: "Referred",
     attendantName: "Mohammed Yousuf (husband)",
-    attendantPhone: "9848201957",
+    attendantPhone: "9000100034",
     advance: 15000,
     payer: "Cash",
     policyNo: null,
@@ -541,7 +550,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 6,
     admissionType: "Emergency",
     attendantName: "Kavitha Bhukya (wife)",
-    attendantPhone: "7386204160",
+    attendantPhone: "9000100023",
     advance: 18000,
     payer: "Cash",
     policyNo: null,
@@ -555,7 +564,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     },
     vitals: { bp: "126/78", pulse: 82, temp: 98.6, spo2: 99, weight: 72 },
     labs: ["X-Ray Limb / Joint (AP & Lateral)", "Complete Blood Picture (CBP)", "Random Blood Sugar (RBS)"],
-    drugs: ["Inj. Tramadol 50 mg", "Tab. Pantoprazole 40 mg", "Tab. Calcium + Vitamin D3"],
+    drugs: ["Inj. Tramadol 50 mg", "Tab. Pantoprazole 40 mg", "Tab. Calcium + Vitamin D3 500 mg"],
     nursing: [
       "Cast intact and dry. Toes warm, capillary refill under two seconds, movements present. Pain score 3 out of 10.",
       "Slept well with a single dose of analgesic at midnight. Limb kept elevated on two pillows.",
@@ -571,7 +580,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 9,
     admissionType: "Emergency",
     attendantName: "Ravi Adepu (son)",
-    attendantPhone: "9866037453",
+    attendantPhone: "9000100046",
     advance: 25000,
     payer: "Nationwide Health TPA",
     policyNo: "SH/HYD/2026/440918",
@@ -588,7 +597,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     },
     vitals: { bp: "146/88", pulse: 78, temp: 98.4, spo2: 97, weight: 66 },
     labs: ["Renal Function Test (RFT)", "Serum Electrolytes (Na / K / Cl)", "Complete Blood Picture (CBP)", "Ultrasound Abdomen & Pelvis"],
-    drugs: ["Tab. Amlodipine 5 mg", "Inj. Pantoprazole 40 mg", "IV Fluid, Normal Saline 0.9% 500 ml"],
+    drugs: ["Tab. Amlodipine 5 mg", "Inj. Pantoprazole 40 mg", "IV Fluid, Normal Saline 500 ml"],
     nursing: [
       "Urine output 1,450 ml in the last 24 hours, steadily improving. Weight down by 1.2 kg since admission. Pedal oedema reduced.",
       "Comfortable through the night. BP 140/86 at 6 am, medication given as charted.",
@@ -604,7 +613,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 1,
     admissionType: "Emergency",
     attendantName: "Shabana Khan (mother)",
-    attendantPhone: "9848630276",
+    attendantPhone: "9000100051",
     advance: 10000,
     payer: "Cash",
     policyNo: null,
@@ -632,7 +641,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 3,
     admissionType: "Emergency",
     attendantName: "Gone Srinivas (husband)",
-    attendantPhone: "7893042562",
+    attendantPhone: "9000100040",
     advance: 15000,
     payer: "Cash",
     policyNo: null,
@@ -646,7 +655,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     },
     vitals: { bp: "134/82", pulse: 80, temp: 98.4, spo2: 98, weight: 63 },
     labs: ["X-Ray Limb / Joint (AP & Lateral)", "Complete Blood Picture (CBP)", "Serum Electrolytes (Na / K / Cl)"],
-    drugs: ["Inj. Tramadol 50 mg", "Tab. Calcium + Vitamin D3", "Tab. Pantoprazole 40 mg"],
+    drugs: ["Inj. Tramadol 50 mg", "Tab. Calcium + Vitamin D3 500 mg", "Tab. Pantoprazole 40 mg"],
     nursing: [
       "Slab intact. Fingers warm, movements full, no numbness. Pain well controlled on oral analgesics.",
       "Slept through the night without analgesia. Assisted with morning care.",
@@ -663,7 +672,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 2,
     admissionType: "Planned",
     attendantName: "Mahender Reddy (husband)",
-    attendantPhone: "6303558173",
+    attendantPhone: "9000100008",
     advance: 25000,
     payer: "Arogya TPA Services",
     policyNo: "MA/2026/415776",
@@ -677,7 +686,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     },
     vitals: { bp: "148/94", pulse: 86, temp: 98.6, spo2: 99, weight: 71 },
     labs: ["Complete Blood Picture (CBP)", "Urine Routine & Microscopy", "Liver Function Test (LFT)", "Ultrasound Abdomen & Pelvis"],
-    drugs: ["Tab. Iron + Folic Acid", "Tab. Calcium + Vitamin D3"],
+    drugs: ["Tab. Ferrous Sulphate + Folic Acid 100 mg/0.5 mg", "Tab. Calcium + Vitamin D3 500 mg"],
     nursing: [
       "BP 142/88 at 8 am. Fetal heart rate 144 bpm, regular. No headache or visual disturbance reported.",
       "Slept well. Urine albumin trace this morning, sample sent to the lab.",
@@ -692,7 +701,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 4,
     admissionType: "Emergency",
     attendantName: "Farhana Baig (wife)",
-    attendantPhone: "8790451268",
+    attendantPhone: "9000100017",
     advance: 20000,
     payer: "Cash",
     policyNo: null,
@@ -724,7 +733,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 3,
     admissionType: "Planned",
     attendantName: "Rajitha Vemula (mother)",
-    attendantPhone: "9985470164",
+    attendantPhone: "9000100028",
     advance: 30000,
     payer: "Meridian Software Pvt Ltd",
     policyNo: "DI/EMP/2026/1187",
@@ -738,7 +747,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     },
     vitals: { bp: "118/76", pulse: 84, temp: 98.8, spo2: 99, weight: 68 },
     labs: ["Complete Blood Picture (CBP)", "Blood Grouping & Rh Typing", "Random Blood Sugar (RBS)"],
-    drugs: ["Inj. Ceftriaxone 1 g", "Tab. Paracetamol 650 mg", "Tab. Iron + Folic Acid"],
+    drugs: ["Inj. Ceftriaxone 1 g", "Tab. Paracetamol 650 mg", "Tab. Ferrous Sulphate + Folic Acid 100 mg/0.5 mg"],
     nursing: [
       "Wound dressing dry and intact. Uterus well contracted, lochia rubra normal. Passing urine freely after catheter removal.",
       "Baby latching well, feeding every two hours. Mother taught correct positioning.",
@@ -754,7 +763,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 5,
     admissionType: "Planned",
     attendantName: "Madhavi Kalvala (wife)",
-    attendantPhone: "6281470936",
+    attendantPhone: "9000100019",
     advance: 20000,
     payer: "Nationwide Health TPA",
     policyNo: "SH/HYD/2026/509322",
@@ -768,7 +777,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     },
     vitals: { bp: "132/84", pulse: 76, temp: 98.4, spo2: 99, weight: 82 },
     labs: ["X-Ray Limb / Joint (AP & Lateral)", "Complete Blood Picture (CBP)", "Random Blood Sugar (RBS)"],
-    drugs: ["Inj. Tramadol 50 mg", "Tab. Pantoprazole 40 mg", "Tab. Calcium + Vitamin D3"],
+    drugs: ["Inj. Tramadol 50 mg", "Tab. Pantoprazole 40 mg", "Tab. Calcium + Vitamin D3 500 mg"],
     nursing: [
       "Physiotherapy session completed. Straight leg raise improved to 60 degrees on the right. Pain score 3 out of 10.",
       "Slept well without analgesia. Log-roll technique demonstrated for turning in bed.",
@@ -783,7 +792,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 1,
     admissionType: "Emergency",
     attendantName: "Bandaru Naveen (husband)",
-    attendantPhone: "9032845717",
+    attendantPhone: "9000100026",
     advance: 15000,
     payer: "Cash",
     policyNo: null,
@@ -811,7 +820,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 8,
     admissionType: "Emergency",
     attendantName: "Padma Sarma (daughter)",
-    attendantPhone: "7013829547",
+    attendantPhone: "9000100015",
     advance: 30000,
     payer: "Arogya TPA Services",
     policyNo: "MA/2026/298104",
@@ -843,7 +852,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 2,
     admissionType: "Referred",
     attendantName: "Mary Kommu (mother)",
-    attendantPhone: "8332714097",
+    attendantPhone: "9000100052",
     advance: 12000,
     payer: "Meridian Software Pvt Ltd",
     policyNo: "DI/EMP/2026/0942",
@@ -874,7 +883,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 6,
     admissionType: "Planned",
     attendantName: "Srikanth Rao (son)",
-    attendantPhone: "9391208458",
+    attendantPhone: "9000100012",
     advance: 30000,
     payer: "Nationwide Health TPA",
     policyNo: "SH/HYD/2026/612447",
@@ -888,7 +897,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     },
     vitals: { bp: "136/82", pulse: 78, temp: 98.6, spo2: 98, weight: 76 },
     labs: ["Complete Blood Picture (CBP)", "X-Ray Limb / Joint (AP & Lateral)", "Renal Function Test (RFT)", "Electrocardiogram (ECG)"],
-    drugs: ["Inj. Ceftriaxone 1 g", "Inj. Tramadol 50 mg", "Tab. Calcium + Vitamin D3"],
+    drugs: ["Inj. Ceftriaxone 1 g", "Inj. Tramadol 50 mg", "Tab. Calcium + Vitamin D3 500 mg"],
     nursing: [
       "Wound inspected and dressed: healthy, no discharge. Knee flexion 80 degrees achieved in physiotherapy. Walked ten metres with a walker.",
       "Comfortable night, one dose of analgesic given at 1 am. Calf soft, no tenderness.",
@@ -904,7 +913,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 4,
     admissionType: "Emergency",
     attendantName: "Sabiha Begum (wife)",
-    attendantPhone: "7702318895",
+    attendantPhone: "9000100003",
     advance: 25000,
     payer: "Arogya TPA Services",
     policyNo: "MA/2026/377215",
@@ -919,7 +928,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     },
     vitals: { bp: "188/104", pulse: 88, temp: 98.4, spo2: 97, weight: 80 },
     labs: ["Renal Function Test (RFT)", "Serum Electrolytes (Na / K / Cl)", "Electrocardiogram (ECG)", "2D Echocardiography"],
-    drugs: ["Tab. Amlodipine 5 mg", "Tab. Pantoprazole 40 mg", "IV Fluid, Normal Saline 0.9% 500 ml"],
+    drugs: ["Tab. Amlodipine 5 mg", "Tab. Pantoprazole 40 mg", "IV Fluid, Normal Saline 500 ml"],
     nursing: [
       "BP 152/90 at 8 am, coming down steadily. No headache today. Penicillin allergy band in place.",
       "Slept well. BP 158/94 at 2 am, medication given as charted.",
@@ -935,7 +944,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 2,
     admissionType: "Emergency",
     attendantName: "Pothuri Ramesh (husband)",
-    attendantPhone: "9666142804",
+    attendantPhone: "9000100032",
     advance: 25000,
     payer: "Cash",
     policyNo: null,
@@ -949,7 +958,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     },
     vitals: { bp: "112/72", pulse: 82, temp: 98.6, spo2: 99, weight: 64 },
     labs: ["Complete Blood Picture (CBP)", "Blood Grouping & Rh Typing", "Random Blood Sugar (RBS)"],
-    drugs: ["Tab. Paracetamol 650 mg", "Tab. Iron + Folic Acid", "Tab. Calcium + Vitamin D3"],
+    drugs: ["Tab. Paracetamol 650 mg", "Tab. Ferrous Sulphate + Folic Acid 100 mg/0.5 mg", "Tab. Calcium + Vitamin D3 500 mg"],
     nursing: [
       "Uterus well contracted, lochia rubra normal in quantity. Passed urine adequately. Baby feeding well.",
       "Comfortable night. Perineal care given, episiotomy site healthy.",
@@ -964,7 +973,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 3,
     admissionType: "Emergency",
     attendantName: "Swathi Reddy (wife)",
-    attendantPhone: "7799130853",
+    attendantPhone: "9000100029",
     advance: 20000,
     payer: "Meridian Software Pvt Ltd",
     policyNo: "DI/EMP/2026/2231",
@@ -996,7 +1005,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 5,
     admissionType: "Emergency",
     attendantName: "Ghanta Rajesh (son)",
-    attendantPhone: "9705871463",
+    attendantPhone: "9000100056",
     advance: 30000,
     payer: "Nationwide Health TPA",
     policyNo: "SH/HYD/2026/188650",
@@ -1012,7 +1021,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     },
     vitals: { bp: "100/60", pulse: 106, temp: 100.6, spo2: 95, weight: 62 },
     labs: ["Blood Culture & Sensitivity", "Renal Function Test (RFT)", "Complete Blood Picture (CBP)", "C-Reactive Protein (CRP)"],
-    drugs: ["Inj. Ceftriaxone 1 g", "IV Fluid, Normal Saline 0.9% 500 ml", "Inj. Human Insulin (Regular)"],
+    drugs: ["Inj. Ceftriaxone 1 g", "IV Fluid, Normal Saline 500 ml", "Inj. Insulin, Human Regular 40 IU/ml"],
     nursing: [
       "Inotrope reduced to 4 ml per hour. Urine output 60 ml per hour. Sensorium improving, recognising family.",
       "Position changed 2nd hourly. Foley catheter care given. Blood sugar 172 mg/dL at 4 am, insulin infusion adjusted.",
@@ -1028,7 +1037,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 2,
     admissionType: "Emergency",
     attendantName: "Sundari Kalyan (son)",
-    attendantPhone: "9490627385",
+    attendantPhone: "9000100030",
     advance: 30000,
     payer: "Arogya TPA Services",
     policyNo: "MA/2026/501338",
@@ -1059,7 +1068,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 12,
     admissionType: "Referred",
     attendantName: "Deepika Kalluri (mother)",
-    attendantPhone: "8790264914",
+    attendantPhone: "9000100047",
     advance: 30000,
     payer: "Nationwide Health TPA",
     policyNo: "SH/HYD/2026/223709",
@@ -1089,7 +1098,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     dayOfStay: 7,
     admissionType: "Emergency",
     attendantName: "Bollam Lavanya (wife)",
-    attendantPhone: "6302975185",
+    attendantPhone: "9000100037",
     advance: 30000,
     payer: "Cash",
     policyNo: null,
@@ -1104,7 +1113,7 @@ const ADMISSIONS: AdmissionSeed[] = [
     },
     vitals: { bp: "122/76", pulse: 88, temp: 98.6, spo2: 98, weight: 71 },
     labs: ["Random Blood Sugar (RBS)", "Serum Electrolytes (Na / K / Cl)", "Renal Function Test (RFT)", "HbA1c (Glycated Haemoglobin)"],
-    drugs: ["Inj. Human Insulin (Regular)", "IV Fluid, Normal Saline 0.9% 500 ml", "Inj. Pantoprazole 40 mg"],
+    drugs: ["Inj. Insulin, Human Regular 40 IU/ml", "IV Fluid, Normal Saline 500 ml", "Inj. Pantoprazole 40 mg"],
     nursing: [
       "Blood sugar profile 148 / 176 / 162 mg/dL today. Urine ketones negative. Taking a full diabetic diet.",
       "Comfortable night. Blood sugar 154 mg/dL at 4 am. Insulin given as per the sliding scale.",
@@ -1192,7 +1201,7 @@ const OPD_QUEUE: OpdSeed[] = [
       plan: "Continue iron, calcium and protein supplements. Oral glucose challenge test and a growth scan today. Tetanus booster given. Review after four weeks or earlier if any warning sign.",
     },
     labs: ["Complete Blood Picture (CBP)", "Random Blood Sugar (RBS)", "Ultrasound Abdomen & Pelvis"],
-    drugs: ["Tab. Iron + Folic Acid", "Tab. Calcium + Vitamin D3"],
+    drugs: ["Tab. Ferrous Sulphate + Folic Acid 100 mg/0.5 mg", "Tab. Calcium + Vitamin D3 500 mg"],
   },
   {
     patient: "Abdul Kareem Siddiqui",
@@ -1345,7 +1354,7 @@ const DISCHARGES: DischargeSeed[] = [
     dischargedDaysAgo: 8,
     admissionType: "Emergency",
     attendantName: "Swetha Sangepu (wife)",
-    attendantPhone: "9573816421",
+    attendantPhone: "9000100035",
     advance: 15000,
     payer: "Cash",
     policyNo: null,
@@ -1404,7 +1413,7 @@ const DISCHARGES: DischargeSeed[] = [
     dischargedDaysAgo: 5,
     admissionType: "Emergency",
     attendantName: "Shalini Deshmukh (wife)",
-    attendantPhone: "8886715391",
+    attendantPhone: "9000100013",
     advance: 30000,
     payer: "Nationwide Health TPA",
     policyNo: "SH/HYD/2026/771204",
@@ -1440,7 +1449,7 @@ const DISCHARGES: DischargeSeed[] = [
       "Electrocardiogram (ECG)",
       "X-Ray Chest PA View",
     ],
-    drugs: ["Inj. Ceftriaxone 1 g", "Inj. Tramadol 50 mg", "Tab. Pantoprazole 40 mg", "Tab. Calcium + Vitamin D3", "Tab. Amoxicillin + Clavulanate 625 mg"],
+    drugs: ["Inj. Ceftriaxone 1 g", "Inj. Tramadol 50 mg", "Tab. Pantoprazole 40 mg", "Tab. Calcium + Vitamin D3 500 mg", "Tab. Amoxicillin + Clavulanate 625 mg"],
     procedures: [{ name: "ORIF with Intramedullary Interlocking Nail, Femur", qty: 1 }],
     pharmacy: [
       { name: "Inj. Ceftriaxone 1 g (vial)", qty: 12 },
@@ -1467,7 +1476,7 @@ const DISCHARGES: DischargeSeed[] = [
     dischargedDaysAgo: 3,
     admissionType: "Planned",
     attendantName: "Mohammed Rizwan (husband)",
-    attendantPhone: "9502644782",
+    attendantPhone: "9000100014",
     advance: 25000,
     payer: "Meridian Software Pvt Ltd",
     policyNo: "DI/EMP/2026/0876",
@@ -1501,7 +1510,7 @@ const DISCHARGES: DischargeSeed[] = [
       "Ultrasound Abdomen & Pelvis",
       "Complete Blood Picture (CBP)",
     ],
-    drugs: ["Inj. Ceftriaxone 1 g", "Tab. Paracetamol 650 mg", "Tab. Iron + Folic Acid", "Tab. Calcium + Vitamin D3", "Tab. Amoxicillin + Clavulanate 625 mg"],
+    drugs: ["Inj. Ceftriaxone 1 g", "Tab. Paracetamol 650 mg", "Tab. Ferrous Sulphate + Folic Acid 100 mg/0.5 mg", "Tab. Calcium + Vitamin D3 500 mg", "Tab. Amoxicillin + Clavulanate 625 mg"],
     procedures: [{ name: "Lower Segment Caesarean Section (LSCS)", qty: 1 }],
     pharmacy: [
       { name: "Inj. Ceftriaxone 1 g (vial)", qty: 8 },
@@ -1633,7 +1642,7 @@ export async function seedDemoData(db: Db): Promise<void> {
     return new Date(Math.floor(pulledBack / (5 * MIN)) * (5 * MIN));
   };
 
-  ADMISSIONS.forEach(async (a, idx) => {
+  for (const [idx, a] of ADMISSIONS.entries()) {
     const doctor = doctorFor(a.department, a.doctorSlot);
     const bed = bedOf(a.bed);
     const admittedAt = admissionTimestamp(a.dayOfStay, idx);
@@ -1717,7 +1726,7 @@ export async function seedDemoData(db: Db): Promise<void> {
     }
 
     // Lab orders and prescriptions raised on admission.
-    a.labs.forEach(async (test, i) => {
+    for (const [i, test] of a.labs.entries()) {
       await db.insert(s.labOrder)
                 .values({
                   encounterId: enc.id,
@@ -1725,9 +1734,9 @@ export async function seedDemoData(db: Db): Promise<void> {
                   rate: rateOf(test),
                   orderedAt: clampPast(addMinutes(admittedAt, 60 + i * 5), now),
                 });
-    });
+    }
 
-    a.drugs.forEach(async (drug, i) => {
+    for (const [i, drug] of a.drugs.entries()) {
       const r = rxOf(drug);
       await db.insert(s.prescription)
                 .values({
@@ -1739,7 +1748,7 @@ export async function seedDemoData(db: Db): Promise<void> {
                   quantity: r.quantity,
                   orderedAt: clampPast(addMinutes(admittedAt, 90 + i * 4), now),
                 });
-    });
+    }
 
     // Nursing notes: this morning, then last night, then yesterday evening.
     const noteSlots: { at: Date; shift: string }[] = [
@@ -1748,13 +1757,13 @@ export async function seedDemoData(db: Db): Promise<void> {
       { at: dayAt(now, 1, 16, 40), shift: SHIFTS[1] },
     ];
     let written = 0;
-    a.nursing.forEach(async (text, i) => {
+    for (const [i, text] of a.nursing.entries()) {
       const slot = noteSlots[i % noteSlots.length];
-      if (slot.at.getTime() < admittedAt.getTime() || slot.at.getTime() > now.getTime()) return;
+      if (slot.at.getTime() < admittedAt.getTime() || slot.at.getTime() > now.getTime()) continue;
       await db.insert(s.nursingNote)
                 .values({ admissionId: adm.id, note: text, shift: slot.shift, recordedAt: slot.at, recordedBy: nurseId });
       written += 1;
-    });
+    }
     if (written === 0 && a.nursing.length > 0) {
       // Admitted within the last few hours — log the first note against admission.
       const at = clampPast(addMinutes(admittedAt, 70), now);
@@ -1763,12 +1772,12 @@ export async function seedDemoData(db: Db): Promise<void> {
                     .values({ admissionId: adm.id, note: a.nursing[0], shift: SHIFTS[0], recordedAt: at, recordedBy: nurseId });
       }
     }
-  });
+  }
 
   /* ── Today's OPD queue ─────────────────────────────────────────────────── */
   const arrivals = opdArrivalTimes(now, OPD_QUEUE.length);
 
-  OPD_QUEUE.forEach(async (q, i) => {
+  for (const [i, q] of OPD_QUEUE.entries()) {
     const doctor = doctorFor(q.department, q.doctorSlot);
     const startedAt = arrivals[i];
 
@@ -1814,7 +1823,7 @@ export async function seedDemoData(db: Db): Promise<void> {
                 });
     }
 
-    (q.labs ?? []).forEach(async (test, k) => {
+    for (const [k, test] of (q.labs ?? []).entries()) {
       await db.insert(s.labOrder)
                 .values({
                   encounterId: enc.id,
@@ -1822,9 +1831,9 @@ export async function seedDemoData(db: Db): Promise<void> {
                   rate: rateOf(test),
                   orderedAt: clampPast(addMinutes(startedAt, 30 + k * 3), now),
                 });
-    });
+    }
 
-    (q.drugs ?? []).forEach(async (drug, k) => {
+    for (const [k, drug] of (q.drugs ?? []).entries()) {
       const r = rxOf(drug);
       await db.insert(s.prescription)
                 .values({
@@ -1836,8 +1845,8 @@ export async function seedDemoData(db: Db): Promise<void> {
                   quantity: r.quantity,
                   orderedAt: clampPast(addMinutes(startedAt, 35 + k * 3), now),
                 });
-    });
-  });
+    }
+  }
 
   /* ── 3 discharged, fully billed encounters ─────────────────────────────── */
   for (const d of DISCHARGES) {
@@ -1905,7 +1914,7 @@ export async function seedDemoData(db: Db): Promise<void> {
               signed: true,
             });
 
-    d.drugs.forEach(async (drug, i) => {
+    for (const [i, drug] of d.drugs.entries()) {
       const r = rxOf(drug);
       await db.insert(s.prescription)
                 .values({
@@ -1917,7 +1926,7 @@ export async function seedDemoData(db: Db): Promise<void> {
                   quantity: r.quantity,
                   orderedAt: addMinutes(admittedAt, 100 + i * 5),
                 });
-    });
+    }
 
     /* Billing. Shares are computed inline with the money helpers so the
      * printed bill always re-adds exactly: payerShare + patientShare = amount. */
@@ -1996,7 +2005,7 @@ export async function seedDemoData(db: Db): Promise<void> {
     }
 
     // Laboratory — one order, one line, one posting each.
-    d.labs.forEach(async (test, i) => {
+    for (const [i, test] of d.labs.entries()) {
       const order = await db
               .insert(s.labOrder)
               .values({
@@ -2014,7 +2023,7 @@ export async function seedDemoData(db: Db): Promise<void> {
                   sourceId: String(order.id),
                   billLineId: lineId,
                 });
-    });
+    }
 
     for (const p of d.procedures) await addLine("Procedure", p.name, p.qty, rateOf(p.name));
     for (const p of d.pharmacy) await addLine("Pharmacy", p.name, p.qty, rateOf(p.name));

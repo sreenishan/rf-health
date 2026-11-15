@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isSiteAssetPath } from "@/lib/asset-path";
 import { notFound } from "next/navigation";
 import { CalendarCheck, CalendarPlus, LogIn } from "lucide-react";
 import { and, asc, eq, gte, lt, notInArray, sql } from "drizzle-orm";
@@ -458,7 +459,8 @@ export default async function BookOpdPage({
                     </TD>
                     <TD className="p-0">
                       <label htmlFor={inputId} className="flex min-h-[48px] cursor-pointer items-center py-[6px] gap-[10px] px-[10px]">
-                        {c.photoUrl ? (
+                        {/* Only a path on this site is ever fetched (@/lib/asset-path), whatever is stored. */}
+                        {c.photoUrl && isSiteAssetPath(c.photoUrl) ? (
                           // Decorative — the consultant's name is right beside it.
                           // eslint-disable-next-line @next/next/no-img-element
                           <img

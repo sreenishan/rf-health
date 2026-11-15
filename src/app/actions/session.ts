@@ -12,6 +12,7 @@ import { secureCookies } from "@/lib/deployment";
 import { recordSecurityEvent, requestSource } from "@/lib/security-log";
 import { beginPasswordAttempt, clearFailures } from "@/lib/sign-in-throttle";
 import { throttleKey } from "@/lib/sign-in-lock";
+import { refuseOnPublicDemo } from "@/lib/public-demo";
 
 /**
  * The username last typed on the sign-in form, so a refused sign-in comes back
@@ -238,6 +239,8 @@ export async function changePassword(formData: FormData) {
   const signedIn = await getSignedIn();
   if (!signedIn) redirect("/login");
   const { user, passwordChangeRequired } = signedIn;
+  // Locked on the public demo (@/lib/public-demo), before the current password is checked or counted.
+  await refuseOnPublicDemo(user, "changePassword", "/account");
   const current = String(formData.get("current") ?? "");
   const next = String(formData.get("next") ?? "");
   const confirm = String(formData.get("confirm") ?? "");

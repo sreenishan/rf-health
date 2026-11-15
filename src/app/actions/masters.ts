@@ -25,6 +25,7 @@ import {
   type Payer, first, one } from "@/lib/db";
 import { flash } from "@/lib/flash";
 import { authorize, SESSION_COOKIE } from "@/lib/auth";
+import { refuseOnPublicDemo } from "@/lib/public-demo";
 import { hashPassword, passwordProblem, passwordsRequiredProblem } from "@/lib/passwords";
 import { ROLE_LABEL } from "@/lib/constants";
 import { isDrugForm } from "@/lib/drug-identity";
@@ -33,6 +34,7 @@ import { changedFields, loginSaveEvents, specialtyFieldEvent, type Change } from
 import { clearFailuresIn, lockUsername, recentFailureCount } from "@/lib/sign-in-throttle";
 import { FAILURE_WINDOW_MS, isLocked } from "@/lib/sign-in-lock";
 import { getSpecialty } from "@/lib/specialties";
+import { PHOTO_PATH_REFUSED, isSiteAssetPath } from "@/lib/asset-path";
 import {
   alreadySent,
   alreadySubmitted,
@@ -172,6 +174,8 @@ function done(path: string, _savedId: number | null): never {
  */
 export async function saveHospitalProfile(formData: FormData): Promise<void> {
   const me = await authorize(["admin"]);
+  // Locked on the public demo (@/lib/public-demo): the letterhead is everyone's.
+  await refuseOnPublicDemo(me, "saveHospitalProfile", "/masters");
   const values = {
     name: str(formData, "name"),
     address: str(formData, "address"),
@@ -407,6 +411,12 @@ export async function saveConsultant(formData: FormData): Promise<void> {
     photoUrl: nullable(formData, "photoUrl"),
   };
   if (!values.name || !values.department) done("/masters/consultants", null);
+  // A photo is a path on this site or nothing: an outside address would be
+  // fetched by every visitor's browser on Book OPD Visit (@/lib/asset-path).
+  if (values.photoUrl && !isSiteAssetPath(values.photoUrl)) {
+    await flash(PHOTO_PATH_REFUSED, "error");
+    redirect(id ? `/masters/consultants?edit=${id}` : "/masters/consultants");
+  }
 
   // The department is a specialty from the master. An active one, unless an
   // edit keeps the consultant where they already are.
@@ -970,6 +980,9 @@ export async function saveUser(formData: FormData): Promise<void> {
   const me = await authorize(["admin"]);
   const id = idOf(formData);
   const back = id ? `/masters/users?edit=${id}` : "/masters/users";
+  // Locked on the public demo (@/lib/public-demo): a login disabled, demoted or
+  // given a password would take the one-click profiles away from every visitor.
+  await refuseOnPublicDemo(me, "saveUser", back);
   const rawRole = str(formData, "role");
   if (!isRole(rawRole)) {
     await flash("Choose a role from the list. Nothing was saved.", "error");
@@ -1169,6 +1182,7 @@ export async function saveUser(formData: FormData): Promise<void> {
  */
 export async function clearSignInLock(formData: FormData): Promise<void> {
   const me = await authorize(["admin"]);
+  await refuseOnPublicDemo(me, "clearSignInLock", "/masters/users");
   const id = idOf(formData);
   if (!id) redirect("/masters/users");
   const source = await requestSource();
@@ -1228,6 +1242,9 @@ export async function clearSignInLock(formData: FormData): Promise<void> {
  */
 export async function saveSecurity(formData: FormData): Promise<void> {
   const me = await authorize(["admin"]);
+  // Locked on the public demo (@/lib/public-demo): demo mode off would sign
+  // every visitor out and leave nobody able to sign in.
+  await refuseOnPublicDemo(me, "saveSecurity", "/masters/security");
   const demoMode = String(formData.get("demoMode")) === "on";
   const source = await requestSource();
   const thisSession = (await cookies()).get(SESSION_COOKIE)?.value ?? "";

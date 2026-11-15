@@ -4,15 +4,20 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { appUser, db, first } from "@/lib/db";
-import { reseed, resetAllowed } from "@/lib/db/bootstrap";
+import { manualResetAllowed } from "@/lib/deployment";
+import { resetDemoData } from "@/lib/demo-reset";
 import { authorize, getSignedIn, startSession } from "@/lib/auth";
 import { flash } from "@/lib/flash";
 import { recordSecurityEvent, requestSource } from "@/lib/security-log";
+import { PUBLIC_DEMO_RESET_LOCKED, refuseOnPublicDemo } from "@/lib/public-demo";
 
 /**
  * §6 reset button: wipes every table and re-seeds from scratch. Administrator
  * only, and only where the deployment allows it: HMS_ALLOW_RESET=1, never on a
- * production-marked deployment (HMIS-088, see @/lib/deployment). Sessions are
+ * production-marked deployment (HMIS-088), and never on the public demo
+ * (HMS_PUBLIC_DEMO=1), which the nightly schedule resets instead
+ * (manualResetAllowed, see @/lib/deployment). The wipe itself is
+ * resetDemoData (@/lib/demo-reset), shared with the schedule. Sessions are
  * wiped with everything else, so the administrator who pressed it is signed
  * straight back in (seeded ids are stable).
  *
@@ -22,19 +27,24 @@ import { recordSecurityEvent, requestSource } from "@/lib/security-log";
  */
 export async function resetDemo() {
   const user = await authorize(["admin"]);
+  // The public demo is reset by the nightly schedule only (manualResetAllowed): one
+  // visitor's click must not wipe what every other visitor is doing.
+  await refuseOnPublicDemo(user, "resetDemo", "/dashboard", PUBLIC_DEMO_RESET_LOCKED);
   // The button is hidden where reset is not allowed, but the action itself is
   // callable: refuse here too, or a replayed request truncates real data.
-  if (!resetAllowed()) {
+  if (!manualResetAllowed()) {
     await flash("Reset Demo is switched off on this deployment.", "error");
     redirect("/dashboard");
   }
   const method = (await getSignedIn())?.method ?? "password";
   const source = await requestSource();
-  const at = new Date().toISOString();
-  // Out of band: the database's own record of who did this is about to be wiped.
-  console.warn(`[hms] Reset Demo started by login ${user.id} (${user.username ?? user.name}) at ${at}`);
-
-  await reseed();
+  // Out of band (in resetDemoData): the database's own record of who did this is about to be wiped.
+  const { at, outcome } = await resetDemoData(`login ${user.id} (${user.username ?? user.name})`);
+  if (outcome === "already-running") {
+    // Another reset holds the lock: nothing was wiped, this session is intact.
+    await flash("Reset Demo is already running. Nothing was changed; reload in a minute.", "warning");
+    redirect("/dashboard");
+  }
 
   const event = {
     action: "demo.reset" as const,

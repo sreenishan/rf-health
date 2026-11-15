@@ -74,7 +74,7 @@ export async function seedHmisModules(db: Db, rawNow: Date): Promise<void> {
   const mrdUser = userByRole("mrd");
 
   await seedAppointmentsAndArrivals(db, now, consultants, patients, payers, cashPayer);
-  seedCasualty(db, now, consultants, patients, cashPayer);
+  await seedCasualty(db, now, consultants, patients, cashPayer);
   await seedLaboratory(db, now, labUser);
   await seedRadiology(db, now, rateByName, consultants, radUser);
   const drugIds = await seedPharmacy(db, now, wards);
@@ -156,7 +156,7 @@ async function seedAppointmentsAndArrivals(
 
   let n = 0;
   for (let dayOffset = 0; dayOffset <= 6; dayOffset += 1) {
-    consultants.forEach(async (c, ci) => {
+    for (const [ci, c] of consultants.entries()) {
       // A handful of slots per consultant per day — a full grid would leave
       // nothing free to book live on stage.
       // The book thins out further ahead, as a real one does.
@@ -208,7 +208,7 @@ async function seedAppointmentsAndArrivals(
                     });
         n += 1;
       }
-    });
+    }
   }
   void payers;
 }
@@ -246,17 +246,17 @@ const CASUALTY_CASES = [
   { level: "green", complaint: "Minor burn to forearm from cooking oil", mode: "Walk-in", sex: "F" },
 ] as const;
 
-function seedCasualty(
+async function seedCasualty(
   db: Db,
   now: Date,
   consultants: (typeof s.consultant.$inferSelect)[],
   patients: (typeof s.patient.$inferSelect)[],
   cashPayer: typeof s.payer.$inferSelect
-): void {
+): Promise<void> {
   const genMed = consultants.find((c) => c.department === "General Medicine") ?? consultants[0];
   const ortho = consultants.find((c) => c.department === "Orthopaedics") ?? consultants[0];
 
-  CASUALTY_CASES.forEach(async (c, i) => {
+  for (const [i, c] of CASUALTY_CASES.entries()) {
     const doctor = /fracture|forearm|ankle/i.test(c.complaint) ? ortho : genMed;
     // Spread arrivals across the last few hours, oldest first, newest last —
     // the last case (index 6, green) arrived most recently. Anchored as an
@@ -295,7 +295,7 @@ function seedCasualty(
               arrivedAt,
               triagedBy: null,
             });
-  });
+  }
   void ARRIVAL_MODES;
 }
 
@@ -318,9 +318,9 @@ async function seedLaboratory(db: Db, now: Date, labUser: typeof s.appUser.$infe
       .orderBy(asc(s.labOrder.id)))
     .filter((r) => !isImaging(r.order.testName) && r.order.testName in PANELS);
 
-  rows.forEach(async (r, i) => {
+  for (const [i, r] of rows.entries()) {
     const stage = r.encounter.status === "billed" ? 3 : i % 4;
-    if (stage === 0) return; // ordered only — nothing further to record
+    if (stage === 0) continue; // ordered only — nothing further to record
 
     const collectedAt = between(addMinutes(r.order.orderedAt, 25), r.order.orderedAt, now);
     const sampleId = (await db
@@ -334,11 +334,11 @@ async function seedLaboratory(db: Db, now: Date, labUser: typeof s.appUser.$infe
           })
           .returning({ id: s.labSample.id }).then(one))!.id;
     void sampleId;
-    if (stage === 1) return; // collected, not yet resulted
+    if (stage === 1) continue; // collected, not yet resulted
 
     const profile = CLINICAL_PROFILES[r.patient.name];
     const results = resultsFor(r.order.testName, r.order.id, r.patient.sex, r.patient.bloodGroup, profile);
-    if (results.length === 0) return;
+    if (results.length === 0) continue;
 
     const enteredAt = between(addMinutes(collectedAt, 90), collectedAt, now);
     const validatedAt = stage === 3 ? between(addMinutes(enteredAt, 40), enteredAt, now) : null;
@@ -358,7 +358,7 @@ async function seedLaboratory(db: Db, now: Date, labUser: typeof s.appUser.$infe
                 validatedBy: validatedAt ? (labUser?.id ?? null) : null,
               }))
             );
-  });
+  }
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -426,7 +426,7 @@ async function seedRadiology(
   const radiologists = consultants.filter((c) => /radio/i.test(c.department));
   const signer = (i: number) => (radiologists.length ? pick(radiologists, i) : pick(consultants, i));
 
-  rows.forEach(async (r, i) => {
+  for (const [i, r] of rows.entries()) {
     const modality = IMAGING_TESTS[r.order.testName] as keyof typeof TECHNIQUE;
     const rate = rateByName.get(r.order.testName) ?? r.order.rate;
     const stage = r.encounter.status === "billed" ? 2 : i % 3; // 0 ordered, 1 performed, 2 reported
@@ -445,7 +445,7 @@ async function seedRadiology(
           })
           .returning({ id: s.radiologyOrder.id }).then(one))!.id;
 
-    if (stage < 2) return;
+    if (stage < 2) continue;
 
     const performedAt = between(addMinutes(r.order.orderedAt, 45), r.order.orderedAt, now);
     const reportedAt = between(addMinutes(performedAt, 50), performedAt, now);
@@ -461,7 +461,7 @@ async function seedRadiology(
               reportedAt,
               reportedBy: signer(i).id,
             });
-  });
+  }
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -511,6 +511,12 @@ const DRUGS: DrugSeed[] = [
   { name: "Inj. Insulin, Human Regular", form: "Injection", strength: "40 IU/ml", rate: 110, reorder: 20 },
   { name: "Tab. Glimepiride", form: "Tablet", strength: "2mg", rate: 3, reorder: 100 },
   { name: "Cap. Rabeprazole + Domperidone", form: "Capsule", strength: "20mg", rate: 6, reorder: 80 },
+  // Stocked so every line the demo seed prescribes (demo-data RX) is exactly one
+  // item here (14 Nov 2026). Appended, so the items above keep their places.
+  { name: "Syp. Paracetamol", form: "Syrup", strength: "125mg/5ml", rate: 38, reorder: 30 },
+  { name: "Inj. Pantoprazole", form: "Injection", strength: "40mg", rate: 55, reorder: 40 },
+  { name: "Inj. Ondansetron", form: "Injection", strength: "4mg", rate: 26, reorder: 40 },
+  { name: "Tab. Ferrous Sulphate + Folic Acid", form: "Tablet", strength: "100mg/0.5mg", rate: 2, reorder: 150 },
 ];
 
 async function seedPharmacy(db: Db, now: Date, wards: (typeof s.ward.$inferSelect)[]): Promise<number[]> {
@@ -530,32 +536,26 @@ async function seedPharmacy(db: Db, now: Date, wards: (typeof s.ward.$inferSelec
       // Batches, nearest-expiry first: most drugs get two healthy batches, a
       // rotating few get one expiring soon, and drug #3 always carries one
       // already-expired batch so the stock screen's expired state is real.
+      // Drug #5 (Tab. Pantoprazole) is the low-stock story: its two batches
+      // together hold 15 below its reorder level, the in-date total the stock
+      // screen compares (summariseDrug), so it reads "Below reorder".
+      const low = DRUGS[i].reorder - 15;
       const batches: { months: number; qty: number }[] =
         i === 2
           ? [{ months: -1, qty: 40 }, { months: 8, qty: 220 }]
-          : i % 6 === 0
-            ? [{ months: 2, qty: 60 }, { months: 10, qty: 180 }]
-            : [{ months: 6, qty: 300 }, { months: 14, qty: 260 }];
+          : i === 4
+            ? [{ months: 6, qty: Math.floor(low / 2) }, { months: 14, qty: low - Math.floor(low / 2) }]
+            : i % 6 === 0
+              ? [{ months: 2, qty: 60 }, { months: 10, qty: 180 }]
+              : [{ months: 6, qty: 300 }, { months: 14, qty: 260 }];
 
-      let firstBatchId = 0;
-      batches.forEach(async (b, bi) => {
-        const batchId = (await db
-                .insert(s.drugBatch)
-                .values({
-                  drugId: id,
-                  batchNo: `B${String(id).padStart(3, "0")}${bi === 0 ? "A" : "B"}`,
-                  expiryAt: expiryEndOfMonth(now, b.months),
-                  qtyOnHand: b.qty,
-                })
-                .returning({ id: s.drugBatch.id }).then(one))!.id;
-        if (bi === 0) firstBatchId = batchId;
-      });
-
-      // One drug is deliberately run down to just below its own reorder level.
-      if (i === 4) {
-        await db.update(s.drugBatch)
-                  .set({ qtyOnHand: Math.max(0, DRUGS[i].reorder - 15) })
-                  .where(eq(s.drugBatch.id, firstBatchId));
+      for (const [bi, b] of batches.entries()) {
+        await db.insert(s.drugBatch).values({
+          drugId: id,
+          batchNo: `B${String(id).padStart(3, "0")}${bi === 0 ? "A" : "B"}`,
+          expiryAt: expiryEndOfMonth(now, b.months),
+          qtyOnHand: b.qty,
+        });
       }
 
       return id;
@@ -648,8 +648,8 @@ async function seedPharmacy(db: Db, now: Date, wards: (typeof s.ward.$inferSelec
 
   // Ward indents — a mix of still-requested and already-issued.
   const indentDrugs = [drugIds[0], drugIds[14], drugIds[16], drugIds[19], drugIds[34]];
-  wards.forEach((w, wi) => {
-    indentDrugs.forEach(async (drugId, di) => {
+  for (const [wi, w] of wards.entries()) {
+    for (const [di, drugId] of indentDrugs.entries()) {
       const requestedAt = between(addHours(now, -(6 + wi + di)), dayAt(now, 1, 8, 0), now);
       const issued = (wi + di) % 2 === 0;
       await db.insert(s.wardIndent)
@@ -662,8 +662,8 @@ async function seedPharmacy(db: Db, now: Date, wards: (typeof s.ward.$inferSelec
                   requestedAt,
                   issuedAt: issued ? between(addHours(requestedAt, 2), requestedAt, now) : null,
                 });
-    });
-  });
+    }
+  }
 
   return drugIds;
 }
@@ -697,7 +697,7 @@ async function seedInsurance(
       .where(eq(s.encounter.status, "admitted")))
     .filter((r) => nonCashIds.has(r.payerId));
 
-  admittedNonCash.forEach(async (r, i) => {
+  for (const [i, r] of admittedNonCash.entries()) {
     const requestedAt = addHours(r.admission.admittedAt, 3);
     const estimatedAmount = 25_000 + (i % 4) * 15_000;
     const preauthId = (await db
@@ -720,9 +720,9 @@ async function seedInsurance(
     // whole queue. Of the rest: most approve in full, one is deliberately
     // approved for LESS than the running bill, so the over-approval flag on
     // the screen has something real to point at.
-    if (i % 3 === 0) return;
+    if (i % 3 === 0) continue;
     const decidedAt = between(addHours(requestedAt, 20), requestedAt, now);
-    const runningBill = (await getBillSummary(r.encounter.id)).patientTotal + (await getBillSummary(r.encounter.id)).payerTotal;
+    const runningBill = (await getBillSummary(r.encounter.id, db)).patientTotal + (await getBillSummary(r.encounter.id, db)).payerTotal;
 
     if (i % 5 === 1) {
       // Partially approved.
@@ -741,7 +741,7 @@ async function seedInsurance(
                 .set({ status: "approved", approvedAmount: estimatedAmount, decidedAt, remarks: null })
                 .where(eq(s.preauth.id, preauthId));
     }
-  });
+  }
 
   // Claims — every billed encounter under a TPA or corporate payer.
   const billedNonCash = (await db
@@ -751,9 +751,9 @@ async function seedInsurance(
       .where(eq(s.encounter.status, "billed")))
     .filter((r) => nonCashIds.has(r.payerId));
 
-  billedNonCash.forEach(async (r, i) => {
-    const claimedAmount = (await getBillSummary(r.encounter.id)).payerTotal;
-    if (claimedAmount <= 0) return;
+  for (const [i, r] of billedNonCash.entries()) {
+    const claimedAmount = (await getBillSummary(r.encounter.id, db)).payerTotal;
+    if (claimedAmount <= 0) continue;
 
     const submittedAt = addDays(r.encounter.endedAt ?? now, 1);
     const claimId = (await db
@@ -792,7 +792,7 @@ async function seedInsurance(
                 .where(eq(s.claim.id, claimId));
     }
     // else: left "submitted" — a live claim still in flight.
-  });
+  }
 
   void insUser;
 }
@@ -929,11 +929,11 @@ async function seedMedicalRecords(db: Db, now: Date, mrdUser: typeof s.appUser.$
     codeByTitleWord(/urinary tract infection/i),
   ];
 
-  closed.forEach(async (r, i) => {
+  for (const [i, r] of closed.entries()) {
     // The most recently closed episode is left uncoded, so the coding
     // worklist always has at least one live row to demonstrate rather than
     // only ever showing its empty state.
-    if (i === closed.length - 1) return;
+    if (i === closed.length - 1) continue;
 
     const primaryId = await codeByTitleWord(DEPT_CODE[r.encounter.department] ?? /fever, unspecified/i);
     const codedAt = addHours(r.encounter.endedAt ?? now, 6);
@@ -951,5 +951,5 @@ async function seedMedicalRecords(db: Db, now: Date, mrdUser: typeof s.appUser.$
       });
     }
     await db.insert(s.encounterDiagnosis).values(rows);
-  });
+  }
 }

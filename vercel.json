@@ -6,5 +6,6 @@
   "regions": ["bom1"],
   "functions": {
     "src/app/**/*": { "maxDuration": 60 }
-  }
+  },
+  "crons": [{ "path": "/api/cron/reset-demo", "schedule": "30 20 * * *" }]
 }

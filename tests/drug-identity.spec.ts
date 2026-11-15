@@ -76,6 +76,11 @@ const SEED: Omit<DrugLike, "id">[] = [
   { name: "Inj. Insulin, Human Regular", form: "Injection", strength: "40 IU/ml" },
   { name: "Tab. Glimepiride", form: "Tablet", strength: "2mg" },
   { name: "Cap. Rabeprazole + Domperidone", form: "Capsule", strength: "20mg" },
+  // Appended on 14 Nov 2026 (phase 0), so every line the seed prescribes is stocked.
+  { name: "Syp. Paracetamol", form: "Syrup", strength: "125mg/5ml" },
+  { name: "Inj. Pantoprazole", form: "Injection", strength: "40mg" },
+  { name: "Inj. Ondansetron", form: "Injection", strength: "4mg" },
+  { name: "Tab. Ferrous Sulphate + Folic Acid", form: "Tablet", strength: "100mg/0.5mg" },
 ];
 const DRUGS: DrugLike[] = SEED.map((d, i) => ({ id: i + 1, ...d }));
 const BY_ID = new Map(DRUGS.map((d) => [d.id, d]));
@@ -133,7 +138,7 @@ test("every drug on the pick list resolves to exactly its own stock item, and no
  * batch for it (the line waits for the pharmacist's explicit choice) and the pad
  * takes it only as a drug not stocked here.
  */
-const NEAR_MATCHES: { written: string; oldWrongMatch: string }[] = [
+const NEAR_MATCHES: { written: string; oldWrongMatch: string; nowStocked?: string }[] = [
   { written: "Tab. Iron + Folic Acid (strip of 10)", oldWrongMatch: "Tab. Folic Acid" },
   { written: "Inj. Human Insulin Regular U-100", oldWrongMatch: "Inj. Insulin, Human Regular" },
   { written: "Inj. Insulin Human Regular 100 IU/ml", oldWrongMatch: "Inj. Insulin, Human Regular" },
@@ -147,14 +152,17 @@ const NEAR_MATCHES: { written: string; oldWrongMatch: string }[] = [
   { written: "Drops, Ciprofloxacin Eye 0.5%", oldWrongMatch: "Drops, Ciprofloxacin Eye" },
   { written: "Tab. Amlodipine 10 mg", oldWrongMatch: "Tab. Amlodipine" },
   { written: "Tab. Metformin 1000 mg", oldWrongMatch: "Tab. Metformin" },
-  { written: "Inj. Pantoprazole 40 mg (vial)", oldWrongMatch: "Tab. Pantoprazole" },
+  // Since 14 Nov 2026 the seed stocks these exact products: each resolves to its own item, still never the old wrong one.
+  { written: "Inj. Pantoprazole 40 mg (vial)", oldWrongMatch: "Tab. Pantoprazole", nowStocked: "Inj. Pantoprazole 40mg" },
+  // Stocked too (Syp. Paracetamol 125mg/5ml), but "(60 ml)" reads as a second strength, so this name is no exact match.
   { written: "Syrup Paracetamol 125 mg/5 ml (60 ml)", oldWrongMatch: "Syp. Paracetamol" },
 ];
 
 for (const c of NEAR_MATCHES) {
   test(`"${c.written}" is never resolved to another product`, () => {
     const hit = exactStockMatch(c.written, DRUGS);
-    expect(label(hit), `not ${drugLabel(byName(c.oldWrongMatch))}, nor anything else`).toBeNull();
+    expect(label(hit), `not ${drugLabel(byName(c.oldWrongMatch))}`).not.toBe(drugLabel(byName(c.oldWrongMatch)));
+    expect(label(hit), c.nowStocked ? `exactly ${c.nowStocked}` : "nor anything else").toBe(c.nowStocked ?? null);
   });
 }
 
@@ -180,13 +188,13 @@ test("the old Pharmacy pick list: stocked names resolve to their own item, the r
   // names; the counter shows the resolved item to the pharmacist, unchosen.
   const expected: Record<string, string | null> = {
     "Tab. Paracetamol 650 mg (strip of 15)": "Tab. Paracetamol 650mg",
-    "Syrup Paracetamol 125 mg/5 ml (60 ml)": null, // stocked as 250 mg/5 ml only
+    "Syrup Paracetamol 125 mg/5 ml (60 ml)": null, // 125mg/5ml stocked since 14 Nov 2026, but "(60 ml)" reads as a second strength
     "Tab. Pantoprazole 40 mg (strip of 10)": "Tab. Pantoprazole 40mg",
-    "Inj. Pantoprazole 40 mg (vial)": null, // not stocked
+    "Inj. Pantoprazole 40 mg (vial)": "Inj. Pantoprazole 40mg", // stocked since 14 Nov 2026
     "Inj. Ceftriaxone 1 g (vial)": "Inj. Ceftriaxone 1g",
     "Tab. Amoxicillin + Clavulanate 625 mg (strip of 10)": "Tab. Amoxicillin + Clavulanate 625mg",
     "Inj. Tramadol 50 mg (ampoule)": "Inj. Tramadol 50mg",
-    "Inj. Ondansetron 4 mg (ampoule)": null, // tablets only
+    "Inj. Ondansetron 4 mg (ampoule)": "Inj. Ondansetron 4mg", // stocked since 14 Nov 2026
     "IV Fluid, Ringer Lactate 500 ml": "IV Fluid, Ringer Lactate 500ml",
     // The master omits the 0.9%, so the two do not say the same thing: the
     // pharmacist chooses (nothing is assumed about a concentration).

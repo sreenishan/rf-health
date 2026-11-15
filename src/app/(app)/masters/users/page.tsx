@@ -21,6 +21,8 @@ import {
   editingRow,
 } from "../_lib/section";
 import { requirePageAccess } from "@/lib/auth";
+import { isPublicDemo } from "@/lib/deployment";
+import { LockedFieldset, PublicDemoLockNotice } from "@/components/public-demo-lock";
 import { PASSWORD_MIN_LENGTH, PASSWORD_RULE } from "@/lib/passwords";
 import { lockedUsernames } from "@/lib/sign-in-throttle";
 
@@ -49,6 +51,8 @@ export default async function MastersUsersPage({
 }) {
   const me = await requirePageAccess();
   const { edit } = await searchParams;
+  // The public demo locks logins and sign-in locks (saveUser and clearSignInLock refuse them there).
+  const demoLocked = isPublicDemo();
   const rows = await db.select().from(appUser).orderBy(asc(appUser.role), asc(appUser.name));
   const consultants = await db.select().from(consultant).orderBy(asc(consultant.name));
   const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
@@ -187,6 +191,7 @@ export default async function MastersUsersPage({
                                 <SubmitButton
                                   variant="secondary"
                                   size="sm"
+                                  disabled={demoLocked}
                                   aria-label={`Clear sign-in lock for ${r.name}`}
                                   title={`${failures} unsuccessful sign-ins in the last 15 minutes`}
                                 >
@@ -207,7 +212,9 @@ export default async function MastersUsersPage({
         }
         form={
           <Panel title={editing ? `Edit ${editing.name}` : "Add User"}>
+            {demoLocked && <PublicDemoLockNotice className="mb-[16px]" />}
             <form action={saveUser} key={editing?.id ?? "new"}>
+              <LockedFieldset locked={demoLocked}>
               <SubmissionToken />
               {editing && <input type="hidden" name="id" value={editing.id} />}
               <FieldGrid>
@@ -301,6 +308,7 @@ export default async function MastersUsersPage({
                   {editing ? "Save Changes" : "Add User"}
                 </SubmitButton>
               </FormFooter>
+              </LockedFieldset>
             </form>
           </Panel>
         }

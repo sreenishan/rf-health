@@ -8,6 +8,8 @@ import { saveHospitalProfile } from "@/app/actions/masters";
 import { MastersNav } from "./_lib/nav";
 import { FormFooter, MastersHeader } from "./_lib/section";
 import { requirePageAccess } from "@/lib/auth";
+import { isPublicDemo } from "@/lib/deployment";
+import { LockedFieldset, PublicDemoLockNotice } from "@/components/public-demo-lock";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +21,8 @@ export const dynamic = "force-dynamic";
  */
 export default async function MastersProfilePage() {
   await requirePageAccess();
+  // The public demo locks the letterhead (saveHospitalProfile refuses it there).
+  const locked = isPublicDemo();
   const [profile] = await db.select().from(hospitalProfile).limit(1);
   const p = profile ?? {
     name: HOSPITAL.name,
@@ -36,7 +40,9 @@ export default async function MastersProfilePage() {
       <MastersNav active="/masters" />
 
       <Panel title="Letterhead Details" className="max-w-[880px]">
+        {locked && <PublicDemoLockNotice className="mb-[16px]" />}
         <form action={saveHospitalProfile}>
+          <LockedFieldset locked={locked}>
           <FieldGrid>
             <Field label="Hospital Name" required span={8}>
               <Input name="name" defaultValue={p.name} required />
@@ -72,6 +78,7 @@ export default async function MastersProfilePage() {
               Save Profile
             </SubmitButton>
           </FormFooter>
+          </LockedFieldset>
         </form>
       </Panel>
     </>

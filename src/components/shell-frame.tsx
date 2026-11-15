@@ -7,6 +7,7 @@ import { ChevronRight, Menu, PanelLeftClose, PanelLeftOpen, Search, X } from "lu
 import { SidebarNav, type NavItem, type RailMode, activeItem, useRailTooltip } from "@/components/sidebar-nav";
 import { RoleSwitcher } from "@/components/role-switcher";
 import { ResetButton } from "@/components/reset-button";
+import { PublicDemoBanner } from "@/components/public-demo-banner";
 import { cn } from "@/lib/utils";
 import { SIDEBAR_COOKIE } from "@/lib/shell";
 import { Toaster } from "@/components/toaster";
@@ -99,6 +100,7 @@ export function ShellFrame({
   flash,
   demoMode,
   canReset,
+  publicDemo = false,
   children,
 }: {
   nav: NavItem[];
@@ -116,8 +118,10 @@ export function ShellFrame({
   initialCollapsed: boolean | null;
   flash: Flash | null;
   demoMode: boolean;
-  /** False on the live site: Reset Demo would wipe production. */
+  /** False on the live site: Reset Demo would wipe production. False on the public demo too: it resets nightly. */
   canReset: boolean;
+  /** The public demo (HMS_PUBLIC_DEMO=1): the "Demo environment" banner above the header. */
+  publicDemo?: boolean;
   children: React.ReactNode;
 }) {
   const [mode, setMode] = useState<RailMode>(() => railModeFrom(initialCollapsed));
@@ -232,6 +236,8 @@ export function ShellFrame({
           CONTENT_OFFSET[mode]
         )}
       >
+        {/* In the flow above the sticky header, so it scrolls away and never covers it. */}
+        {publicDemo && <PublicDemoBanner />}
         <header
           data-app-header
           className="sticky top-0 z-20 border-b border-line bg-white"
