@@ -112,6 +112,15 @@ refused on the live site (and on any deployment with `HMS_ENV=production`).
 top of whatever the database already holds, for testing and demos. It is an
 add-only batch: it never deletes or updates existing rows.
 
+Reset Demo and the nightly reset load the same batch after the demo seed, in
+the reset's own transaction (the generator is `loadTestData` in
+`src/lib/seed/test-data.ts`; the script is its command-line wrapper). On a
+database reset since then the batch is already there, and the script refuses
+to add it twice. The demo seed's own patients also carry registration and
+General Consents, report delivery consents, structured allergies and
+medication history (`src/lib/seed/patient-details.ts`), and their mobiles
+(90000…) tell them apart from visitors in `scripts/visitor-patients.ts`.
+
 ```bash
 npm run db:backup && npm run db:testdata            # dev
 npm run db:backup:prod && npm run db:testdata:prod  # production

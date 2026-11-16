@@ -168,6 +168,10 @@ export async function runSeed(db: Db): Promise<void> {
   const { seedDemoData } = await import("./demo-data");
   await seedDemoData(db);
 
+  // Richer patient details: consents, structured allergies, medication history.
+  const { seedPatientDetails } = await import("./patient-details");
+  await seedPatientDetails(db, new Date());
+
   await seedBedStates(db);
 }
 

@@ -4,6 +4,7 @@ import * as s from "@/lib/db/schema";
 import { SHIFTS } from "@/lib/constants";
 import { formatUhid } from "@/lib/numbering";
 import { SEED_TEMPLATE, type SeedSpecialty as Department } from "./specialties";
+import { withPinCode } from "./patient-details";
 import { splitRoomRent, splitShare } from "@/lib/money";
 import { first, one } from "@/lib/db";
 
@@ -1553,7 +1554,8 @@ export async function seedDemoData(db: Db): Promise<void> {
               age: p.age,
               sex: p.sex,
               phone: p.phone,
-              address: p.address,
+              // With its city's PIN code (fictional addresses, real PIN areas).
+              address: withPinCode(p.address, i),
               bloodGroup: p.bloodGroup,
               allergies: p.allergies,
               createdAt,
@@ -1602,15 +1604,14 @@ export async function seedDemoData(db: Db): Promise<void> {
   };
 
   const userRows = await db.select().from(s.appUser);
-  const doctorUser = userRows.find((u) => u.role === "doctor");
   /**
-   * Who signed a seeded note. The demo has one doctor login, linked to one
-   * consultant: it signs that consultant's notes only. Every other seeded note
-   * records no signer ("Signer not recorded") rather than credit a doctor from
-   * another department with it.
+   * Who signed a seeded note: the doctor login linked to that consultant (the
+   * demo has one per specialty's first consultant). A note of a consultant
+   * with no login records no signer ("Signer not recorded") rather than
+   * credit a doctor from another department with it.
    */
   const signerFor = (consultantId: number): number | null =>
-    doctorUser && doctorUser.consultantId === consultantId ? doctorUser.id : null;
+    userRows.find((u) => u.role === "doctor" && u.consultantId === consultantId)?.id ?? null;
   /**
    * Who recorded a seeded vitals set or nursing note: the demo's one nurse
    * login, as the app records the signed-in nurse on every one it writes

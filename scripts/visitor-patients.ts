@@ -10,12 +10,17 @@
  *
  * How a seeded patient is told apart: Register Patient (registerPatient, the
  * only place the application creates a patient) writes the patient's
- * registration consent in the same transaction, and the demo seed writes no
- * consent for any patient (src/lib/seed). So a patient with a registration
- * consent row was registered through the screen (or by the test-data
- * generator, scripts/test-data.ts, which writes one too and marks its
- * patients' mobiles with 70000; those are reported as such, without the
- * number); a patient with none is the seed's.
+ * registration consent in the same transaction. The demo seed writes one too
+ * since the richer demo data (src/lib/seed/patient-details.ts), and every
+ * seeded patient's mobile starts 90000 (the seed's fictional-number rule); a
+ * database seeded before that has seeded patients with no consent. So a
+ * patient with a registration consent row and a mobile outside 90000 was
+ * registered through the screen, or by the test-data generator
+ * (src/lib/seed/test-data.ts, run by the nightly reset and by
+ * scripts/test-data.ts), which marks its patients' mobiles with 70000; those
+ * are reported as such, without the number. Every other patient is the
+ * seed's. (A visitor who types a 90000 mobile is counted as seeded: a
+ * fictional number by the demo's own rule.)
  *
  * It prints which database it reads first (the project reference's last four
  * characters and the port, ./database-target.mjs), and a production run
@@ -28,8 +33,10 @@
 import { Client } from "pg";
 import { checkDatabaseTarget } from "./database-target.mjs";
 
-/** The test-data generator's mobile marker (scripts/test-data.ts MARK_PHONE). */
+/** The test-data generator's mobile marker (src/lib/seed/test-data.ts TEST_DATA_MARK_PHONE). */
 const TEST_DATA_MARK = "70000";
+/** The demo seed's patient mobiles (src/lib/seed/demo-data.ts: 90000 + UHID serial). */
+const SEED_MARK = "90000";
 
 type Row = { id: number; created_at: Date; source: "registration" | "test-data" };
 
@@ -60,10 +67,11 @@ async function main() {
     const totals = (
       await client.query<{ total: number; seeded: number }>(
         `select count(*)::int as total,
-                count(*) filter (where not exists (
+                count(*) filter (where regexp_replace(p.phone, '\\D', '', 'g') like $1 or not exists (
                   select 1 from patient_consent c where c.patient_id = p.id and c.purpose = 'registration'
                 ))::int as seeded
-           from patient p`
+           from patient p`,
+        [`${SEED_MARK}%`]
       )
     ).rows[0];
     const rows = (
@@ -72,8 +80,9 @@ async function main() {
                 case when regexp_replace(p.phone, '\\D', '', 'g') like $1 then 'test-data' else 'registration' end as source
            from patient p
           where exists (select 1 from patient_consent c where c.patient_id = p.id and c.purpose = 'registration')
+            and regexp_replace(p.phone, '\\D', '', 'g') not like $2
           order by p.created_at, p.id`,
-        [`${TEST_DATA_MARK}%`]
+        [`${TEST_DATA_MARK}%`, `${SEED_MARK}%`]
       )
     ).rows;
     await client.query("ROLLBACK");
