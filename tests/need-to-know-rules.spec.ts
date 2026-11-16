@@ -40,7 +40,8 @@ test("D-10: patient search answers the patient register's roles only", () => {
 test("D-10: a bill prints for billing, insurance and the administrator; a clinical document for every role but billing (stage 2)", () => {
   expect([...BILL_PRINT_ROLES].sort()).toEqual(["admin", "billing", "insurance"]);
   // Stage 2 (owner, 13 Nov 2026, hospital feedback round 1, 1.3): billing sees billing only; insurance keeps them for claims.
-  expect([...CLINICAL_PRINT_ROLES].sort()).toEqual(["admin", "doctor", "front_desk", "insurance", "lab", "mrd", "nurse", "pharmacy", "radiology"]);
+  // The refractionist (Specialty EMR Phase 3, owner approved) reads and prints them as a nurse does.
+  expect([...CLINICAL_PRINT_ROLES].sort()).toEqual(["admin", "doctor", "front_desk", "insurance", "lab", "mrd", "nurse", "pharmacy", "radiology", "refractionist"]);
   for (const role of ROLES) {
     expect(canAccess(role, "/print/bill/42"), `${role} prints a bill`).toBe((BILL_PRINT_ROLES as readonly string[]).includes(role));
     for (const doc of ["/print/prescription/42", "/print/discharge-summary/42", "/print/lab-report/42", "/print/radiology-report/42"]) {

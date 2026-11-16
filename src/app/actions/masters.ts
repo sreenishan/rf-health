@@ -28,7 +28,7 @@ import { flash } from "@/lib/flash";
 import { authorize, SESSION_COOKIE } from "@/lib/auth";
 import { refuseOnPublicDemo } from "@/lib/public-demo";
 import { hashPassword, passwordProblem, passwordsRequiredProblem } from "@/lib/passwords";
-import { ROLE_LABEL } from "@/lib/constants";
+import { ROLE_LABEL } from "@/lib/role-labels";
 import { isDrugForm } from "@/lib/drug-identity";
 import { recordSecurityEvent, requestSource, type RequestSource } from "@/lib/security-log";
 import { changedFields, loginSaveEvents, specialtyFieldEvent, type Change } from "@/lib/security-events";
@@ -1029,6 +1029,7 @@ const ROLES = [
   "insurance",
   "mrd",
   "admin",
+  "refractionist",
 ] as const;
 
 function isRole(value: string): value is AppUser["role"] {

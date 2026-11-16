@@ -36,6 +36,11 @@ import { PageHeader, Panel } from "@/components/ui/panel";
 import { CardLink } from "@/components/ui/card";
 import { adviseAdmission, changeVisitSpecialty, saveConsultationNote } from "@/app/actions/clinical";
 import { specialtiesOf } from "@/lib/consultant-specialties";
+import { isEyeClinic, refractionsFor } from "@/lib/refraction-data";
+import { notePrefill } from "@/lib/refraction";
+import { RefractionFields, RefractionSummary } from "@/components/refraction";
+import { CopyRefractionIntoNote } from "@/components/copy-refraction";
+import { recordRefraction } from "@/app/actions/refraction";
 import { recommendFollowUp } from "@/app/actions/follow-up";
 import {
   DUE_PRESETS,
@@ -67,8 +72,10 @@ export const dynamic = "force-dynamic";
 
 export default async function ConsultationPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ encounterId: string }>;
+  searchParams?: Promise<{ refraction?: string }>;
 }) {
   const user = await requirePageAccess();
   const { encounterId } = await params;
@@ -177,6 +184,20 @@ export default async function ConsultationPage({
   const doctorSpecialties = writesNote && notes.length === 0 && visitOpen && !closed ? await specialtiesOf(doc) : [];
   const canChangeSpecialty = doctorSpecialties.length > 1 && canAct(user.role, "changeVisitSpecialty");
 
+  // An eye clinic visit (Specialty EMR Phase 3): the latest refraction, read
+  // only at the top, with "Copy Refraction to Note" for the unsigned note, and
+  // the doctor may record one here (recordRefraction) as the refractionist does
+  // from the Refraction Queue.
+  const eyeClinic = await isEyeClinic(enc.department);
+  const refractions = eyeClinic ? await refractionsFor(id) : [];
+  const latestRefraction = refractions[0];
+  const refractionBy = latestRefraction ? await recorderNames([latestRefraction.recordedBy]) : new Map<number, string>();
+  const recordsRefraction = eyeClinic && visitOpen && !closed && canAct(user.role, "recordRefraction");
+  // The doctor's own refraction form opens from a link (?refraction=record), so
+  // the note stays where it is and one click away.
+  const refractionFormOpen = recordsRefraction && (await searchParams)?.refraction === "record";
+  const NOTE_FORM_ID = "consultation-note-form";
+
   const printLink = (
     <Link href={printHref} className={buttonVariants({ variant: "secondary", size: "md" })}>
       <Printer size={14} />
@@ -217,6 +238,66 @@ export default async function ConsultationPage({
       >
         <VitalsInstrument v={latestVitals} />
       </Panel>
+
+      {eyeClinic && (
+        <div id="refraction" className="scroll-mt-[80px]">
+        <Panel
+          title="Refraction"
+          note={
+            <span className="tnum">
+              {latestRefraction
+                ? `${refractionBy.get(latestRefraction.recordedBy) ?? "Name not recorded"} · ${fmtDateTime(latestRefraction.recordedAt)}${refractions.length > 1 ? ` · latest of ${refractions.length}` : ""}`
+                : "Not recorded yet on this visit"}
+            </span>
+          }
+          actions={
+            latestRefraction && writesNote && !signedNote && !closed ? (
+              <CopyRefractionIntoNote values={notePrefill(latestRefraction)} formId={NOTE_FORM_ID} />
+            ) : undefined
+          }
+          className="mb-[20px]"
+          bodyClassName="p-0"
+        >
+          {latestRefraction ? (
+            <RefractionSummary r={latestRefraction} />
+          ) : (
+            <PadEmpty>
+              No refraction on this visit yet. The refractionist records it from the Refraction Queue
+              {recordsRefraction ? ", or record it below." : "."}
+            </PadEmpty>
+          )}
+          {recordsRefraction && !refractionFormOpen && (
+            <div className="border-t border-line px-gutter py-[12px]">
+              <Link
+                href={`${here}?refraction=record#refraction`}
+                className={buttonVariants({ variant: "secondary", size: "sm" })}
+              >
+                {latestRefraction ? "Record a Repeat Refraction" : "Record Refraction"}
+              </Link>
+            </div>
+          )}
+          {refractionFormOpen && (
+            <div className="border-t border-line pt-[14px]">
+              <form action={recordRefraction}>
+                <NoImplicitSubmit />
+                <SubmissionToken />
+                <input type="hidden" name="encounterId" value={enc.id} />
+                <input type="hidden" name="returnTo" value={here} />
+                <div className="px-gutter-sm pb-[16px] sm:px-gutter">
+                  <RefractionFields />
+                </div>
+                <NoteActionBar sticky={false} note="Saved as a new refraction on this visit; earlier ones are kept.">
+                  <Link href={here} className={buttonVariants({ variant: "ghost", size: "md" })}>
+                    Cancel
+                  </Link>
+                  <SubmitButton variant="secondary">Save Refraction</SubmitButton>
+                </NoteActionBar>
+              </form>
+            </div>
+          )}
+        </Panel>
+        </div>
+      )}
 
       <div className="grid grid-cols-12 gap-stack">
         {/* ── Clinical note ─────────────────────────────────────────────── */}
@@ -307,7 +388,7 @@ export default async function ConsultationPage({
               ) : (
                 /* One of three sibling forms on this screen — never nested, so
                    raising an order can never carry the unsaved note with it. */
-                <form action={saveConsultationNote}>
+                <form action={saveConsultationNote} id={NOTE_FORM_ID}>
                   {/* Enter never signs the note (owner decision, 20 Oct 2026):
                       without this, Enter in a one-line field would press Sign &
                       Advise Admission. Keep it first in the form. */}

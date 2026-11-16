@@ -1,7 +1,7 @@
 import { asc } from "drizzle-orm";
 import { Plus, Save, Users } from "lucide-react";
 import { db, appUser, consultant } from "@/lib/db";
-import { ROLE_LABEL } from "@/lib/constants";
+import { ROLE_LABEL } from "@/lib/role-labels";
 import { Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
 import { STACK_600, stackCell } from "@/components/ui/stacked-table";

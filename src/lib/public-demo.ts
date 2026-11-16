@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { ROLE_LABEL } from "@/lib/constants";
+import { ROLE_LABEL } from "@/lib/role-labels";
 import { isPublicDemo } from "@/lib/deployment";
 import { flash } from "@/lib/flash";
 import { requestSource } from "@/lib/security-log";

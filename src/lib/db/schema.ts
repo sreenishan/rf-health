@@ -1,4 +1,4 @@
-import { pgTable, integer, text, boolean, jsonb, serial, timestamp, date, unique, foreignKey, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { pgTable, integer, text, boolean, jsonb, serial, timestamp, date, unique, foreignKey, numeric, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { SpecialtyField } from "../templates/specialty-fields";
 import type { ClinicalTemplate } from "../templates/types";
 
@@ -459,6 +459,46 @@ export const vitals = pgTable("vitals", {
   recordedBy: integer("recorded_by").references(() => appUser.id),
 });
 
+/**
+ * A refraction work-up on an eye clinic visit (migration 0021; Specialty EMR
+ * Phase 3, owner approved), recorded by a refractionist or a doctor from the
+ * Refraction Queue, like a vitals set from the nurse's queue. Only ever
+ * inserted: a repeat reading is a new row, the latest one is shown. Right eye
+ * (OD) and left eye (OS) side by side. Visual acuity is a Snellen value or
+ * CF / HM / PL / NPL (`VA_OPTIONS` in @/lib/refraction); powers are dioptres
+ * in 0.25 steps (numeric(5,2), read as text); the axis is in degrees; the
+ * pressure in mmHg. The CHECKs hold the ranges (axis 0 to 180, pressure 0 to
+ * 80, sphere and cylinder within +/-30, add 0 to +10).
+ */
+export const refraction = pgTable("refraction", {
+  id: serial("id").primaryKey(),
+  encounterId: integer("encounter_id")
+    .notNull()
+    .references(() => encounter.id),
+  recordedBy: integer("recorded_by")
+    .notNull()
+    .references(() => appUser.id),
+  recordedAt: ts("recorded_at").notNull().defaultNow(),
+  odUnaidedVa: text("od_unaided_va"),
+  osUnaidedVa: text("os_unaided_va"),
+  odPinholeVa: text("od_pinhole_va"),
+  osPinholeVa: text("os_pinhole_va"),
+  odSphere: numeric("od_sphere", { precision: 5, scale: 2 }),
+  osSphere: numeric("os_sphere", { precision: 5, scale: 2 }),
+  odCylinder: numeric("od_cylinder", { precision: 5, scale: 2 }),
+  osCylinder: numeric("os_cylinder", { precision: 5, scale: 2 }),
+  odAxis: integer("od_axis"),
+  osAxis: integer("os_axis"),
+  odAdd: numeric("od_add", { precision: 5, scale: 2 }),
+  osAdd: numeric("os_add", { precision: 5, scale: 2 }),
+  odBcva: text("od_bcva"),
+  osBcva: text("os_bcva"),
+  iopOd: integer("iop_od"),
+  iopOs: integer("iop_os"),
+  iopMethod: text("iop_method"),
+  notes: text("notes"),
+});
+
 export const nursingNote = pgTable("nursing_note", {
   id: serial("id").primaryKey(),
   admissionId: integer("admission_id")
@@ -508,6 +548,8 @@ export const appUser = pgTable("app_user", {
       "insurance",
       "mrd",
       "admin",
+      // Specialty EMR Phase 3 (owner approved): records refraction for eye clinics.
+      "refractionist",
     ],
   }).notNull(),
   /** Set for the doctor logins so a consultation can be attributed. */
@@ -903,6 +945,7 @@ export type Service = typeof service.$inferSelect;
 export type Payer = typeof payer.$inferSelect;
 export type ClinicalNote = typeof clinicalNote.$inferSelect;
 export type ClinicalTemplateVersion = typeof clinicalTemplateVersion.$inferSelect;
+export type Refraction = typeof refraction.$inferSelect;
 export type LabOrder = typeof labOrder.$inferSelect;
 export type Prescription = typeof prescription.$inferSelect;
 export type Vitals = typeof vitals.$inferSelect;

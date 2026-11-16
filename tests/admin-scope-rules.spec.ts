@@ -138,7 +138,7 @@ const CONSENT_ACTIONS: ActionName[] = [
  */
 const WARD_ROUND_ACTIONS: ActionName[] = ["enterRoundNote", "confirmRoundNote"];
 /** Specialty EMR (owner approved): a visit's specialty changed before its first note. */
-const SPECIALTY_EMR_ACTIONS: ActionName[] = ["changeVisitSpecialty"];
+const SPECIALTY_EMR_ACTIONS: ActionName[] = ["changeVisitSpecialty", "recordRefraction"];
 
 test("D-09: the administrator is refused exactly the clinical actions and the two bill corrections", () => {
   expect(DECISION_TABLE).toHaveLength(34);
@@ -150,6 +150,7 @@ test("D-09: the administrator is refused exactly the clinical actions and the tw
   expect([...ADMIN_REFUSED].sort()).toEqual([...CLINICAL_ACTIONS, ...BILL_CORRECTIONS].sort());
   expect(ADMIN_REFUSED.size).toBe(38 + CONSENT_ACTIONS.length + WARD_ROUND_ACTIONS.length + SPECIALTY_EMR_ACTIONS.length);
   expect(ACTION_ROLES.changeVisitSpecialty).toEqual(["doctor"]);
+  expect(ACTION_ROLES.recordRefraction).toEqual(["refractionist", "doctor"]);
   expect(ACTION_ROLES.enterRoundNote).toEqual(["nurse"]);
   expect(ACTION_ROLES.confirmRoundNote).toEqual(["doctor"]);
 

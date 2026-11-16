@@ -29,6 +29,7 @@ export const ROLE_ORDER = [
   "pharmacy",
   "insurance",
   "mrd",
+  "refractionist",
   "admin",
 ] as const;
 
@@ -89,6 +90,12 @@ export const ROLE_TONE: Record<ChipRole, ChipTone> = {
     dot: "bg-role-mrd",
     avatar: "bg-role-mrd-soft text-role-mrd ring-role-mrd-border",
   },
+  refractionist: {
+    rest: "border-role-refractionist-border bg-role-refractionist-soft text-role-refractionist",
+    open: "border-role-refractionist bg-role-refractionist text-white",
+    dot: "bg-role-refractionist",
+    avatar: "bg-role-refractionist-soft text-role-refractionist ring-role-refractionist-border",
+  },
   admin: {
     rest: "border-role-admin-border bg-role-admin-soft text-role-admin",
     open: "border-role-admin bg-role-admin text-white",
@@ -108,6 +115,7 @@ export const ROLE_SCOPE: Record<ChipRole, string> = {
   pharmacy: "Dispensing, stock and ward indents",
   insurance: "Pre-authorisation and claims",
   mrd: "Coding worklist and case records",
+  refractionist: "Eye clinic refraction queue: visual acuity, refraction and eye pressure",
   // Clinical screens read-only (D-09): clinical records are written by clinical roles.
   admin: "Every screen (clinical records read-only), plus demo reset",
 };

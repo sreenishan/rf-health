@@ -10,7 +10,9 @@ export type Role =
   | "pharmacy"
   | "insurance"
   | "mrd"
-  | "admin";
+  | "admin"
+  // Specialty EMR Phase 3 (owner approved): records refraction for the eye clinic.
+  | "refractionist";
 
 /**
  * Who may open what. Pure rules with no server imports, so the shell (client)
@@ -89,6 +91,11 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
     { href: "/consents", label: "Consents", icon: "FileSignature" },
   ],
+  // Specialty EMR Phase 3 (owner approved): the refraction queue (today's eye
+  // clinic OPD visits awaiting refraction) and its form, /refraction/<visit>.
+  // Patients are read as a nurse reads them: a record opens from the queue
+  // (OPEN_TO_ALL), with no patient register, search or consents dashboard.
+  refractionist: [{ href: "/refraction", label: "Refraction Queue", icon: "Glasses" }],
   billing: [
     { href: "/billing", label: "Billable Encounters", icon: "Receipt" },
     { href: "/billing/history", label: "Bill History", icon: "Files" },
@@ -132,6 +139,7 @@ export const LANDING: Record<string, string> = {
   insurance: "/insurance",
   mrd: "/mrd",
   admin: "/dashboard",
+  refractionist: "/refraction",
 };
 
 export function landingFor(role: string): string {
@@ -366,15 +374,17 @@ export const FOLLOW_UP_PHONE_ROLES: readonly Role[] = ["front_desk", "admin"];
  * lab report and an imaging report (/print/prescription/*,
  * /print/discharge-summary/*, /print/lab-report/*, /print/radiology-report/*).
  * Every role that printed them before but the billing desk. Insurance keeps
- * them: a claim needs them. The four pages start with requirePageAccess(), so
+ * them: a claim needs them. The refractionist (Specialty EMR Phase 3) prints
+ * them as a nurse does. The four pages start with requirePageAccess(), so
  * billing gets the No access screen and a refusal event.
  */
-export const CLINICAL_PRINT_ROLES: readonly Role[] = ["front_desk", "doctor", "nurse", "lab", "radiology", "pharmacy", "insurance", "mrd", "admin"];
+export const CLINICAL_PRINT_ROLES: readonly Role[] = ["front_desk", "doctor", "nurse", "lab", "radiology", "pharmacy", "insurance", "mrd", "admin", "refractionist"];
 
 /**
  * Who is shown the patient record's clinical tabs (Prescriptions,
  * Investigations, Follow-ups, Surgeries) and a visit's closure note: every
- * role but the billing desk. For billing the tabs are not offered, ?tab=
+ * role but the billing desk (the refractionist too, Specialty EMR Phase 3: it
+ * reads a record's clinical side as a nurse does). For billing the tabs are not offered, ?tab=
  * naming one opens the Overview, and their data is never read.
  */
 export const RECORD_CLINICAL_TAB_ROLES: readonly Role[] = CLINICAL_PRINT_ROLES;
@@ -382,7 +392,8 @@ export const RECORD_CLINICAL_TAB_ROLES: readonly Role[] = CLINICAL_PRINT_ROLES;
 /**
  * Who is shown a patient's allergies (the banner, the Overview's clinical
  * flags, the quick view) and blood group: every role but the billing desk
- * (owner decision, 13 Nov 2026). The summary API leaves both out for billing.
+ * (owner decision, 13 Nov 2026), the refractionist included (drops are put in
+ * at refraction). The summary API leaves both out for billing.
  */
 export const CLINICAL_FLAG_ROLES: readonly Role[] = CLINICAL_PRINT_ROLES;
 

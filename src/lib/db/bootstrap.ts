@@ -97,6 +97,8 @@ export const WIPE_ORDER = [
   s.surgery,
   s.admission,
   s.vitals,
+  // A refraction (0021) points at its encounter and the login that recorded it.
+  s.refraction,
   s.prescription,
   s.labOrder,
   s.radiologyOrder,

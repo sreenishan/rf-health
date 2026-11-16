@@ -1,5 +1,5 @@
 import { requirePageAccess, landingFor } from "@/lib/auth";
-import { ROLE_LABEL } from "@/lib/constants";
+import { ROLE_LABEL } from "@/lib/role-labels";
 import { NoAccess } from "@/components/no-access";
 
 export const dynamic = "force-dynamic";

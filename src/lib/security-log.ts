@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { headers } from "next/headers";
 import { db } from "@/lib/db";
-import { ROLE_LABEL } from "@/lib/constants";
+import { ROLE_LABEL } from "@/lib/role-labels";
 import { accessRefusedEvent, clientAddress, clientAgent, type AccessRefusal } from "@/lib/security-events";
 import { recordRefusalOnce, type RequestSource } from "@/lib/security-record";
 
