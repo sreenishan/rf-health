@@ -1,25 +1,23 @@
 import { expect, test } from "@playwright/test";
+import { LOGIN_HEADING } from "./support/ui";
 
 /**
  * Harness smoke check.
  *
  * Proves two things and nothing else: Playwright launches the pre-installed
- * Chromium, and the already-running dev server serves /login with all ten
- * seeded users on it. Mutates nothing — safe to run at any time, including
- * against a database mid-walkthrough.
+ * Chromium, and the already-running dev server serves /login with a quick
+ * sign-in chip for every role, each listing at least one seeded login (the
+ * ten original seeded users lead their roles). Mutates nothing — safe to run
+ * at any time, including against a database mid-walkthrough.
  */
-test("harness: /login lists the ten seeded users", async ({ page }) => {
+test("harness: /login offers every role, each with its seeded logins", async ({ page }) => {
   await page.goto("/login");
 
-  await expect(page.getByRole("heading", { name: "Select your workspace" })).toBeVisible();
-
-  // One clickable sign-in per seeded app_user row.
-  const users = page.getByRole("listitem").getByRole("button");
-  await expect(users).toHaveCount(10);
+  await expect(page.getByRole("heading", { name: LOGIN_HEADING })).toBeVisible();
 
   // Every role in ROLE_LABEL is represented, so the walkthrough can switch to
   // each of them from the header later on.
-  for (const role of [
+  const roles = [
     "Front Desk",
     "Doctor",
     "Nurse",
@@ -30,7 +28,15 @@ test("harness: /login lists the ten seeded users", async ({ page }) => {
     "Insurance Desk",
     "Medical Records",
     "Administrator",
-  ]) {
-    await expect(page.getByRole("button", { name: new RegExp(role) })).toHaveCount(1);
+  ];
+  await expect(page.locator("[data-role-chip]")).toHaveCount(roles.length);
+  for (const role of roles) {
+    const chip = page.locator(`[data-role-chip][data-role-label="${role}"]`);
+    await expect(chip).toHaveCount(1);
+    await chip.click();
+    await expect(chip).toHaveAttribute("aria-expanded", "true");
+    // One clickable sign-in per active login of the role: "<name>, <role>".
+    expect(await page.locator("[data-profile]").count(), `${role}: at least one demo login`).toBeGreaterThan(0);
+    await expect(page.getByRole("button", { name: new RegExp(`, ${role}$`) }).first()).toBeVisible();
   }
 });

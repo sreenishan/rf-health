@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { pickProfile } from "./ui";
 
 /**
  * Passwords for the specs that sign in with one. No password is written in the
@@ -79,7 +80,7 @@ export async function tryPassword(page: Page, username: string, password: string
 /** Sign in with the administrator's one-click card (demo mode). */
 export async function signInAsAdmin(page: Page): Promise<void> {
   await page.goto("/login");
-  await page.getByRole("button", { name: /, Administrator$/ }).click();
+  await pickProfile(page, /, Administrator$/);
   await page.waitForURL(/\/dashboard/);
 }
 

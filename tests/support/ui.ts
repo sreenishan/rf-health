@@ -236,11 +236,48 @@ export function rowFor(page: Page, uniqueText: string): Locator {
 
 /* ── Session ─────────────────────────────────────────────────────────────── */
 
+/** The sign-in page's heading, at every width and in either sign-in mode. */
+export const LOGIN_HEADING = "Welcome back";
+
+/**
+ * Open the role chips on /login (demo mode) until one's dropdown lists a demo
+ * login whose accessible name ("<name>, <role label>") matches `name`, and
+ * return the matching login buttons there (call `.first()` to click one). The
+ * chips whose role label the pattern names (", Doctor") are tried first, then
+ * every other chip (a pattern naming a person). Returns an empty locator when
+ * no chip lists a match, so `toHaveCount(0)` reads as "no such login offered".
+ */
+export async function profileButtons(scope: Page, name: RegExp): Promise<Locator> {
+  const chips = scope.locator("[data-role-chip]");
+  const total = await chips.count();
+  const order: number[] = [];
+  const rest: number[] = [];
+  for (let i = 0; i < total; i++) {
+    const label = (await chips.nth(i).getAttribute("data-role-label")) ?? "";
+    (name.test(`x, ${label}`) ? order : rest).push(i);
+  }
+  for (const i of [...order, ...rest]) {
+    const chip = chips.nth(i);
+    if ((await chip.getAttribute("aria-expanded")) !== "true") await chip.click();
+    await expect(chip).toHaveAttribute("aria-expanded", "true");
+    const hits = scope.locator("[data-profile]").and(scope.getByRole("button", { name }));
+    if ((await hits.count()) > 0) return hits;
+  }
+  // Nothing matched: close any open list and hand back a locator that finds nothing.
+  if (total > 0) await scope.keyboard.press("Escape");
+  return scope.locator("[data-profile]").and(scope.getByRole("button", { name }));
+}
+
+/** On /login (demo mode): open the right role chip and click the first demo login matching `name`. */
+export async function pickProfile(scope: Page, name: RegExp): Promise<void> {
+  await (await profileButtons(scope, name)).first().click();
+}
+
 /** Sign in from /login by clicking a user, the way a presenter does. */
 export async function loginAs(page: Page, roleLabel: RegExp, landsOn: RegExp) {
   await page.goto("/login");
-  await expect(page.getByRole("heading", { name: "Select your workspace" })).toBeVisible();
-  await page.getByRole("button", { name: roleLabel }).click();
+  await expect(page.getByRole("heading", { name: LOGIN_HEADING })).toBeVisible();
+  await pickProfile(page, roleLabel);
   await page.waitForURL(landsOn);
 }
 
@@ -252,7 +289,8 @@ export async function loginAs(page: Page, roleLabel: RegExp, landsOn: RegExp) {
 export async function switchRole(page: Page, roleLabel: RegExp, landsOn: RegExp) {
   const switcher = page.locator('[data-app-header] button[aria-haspopup="listbox"]');
   await switcher.click();
-  await page.getByRole("option", { name: roleLabel }).click();
+  // Several logins share a role; the first (the role's original login) is taken.
+  await page.getByRole("option", { name: roleLabel }).first().click();
   await page.waitForURL(landsOn);
   await expect(switcher).toContainText(roleLabel);
 }

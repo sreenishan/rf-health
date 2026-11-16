@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pageShown } from "./support/ui";
+import { pageShown, pickProfile } from "./support/ui";
 
 /**
  * The redesigned dashboard keeps its behaviour (Oct 2026 redesign).
@@ -17,7 +17,7 @@ import { pageShown } from "./support/ui";
 
 async function signIn(page: Page, role: string) {
   await page.goto("/login");
-  await page.getByRole("button", { name: new RegExp(`, ${role}$`) }).click();
+  await pickProfile(page, new RegExp(`, ${role}$`));
   await page.waitForURL((u) => !u.pathname.startsWith("/login"));
 }
 

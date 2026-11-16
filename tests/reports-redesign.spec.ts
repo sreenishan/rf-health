@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { pageShown } from "./support/ui";
+import { pageShown, pickProfile } from "./support/ui";
 
 /**
  * Wave 7, track 3: Reports & MIS (/reports) on the shared design system, in
@@ -23,7 +23,7 @@ import { pageShown } from "./support/ui";
 
 async function signInAsAdmin(page: Page) {
   await page.goto("/login");
-  await page.getByRole("button", { name: /, Administrator$/ }).click();
+  await pickProfile(page, /, Administrator$/);
   await page.waitForURL((u) => !u.pathname.startsWith("/login"));
 }
 

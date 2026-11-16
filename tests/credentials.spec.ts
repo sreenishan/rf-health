@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pickProfile } from "./support/ui";
 import { RUN } from "./support/journey";
 import {
   adminSetsPassword,
@@ -81,7 +82,7 @@ test("a password reset by the administrator must be changed at the next sign-in;
   // it by its role, 403, never held, 401.)
   const oneClick = await (await browser.newContext()).newPage();
   await oneClick.goto("/login");
-  await oneClick.getByRole("button", { name: /, Medical Records$/ }).click();
+  await pickProfile(oneClick, /, Medical Records$/);
   await oneClick.waitForURL(/\/mrd$/);
   for (const api of apis) expect(await apiStatus(oneClick, api), `${api} signed in`).toBe(api.startsWith("/api/search") ? 403 : 200);
 

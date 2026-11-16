@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { pageShown } from "./support/ui";
+import { pageShown, pickProfile } from "./support/ui";
 import { RUN } from "./support/journey";
 
 /**
@@ -18,7 +18,7 @@ type Fields = [string, string][];
 
 async function signInAsAdmin(page: Page) {
   await page.goto("/login");
-  await page.getByRole("button", { name: /, Administrator$/ }).click();
+  await pickProfile(page, /, Administrator$/);
   await page.waitForURL((u) => u.pathname === "/dashboard");
 }
 

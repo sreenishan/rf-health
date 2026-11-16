@@ -3,7 +3,7 @@ import { NAV_BY_ROLE } from "../src/lib/access";
 import { ENCOUNTER_STATUS, STATUS_TONE, type EncounterStatus } from "../src/lib/constants";
 import { SIDEBAR_COOKIE } from "../src/lib/shell";
 import { signInAs } from "./support/journey";
-import { pageShown } from "./support/ui";
+import { LOGIN_HEADING, pageShown } from "./support/ui";
 
 /**
  * The Wave 1 design system in the browser (.harness/ds/DESIGN-SYSTEM.md, sections 2-4 and 10).
@@ -339,11 +339,9 @@ test.describe("sign-in fields", () => {
 
   test("the search, username and password edges clear 3:1, and the search keeps its brand ring", async ({ page }) => {
     await page.goto("/login");
-    await expect(page.getByRole("heading", { name: "Select your workspace" })).toBeVisible();
-    const search = page.getByRole("searchbox", { name: "Search users or roles" });
-    const edge = (await style(search, ["border-top-color"]))["border-top-color"];
-    expect(edge).toBe(BRAND_FIELD);
-    expect(contrast(edge, WHITE), "search edge on white").toBeGreaterThanOrEqual(3);
+    await expect(page.getByRole("heading", { name: LOGIN_HEADING })).toBeVisible();
+    // The role chips replaced the user search (login redesign); the first chip carries the brand ring.
+    const search = page.locator("[data-role-chip]").first();
 
     for (const name of ["username", "password"]) {
       const input = page.locator(`input[name="${name}"]`).first();

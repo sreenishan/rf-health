@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pickProfile } from "./support/ui";
 
 /**
  * Patient consent at registration.
@@ -30,7 +31,7 @@ const PATIENT = {
 
 async function asFrontDesk(page: Page) {
   await page.goto("/login");
-  await page.getByRole("button", { name: /, Front Desk$/ }).first().click();
+  await pickProfile(page, /, Front Desk$/);
   await page.waitForURL(/\/opd$/);
 }
 

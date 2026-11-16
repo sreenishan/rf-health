@@ -1,6 +1,6 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { db, appUser } from "@/lib/db";
 import { isPublicDemo, manualResetAllowed } from "@/lib/deployment";
 import { canAccess, getSignedIn, landingFor, NAV_BY_ROLE } from "@/lib/auth";
@@ -49,6 +49,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
         .select({ id: appUser.id, name: appUser.name, role: appUser.role })
         .from(appUser)
         .where(eq(appUser.active, true))
+        .orderBy(asc(appUser.id))
     : [];
 
   // Page access: the role's own menu (plus a patient's record); the

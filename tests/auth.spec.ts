@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { ensurePassword, signInAsAdmin, signInWithPassword } from "./support/passwords";
 import { saveSignInMode } from "./support/sign-in-mode";
+import { LOGIN_HEADING, profileButtons } from "./support/ui";
 
 /**
  * Sign-in and access control.
@@ -85,8 +86,10 @@ test("with demo mode off, one-click sign-in is gone and refused", async ({ page,
 
     const other = await (await browser.newContext()).newPage();
     await other.goto("/login");
-    await expect(other.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
-    await expect(other.getByRole("button", { name: /, Front Desk$/ })).toHaveCount(0);
+    await expect(other.getByRole("heading", { name: LOGIN_HEADING })).toBeVisible();
+    // Demo mode off: no role chips, no dropdowns, only the password form.
+    await expect(other.locator("[data-role-chip]")).toHaveCount(0);
+    await expect(other.locator("[data-profile]")).toHaveCount(0);
     await signInWithPassword(other, "ravi", password);
     await other.waitForURL(/\/billing$/);
     // No role switcher list outside demo mode.
@@ -164,8 +167,9 @@ test("a disabled account cannot sign in, and its open session ends", async ({ pa
     await other.goto("/pharmacy");
     await other.waitForURL(/\/login/);
 
-    // No one-click card, and the right password is refused like a wrong one.
-    await expect(other.getByRole("button", { name: /, Pharmacy$/ })).toHaveCount(0);
+    // No one-click entry for Deepak under the Pharmacy chip (the other pharmacy
+    // login stays), and the right password is refused like a wrong one.
+    await expect(await profileButtons(other, /^Deepak Hegde, Pharmacy$/)).toHaveCount(0);
     await signInWithPassword(other, "deepak", password);
     await other.waitForURL(/\/login\?error=invalid/);
     await expect(other.getByText("That username and password do not match")).toBeVisible();
@@ -175,7 +179,7 @@ test("a disabled account cannot sign in, and its open session ends", async ({ pa
 
   // Re-enabled: the card is back and the password works again.
   await other.goto("/login");
-  await expect(other.getByRole("button", { name: /, Pharmacy$/ })).toHaveCount(1);
+  await expect(await profileButtons(other, /^Deepak Hegde, Pharmacy$/)).toHaveCount(1);
   await signInWithPassword(other, "deepak", password);
   await other.waitForURL(/\/pharmacy$/);
 });

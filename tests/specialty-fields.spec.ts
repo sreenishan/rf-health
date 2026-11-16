@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { loginAs, pageShown, panel } from "./support/ui";
+import { loginAs, pageShown, panel, pickProfile } from "./support/ui";
 import { RUN, registerPatient, type NewPatient } from "./support/journey";
 
 /**
@@ -78,7 +78,7 @@ let signedVisitPath = "";
 
 async function asAdmin(page: Page) {
   await page.goto("/login");
-  await page.getByRole("button", { name: /, Administrator$/ }).click();
+  await pickProfile(page, /, Administrator$/);
   await page.waitForURL(/\/dashboard/);
 }
 

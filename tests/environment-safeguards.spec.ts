@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signInAsAdmin } from "./support/passwords";
+import { profileButtons } from "./support/ui";
 
 /**
  * Explicit environment safeguards (P0-11: HMIS-088, HMIS-158), as the running
@@ -29,7 +30,7 @@ test("Reset Demo is neither offered nor promised unless the deployment allows it
 
   const other = await (await browser.newContext()).newPage();
   await other.goto("/login");
-  const adminCard = other.getByRole("button", { name: /, Administrator$/ });
+  const adminCard = (await profileButtons(other, /, Administrator$/)).first();
   await expect(adminCard).toBeVisible();
   await expect(other.locator("main")).not.toContainText(/demo reset/i);
 });

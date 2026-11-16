@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { landingFor, type Role } from "../../src/lib/access";
 import { ROLE_LABEL } from "../../src/lib/constants";
-import { pageShown, panel, rx } from "./ui";
+import { pageShown, panel, profileButtons, rx } from "./ui";
 
 /**
  * Steps of the out-patient journey, shared by specs that walk it for more than
@@ -33,29 +33,31 @@ export function daysFromNow(n: number): Date {
 
 /* ── Sign-in ─────────────────────────────────────────────────────────────── */
 
-/** The one-click profile card for a role: "<name>, <role label>". */
-function profileCard(page: Page, role: Role): Locator {
-  return page.getByRole("button", { name: new RegExp(`, ${rx(ROLE_LABEL[role])}$`) }).first();
+/** The one-click profile buttons for a role: "<name>, <role label>", in that role chip's dropdown (opened here). */
+async function profileCard(page: Page, role: Role): Promise<Locator> {
+  return (await profileButtons(page, new RegExp(`, ${rx(ROLE_LABEL[role])}$`))).first();
 }
 
 /**
  * Sign in as the role's demo login, from /login, and wait for the role's own
  * landing screen. Signing in again replaces the session of the whole browser
  * context, so a second tab of the same context is signed in as this role too.
+ * Several logins share a role; the first listed (the role's original login,
+ * oldest first) is the one taken.
  */
 export async function signInAs(page: Page, role: Role): Promise<void> {
   await page.goto("/login");
-  await profileCard(page, role).click();
+  await (await profileCard(page, role)).click();
   const landing = landingFor(role);
   await page.waitForURL((url) => url.pathname === landing);
 }
 
-/** The name of the role's demo login, read off its sign-in card. */
+/** The name of the role's demo login, read off its sign-in button. */
 export async function loginName(page: Page, role: Role): Promise<string> {
   await page.goto("/login");
-  const label = (await profileCard(page, role).getAttribute("aria-label")) ?? "";
+  const label = (await (await profileCard(page, role)).getAttribute("aria-label")) ?? "";
   const name = label.replace(new RegExp(`, ${rx(ROLE_LABEL[role])}$`), "").trim();
-  expect(name, `the ${ROLE_LABEL[role]} login's name on its sign-in card`).not.toBe("");
+  expect(name, `the ${ROLE_LABEL[role]} login's name on its sign-in button`).not.toBe("");
   return name;
 }
 
