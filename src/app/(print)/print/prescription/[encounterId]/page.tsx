@@ -14,6 +14,7 @@ import { AllergyPrintLine } from "@/components/allergy-status";
 import { allergySummaryOf } from "@/lib/patient-allergies";
 import { encounterNoteTemplate } from "@/lib/specialties";
 import { noteTemplateOf, storedTemplates } from "@/lib/template-versions";
+import { specialtiesOf } from "@/lib/consultant-specialties";
 import { documentSignedByText, recorderNames, signerOf, signersById } from "@/lib/signers";
 import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { unitNoun } from "@/lib/drug-identity";
@@ -144,6 +145,7 @@ export default async function PrescriptionDocument({
   // under the consultant treating when it was prescribed, grouped in turn.
   const consultantAt = await consultantsOfRecord([enc]);
   const doc = consultantAt(enc, issuedAt) ?? row.consultant;
+  const docPractises = doc.department !== enc.department && (await specialtiesOf(doc)).includes(enc.department);
   const stayGroups: { consultant: Consultant; first: number; rxs: Prescription[] }[] = [];
   for (const r of stayRxs) {
     const c = consultantAt(enc, r.orderedAt) ?? row.consultant;
@@ -267,7 +269,11 @@ export default async function PrescriptionDocument({
         </DocBlock>
       )}
 
-      <SignatureBlock consultant={doc} signedBy={noteSignedBy} />
+      {/* A consultant who practises several specialties (0020) signs under the visit's one. */}
+      <SignatureBlock
+        consultant={docPractises ? { ...doc, department: enc.department } : doc}
+        signedBy={noteSignedBy}
+      />
     </PrintLayout>
   );
 }

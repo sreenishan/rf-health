@@ -6,6 +6,7 @@ import { and, asc, eq, inArray, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import {
   auditLog,
   consultant,
+  consultantSpecialty,
   db,
   encounter,
   first,
@@ -19,6 +20,7 @@ import {
 } from "@/lib/db";
 import { isDeadlock } from "@/lib/db/errors";
 import { authorize } from "@/lib/auth";
+import { consultantIsActive, inactiveConsultant } from "@/lib/consultant-specialties";
 import { claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
 import { flash } from "@/lib/flash";
 import type { Change } from "@/lib/audit";
@@ -185,6 +187,46 @@ async function surgeryCapable(tx: Tx, department: string): Promise<boolean> {
   return !!row;
 }
 
+/**
+ * The specialty a surgeon operates under for this case, or null when none of
+ * theirs can (0020): any specialty the surgeon practises (an active link) that
+ * is active and performs surgery. Of those, the first of `prefer` they hold
+ * (the visit's specialty, or the case's own), else their primary, else the
+ * first in master order. The specialty rows are share-locked until commit, as
+ * `surgeryCapable` locks one. A consultant with no specialty links (one whose
+ * department matched no specialty when 0020 backfilled) is checked by their
+ * department, as before.
+ */
+async function surgicalSpecialty(tx: Tx, surgeonId: number, department: string, prefer: (string | null | undefined)[]): Promise<string | null> {
+  const linked = await tx
+    .select({ id: consultantSpecialty.id })
+    .from(consultantSpecialty)
+    .where(eq(consultantSpecialty.consultantId, surgeonId))
+    .limit(1);
+  if (linked.length === 0) return (await surgeryCapable(tx, department)) ? department : null;
+  const rows = await tx
+    .select({ name: specialty.name, isPrimary: consultantSpecialty.isPrimary })
+    .from(consultantSpecialty)
+    .innerJoin(specialty, eq(specialty.id, consultantSpecialty.specialtyId))
+    .where(
+      and(
+        eq(consultantSpecialty.consultantId, surgeonId),
+        eq(consultantSpecialty.active, true),
+        eq(specialty.active, true),
+        eq(specialty.performsSurgery, true)
+      )
+    )
+    .orderBy(asc(specialty.id))
+    .for("share", { of: specialty });
+  const names = rows.map((r) => r.name);
+  return (
+    prefer.find((p): p is string => !!p && names.includes(p)) ??
+    rows.find((r) => r.isPrimary)?.name ??
+    names[0] ??
+    null
+  );
+}
+
 function notCapableMessage(department: string, verb: string): string {
   return `Not ${verb}. ${department || "This specialty"} is not currently set up to perform surgery. An administrator can turn it on in Masters, Specialties.`;
 }
@@ -332,14 +374,20 @@ export async function planSurgery(formData: FormData) {
     await flash("Not planned. Choose the surgeon from the list.", "error");
     redirect(back);
   }
+  // An inactive consultant is not chosen for a new surgery (0020).
+  if (!(await consultantIsActive(surgeon.id))) {
+    await flash(`Not planned. ${inactiveConsultant(surgeon.name)}`, "error");
+    redirect(back);
+  }
   const outcome = await sentOnce("/surgeries", () => guarded(() =>
     db.transaction(async (tx): Promise<{ id: number } | { incapable: string } | { refused: string }> => {
       // The visit it belongs to, read under the row lock closeVisit takes, so a
       // visit closed a moment ago is seen, and one being closed waits for this
       // case to be filed (and then finds it recorded on the visit).
+      let visitDepartment: string | null = null;
       if (encounterId) {
         const visit = await tx
-          .select({ patientId: encounter.patientId, status: encounter.status })
+          .select({ patientId: encounter.patientId, status: encounter.status, department: encounter.department })
           .from(encounter)
           .where(eq(encounter.id, encounterId))
           .for("update")
@@ -350,6 +398,7 @@ export async function planSurgery(formData: FormData) {
         if (isClosedVisit(visit.status)) {
           return { refused: "Not planned. That visit was closed without a consultation. Choose another visit, or none." };
         }
+        visitDepartment = visit.department;
       }
       // The surgeon's specialty as of now, under a share lock: an administrator
       // moving them to another specialty waits until this case is filed, so the
@@ -361,8 +410,11 @@ export async function planSurgery(formData: FormData) {
         .where(eq(consultant.id, surgeonId))
         .for("share")
         .then(first);
-      const department = current?.department ?? surgeon.department;
-      if (!current || !(await surgeryCapable(tx, department))) return { incapable: department };
+      // Any of the surgeon's specialties that performs surgery (0020), the
+      // visit's own first; the case is filed under it.
+      const capable = current ? await surgicalSpecialty(tx, surgeonId, current.department, [visitDepartment]) : null;
+      if (!capable) return { incapable: current?.department ?? surgeon.department };
+      const department = capable;
       await claimSubmission(tx, sent);
       const row = await tx
         .insert(surgery)
@@ -648,7 +700,7 @@ export async function scheduleSurgery(formData: FormData) {
         minutes,
         except: surgeryId,
       });
-      if (!(await surgeryCapable(tx, department))) return { incapable: department };
+      if (!(await surgicalSpecialty(tx, row.surgeonId, department, [row.specialty]))) return { incapable: department };
       if (clash) return clash;
       const moved = await move(tx, {
         surgeryId,
@@ -742,7 +794,7 @@ export async function rescheduleSurgery(formData: FormData) {
         minutes,
         except: surgeryId,
       });
-      if (!(await surgeryCapable(tx, department))) return { incapable: department };
+      if (!(await surgicalSpecialty(tx, row.surgeonId, department, [row.specialty]))) return { incapable: department };
       if (clash) return clash;
       const moved = await move(tx, {
         surgeryId,

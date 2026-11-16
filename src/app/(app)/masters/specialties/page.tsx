@@ -34,6 +34,7 @@ import {
   MastersHeader,
   editingRow,
 } from "../_lib/section";
+import { linksByConsultant } from "@/lib/consultant-specialties";
 import { requirePageAccess } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -85,12 +86,13 @@ export default async function MastersSpecialtiesPage({
   const rows = await getSpecialties();
   const options = noteTemplateOptions();
 
+  // Consultants per specialty: filed under it as their primary, or practising
+  // it as an additional specialty (0020), each counted once.
   const perSpecialty = new Map<string, number>();
-  for (const r of await db
-      .select({ department: consultant.department, n: sql<number>`count(*)::int` })
-      .from(consultant)
-      .groupBy(consultant.department)) {
-    perSpecialty.set(r.department, r.n);
+  const links = await linksByConsultant();
+  for (const c of await db.select({ id: consultant.id, department: consultant.department }).from(consultant)) {
+    const names = new Set([c.department, ...(links.get(c.id) ?? []).filter((l) => l.active).map((l) => l.name)]);
+    for (const n of names) perSpecialty.set(n, (perSpecialty.get(n) ?? 0) + 1);
   }
 
   const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;

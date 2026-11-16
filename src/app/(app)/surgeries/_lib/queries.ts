@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { appUser, consultant, db, encounter, first, patient, surgery, surgeryEvent } from "@/lib/db";
 import { LAB_ORDER_STATUS, RADIOLOGY_STATUS } from "@/lib/constants";
+import { activeConsultants, specialtiesByConsultant, specialtiesOf } from "@/lib/consultant-specialties";
 import { getSpecialties, getSpecialty, specialtyRank } from "@/lib/specialties";
 import type { Tone } from "@/components/ui/badge";
 import {
@@ -196,24 +197,35 @@ export async function countSurgeries(filter: Omit<ListFilter, "tab">): Promise<R
 export type PlannableSurgeon = { id: number; name: string; department: string };
 
 /**
- * The consultants a surgery can be planned with right now: those whose
- * specialty is active and performs surgery (Masters, Specialties), in master
- * order, then by name. Empty when no specialty is set up for surgery; then no
- * screen offers "Plan Surgery".
+ * The consultants a surgery can be planned with right now: the active ones
+ * who practise at least one specialty that is active and performs surgery
+ * (Masters, Specialties; any of their specialties since 0020, primary first),
+ * shown under that specialty, in master order, then by name. Empty when no
+ * specialty is set up for surgery; then no screen offers "Plan Surgery".
  */
 export async function plannableSurgeons(): Promise<PlannableSurgeon[]> {
   const capable = new Set(
     (await getSpecialties({ activeOnly: true })).filter((s) => s.performsSurgery).map((s) => s.name)
   );
   if (capable.size === 0) return [];
-  const [rows, rank] = await Promise.all([
-    db
-      .select({ id: consultant.id, name: consultant.name, department: consultant.department })
-      .from(consultant)
-      .where(inArray(consultant.department, [...capable])),
-    specialtyRank(),
-  ]);
+  const active = await activeConsultants();
+  const [practised, rank] = await Promise.all([specialtiesByConsultant(active), specialtyRank()]);
+  const rows = active.flatMap((c) => {
+    const department = (practised.get(c.id) ?? []).find((d) => capable.has(d));
+    return department ? [{ id: c.id, name: c.name, department }] : [];
+  });
   return rows.sort((a, b) => rank(a.department) - rank(b.department) || a.name.localeCompare(b.name));
+}
+
+/**
+ * Can this surgeon operate right now: does any specialty they practise (0020;
+ * their department alone for a consultant with no specialty links) perform
+ * surgery while active? What scheduling and rescheduling check too.
+ */
+export async function surgeonOperatesNow(surgeon: { id: number; department: string }): Promise<boolean> {
+  const list = await specialtiesOf(surgeon);
+  for (const d of list) if (await specialtyPerformsSurgeryNow(d)) return true;
+  return false;
 }
 
 /** Is this specialty, right now, active and performing surgery? */

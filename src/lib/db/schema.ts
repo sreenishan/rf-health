@@ -249,9 +249,47 @@ export const consultant = pgTable("consultant", {
   name: text("name").notNull(),
   qualification: text("qualification").notNull(),
   regNo: text("reg_no").notNull(),
+  /**
+   * The consultant's PRIMARY specialty, by name. Since 0020 the full list is
+   * `consultant_specialty`; this column is kept equal to the primary's name
+   * (saveConsultant writes both in one transaction) so reports, booking
+   * filters and every reader that predates 0020 keep working.
+   */
   department: text("department").notNull(),
   photoUrl: text("photo_url"),
+  /** Consultant, Senior Consultant, Junior Consultant or Resident (0020). Null when not recorded. */
+  designation: text("designation"),
+  /**
+   * Inactive (0020): not offered for new bookings, visits, surgeries or
+   * hand-overs; every record already filed with them stays as it is.
+   */
+  active: boolean("active").notNull().default(true),
 });
+
+/**
+ * The specialties a consultant practises (migration 0020; Specialty EMR Phase
+ * 2, owner approved). One row per consultant and specialty; exactly one
+ * primary per consultant (a partial unique index in SQL), whose name is
+ * mirrored in `consultant.department`. A specialty is withdrawn by setting
+ * `active` false, never by deleting the row. Backfilled by 0020 from
+ * `consultant.department` as each consultant's primary.
+ */
+export const consultantSpecialty = pgTable(
+  "consultant_specialty",
+  {
+    id: serial("id").primaryKey(),
+    consultantId: integer("consultant_id")
+      .notNull()
+      .references(() => consultant.id),
+    specialtyId: integer("specialty_id")
+      .notNull()
+      .references(() => specialty.id),
+    isPrimary: boolean("is_primary").notNull().default(false),
+    active: boolean("active").notNull().default(true),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [unique("consultant_specialty_consultant_specialty_unique").on(t.consultantId, t.specialtyId)]
+);
 
 export const ward = pgTable("ward", {
   id: serial("id").primaryKey(),
@@ -857,6 +895,7 @@ export type Admission = typeof admission.$inferSelect;
 export type BedOccupancy = typeof bedOccupancy.$inferSelect;
 export type BillLine = typeof billLine.$inferSelect;
 export type Consultant = typeof consultant.$inferSelect;
+export type ConsultantSpecialty = typeof consultantSpecialty.$inferSelect;
 export type Specialty = typeof specialty.$inferSelect;
 export type Ward = typeof ward.$inferSelect;
 export type Bed = typeof bed.$inferSelect;

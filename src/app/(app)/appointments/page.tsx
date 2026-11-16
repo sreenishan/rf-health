@@ -25,6 +25,7 @@ import { AppointmentsToolbar, ViewToggle } from "./_components/toolbar";
 import { DaySummary, JustBookedNotice, WeekSummary } from "./_components/summary";
 import { CancelledPanel, DayGrid, type Booking } from "./_components/day-grid";
 import { WeekGrid, emptyWeekCell, type WeekCell } from "./_components/week-grid";
+import { specialtiesByConsultant } from "@/lib/consultant-specialties";
 import { DepartmentFilter } from "./_components/day/department-filter";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
@@ -207,7 +208,8 @@ export default async function AppointmentsPage({
 
 /* ── Consultants and departments (all three views) ──────────────────────── */
 
-type ConsultantRow = typeof consultant.$inferSelect;
+/** A consultant with the specialties they practise now (0020), primary first. */
+type ConsultantRow = typeof consultant.$inferSelect & { practises: string[] };
 
 /**
  * Every consultant in the specialty master's order, then by name, so the same
@@ -215,9 +217,11 @@ type ConsultantRow = typeof consultant.$inferSelect;
  */
 async function consultantsInOrder(): Promise<ConsultantRow[]> {
   const deptRank = await specialtyRank();
-  return (await db.select().from(consultant).orderBy(asc(consultant.name))).sort(
-    (a, b) => deptRank(a.department) - deptRank(b.department) || a.name.localeCompare(b.name)
-  );
+  const rows = await db.select().from(consultant).orderBy(asc(consultant.name));
+  const practised = await specialtiesByConsultant(rows);
+  return rows
+    .map((c) => ({ ...c, practises: practised.get(c.id) ?? [] }))
+    .sort((a, b) => deptRank(a.department) - deptRank(b.department) || a.name.localeCompare(b.name));
 }
 
 /**
@@ -228,7 +232,8 @@ async function consultantsInOrder(): Promise<ConsultantRow[]> {
 function byDepartment(all: ConsultantRow[], dept: string | undefined) {
   const departments = [...new Set(all.map((c) => c.department))];
   const shownDept = dept && departments.includes(dept) ? dept : undefined;
-  const doctors = shownDept ? all.filter((c) => c.department === shownDept) : all;
+  // A consultant who also practises the department (0020) is shown in it too.
+  const doctors = shownDept ? all.filter((c) => c.department === shownDept || c.practises.includes(shownDept)) : all;
   return { departments, shownDept, doctors };
 }
 

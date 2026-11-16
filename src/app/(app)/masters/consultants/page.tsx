@@ -2,6 +2,8 @@ import { asc } from "drizzle-orm";
 import { Plus, Save, Stethoscope } from "lucide-react";
 import { db, consultant } from "@/lib/db";
 import { getSpecialties } from "@/lib/specialties";
+import { linksByConsultant } from "@/lib/consultant-specialties";
+import { DESIGNATIONS } from "@/lib/designations";
 import { Panel, EmptyState } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
 import { STACK_550, stackCell } from "@/components/ui/stacked-table";
@@ -45,6 +47,13 @@ export default async function MastersConsultantsPage({
   const specialties = (await getSpecialties({ activeOnly: true })).map((s) => s.name);
   const departments =
     editing && !specialties.includes(editing.department) ? [...specialties, editing.department] : specialties;
+  // Each consultant's specialties (0020): the primary, then the additional ones still practised.
+  const links = await linksByConsultant();
+  const additionalOf = (id: number, primary: string) =>
+    (links.get(id) ?? []).filter((l) => l.active && !l.isPrimary && l.name !== primary).map((l) => l.name);
+  const editingAdditional = editing ? additionalOf(editing.id, editing.department) : [];
+  // Offered as additional: the active specialties, and any this consultant already practises.
+  const additionalChoices = [...new Set([...specialties, ...editingAdditional])];
 
   return (
     <>
@@ -82,11 +91,28 @@ export default async function MastersConsultantsPage({
                       <TR key={r.id} role="row" {...editingRow(editing?.id === r.id, S.row)}>
                         <td role="cell" className={stackCell(S, { full: true }, "font-medium")}>
                           {r.name}
+                          {(r.designation || !r.active) && (
+                            <span className="mt-[2px] flex flex-wrap items-center gap-[6px] text-caption font-normal text-ink-3">
+                              {r.designation}
+                              {!r.active && (
+                                <Badge tone="done" dot>
+                                  Inactive
+                                </Badge>
+                              )}
+                            </span>
+                          )}
                         </td>
                         <td role="cell" data-label="Department" className={stackCell(S, { label: true })}>
-                          <Badge tone="neutral" className="whitespace-normal">
-                            {r.department}
-                          </Badge>
+                          <span className="inline-flex flex-wrap gap-[4px]">
+                            <Badge tone="neutral" className="whitespace-normal">
+                              {r.department}
+                            </Badge>
+                            {additionalOf(r.id, r.department).map((d) => (
+                              <Badge key={d} tone="info" className="whitespace-normal">
+                                {d}
+                              </Badge>
+                            ))}
+                          </span>
                         </td>
                         <td role="cell" data-label="Qualification" className={stackCell(S, { label: true }, "text-ink-2")}>
                           {r.qualification}
@@ -115,10 +141,14 @@ export default async function MastersConsultantsPage({
                   <Input name="name" defaultValue={editing?.name} required placeholder="Dr. …" />
                 </Field>
                 <Field
-                  label="Department"
+                  label="Department (Primary Specialty)"
                   required
                   span={12}
-                  hint={departments.length === 0 ? "No active specialty yet. Add one in Specialties first." : undefined}
+                  hint={
+                    departments.length === 0
+                      ? "No active specialty yet. Add one in Specialties first."
+                      : "The specialty the consultant is filed under; new visits default to it."
+                  }
                 >
                   <Select name="department" defaultValue={editing?.department ?? departments[0]} required>
                     {departments.map((d) => (
@@ -126,6 +156,49 @@ export default async function MastersConsultantsPage({
                         {specialties.includes(d) ? d : `${d} (inactive)`}
                       </option>
                     ))}
+                  </Select>
+                </Field>
+                {additionalChoices.length > 0 && (
+                  <fieldset className="col-span-12 min-w-0">
+                    <legend className="mb-[6px] text-label font-medium text-ink-2">Additional Specialties</legend>
+                    <p className="mb-[8px] text-caption text-ink-3">
+                      Optional. The consultant also sees patients in these, and the desk is asked which one when
+                      booking. Ticking the primary specialty here adds nothing.
+                    </p>
+                    <div className="grid grid-cols-1 gap-[6px] min-[420px]:grid-cols-2">
+                      {additionalChoices.map((d) => (
+                        <label key={d} className="flex min-w-0 items-start gap-[8px] text-body text-ink">
+                          <input
+                            type="checkbox"
+                            name="additional"
+                            value={d}
+                            defaultChecked={editingAdditional.includes(d)}
+                            className="mt-[2px] h-[16px] w-[16px] shrink-0 accent-[var(--color-accent)]"
+                          />
+                          <span className="min-w-0">{specialties.includes(d) ? d : `${d} (inactive)`}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
+                <Field label="Designation" span={6}>
+                  <Select name="designation" defaultValue={editing?.designation ?? ""}>
+                    <option value="">Not recorded</option>
+                    {DESIGNATIONS.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field
+                  label="Status"
+                  span={6}
+                  hint="An inactive consultant is not offered for new bookings, visits or surgeries; their records stay."
+                >
+                  <Select name="status" defaultValue={editing && !editing.active ? "inactive" : "active"}>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
                   </Select>
                 </Field>
                 <Field label="Qualification" required span={12}>

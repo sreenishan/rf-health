@@ -141,6 +141,13 @@
       "when": 1794848616038,
       "tag": "0019_template_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1794848999770,
+      "tag": "0020_consultant_specialties",
+      "breakpoints": true
     }
   ]
 }

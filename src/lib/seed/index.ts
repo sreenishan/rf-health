@@ -120,6 +120,15 @@ export async function runSeed(db: Db): Promise<void> {
           }))
         );
   const consultants = await db.select().from(s.consultant);
+  // Each consultant's specialty as their primary (0020): the list booking and surgery read.
+  const specialtyIds = new Map((await db.select().from(s.specialty)).map((sp) => [sp.name, sp.id]));
+  await db.insert(s.consultantSpecialty)
+        .values(
+          consultants
+            .filter((c) => specialtyIds.has(c.department))
+            .map((c) => ({ consultantId: c.id, specialtyId: specialtyIds.get(c.department)!, isPrimary: true }))
+        )
+        .onConflictDoNothing();
   const docByDept = (dept: string) => consultants.find((c) => c.department === dept)!;
 
   // ── Logins (usernames and any seed password are set by seedCredentials) ──

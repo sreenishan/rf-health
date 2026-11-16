@@ -15,6 +15,7 @@ import { REGISTRATION_CONSENT } from "@/lib/consent";
 import { BLOOD_GROUPS, EDIT_REASONS, SEXES } from "@/lib/constants";
 import { consultant } from "@/lib/db";
 import { specialtyIsActive } from "@/lib/specialties";
+import { inactiveConsultant, visitSpecialtyFor } from "@/lib/consultant-specialties";
 import {
   acknowledgedVisits,
   awaitingAppointmentsToday,
@@ -273,20 +274,26 @@ export async function bookOpdVisit(formData: FormData) {
   const acknowledged = acknowledgedVisits(field(formData, "acknowledgedVisits"));
   if (!Number.isInteger(patientId) || patientId <= 0) redirect("/patients");
 
-  // The visit is filed under the consultant's own specialty, as an appointment
-  // is (bookAppointment), never the posted department: a stale page could name
-  // a clinic this doctor does not hold, and the specialty decides the note
-  // template, the consultation fee and whether the visit can go to surgery.
+  // The visit is filed under one of the consultant's own specialties (0020):
+  // the department tab it was booked from when the consultant practises it,
+  // else their primary. Never a posted department they do not hold: the
+  // specialty decides the note template, the consultation fee and whether the
+  // visit can go to surgery.
   const doctor = await db
-      .select({ department: consultant.department })
+      .select({ id: consultant.id, name: consultant.name, department: consultant.department, active: consultant.active })
       .from(consultant)
       .where(eq(consultant.id, consultantId))
       .then(first);
-  if (!doctor || !(await specialtyIsActive(doctor.department))) {
+  if (doctor && !doctor.active) {
+    await flash(inactiveConsultant(doctor.name), "error");
+    redirect(`/patients/${patientId}/book-opd`);
+  }
+  const visitSpecialty = doctor ? await visitSpecialtyFor(doctor, field(formData, "department")) : null;
+  if (!doctor || !visitSpecialty || !(await specialtyIsActive(visitSpecialty))) {
     await flash("Choose a consultant in a specialty that is offered for booking.", "error");
     redirect(`/patients/${patientId}/book-opd`);
   }
-  const department = doctor.department;
+  const department = visitSpecialty;
 
   // Back to the form with what was chosen (ids only, nothing clinical).
   const back = (extra: Record<string, string | number | undefined>) =>

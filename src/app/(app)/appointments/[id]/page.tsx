@@ -148,7 +148,8 @@ export default async function AppointmentPage({
 
   const payers = await db.select().from(payer).orderBy(asc(payer.id));
   const doctors = await db.select().from(consultant).orderBy(asc(consultant.department), asc(consultant.name));
-  // Rescheduling may move to any consultant in an active specialty, or stay with this one.
+  // Rescheduling may move to any active consultant in an active specialty, or stay with this one
+  // while they are active (an inactive consultant takes no new slot, 0020).
   const offered = new Set((await getSpecialties({ activeOnly: true })).map((s) => s.name));
   const history = await auditEntries({ entity: "appointment", entityId: appt.id });
   const status = appt.status as AppointmentStatus;
@@ -556,7 +557,7 @@ export default async function AppointmentPage({
               </Field>
               <Field label="Consultant" required span={4}>
                 <Select name="consultantId" required defaultValue={String(appt.consultantId)}>
-                  {doctors.filter((c) => c.id === appt.consultantId || offered.has(c.department)).map((c) => (
+                  {doctors.filter((c) => c.active && (c.id === appt.consultantId || offered.has(c.department))).map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} · {c.department}
                     </option>

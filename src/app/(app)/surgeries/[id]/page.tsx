@@ -88,7 +88,7 @@ import {
   linkedEncounter,
   patientOrders,
   plannableSurgeons,
-  specialtyPerformsSurgeryNow,
+  surgeonOperatesNow,
   surgeryEvents,
   surgeryRow,
   type PatientOrder,
@@ -234,7 +234,7 @@ export default async function SurgeryPage({
     linkedEncounter(s.encounterId),
     // Scheduling reserves a theatre, so it needs the surgeon's specialty to
     // perform surgery now; completing and cancelling never do.
-    maySchedule || mayReschedule ? specialtyPerformsSurgeryNow(row.surgeon.department) : Promise.resolve(true),
+    maySchedule || mayReschedule ? surgeonOperatesNow(row.surgeon) : Promise.resolve(true),
     status === CANCELLED && canAct(role, "planSurgery") && canAccess(role, "/surgeries/new")
       ? plannableSurgeons()
       : Promise.resolve([]),

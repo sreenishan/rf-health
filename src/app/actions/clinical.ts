@@ -10,6 +10,7 @@ import {
   auditLog,
   bed,
   bedOccupancy,
+  billLine,
   clinicalNote,
   consultant,
   noteAddendum,
@@ -32,6 +33,7 @@ import {
   type ComposedNote,
 } from "@/lib/templates";
 import { templateVersionId } from "@/lib/template-versions";
+import { specialtiesOf } from "@/lib/consultant-specialties";
 import { NOTE_MODE_KEY } from "@/lib/templates/payload";
 import { authorize, getCurrentUser } from "@/lib/auth";
 import {
@@ -297,6 +299,103 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent:
       : "Consultation note signed and saved."
   );
   redirect(done);
+}
+
+/* ── Visit specialty (Specialty EMR Phase 2) ─────────────────────────────── */
+
+/** Refusal wording, shared with the consultation screen. */
+const SPECIALTY_LOCKED = "Not changed. A note has already been written on this visit, so its specialty stays as it is.";
+
+/**
+ * Before the first note on a visit, file it under another of its consultant's
+ * active specialties (a doctor who practises several, 0020). The visit's note
+ * template then follows the new specialty (`encounterNoteTemplate` reads
+ * `encounter.department` until a note pins it). An audited update of
+ * `encounter.department`, made under the encounter's row lock, and refused:
+ * once any note exists on the visit (forward-only: a written note's template
+ * is never swapped); on a visit that has ended, been billed or been closed; and
+ * for a specialty the consultant does not practise now. The same form sent
+ * twice changes it once ("already").
+ */
+export async function changeVisitSpecialty(fd: FormData) {
+  const doctor = await authorize(["doctor"], "changeVisitSpecialty");
+  const encounterId = num(fd, "encounterId");
+  const to = str(fd, "department");
+  const back = `/doctor/consult/${encounterId}`;
+  if (!Number.isInteger(encounterId) || encounterId <= 0) redirect("/doctor");
+
+  const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
+  if (!enc) redirect("/doctor");
+  const who = await db
+    .select({ id: consultant.id, name: consultant.name, department: consultant.department })
+    .from(consultant)
+    .where(eq(consultant.id, enc.consultantId))
+    .then(first);
+  const offered = who ? await specialtiesOf(who) : [];
+  if (!to || !offered.includes(to)) {
+    await flash(
+      `Not changed. Choose one of ${who?.name ?? "the consultant"}'s active specialties for this visit.`,
+      "error"
+    );
+    redirect(back);
+  }
+
+  const outcome = await db.transaction(async (tx) => {
+    const locked = await tx
+      .select({ department: encounter.department, status: encounter.status, endedAt: encounter.endedAt, patientId: encounter.patientId })
+      .from(encounter)
+      .where(eq(encounter.id, encounterId))
+      .for("update")
+      .then(first);
+    if (!locked) return "gone" as const;
+    if (isClosedVisit(locked.status) || locked.endedAt || locked.status === "billed") return "ended" as const;
+    const anyNote = await tx
+      .select({ id: clinicalNote.id })
+      .from(clinicalNote)
+      .where(eq(clinicalNote.encounterId, encounterId))
+      .limit(1);
+    if (anyNote.length > 0) return "locked" as const;
+    // The consultation is charged by the visit's specialty: once a charge is
+    // posted, the specialty it was priced under stays.
+    const charged = await tx.select({ id: billLine.id }).from(billLine).where(eq(billLine.encounterId, encounterId)).limit(1);
+    if (charged.length > 0) return "charged" as const;
+    if (locked.department === to) return "same" as const;
+    await tx.update(encounter).set({ department: to }).where(eq(encounter.id, encounterId));
+    await tx.insert(auditLog).values({
+      at: new Date(),
+      userId: doctor.id,
+      entity: "encounter",
+      entityId: encounterId,
+      patientId: locked.patientId,
+      action: "specialty_changed",
+      summary: `Visit specialty changed from ${locked.department} to ${to} before the first note`,
+      changes: [{ field: "Specialty", from: locked.department, to }],
+      reason: null,
+    });
+    return "changed" as const;
+  });
+  if (outcome === "gone") redirect("/doctor");
+  if (outcome === "ended") {
+    await flash("Not changed. This visit has ended or been closed, so its specialty stays as it is.", "error");
+    redirect(back);
+  }
+  if (outcome === "locked") {
+    await flash(SPECIALTY_LOCKED, "error");
+    redirect(back);
+  }
+  if (outcome === "charged") {
+    await flash("Not changed. Charges have already been posted on this visit under its specialty, so it stays as it is.", "error");
+    redirect(back);
+  }
+  if (outcome === "same") {
+    await flash(`This visit is already filed under ${to}.`, "info");
+    redirect(back);
+  }
+
+  revalidatePath(back);
+  revalidatePath("/doctor");
+  await flash(`Visit specialty changed to ${to}. The note follows its template.`);
+  redirect(back);
 }
 
 /* ── Orders ──────────────────────────────────────────────────────────────── */

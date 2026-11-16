@@ -6,6 +6,9 @@
  *
  * Consultant first, department second: a chosen consultant already names the
  * clinic, and picking a department resets to its first consultant. A
+ * consultant who practises several specialties (0020) is passed once per
+ * specialty, primary first: `?consultantId=` with `?department=` picks that
+ * specialty's entry, and without it the primary. A
  * consultant whose specialty is not bookable (inactive, or missing from the
  * Specialties master) is never chosen; bookAppointment refuses them too.
  *
@@ -39,7 +42,9 @@ export function chooseConsultant<C extends { id: number; department: string }>(i
   const { doctors, departments } = input;
   const bookable = (c: C) => departments.includes(c.department);
 
-  const byId = doctors.find((c) => String(c.id) === (input.consultantId ?? "") && bookable(c));
+  const isAsked = (c: C) => String(c.id) === (input.consultantId ?? "") && bookable(c);
+  const byId =
+    doctors.find((c) => isAsked(c) && c.department === input.department) ?? doctors.find(isAsked);
   const recommender =
     input.followUpConsultantId === undefined ? undefined : doctors.find((c) => c.id === input.followUpConsultantId);
   const followUpUnbookable = input.followUpConsultantId !== undefined && !(recommender && bookable(recommender));

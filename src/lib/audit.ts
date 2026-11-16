@@ -30,7 +30,8 @@ export type AuditEntity =
   | "valuables_declaration"
   | "allergy"
   | "medication_history"
-  | "report_delivery_consent";
+  | "report_delivery_consent"
+  | "refraction";
 
 /** What was done. */
 export type AuditAction =
@@ -59,7 +60,8 @@ export type AuditAction =
   | "entered_in_error"
   | "allergy_override"
   | "printed"
-  | "confirmed";
+  | "confirmed"
+  | "specialty_changed";
 
 export async function recordAudit(entry: {
   entity: AuditEntity;
@@ -115,6 +117,7 @@ export const ENTITY_LABEL: Record<string, string> = {
   allergy: "Allergy",
   medication_history: "Medication history",
   report_delivery_consent: "Report delivery consent",
+  refraction: "Refraction",
 };
 
 export const ACTION_LABEL: Record<string, string> = {
@@ -145,6 +148,8 @@ export const ACTION_LABEL: Record<string, string> = {
   printed: "Printed",
   // A ward round note a nurse entered, confirmed and signed by a doctor (1.4).
   confirmed: "Confirmed",
+  // A visit's specialty changed before its first note (Specialty EMR Phase 2).
+  specialty_changed: "Specialty changed",
 };
 
 export type AuditEntry = {

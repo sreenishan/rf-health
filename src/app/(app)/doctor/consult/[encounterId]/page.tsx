@@ -34,7 +34,8 @@ import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { CardLink } from "@/components/ui/card";
-import { adviseAdmission, saveConsultationNote } from "@/app/actions/clinical";
+import { adviseAdmission, changeVisitSpecialty, saveConsultationNote } from "@/app/actions/clinical";
+import { specialtiesOf } from "@/lib/consultant-specialties";
 import { recommendFollowUp } from "@/app/actions/follow-up";
 import {
   DUE_PRESETS,
@@ -170,6 +171,12 @@ export default async function ConsultationPage({
       ? "Follow-ups are recorded on out-patient consultations. This visit has moved on to admission."
       : "A follow-up can be recorded once the consultation has started.";
 
+  // Before the first note, a consultant who practises several specialties
+  // (0020) may have the visit filed under another of them; the note template
+  // follows. Refused once any note exists (changeVisitSpecialty).
+  const doctorSpecialties = writesNote && notes.length === 0 && visitOpen && !closed ? await specialtiesOf(doc) : [];
+  const canChangeSpecialty = doctorSpecialties.length > 1 && canAct(user.role, "changeVisitSpecialty");
+
   const printLink = (
     <Link href={printHref} className={buttonVariants({ variant: "secondary", size: "md" })}>
       <Printer size={14} />
@@ -214,6 +221,29 @@ export default async function ConsultationPage({
       <div className="grid grid-cols-12 gap-stack">
         {/* ── Clinical note ─────────────────────────────────────────────── */}
         <div className="col-span-12 xl:col-span-7">
+          {canChangeSpecialty && (
+            <Panel title="Visit Specialty" className="mb-[20px]" bodyClassName="px-gutter py-[14px]">
+              <form action={changeVisitSpecialty} className="flex flex-col gap-[10px] md:flex-row md:items-end">
+                <input type="hidden" name="encounterId" value={enc.id} />
+                <FieldGrid className="min-w-0 flex-1">
+                  <Field
+                    label="Specialty"
+                    span={12}
+                    hint={`${doc.name} sees patients in ${doctorSpecialties.join(", ")}. Change it only before writing the note; the note's template follows the specialty.`}
+                  >
+                    <Select name="department" defaultValue={enc.department} required>
+                      {doctorSpecialties.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                </FieldGrid>
+                <SubmitButton variant="secondary">Change Specialty</SubmitButton>
+              </form>
+            </Panel>
+          )}
           {closed && !signedNote ? (
             <VisitClosedPanel c={{ ...enc, closedByName }} />
           ) : (

@@ -101,6 +101,8 @@ export const WIPE_ORDER = [
   s.labOrder,
   s.radiologyOrder,
   s.clinicalNote,
+  // The template definitions signed notes point at (0019), after the notes.
+  s.clinicalTemplateVersion,
   s.encounterPayer,
   s.drugBatch,
   // A reserved bed points at the encounter it is held for, so beds clear first.
@@ -114,6 +116,8 @@ export const WIPE_ORDER = [
   s.ward,
   s.service,
   s.payer,
+  // A consultant's specialties (0020) point at both, so they clear first.
+  s.consultantSpecialty,
   s.consultant,
   s.drug,
   s.icdCode,

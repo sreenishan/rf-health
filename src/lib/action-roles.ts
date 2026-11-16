@@ -85,6 +85,9 @@ export const ACTION_ROLES = {
   confirmRoundNote: ["doctor"],
   dischargePatient: ["doctor"],
   addNoteAddendum: ["doctor"],
+  // Specialty EMR Phase 2: before a visit's first note, a doctor files it under
+  // another of its consultant's specialties (audited; refused once a note exists).
+  changeVisitSpecialty: ["doctor"],
   // diagnostics.ts
   collectSample: ["lab"],
   enterResults: ["lab"],
@@ -217,6 +220,7 @@ export const CLINICAL_ACTIONS = [
   "confirmRoundNote",
   "dischargePatient",
   "addNoteAddendum",
+  "changeVisitSpecialty",
   // follow-up.ts
   "recommendFollowUp",
   "cancelFollowUp",

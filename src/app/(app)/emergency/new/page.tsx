@@ -87,7 +87,8 @@ export default async function CasualtyIntakePage({
   // cookie, never the URL (HMIS-106, D-21), and only for the same patient.
   const complaint = (sp.refused ? await readCasualtyComplaint(parseId(sp.patientId) ?? 0) : "").trim();
 
-  const doctors = await db.select().from(consultant).orderBy(asc(consultant.name));
+  // Active consultants only (0020): an inactive one receives no new arrival.
+  const doctors = await db.select().from(consultant).where(eq(consultant.active, true)).orderBy(asc(consultant.name));
   // Active specialties that have someone to receive the patient.
   const departments = await bookableSpecialties(doctors);
   // Everyone who can receive the patient, by department in the master's order.
