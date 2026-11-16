@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { confirmVoidBill, generateFinalBill } from "./support/final-bill";
 import { bookLatestFreeSlot, loginName, signInAs } from "./support/journey";
-import { pageShown } from "./support/ui";
+import { pageShown, pickProfile } from "./support/ui";
 
 /**
  * Audited corrections: patient details, a reschedule, a note addendum and a
@@ -16,7 +16,7 @@ test.describe.configure({ mode: "serial" });
 
 async function asAdmin(page: Page) {
   await page.goto("/login");
-  await page.getByRole("button", { name: /, Administrator$/ }).click();
+  await pickProfile(page, /, Administrator$/);
   await page.waitForURL(/\/dashboard/);
 }
 

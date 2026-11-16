@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { generateFinalBill } from "./support/final-bill";
-import { fillField, fillRemainingRequired, loginAs, panel, selectField, switchRole } from "./support/ui";
+import { fillField, fillRemainingRequired, loginAs, panel, pickProfile, selectField, switchRole } from "./support/ui";
 import {
   formatBillNo,
   formatClaimNo,
@@ -98,7 +98,7 @@ test.describe("record-date numbering", () => {
 
 async function signInAsAdmin(page: Page) {
   await page.goto("/login");
-  await page.getByRole("button", { name: /, Administrator$/ }).click();
+  await pickProfile(page, /, Administrator$/);
   await page.waitForURL(/\/dashboard/);
 }
 

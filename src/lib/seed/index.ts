@@ -35,6 +35,27 @@ export const CONSULTANTS = [
   { name: "Dr. Lakshmi Devi", qualification: "MBBS, DCH, DNB (Paediatrics)", regNo: "SMC/59440", department: "Paediatrics", photo: "/consultants/lakshmi-devi.png" },
 ] as const;
 
+/**
+ * The demo's further logins (fictional staff), so every role has more than one
+ * on the sign-in page: four doctors in all (one per specialty, each linked to
+ * its own consultant), three nurses and two of every other role.
+ */
+export const MORE_LOGINS: { name: string; role: s.AppUser["role"]; username: string; consultant?: (typeof CONSULTANTS)[number]["name"] }[] = [
+  { name: "Anjali Deshpande", role: "front_desk", username: "anjali" },
+  { name: CONSULTANTS[2].name, role: "doctor", username: "srinivas", consultant: CONSULTANTS[2].name },
+  { name: CONSULTANTS[4].name, role: "doctor", username: "padmaja", consultant: CONSULTANTS[4].name },
+  { name: CONSULTANTS[6].name, role: "doctor", username: "venkat", consultant: CONSULTANTS[6].name },
+  { name: "Sr. Revathi Pillai", role: "nurse", username: "revathi" },
+  { name: "Shalini Gaikwad", role: "nurse", username: "shalini" },
+  { name: "Farhan Shaikh", role: "billing", username: "farhan" },
+  { name: "Neha Kulkarni", role: "lab", username: "neha" },
+  { name: "Sandeep Joshi", role: "radiology", username: "sandeep" },
+  { name: "Pooja Bhosale", role: "pharmacy", username: "pooja" },
+  { name: "Rohit Agarwal", role: "insurance", username: "rohit" },
+  { name: "Lakshmi Narayanan", role: "mrd", username: "lakshmi" },
+  { name: "Vikram Patil", role: "admin", username: "vikram" },
+];
+
 /** Bed counts per ward — ~40 beds total across the four wards. */
 export const WARD_BED_COUNTS: Record<string, { count: number; prefix: string }> = {
   "General Ward": { count: 16, prefix: "G" },
@@ -99,6 +120,19 @@ export async function runSeed(db: Db): Promise<void> {
           { name: "Priya Menon", role: "mrd", consultantId: null },
           { name: "Hospital Administrator", role: "admin", consultantId: null },
         ]);
+  // More demo logins per role, after the ten above (ids 11 on), so each role's
+  // original login keeps its id, its username and its place at the head of the
+  // sign-in page's list. Usernames are fixed here; any seed password is set by
+  // seedCredentials as for the ten.
+  const consultantNamed = (name: string) => consultants.find((c) => c.name === name)!.id;
+  await db.insert(s.appUser).values(
+    MORE_LOGINS.map((u) => ({
+      name: u.name,
+      role: u.role,
+      username: u.username,
+      consultantId: u.consultant ? consultantNamed(u.consultant) : null,
+    }))
+  );
   await seedCredentials(db, password);
 
   // ── Wards and beds ──────────────────────────────────────────────────────
@@ -133,6 +167,10 @@ export async function runSeed(db: Db): Promise<void> {
   // ── Volume + realism pass ───────────────────────────────────────────────
   const { seedDemoData } = await import("./demo-data");
   await seedDemoData(db);
+
+  // Richer patient details: consents, structured allergies, medication history.
+  const { seedPatientDetails } = await import("./patient-details");
+  await seedPatientDetails(db, new Date());
 
   await seedBedStates(db);
 }

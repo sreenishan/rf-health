@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { loginAs, pageShown, panel } from "./support/ui";
+import { loginAs, pageShown, panel, pickProfile } from "./support/ui";
 import { RUN, registerPatient } from "./support/journey";
 
 /**
@@ -45,7 +45,7 @@ let uhid = "";
 
 async function asAdmin(page: Page) {
   await page.goto("/login");
-  await page.getByRole("button", { name: /, Administrator$/ }).click();
+  await pickProfile(page, /, Administrator$/);
   await page.waitForURL(/\/dashboard/);
 }
 

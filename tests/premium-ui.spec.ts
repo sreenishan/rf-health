@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pickProfile } from "./support/ui";
 
 /**
  * The command palette, the dashboard's trends and alerts, and the patient
@@ -7,7 +8,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 async function signInAsAdmin(page: Page) {
   await page.goto("/login");
-  await page.getByRole("button", { name: /, Administrator$/ }).click();
+  await pickProfile(page, /, Administrator$/);
   await page.waitForURL((u) => !u.pathname.startsWith("/login"));
 }
 

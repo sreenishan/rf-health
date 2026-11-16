@@ -6,6 +6,7 @@ import {
   loginAs,
   pageShown,
   panel,
+  profileButtons,
   rx,
   selectField,
   startDischarge,
@@ -39,7 +40,7 @@ let PATIENT_ID = "";
 /** The doctor login's own name, read off its sign-in card ("<name>, Doctor"). */
 async function doctorLoginName(page: Page): Promise<string> {
   await page.goto("/login");
-  const label = await page.getByRole("button", { name: /, Doctor$/ }).first().getAttribute("aria-label");
+  const label = await (await profileButtons(page, /, Doctor$/)).first().getAttribute("aria-label");
   const name = label?.replace(/, Doctor$/, "").trim() ?? "";
   expect(name, "the doctor login's name on its sign-in card").not.toBe("");
   return name;

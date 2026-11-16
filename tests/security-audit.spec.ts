@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pickProfile } from "./support/ui";
 import { RUN, loginName } from "./support/journey";
 import {
   changeOwnPassword,
@@ -274,7 +275,7 @@ test("password sign-in, switching user, signing out and one-click sign-in are ea
   await user.getByRole("button", { name: "Sign out" }).click();
   await user.waitForURL(/\/login/);
   // One-click as the insurance desk.
-  await user.getByRole("button", { name: /, Insurance Desk$/ }).click();
+  await pickProfile(user, /, Insurance Desk$/);
   await user.waitForURL(/\/insurance$/);
 
   // Meera's sign-in events: the password sign-in, the switch away, the one-click.

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { pageShown } from "./support/ui";
+import { pageShown, pickProfile } from "./support/ui";
 
 /**
  * The administrator's dashboard: its figures equal the screens they open.
@@ -20,7 +20,7 @@ import { pageShown } from "./support/ui";
 
 async function signInAsAdmin(page: Page) {
   await page.goto("/login");
-  await page.getByRole("button", { name: /, Administrator$/ }).click();
+  await pickProfile(page, /, Administrator$/);
   await page.waitForURL((u) => !u.pathname.startsWith("/login"));
 }
 
