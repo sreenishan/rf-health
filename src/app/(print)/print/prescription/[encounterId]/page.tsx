@@ -67,11 +67,14 @@ export default async function PrescriptionDocument({
       .orderBy(asc(clinicalNote.createdAt))).filter((n) => !awaitingConfirmation(n));
   // The template the visit's notes were written in.
   const visitTemplate = await encounterNoteTemplate(enc, notes);
+  // Each note reads in the definition it was signed in (0019), else version 1
+  // of its template (a note from before 0019); its mode is judged against that.
+  const stored = await storedTemplates(notes);
   const note =
-    notes.find((n) => n.templateKey === visitTemplate.key && noteMode(visitTemplate, n.payload) === "consult") ??
-    notes.find((n) => n.templateKey === visitTemplate.key);
-  // The quoted note reads in the definition it was signed in (0019), else the current template.
-  const template = note ? noteTemplateOf(note, await storedTemplates([note]), visitTemplate) : visitTemplate;
+    notes.find(
+      (n) => n.templateKey === visitTemplate.key && noteMode(noteTemplateOf(n, stored, visitTemplate), n.payload) === "consult"
+    ) ?? notes.find((n) => n.templateKey === visitTemplate.key);
+  const template = note ? noteTemplateOf(note, stored, visitTemplate) : visitTemplate;
 
   const diagnosis = note
     ? findNoteDiagnosis(template, note.payload, noteMode(template, note.payload))

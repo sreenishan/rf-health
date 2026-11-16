@@ -102,14 +102,14 @@ export default async function ConsultationPage({
 
   // The specialty's template, or the one this visit's first note was written in.
   const template = await encounterNoteTemplate(enc, notes);
+  // Each note reads in the definition it was signed in (0019); one signed
+  // before that reads in version 1 of its template, which it was written in.
+  // Its mode (consultation or round) is judged against that definition too.
+  const stored = await storedTemplates(notes);
   const signedNote = notes.find(
-    (n) => n.templateKey === template.key && noteMode(template, n.payload) === "consult"
+    (n) => n.templateKey === template.key && noteMode(noteTemplateOf(n, stored, template), n.payload) === "consult"
   );
-  // A signed note reads in the definition it was signed in (0019); one signed
-  // before that reads in the current template, as before.
-  const signedTemplate = signedNote
-    ? noteTemplateOf(signedNote, await storedTemplates([signedNote]), template)
-    : template;
+  const signedTemplate = signedNote ? noteTemplateOf(signedNote, stored, template) : template;
   // The specialty's own fields, asked for after the template's sections. A
   // signed note reads its fields from its own snapshot instead.
   const specialtySection = signedNote ? null : await noteSpecialtySection(enc.department);

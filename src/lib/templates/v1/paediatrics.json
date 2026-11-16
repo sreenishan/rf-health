@@ -1,0 +1,223 @@
+{
+  "key": "paediatrics",
+  "version": 1,
+  "department": "Paediatrics",
+  "title": "Paediatrics Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaint",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Each complaint with its duration, as the parent gives it"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 6,
+          "placeholder": "How long, as the parent gives it"
+        },
+        {
+          "key": "treatment_taken",
+          "label": "Treatment Taken Outside",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Medicines given before this visit, and by whom"
+        }
+      ]
+    },
+    {
+      "title": "History",
+      "fields": [
+        {
+          "key": "hopi",
+          "label": "History of Presenting Illness",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Fever pattern, character of cough, feeding, urine output, loose stools or vomiting, sick contacts at home or school"
+        },
+        {
+          "key": "birth_history",
+          "label": "Birth History",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Gestation, mode of delivery, birth weight, cry at birth, any NICU stay"
+        },
+        {
+          "key": "immunisation",
+          "label": "Immunisation Status",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Up to date as per NIS",
+            "Partially immunised",
+            "Not immunised",
+            "Immunised as per IAP schedule",
+            "Not known"
+          ]
+        },
+        {
+          "key": "feeding_history",
+          "label": "Feeding History",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Breastfeeding, weaning and the present diet"
+        },
+        {
+          "key": "development",
+          "label": "Developmental Milestones",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Age-appropriate",
+            "Delayed, gross motor",
+            "Delayed, fine motor",
+            "Delayed, speech and language",
+            "Global developmental delay",
+            "Regression of milestones"
+          ]
+        },
+        {
+          "key": "past_history",
+          "label": "Past & Family History",
+          "type": "textarea",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Previous admissions, recurrent wheeze, febrile seizure, TB contact at home, consanguinity, drug allergy"
+        }
+      ]
+    },
+    {
+      "title": "Anthropometry",
+      "fields": [
+        { "key": "weight", "label": "Weight (kg)", "type": "number", "span": 3, "formSpan": 6, "placeholder": "As weighed today" },
+        { "key": "height", "label": "Height / Length (cm)", "type": "number", "span": 3, "formSpan": 6, "placeholder": "As measured today" },
+        { "key": "head_circumference", "label": "Head Circumference (cm)", "type": "number", "span": 3, "formSpan": 6, "placeholder": "As measured today" },
+        {
+          "key": "nutritional_status",
+          "label": "Weight for Age (IAP)",
+          "type": "select",
+          "span": 3,
+          "formSpan": 12,
+          "options": [
+            "Normal, above 80%",
+            "Grade I malnutrition, 71–80%",
+            "Grade II malnutrition, 61–70%",
+            "Grade III malnutrition, 51–60%",
+            "Grade IV malnutrition, below 50%",
+            "Overweight"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        { "key": "general_condition", "label": "General Condition", "type": "select", "span": 4, "formSpan": 6, "options": ["Active and playful", "Active", "Irritable", "Lethargic", "Toxic / sick-looking"] },
+        { "key": "hydration", "label": "Hydration", "type": "select", "span": 4, "formSpan": 6, "options": ["Well hydrated", "Some dehydration", "Severe dehydration"] },
+        { "key": "pallor", "label": "Pallor", "type": "select", "span": 4, "formSpan": 6, "options": ["Absent", "Present"] },
+        { "key": "ent", "label": "ENT / Throat", "type": "text", "span": 6, "normalText": "Throat not congested, both tympanic membranes normal" },
+        { "key": "rs", "label": "Respiratory (RS)", "type": "text", "span": 6, "normalText": "Bilateral air entry equal, no added sounds, no chest retractions" },
+        { "key": "cvs", "label": "Cardiovascular (CVS)", "type": "text", "span": 6, "normalText": "S1 S2 heard, no murmur" },
+        { "key": "pa", "label": "Per Abdomen (P/A)", "type": "text", "span": 6, "normalText": "Soft, no organomegaly, bowel sounds present" },
+        { "key": "cns", "label": "Central Nervous System (CNS)", "type": "text", "span": 12, "formSpan": 6, "normalText": "Conscious and active, anterior fontanelle at level, no neck stiffness, no focal deficit" }
+      ]
+    },
+    {
+      "title": "Assessment & Plan",
+      "fields": [
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Working diagnosis, with the hydration status"
+        },
+        {
+          "key": "drug_dosing",
+          "label": "Weight-Based Dosing",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Each drug: dose per kg, the dose for this weight, and how often"
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Investigations advised, ORS and feeding advice, danger signs explained, when to review"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Activity, feeds, vomiting or stools, and the parent's concerns since the last round"
+        },
+        { "key": "activity", "label": "Activity", "type": "select", "span": 4, "formSpan": 6, "options": ["Active and playful", "Active", "Irritable", "Lethargic"] },
+        { "key": "febrile_status", "label": "Febrile Status", "type": "select", "span": 4, "formSpan": 6, "options": ["Afebrile", "Febrile, low grade", "Febrile, spikes documented"] },
+        { "key": "feeding", "label": "Feeding", "type": "select", "span": 4, "formSpan": 6, "options": ["Accepting feeds well", "Reduced feeds", "On IV fluids and orals", "Nil orally"] }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        { "key": "weight", "label": "Weight (kg)", "type": "number", "span": 6, "placeholder": "As weighed today" },
+        { "key": "hydration", "label": "Hydration", "type": "select", "span": 6, "options": ["Well hydrated", "Some dehydration", "Severe dehydration"] },
+        {
+          "key": "intake_output",
+          "label": "Intake / Output (24 h)",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Fluids in (IV and oral) and urine and stools out, over the last day"
+        },
+        { "key": "rs", "label": "Respiratory (RS)", "type": "text", "span": 6, "normalText": "Bilateral air entry equal, no added sounds" },
+        { "key": "pa", "label": "Per Abdomen (P/A)", "type": "text", "span": 6, "normalText": "Soft, no organomegaly" },
+        { "key": "cns", "label": "Central Nervous System (CNS)", "type": "text", "span": 12, "normalText": "Conscious and active, no neck stiffness" }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        { "key": "antibiotic_day", "label": "Antibiotic Day", "type": "text", "span": 6, "formSpan": 12, "placeholder": "The antibiotic, and the day of its course" },
+        {
+          "key": "iv_fluids",
+          "label": "IV Fluids",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not on IV fluids",
+            "Continue maintenance IV fluids",
+            "Reduce IV fluids, orals improving",
+            "IV fluids stopped today"
+          ]
+        },
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Treatment changes, investigations, feeding advice, discharge planning"
+        }
+      ]
+    }
+  ]
+}

@@ -189,7 +189,7 @@ export default async function InpatientChartPage({
   // ones included since a prescription cannot be stopped in the record, so the
   // clinician adds each discharge line they mean.
   const consultNote = notes.find(
-    (n) => n.templateKey === template.key && noteMode(template, n.payload) === "consult"
+    (n) => n.templateKey === template.key && noteMode(noteTemplateOf(n, stored, template), n.payload) === "consult"
   );
   const dx = consultNote
     ? findNoteDiagnosis(noteTemplateOf(consultNote, stored, template), consultNote.payload, "consult")

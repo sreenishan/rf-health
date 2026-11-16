@@ -60,7 +60,11 @@ workstreams produce one coherent application rather than seven dialects.
     signed note (consultation, ward round, a nurse's round note, discharge)
     stores the definition it was signed in (`clinical_template_version`,
     written in the signing transaction) and reads in it on every screen and
-    print; a note from before 0019 reads in the current JSON. The sign actions
+    print; a note from before 0019 (no stored definition) reads in version 1
+    of its key, kept in code (`src/lib/templates/v1`, `firstVersionTemplate`;
+    a template new since 0019 has no older version and reads in its current
+    one). Every screen and print resolves a note's template through
+    `noteTemplateOf`. The sign actions
     check template values on the server (`checkTemplateValues`): required
     fields, numbers within `min`/`max` (whole where `integer`), list values,
     lens powers (`format: "dioptre"`); keys the template does not have are

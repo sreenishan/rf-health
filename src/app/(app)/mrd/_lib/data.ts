@@ -27,8 +27,8 @@ import {
   type IcdCode,
   type Patient,
 } from "@/lib/db";
-import { DISCHARGE_TEMPLATE_KEY, findTemplate, templateSections, type ClinicalTemplate } from "@/lib/templates";
-import { storedTemplates } from "@/lib/template-versions";
+import { DISCHARGE_TEMPLATE_KEY, templateSections, type ClinicalTemplate } from "@/lib/templates";
+import { noteTemplateOf, storedTemplates } from "@/lib/template-versions";
 import { signedByText, signerOf, signersById } from "@/lib/signers";
 import { bedDays } from "@/lib/money";
 import { DIAGNOSIS_TYPES, type EncounterStatus } from "@/lib/constants";
@@ -215,10 +215,9 @@ export async function noteExcerpts(encounterId: number): Promise<NoteExcerpt[]> 
       .where(eq(clinicalNote.encounterId, encounterId))
       .orderBy(desc(clinicalNote.id));
   const signers = await signersById(notes.map((n) => n.authoredBy));
-  // Each note's own definition (0019), else the current template with its key.
+  // Each note's own definition (0019), else version 1 of its key (a note from before 0019).
   const stored = await storedTemplates(notes);
-  const templateOf = (n: (typeof notes)[number]) =>
-    (n.templateVersionId != null ? stored.get(n.templateVersionId) : undefined) ?? findTemplate(n.templateKey);
+  const templateOf = (n: (typeof notes)[number]) => noteTemplateOf(n, stored);
 
   return notes
     .map((n) => ({

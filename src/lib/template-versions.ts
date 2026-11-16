@@ -9,7 +9,7 @@ import { templateHash, type ClinicalTemplate } from "@/lib/templates";
  * `templateVersionId` inside their transaction; the screens and prints that
  * read a note call `storedTemplates` once for a page's notes and
  * `noteTemplateOf` per note. A note signed before 0019 (template_version_id
- * NULL) reads in the current template JSON, as before.
+ * NULL) reads in version 1 of its key, the definition it was written in.
  */
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
