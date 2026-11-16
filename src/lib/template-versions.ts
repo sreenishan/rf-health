@@ -1,7 +1,7 @@
 import "server-only";
 import { eq, inArray } from "drizzle-orm";
 import { clinicalTemplateVersion, db, first } from "@/lib/db";
-import { findTemplate, templateHash, type ClinicalTemplate } from "@/lib/templates";
+import { templateHash, type ClinicalTemplate } from "@/lib/templates";
 
 /**
  * Signed notes keep the template definition they were written in (Specialty
@@ -63,15 +63,4 @@ export async function storedTemplates(
   return out;
 }
 
-/**
- * The template a saved note reads in: the definition it was signed in when it
- * has one, else the current template with its key, else `fallback` (the
- * visit's template, for a key the code no longer has).
- */
-export function noteTemplateOf(
-  n: { templateKey: string; templateVersionId: number | null },
-  stored: Map<number, ClinicalTemplate>,
-  fallback: ClinicalTemplate
-): ClinicalTemplate {
-  return (n.templateVersionId != null ? stored.get(n.templateVersionId) : undefined) ?? findTemplate(n.templateKey) ?? fallback;
-}
+export { noteTemplateOf } from "@/lib/templates/stored";

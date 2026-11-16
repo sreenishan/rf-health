@@ -13,6 +13,7 @@ import {
 import { TEMPLATE_VERSION_HASHES } from "../src/lib/templates/versions";
 import { canonicalJson, sha256Hex } from "../src/lib/templates/version";
 import { dioptreValue } from "../src/lib/templates/validate";
+import { noteTemplateOf } from "../src/lib/templates/stored";
 
 /**
  * Template versions and the server's checks on a templated note (Specialty EMR
@@ -179,4 +180,47 @@ test("dioptreValue reads the forms a clinician writes", () => {
 
 test("the specialty's own fields pass through to be checked against the master", () => {
   expect(specialtyValues({ chief_complaint: "x", sf_ef: "35", _fields: "[]" })).toEqual({ sf_ef: "35" });
+});
+
+test("a signed note keeps its definition after the template changes; a note from before 0019 reads in the current one", () => {
+  const current = getTemplate("orthopaedics");
+  // The definition a note was signed in, as clinical_template_version stores it, before a later change of wording.
+  const signedIn = structuredClone(current);
+  signedIn.version = current.version - 1;
+  signedIn.sections[0].fields[0].label = "Presenting Complaint (as signed)";
+  const stored = new Map([[7, signedIn]]);
+  expect(noteTemplateOf({ templateKey: "orthopaedics", templateVersionId: 7 }, stored, current).sections[0].fields[0].label).toBe(
+    "Presenting Complaint (as signed)"
+  );
+  // Before 0019 (no stored definition): the current template, as before.
+  expect(noteTemplateOf({ templateKey: "orthopaedics", templateVersionId: null }, stored, current)).toBe(current);
+  // A key the code no longer has: the visit's template.
+  const fallback = getTemplate("general-consultation");
+  expect(noteTemplateOf({ templateKey: "retired-template", templateVersionId: null }, stored, fallback)).toBe(fallback);
+});
+
+test("the version 2 templates only add fields: every key of their first version is still there", () => {
+  // The keys version 1 had (src/lib/templates at Phase 1), which signed notes may carry.
+  const V1: Record<string, string[]> = {
+    orthopaedics: ["chief_complaint", "duration", "mechanism", "pain_score", "hopi", "affected_region", "side", "weight_bearing", "past_history", "inspection", "swelling", "deformity", "tenderness", "crepitus", "abnormal_mobility", "rom", "distal_nvs", "xray_findings", "other_imaging", "investigations", "provisional_diagnosis", "line_of_management", "immobilisation", "plan"],
+    "obstetrics-gynaecology": ["chief_complaint", "duration", "visit_type", "obstetric_formula", "lmp", "edd", "gestational_age", "booking_status", "obstetric_history", "menstrual_history", "past_history", "general_condition", "pallor", "pedal_oedema", "cvs_rs", "fundal_height", "presentation", "fhr", "pa_findings", "ps_findings", "pv_findings", "investigations", "provisional_diagnosis", "plan"],
+    paediatrics: ["chief_complaint", "duration", "treatment_taken", "hopi", "birth_history", "immunisation", "feeding_history", "development", "past_history", "weight", "height", "head_circumference", "nutritional_status", "general_condition", "hydration", "pallor", "ent", "rs", "cvs", "pa", "cns", "provisional_diagnosis", "drug_dosing", "plan"],
+    "general-medicine": ["chief_complaint", "duration", "onset", "progression", "hopi", "past_history", "personal_history", "allergies_reviewed", "allergy_notes", "general_condition", "pallor", "icterus", "cyanosis", "oedema", "cvs", "rs", "pa", "cns", "provisional_diagnosis", "plan"],
+  };
+  for (const [key, keys] of Object.entries(V1)) {
+    const t = getTemplate(key);
+    expect(t.version, key).toBe(2);
+    const now = new Set(t.sections.flatMap((s) => s.fields.map((f) => f.key)));
+    expect(keys.filter((k) => !now.has(k)), `${key}: keys removed or renamed`).toEqual([]);
+    expect(t.$comment, `${key}: the draft-review header`).toMatch(/^Draft clinical template: must be reviewed and approved by a qualified .+ before production use\.$/);
+  }
+  const eye = getTemplate("ophthalmology");
+  expect(eye.$comment).toBe("Draft clinical template: must be reviewed and approved by a qualified ophthalmologist before production use.");
+  // Right eye and left eye side by side: every od_ field has its os_ twin, each half a row.
+  const fields = eye.sections.flatMap((s) => s.fields);
+  for (const f of fields.filter((x) => x.key.startsWith("od_"))) {
+    const twin = fields.find((x) => x.key === `os_${f.key.slice(3)}`);
+    expect(twin, `${f.key} has its left-eye twin`).toBeTruthy();
+    expect([f.span, twin?.span], f.key).toEqual([6, 6]);
+  }
 });

@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { landingFor, type Role } from "../../src/lib/access";
-import { ROLE_LABEL } from "../../src/lib/constants";
+import { ROLE_LABEL } from "../../src/lib/role-labels";
 import { pageShown, panel, profileButtons, rx } from "./ui";
 
 /**
