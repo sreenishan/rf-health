@@ -265,7 +265,9 @@ function waitingVisit(page: Page, uhid: string, department: string): Locator {
 
 test("doctor: the Cardiology fields are asked for, required on signing, and shown on the note", async ({ page }) => {
   expect(cardiologyUhid, "the booking test ran first").not.toBe("");
-  await loginAs(page, /Doctor/, /\/doctor$/);
+  await loginAs(page, /Doctor/, /\/doctor\/dashboard$/);
+  // A doctor lands on the dashboard (15 Nov 2026); the queue is one link away.
+  await page.goto("/doctor");
 
   await waitingVisit(page, cardiologyUhid, SPECIALTY).getByRole("button", { name: "Open Consultation" }).click();
   await page.waitForURL(/\/doctor\/consult\/\d+$/);
@@ -336,7 +338,7 @@ test("administrator deactivates the required field", async ({ page }) => {
 test("doctor: the signed note keeps the field; a new note no longer asks for it", async ({ page }) => {
   expect(signedVisitPath, "the signing test ran first").not.toBe("");
   expect(secondCardiologyUhid, "the booking test ran first").not.toBe("");
-  await loginAs(page, /Doctor/, /\/doctor$/);
+  await loginAs(page, /Doctor/, /\/doctor\/dashboard$/);
 
   await page.goto(signedVisitPath);
   const signed = panel(page, "General Consultation Note");
@@ -356,7 +358,9 @@ test("doctor: the signed note keeps the field; a new note no longer asks for it"
 
 test("doctor: an Obstetrics note starts empty and Normal inserts only on a click", async ({ page }) => {
   expect(obgUhid, "the booking test ran first").not.toBe("");
-  await loginAs(page, /Doctor/, /\/doctor$/);
+  await loginAs(page, /Doctor/, /\/doctor\/dashboard$/);
+  // A doctor lands on the dashboard (15 Nov 2026); the queue is one link away.
+  await page.goto("/doctor");
 
   await waitingVisit(page, obgUhid, OBG).getByRole("link").first().click();
   await page.waitForURL(/\/doctor\/consult\/\d+$/);

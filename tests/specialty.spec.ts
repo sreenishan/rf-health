@@ -163,7 +163,9 @@ test("front desk books OPD visits in the new specialty and in Orthopaedics", asy
 
 test("doctor writes and signs a note on the generic template; Orthopaedics keeps its own", async ({ page }) => {
   expect(uhid, "the booking test ran first").not.toBe("");
-  await loginAs(page, /Doctor/, /\/doctor$/);
+  await loginAs(page, /Doctor/, /\/doctor\/dashboard$/);
+  // A doctor lands on the dashboard (15 Nov 2026); the queue is one link away.
+  await page.goto("/doctor");
 
   // The queue shows every consultant's patients.
   const visit = page

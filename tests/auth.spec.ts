@@ -124,7 +124,8 @@ test("server actions refuse a role even on a screen it can open", async ({ page,
 
   const other = await context.newPage();
   await signInWithPassword(other, "ramesh", doctor);
-  await other.waitForURL(/\/doctor$/);
+  // A doctor lands on the doctor's dashboard (owner approval, 15 Nov 2026).
+  await other.waitForURL(/\/doctor\/dashboard$/);
   await other.close();
 
   await page.getByRole("button", { name: "Book Slot" }).click();

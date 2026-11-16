@@ -284,7 +284,7 @@ export type OpdActivity = {
  * still has it in encounter.consultant_id. Spelled out with full table names,
  * as drizzle drops them in a single-table select.
  */
-const SEEN_BY = sql`coalesce((select ct."from_consultant_id" from "consultant_transfer" ct where ct."encounter_id" = "encounter"."id" order by ct."changed_at", ct."id" limit 1), "encounter"."consultant_id")`;
+export const SEEN_BY = sql`coalesce((select ct."from_consultant_id" from "consultant_transfer" ct where ct."encounter_id" = "encounter"."id" order by ct."changed_at", ct."id" limit 1), "encounter"."consultant_id")`;
 
 export async function getOpdActivity(range: DateRange): Promise<OpdActivity> {
   const rows = await db

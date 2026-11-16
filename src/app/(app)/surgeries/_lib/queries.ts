@@ -402,8 +402,11 @@ export type TodaysSurgery = {
   specialty: string;
 };
 
-/** Today's theatre list in start order (scheduled and completed), for a dashboard card. */
-export async function getTodaysSurgeries(now: Date = new Date(), limit = 8): Promise<TodaysSurgery[]> {
+/**
+ * Today's theatre list in start order (scheduled and completed), for a dashboard card. `surgeonId`
+ * narrows it to one surgeon's cases (the doctor's dashboard), as the list's surgeon filter does.
+ */
+export async function getTodaysSurgeries(now: Date = new Date(), limit = 8, surgeonId?: number | null): Promise<TodaysSurgery[]> {
   const today = startOfDay(now);
   const tomorrow = addDays(today, 1);
   const rows = await listQuery()
@@ -411,7 +414,8 @@ export async function getTodaysSurgeries(now: Date = new Date(), limit = 8): Pro
       and(
         inArray(surgery.status, ON_THE_LIST),
         sql`${surgery.scheduledAt} >= ${today.toISOString()}::timestamptz`,
-        sql`${surgery.scheduledAt} < ${tomorrow.toISOString()}::timestamptz`
+        sql`${surgery.scheduledAt} < ${tomorrow.toISOString()}::timestamptz`,
+        surgeonId ? eq(surgery.surgeonId, surgeonId) : undefined
       )
     )
     .orderBy(asc(surgery.scheduledAt), asc(surgery.id))

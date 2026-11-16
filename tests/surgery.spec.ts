@@ -32,7 +32,7 @@ async function signIn(page: Page, who: RegExp, landsOn: RegExp) {
   await page.getByRole("button", { name: who }).click();
   await page.waitForURL(landsOn);
 }
-const asDoctor = (page: Page) => signIn(page, /Dr\. Ramesh Varma, Doctor/, /\/doctor$/);
+const asDoctor = (page: Page) => signIn(page, /Dr\. Ramesh Varma, Doctor/, /\/doctor\/dashboard$/);
 const asAdmin = (page: Page) => signIn(page, /, Administrator$/, /\/dashboard/);
 const asFrontDesk = (page: Page) => signIn(page, /, Front Desk$/, /\/opd$/);
 

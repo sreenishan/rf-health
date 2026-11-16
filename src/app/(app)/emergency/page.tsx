@@ -139,7 +139,11 @@ export default async function CasualtyPage({
               Register Arrival
             </Link>
           ) : (
-            <Link href={landingFor(user.role)} className={buttonVariants({ variant: "secondary", size: "md" })}>
+            // A doctor's worklist is the OPD Queue, not the dashboard the doctor lands on (15 Nov 2026).
+            <Link
+              href={user.role === "doctor" ? "/doctor" : landingFor(user.role)}
+              className={buttonVariants({ variant: "secondary", size: "md" })}
+            >
               Back to My Worklist
             </Link>
           ),

@@ -38,11 +38,13 @@ function sources(dir = "src"): [string, string][] {
  */
 
 test("the doctor's menu: OPD Queue and Inpatients, same addresses, icons and order", () => {
-  expect(NAV_BY_ROLE.doctor.slice(0, 2)).toEqual([
+  // The doctor's dashboard heads the menu since 15 Nov 2026 (owner approval): the doctor's landing.
+  expect(NAV_BY_ROLE.doctor.slice(1, 3)).toEqual([
     { href: "/doctor", label: "OPD Queue", icon: "ClipboardList" },
     { href: "/doctor/inpatients", label: "Inpatients", icon: "BedDouble" },
   ]);
   expect(NAV_BY_ROLE.doctor.map((i) => i.href)).toEqual([
+    "/doctor/dashboard",
     "/doctor",
     "/doctor/inpatients",
     "/emergency",

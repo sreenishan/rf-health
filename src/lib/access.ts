@@ -34,6 +34,10 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/consents", label: "Consents", icon: "FileSignature" },
   ],
   doctor: [
+    // The doctor's dashboard (owner approval, 15 Nov 2026): the doctor's landing
+    // (LANDING below) heads the menu, as D-54 A put the desk's first. Its
+    // address sits under /doctor, so what a doctor may open is unchanged.
+    { href: "/doctor/dashboard", label: "Dashboard", icon: "LayoutDashboard" },
     // D-42 (owner decision A): both lists show every consultant's patients (by
     // owner decision), so the names promise no personal filter. The doctor's
     // own rows say "You" instead.
@@ -119,7 +123,7 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
 /** The first screen each role works on. Roles without one land on the patient register. */
 export const LANDING: Record<string, string> = {
   front_desk: "/opd",
-  doctor: "/doctor",
+  doctor: "/doctor/dashboard",
   nurse: "/nurse",
   billing: "/billing",
   lab: "/lab",
