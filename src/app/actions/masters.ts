@@ -34,7 +34,6 @@ import { recordSecurityEvent, requestSource, type RequestSource } from "@/lib/se
 import { changedFields, loginSaveEvents, specialtyFieldEvent, type Change } from "@/lib/security-events";
 import { clearFailuresIn, lockUsername, recentFailureCount } from "@/lib/sign-in-throttle";
 import { FAILURE_WINDOW_MS, isLocked } from "@/lib/sign-in-lock";
-import { getSpecialty } from "@/lib/specialties";
 import { isDesignation } from "@/lib/designations";
 import { PHOTO_PATH_REFUSED, isSiteAssetPath } from "@/lib/asset-path";
 import {
@@ -435,12 +434,26 @@ export async function saveConsultant(formData: FormData): Promise<void> {
     redirect(back);
   }
 
-  // The primary specialty is one from the master. An active one, unless an
-  // edit keeps the consultant where they already are.
+  // The primary specialty is one from the master, found by name ignoring case
+  // (the master's names are unique ignoring case; a consultant filed before
+  // under another casing still finds it). An active one, unless an edit keeps
+  // the consultant where they already are. Never saved without it: the
+  // primary link is what keeps the consultant bookable.
+  const masterRows = await db.select({ id: specialty.id, name: specialty.name, active: specialty.active }).from(specialty);
+  const byName = new Map(masterRows.map((r) => [r.name.toLowerCase(), r]));
+  const masterOf = (name: string) => byName.get(name.toLowerCase());
   const current = id
     ? await db.select({ department: consultant.department }).from(consultant).where(eq(consultant.id, id)).then(first)
     : undefined;
-  if (current?.department !== values.department && !(await getSpecialty(values.department))?.active) {
+  const primarySpecialty = masterOf(values.department);
+  if (values.department && !primarySpecialty) {
+    await flash(
+      `${values.department} is not in the Specialties master, so the consultant could not be booked under it. Choose their primary specialty from the list; nothing was saved.`,
+      "error"
+    );
+    redirect(back);
+  }
+  if (current?.department.toLowerCase() !== values.department.toLowerCase() && !primarySpecialty?.active) {
     await flash("Choose an active specialty for this consultant.", "error");
     redirect(back);
   }
@@ -448,10 +461,13 @@ export async function saveConsultant(formData: FormData): Promise<void> {
   // Additional specialties (0020): active ones from the master, or ones this
   // consultant already practises (kept as they are even if since deactivated).
   const additional = [
-    ...new Set(formData.getAll("additional").map((v) => String(v).trim()).filter((v) => v && v !== values.department)),
+    ...new Set(
+      formData
+        .getAll("additional")
+        .map((v) => String(v).trim())
+        .filter((v) => v && v.toLowerCase() !== values.department.toLowerCase())
+    ),
   ];
-  const masterRows = await db.select({ id: specialty.id, name: specialty.name, active: specialty.active }).from(specialty);
-  const byName = new Map(masterRows.map((r) => [r.name, r]));
   const heldBefore = id
     ? new Set(
         (
@@ -460,10 +476,10 @@ export async function saveConsultant(formData: FormData): Promise<void> {
             .from(consultantSpecialty)
             .innerJoin(specialty, eq(specialty.id, consultantSpecialty.specialtyId))
             .where(and(eq(consultantSpecialty.consultantId, id), eq(consultantSpecialty.active, true)))
-        ).map((r) => r.name)
+        ).map((r) => r.name.toLowerCase())
       )
     : new Set<string>();
-  const offRoll = additional.filter((n) => !byName.get(n) || (!byName.get(n)!.active && !heldBefore.has(n)));
+  const offRoll = additional.filter((n) => !masterOf(n) || (!masterOf(n)!.active && !heldBefore.has(n.toLowerCase())));
   if (offRoll.length > 0) {
     await flash(`Choose additional specialties from the active ones in the master. Not offered: ${offRoll.join(", ")}.`, "error");
     redirect(back);
@@ -501,9 +517,9 @@ export async function saveConsultant(formData: FormData): Promise<void> {
         .join(", ") || null;
     const was = listOf(links);
     const wanted = new Map<number, boolean>();
-    const primary = byName.get(values.department);
-    if (primary) wanted.set(primary.id, true);
-    for (const n of additional) wanted.set(byName.get(n)!.id, false);
+    // Found above (refused without it), so the consultant always keeps an active primary.
+    wanted.set(primarySpecialty!.id, true);
+    for (const n of additional) if (masterOf(n)!.id !== primarySpecialty!.id) wanted.set(masterOf(n)!.id, false);
     await tx.update(consultantSpecialty).set({ isPrimary: false }).where(eq(consultantSpecialty.consultantId, saved));
     for (const l of links) {
       const isPrimary = wanted.get(l.specialtyId);
@@ -515,7 +531,16 @@ export async function saveConsultant(formData: FormData): Promise<void> {
     const linked = new Set(links.map((l) => l.specialtyId));
     for (const [specialtyId, isPrimary] of wanted) {
       if (!linked.has(specialtyId)) {
-        await tx.insert(consultantSpecialty).values({ consultantId: saved, specialtyId, isPrimary, active: true });
+        // The consultant row is locked above, so two saves of one consultant
+        // take turns; ON CONFLICT keeps a link added meanwhile by any other
+        // path from failing the save on the (consultant, specialty) unique key.
+        await tx
+          .insert(consultantSpecialty)
+          .values({ consultantId: saved, specialtyId, isPrimary, active: true })
+          .onConflictDoUpdate({
+            target: [consultantSpecialty.consultantId, consultantSpecialty.specialtyId],
+            set: { isPrimary, active: true },
+          });
       }
     }
     const now = listOf([...wanted].map(([specialtyId, isPrimary]) => ({ specialtyId, isPrimary, active: true })));

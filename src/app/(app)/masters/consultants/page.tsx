@@ -44,13 +44,18 @@ export default async function MastersConsultantsPage({
   const editing = edit ? rows.find((r) => r.id === Number(edit)) : undefined;
   // Active specialties, plus the one an edited consultant is already filed
   // under if it has since been deactivated, so saving never moves them silently.
+  // Matched ignoring case, as saveConsultant matches it: a consultant filed
+  // under another casing is offered the master's name.
   const specialties = (await getSpecialties({ activeOnly: true })).map((s) => s.name);
+  const editingDepartment = editing
+    ? (specialties.find((s) => s.toLowerCase() === editing.department.toLowerCase()) ?? editing.department)
+    : undefined;
   const departments =
-    editing && !specialties.includes(editing.department) ? [...specialties, editing.department] : specialties;
+    editingDepartment && !specialties.includes(editingDepartment) ? [...specialties, editingDepartment] : specialties;
   // Each consultant's specialties (0020): the primary, then the additional ones still practised.
   const links = await linksByConsultant();
   const additionalOf = (id: number, primary: string) =>
-    (links.get(id) ?? []).filter((l) => l.active && !l.isPrimary && l.name !== primary).map((l) => l.name);
+    (links.get(id) ?? []).filter((l) => l.active && !l.isPrimary && l.name.toLowerCase() !== primary.toLowerCase()).map((l) => l.name);
   const editingAdditional = editing ? additionalOf(editing.id, editing.department) : [];
   // Offered as additional: the active specialties, and any this consultant already practises.
   const additionalChoices = [...new Set([...specialties, ...editingAdditional])];
@@ -150,7 +155,7 @@ export default async function MastersConsultantsPage({
                       : "The specialty the consultant is filed under; new visits default to it."
                   }
                 >
-                  <Select name="department" defaultValue={editing?.department ?? departments[0]} required>
+                  <Select name="department" defaultValue={editingDepartment ?? departments[0]} required>
                     {departments.map((d) => (
                       <option key={d} value={d}>
                         {specialties.includes(d) ? d : `${d} (inactive)`}
