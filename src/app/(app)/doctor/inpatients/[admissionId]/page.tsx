@@ -15,11 +15,11 @@ import {
   vitals,
   ward, first } from "@/lib/db";
 import { encounterNoteTemplate, noteSpecialtySection } from "@/lib/specialties";
+import { noteTemplateOf, storedTemplates } from "@/lib/template-versions";
 import { recorderNames, signedByText, signerOf, signersById } from "@/lib/signers";
 import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { WardNotes, wardNotesFilter } from "@/components/ward-notes";
 import { canAct } from "@/lib/action-roles";
-import { findTemplate } from "@/lib/templates";
 import { dayOfStay, inr } from "@/lib/money";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
@@ -130,6 +130,8 @@ export default async function InpatientChartPage({
   // The template this stay's notes are written in: the one its first note used,
   // else the specialty's current one. New round notes follow it.
   const template = await encounterNoteTemplate(enc, notes);
+  // Each signed note's own definition (0019); notes from before read in the current template.
+  const stored = await storedTemplates(notes);
   // Who signed each note: the login on the note, never the consultant of record.
   const signers = await signersById(notes.map((n) => n.authoredBy));
   // The specialty's own fields, asked for after the round sections.
@@ -190,7 +192,7 @@ export default async function InpatientChartPage({
     (n) => n.templateKey === template.key && noteMode(template, n.payload) === "consult"
   );
   const dx = consultNote
-    ? findNoteDiagnosis(template, consultNote.payload, "consult")
+    ? findNoteDiagnosis(noteTemplateOf(consultNote, stored, template), consultNote.payload, "consult")
     : null;
   const dischargeLabel = (key: string) => DISCHARGE_FIELDS.find((f) => f.key === key)?.label ?? key;
   const chartReference: CarryGroup[] = [];
@@ -224,7 +226,7 @@ export default async function InpatientChartPage({
   }
   // The round notes are in the ward notes list (1.4); Clinical Notes keeps the others.
   const isRound = (n: (typeof notes)[number]) =>
-    n.templateKey !== DISCHARGE_TEMPLATE_KEY && noteMode(findTemplate(n.templateKey) ?? template, n.payload) === "round";
+    n.templateKey !== DISCHARGE_TEMPLATE_KEY && noteMode(noteTemplateOf(n, stored, template), n.payload) === "round";
   const chartNotes = notes.filter((n) => !isRound(n));
   const signedCount = notes.filter((n) => n.signed).length;
   const awaitingCount = notes.length - signedCount;
@@ -337,7 +339,7 @@ export default async function InpatientChartPage({
               chartNotes.map((n) => {
                 const isDischarge = n.templateKey === DISCHARGE_TEMPLATE_KEY;
                 // Every saved note reads in the template it was written with.
-                const t = isDischarge ? DISCHARGE_TEMPLATE : (findTemplate(n.templateKey) ?? template);
+                const t = noteTemplateOf(n, stored, isDischarge ? DISCHARGE_TEMPLATE : template);
                 const mode = isDischarge ? "consult" : noteMode(t, n.payload);
                 const heading = isDischarge
                   ? "Discharge Summary"

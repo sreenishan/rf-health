@@ -3,7 +3,13 @@
  * specialty-neutral consultation template plus the templates some specialties
  * have of their own. Which template a specialty writes its notes in is set in
  * Masters, Specialties. One generic renderer reads them all; there is no
- * versioning, no template editor, and no schema builder.
+ * template editor and no schema builder.
+ *
+ * Each template carries a `version` (Specialty EMR Phase 1): its content is
+ * hashed and recorded per version in ./versions.ts, and a signed note keeps
+ * the definition it was written in (`clinical_note.template_version_id`). A
+ * change to a template is a version bump that only ADDS fields: an existing
+ * field key is never removed or renamed, so notes signed before still read.
  */
 
 export type FieldType = "text" | "textarea" | "select" | "number";
@@ -35,6 +41,17 @@ export interface TemplateField {
    * default values at all; `assertNoPrefill` in ./index refuses one.
    */
   normalText?: string;
+  /** A number field's lowest and highest accepted value (checked by the server when the note is signed). */
+  min?: number;
+  max?: number;
+  /** A number field that takes whole numbers only (a count, a score). */
+  integer?: boolean;
+  /**
+   * A text field holding a lens power in dioptres ("+1.25", "-0.50", "0.00"):
+   * the server accepts a signed number in 0.25 steps between `min` and `max`
+   * and stores it with its sign and two decimals.
+   */
+  format?: "dioptre";
 }
 
 export interface TemplateSection {
@@ -44,6 +61,12 @@ export interface TemplateSection {
 
 export interface ClinicalTemplate {
   key: string;
+  /**
+   * The template's version, 1 or more. Bumped with every change to its content;
+   * the content hash of each version is recorded in ./versions.ts and checked
+   * when the registry loads (`assertTemplateVersion`).
+   */
+  version: number;
   /**
    * The specialty the template was written for, or "All" for a specialty-neutral
    * one. Informational only: the Specialties master decides who uses it.

@@ -17,6 +17,7 @@ export const DISCHARGE_TEMPLATE_KEY = "discharge-summary";
 
 export const DISCHARGE_TEMPLATE: ClinicalTemplate = {
   key: DISCHARGE_TEMPLATE_KEY,
+  version: 1,
   department: "All",
   title: "Discharge Summary",
   sections: [

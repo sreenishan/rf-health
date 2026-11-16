@@ -1,0 +1,182 @@
+import { createHash } from "node:crypto";
+import { expect, test } from "@playwright/test";
+import {
+  DISCHARGE_TEMPLATE,
+  assertTemplateVersion,
+  checkTemplateValues,
+  getTemplate,
+  noteTemplateOptions,
+  specialtyValues,
+  templateHash,
+  type ClinicalTemplate,
+} from "../src/lib/templates";
+import { TEMPLATE_VERSION_HASHES } from "../src/lib/templates/versions";
+import { canonicalJson, sha256Hex } from "../src/lib/templates/version";
+import { dioptreValue } from "../src/lib/templates/validate";
+
+/**
+ * Template versions and the server's checks on a templated note (Specialty EMR
+ * Phase 1, migration 0019). Pure: no page, no server, no database.
+ *
+ * Every template carries a version, and the content hash of each version is
+ * recorded in src/lib/templates/versions.ts. The registry refuses to load a
+ * template whose content changed without a version bump, so a signed note's
+ * definition (stored in clinical_template_version when it is signed) is always
+ * the one the code called that version.
+ */
+
+const registered = (): ClinicalTemplate[] => [
+  ...noteTemplateOptions().map((o) => getTemplate(o.key)),
+  DISCHARGE_TEMPLATE,
+];
+
+test("the hash is SHA-256 of the canonical JSON, with object keys sorted", () => {
+  expect(sha256Hex("")).toBe("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+  expect(sha256Hex("abc")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  // Non-ASCII text is hashed as UTF-8.
+  for (const text of ["−0.25 · 6/6", "x".repeat(200), canonicalJson(getTemplate("general-medicine"))]) {
+    expect(sha256Hex(text)).toBe(createHash("sha256").update(text, "utf8").digest("hex"));
+  }
+  expect(canonicalJson({ b: 1, a: [{ d: 2, c: 3 }] })).toBe('{"a":[{"c":3,"d":2}],"b":1}');
+});
+
+test("every registered template has a version and matches the hash recorded for it", () => {
+  const all = registered();
+  expect(all.length).toBeGreaterThanOrEqual(6);
+  for (const t of all) {
+    expect(Number.isInteger(t.version) && t.version >= 1, `${t.key} version`).toBe(true);
+    expect(TEMPLATE_VERSION_HASHES[t.key]?.[t.version], `${t.key} v${t.version} recorded`).toBe(templateHash(t));
+    expect(() => assertTemplateVersion(t)).not.toThrow();
+  }
+});
+
+test("the manifest keeps every earlier version: versions 1 to the current one each have a hash, all different", () => {
+  const seen = new Set<string>();
+  for (const t of registered()) {
+    const recorded = TEMPLATE_VERSION_HASHES[t.key];
+    expect(Object.keys(recorded).map(Number).sort((a, b) => a - b), t.key).toEqual(
+      Array.from({ length: t.version }, (_, i) => i + 1)
+    );
+    for (const h of Object.values(recorded)) {
+      expect(h, t.key).toMatch(/^[0-9a-f]{64}$/);
+      expect(seen.has(h), `${t.key}: ${h} is used once`).toBe(false);
+      seen.add(h);
+    }
+  }
+  // No entry for a template the registry does not have.
+  expect(Object.keys(TEMPLATE_VERSION_HASHES).sort()).toEqual(registered().map((t) => t.key).sort());
+});
+
+test("editing a template's content without bumping its version fails to load", () => {
+  const t = structuredClone(getTemplate("general-medicine"));
+  t.sections[0].fields[0].label = "Chief Complaints";
+  expect(() => assertTemplateVersion(t)).toThrow(/changed without a version bump/);
+
+  // A field added: the same.
+  const added = structuredClone(getTemplate("general-medicine"));
+  added.sections[0].fields.push({ key: "x_new", label: "New", type: "text" });
+  expect(() => assertTemplateVersion(added)).toThrow(/changed without a version bump/);
+
+  // Bumped, but the new hash not recorded: also refused, naming the hash to record.
+  const bumped = { ...added, version: added.version + 1 };
+  expect(() => assertTemplateVersion(bumped)).toThrow(/is not recorded/);
+  // Recorded: accepted.
+  expect(() =>
+    assertTemplateVersion(bumped, { ...TEMPLATE_VERSION_HASHES, [bumped.key]: { [bumped.version]: templateHash(bumped) } })
+  ).not.toThrow();
+
+  // A missing or nonsense version.
+  expect(() => assertTemplateVersion({ ...t, version: 0 })).toThrow(/whole-number version/);
+});
+
+/* ── The server's checks on a templated note ─────────────────────────────── */
+
+const GM = () => getTemplate("general-medicine");
+
+test("required fields of the template are asked for, by label", () => {
+  const r = checkTemplateValues(GM(), "consult", { hopi: "Fever for three days." });
+  expect(r.ok).toBe(false);
+  if (!r.ok) {
+    expect(r.error).toBe("Enter Chief Complaint and Provisional Diagnosis before signing: they are required.");
+  }
+  const one = checkTemplateValues(GM(), "consult", { chief_complaint: "Fever." });
+  expect(one.ok).toBe(false);
+  if (!one.ok) expect(one.error).toBe("Enter Provisional Diagnosis before signing: it is required.");
+  // Not asked when the post carries no note form (Advise Admission on a signed note).
+  expect(checkTemplateValues(GM(), "consult", {}, { requireFields: false }).ok).toBe(true);
+  // The discharge summary names its own action.
+  const d = checkTemplateValues(DISCHARGE_TEMPLATE, "consult", { diagnosis: "Dengue fever." }, { action: "completing the discharge" });
+  expect(d.ok).toBe(false);
+  if (!d.ok) expect(d.error).toBe("Enter Course in Hospital before completing the discharge: it is required.");
+});
+
+test("a list value must be one of its options, and keys the template does not have are dropped", () => {
+  const base = { chief_complaint: "Fever.", provisional_diagnosis: "Viral fever." };
+  const bad = checkTemplateValues(GM(), "consult", { ...base, onset: "Explosive" });
+  expect(bad.ok).toBe(false);
+  if (!bad.ok) expect(bad.error).toBe("Choose Onset from its list.");
+
+  const ok = checkTemplateValues(GM(), "consult", { ...base, onset: "Sudden", invented: "x", subjective: "round-only key" });
+  expect(ok.ok).toBe(true);
+  if (ok.ok) expect(ok.values).toEqual({ ...base, onset: "Sudden" });
+});
+
+test("a round note is checked against the round sections", () => {
+  const r = checkTemplateValues(GM(), "round", { subjective: "Better today.", general_condition: "Stable", chief_complaint: "dropped" });
+  expect(r.ok).toBe(true);
+  if (r.ok) expect(r.values).toEqual({ subjective: "Better today.", general_condition: "Stable" });
+  const bad = checkTemplateValues(GM(), "round", { general_condition: "Toxic" });
+  expect(bad.ok).toBe(false);
+});
+
+test("numbers must be numbers, whole where the template says so, within its range", () => {
+  const t: ClinicalTemplate = {
+    key: "t",
+    version: 1,
+    department: "All",
+    title: "T",
+    sections: [
+      {
+        title: "S",
+        fields: [
+          { key: "score", label: "Pain Score", type: "number", min: 0, max: 10, integer: true },
+          { key: "temp", label: "Temperature", type: "number", min: 30 },
+          { key: "sph", label: "Sphere, Right Eye (OD)", type: "text", format: "dioptre", min: -20, max: 20 },
+        ],
+      },
+    ],
+  };
+  const check = (v: Record<string, string>) => checkTemplateValues(t, "consult", v);
+  expect(check({ score: "7" })).toEqual({ ok: true, values: { score: "7" } });
+  expect(check({ score: "seven" })).toEqual({ ok: false, error: "Pain Score must be a number." });
+  expect(check({ score: "7.5" })).toEqual({ ok: false, error: "Pain Score must be a whole number." });
+  expect(check({ score: "11" })).toEqual({ ok: false, error: "Pain Score must be between 0 and 10." });
+  expect(check({ temp: "20" })).toEqual({ ok: false, error: "Temperature must be at least 30." });
+  // Lens powers: signed, 0.25 steps, within range; stored with sign and two decimals.
+  expect(check({ sph: "1.25" })).toEqual({ ok: true, values: { sph: "+1.25" } });
+  expect(check({ sph: "−0.5" })).toEqual({ ok: true, values: { sph: "-0.50" } });
+  expect(check({ sph: "0" })).toEqual({ ok: true, values: { sph: "0.00" } });
+  expect(check({ sph: "+1.30" }).ok).toBe(false);
+  expect(check({ sph: "-20.25" }).ok).toBe(false);
+  const bad = check({ sph: "plano" });
+  expect(bad.ok).toBe(false);
+  if (!bad.ok) expect(bad.error).toBe("Sphere, Right Eye (OD) must be a lens power from −20.00 to +20.00 in steps of 0.25.");
+  // Several problems are reported together.
+  const many = check({ score: "x", temp: "1" });
+  expect(many.ok).toBe(false);
+  if (!many.ok) expect(many.error).toBe("Pain Score must be a number. Temperature must be at least 30.");
+});
+
+test("dioptreValue reads the forms a clinician writes", () => {
+  const r = { min: -20, max: 20 };
+  expect(dioptreValue("+20.00", r)).toBe("+20.00");
+  expect(dioptreValue("-20", r)).toBe("-20.00");
+  expect(dioptreValue(" - 2.75 ", r)).toBe("-2.75");
+  expect(dioptreValue("2.333", r)).toBeNull();
+  expect(dioptreValue("1e1", r)).toBeNull();
+  expect(dioptreValue("", r)).toBeNull();
+});
+
+test("the specialty's own fields pass through to be checked against the master", () => {
+  expect(specialtyValues({ chief_complaint: "x", sf_ef: "35", _fields: "[]" })).toEqual({ sf_ef: "35" });
+});

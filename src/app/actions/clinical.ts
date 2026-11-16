@@ -21,7 +21,17 @@ import {
   service, first, type Drug } from "@/lib/db";
 import { BILL_CATEGORIES, ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { composeNoteForDepartment, encounterNoteTemplate } from "@/lib/specialties";
-import { SHOWN_FIELDS_INPUT, getTemplate, isNoteTemplateKey, type ClinicalTemplate } from "@/lib/templates";
+import {
+  DISCHARGE_TEMPLATE,
+  SHOWN_FIELDS_INPUT,
+  checkTemplateValues,
+  getTemplate,
+  isNoteTemplateKey,
+  specialtyValues,
+  type ClinicalTemplate,
+  type ComposedNote,
+} from "@/lib/templates";
+import { templateVersionId } from "@/lib/template-versions";
 import { NOTE_MODE_KEY } from "@/lib/templates/payload";
 import { authorize, getCurrentUser } from "@/lib/auth";
 import {
@@ -129,6 +139,30 @@ async function submittedTemplate(
   return isNoteTemplateKey(posted) ? getTemplate(posted) : await encounterNoteTemplate(enc);
 }
 
+/**
+ * A templated note's payload as it will be signed, or why it is refused: the
+ * template's values checked on the server (required fields, numbers within
+ * their range, choices from their list, lens powers; keys the template does not
+ * have dropped; `checkTemplateValues`), then the specialty's own fields checked
+ * against the master (`composeNoteForDepartment`). Nothing is written here.
+ */
+async function composeTemplatedNote(
+  fd: FormData,
+  template: ClinicalTemplate,
+  mode: "consult" | "round",
+  department: string,
+  { requireFields = true }: { requireFields?: boolean } = {}
+): Promise<ComposedNote> {
+  const posted = collectTemplatePayload(fd);
+  const checked = checkTemplateValues(template, mode, posted, { requireFields });
+  if (!checked.ok) return checked;
+  return composeNoteForDepartment(
+    { ...checked.values, ...specialtyValues(posted) },
+    department,
+    str(fd, SHOWN_FIELDS_INPUT)
+  );
+}
+
 /* ── Consultation ────────────────────────────────────────────────────────── */
 
 /** Queue → consultation screen. Marks the patient as being seen right now. */
@@ -156,13 +190,13 @@ export async function openConsultation(fd: FormData) {
  */
 export async function saveConsultationNote(fd: FormData) {
   const user = await authorize(["doctor"], "saveConsultationNote");
-  await finishConsultation(fd, str(fd, "intent") === "advise" ? "advise" : "sign", submissionOf(fd, "saveConsultationNote", user.id));
+  await finishConsultation(fd, str(fd, "intent") === "advise" ? "advise" : "sign", submissionOf(fd, "saveConsultationNote", user.id), true);
 }
 
 /** "Advise Admission" once the note is already signed and read-only. */
 export async function adviseAdmission(fd: FormData) {
   const user = await authorize(["doctor"], "adviseAdmission");
-  await finishConsultation(fd, "advise", submissionOf(fd, "adviseAdmission", user.id));
+  await finishConsultation(fd, "advise", submissionOf(fd, "adviseAdmission", user.id), false);
 }
 
 /**
@@ -170,19 +204,19 @@ export async function adviseAdmission(fd: FormData) {
  * once: its one-time token is claimed under the encounter lock, before
  * anything is written, and a second submission is told "Already recorded"
  * (@/lib/submission).
+ *
+ * `noteForm`: the post carries the note form (Sign & Save Note, Sign & Advise
+ * Admission), so the template's required fields are asked for. Advise
+ * Admission on a signed note carries no note form.
  */
-async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent: Submission) {
+async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent: Submission, noteForm: boolean) {
   const encounterId = num(fd, "encounterId");
   const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
   if (!enc) redirect("/doctor");
   const done = intent === "advise" ? "/doctor" : `/doctor/consult/${encounterId}`;
 
   const template = await submittedTemplate(fd, enc);
-  const note = await composeNoteForDepartment(
-    collectTemplatePayload(fd),
-    enc.department,
-    str(fd, SHOWN_FIELDS_INPUT)
-  );
+  const note = await composeTemplatedNote(fd, template, "consult", enc.department, { requireFields: noteForm });
   const user = await getCurrentUser();
 
   // Signed once. The encounter row is locked while the check and the insert
@@ -228,6 +262,8 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent:
                     authoredBy: user?.id ?? null,
                     createdAt: new Date(),
                     signed: true,
+                    // The definition it is signed in (0019), stored with it.
+                    templateVersionId: await templateVersionId(tx, template),
                   });
         }
         return "signed" as const;
@@ -567,11 +603,9 @@ export async function saveRoundNote(fd: FormData) {
   const enc = await db.select().from(encounter).where(eq(encounter.id, adm.encounterId)).then(first);
   if (!enc) redirect("/doctor/inpatients");
 
-  const note = await composeNoteForDepartment(
-    collectTemplatePayload(fd),
-    enc.department,
-    str(fd, SHOWN_FIELDS_INPUT)
-  );
+  // The template the round form rendered: the stay's earlier notes' template.
+  const template = await submittedTemplate(fd, enc);
+  const note = await composeTemplatedNote(fd, template, "round", enc.department);
   if (!note.ok) {
     await flash(note.error, "error");
     redirect(chart);
@@ -580,8 +614,6 @@ export async function saveRoundNote(fd: FormData) {
     await flash(EMPTY_ROUND_NOTE, "error");
     redirect(chart);
   }
-  // The template the round form rendered: the stay's earlier notes' template.
-  const template = await submittedTemplate(fd, enc);
   // A round note belongs to an open stay. The admission row is locked so a
   // discharge committing at the same moment is seen, as nursing notes do.
   const saved = await sentOnce(chart, () => db.transaction(async (tx) => {
@@ -598,6 +630,7 @@ export async function saveRoundNote(fd: FormData) {
               authoredBy: doctor.id,
               createdAt: now,
               signed: true,
+              templateVersionId: await templateVersionId(tx, template),
             })
             .returning({ id: clinicalNote.id });
     // Written on this transaction (as an addendum's is), so the note and its history commit together.
@@ -662,7 +695,8 @@ export async function enterRoundNote(fd: FormData) {
     await flash("Nothing was saved. Choose the doctor who dictated the note.", "error");
     redirect(chart);
   }
-  const note = await composeNoteForDepartment(collectTemplatePayload(fd), enc.department, str(fd, SHOWN_FIELDS_INPUT));
+  const template = await submittedTemplate(fd, enc);
+  const note = await composeTemplatedNote(fd, template, "round", enc.department);
   if (!note.ok) {
     await flash(note.error, "error");
     redirect(chart);
@@ -671,7 +705,6 @@ export async function enterRoundNote(fd: FormData) {
     await flash(EMPTY_ROUND_NOTE, "error");
     redirect(chart);
   }
-  const template = await submittedTemplate(fd, enc);
   const saved = await sentOnce(chart, () => db.transaction(async (tx) => {
     if (!(await lockOpenStay(tx, admissionId))) return false;
     await claimSubmission(tx, sent);
@@ -686,6 +719,8 @@ export async function enterRoundNote(fd: FormData) {
               signed: false,
               enteredBy: nurse.id,
               onBehalfOf: dictating.id,
+              // The definition it was entered in: the note reads in it once confirmed, too.
+              templateVersionId: await templateVersionId(tx, template),
             })
             .returning({ id: clinicalNote.id });
     await tx.insert(auditLog).values({
@@ -871,7 +906,15 @@ export async function dischargePatient(fd: FormData) {
     redirect(chart);
   }
 
-  const payload = collectTemplatePayload(fd);
+  // The summary's values checked on the server (required fields; keys it does not have dropped).
+  const checked = checkTemplateValues(DISCHARGE_TEMPLATE, "consult", collectTemplatePayload(fd), {
+    action: "completing the discharge",
+  });
+  if (!checked.ok) {
+    await flash(checked.error, "error");
+    redirect(chart);
+  }
+  const payload = checked.values;
 
   try {
     await sentOnce(summary, () => db.transaction(async (tx) => {
@@ -905,6 +948,7 @@ export async function dischargePatient(fd: FormData) {
                     authoredBy: user.id,
                     createdAt: now,
                     signed: true,
+                    templateVersionId: await templateVersionId(tx, DISCHARGE_TEMPLATE),
                   });
 
           // Release the bed: close the occupancy row, then hand the bed to

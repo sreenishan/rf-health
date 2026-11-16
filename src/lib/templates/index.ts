@@ -6,6 +6,7 @@ import obstetricsGynaecology from "./obstetrics-gynaecology.json";
 import paediatrics from "./paediatrics.json";
 import { DISCHARGE_TEMPLATE } from "./discharge-summary";
 import { SPECIALTY_FIELD_KEY_PREFIX } from "./specialty-fields";
+import { assertTemplateVersion } from "./version";
 
 /**
  * The specialty-neutral consultation template. Any specialty without a template
@@ -24,7 +25,7 @@ const NOTE_TEMPLATES: ClinicalTemplate[] = [
   orthopaedics as ClinicalTemplate,
   obstetricsGynaecology as ClinicalTemplate,
   paediatrics as ClinicalTemplate,
-].map(assertNoPrefill);
+].map((t) => assertTemplateVersion(assertNoPrefill(t)));
 
 /**
  * Owner decision: a new note holds nothing clinical that the clinician did not
@@ -57,7 +58,7 @@ const TEMPLATES: Record<string, ClinicalTemplate> = Object.fromEntries(
     ...NOTE_TEMPLATES,
     // Not specialty-scoped. Registered so a saved discharge note resolves its
     // title anywhere a screen looks up `clinical_note.templateKey`.
-    assertNoPrefill(DISCHARGE_TEMPLATE),
+    assertTemplateVersion(assertNoPrefill(DISCHARGE_TEMPLATE)),
   ].map((t) => [t.key, t])
 );
 
@@ -88,3 +89,5 @@ export function noteTemplateOptions(): { key: string; label: string }[] {
 export * from "./types";
 export * from "./discharge-summary";
 export * from "./specialty-fields";
+export * from "./validate";
+export { assertTemplateVersion, templateHash } from "./version";

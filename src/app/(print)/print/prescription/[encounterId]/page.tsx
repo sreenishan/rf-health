@@ -13,6 +13,7 @@ import {
 import { AllergyPrintLine } from "@/components/allergy-status";
 import { allergySummaryOf } from "@/lib/patient-allergies";
 import { encounterNoteTemplate } from "@/lib/specialties";
+import { noteTemplateOf, storedTemplates } from "@/lib/template-versions";
 import { documentSignedByText, recorderNames, signerOf, signersById } from "@/lib/signers";
 import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { unitNoun } from "@/lib/drug-identity";
@@ -64,10 +65,12 @@ export default async function PrescriptionDocument({
       .where(eq(clinicalNote.encounterId, id))
       .orderBy(asc(clinicalNote.createdAt))).filter((n) => !awaitingConfirmation(n));
   // The template the visit's notes were written in.
-  const template = await encounterNoteTemplate(enc, notes);
+  const visitTemplate = await encounterNoteTemplate(enc, notes);
   const note =
-    notes.find((n) => n.templateKey === template.key && noteMode(template, n.payload) === "consult") ??
-    notes.find((n) => n.templateKey === template.key);
+    notes.find((n) => n.templateKey === visitTemplate.key && noteMode(visitTemplate, n.payload) === "consult") ??
+    notes.find((n) => n.templateKey === visitTemplate.key);
+  // The quoted note reads in the definition it was signed in (0019), else the current template.
+  const template = note ? noteTemplateOf(note, await storedTemplates([note]), visitTemplate) : visitTemplate;
 
   const diagnosis = note
     ? findNoteDiagnosis(template, note.payload, noteMode(template, note.payload))

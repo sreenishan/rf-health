@@ -1,5 +1,6 @@
 {
   "key": "paediatrics",
+  "version": 1,
   "department": "Paediatrics",
   "title": "Paediatrics Consultation Note",
   "sections": [

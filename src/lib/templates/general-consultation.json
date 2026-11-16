@@ -1,5 +1,6 @@
 {
   "key": "general-consultation",
+  "version": 1,
   "department": "All",
   "title": "General Consultation Note",
   "sections": [

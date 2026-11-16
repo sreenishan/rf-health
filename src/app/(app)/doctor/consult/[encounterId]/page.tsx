@@ -16,6 +16,7 @@ import { VOIDED_VISIT_NOTE, canAdviseAdmission, reopenedForBilling, visitEnded }
 import { voidCount } from "@/lib/billing";
 import { VisitClosedPanel } from "@/components/visit-closure";
 import { encounterNoteTemplate, noteSpecialtySection } from "@/lib/specialties";
+import { noteTemplateOf, storedTemplates } from "@/lib/template-versions";
 import { recorderNames, signedByText, signerOf, signersById } from "@/lib/signers";
 import { fmtDate, fmtDateTime, fmtWhen } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
@@ -96,6 +97,11 @@ export default async function ConsultationPage({
   const signedNote = notes.find(
     (n) => n.templateKey === template.key && noteMode(template, n.payload) === "consult"
   );
+  // A signed note reads in the definition it was signed in (0019); one signed
+  // before that reads in the current template, as before.
+  const signedTemplate = signedNote
+    ? noteTemplateOf(signedNote, await storedTemplates([signedNote]), template)
+    : template;
   // The specialty's own fields, asked for after the template's sections. A
   // signed note reads its fields from its own snapshot instead.
   const specialtySection = signedNote ? null : await noteSpecialtySection(enc.department);
@@ -212,7 +218,7 @@ export default async function ConsultationPage({
             <VisitClosedPanel c={{ ...enc, closedByName }} />
           ) : (
             <Panel
-              title={template.title}
+              title={signedTemplate.title}
               actions={
                 signedNote ? (
                   <Badge tone="ok" dot>
@@ -234,7 +240,7 @@ export default async function ConsultationPage({
                 <>
                   <NoteDraftSpent draftKey={draftKey} />
                   <NoteReadBands>
-                    <TemplateView template={template} payload={signedNote.payload} mode="consult" />
+                    <TemplateView template={signedTemplate} payload={signedNote.payload} mode="consult" />
                   </NoteReadBands>
                   <NoteAddenda noteId={signedNote.id} returnTo={`/doctor/consult/${enc.id}`} />
                   <NoteActionBar

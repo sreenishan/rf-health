@@ -1,5 +1,6 @@
-import { pgTable, integer, text, boolean, jsonb, serial, timestamp, date, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { pgTable, integer, text, boolean, jsonb, serial, timestamp, date, unique, foreignKey, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { SpecialtyField } from "../templates/specialty-fields";
+import type { ClinicalTemplate } from "../templates/types";
 
 /**
  * MONEY CONVENTION — read before touching any billing code.
@@ -295,6 +296,27 @@ export const payer = pgTable("payer", {
   coveredRoomRate: integer("covered_room_rate").notNull().default(0),
 });
 
+/**
+ * Every clinical template definition a note has been signed in (migration
+ * 0019; Specialty EMR Phase 1, owner approved). Written once per content hash
+ * when the first note in that version is signed, in the same transaction, and
+ * never changed: a signed note reads in its stored definition whatever the
+ * template JSON in the code has become since. Only ever inserted.
+ */
+export const clinicalTemplateVersion = pgTable(
+  "clinical_template_version",
+  {
+    id: serial("id").primaryKey(),
+    templateKey: text("template_key").notNull(),
+    version: integer("version").notNull(),
+    /** SHA-256 of the definition's canonical JSON (`templateHash` in @/lib/templates). */
+    contentHash: text("content_hash").notNull().unique(),
+    definition: jsonb("definition").notNull().$type<ClinicalTemplate>(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [unique("clinical_template_version_key_version_unique").on(t.templateKey, t.version)]
+);
+
 export const clinicalNote = pgTable("clinical_note", {
   id: serial("id").primaryKey(),
   encounterId: integer("encounter_id")
@@ -323,7 +345,19 @@ export const clinicalNote = pgTable("clinical_note", {
   onBehalfOf: integer("on_behalf_of").references(() => consultant.id),
   confirmedBy: integer("confirmed_by").references(() => appUser.id),
   confirmedAt: ts("confirmed_at"),
-});
+  /**
+   * The template definition the note was signed in (migration 0019). NULL on
+   * every note signed before 0019: those read in the current template JSON.
+   */
+  templateVersionId: integer("template_version_id"),
+}, (t) => [
+  // Named here: drizzle-kit's own name for it is 65 characters, past the 63 Postgres keeps.
+  foreignKey({
+    name: "clinical_note_template_version_fk",
+    columns: [t.templateVersionId],
+    foreignColumns: [clinicalTemplateVersion.id],
+  }),
+]);
 
 export const labOrder = pgTable("lab_order", {
   id: serial("id").primaryKey(),
@@ -829,6 +863,7 @@ export type Bed = typeof bed.$inferSelect;
 export type Service = typeof service.$inferSelect;
 export type Payer = typeof payer.$inferSelect;
 export type ClinicalNote = typeof clinicalNote.$inferSelect;
+export type ClinicalTemplateVersion = typeof clinicalTemplateVersion.$inferSelect;
 export type LabOrder = typeof labOrder.$inferSelect;
 export type Prescription = typeof prescription.$inferSelect;
 export type Vitals = typeof vitals.$inferSelect;

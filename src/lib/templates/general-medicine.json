@@ -1,5 +1,6 @@
 {
   "key": "general-medicine",
+  "version": 1,
   "department": "General Medicine",
   "title": "General Medicine Consultation Note",
   "sections": [
