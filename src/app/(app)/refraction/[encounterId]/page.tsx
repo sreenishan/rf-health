@@ -57,7 +57,8 @@ export default async function RecordRefractionPage({ params }: { params: Promise
   const closed = isClosedVisit(row.enc.status);
   const names = await recorderNames([...all.map((r) => r.recordedBy), closed ? row.enc.closedBy : null]);
   const ended = !closed && (!!row.enc.endedAt || row.enc.status === "billed");
-  const eyeClinic = await isEyeClinic(row.enc.department);
+  // An outpatient eye clinic visit only, as recordRefraction requires.
+  const eyeClinic = row.enc.type === "opd" && (await isEyeClinic(row.enc.department));
   const records = canAct(user.role, "recordRefraction");
   const byLine = (r: (typeof all)[number]) => `${names.get(r.recordedBy) ?? "Name not recorded"} · ${fmtDateTime(r.recordedAt)}`;
 
@@ -101,15 +102,17 @@ export default async function RecordRefractionPage({ params }: { params: Promise
         ) : !eyeClinic ? (
           <Panel title="Refraction" bodyClassName="px-gutter py-[14px]">
             <p className="text-body text-ink">
-              Refraction is recorded on eye clinic visits. This visit is in {row.enc.department}.
+              {row.enc.type === "opd"
+                ? `Refraction is recorded on eye clinic visits. This visit is in ${row.enc.department}.`
+                : "Refraction is recorded on outpatient eye clinic visits. This is an inpatient stay."}
             </p>
           </Panel>
         ) : !records ? (
           <Panel title="Refraction" bodyClassName="px-gutter py-[14px]">
             <p className="text-body text-ink-2">
               {latest
-                ? "A refractionist or the doctor records the next refraction on this screen; those on file are shown here."
-                : "No refraction recorded on this visit yet. A refractionist or the doctor records it on this screen."}
+                ? "Those on file are shown here. A refractionist records the next one from the Refraction Queue, or the doctor from the consultation."
+                : "No refraction recorded on this visit yet. A refractionist records it from the Refraction Queue, or the doctor from the consultation."}
             </p>
           </Panel>
         ) : (

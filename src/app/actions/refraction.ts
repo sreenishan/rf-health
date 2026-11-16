@@ -19,12 +19,16 @@ import { readRefraction } from "@/lib/refraction";
  * record, D-09: CLINICAL_ACTIONS).
  *
  * Refused, with nothing written: a value off its list or out of range (see
- * readRefraction), a visit that is not in an eye clinic specialty, and one
+ * readRefraction), a visit that is not an outpatient visit in an eye clinic
+ * specialty (checked again under the lock, so a specialty change a moment ago
+ * is seen), and one
  * that is closed, ended or billed (read under the encounter's row lock, the
  * lock closing a visit and the final bill take). The same form sent twice
  * records once (its one-time token, @/lib/submission). An audit row (entity
  * refraction, action created) is written in the same transaction.
  */
+const NOT_OPD = "Not recorded. Refraction is recorded on an outpatient eye clinic visit; this is an inpatient stay.";
+
 export async function recordRefraction(fd: FormData) {
   const user = await authorize(["refractionist", "doctor"], "recordRefraction");
   const encounterId = Number(fd.get("encounterId"));
@@ -36,11 +40,15 @@ export async function recordRefraction(fd: FormData) {
   const sent = submissionOf(fd, "recordRefraction", user.id);
 
   const enc = await db
-    .select({ department: encounter.department })
+    .select({ department: encounter.department, type: encounter.type })
     .from(encounter)
     .where(eq(encounter.id, encounterId))
     .then(first);
   if (!enc) redirect("/refraction");
+  if (enc.type !== "opd") {
+    await flash(NOT_OPD, "error");
+    redirect(back);
+  }
   if (!(await isEyeClinic(enc.department))) {
     await flash(`Not recorded. Refraction is recorded on eye clinic visits; this visit is in ${enc.department}.`, "error");
     redirect(back);
@@ -56,12 +64,20 @@ export async function recordRefraction(fd: FormData) {
   const outcome = await sentOnce(back, () =>
     db.transaction(async (tx) => {
       const locked = await tx
-        .select({ status: encounter.status, endedAt: encounter.endedAt, patientId: encounter.patientId })
+        .select({
+          status: encounter.status,
+          endedAt: encounter.endedAt,
+          patientId: encounter.patientId,
+          type: encounter.type,
+          department: encounter.department,
+        })
         .from(encounter)
         .where(eq(encounter.id, encounterId))
         .for("update")
         .then(first);
       if (!locked) return "gone" as const;
+      if (locked.type !== "opd") return "not_opd" as const;
+      if (locked.department !== enc.department && !(await isEyeClinic(locked.department))) return "not_eye" as const;
       if (isClosedVisit(locked.status) || locked.endedAt || locked.status === "billed") return "ended" as const;
       await claimSubmission(tx, sent);
       const now = new Date();
@@ -84,6 +100,14 @@ export async function recordRefraction(fd: FormData) {
     })
   );
   if (outcome === "gone") redirect("/refraction");
+  if (outcome === "not_opd") {
+    await flash(NOT_OPD, "error");
+    redirect(back);
+  }
+  if (outcome === "not_eye") {
+    await flash("Not recorded. This visit's specialty was changed and is no longer an eye clinic.", "error");
+    redirect(back);
+  }
   if (outcome === "ended") {
     await flash("Not recorded. This visit has been closed, billed or has ended, so nothing more can be added to it.", "error");
     redirect(back);
