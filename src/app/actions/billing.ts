@@ -11,6 +11,7 @@ import {
   computeLineShares,
   CONFIRM_SEPARATE_CONSULTATION,
   consultationLineOnBill,
+  consultationServiceName,
   finalBillRefusal,
   getBillingContext,
   getPendingCharges,
@@ -101,7 +102,11 @@ const DAY_STILL_RUNNING =
  * consultation would land on top of a Consultation line without the clerk's
  * confirmation. Nothing is written when it refuses.
  */
-type PostOutcome = "posted" | "billed" | "closed" | "consultation_on_bill";
+type PostOutcome = "posted" | "billed" | "closed" | "consultation_on_bill" | "specialty_changed";
+
+/** The visit's specialty changed between pricing its consultation and posting it. */
+const SPECIALTY_CHANGED_CHARGE =
+  "Not posted. This visit's specialty was changed a moment ago, so its consultation is priced differently. Review the charges and post again.";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -151,6 +156,14 @@ async function post(
         if (lock !== "ok") return lock;
 
         const consultation = items.find((i) => i.sourceKind === "consultation");
+        // The consultation was priced by the visit's specialty before this
+        // lock; a specialty change (changeVisitSpecialty, under the same lock,
+        // refused once a charge exists) may have come in between. Re-read here:
+        // a consultation priced for another specialty is refused, nothing written.
+        if (consultation) {
+          const now = await tx.select({ department: encounter.department }).from(encounter).where(eq(encounter.id, encounterId)).then(first);
+          if (!now || consultation.description !== consultationServiceName(now.department)) return "specialty_changed" as const;
+        }
         if (
           consultation &&
           !confirmedConsultation &&
@@ -240,6 +253,11 @@ export async function postCharge(formData: FormData): Promise<void> {
       await flash(CONSULTATION_NOT_CONFIRMED, "error");
       redirect(back);
     }
+    if (outcome === "specialty_changed") {
+      refresh(encounterId);
+      await flash(SPECIALTY_CHANGED_CHARGE, "error");
+      redirect(back);
+    }
   }
 
   refresh(encounterId);
@@ -283,6 +301,11 @@ export async function postAllCharges(formData: FormData): Promise<void> {
     if (outcome === "consultation_on_bill") {
       refresh(encounterId);
       await flash(CONSULTATION_ADDED_MEANWHILE, "error");
+      redirect(back);
+    }
+    if (outcome === "specialty_changed") {
+      refresh(encounterId);
+      await flash(SPECIALTY_CHANGED_CHARGE, "error");
       redirect(back);
     }
   }
