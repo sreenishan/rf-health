@@ -232,7 +232,7 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent:
   // The specialty the note form was drawn for (absent on Advise Admission's own form).
   const renderedFor = str(fd, "department");
   const outcome = await sentOnce(done, () => db.transaction(async (tx) => {
-        const locked = await tx.select({ status: encounter.status, endedAt: encounter.endedAt, department: encounter.department })
+        const locked = await tx.select({ status: encounter.status, endedAt: encounter.endedAt })
                 .from(encounter)
                 .where(eq(encounter.id, encounterId))
                 .for("update")
@@ -261,8 +261,11 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent:
         // above, before this lock. A specialty change in between
         // (changeVisitSpecialty, under this lock) would file this note under
         // the wrong one: refused, so the doctor reloads the form.
-        if (locked && note.ok && note.hasValues && (locked.department !== enc.department || (renderedFor && locked.department !== renderedFor))) {
-          return "specialty_changed" as const;
+        if (locked && note.ok && note.hasValues) {
+          const now = await tx.select({ department: encounter.department }).from(encounter).where(eq(encounter.id, encounterId)).then(first);
+          if (now && (now.department !== enc.department || (renderedFor && now.department !== renderedFor))) {
+            return "specialty_changed" as const;
+          }
         }
         if (!note.ok) return "refused" as const;
         await claimSubmission(tx, sent);
