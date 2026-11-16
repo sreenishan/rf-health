@@ -7,15 +7,15 @@ import { assertPasswordWritesAllowed, changeOwnPassword, freshPassword, signInAs
  * same role at once: two doctors discharging one stay, two doctors scheduling
  * one patient, two laboratory logins releasing and amending one report. The
  * administrator used to be the second one; it authors no clinical record now
- * (owner decision D-09), and the seed has one login per role.
+ * (owner decision D-09), and the seeded logins of a role are shared by every spec.
  *
  * The administrator (one-click, demo mode) adds the login in Masters, Users &
  * Roles with a temporary password, which the login replaces at its first
  * sign-in (HMIS-150), as a new member of staff would. The returned page is
  * signed in as it, in a browser context of its own, on its role's landing
  * screen. Create it after the spec's own one-click sign-ins as that role: the
- * login page lists one card per active login, and signInAs takes the first
- * card of the role, which may then be this one. `retire()` disables the login
+ * login page lists every active login under its role chip, and signInAs takes the
+ * first (oldest) of the role, never this one. `retire()` disables the login
  * (a login is never deleted), so no extra one-click card stays behind for the
  * specs that pick a card by role; call it in a `finally`. It changes logins
  * on the database under test: a disposable copy or the dev database only

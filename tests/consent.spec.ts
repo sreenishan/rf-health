@@ -125,8 +125,11 @@ test("the duplicate warning puts back the clerk's own tick; a fresh form is neve
   await expect(registrationForm(page).getByRole("checkbox", { name: CONSENT })).not.toBeChecked();
 });
 
-test("a seeded patient shows that no consent is recorded", async ({ page }) => {
+// The demo seed records a registration consent for its patients too (richer demo data), so a seeded
+// patient now shows it, recorded by the front desk's login, like a patient registered on the screen.
+test("a seeded patient shows its registration consent", async ({ page }) => {
   await asFrontDesk(page);
   await page.goto("/patients/1");
-  await expect(page.locator("[data-consent-status]")).toContainText("Consent not recorded");
+  await expect(page.locator("[data-consent-status]")).toContainText("Consent recorded");
+  await expect(page.locator("[data-consent-status]")).toContainText("Sujatha Kumari");
 });
