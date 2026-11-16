@@ -36,9 +36,10 @@ export const CONSULTANTS = [
 ] as const;
 
 /**
- * The demo's further logins (fictional staff), so every role has more than one
- * on the sign-in page: four doctors in all (one per specialty, each linked to
- * its own consultant), three nurses and two of every other role.
+ * The demo's further logins (fictional staff), so every role has several on the
+ * sign-in page: a doctor login for every seeded consultant (eight, each linked
+ * to its own consultant), four nurses, and three of every other role.
+ * Appended only: earlier entries keep their order (and so their ids).
  */
 export const MORE_LOGINS: { name: string; role: s.AppUser["role"]; username: string; consultant?: (typeof CONSULTANTS)[number]["name"] }[] = [
   { name: "Anjali Deshpande", role: "front_desk", username: "anjali" },
@@ -54,6 +55,21 @@ export const MORE_LOGINS: { name: string; role: s.AppUser["role"]; username: str
   { name: "Rohit Agarwal", role: "insurance", username: "rohit" },
   { name: "Lakshmi Narayanan", role: "mrd", username: "lakshmi" },
   { name: "Vikram Patil", role: "admin", username: "vikram" },
+  // Every remaining consultant gets its own doctor login.
+  { name: CONSULTANTS[1].name, role: "doctor", username: "anitha", consultant: CONSULTANTS[1].name },
+  { name: CONSULTANTS[3].name, role: "doctor", username: "kiran", consultant: CONSULTANTS[3].name },
+  { name: CONSULTANTS[5].name, role: "doctor", username: "sunitha", consultant: CONSULTANTS[5].name },
+  { name: CONSULTANTS[7].name, role: "doctor", username: "lakshmidevi", consultant: CONSULTANTS[7].name },
+  // A third login for every other desk, a fourth nurse.
+  { name: "Harish Kamath", role: "front_desk", username: "harish" },
+  { name: "Sr. Grace D'Souza", role: "nurse", username: "grace" },
+  { name: "Manoj Iyer", role: "billing", username: "manoj" },
+  { name: "Divya Hegde", role: "lab", username: "divya" },
+  { name: "Naveen Chandra", role: "radiology", username: "naveen" },
+  { name: "Imran Qureshi", role: "pharmacy", username: "imran" },
+  { name: "Swati Mehta", role: "insurance", username: "swati" },
+  { name: "Gopal Rao", role: "mrd", username: "gopal" },
+  { name: "Sudha Ramesh", role: "admin", username: "sudha" },
 ];
 
 /** Bed counts per ward — ~40 beds total across the four wards. */
