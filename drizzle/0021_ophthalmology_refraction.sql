@@ -9,9 +9,13 @@
 -- SPECIALTY. Ophthalmology is added to the Specialties master, writing its
 -- notes in the ophthalmology template (src/lib/templates/ophthalmology.json, a
 -- DRAFT clinical template to be reviewed by an ophthalmologist before
--- production use) and performing surgery. ON CONFLICT DO NOTHING: a
--- specialty of that name (in any case, specialty_name_lower_uniq) already on
--- file is left exactly as it is. Its consultation tariff ("Ophthalmology
+-- production use) and performing surgery. INACTIVE (active = false): its
+-- template is a draft pending clinical review, so it is not offered for
+-- booking or new consultants until an administrator turns it on in Masters,
+-- Specialties after that review (the demo seed and Reset Demo turn it on, so
+-- the demo shows it). ON CONFLICT DO NOTHING: a specialty of that name (in
+-- any case, specialty_name_lower_uniq) already on file is left exactly as it
+-- is, its active flag and its template included. Its consultation tariff ("Ophthalmology
 -- Consultation", Masters, Services) and its consultants are added in the
 -- masters; this file adds neither.
 --
@@ -137,6 +141,6 @@ BEGIN
     ALTER TABLE "refraction" ADD CONSTRAINT "refraction_has_reading_check" CHECK (num_nonnulls("od_unaided_va", "os_unaided_va", "od_pinhole_va", "os_pinhole_va", "od_sphere", "os_sphere", "od_cylinder", "os_cylinder", "od_axis", "os_axis", "od_add", "os_add", "od_bcva", "os_bcva", "iop_od", "iop_os") > 0);
   END IF;
 END $$;--> statement-breakpoint
-INSERT INTO "specialty" ("name", "template_key", "performs_surgery") VALUES
-	('Ophthalmology', 'ophthalmology', true)
+INSERT INTO "specialty" ("name", "template_key", "performs_surgery", "active") VALUES
+	('Ophthalmology', 'ophthalmology', true, false)
 ON CONFLICT DO NOTHING;

@@ -77,14 +77,23 @@ workstreams produce one coherent application rather than seven dialects.
     inactive consultant (`consultant.active`) is not offered or accepted for
     new bookings, visits, surgeries or hand-overs. Before a visit's first note
     a doctor may file it under another of its consultant's specialties
-    (`changeVisitSpecialty`, audited; refused once a note or a charge exists).
-    Surgery capability is any active specialty that performs surgery.
+    (`changeVisitSpecialty`, audited, OPD visits only, the appointment
+    following; refused once a note or a charge exists, or while the
+    consultant is inactive). The consultation sign and the consultation
+    charge are refused if the visit's specialty changed after they were drawn
+    or priced. Surgery capability is any active specialty that performs
+    surgery; a case is scheduled only while its surgeon is active and still
+    practises the case's specialty. A consultant hand-over keeps the stay's
+    specialty.
   - *Refraction.* The refractionist role (Refraction Queue only; a record
     opens from it, read as a nurse reads one, with prints but no History tab)
     and the doctor record a refraction (`recordRefraction`, one new row each
-    time) on an eye clinic visit (a specialty writing its notes in the
-    ophthalmology template); the eye consultation shows the latest at the top
-    and copies it into the note only on a click.
+    time) on an outpatient eye clinic visit (a specialty writing its notes in
+    the ophthalmology template); the eye consultation shows the latest at the
+    top and copies it into the note only on a click. Migration 0021 adds
+    Ophthalmology inactive (its template is a draft for clinical review); the
+    demo seed turns it on. A hospital already holding a specialty of that name
+    keeps it as it is, template key included.
 - **Need-to-know, stage 1** (owner decision D-10, option B, P0-16; 19 and 21
   Oct 2026). Three role lists in `@/lib/access`, used by the server and the
   screens alike:

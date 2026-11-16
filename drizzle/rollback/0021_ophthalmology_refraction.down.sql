@@ -11,7 +11,8 @@
 --     pressures, notes). Notes signed on eye visits keep what the doctor typed
 --     or copied into them; only the queue's own readings go.
 --   * The Ophthalmology specialty row is NOT deleted: visits, appointments,
---     consultants and notes may already name it. To retire it, set it
+--     consultants and notes may already name it. 0021 adds it inactive (a
+--     draft template); if it has since been turned on, retire it by setting it
 --     inactive in Masters, Specialties (code that predates 0021 then writes
 --     its new notes in the general consultation template, since it does not
 --     know the ophthalmology template).

@@ -37,8 +37,8 @@ main({
       `select template_key, performs_surgery, active from specialty where lower(name) = 'ophthalmology'`
     );
     check(
-      "Ophthalmology is in the Specialties master, in the ophthalmology template, performing surgery",
-      s.length === 1 && s[0].template_key === "ophthalmology" && s[0].performs_surgery && s[0].active,
+      "Ophthalmology is in the Specialties master, in the ophthalmology template, performing surgery, inactive (a draft template)",
+      s.length === 1 && s[0].template_key === "ophthalmology" && s[0].performs_surgery && !s[0].active,
       JSON.stringify(s)
     );
   },

@@ -117,6 +117,9 @@ export async function runSeed(db: Db): Promise<void> {
           }))
         )
         .onConflictDoNothing();
+  // Migration 0021 adds Ophthalmology inactive (its template is a draft
+  // pending clinical review); the demo turns it on so the eye clinic shows.
+  await db.update(s.specialty).set({ active: true }).where(eq(s.specialty.name, "Ophthalmology"));
 
   // ── Consultants ─────────────────────────────────────────────────────────
   await db.insert(s.consultant)
