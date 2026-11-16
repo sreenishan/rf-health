@@ -60,6 +60,12 @@ export interface TemplateSection {
 }
 
 export interface ClinicalTemplate {
+  /**
+   * The template's header note, e.g. that a draft clinical template must be
+   * reviewed by a qualified clinician of its specialty before production use.
+   * Never shown on a note; part of the content its version hash covers.
+   */
+  $comment?: string;
   key: string;
   /**
    * The template's version, 1 or more. Bumped with every change to its content;

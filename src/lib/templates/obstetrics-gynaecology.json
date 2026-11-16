@@ -1,6 +1,7 @@
 {
+  "$comment": "Draft clinical template: must be reviewed and approved by a qualified obstetrician and gynaecologist before production use.",
   "key": "obstetrics-gynaecology",
-  "version": 1,
+  "version": 2,
   "department": "Obstetrics & Gynaecology",
   "title": "Obstetrics & Gynaecology Consultation Note",
   "sections": [
@@ -50,8 +51,62 @@
           "formSpan": 12,
           "placeholder": "Gravida, para, living and abortions, as G P L A"
         },
-        { "key": "lmp", "label": "LMP", "type": "text", "span": 4, "formSpan": 12, "placeholder": "First day of the last period, as the patient gives it" },
-        { "key": "edd", "label": "EDD (by LMP)", "type": "text", "span": 4, "formSpan": 12, "placeholder": "Expected date of delivery, from the LMP" },
+        {
+          "key": "gravida",
+          "label": "Gravida (G)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 0,
+          "max": 20,
+          "integer": true
+        },
+        {
+          "key": "para",
+          "label": "Para (P)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 0,
+          "max": 20,
+          "integer": true
+        },
+        {
+          "key": "abortions",
+          "label": "Abortions (A)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 0,
+          "max": 20,
+          "integer": true
+        },
+        {
+          "key": "living",
+          "label": "Living Children (L)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 0,
+          "max": 20,
+          "integer": true
+        },
+        {
+          "key": "lmp",
+          "label": "LMP",
+          "type": "text",
+          "span": 4,
+          "formSpan": 12,
+          "placeholder": "First day of the last period, as the patient gives it"
+        },
+        {
+          "key": "edd",
+          "label": "EDD (by LMP)",
+          "type": "text",
+          "span": 4,
+          "formSpan": 12,
+          "placeholder": "Expected date of delivery, from the LMP"
+        },
         {
           "key": "gestational_age",
           "label": "Gestational Age",
@@ -93,21 +148,104 @@
           "type": "textarea",
           "span": 12,
           "placeholder": "Previous LSCS, GDM, PIH, hypothyroidism, anaemia, medical or surgical illness, drug allergy"
+        },
+        {
+          "key": "cycle_regularity",
+          "label": "Menstrual Cycles",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Regular",
+            "Irregular",
+            "Amenorrhoea",
+            "Postmenopausal",
+            "Not applicable"
+          ]
+        },
+        {
+          "key": "cycle_length",
+          "label": "Cycle Length (days)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 10,
+          "max": 120,
+          "integer": true
+        },
+        {
+          "key": "menstrual_flow",
+          "label": "Flow",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Scanty",
+            "Average",
+            "Heavy",
+            "With clots"
+          ]
+        },
+        {
+          "key": "dysmenorrhoea",
+          "label": "Dysmenorrhoea",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present"
+          ]
         }
       ]
     },
     {
       "title": "General Examination",
       "fields": [
-        { "key": "general_condition", "label": "General Condition", "type": "select", "span": 4, "options": ["Stable", "Fair", "Ill-looking", "Toxic"] },
-        { "key": "pallor", "label": "Pallor", "type": "select", "span": 4, "options": ["Absent", "Present"] },
-        { "key": "pedal_oedema", "label": "Pedal Oedema", "type": "select", "span": 4, "options": ["Absent", "Pitting +", "Pitting ++", "Pitting +++"] },
-        { "key": "cvs_rs", "label": "CVS / RS", "type": "text", "span": 12, "normalText": "S1 S2 heard, no murmur; bilateral air entry equal, no added sounds" }
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Stable",
+            "Fair",
+            "Ill-looking",
+            "Toxic"
+          ]
+        },
+        {
+          "key": "pallor",
+          "label": "Pallor",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "cvs_rs",
+          "label": "CVS / RS",
+          "type": "text",
+          "span": 12,
+          "normalText": "S1 S2 heard, no murmur; bilateral air entry equal, no added sounds"
+        }
       ]
     },
     {
-      "title": "Obstetric & Pelvic Examination",
+      "title": "Antenatal Visit",
       "fields": [
+        {
+          "key": "anc_visit_number",
+          "label": "Antenatal Visit Number",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 1,
+          "max": 30,
+          "integer": true
+        },
         {
           "key": "fundal_height",
           "label": "Fundal Height",
@@ -116,11 +254,96 @@
           "formSpan": 12,
           "placeholder": "In weeks, and whether it corresponds to the period of gestation"
         },
-        { "key": "presentation", "label": "Presentation", "type": "select", "span": 4, "options": ["Cephalic", "Breech", "Transverse lie", "Oblique lie", "Not applicable"] },
-        { "key": "fhr", "label": "Fetal Heart Rate (FHR)", "type": "text", "span": 4, "formSpan": 8, "placeholder": "Beats per minute and rhythm, as counted" },
-        { "key": "pa_findings", "label": "Per Abdomen (P/A)", "type": "text", "span": 12, "placeholder": "Uterine tone, scar tenderness and liquor, as examined" },
-        { "key": "ps_findings", "label": "Per Speculum (P/S)", "type": "text", "span": 6, "formSpan": 12, "normalText": "Cervix and vagina healthy, no discharge, no bleeding" },
-        { "key": "pv_findings", "label": "Per Vaginal (P/V)", "type": "text", "span": 6, "formSpan": 12, "placeholder": "Os, effacement, station and pelvis, as examined" }
+        {
+          "key": "fhr",
+          "label": "Fetal Heart Rate (FHR)",
+          "type": "text",
+          "span": 4,
+          "formSpan": 8,
+          "placeholder": "Beats per minute and rhythm, as counted"
+        },
+        {
+          "key": "presentation",
+          "label": "Presentation",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Cephalic",
+            "Breech",
+            "Transverse lie",
+            "Oblique lie",
+            "Not applicable"
+          ]
+        },
+        {
+          "key": "anc_bp_systolic",
+          "label": "BP Systolic (mmHg)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 50,
+          "max": 260,
+          "integer": true
+        },
+        {
+          "key": "anc_bp_diastolic",
+          "label": "BP Diastolic (mmHg)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 30,
+          "max": 160,
+          "integer": true
+        },
+        {
+          "key": "anc_weight",
+          "label": "Weight (kg)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 25,
+          "max": 200
+        },
+        {
+          "key": "pedal_oedema",
+          "label": "Pedal Oedema",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Absent",
+            "Pitting +",
+            "Pitting ++",
+            "Pitting +++"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Obstetric & Pelvic Examination",
+      "fields": [
+        {
+          "key": "pa_findings",
+          "label": "Per Abdomen (P/A)",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Uterine tone, scar tenderness and liquor, as examined"
+        },
+        {
+          "key": "ps_findings",
+          "label": "Per Speculum (P/S)",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "normalText": "Cervix and vagina healthy, no discharge, no bleeding"
+        },
+        {
+          "key": "pv_findings",
+          "label": "Per Vaginal (P/V)",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Os, effacement, station and pelvis, as examined"
+        }
       ]
     },
     {
@@ -132,6 +355,25 @@
           "type": "textarea",
           "span": 12,
           "placeholder": "Reports seen, with their values and dates, and the scan findings"
+        },
+        {
+          "key": "risk_status",
+          "label": "Risk Status",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "No risk factor identified",
+            "High risk pregnancy",
+            "Not applicable (gynaecology)"
+          ]
+        },
+        {
+          "key": "risk_factors",
+          "label": "Risk Factors",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Previous LSCS, anaemia, hypertension, diabetes, twins, malpresentation, bad obstetric history"
         },
         {
           "key": "provisional_diagnosis",
@@ -162,7 +404,19 @@
           "span": 12,
           "placeholder": "Pain, bleeding or leaking, fetal movements, urine and bowels since the last round"
         },
-        { "key": "general_condition", "label": "General Condition", "type": "select", "span": 4, "formSpan": 6, "options": ["Improving", "Stable", "Static", "Deteriorating"] },
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Improving",
+            "Stable",
+            "Static",
+            "Deteriorating"
+          ]
+        },
         {
           "key": "uterine_contractions",
           "label": "Uterine Contractions",
@@ -177,7 +431,19 @@
             "4 in 10 min, 45 sec: good"
           ]
         },
-        { "key": "fetal_movements", "label": "Fetal Movements", "type": "select", "span": 4, "formSpan": 6, "options": ["Perceived well", "Reduced", "Not perceived", "Not applicable"] },
+        {
+          "key": "fetal_movements",
+          "label": "Fetal Movements",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Perceived well",
+            "Reduced",
+            "Not perceived",
+            "Not applicable"
+          ]
+        },
         {
           "key": "pv_discharge",
           "label": "Bleeding / Leaking P/V",
@@ -199,8 +465,22 @@
     {
       "title": "Examination",
       "fields": [
-        { "key": "pa_findings", "label": "Per Abdomen (P/A)", "type": "text", "span": 6, "formSpan": 12, "placeholder": "Uterine tone, scar tenderness and liquor, as examined" },
-        { "key": "fhr", "label": "Fetal Heart Rate (FHR)", "type": "text", "span": 6, "formSpan": 12, "placeholder": "Beats per minute and rhythm, as counted" },
+        {
+          "key": "pa_findings",
+          "label": "Per Abdomen (P/A)",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Uterine tone, scar tenderness and liquor, as examined"
+        },
+        {
+          "key": "fhr",
+          "label": "Fetal Heart Rate (FHR)",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Beats per minute and rhythm, as counted"
+        },
         {
           "key": "cervical_dilatation",
           "label": "Cervical Dilatation",
@@ -236,7 +516,13 @@
             "Not applicable"
           ]
         },
-        { "key": "pv_findings", "label": "Per Vaginal (P/V)", "type": "text", "span": 12, "placeholder": "Os, effacement, station and pelvis, as examined" }
+        {
+          "key": "pv_findings",
+          "label": "Per Vaginal (P/V)",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Os, effacement, station and pelvis, as examined"
+        }
       ]
     },
     {

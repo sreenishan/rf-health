@@ -4,6 +4,7 @@ import generalMedicine from "./general-medicine.json";
 import orthopaedics from "./orthopaedics.json";
 import obstetricsGynaecology from "./obstetrics-gynaecology.json";
 import paediatrics from "./paediatrics.json";
+import ophthalmology from "./ophthalmology.json";
 import { DISCHARGE_TEMPLATE } from "./discharge-summary";
 import { SPECIALTY_FIELD_KEY_PREFIX } from "./specialty-fields";
 import { assertTemplateVersion } from "./version";
@@ -25,6 +26,8 @@ const NOTE_TEMPLATES: ClinicalTemplate[] = [
   orthopaedics as ClinicalTemplate,
   obstetricsGynaecology as ClinicalTemplate,
   paediatrics as ClinicalTemplate,
+  // Specialty EMR Phase 3: a draft, to be reviewed by an ophthalmologist before production use.
+  ophthalmology as ClinicalTemplate,
 ].map((t) => assertTemplateVersion(assertNoPrefill(t)));
 
 /**
