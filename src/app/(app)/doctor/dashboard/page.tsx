@@ -29,7 +29,8 @@ import { PageHeader } from "@/components/ui/panel";
 import { SegmentedNav } from "@/components/ui/segmented-nav";
 import { Notice } from "@/components/ui/notice";
 import { HeadingFacts } from "@/components/heading-facts";
-import { ApptStatus } from "../../appointments/_components/ui";
+import { APPOINTMENT_STATUS } from "@/lib/constants";
+import { APPOINTMENT_TONE } from "../../appointments/_lib/scheduling";
 import { amendedValueText, criticalValueText } from "../../lab/_lib/queries";
 import { dayKey } from "../../reports/_lib/range";
 import { REVIEW_WINDOW_HOURS, SHOWN, getActions, getFigures, getGlance, getSchedule, readQueue } from "../_lib/dashboard";
@@ -459,7 +460,12 @@ export default async function DoctorDashboardPage({
                   </>
                 }
                 detail={`${a.uhid}${all ? ` · ${a.consultantName}` : ""}${a.reason ? ` · ${a.reason}` : ""}`}
-                aside={<ApptStatus status={a.status} />}
+                aside={
+                  // The appointment status as the appointment screens word and tone it (their _lib, not their components).
+                  <Badge tone={APPOINTMENT_TONE[a.status as keyof typeof APPOINTMENT_TONE] ?? "neutral"} dot>
+                    {APPOINTMENT_STATUS[a.status as keyof typeof APPOINTMENT_STATUS] ?? a.status}
+                  </Badge>
+                }
               />
             ))}
           </ItemsCard>
