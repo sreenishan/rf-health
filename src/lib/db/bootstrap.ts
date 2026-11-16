@@ -196,7 +196,8 @@ export type ReseedOutcome = "reset" | "already-running";
  * Atomic (14 Nov 2026 review): the TRUNCATE and the whole seed run in ONE
  * transaction, so a failure anywhere (a dropped connection, a seed error, a
  * timeout) rolls back to the data as it was; nobody ever sees an empty or
- * half-seeded demo. The transaction first tries a transaction-scoped advisory
+ * half-seeded demo. The seed is followed by the test-data batch (since the
+ * login redesign, owner request), in the same transaction. The transaction first tries a transaction-scoped advisory
  * lock (RESET_LOCK_KEY): a reset already running holds it, and a second one
  * returns "already-running" at once with nothing changed. `inside` runs in the
  * same transaction after the seed (the nightly schedule records its security
@@ -215,6 +216,12 @@ export async function reseed(inside?: (tx: Db) => Promise<void>): Promise<Reseed
     const writer = tx as unknown as Db;
     await wipe(writer);
     await runSeed(writer);
+    // The larger test-data batch (about 40 more patients with visits, notes,
+    // orders, results, follow-ups and appointments; @/lib/seed/test-data), in
+    // the same transaction: the reset stays all or nothing. Imported here, not
+    // at the top: scripts/backup.ts imports this module outside Next.js.
+    const { loadTestData } = await import("@/lib/seed/test-data");
+    await loadTestData(writer);
     if (inside) await inside(writer);
     return "reset" as const;
   });
