@@ -243,7 +243,16 @@ export default async function AppointmentPage({
               />
             </StatCell>
             <StatCell label="Consultant" icon={<Stethoscope />}>
-              <FigureValue value={<HeldName name={row.consultant.name} />} size="xs" className="mt-[6px]" />
+              <FigureValue
+                value={
+                  <>
+                    <HeldName name={row.consultant.name} />
+                    {!row.consultant.active && " (inactive)"}
+                  </>
+                }
+                size="xs"
+                className="mt-[6px]"
+              />
             </StatCell>
             <StatCell label="Department" icon={<Building2 />}>
               <FigureValue value={appt.department} size="xs" className="mt-[6px]" />
@@ -359,6 +368,13 @@ export default async function AppointmentPage({
             patientName={row.patient.name}
             consequence="Marking this appointment arrived opens a separate OPD visit beside the inpatient stay. Check with the ward before recording the arrival."
           />
+          {/* An existing booking is still honoured; the desk is told (0020). */}
+          {!row.consultant.active && (
+            <p className="mb-[12px] text-body-sm leading-[19px] text-ink-2">
+              {row.consultant.name} is marked inactive in the Consultants master. This booking can still be
+              marked arrived; check that the doctor is seeing patients, or reschedule it with another consultant.
+            </p>
+          )}
           {arrivalBlocked && sameOpen ? (
             // Another day's appointment while a visit with this consultant is
             // open today: not marked arrived here (markArrived refuses it), so

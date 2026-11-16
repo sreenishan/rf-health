@@ -116,12 +116,3 @@ export async function activeConsultants(): Promise<Consultant[]> {
 export const inactiveConsultant = (name: string) =>
   `${name} is inactive in the Consultants master and is not offered for new bookings or visits. Choose another consultant.`;
 
-/** Is this consultant on file and active? */
-export async function consultantIsActive(id: number): Promise<boolean> {
-  const row = await db
-    .select({ id: consultant.id })
-    .from(consultant)
-    .where(and(eq(consultant.id, id), eq(consultant.active, true)))
-    .then((r) => r[0]);
-  return !!row;
-}

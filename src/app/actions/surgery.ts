@@ -20,7 +20,7 @@ import {
 } from "@/lib/db";
 import { isDeadlock } from "@/lib/db/errors";
 import { authorize } from "@/lib/auth";
-import { consultantIsActive, inactiveConsultant } from "@/lib/consultant-specialties";
+import { inactiveConsultant } from "@/lib/consultant-specialties";
 import { claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
 import { flash } from "@/lib/flash";
 import type { Change } from "@/lib/audit";
@@ -259,10 +259,10 @@ type Clash = { id: number };
 async function claimSlot(
   tx: Tx,
   slot: { theatre: string; surgeonId: number; patientId: number; start: Date; minutes: number; except: number }
-): Promise<{ department: string; clash: Clash | null }> {
+): Promise<{ department: string; surgeonName: string; surgeonActive: boolean; clash: Clash | null }> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('surgery.theatre'), hashtext(${slot.theatre}))`);
   const surgeon = await tx
-    .select({ id: consultant.id, department: consultant.department })
+    .select({ id: consultant.id, department: consultant.department, name: consultant.name, active: consultant.active })
     .from(consultant)
     .where(eq(consultant.id, slot.surgeonId))
     .for("update")
@@ -286,7 +286,45 @@ async function claimSlot(
     .orderBy(asc(surgery.scheduledAt), asc(surgery.id))
     .limit(1)
     .then(first);
-  return { department: surgeon.department, clash: clash ?? null };
+  return { department: surgeon.department, surgeonName: surgeon.name, surgeonActive: surgeon.active, clash: clash ?? null };
+}
+
+/**
+ * Can this case's surgeon take a new theatre slot for it (schedule,
+ * reschedule)? Read under the surgeon's row lock `claimSlot` takes. Refused
+ * when the surgeon is inactive (0020), no longer practises the specialty the
+ * case is filed under (an active link to it; a consultant with no links, by
+ * their department, as `surgicalSpecialty` reads one), or that specialty no
+ * longer performs surgery.
+ */
+async function caseSurgeonRefusal(
+  tx: Tx,
+  surgeonId: number,
+  surgeon: { department: string; surgeonName: string; surgeonActive: boolean },
+  caseSpecialty: string,
+  verb: string
+): Promise<{ incapable: string } | { refused: string } | null> {
+  if (!surgeon.surgeonActive) {
+    return {
+      refused: `Not ${verb}. ${surgeon.surgeonName} is inactive in the Consultants master, so this case cannot take a theatre slot under them.`,
+    };
+  }
+  const links = await tx
+    .select({ name: specialty.name, active: consultantSpecialty.active })
+    .from(consultantSpecialty)
+    .innerJoin(specialty, eq(specialty.id, consultantSpecialty.specialtyId))
+    .where(eq(consultantSpecialty.consultantId, surgeonId));
+  const practises =
+    links.length === 0 ? surgeon.department === caseSpecialty : links.some((l) => l.active && l.name === caseSpecialty);
+  if (!practises) {
+    return {
+      refused: `Not ${verb}. ${surgeon.surgeonName} no longer practises ${caseSpecialty}, the specialty this case is filed under.`,
+    };
+  }
+  if ((await surgicalSpecialty(tx, surgeonId, surgeon.department, [caseSpecialty])) !== caseSpecialty) {
+    return { incapable: caseSpecialty };
+  }
+  return null;
 }
 
 /** Postgres broke a deadlock against some other writer: nothing was written, try again. */
@@ -374,11 +412,6 @@ export async function planSurgery(formData: FormData) {
     await flash("Not planned. Choose the surgeon from the list.", "error");
     redirect(back);
   }
-  // An inactive consultant is not chosen for a new surgery (0020).
-  if (!(await consultantIsActive(surgeon.id))) {
-    await flash(`Not planned. ${inactiveConsultant(surgeon.name)}`, "error");
-    redirect(back);
-  }
   const outcome = await sentOnce("/surgeries", () => guarded(() =>
     db.transaction(async (tx): Promise<{ id: number } | { incapable: string } | { refused: string }> => {
       // The visit it belongs to, read under the row lock closeVisit takes, so a
@@ -405,11 +438,14 @@ export async function planSurgery(formData: FormData) {
       // capability check and the snapshot both use the same, current value.
       // Consultant, then specialty: the order claimSlot takes them in.
       const current = await tx
-        .select({ department: consultant.department })
+        .select({ department: consultant.department, active: consultant.active })
         .from(consultant)
         .where(eq(consultant.id, surgeonId))
         .for("share")
         .then(first);
+      // An inactive consultant is not chosen for a new surgery (0020), read
+      // under the same share lock, so one being made inactive waits or is seen.
+      if (current && !current.active) return { refused: `Not planned. ${inactiveConsultant(surgeon.name)}` };
       // Any of the surgeon's specialties that performs surgery (0020), the
       // visit's own first; the case is filed under it.
       const capable = current ? await surgicalSpecialty(tx, surgeonId, current.department, [visitDepartment]) : null;
@@ -692,7 +728,7 @@ export async function scheduleSurgery(formData: FormData) {
 
   const outcome = await guarded(() =>
     db.transaction(async (tx) => {
-      const { department, clash } = await claimSlot(tx, {
+      const claimed = await claimSlot(tx, {
         theatre,
         surgeonId: row.surgeonId,
         patientId: row.patientId,
@@ -700,7 +736,9 @@ export async function scheduleSurgery(formData: FormData) {
         minutes,
         except: surgeryId,
       });
-      if (!(await surgicalSpecialty(tx, row.surgeonId, department, [row.specialty]))) return { incapable: department };
+      const { clash } = claimed;
+      const refusal = await caseSurgeonRefusal(tx, row.surgeonId, claimed, row.specialty, "scheduled");
+      if (refusal) return refusal;
       if (clash) return clash;
       const moved = await move(tx, {
         surgeryId,
@@ -721,6 +759,10 @@ export async function scheduleSurgery(formData: FormData) {
   if (typeof outcome === "object") {
     if ("incapable" in outcome) {
       await flash(notCapableMessage(outcome.incapable, "scheduled"), "error");
+      redirect(back);
+    }
+    if ("refused" in outcome) {
+      await flash(outcome.refused, "error");
       redirect(back);
     }
     redirect(clashUrl(back, outcome, "schedule", start, theatre, minutes));
@@ -786,7 +828,7 @@ export async function rescheduleSurgery(formData: FormData) {
 
   const outcome = await guarded(() =>
     db.transaction(async (tx) => {
-      const { department, clash } = await claimSlot(tx, {
+      const claimed = await claimSlot(tx, {
         theatre,
         surgeonId: row.surgeonId,
         patientId: row.patientId,
@@ -794,7 +836,9 @@ export async function rescheduleSurgery(formData: FormData) {
         minutes,
         except: surgeryId,
       });
-      if (!(await surgicalSpecialty(tx, row.surgeonId, department, [row.specialty]))) return { incapable: department };
+      const { clash } = claimed;
+      const refusal = await caseSurgeonRefusal(tx, row.surgeonId, claimed, row.specialty, "rescheduled");
+      if (refusal) return refusal;
       if (clash) return clash;
       const moved = await move(tx, {
         surgeryId,
@@ -846,6 +890,10 @@ export async function rescheduleSurgery(formData: FormData) {
   if (typeof outcome === "object") {
     if ("incapable" in outcome) {
       await flash(notCapableMessage(outcome.incapable, "rescheduled"), "error");
+      redirect(back);
+    }
+    if ("refused" in outcome) {
+      await flash(outcome.refused, "error");
       redirect(back);
     }
     await keepSurgeryReason(surgeryId, reason);
