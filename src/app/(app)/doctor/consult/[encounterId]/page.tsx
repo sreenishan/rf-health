@@ -396,6 +396,8 @@ export default async function ConsultationPage({
                   <SubmissionToken />
                   <input type="hidden" name="encounterId" value={enc.id} />
                   <input type="hidden" name="templateKey" value={template.key} />
+                  {/* The specialty this form was drawn for: the sign refuses it if the visit's changed meanwhile. */}
+                  <input type="hidden" name="department" value={enc.department} />
                   {/* Raising a lab order or prescription redirects back to this
                       screen, which would otherwise blank the uncontrolled note. */}
                   <NoteDraftKeeper draftKey={draftKey} />

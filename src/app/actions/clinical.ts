@@ -15,6 +15,7 @@ import {
   consultant,
   noteAddendum,
   encounter,
+  appointment,
   labOrder,
   prescription,
   radiologyOrder,
@@ -228,8 +229,10 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent:
   // takes no note. Admission is not advised on a visit that has ended (billed,
   // or its bill voided: reopened for billing only, D-06), read under the same
   // lock the final bill and the void take.
+  // The specialty the note form was drawn for (absent on Advise Admission's own form).
+  const renderedFor = str(fd, "department");
   const outcome = await sentOnce(done, () => db.transaction(async (tx) => {
-        const locked = await tx.select({ status: encounter.status, endedAt: encounter.endedAt })
+        const locked = await tx.select({ status: encounter.status, endedAt: encounter.endedAt, department: encounter.department })
                 .from(encounter)
                 .where(eq(encounter.id, encounterId))
                 .for("update")
@@ -252,6 +255,14 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent:
         if (signed.length > 0) {
           await claimSubmission(tx, sent);
           return "already_signed" as const;
+        }
+        // The template and the specialty fields were chosen for the visit's
+        // specialty when the form was drawn (posted as `department`) and read
+        // above, before this lock. A specialty change in between
+        // (changeVisitSpecialty, under this lock) would file this note under
+        // the wrong one: refused, so the doctor reloads the form.
+        if (locked && note.ok && note.hasValues && (locked.department !== enc.department || (renderedFor && locked.department !== renderedFor))) {
+          return "specialty_changed" as const;
         }
         if (!note.ok) return "refused" as const;
         await claimSubmission(tx, sent);
@@ -276,6 +287,13 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent:
   }
   if (outcome === "ended") {
     await flash(ENDED_VISIT_NO_ADMISSION, "error");
+    redirect(`/doctor/consult/${encounterId}`);
+  }
+  if (outcome === "specialty_changed") {
+    await flash(
+      "Not signed. This visit's specialty was changed while the note was open, so its note form has changed. Reload the page, check the note and sign again.",
+      "error"
+    );
     redirect(`/doctor/consult/${encounterId}`);
   }
   if (outcome === "refused" && !note.ok) {
@@ -314,8 +332,12 @@ const SPECIALTY_LOCKED = "Not changed. A note has already been written on this v
  * `encounter.department`, made under the encounter's row lock, and refused:
  * once any note exists on the visit (forward-only: a written note's template
  * is never swapped); on a visit that has ended, been billed or been closed; and
- * for a specialty the consultant does not practise now. The same form sent
- * twice changes it once ("already").
+ * for a specialty the consultant does not practise now, for an inactive
+ * consultant, and on anything but an OPD visit (a stay's specialty is set at
+ * admission). The visit's appointment, if it came from one, is filed under the
+ * new specialty with it. The same form sent twice changes it once ("already").
+ * A consultation signed at the same time is refused if it was drawn for the
+ * old specialty (`finishConsultation`, under the same lock).
  */
 export async function changeVisitSpecialty(fd: FormData) {
   const doctor = await authorize(["doctor"], "changeVisitSpecialty");
@@ -326,11 +348,19 @@ export async function changeVisitSpecialty(fd: FormData) {
 
   const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
   if (!enc) redirect("/doctor");
+  if (enc.type !== "opd") {
+    await flash("Not changed. Only an outpatient visit's specialty can be changed here.", "error");
+    redirect(back);
+  }
   const who = await db
-    .select({ id: consultant.id, name: consultant.name, department: consultant.department })
+    .select({ id: consultant.id, name: consultant.name, department: consultant.department, active: consultant.active })
     .from(consultant)
     .where(eq(consultant.id, enc.consultantId))
     .then(first);
+  if (who && !who.active) {
+    await flash(`Not changed. ${who.name} is marked inactive in the masters, so the visit stays under ${enc.department}.`, "error");
+    redirect(back);
+  }
   const offered = who ? await specialtiesOf(who) : [];
   if (!to || !offered.includes(to)) {
     await flash(
@@ -342,12 +372,19 @@ export async function changeVisitSpecialty(fd: FormData) {
 
   const outcome = await db.transaction(async (tx) => {
     const locked = await tx
-      .select({ department: encounter.department, status: encounter.status, endedAt: encounter.endedAt, patientId: encounter.patientId })
+      .select({
+        department: encounter.department,
+        status: encounter.status,
+        endedAt: encounter.endedAt,
+        patientId: encounter.patientId,
+        type: encounter.type,
+      })
       .from(encounter)
       .where(eq(encounter.id, encounterId))
       .for("update")
       .then(first);
     if (!locked) return "gone" as const;
+    if (locked.type !== "opd") return "not_opd" as const;
     if (isClosedVisit(locked.status) || locked.endedAt || locked.status === "billed") return "ended" as const;
     const anyNote = await tx
       .select({ id: clinicalNote.id })
@@ -361,6 +398,12 @@ export async function changeVisitSpecialty(fd: FormData) {
     if (charged.length > 0) return "charged" as const;
     if (locked.department === to) return "same" as const;
     await tx.update(encounter).set({ department: to }).where(eq(encounter.id, encounterId));
+    // The appointment the visit came from, if any, follows it.
+    const appts = await tx
+      .update(appointment)
+      .set({ department: to })
+      .where(and(eq(appointment.encounterId, encounterId), ne(appointment.department, to)))
+      .returning({ id: appointment.id });
     await tx.insert(auditLog).values({
       at: new Date(),
       userId: doctor.id,
@@ -369,12 +412,19 @@ export async function changeVisitSpecialty(fd: FormData) {
       patientId: locked.patientId,
       action: "specialty_changed",
       summary: `Visit specialty changed from ${locked.department} to ${to} before the first note`,
-      changes: [{ field: "Specialty", from: locked.department, to }],
+      changes: [
+        { field: "Specialty", from: locked.department, to },
+        ...(appts.length > 0 ? [{ field: "Appointment specialty", from: locked.department, to }] : []),
+      ],
       reason: null,
     });
     return "changed" as const;
   });
   if (outcome === "gone") redirect("/doctor");
+  if (outcome === "not_opd") {
+    await flash("Not changed. Only an outpatient visit's specialty can be changed here.", "error");
+    redirect(back);
+  }
   if (outcome === "ended") {
     await flash("Not changed. This visit has ended or been closed, so its specialty stays as it is.", "error");
     redirect(back);

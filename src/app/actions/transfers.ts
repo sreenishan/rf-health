@@ -250,6 +250,11 @@ export async function transferBed(fd: FormData) {
  * same change sent twice changes it once), and the new one a consultant in an
  * active specialty. `encounter.consultant_id` moves in a conditional update,
  * and the consultant_transfer and audit rows are written with it.
+ *
+ * The stay keeps its specialty (`encounter.department`): a hand-over changes
+ * who treats the patient, not what the stay is filed, charged and templated
+ * under, even when the new consultant's primary specialty is another one
+ * (Specialty EMR; deliberate, unchanged).
  */
 export async function changeConsultant(fd: FormData) {
   const user = await authorize(["doctor"], "changeConsultant");
