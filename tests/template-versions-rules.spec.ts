@@ -1,9 +1,13 @@
 import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { expect, test } from "@playwright/test";
 import {
   DISCHARGE_TEMPLATE,
   assertTemplateVersion,
   checkTemplateValues,
+  firstVersionKeys,
+  firstVersionTemplate,
   getTemplate,
   noteTemplateOptions,
   specialtyValues,
@@ -14,6 +18,7 @@ import { TEMPLATE_VERSION_HASHES } from "../src/lib/templates/versions";
 import { canonicalJson, sha256Hex } from "../src/lib/templates/version";
 import { dioptreValue } from "../src/lib/templates/validate";
 import { noteTemplateOf } from "../src/lib/templates/stored";
+import { noteMode } from "../src/app/(app)/doctor/_lib/notes";
 
 /**
  * Template versions and the server's checks on a templated note (Specialty EMR
@@ -182,7 +187,7 @@ test("the specialty's own fields pass through to be checked against the master",
   expect(specialtyValues({ chief_complaint: "x", sf_ef: "35", _fields: "[]" })).toEqual({ sf_ef: "35" });
 });
 
-test("a signed note keeps its definition after the template changes; a note from before 0019 reads in the current one", () => {
+test("a signed note keeps its definition after the template changes; a note from before 0019 reads in version 1 of its key", () => {
   const current = getTemplate("orthopaedics");
   // The definition a note was signed in, as clinical_template_version stores it, before a later change of wording.
   const signedIn = structuredClone(current);
@@ -192,11 +197,94 @@ test("a signed note keeps its definition after the template changes; a note from
   expect(noteTemplateOf({ templateKey: "orthopaedics", templateVersionId: 7 }, stored, current).sections[0].fields[0].label).toBe(
     "Presenting Complaint (as signed)"
   );
-  // Before 0019 (no stored definition): the current template, as before.
-  expect(noteTemplateOf({ templateKey: "orthopaedics", templateVersionId: null }, stored, current)).toBe(current);
-  // A key the code no longer has: the visit's template.
+  // Before 0019 (no stored definition): version 1, the definition it was written in, never the current version 2.
+  for (const key of ["general-medicine", "orthopaedics", "obstetrics-gynaecology", "paediatrics"]) {
+    const legacy = noteTemplateOf({ templateKey: key, templateVersionId: null }, stored, current);
+    expect(legacy.version, key).toBe(1);
+    expect(legacy, key).toBe(firstVersionTemplate(key));
+    expect(templateHash(legacy), key).toBe(TEMPLATE_VERSION_HASHES[key][1]);
+  }
+  // OBG: an old note keeps its layout. Pedal oedema stays under General
+  // Examination and fundal height, presentation and FHR under the obstetric
+  // examination; version 2's Antenatal Visit section is for new notes only.
+  const obg = noteTemplateOf({ templateKey: "obstetrics-gynaecology", templateVersionId: null }, stored, current);
+  const sectionOf = (t: ClinicalTemplate, k: string) => t.sections.find((sec) => sec.fields.some((f) => f.key === k))?.title;
+  expect(obg.sections.map((sec) => sec.title)).not.toContain("Antenatal Visit");
+  expect(sectionOf(obg, "pedal_oedema")).toBe("General Examination");
+  for (const k of ["fundal_height", "presentation", "fhr"]) expect(sectionOf(obg, k), k).toBe("Obstetric & Pelvic Examination");
+  // A template with no older version (still at 1, or new since 0019 like Ophthalmology): its current definition.
+  for (const key of ["general-consultation", "ophthalmology", "discharge-summary"]) {
+    expect(noteTemplateOf({ templateKey: key, templateVersionId: null }, stored, current), key).toBe(getTemplate(key));
+  }
+  // A key the code no longer has: the visit's template, or nothing when none is given.
   const fallback = getTemplate("general-consultation");
   expect(noteTemplateOf({ templateKey: "retired-template", templateVersionId: null }, stored, fallback)).toBe(fallback);
+  expect(noteTemplateOf({ templateKey: "retired-template", templateVersionId: null }, stored)).toBeUndefined();
+});
+
+test("version 1 of every bumped template ships in code and hashes to its recorded version-1 entry", () => {
+  const bumped = registered().filter((t) => t.version > 1).map((t) => t.key).sort();
+  expect(bumped).toEqual(["general-medicine", "obstetrics-gynaecology", "orthopaedics", "paediatrics"]);
+  expect(firstVersionKeys().sort()).toEqual(bumped);
+  for (const key of bumped) {
+    const v1 = firstVersionTemplate(key)!;
+    expect(v1.version, key).toBe(1);
+    expect(v1.key, key).toBe(key);
+    expect(templateHash(v1), key).toBe(TEMPLATE_VERSION_HASHES[key][1]);
+    expect(() => assertTemplateVersion(v1)).not.toThrow();
+    // Version 1 had no draft-review header: it is exactly what ran before 0019.
+    expect(v1.$comment, key).toBeUndefined();
+  }
+});
+
+test("a legacy round note (no recorded mode) reads as a round in version 1, even where version 2 shares more keys with the consultation", () => {
+  // Paediatrics version 2 added `feeding` to the consultation, a key its round note already had.
+  const payload = { feeding: "Taking feeds well.", weight: "11.2", hydration: "Adequate", plan: "Continue." };
+  const v1 = firstVersionTemplate("paediatrics")!;
+  expect(noteMode(v1, payload)).toBe("round");
+  // Judged against version 2 it would tie and read as a consultation: why a legacy note must read in version 1.
+  expect(noteMode(getTemplate("paediatrics"), payload)).toBe("consult");
+  // Read as noteTemplateOf resolves it (no stored definition): version 1, so a round.
+  const resolved = noteTemplateOf({ templateKey: "paediatrics", templateVersionId: null }, new Map());
+  expect(resolved && noteMode(resolved, payload)).toBe("round");
+  // A recorded mode always wins.
+  expect(noteMode(getTemplate("paediatrics"), { ...payload, _mode: "round" })).toBe("round");
+});
+
+const REPO = path.resolve(__dirname, "..");
+const read = (p: string) => fs.readFileSync(path.join(REPO, p), "utf8");
+/** Every .ts and .tsx file under a folder of the repository. */
+const sources = (dir: string): string[] =>
+  fs.readdirSync(path.join(REPO, dir), { withFileTypes: true }).flatMap((e) => {
+    const rel = `${dir}/${e.name}`;
+    return e.isDirectory() ? sources(rel) : /\.tsx?$/.test(e.name) ? [rel] : [];
+  });
+
+test("every screen and print that reads a saved note resolves its template through noteTemplateOf", () => {
+  // The screens and prints that show a signed note's fields.
+  const readers = [
+    "src/app/(app)/doctor/consult/[encounterId]/page.tsx",
+    "src/app/(app)/doctor/inpatients/[admissionId]/page.tsx",
+    "src/app/(print)/print/prescription/[encounterId]/page.tsx",
+    "src/app/(print)/print/discharge-summary/[encounterId]/page.tsx",
+    "src/app/(app)/mrd/_lib/data.ts",
+    "src/components/ward-notes.tsx",
+  ];
+  for (const f of readers) {
+    const src = read(f);
+    expect(src, f).toMatch(/\bnoteTemplateOf\(/);
+    expect(src, f).toMatch(/\bstoredTemplates\(/);
+  }
+  // Nowhere in the app is a saved note looked up by its key alone, or, when a
+  // page picks a visit's consultation out of its notes, its mode judged
+  // against the visit's template rather than its own.
+  const app = [...sources("src/app"), ...sources("src/components")];
+  expect(app.length).toBeGreaterThan(50);
+  for (const f of app) {
+    const src = read(f);
+    expect(src.match(/findTemplate\(\s*\w+\.templateKey\s*\)/g) ?? [], f).toEqual([]);
+    expect(src.match(/\.templateKey\s*===\s*\w+\.key\s*&&\s*noteMode\(\s*(?!noteTemplateOf\()/g) ?? [], f).toEqual([]);
+  }
 });
 
 test("the version 2 templates only add fields: every key of their first version is still there", () => {
@@ -207,11 +295,51 @@ test("the version 2 templates only add fields: every key of their first version 
     paediatrics: ["chief_complaint", "duration", "treatment_taken", "hopi", "birth_history", "immunisation", "feeding_history", "development", "past_history", "weight", "height", "head_circumference", "nutritional_status", "general_condition", "hydration", "pallor", "ent", "rs", "cvs", "pa", "cns", "provisional_diagnosis", "drug_dosing", "plan"],
     "general-medicine": ["chief_complaint", "duration", "onset", "progression", "hopi", "past_history", "personal_history", "allergies_reviewed", "allergy_notes", "general_condition", "pallor", "icterus", "cyanosis", "oedema", "cvs", "rs", "pa", "cns", "provisional_diagnosis", "plan"],
   };
+  // Fields version 2 deliberately moved to another section. Only new notes
+  // see the move: a note from before 0019 reads in version 1 (noteTemplateOf),
+  // and one signed since keeps the definition it was signed in.
+  const MOVED: Record<string, Record<string, string>> = {
+    "obstetrics-gynaecology": {
+      pedal_oedema: "Antenatal Visit",
+      fundal_height: "Antenatal Visit",
+      presentation: "Antenatal Visit",
+      fhr: "Antenatal Visit",
+    },
+  };
+  type Placed = { section: string; label: string; type: string; options?: string[] };
+  const placed = (t: ClinicalTemplate, kind: "sections" | "roundSections") =>
+    new Map<string, Placed>(
+      (t[kind] ?? []).flatMap((sec) =>
+        sec.fields.map((f) => [f.key, { section: sec.title, label: f.label, type: f.type, options: f.options }] as const)
+      )
+    );
   for (const [key, keys] of Object.entries(V1)) {
     const t = getTemplate(key);
+    const v1 = firstVersionTemplate(key)!;
     expect(t.version, key).toBe(2);
-    const now = new Set(t.sections.flatMap((s) => s.fields.map((f) => f.key)));
-    expect(keys.filter((k) => !now.has(k)), `${key}: keys removed or renamed`).toEqual([]);
+    // The keys listed above are exactly version 1's consultation keys.
+    expect(v1.sections.flatMap((sec) => sec.fields.map((f) => f.key)).sort(), `${key}: version 1's keys`).toEqual([...keys].sort());
+    for (const kind of ["sections", "roundSections"] as const) {
+      const before = placed(v1, kind);
+      const after = placed(t, kind);
+      for (const [k, was] of before) {
+        const now = after.get(k);
+        expect(now, `${key} ${kind}: ${k} removed or renamed`).toBeTruthy();
+        if (!now) continue;
+        const movedTo = kind === "sections" ? MOVED[key]?.[k] : undefined;
+        expect(now.section, `${key} ${kind}: ${k}'s section`).toBe(movedTo ?? was.section);
+        expect(now.label, `${key} ${kind}: ${k}'s label`).toBe(was.label);
+        expect(now.type, `${key} ${kind}: ${k}'s type`).toBe(was.type);
+        expect(now.options, `${key} ${kind}: ${k}'s options`).toEqual(was.options);
+      }
+      // Every intended move is real: the field was elsewhere in version 1.
+      if (kind === "sections") {
+        for (const [k, to] of Object.entries(MOVED[key] ?? {})) {
+          expect(before.get(k)?.section, `${key}: ${k} moved`).not.toBe(to);
+          expect(after.get(k)?.section, `${key}: ${k} moved`).toBe(to);
+        }
+      }
+    }
     expect(t.$comment, `${key}: the draft-review header`).toMatch(/^Draft clinical template: must be reviewed and approved by a qualified .+ before production use\.$/);
   }
   const eye = getTemplate("ophthalmology");

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { IOP_METHODS, VA_OPTIONS, notePrefill, powerText, readRefraction } from "../src/lib/refraction";
 import { checkTemplateValues, getTemplate } from "../src/lib/templates";
 import { ACTION_ROLES, ADMIN_REFUSED, canAct } from "../src/lib/action-roles";
-import { NAV_BY_ROLE, canAccess, canSearchPatients, landingFor } from "../src/lib/access";
+import { LANDING, NAV_BY_ROLE, canAccess, canSearchPatients, landingFor } from "../src/lib/access";
 import { ROLE_LABEL } from "../src/lib/role-labels";
 
 /**
@@ -112,4 +112,118 @@ test("the refractionist: the Refraction Queue only, a record as a nurse reads it
   for (const [role, items] of Object.entries(NAV_BY_ROLE)) {
     if (role !== "refractionist") expect(items.some((i) => i.href === "/refraction"), role).toBe(false);
   }
+});
+
+/**
+ * Every role's menu and landing page as they were before the Specialty EMR
+ * (origin/main at 708e6ff, src/lib/access.ts: NAV_BY_ROLE as [href, label,
+ * icon], and LANDING). The refractionist is the only change.
+ */
+const MAIN_NAV: Record<string, [string, string, string][]> = {
+  "front_desk": [
+    ["/opd","OPD Queue","ClipboardList"],
+    ["/patients","Patients","Users"],
+    ["/patients/new","Register Patient","UserPlus"],
+    ["/appointments","Appointments","CalendarDays"],
+    ["/follow-ups","Follow-ups","CalendarCheck"],
+    ["/emergency","Casualty","Siren"],
+    ["/admissions","Admission Requests","BedDouble"],
+    ["/surgeries","Surgeries","Scissors"],
+    ["/beds","Bed Board","LayoutGrid"],
+    ["/consents","Consents","FileSignature"],
+  ],
+  "doctor": [
+    ["/doctor/dashboard","Dashboard","LayoutDashboard"],
+    ["/doctor","OPD Queue","ClipboardList"],
+    ["/doctor/inpatients","Inpatients","BedDouble"],
+    ["/emergency","Casualty","Siren"],
+    ["/surgeries","Surgeries","Scissors"],
+    ["/appointments","Appointments","CalendarDays"],
+    ["/follow-ups","Follow-ups","CalendarCheck"],
+    ["/patients","Patients","Users"],
+    ["/beds","Bed Board","LayoutGrid"],
+  ],
+  "nurse": [
+    ["/nurse","OPD Queue","ClipboardList"],
+    ["/nurse/inpatients","Ward Patients","BedDouble"],
+    ["/surgeries","Surgeries","Scissors"],
+    ["/emergency","Casualty","Siren"],
+    ["/pharmacy/indents","Ward Indents","PackageCheck"],
+    ["/beds","Bed Board","LayoutGrid"],
+    ["/consents","Consents","FileSignature"],
+  ],
+  "lab": [
+    ["/lab","Pending Samples","TestTube"],
+    ["/lab/results","Result Entry","FlaskConical"],
+    ["/lab/reports","Released Reports","FileCheck"],
+  ],
+  "radiology": [
+    ["/radiology","Worklist","ScanLine"],
+    ["/radiology/reports","Reported Studies","FileCheck"],
+  ],
+  "pharmacy": [
+    ["/pharmacy","Dispensing","Pill"],
+    ["/pharmacy/stock","Stock","Boxes"],
+    ["/pharmacy/indents","Ward Indents","PackageCheck"],
+  ],
+  "insurance": [
+    ["/insurance","Pre-Authorisation","ShieldCheck"],
+    ["/insurance/claims","Claims","FileSpreadsheet"],
+  ],
+  "mrd": [
+    ["/mrd","Coding Worklist","FileSearch"],
+    ["/mrd/records","Case Records","Files"],
+    ["/consents","Consents","FileSignature"],
+  ],
+  "billing": [
+    ["/billing","Billable Encounters","Receipt"],
+    ["/billing/history","Bill History","Files"],
+    ["/insurance/claims","Claims","FileSpreadsheet"],
+    ["/patients","Patients","Users"],
+  ],
+  "admin": [
+    ["/dashboard","Dashboard","LayoutDashboard"],
+    ["/reports","Reports & MIS","ChartColumn"],
+    ["/patients","Patients","Users"],
+    ["/appointments","Appointments","CalendarDays"],
+    ["/follow-ups","Follow-ups","CalendarCheck"],
+    ["/opd","OPD Queue","ClipboardList"],
+    ["/emergency","Casualty","Siren"],
+    ["/beds","Bed Board","LayoutGrid"],
+    ["/surgeries","Surgeries","Scissors"],
+    ["/lab","Laboratory","TestTube"],
+    ["/radiology","Radiology","ScanLine"],
+    ["/pharmacy","Pharmacy","Pill"],
+    ["/pharmacy/indents","Ward Indents","PackageCheck"],
+    ["/insurance","Insurance","ShieldCheck"],
+    ["/mrd","Medical Records","FileSearch"],
+    ["/billing","Billing","Receipt"],
+    ["/masters","Masters","Settings"],
+    ["/audit","Audit Log","History"],
+    ["/consents","Consents","FileSignature"],
+  ],
+};
+const MAIN_LANDING: Record<string, string> = {
+  "front_desk": "/opd",
+  "doctor": "/doctor/dashboard",
+  "nurse": "/nurse",
+  "billing": "/billing",
+  "lab": "/lab",
+  "radiology": "/radiology",
+  "pharmacy": "/pharmacy",
+  "insurance": "/insurance",
+  "mrd": "/mrd",
+  "admin": "/dashboard",
+};
+
+test("every role but the refractionist keeps exactly the menu and landing page it had before the Specialty EMR", () => {
+  const nav = Object.fromEntries(
+    Object.entries(NAV_BY_ROLE)
+      .filter(([role]) => role !== "refractionist")
+      .map(([role, items]) => [role, items.map((i) => [i.href, i.label, i.icon])])
+  );
+  expect(nav).toEqual(MAIN_NAV);
+  const landing = Object.fromEntries(Object.entries(LANDING).filter(([role]) => role !== "refractionist"));
+  expect(landing).toEqual(MAIN_LANDING);
+  for (const role of Object.keys(MAIN_LANDING)) expect(landingFor(role), role).toBe(MAIN_LANDING[role]);
 });
