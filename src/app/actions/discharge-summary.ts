@@ -120,7 +120,7 @@ export async function saveDischargeSummaryDraft(fd: FormData) {
   const basis = str(fd, "basis");
   const sent = submissionOf(fd, "saveDischargeSummaryDraft", user.id);
 
-  const read = readSummaryForm((k) => str(fd, k));
+  const read = readSummaryForm((k) => str(fd, `f_${k}`));
   if (!read.ok) {
     await flash(`Not saved. ${read.error}`, "error");
     redirect(back);
