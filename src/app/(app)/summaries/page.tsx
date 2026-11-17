@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { ClipboardCheck } from "lucide-react";
 import {
   db,
@@ -80,7 +80,7 @@ export default async function SummariesPage({
     .innerJoin(patient, eq(patient.id, encounter.patientId))
     .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
     .leftJoin(dischargeSummary, eq(dischargeSummary.admissionId, admission.id))
-    .where(sql`(${admission.dischargedAt} is null or ${admission.dischargedAt} >= ${since})`)
+    .where(or(isNull(admission.dischargedAt), gte(admission.dischargedAt, since)))
     .orderBy(sql`${admission.dischargedAt} is not null`, desc(admission.dischargedAt), desc(admission.admittedAt));
 
   const ids = stays.map((s) => s.admissionId);
