@@ -44,7 +44,7 @@ const roleLabel = (r: string) =>
 test("GAP-210: Plan Surgery and Book Appointment open for exactly the roles their action accepts", () => {
   for (const role of ROLES) {
     expect(canAccess(role, "/surgeries/new"), `${role} /surgeries/new`).toBe(canAct(role, "planSurgery"));
-    expect(canAccess(role, "/appointments/new"), `${role} /appointments/new`).toBe(canAct(role, "bookAppointment"));
+    // Book Appointment was retired with patient appointments (feedback Step 2, 17 Nov 2026).
   }
   // The roles the verification found refused by the page after canAccess let them in.
   expect(canAccess("front_desk", "/surgeries/new")).toBe(false);
