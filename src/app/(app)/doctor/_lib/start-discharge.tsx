@@ -7,8 +7,9 @@ import { buttonVariants } from "@/components/ui/button";
 
 /**
  * D-43 (part, owner decision A): on the inpatient chart the discharge form sits behind "Start discharge", so a
- * ward round never works past a full discharge summary and its final button. Sign & Save Note and Save Round
- * Note stay one click; nothing about the discharge itself changes (same form, same guard, same button).
+ * ward round never works past its final button. Sign & Save Note and Save Round Note stay one click. Since
+ * hospital feedback step 3 the summary is drafted and signed on its own page, and the form here (offered only
+ * once it is signed) is the Complete Discharge button alone.
  *
  * A native `<details>` disclosure: closed on arrival, opened by its summary with or without script. Once the
  * page's script runs it opens itself when a discharge is already under way in this tab: a draft the draft
@@ -24,7 +25,7 @@ export function StartDischarge({ children }: { children: ReactNode }) {
     const el = ref.current;
     if (!el || el.open) return;
     const fields = el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
-      'form [name^="f_"], form select[name="dischargeType"]'
+      'form [name^="f_"]'
     );
     if (Array.from(fields).some((f) => f.type !== "hidden" && f.value.trim() !== "")) el.open = true;
   }, []);

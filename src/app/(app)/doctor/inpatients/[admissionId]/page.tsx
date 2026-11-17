@@ -34,23 +34,16 @@ import { buttonVariants } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { SubmissionToken } from "@/components/submission-token";
-import { Field, FieldGrid, Select } from "@/components/ui/field";
 import { PageHeader, Panel, Stat } from "@/components/ui/panel";
 import { Card } from "@/components/ui/card";
 import { FigureValue, StatCell, StatValue } from "@/components/ui/stat";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
 import { STACK_500, stackCell } from "@/components/ui/stacked-table";
 import { dischargePatient, saveRoundNote } from "@/app/actions/clinical";
-import {
-  DISCHARGE_FIELDS,
-  DISCHARGE_TEMPLATE,
-  DISCHARGE_TEMPLATE_KEY,
-  DISCHARGE_TYPES,
-  findNoteDiagnosis,
-  noteMode,
-  rxLine,
-} from "../../_lib/notes";
-import { ChartCarryOver, type CarryGroup } from "../../_lib/chart-carry-over";
+import { DISCHARGE_TEMPLATE, DISCHARGE_TEMPLATE_KEY, noteMode } from "../../_lib/notes";
+import { DISCHARGE_TYPE_LABEL, dischargeTypeLabel, type SummaryFilter } from "@/lib/discharge";
+import { summaryOfAdmission } from "@/lib/discharge-data";
+import { SummaryStatusBadge } from "@/app/(app)/summaries/_lib/summary-ui";
 import { StartDischarge } from "../../_lib/start-discharge";
 import {
   HistoryReading,
@@ -171,6 +164,7 @@ export default async function InpatientChartPage({
   // administrator, D-09) reads the chart with no form on it.
   const writesRound = canAct(user.role, "saveRoundNote");
   const discharges = canAct(user.role, "dischargePatient");
+  const writesSummary = canAct(user.role, "saveDischargeSummaryDraft");
 
   // Bed moves and consultant changes during this stay (GAP-005). The treating
   // consultant may be handed over while the stay is open.
@@ -184,46 +178,19 @@ export default async function InpatientChartPage({
       ? `${doc.name} · ${enc.department}`
       : `${doc.name} · ${doc.department} (admitted under ${enc.department})`;
 
-  // What the chart already holds, offered beside the discharge form. Nothing is
-  // pre-filled (owner decision): every drug on the encounter is listed, stopped
-  // ones included since a prescription cannot be stopped in the record, so the
-  // clinician adds each discharge line they mean.
-  const consultNote = notes.find(
-    (n) => n.templateKey === template.key && noteMode(noteTemplateOf(n, stored, template), n.payload) === "consult"
-  );
-  const dx = consultNote
-    ? findNoteDiagnosis(noteTemplateOf(consultNote, stored, template), consultNote.payload, "consult")
-    : null;
-  const dischargeLabel = (key: string) => DISCHARGE_FIELDS.find((f) => f.key === key)?.label ?? key;
-  const chartReference: CarryGroup[] = [];
-  if (dx && consultNote) {
-    chartReference.push({
-      title: `${dx.label} on the consultation note`,
-      field: "diagnosis",
-      fieldLabel: dischargeLabel("diagnosis"),
-      lines: [
-        {
-          key: `dx-${consultNote.id}`,
-          text: dx.value,
-          caption: `${signedByText(signerOf(signers, consultNote.authoredBy))} · ${fmtDateTime(consultNote.createdAt)}`,
-        },
-      ],
-    });
-  }
-  if (rxs.length) {
-    chartReference.push({
-      title: "Prescribed on this encounter",
-      field: "discharge_medication",
-      fieldLabel: dischargeLabel("discharge_medication"),
-      lines: rxs.map((r) => ({
-        key: `rx-${r.id}`,
-        text: rxLine(r),
-        caption: `Prescribed ${fmtDateTime(r.orderedAt)}${
-          r.orderedAt >= adm.admittedAt ? " · during the stay" : " · before admission"
-        } · Qty ${r.quantity}`,
-      })),
-    });
-  }
+  // The stay's discharge summary (hospital feedback step 3): drafted and
+  // signed on its own page (/summaries/<admission>); the discharge is offered
+  // here once it is signed, and dischargePatient refuses it before.
+  const summaryRecord = await summaryOfAdmission(adm.id);
+  const summaryStatus: SummaryFilter = summaryRecord?.summary.status ?? "not_started";
+  const summarySigned = !!summaryRecord && summaryRecord.summary.status !== "draft";
+  const summaryHref = `/summaries/${adm.id}`;
+  const summaryType = summaryRecord?.summary.dischargeType ? DISCHARGE_TYPE_LABEL[summaryRecord.summary.dischargeType] : null;
+  const summaryLine = !summaryRecord
+    ? "Not started. Draft the summary any time during the stay; the discharge needs it signed."
+    : summaryRecord.summary.status === "draft"
+      ? `Draft, last saved by ${summaryRecord.updaterName ?? "a doctor"} on ${fmtDateTime(summaryRecord.summary.updatedAt)}. Sign it to discharge.`
+      : `Signed by ${summaryRecord.signerName ?? "a doctor"} on ${fmtDateTime(summaryRecord.summary.signedAt)}${summaryType ? ` · ${summaryType}` : ""}.`;
   // The round notes are in the ward notes list (1.4); Clinical Notes keeps the others.
   const isRound = (n: (typeof notes)[number]) =>
     n.templateKey !== DISCHARGE_TEMPLATE_KEY && noteMode(noteTemplateOf(n, stored, template), n.payload) === "round";
@@ -232,12 +199,6 @@ export default async function InpatientChartPage({
   const awaitingCount = notes.length - signedCount;
   // Drafts are per user (see NoteDraftKeeper).
   const roundDraftKey = `round-${user.id}-${adm.id}`;
-  const dischargeDraftKey = `discharge-${user.id}-${adm.id}`;
-  // The stay's discharge summary is this user's own: their discharge draft is
-  // spent. A doctor whose discharge lost to another's (two at once) keeps the
-  // summary they typed as a draft (GAP-126).
-  const ownDischarge =
-    notes.find((n) => n.templateKey === DISCHARGE_TEMPLATE_KEY)?.authoredBy === user.id;
 
   return (
     <>
@@ -313,7 +274,7 @@ export default async function InpatientChartPage({
                 value={
                   <>
                     <time dateTime={adm.dischargedAt.toISOString()}>{fmtDateTime(adm.dischargedAt)}</time>
-                    {` · ${adm.dischargeType ?? ""}`}
+                    {` · ${dischargeTypeLabel(adm.dischargeType) ?? ""}`}
                   </>
                 }
               />
@@ -414,70 +375,53 @@ export default async function InpatientChartPage({
             </Panel>
           )}
 
-          {!discharged && discharges && (
+          {!discharged && (
             <Panel
-              title="Discharge"
-              actions={
-                <Badge tone="warn" dot>
-                  Releases {place ? `bed ${place.bedNumber}` : "the bed"}
-                </Badge>
-              }
+              title="Discharge Summary"
+              actions={<SummaryStatusBadge status={summaryStatus} />}
               bodyClassName="p-0"
             >
-              {/* D-43: behind "Start discharge" (opens itself when a discharge draft is put back). */}
-              <StartDischarge>
-                <form action={dischargePatient}>
-                  <NoImplicitSubmit />
-                  <SubmissionToken />
-                  <input type="hidden" name="admissionId" value={adm.id} />
-                  {/* Keeps the summary through an order raised meanwhile or a refused discharge. */}
-                  <NoteDraftKeeper draftKey={dischargeDraftKey} />
-                  <div className="border-b border-line px-gutter py-[14px]">
-                    <FieldGrid>
-                      {/* Two thirds of the row: at 1280 a narrower box cut "Discharged Against Medical Advice". */}
-                      <Field label="Discharge Type" span={8} required>
-                        <Select name="dischargeType" defaultValue="" required>
-                          <option value="" disabled>
-                            Select…
-                          </option>
-                          {DISCHARGE_TYPES.map((d) => (
-                            <option key={d} value={d}>
-                              {d}
-                            </option>
-                          ))}
-                        </Select>
-                      </Field>
-                    </FieldGrid>
-                  </div>
-                  {chartReference.length > 0 && (
-                    <ChartCarryOver heading="On the chart" groups={chartReference} />
-                  )}
-                  <NoteBands>
-                    <TemplateForm template={DISCHARGE_TEMPLATE} />
-                  </NoteBands>
-                  <NoteActionBar
-                    note={
-                      <>
-                        <Lock size={12} className="shrink-0" />
-                        Completing discharge releases {place ? `bed ${place.bedNumber}` : "the bed"}
-                        {" "}and closes the encounter for billing.
-                      </>
-                    }
-                  >
-                    <SubmitButton size="lg">
-                      <Printer size={14} />
-                      Complete Discharge &amp; Print Summary
-                    </SubmitButton>
-                  </NoteActionBar>
-                </form>
-              </StartDischarge>
+              <div className="flex flex-wrap items-center justify-between gap-[12px] px-gutter py-[14px]">
+                <p className="max-w-[60ch] text-label text-ink-2">{summaryLine}</p>
+                <Link
+                  href={summaryHref}
+                  className={buttonVariants({ variant: summarySigned || !writesSummary ? "secondary" : "primary", size: "md" })}
+                >
+                  <FileSignature size={14} />
+                  {summaryRecord || !writesSummary ? "Open Discharge Summary" : "Write Discharge Summary"}
+                </Link>
+              </div>
+              {discharges && summarySigned && (
+                // D-43: behind "Start discharge", so a ward round never works past the final button.
+                <StartDischarge>
+                  <form action={dischargePatient}>
+                    <NoImplicitSubmit />
+                    <SubmissionToken />
+                    <input type="hidden" name="admissionId" value={adm.id} />
+                    <NoteActionBar
+                      sticky={false}
+                      note={
+                        <>
+                          <Lock size={12} className="shrink-0" />
+                          Completing discharge releases {place ? `bed ${place.bedNumber}` : "the bed"}
+                          {" "}and closes the encounter for billing{summaryType ? ` (${summaryType})` : ""}.
+                        </>
+                      }
+                    >
+                      <SubmitButton size="lg">
+                        <Printer size={14} />
+                        Complete Discharge &amp; Print Summary
+                      </SubmitButton>
+                    </NoteActionBar>
+                  </form>
+                </StartDischarge>
+              )}
             </Panel>
           )}
 
           {discharged && (
             <Panel title="Discharged" bodyClassName="p-0">
               <NoteDraftSpent draftKey={roundDraftKey} />
-              {ownDischarge && <NoteDraftSpent draftKey={dischargeDraftKey} />}
               <div className="flex flex-wrap items-start gap-x-[32px] gap-y-[16px] px-gutter py-[16px]">
                 <StatValue
                   label="Length of stay"
@@ -497,7 +441,7 @@ export default async function InpatientChartPage({
                   size="sm"
                   note={investigations.length ? inr(labTotal) : "none ordered"}
                 />
-                <Stat label="Discharge type" value={adm.dischargeType ?? "–"} />
+                <Stat label="Discharge type" value={dischargeTypeLabel(adm.dischargeType) ?? "–"} />
               </div>
               <NoteActionBar
                 sticky={false}
