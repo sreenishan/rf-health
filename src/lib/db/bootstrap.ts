@@ -82,6 +82,13 @@ export const WIPE_ORDER = [
   // A calendar event (0022) points at its consultant and the logins that
   // created and cancelled it, so it clears before both.
   s.calendarEvent,
+  // A discharge summary (0023) points at its stay, a follow-up consultant and
+  // the logins that wrote, signed and printed it; its medicines (and their
+  // drug-master items) and addenda point at it. Children first, all before
+  // admission, drug, consultant and app_user.
+  s.dischargeSummaryAddendum,
+  s.dischargeMedication,
+  s.dischargeSummary,
   // Consents and patient history (0017). Each child before its parent:
   // consent events before both consents, a procedure consent before its surgery,
   // items before their declaration, revisions before their rows; all before
