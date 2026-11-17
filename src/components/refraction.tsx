@@ -11,9 +11,10 @@ import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
  * every value again (`readRefraction` in @/lib/refraction).
  */
 
-function VaSelect({ name }: { name: string }) {
+/** Field hands its label's id (and any hint's id) to its child: pass them on to the select, or the label names nothing. */
+function VaSelect({ name, ...aria }: { name: string; id?: string; "aria-describedby"?: string }) {
   return (
-    <Select name={name} defaultValue="">
+    <Select name={name} defaultValue="" {...aria}>
       <option value="">Select…</option>
       {VA_OPTIONS.map((v) => (
         <option key={v} value={v}>

@@ -51,8 +51,12 @@ async function newPatient(page: Page, name: string, i: number, sex: "Male" | "Fe
 }
 
 /** A textbox or select of the note form by its label (a required one's label says so to screen readers). */
-const noteField = (form: Locator, label: string) =>
-  form.locator(`[name^="f_"]`).and(form.getByLabel(new RegExp(`^${rx(label)}( \\(required\\))?$`)));
+const noteField = (form: Locator, label: string) => {
+  // By accessible name, as tests/support/journey.ts does: the label's own text also holds the required asterisk.
+  const name = new RegExp(`^${rx(label)}( \\(required\\))?$`);
+  const control = form.getByRole("textbox", { name }).or(form.getByRole("combobox", { name })).or(form.getByRole("spinbutton", { name }));
+  return form.locator(`[name^="f_"]`).and(control);
+};
 
 async function editConsultant(page: Page): Promise<Locator> {
   await page.goto("/masters/consultants");
@@ -90,7 +94,7 @@ test("Masters, Consultants: a primary specialty, an additional one, a designatio
   expect(run.consultantId, "the consultant's id, from the master's edit link").not.toBe("");
 
   // The change is on the Audit Log as a masters save naming the additional specialty.
-  await page.goto("/audit");
+  await page.goto("/audit?view=security");
   await pageShown(page);
   await expect(page.getByText(new RegExp(`(Added|Changed) consultant ${rx(CONSULTANT.name)}`)).first()).toBeVisible();
 });

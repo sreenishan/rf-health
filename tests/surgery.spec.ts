@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { panel } from "./support/ui";
+import { loginAs, panel } from "./support/ui";
 
 /**
  * Surgery cases, the owner-approved workflow end to end:
@@ -28,9 +28,7 @@ import { panel } from "./support/ui";
 test.describe.configure({ mode: "serial" });
 
 async function signIn(page: Page, who: RegExp, landsOn: RegExp) {
-  await page.goto("/login");
-  await page.getByRole("button", { name: who }).click();
-  await page.waitForURL(landsOn);
+  await loginAs(page, who, landsOn);
 }
 const asDoctor = (page: Page) => signIn(page, /Dr\. Ramesh Varma, Doctor/, /\/doctor\/dashboard$/);
 const asAdmin = (page: Page) => signIn(page, /, Administrator$/, /\/dashboard/);
