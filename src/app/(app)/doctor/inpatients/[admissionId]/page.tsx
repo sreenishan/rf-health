@@ -210,6 +210,11 @@ export default async function InpatientChartPage({
         actions={
           <>
             <BackLink href="/doctor/inpatients">Back to Inpatients</BackLink>
+            {/* The live inpatient summary (hospital feedback step 3): assembled from this chart when printed. */}
+            <Link href={`/print/ipd-summary/${adm.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
+              <Printer size={14} />
+              Print Inpatient Summary
+            </Link>
             {discharged && (
               <Link
                 href={`/print/discharge-summary/${enc.id}`}
