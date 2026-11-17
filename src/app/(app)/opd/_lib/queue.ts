@@ -28,6 +28,7 @@ export async function todaysOpdVisits(now: Date) {
         uhid: patient.uhid,
         age: patient.age,
         sex: patient.sex,
+        consultantId: encounter.consultantId,
         consultantName: consultant.name,
       })
       .from(encounter)

@@ -23,7 +23,7 @@ import { PatientCell } from "@/components/patient-cell";
 import { HeadingFacts, dayFact } from "@/components/heading-facts";
 import { AcuityBadge } from "@/components/acuity-badge";
 import { CELL, LABELLED, PILL, ROW, SECOND, STATUS_SLOT, TABLE_MODE, TH, TH_PAIR } from "@/components/queue-table-classes";
-import { acuityMeta } from "@/app/(app)/appointments/_lib/scheduling";
+import { acuityMeta } from "@/lib/scheduling";
 import {
   STILL_TO_BE_SEEN,
   acuityFirst,

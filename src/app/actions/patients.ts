@@ -18,13 +18,12 @@ import { specialtyIsActive } from "@/lib/specialties";
 import { inactiveConsultant, visitSpecialtyFor } from "@/lib/consultant-specialties";
 import {
   acknowledgedVisits,
-  awaitingAppointmentsToday,
   lockPatient,
   openVisitsToday,
   secondVisitConfirmed,
 } from "@/lib/open-visits";
 import { isDeadlock } from "@/lib/db/errors";
-import { withParams } from "@/app/(app)/appointments/_lib/scheduling";
+import { withParams } from "@/lib/scheduling";
 import { alreadySent, alreadySubmitted, claimSubmission, sentOnce, submissionOf, type Submission } from "@/lib/submission";
 
 /**
@@ -256,14 +255,18 @@ async function findLikelyDuplicate(name: string, phone: string, which: "earliest
  * - one with this consultant: refused, nothing written (this is also what makes
  *   a double click book one visit, not two: the second submission waits on the
  *   lock and then finds the first visit open);
- * - an appointment today with this consultant, still booked or confirmed:
- *   refused, nothing written. The patient reports for that appointment (Mark
- *   arrived), so the appointment and any follow-up it carries are kept, rather
- *   than a walk-in opened beside it;
  * - one with another consultant: refused back to the form with a warning naming
  *   it, unless the form posts confirmSecondVisit=1 from that warning together
  *   with the ids of the visits it named (acknowledgedVisits), and those still
  *   cover every open visit.
+ *
+ * No appointment decides anything here (patient appointments were retired on
+ * 17 Nov 2026, hospital feedback step 2): a patient who phoned ahead joins the
+ * queue like everyone else, and does not jump it. A follow-up the consultant
+ * recommended counts as attended once this visit exists (read, not written:
+ * see `visitAttendedSql` in @/lib/follow-up). The doctor's calendar status
+ * ("In a meeting until 3:30 pm") is shown on the form but never refuses a
+ * booking.
  */
 export async function bookOpdVisit(formData: FormData) {
   await authorize(["front_desk"]);
@@ -302,7 +305,6 @@ export async function bookOpdVisit(formData: FormData) {
   type Outcome =
     | { kind: "no_patient" }
     | { kind: "same_consultant"; encounterId: number }
-    | { kind: "appointment"; appointmentId: number }
     | { kind: "confirm" }
     | { kind: "retry" }
     | { kind: "booked"; second: boolean };
@@ -316,8 +318,6 @@ export async function bookOpdVisit(formData: FormData) {
         const open = await openVisitsToday(patientId, tx, now);
         const same = open.find((v) => v.consultantId === consultantId);
         if (same) return { kind: "same_consultant", encounterId: same.id };
-        const booked = (await awaitingAppointmentsToday(patientId, tx, now)).find((a) => a.consultantId === consultantId);
-        if (booked) return { kind: "appointment", appointmentId: booked.id };
         if (!secondVisitConfirmed(open, confirmedSecond, acknowledged)) return { kind: "confirm" };
 
         const created = await tx
@@ -342,10 +342,8 @@ export async function bookOpdVisit(formData: FormData) {
   }
 
   if (outcome.kind === "no_patient") redirect("/patients");
-  // Refusals come back to the form, which names the open visit (or today's
-  // appointment) on the page.
+  // Refusals come back to the form, which names the open visit on the page.
   if (outcome.kind === "same_consultant") redirect(back({ openVisit: outcome.encounterId }));
-  if (outcome.kind === "appointment") redirect(back({ appointment: outcome.appointmentId }));
   if (outcome.kind === "confirm") redirect(back({ confirmSecond: 1 }));
   if (outcome.kind === "retry") {
     await flash("This patient's record was being changed at the same moment. Nothing was booked; book the visit again.", "error");

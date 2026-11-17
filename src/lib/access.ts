@@ -26,7 +26,7 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/opd", label: "OPD Queue", icon: "ClipboardList" },
     { href: "/patients", label: "Patients", icon: "Users" },
     { href: "/patients/new", label: "Register Patient", icon: "UserPlus" },
-    { href: "/appointments", label: "Appointments", icon: "CalendarDays" },
+    { href: "/calendar", label: "Calendar", icon: "CalendarDays" },
     { href: "/follow-ups", label: "Follow-ups", icon: "CalendarCheck" },
     { href: "/emergency", label: "Casualty", icon: "Siren" },
     { href: "/admissions", label: "Admission Requests", icon: "BedDouble" },
@@ -48,7 +48,7 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     // Read only: the board, never the intake (NARROWER below; HMIS-004).
     { href: "/emergency", label: "Casualty", icon: "Siren" },
     { href: "/surgeries", label: "Surgeries", icon: "Scissors" },
-    { href: "/appointments", label: "Appointments", icon: "CalendarDays" },
+    { href: "/calendar", label: "Calendar", icon: "CalendarDays" },
     { href: "/follow-ups", label: "Follow-ups", icon: "CalendarCheck" },
     { href: "/patients", label: "Patients", icon: "Users" },
     { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },
@@ -106,7 +106,7 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/dashboard", label: "Dashboard", icon: "LayoutDashboard" },
     { href: "/reports", label: "Reports & MIS", icon: "ChartColumn" },
     { href: "/patients", label: "Patients", icon: "Users" },
-    { href: "/appointments", label: "Appointments", icon: "CalendarDays" },
+    { href: "/calendar", label: "Calendar", icon: "CalendarDays" },
     { href: "/follow-ups", label: "Follow-ups", icon: "CalendarCheck" },
     { href: "/opd", label: "OPD Queue", icon: "ClipboardList" },
     { href: "/emergency", label: "Casualty", icon: "Siren" },
@@ -160,8 +160,10 @@ const OPEN_TO_ALL = [/^\/patients\/\d+$/, /^\/account$/, /^\/no-access$/];
 export const ACTION_SCREENS: readonly { pattern: RegExp; action: ActionName }[] = [
   // The front desk and the nurses read the surgery list; planning is a doctor's.
   { pattern: /^\/surgeries\/new$/, action: "planSurgery" },
-  // A doctor reads the appointment book; booking is the front desk's.
-  { pattern: /^\/appointments\/new$/, action: "bookAppointment" },
+  // The front desk reads the doctors' calendars; adding an event is a
+  // doctor's (on their own calendar) or the administrator's (hospital
+  // feedback step 2, 17 Nov 2026).
+  { pattern: /^\/calendar\/new$/, action: "createCalendarEvent" },
   // Registering a casualty arrival (with its triage) is the front desk's and
   // the nurses'; a doctor and the administrator read the board only.
   { pattern: /^\/emergency\/new$/, action: "registerCasualtyArrival" },

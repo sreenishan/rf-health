@@ -36,31 +36,42 @@ type Row = Pick<
   | "appointmentSlotAt"
   | "statusAt"
   | "cancelReason"
+  | "seenAt"
 >;
 
 /**
- * Why a lapsed follow-up's appointment came to nothing: `badge`, the warning
- * beside its status; `happened`, what became of an attended one's arrival,
- * said in place of "Attended" (the review never happened).
+ * Why a lapsed follow-up's old appointment came to nothing: `badge`, the
+ * warning beside its status; `happened`, what became of an attended one's
+ * arrival, said in place of "Attended" (the review never happened).
  */
 function lapsedLabel(f: Row): { badge: string; happened: string } {
-  if (f.appointmentStatus === "no_show") return { badge: "Missed, book again", happened: "Missed" };
-  // Entered in Error also cancels the appointment its arrival opened.
+  if (f.appointmentStatus === "no_show") return { badge: "Appointment missed", happened: "Missed" };
+  // Entered in Error also cancelled the appointment its arrival opened.
   if (f.appointmentVisitStatus === ENTERED_IN_ERROR) {
     return { badge: "Appointment cancelled", happened: "Arrival entered in error" };
   }
   if (f.appointmentStatus === "cancelled") return { badge: "Appointment cancelled", happened: "Appointment cancelled" };
   // Arrived, but the visit was closed without a consultation (Left Without Being Seen).
-  return { badge: "Not seen, book again", happened: "Arrived, not seen" };
+  return { badge: "Not seen", happened: "Arrived, not seen" };
 }
 
-/** The stored status, then whatever is derived from it: overdue, booked late, appointment lapsed. */
+/**
+ * The status as people read it, then what is derived: overdue, attended after
+ * the due day, an old appointment that lapsed. A follow-up attended by a later
+ * visit with the consultant reads Attended whatever was stored (Recommended,
+ * or an old Booked); an old Booked one still waiting reads Booked, so its
+ * history is not rewritten.
+ */
 export function FollowUpBadges({ f, now = new Date() }: { f: Row; now?: Date }) {
   const flags = followUpFlags(f, now);
   const status = f.status as FollowUpStatus;
   return (
     <span className="inline-flex flex-wrap items-center gap-[6px]">
-      {flags.lapsed && status === ATTENDED ? (
+      {flags.seenByVisit ? (
+        <Badge tone={FOLLOW_UP_TONE.attended} dot>
+          {FOLLOW_UP_STATUS.attended}
+        </Badge>
+      ) : flags.lapsed && status === ATTENDED ? (
         <Badge tone="neutral" dot>
           {lapsedLabel(f).happened}
         </Badge>
@@ -76,35 +87,41 @@ export function FollowUpBadges({ f, now = new Date() }: { f: Row; now?: Date }) 
   );
 }
 
-/** What became of it, in one line: the appointment, the visit, or the reason it was withdrawn. */
-export function FollowUpOutcome({ f, canOpenAppointments }: { f: Row; canOpenAppointments: boolean }) {
+/**
+ * What became of it, in one line: the visit that attended it, the old
+ * appointment (read only: the Appointments screens are retired), or the reason
+ * it was withdrawn.
+ */
+export function FollowUpOutcome({ f }: { f: Row }) {
+  const flags = followUpFlags(f);
   const appt =
-    f.appointmentId && f.appointmentSlotAt ? (
-      canOpenAppointments ? (
-        <Link href={`/appointments/${f.appointmentId}`} className="font-medium text-accent hover:underline">
-          {fmtDateTime(f.appointmentSlotAt)}
-        </Link>
-      ) : (
-        <span className="font-medium text-ink">{fmtDateTime(f.appointmentSlotAt)}</span>
-      )
-    ) : null;
+    f.appointmentId && f.appointmentSlotAt ? <span className="font-medium text-ink">{fmtDateTime(f.appointmentSlotAt)}</span> : null;
   const apptStatus = f.appointmentStatus
     ? APPOINTMENT_STATUS[f.appointmentStatus as keyof typeof APPOINTMENT_STATUS] ?? f.appointmentStatus
     : null;
 
+  if (flags.seenByVisit && f.seenAt) {
+    return (
+      <span className="text-ink-2">
+        Attended at the OPD visit of {fmtDate(f.seenAt)}
+        {appt && <span className="text-ink-3"> · earlier appointment {appt}</span>}
+      </span>
+    );
+  }
   switch (f.status) {
     case "recommended":
-      return <span className="text-ink-3">Not booked yet</span>;
+      return <span className="text-ink-3">Awaiting a visit with the consultant</span>;
     case "booked":
       return (
         <span className="text-ink-2">
           Appointment {appt}
           {apptStatus && <span className="text-ink-3"> · {apptStatus}</span>}
+          {flags.awaitingVisit && <span className="text-ink-3"> · awaiting a visit with the consultant</span>}
         </span>
       );
     case "attended":
       // Arrived, but the visit was closed without a consultation: say what happened.
-      if (followUpFlags(f).lapsed) {
+      if (flags.lapsed) {
         return (
           <span className="text-ink-2">
             {lapsedLabel(f).happened}
@@ -138,19 +155,11 @@ const CANCEL_SUGGESTIONS = [
 ];
 
 /**
- * Withdraw an open follow-up. The reason is free text (suggestions offered) and
- * required. `returnTo` brings the user back to the screen they cancelled from.
+ * Withdraw a follow-up still awaiting the patient. The reason is free text
+ * (suggestions offered) and required. `returnTo` brings the user back to the
+ * screen they cancelled from.
  */
-export function CancelFollowUpForm({
-  followUpId,
-  returnTo,
-  booked,
-}: {
-  followUpId: number;
-  returnTo: string;
-  /** Booked: say that the appointment itself stays. */
-  booked: boolean;
-}) {
+export function CancelFollowUpForm({ followUpId, returnTo }: { followUpId: number; returnTo: string }) {
   const listId = `follow-up-cancel-reasons-${followUpId}`;
   const inputId = `follow-up-cancel-reason-${followUpId}`;
   return (
@@ -173,17 +182,12 @@ export function CancelFollowUpForm({
             ))}
           </datalist>
         </div>
-        {/* An outline danger button, as Cancel Appointment (UI-14): final, but not the loudest control on the screen. */}
+        {/* An outline danger button (UI-14): final, but not the loudest control on the screen. */}
         <SubmitButton variant="danger-outline">
           <XCircle size={15} strokeWidth={2} />
           Cancel Follow-up
         </SubmitButton>
       </div>
-      {booked && (
-        <p className="mt-[8px] text-[12px] leading-[16px] text-ink-3">
-          The appointment it is booked for stays in the diary. Cancel it on the appointment if the slot should be freed.
-        </p>
-      )}
     </form>
   );
 }
@@ -192,12 +196,10 @@ export function CancelFollowUpForm({
 export function FollowUpHistoryTable({
   rows,
   now = new Date(),
-  canOpenAppointments,
   canOpenFollowUps,
 }: {
   rows: FollowUpRow[];
   now?: Date;
-  canOpenAppointments: boolean;
   canOpenFollowUps: boolean;
 }) {
   // The patient record's tab is full width: a table from 860px of card (a 1024 window gives it about 900px),
@@ -246,7 +248,7 @@ export function FollowUpHistoryTable({
               </td>
               <td role="cell" data-label="Outcome" className={cn(S.cell, S.labelled, top, "text-[13px]")}>
                 <span className="block max-w-[300px]">
-                  <FollowUpOutcome f={f} canOpenAppointments={canOpenAppointments} />
+                  <FollowUpOutcome f={f} />
                 </span>
               </td>
               <td role="cell" data-label="Recommended" className={cn(S.cell, S.labelled, top, "text-[13px] text-ink-3")}>

@@ -16,7 +16,7 @@ import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { InpatientNotice } from "@/components/inpatient-notice";
-import { FormFooter, PatientPicker } from "../../appointments/_lib/scheduling-ui";
+import { FormFooter, PatientPicker } from "@/components/scheduling-ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { readCasualtyComplaint } from "@/lib/casualty-draft";
 import { parseId } from "@/lib/ids";

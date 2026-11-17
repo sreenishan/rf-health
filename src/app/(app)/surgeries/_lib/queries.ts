@@ -17,7 +17,7 @@ import {
   type InvestigationLink,
   type SurgeryStatus,
 } from "@/lib/surgery";
-import { addDays, startOfDay } from "@/app/(app)/appointments/_lib/scheduling";
+import { addDays, startOfDay } from "@/lib/scheduling";
 import { LAB_STAGE_TONE, labRows } from "@/app/(app)/lab/_lib/queries";
 import { addendaFor, radiologyRows } from "@/app/(app)/radiology/_lib/queries";
 

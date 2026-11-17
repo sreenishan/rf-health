@@ -1,46 +1,57 @@
-import { aliasedTable, and, asc, desc, eq, gte, ilike, inArray, isNull, lt, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { aliasedTable, and, asc, desc, eq, gte, ilike, inArray, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { appUser, appointment, consultant, db, encounter, first, followUp, patient } from "@/lib/db";
 import type { EncounterStatus } from "@/lib/constants";
 import type { Tone } from "@/components/ui/badge";
 import { CLOSED_VISIT_STATUSES, isClosedVisit } from "@/lib/visit-closure";
-import {
-  CANCELLED,
-  NO_SHOW,
-  addDays,
-  isoDate,
-  startOfDay,
-  withParams,
-  type AppointmentStatus,
-} from "@/app/(app)/appointments/_lib/scheduling";
+import { CANCELLED, NO_SHOW, addDays, isoDate, startOfDay, type AppointmentStatus } from "@/lib/scheduling";
 
 /**
  * Follow-up management: one vocabulary and one set of queries for the
- * consultation screen, the worklist, the patient record, the booking form and
- * the dashboard, so "overdue" means the same thing everywhere.
+ * consultation screen, the worklist, the patient record and the dashboards,
+ * so "overdue" and "attended" mean the same thing everywhere.
  *
- * Lifecycle, forward-only:
- *   recommended  the consultant asked for a review; nothing booked yet
- *   booked       an appointment holds it (`appointmentId`)
- *   attended     that appointment's patient arrived at the desk
- *   cancelled    withdrawn from recommended, booked or lapsed, with a reason
+ * Patient appointments were retired on 17 Nov 2026 (hospital feedback step 2,
+ * owner decision): a follow-up is no longer booked. The patient comes in
+ * person, the front desk books an OPD visit (bookOpdVisit), and the follow-up
+ * counts as ATTENDED by itself:
  *
- * One owner-approved exception to forward-only (docs/CONVENTIONS.md): an
- * attended follow-up whose visit was then closed as Entered in Error or Left
- * Without Being Seen goes back to booked when the review is booked again
- * (`linkFollowUp`), with an audit row naming the closed visit and its reason.
+ *   A follow-up is attended by a visit when the patient has an OPD visit with
+ *   the same consultant that started after the follow-up was recommended
+ *   (`follow_up.created_at`), other than the consultation that recommended it,
+ *   and not closed without a consultation (Entered in Error, Left Without
+ *   Being Seen). The earliest such visit's start is its `seenAt`.
+ *
+ * Why "after it was recommended" and not "on or after the due day": that is
+ * how the data model always worked. A follow-up was kept by an appointment on
+ * whatever day the desk booked, and attended at its arrival, before the due
+ * day or after it; the due day decides only "overdue" and "after the due day"
+ * (late). A patient who comes back early to the same consultant has had the
+ * review, and the desk is not left calling them.
+ *
+ * Computed when read, never written (no write to follow_up, no new lock in
+ * bookOpdVisit): a visit booked at the desk, or a casualty arrival with the
+ * same consultant, counts the moment it exists; a visit later closed as
+ * Entered in Error or Left Without Being Seen stops counting by itself, so
+ * the follow-up is back on the list with nothing to undo. (This replaces the
+ * owner-approved "Attended back to Booked" exception, which only a new
+ * appointment could trigger.)
+ *
+ * Stored lifecycle, forward-only (rows from before 17 Nov 2026 keep reading):
+ *   recommended  the consultant asked for a review
+ *   booked       (old rows only) an appointment held it (`appointmentId`)
+ *   attended     (old rows only) that appointment's patient arrived at the desk
+ *   cancelled    withdrawn with a reason
  *
  * Derived, never stored:
- *   lapsed    booked or attended, but its appointment was cancelled or missed,
- *             or the visit that appointment opened was closed without a
- *             consultation (Entered in Error, Left Without Being Seen): the
- *             consultant's review never happened. It needs booking again, and
- *             the booking form accepts it (the follow-up is booked on the new
- *             appointment, with an audit row). The stored row is not rewritten
- *             when the appointment or the visit ends that way.
- *   to book   recommended, or lapsed. These are the worklist's first three tabs.
- *   overdue   to book, and due before today.
- *   late      booked for an appointment on a day after the due day.
+ *   lapsed    booked or attended, but its old appointment was cancelled or
+ *             missed, or the visit that appointment opened was closed without
+ *             a consultation: the review never happened.
+ *   attended  stored attended (not lapsed), or attended by a visit (above).
+ *   awaiting  recommended, booked or lapsed, and not attended by a visit:
+ *             the worklist's first three tabs, by due day.
+ *   overdue   awaiting, and due before today.
+ *   late      attended on a day after the due day.
  */
 
 export const FOLLOW_UP_STATUS = {
@@ -56,7 +67,7 @@ export const FU_BOOKED = "booked" satisfies FollowUpStatus;
 export const ATTENDED = "attended" satisfies FollowUpStatus;
 export const FU_CANCELLED = "cancelled" satisfies FollowUpStatus;
 
-/** Still open: can be booked (or is) and can be cancelled. A lapsed follow-up is open too (`followUpFlags`). */
+/** Stored statuses still open (awaiting the patient unless a visit attended them). A lapsed follow-up is open too. */
 export const OPEN_FOLLOW_UP: FollowUpStatus[] = [RECOMMENDED, FU_BOOKED];
 
 export const FOLLOW_UP_TONE: Record<FollowUpStatus, Tone> = {
@@ -94,9 +105,6 @@ export const RECORDABLE_STAGES: EncounterStatus[] = ["in_consultation", "consult
 /** "Due in" choices on the consultation screen, in days. */
 export const DUE_PRESETS = [7, 14, 30] as const;
 
-/** The reason a front-desk booking carries when it comes from a follow-up. */
-export const FOLLOW_UP_REASON = "Follow-up review";
-
 /* ── Days ────────────────────────────────────────────────────────────────── */
 
 /** `YYYY-MM-DD` as a local midnight, or undefined (unlike parseIsoDate, no fallback to today). */
@@ -117,40 +125,68 @@ type Windows = ReturnType<typeof followUpWindows>;
 
 /* ── Worklist views ──────────────────────────────────────────────────────── */
 
+/** The worklist's tabs. "Booked" went with the appointments (17 Nov 2026); "Attended" took its place. */
 export const FOLLOW_UP_VIEWS = {
   overdue: "Overdue",
   week: "Due this week",
   upcoming: "Upcoming",
-  booked: "Booked",
+  attended: "Attended",
   all: "All",
 } as const;
 export type FollowUpView = keyof typeof FOLLOW_UP_VIEWS;
 
 /**
- * The visit the follow-up's appointment opened on arrival (not the visit the
- * follow-up was recorded at), left-joined after the appointment wherever the
- * conditions below are used.
+ * The visit the follow-up's (old) appointment opened on arrival (not the visit
+ * the follow-up was recorded at), left-joined after the appointment wherever
+ * the conditions below are used.
  */
 const appointmentVisit = alias(encounter, "follow_up_visit");
 
 /**
  * Booked or attended, but its appointment was cancelled or missed, or the visit
  * it opened was closed without a consultation (see `appointmentLapsed`). Needs
- * the appointment and appointment-visit joins.
+ * the appointment and appointment-visit joins. Never null (a row with no
+ * appointment is simply not lapsed).
  */
-const lapsedSql: SQL = and(
+const lapsedSql: SQL = sql`coalesce(${and(
   inArray(followUp.status, LAPSABLE),
   or(inArray(appointment.status, LAPSED_APPOINTMENT), inArray(appointmentVisit.status, CLOSED_VISIT_STATUSES))
-)!;
+)}, false)`;
+
+const closedList = sql.join(
+  CLOSED_VISIT_STATUSES.map((c) => sql`${c}`),
+  sql`, `
+);
+
+/**
+ * When a visit attended the follow-up: the start of the patient's earliest OPD
+ * visit with the follow-up's consultant that began after it was recommended,
+ * other than the consultation that recommended it, and not closed without a
+ * consultation; null when there is none. Read for the follow_up row of the
+ * outer query (the rule is in this module's header).
+ */
+const seenAtSql = sql<Date | null>`(select min(sv.started_at) from ${encounter} sv where sv.patient_id = ${followUp.patientId} and sv.consultant_id = ${followUp.consultantId} and sv.type = 'opd' and sv.id <> ${followUp.encounterId} and sv.started_at > ${followUp.createdAt} and sv.status not in (${closedList}))`.mapWith(
+  followUp.createdAt
+);
+
+/** Attended by a visit (and not cancelled). */
+const seenByVisitSql: SQL = and(ne(followUp.status, FU_CANCELLED), sql`${seenAtSql} is not null`)!;
+
+/** Attended: at an old appointment's arrival (not lapsed), or by a visit. Needs the appointment joins. */
+const attendedSql: SQL = or(and(eq(followUp.status, ATTENDED), sql`not ${lapsedSql}`), seenByVisitSql)!;
+
+/** Still waiting for the patient: recommended, booked or lapsed, and no visit has attended it. */
+const awaitingSql: SQL = and(or(inArray(followUp.status, OPEN_FOLLOW_UP), lapsedSql), sql`${seenAtSql} is null`)!;
 
 /** The database or a transaction: anything that can run a select. */
 type Reader = Pick<typeof db, "select">;
 
 /**
  * Does this visit already have an open follow-up: recommended, booked, or
- * lapsed (back on the to-book list, and booked again as itself)? A visit has at
- * most one (follow_up_encounter_open_uniq), so a second one is refused while
- * any of these exists. `exceptId` leaves one follow-up out of the check.
+ * lapsed, by its STORED status (a visit has at most one recommended or booked
+ * row, follow_up_encounter_open_uniq, whatever later visit attended it)? So a
+ * second one is refused while any of these exists. `exceptId` leaves one
+ * follow-up out of the check.
  */
 export async function hasOpenFollowUp(reader: Reader, encounterId: number, exceptId?: number): Promise<boolean> {
   const row = await reader
@@ -169,26 +205,16 @@ export async function hasOpenFollowUp(reader: Reader, encounterId: number, excep
   return !!row;
 }
 
-/** Recommended, or lapsed. Needs the appointment and appointment-visit joins. */
-const toBook: SQL = or(eq(followUp.status, RECOMMENDED), lapsedSql)!;
-
-/** Booked, with the appointment still standing and its visit, if any, not closed without a consultation. */
-const bookedLive: SQL = and(
-  eq(followUp.status, FU_BOOKED),
-  notInArray(appointment.status, LAPSED_APPOINTMENT),
-  or(isNull(appointmentVisit.id), notInArray(appointmentVisit.status, CLOSED_VISIT_STATUSES))
-)!;
-
 function viewWhere(view: FollowUpView, w: Windows): SQL | undefined {
   switch (view) {
     case "overdue":
-      return and(toBook, lt(followUp.dueOn, w.today));
+      return and(awaitingSql, lt(followUp.dueOn, w.today));
     case "week":
-      return and(toBook, gte(followUp.dueOn, w.today), lt(followUp.dueOn, w.weekEnd));
+      return and(awaitingSql, gte(followUp.dueOn, w.today), lt(followUp.dueOn, w.weekEnd));
     case "upcoming":
-      return and(toBook, gte(followUp.dueOn, w.weekEnd));
-    case "booked":
-      return bookedLive;
+      return and(awaitingSql, gte(followUp.dueOn, w.weekEnd));
+    case "attended":
+      return attendedSql;
     case "all":
       return undefined;
   }
@@ -234,10 +260,10 @@ export async function countFollowUps(now: Date = new Date(), filters: FollowUpFi
   const row = await db
     .select({
       overdue: countWhere(viewWhere("overdue", w)),
-      dueToday: countWhere(and(toBook, gte(followUp.dueOn, w.today), lt(followUp.dueOn, w.tomorrow))),
+      dueToday: countWhere(and(awaitingSql, gte(followUp.dueOn, w.today), lt(followUp.dueOn, w.tomorrow))),
       week: countWhere(viewWhere("week", w)),
       upcoming: countWhere(viewWhere("upcoming", w)),
-      booked: countWhere(viewWhere("booked", w)),
+      attended: countWhere(viewWhere("attended", w)),
       all: countWhere(undefined),
     })
     .from(followUp)
@@ -250,13 +276,13 @@ export async function countFollowUps(now: Date = new Date(), filters: FollowUpFi
     dueToday: row?.dueToday ?? 0,
     week: row?.week ?? 0,
     upcoming: row?.upcoming ?? 0,
-    booked: row?.booked ?? 0,
+    attended: row?.attended ?? 0,
     all: row?.all ?? 0,
   };
 }
 
 /**
- * For the dashboard. Follow-ups still to be booked: past their due day
+ * For the dashboard. Follow-ups still awaiting the patient: past their due day
  * (`overdue`, the worklist's Overdue tab), due today (`dueToday`), and due in
  * the seven days from today (`dueThisWeek`, the Due this week tab; it includes
  * today's). Computed by the same conditions as /follow-ups.
@@ -288,14 +314,16 @@ const ROW = {
   appointmentId: followUp.appointmentId,
   appointmentSlotAt: appointment.slotAt,
   appointmentStatus: appointment.status,
-  /** The status of the visit the appointment opened on arrival, if it has. */
+  /** The status of the visit the old appointment opened on arrival, if it has. */
   appointmentVisitStatus: appointmentVisit.status,
+  /** When a later visit with the consultant attended it (see the header), or null. */
+  seenAt: seenAtSql,
   visitAt: encounter.startedAt,
   createdByName: creator.name,
 };
 
-function rowsQuery() {
-  return db
+function rowsQuery(reader: Reader = db) {
+  return reader
     .select(ROW)
     .from(followUp)
     .innerJoin(patient, eq(patient.id, followUp.patientId))
@@ -318,11 +346,9 @@ export async function listFollowUps(opts: {
 }) {
   const w = followUpWindows(opts.now);
   const order =
-    opts.view === "booked"
-      ? [asc(appointment.slotAt), asc(followUp.id)]
-      : opts.view === "all"
-        ? [desc(followUp.dueOn), desc(followUp.id)]
-        : [asc(followUp.dueOn), asc(followUp.id)];
+    opts.view === "attended" || opts.view === "all"
+      ? [desc(followUp.dueOn), desc(followUp.id)]
+      : [asc(followUp.dueOn), asc(followUp.id)];
   return await rowsQuery()
     .where(and(viewWhere(opts.view, w), filterWhere(opts.filters)))
     .orderBy(...order)
@@ -337,13 +363,9 @@ export async function followUpsForPatient(patientId: number) {
     .orderBy(desc(followUp.createdAt), desc(followUp.id));
 }
 
-export async function followUpById(id: number) {
-  return await rowsQuery().where(eq(followUp.id, id)).then(first);
-}
-
-/** The follow-up an appointment was booked for, if any. */
-export async function followUpForAppointment(appointmentId: number) {
-  return await rowsQuery().where(eq(followUp.appointmentId, appointmentId)).then(first);
+/** One follow-up, read by the database or inside a transaction (cancelFollowUp reads it under its row lock). */
+export async function followUpById(id: number, reader: Reader = db) {
+  return await rowsQuery(reader).where(eq(followUp.id, id)).then(first);
 }
 
 /* ── Derived state ───────────────────────────────────────────────────────── */
@@ -354,42 +376,39 @@ type Derivable = {
   appointmentStatus: string | null;
   appointmentVisitStatus: string | null;
   appointmentSlotAt: Date | null;
+  seenAt: Date | null;
 };
 
 export function followUpFlags(f: Derivable, now: Date = new Date()) {
   const { today } = followUpWindows(now);
-  const lapsed =
+  const lapsedAppointment =
     (LAPSABLE as string[]).includes(f.status) && appointmentLapsed(f.appointmentStatus, f.appointmentVisitStatus);
-  const needsBooking = f.status === RECOMMENDED || lapsed;
+  const attendedAtArrival = f.status === ATTENDED && !lapsedAppointment;
+  const seenByVisit = f.status !== FU_CANCELLED && !attendedAtArrival && !!f.seenAt;
+  const attended = attendedAtArrival || seenByVisit;
+  const awaitingVisit = !attended && ((OPEN_FOLLOW_UP as string[]).includes(f.status) || lapsedAppointment);
+  const attendedOn = seenByVisit ? f.seenAt : attendedAtArrival ? f.appointmentSlotAt : null;
   return {
-    // A lapsed follow-up is back on the to-book list, so it can be cancelled too.
-    open: (OPEN_FOLLOW_UP as string[]).includes(f.status) || lapsed,
-    lapsed,
-    needsBooking,
-    overdue: needsBooking && f.dueOn.getTime() < today.getTime(),
-    late:
-      f.status === FU_BOOKED &&
-      !lapsed &&
-      !!f.appointmentSlotAt &&
-      startOfDay(f.appointmentSlotAt).getTime() > f.dueOn.getTime(),
+    /** Still waiting for the patient, so it can be cancelled too. */
+    open: awaitingVisit,
+    /** Its old appointment came to nothing and no visit has attended it since. */
+    lapsed: lapsedAppointment && !seenByVisit,
+    awaitingVisit,
+    attended,
+    /** Attended by a later visit with the consultant (not at an old appointment's arrival). */
+    seenByVisit,
+    /** The day it was attended, if it was. */
+    attendedOn,
+    overdue: awaitingVisit && f.dueOn.getTime() < today.getTime(),
+    late: attended && !!attendedOn && startOfDay(attendedOn).getTime() > f.dueOn.getTime(),
   };
 }
 
 /**
- * The booking form, filled in for this follow-up: its patient, its consultant,
- * its due day (or today, if that has passed: a slot in the past cannot be kept).
- * The reason is filled in by the form itself, so no free text rides in the URL.
+ * Book OPD Visit for this follow-up's patient with its consultant: the front
+ * desk's next step when the patient is at the counter. Nothing is booked
+ * ahead; the patient joins today's queue.
  */
-export function followUpBookHref(
-  f: { id: number; patientId: number; consultantId: number; dueOn: Date },
-  now: Date = new Date()
-): string {
-  const { today } = followUpWindows(now);
-  const day = f.dueOn.getTime() < today.getTime() ? today : f.dueOn;
-  return withParams("/appointments/new", {
-    patientId: f.patientId,
-    consultantId: f.consultantId,
-    date: isoDate(day),
-    followUpId: f.id,
-  });
+export function followUpVisitHref(f: { patientId: number; consultantId: number; department: string }): string {
+  return `/patients/${f.patientId}/book-opd?department=${encodeURIComponent(f.department)}&consultantId=${f.consultantId}`;
 }

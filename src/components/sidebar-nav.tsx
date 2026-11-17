@@ -45,7 +45,7 @@ export function activeItem(items: NavItem[], pathname: string): NavItem | undefi
  */
 const ADMIN_GROUPS: { label: string; hrefs: string[] }[] = [
   { label: "Overview", hrefs: ["/dashboard", "/reports"] },
-  { label: "Front Desk", hrefs: ["/patients", "/appointments", "/follow-ups", "/opd", "/emergency", "/beds"] },
+  { label: "Front Desk", hrefs: ["/patients", "/calendar", "/follow-ups", "/opd", "/emergency", "/beds"] },
   { label: "Clinical Services", hrefs: ["/surgeries", "/lab", "/radiology", "/pharmacy", "/pharmacy/indents"] },
   // The consents dashboard sits with the records (Phase 8, B6).
   { label: "Finance & Records", hrefs: ["/billing", "/insurance", "/mrd", "/consents"] },

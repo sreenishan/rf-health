@@ -1,19 +1,16 @@
 import Link from "next/link";
 import { isSiteAssetPath } from "@/lib/asset-path";
 import { notFound } from "next/navigation";
-import { CalendarCheck, CalendarPlus, LogIn } from "lucide-react";
+import { CalendarPlus } from "lucide-react";
 import { and, asc, eq, gte, lt, notInArray, sql } from "drizzle-orm";
 import { db, patient, consultant, encounter, payer, first } from "@/lib/db";
 import { bookOpdVisit } from "@/app/actions/patients";
-import { markArrived } from "@/app/actions/scheduling";
 import { PatientHeader } from "@/components/patient-header";
 import { InpatientNotice } from "@/components/inpatient-notice";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Field, FieldGrid, Select } from "@/components/ui/field";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { CardLink } from "@/components/ui/card";
 import { Notice } from "@/components/ui/notice";
 import { Progress } from "@/components/ui/progress";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -21,10 +18,12 @@ import { canAct } from "@/lib/action-roles";
 import { ENCOUNTER_STATUS, ENCOUNTER_STATUS_ORDER } from "@/lib/constants";
 import { activeConsultants, specialtiesByConsultant } from "@/lib/consultant-specialties";
 import { bookableSpecialties } from "@/lib/specialties";
-import { awaitingAppointmentsToday, describeVisit, openVisitsToday } from "@/lib/open-visits";
+import { describeVisit, openVisitsToday } from "@/lib/open-visits";
 import { CLOSED_VISIT_STATUSES } from "@/lib/visit-closure";
-import { AppointmentBadge, ChoiceChips, FormFooter } from "@/app/(app)/appointments/_lib/scheduling-ui";
-import { cn, fmtDate, fmtTime } from "@/lib/utils";
+import { ChoiceChips, FormFooter } from "@/components/scheduling-ui";
+import { doctorStatusesNow } from "@/lib/calendar-data";
+import { DoctorStatusBadge } from "@/app/(app)/calendar/_components/calendar-ui";
+import { fmtDate } from "@/lib/utils";
 import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
 import { BackLink } from "@/components/back-link";
@@ -71,8 +70,6 @@ export default async function BookOpdPage({
     payerId?: string;
     /** Refused: this open visit is with the same consultant. */
     openVisit?: string;
-    /** Refused: this appointment today is with the same consultant. */
-    appointment?: string;
     /** Held back: a visit with another consultant is open; confirm a second one. */
     confirmSecond?: string;
   }>;
@@ -178,27 +175,21 @@ export default async function BookOpdPage({
   const deptLoad = doctors.reduce((n, c) => n + (loadToday.get(c.id) ?? 0), 0);
 
   // Same-day visits (owner decision, see @/lib/open-visits): the visits this
-  // patient already has open today, and today's appointments still waiting.
-  const [openVisits, appointmentsToday] = await Promise.all([
+  // patient already has open today. And each consultant's calendar status now
+  // ("In a meeting until 3:30 pm", "On leave today"): informational only, it
+  // never stops a booking (hospital feedback step 2, 17 Nov 2026). A patient
+  // who phoned ahead joins the queue like everyone else (no appointment).
+  const [openVisits, statuses] = await Promise.all([
     openVisitsToday(p.id, db, now),
-    awaitingAppointmentsToday(p.id, db, now),
+    doctorStatusesNow(now, doctors.map((c) => c.id)),
   ]);
-  const canArrive = canAct(user.role, "markArrived");
-  const appointmentWith = new Map(appointmentsToday.map((a) => [a.consultantId, a]));
 
-  // Back from a refused booking: the consultant and payer chosen come back
-  // selected. A consultant the patient has an appointment with today is not
-  // offered for a walk-in (bookOpdVisit refuses it): that appointment is marked
-  // arrived instead, so it is never the one selected.
-  const walkInWith = (c: { id: number }) => !appointmentWith.has(c.id);
-  const chosenConsultant =
-    doctors.find((c) => String(c.id) === sp.consultantId && walkInWith(c)) ?? doctors.find(walkInWith);
+  // Back from a refused booking: the consultant and payer chosen come back selected.
+  const chosenConsultant = doctors.find((c) => String(c.id) === sp.consultantId) ?? doctors[0];
   const chosenPayer = payers.find((x) => String(x.id) === sp.payerId) ?? defaultPayer;
 
   // Refused: the visit still open with the consultant that was chosen.
   const refusedBy = openVisits.find((v) => String(v.id) === sp.openVisit);
-  // Refused: today's appointment with the consultant that was chosen.
-  const refusedForAppointment = appointmentsToday.find((a) => String(a.id) === sp.appointment);
   // Held back for confirmation: the open visits with other consultants. Not
   // shown when one with the chosen consultant is open (that is refused anyway).
   const othersOpen =
@@ -222,82 +213,9 @@ export default async function BookOpdPage({
       <InpatientNotice
         patientId={p.id}
         patientName={p.name}
-        consequence="A walk-in visit booked here, or an appointment marked arrived, opens a separate OPD visit beside the inpatient stay. Check with the ward before sending the patient to the clinic."
+        consequence="A visit booked here opens a separate OPD visit beside the inpatient stay. Check with the ward before sending the patient to the clinic."
         className="mb-[20px]"
       />
-
-      {/* ── Today's appointment ─────────────────────────────────────────────
-          A patient with an appointment today reports for it: arrival opens
-          (or joins) the visit with that consultant. Shown first so the desk
-          does not book a walk-in visit beside it. */}
-      {appointmentsToday.length > 0 && (
-        <Panel
-          className="mb-[20px]"
-          bodyClassName="p-0"
-          title={appointmentsToday.length === 1 ? "Appointment today" : "Appointments today"}
-        >
-          <ul className="divide-y divide-line">
-            {appointmentsToday.map((a) => (
-              <li
-                key={a.id}
-                className="flex flex-col gap-[14px] px-gutter-sm py-[16px] sm:px-gutter lg:flex-row lg:items-end lg:justify-between"
-              >
-                <div className="min-w-0">
-                  <p className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px] text-body text-ink">
-                    <span className="inline-flex items-center gap-[6px] font-semibold tnum">
-                      <CalendarCheck size={15} strokeWidth={2} aria-hidden className="shrink-0 text-ink-3" />
-                      {fmtTime(a.slotAt)}
-                    </span>
-                    {/* One run of text, the dot held to the name by a no-break
-                        space: on a phone the department wraps under it, never
-                        a line that starts with the dot. */}
-                    <span>
-                      with {a.consultantName}
-                      <span className="text-ink-3">{" "}· {a.department}</span>
-                    </span>
-                    <AppointmentBadge status={a.status} />
-                  </p>
-                  <p className="mt-[4px] text-label text-ink-3">
-                    {canArrive
-                      ? `${p.name} is booked with ${a.consultantName} today. Mark the appointment arrived rather than booking a walk-in visit with ${a.consultantName}.`
-                      : `${p.name} is booked with ${a.consultantName} today. The front desk marks the appointment arrived.`}
-                  </p>
-                  <CardLink href={`/appointments/${a.id}`} className="-ml-[8px] mt-[2px]">
-                    Open appointment
-                  </CardLink>
-                </div>
-                {canArrive && (
-                  <form action={markArrived} className="flex flex-col gap-[8px] md:flex-row md:items-end">
-                    <input type="hidden" name="appointmentId" value={a.id} />
-                    <label className="block min-w-0 md:w-[300px]">
-                      <span className="mb-[6px] block text-label font-medium text-ink-2">Arrival billed to</span>
-                      {/* No payer is chosen for the clerk (UI-B2-PREFILL, UI-14). */}
-                      <Select name="payerId" required defaultValue="">
-                        <option value="" disabled>
-                          Choose a payer…
-                        </option>
-                        {payers.map((x) => (
-                          <option key={x.id} value={x.id}>
-                            {payerLabel(x)}
-                          </option>
-                        ))}
-                      </Select>
-                    </label>
-                    <SubmitButton
-                      variant="secondary"
-                      className="shrink-0"
-                      aria-label={`Mark arrived for the ${fmtTime(a.slotAt)} appointment with ${a.consultantName}`}
-                    >
-                      <LogIn size={15} strokeWidth={2} aria-hidden />
-                      Mark Arrived
-                    </SubmitButton>
-                  </form>
-                )}
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
 
       <form action={bookOpdVisit}>
         {/* Pressing Enter submits the form's first submit button. Keep that the
@@ -326,26 +244,6 @@ export default async function BookOpdPage({
             <p className="mt-[2px]">
               Open visit: {describeVisit(refusedBy)}. A second visit with the same consultant is not opened, so
               nothing was booked.
-            </p>
-          </Notice>
-        )}
-
-        {/* Refused: the patient has an appointment today with the consultant chosen. */}
-        {refusedForAppointment && !refusedBy && (
-          <Notice
-            tone="critical"
-            role="alert"
-            className="mb-[20px]"
-            title={
-              <>
-                Not booked: {p.name} has a {fmtTime(refusedForAppointment.slotAt)} appointment with{" "}
-                {refusedForAppointment.consultantName} today
-              </>
-            }
-          >
-            <p className="mt-[2px]">
-              A walk-in visit with the same consultant is not booked beside it, so nothing was booked. Mark the
-              appointment arrived instead; arrival opens the visit and keeps the appointment on record.
             </p>
           </Notice>
         )}
@@ -426,19 +324,15 @@ export default async function BookOpdPage({
               {doctors.map((c) => {
                 const inputId = `consultant-${c.id}`;
                 const booked = loadToday.get(c.id) ?? 0;
-                // Booked with this consultant today: not offered for a walk-in.
-                const hasAppointment = appointmentWith.has(c.id);
+                // Their calendar now (a meeting, surgery, leave, rounds): shown, never a refusal.
+                const status = statuses.get(c.id);
                 return (
                   // The whole row is the control: every cell is a <label> for
                   // the radio, and the checked row takes the accent ground plus
                   // a left marker so the selection is unmistakable. The labels
                   // are at least 48px tall, never exactly: a qualification that
                   // wraps on a tablet grows its row instead of running over the next.
-                  <TR
-                    key={c.id}
-                    clickable={!hasAppointment}
-                    className={cn("relative has-[:checked]:bg-accent-soft", hasAppointment && "[&_label]:cursor-default")}
-                  >
+                  <TR key={c.id} clickable className="relative has-[:checked]:bg-accent-soft">
                     <TD className="relative pr-0">
                       <input
                         id={inputId}
@@ -446,7 +340,6 @@ export default async function BookOpdPage({
                         name="consultantId"
                         value={c.id}
                         required
-                        disabled={hasAppointment}
                         defaultChecked={c.id === chosenConsultant?.id}
                         className="peer h-[16px] w-[16px] accent-accent align-middle"
                       />
@@ -475,14 +368,10 @@ export default async function BookOpdPage({
                           <span className="block text-body font-semibold text-ink">{c.name}</span>
                           <span className="block text-label text-ink-2 sm:hidden">{c.qualification}</span>
                           <span className="block font-mono text-label tnum text-ink-3 sm:hidden">{c.regNo}</span>
-                          {/* Booked with this consultant today: arrive the appointment (above) instead. The badge
-                              sits under the name, never beside it, so it adds no width to the column and the table
-                              stays inside its box on a phone and at 1024 with the rail kept open (screen fixes). */}
-                          {hasAppointment && (
-                            <span className="mt-[4px] flex">
-                              <Badge tone="neutral">Appointment {fmtTime(appointmentWith.get(c.id)!.slotAt)}</Badge>
-                            </span>
-                          )}
+                          {/* The doctor's calendar status now, under the name (never beside it, so the column
+                              stays inside its box on a phone and at 1024 with the rail open). Informational: the
+                              doctor can still be booked, and the patient joins their queue. */}
+                          {status && <DoctorStatusBadge status={status} className="mt-[4px]" />}
                         </span>
                       </label>
                     </TD>

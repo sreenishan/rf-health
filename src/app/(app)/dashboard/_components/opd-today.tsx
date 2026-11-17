@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { CalendarCheck, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import { StatusBadge } from "@/components/ui/badge";
 import { HourBars } from "@/components/ui/charts";
 import { ENCOUNTER_STATUS, ENCOUNTER_STATUS_ORDER, STATUS_TONE, type EncounterStatus } from "@/lib/constants";
-import { ageSex, fmtTime } from "@/lib/utils";
-import { minutesSince } from "../../appointments/_lib/scheduling";
+import { ageSex } from "@/lib/utils";
+import { minutesSince } from "@/lib/scheduling";
 import type { OpdVisit } from "../../opd/_lib/queue";
 import { duration, hourLabel } from "../_lib/format";
 import { CardHeader, DashCard, DashEmpty, PanelLink, Progress, TextLink, TONE_FILL, type DashTone } from "./ui";
@@ -12,19 +12,10 @@ import { CardHeader, DashCard, DashEmpty, PanelLink, Progress, TextLink, TONE_FI
 /**
  * OPD today: the queue as the front desk sees it on /opd (the same rows, read
  * by the same query), how the day's arrivals spread across the clock, who is
- * still in the queue, and who is still to arrive. Always today, whatever
+ * still in the queue. (Nobody is booked ahead: patient appointments were
+ * retired on 17 Nov 2026, so there is no "still to arrive".) Always today, whatever
  * period the Activity section shows.
  */
-
-export type Upcoming = {
-  id: number;
-  slotAt: Date;
-  department: string;
-  reason: string | null;
-  patientName: string;
-  uhid: string;
-  consultantName: string;
-};
 
 const WAITING: EncounterStatus[] = ["waiting", "vitals_done"];
 const OPEN: EncounterStatus[] = ["waiting", "vitals_done", "in_consultation"];
@@ -51,15 +42,10 @@ function SubHead({ title, count, right }: { title: string; count?: number; right
 
 export function OpdToday({
   visits,
-  upcoming,
   now,
-  tomorrowStart,
 }: {
   visits: OpdVisit[];
-  upcoming: Upcoming[];
   now: Date;
-  /** Local midnight at the end of today: slots from here on are tomorrow's. */
-  tomorrowStart: Date;
 }) {
   const booked = visits.length;
   const counts = new Map<string, number>();
@@ -189,51 +175,6 @@ export function OpdToday({
         </>
       )}
 
-      <SubHead
-        title="Still to arrive"
-        count={upcoming.length}
-        right={
-          <Link
-            href="/appointments"
-            className="inline-flex min-h-[28px] items-center rounded-control px-[6px] text-label font-medium text-accent hover:bg-accent-soft active:bg-accent-soft/70 pointer-coarse:min-h-[40px]"
-          >
-            Appointments
-          </Link>
-        }
-      />
-      {upcoming.length === 0 ? (
-        <DashEmpty
-          icon={<CalendarCheck />}
-          title="Nobody still to arrive"
-          message="No booked appointment for the rest of today or tomorrow."
-        />
-      ) : (
-        <ul className="divide-y divide-line">
-          {upcoming.map((a) => {
-            const tomorrow = a.slotAt.getTime() >= tomorrowStart.getTime();
-            return (
-              <li key={a.id}>
-                <Link
-                  href={`/appointments/${a.id}`}
-                  className="focus-inset group flex items-start gap-[14px] px-gutter-sm py-[10px] hover:bg-surface-3 active:bg-surface-3 sm:gap-[16px] sm:px-gutter"
-                >
-                  <span className="w-[68px] shrink-0 pt-[1px] text-[13px] font-semibold leading-[18px] text-ink tnum">
-                    {tomorrow && <span className="block text-micro font-semibold uppercase tracking-[0.06em] text-ink-3">Tomorrow</span>}
-                    {fmtTime(a.slotAt)}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block break-words text-body font-medium text-ink group-hover:text-accent">{a.patientName}</span>
-                    <span className="block break-words text-[12px] leading-[17px] text-ink-2">{a.reason ?? "Reason not recorded"}</span>
-                    <span className="block break-words text-[12px] leading-[17px] text-ink-3">
-                      {a.consultantName} · {a.department}
-                    </span>
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
     </DashCard>
   );
 }

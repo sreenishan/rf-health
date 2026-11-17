@@ -2,30 +2,29 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, inArray } from "drizzle-orm";
-import { appointment, db, encounter, first, followUp } from "@/lib/db";
+import { and, eq } from "drizzle-orm";
+import { db, encounter, first, followUp } from "@/lib/db";
 import { authorize } from "@/lib/auth";
 import { flash } from "@/lib/flash";
 import { fmtDate } from "@/lib/utils";
 import {
   DUE_PRESETS,
   FU_CANCELLED,
-  LAPSABLE,
-  OPEN_FOLLOW_UP,
   RECOMMENDED,
   RECORDABLE_STAGES,
-  appointmentLapsed,
+  followUpById,
+  followUpFlags,
   followUpWindows,
   hasOpenFollowUp,
   parseDay,
 } from "@/lib/follow-up";
-import { addDays } from "@/app/(app)/appointments/_lib/scheduling";
+import { addDays } from "@/lib/scheduling";
 
 /**
  * Follow-up mutations: the consultant records one, the consultant or the front
- * desk cancels one. Booking a follow-up is part of booking the appointment
- * (`bookAppointment`) and attending it part of arrival (`markArrived`), each in
- * the same transaction as the appointment write, in `./scheduling`.
+ * desk cancels one. Nothing books a follow-up any more (patient appointments
+ * were retired on 17 Nov 2026): it counts as attended once the patient has a
+ * later OPD visit with the same consultant, read when shown (@/lib/follow-up).
  */
 
 const str = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
@@ -121,22 +120,20 @@ export async function recommendFollowUp(fd: FormData) {
   revalidatePath(back);
   revalidatePath("/follow-ups");
   revalidatePath(`/patients/${outcome.patientId}`);
-  await flash(`Follow-up recorded, due ${fmtDate(dueOn)}. The front desk can now book it.`);
+  await flash(`Follow-up recorded, due ${fmtDate(dueOn)}. It counts as attended when the patient next visits this consultant.`);
   redirect(back);
 }
 
 /**
- * Withdraw a follow-up that is still recommended or booked, or lapsed (booked
- * or attended for an appointment that came to nothing, see `appointmentLapsed`:
- * it is back on the to-book list). The reason is required and kept. A booked
- * follow-up's appointment is left as it is: the desk cancels that on the
- * appointment if the slot should be freed.
+ * Withdraw a follow-up still awaiting the patient: recommended, an old booked
+ * one, or lapsed (its old appointment came to nothing), and not yet attended
+ * by a later visit with the consultant (`followUpFlags` in @/lib/follow-up).
+ * The reason is required and kept. An old appointment it was booked for is
+ * left as it is.
  *
  * Decided in one transaction with the follow-up's row locked (SELECT ... FOR
- * UPDATE), so a booking or an arrival that would move it waits and then finds
- * it cancelled. A lapse is final (a cancelled or missed appointment and a
- * closed visit never reopen), so the appointment and its visit, read after the
- * lock, cannot stop being lapsed before the update.
+ * UPDATE), then read whole (its old appointment and any visit since) under
+ * that lock, so two cancellations at once change it once.
  */
 export async function cancelFollowUp(fd: FormData) {
   await authorize(["doctor", "front_desk"], "cancelFollowUp");
@@ -151,38 +148,23 @@ export async function cancelFollowUp(fd: FormData) {
   }
 
   const changed = await db.transaction(async (tx) => {
-    const fu = await tx
-      .select({
-        status: followUp.status,
-        patientId: followUp.patientId,
-        encounterId: followUp.encounterId,
-        appointmentId: followUp.appointmentId,
-      })
+    const locked = await tx
+      .select({ status: followUp.status })
       .from(followUp)
       .where(eq(followUp.id, followUpId))
       .for("update")
       .then(first);
-    if (!fu) return undefined;
-
-    let lapsed = false;
-    if ((LAPSABLE as string[]).includes(fu.status) && fu.appointmentId) {
-      const appt = await tx
-        .select({ status: appointment.status, visitStatus: encounter.status })
-        .from(appointment)
-        .leftJoin(encounter, eq(encounter.id, appointment.encounterId))
-        .where(eq(appointment.id, fu.appointmentId))
-        .then(first);
-      lapsed = !!appt && appointmentLapsed(appt.status, appt.visitStatus);
-    }
-    if (!(OPEN_FOLLOW_UP as string[]).includes(fu.status) && !lapsed) return undefined;
+    if (!locked) return undefined;
+    const fu = await followUpById(followUpId, tx);
+    if (!fu || !followUpFlags(fu).open) return undefined;
 
     const done = await tx
       .update(followUp)
       .set({ status: FU_CANCELLED, cancelReason: reason, statusAt: new Date() })
-      .where(and(eq(followUp.id, followUpId), eq(followUp.status, fu.status)))
+      .where(and(eq(followUp.id, followUpId), eq(followUp.status, locked.status)))
       .returning({ id: followUp.id })
       .then(first);
-    return done ? { ...fu, lapsed } : undefined;
+    return done ? { patientId: fu.patientId, encounterId: fu.encounterId } : undefined;
   });
 
   if (!changed) {
@@ -194,10 +176,6 @@ export async function cancelFollowUp(fd: FormData) {
   revalidatePath(`/follow-ups/${followUpId}`);
   revalidatePath(`/doctor/consult/${changed.encounterId}`);
   revalidatePath(`/patients/${changed.patientId}`);
-  await flash(
-    changed.appointmentId && !changed.lapsed
-      ? "Follow-up cancelled. Its appointment is still booked; cancel it on the appointment if the slot should be freed."
-      : "Follow-up cancelled."
-  );
+  await flash("Follow-up cancelled.");
   redirect(back);
 }

@@ -1,7 +1,7 @@
 import { StatusPill } from "@/components/ui/badge";
 import { PILL } from "@/components/queue-table-classes";
 import { cn } from "@/lib/utils";
-import { acuityMeta } from "@/app/(app)/appointments/_lib/scheduling";
+import { acuityMeta } from "@/lib/scheduling";
 
 /**
  * A casualty patient's triage acuity on an OPD queue, in the one acuity label

@@ -35,6 +35,7 @@ const ACTION_TONE: Record<string, Tone> = {
   allergy_override: "critical",
   printed: "neutral",
   confirmed: "done",
+  cancelled: "warn",
 };
 
 /**

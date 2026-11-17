@@ -21,7 +21,7 @@ import { Input, Label, Select } from "@/components/ui/field";
 import { FilterChips } from "@/components/ui/filter-chips";
 import { BusyRegion } from "@/components/ui/link-pending";
 import { EmptyState, PageHeader } from "@/components/ui/panel";
-import { isoDate, parseIsoDate } from "../appointments/_lib/scheduling";
+import { isoDate, parseIsoDate } from "@/lib/scheduling";
 import { defaultListTab, listHref } from "./_lib/list-tab";
 import {
   LIST_LIMIT,

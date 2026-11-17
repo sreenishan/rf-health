@@ -38,7 +38,7 @@ import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { RailList, RailRow } from "@/components/ui/rail-list";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { buttonVariants } from "@/components/ui/button";
-import { FormFooter } from "@/app/(app)/appointments/_lib/scheduling-ui";
+import { FormFooter } from "@/components/scheduling-ui";
 import { generalConsentById, generalConsentEvents } from "../../_lib/queries";
 import { ConsentStatusBadge, DraftWordingBadge, statusLine } from "../../_lib/ui";
 

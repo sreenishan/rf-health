@@ -14,7 +14,7 @@ import { VerificationChip } from "@/components/allergy-status";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { FormFooter } from "@/app/(app)/appointments/_lib/scheduling-ui";
+import { FormFooter } from "@/components/scheduling-ui";
 import { AllergyFields, VerifiedNowTile } from "@/app/(app)/consents/_lib/history-forms";
 
 export const dynamic = "force-dynamic";

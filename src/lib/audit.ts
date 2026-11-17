@@ -31,7 +31,9 @@ export type AuditEntity =
   | "allergy"
   | "medication_history"
   | "report_delivery_consent"
-  | "refraction";
+  | "refraction"
+  // A doctor's calendar event (0022): created, corrected, cancelled.
+  | "calendar_event";
 
 /** What was done. */
 export type AuditAction =
@@ -61,7 +63,8 @@ export type AuditAction =
   | "allergy_override"
   | "printed"
   | "confirmed"
-  | "specialty_changed";
+  | "specialty_changed"
+  | "cancelled";
 
 export async function recordAudit(entry: {
   entity: AuditEntity;
@@ -118,6 +121,7 @@ export const ENTITY_LABEL: Record<string, string> = {
   medication_history: "Medication history",
   report_delivery_consent: "Report delivery consent",
   refraction: "Refraction",
+  calendar_event: "Calendar event",
 };
 
 export const ACTION_LABEL: Record<string, string> = {
@@ -150,6 +154,8 @@ export const ACTION_LABEL: Record<string, string> = {
   confirmed: "Confirmed",
   // A visit's specialty changed before its first note (Specialty EMR Phase 2).
   specialty_changed: "Specialty changed",
+  // A calendar event cancelled with a reason (0022; never deleted).
+  cancelled: "Cancelled",
 };
 
 export type AuditEntry = {

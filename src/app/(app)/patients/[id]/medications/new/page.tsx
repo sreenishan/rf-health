@@ -11,7 +11,7 @@ import { BackLink } from "@/components/back-link";
 import { SubmissionToken } from "@/components/submission-token";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { FormFooter } from "@/app/(app)/appointments/_lib/scheduling-ui";
+import { FormFooter } from "@/components/scheduling-ui";
 import { MedicationFields, TICK, TICK_TILE, VerifiedNowTile } from "@/app/(app)/consents/_lib/history-forms";
 
 export const dynamic = "force-dynamic";

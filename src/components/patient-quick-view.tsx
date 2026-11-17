@@ -41,7 +41,8 @@ type Summary = {
     | { kind: "opd"; department: string; status: string }
     | null;
   visits: { id: number; type: string; department: string; status: string; startedAt: string; consultant: string }[];
-  upcoming: { id: number; slotAt: string; status: string; department: string; consultant: string }[];
+  /** The latest appointments on record (read only; booking was retired on 17 Nov 2026). */
+  appointments: { id: number; slotAt: string; status: string; department: string; consultant: string }[];
 };
 
 /**
@@ -71,7 +72,7 @@ export function QuickViewButton({ patientId, name }: { patientId: number; name: 
 
 /**
  * The patient quick view: a right-hand drawer with the essentials (identity,
- * allergies, where the patient is, recent visits, next appointments) and a
+ * allergies, where the patient is, recent visits, appointments on record) and a
  * link to the full record. One instance lives in the app shell, which passes
  * the signed-in role so the drawer links only to screens that role may open.
  */
@@ -248,8 +249,9 @@ export function PatientQuickView({ role }: { role: string }) {
                 ))}
               </Section>
 
-              <Section title="Upcoming appointments" empty="Nothing booked.">
-                {data.upcoming.map((a) => {
+              {/* Appointments booked before they were retired (17 Nov 2026): read only, no link. */}
+              <Section title="Appointments on record" empty="None on record.">
+                {data.appointments.map((a) => {
                   const body = (
                     <>
                       <CalendarDays size={15} strokeWidth={1.75} aria-hidden className="mt-[2px] shrink-0 text-ink-3" />
@@ -263,14 +265,7 @@ export function PatientQuickView({ role }: { role: string }) {
                   );
                   return (
                     <li key={a.id}>
-                      {/* A link only for a role that may open the appointment (GAP-201): billing reads it here. */}
-                      {canAccess(role, `/appointments/${a.id}`) ? (
-                        <Link href={`/appointments/${a.id}`} className="flex items-start gap-[10px] px-[20px] py-[10px] hover:bg-surface-3">
-                          {body}
-                        </Link>
-                      ) : (
-                        <div className="flex items-start gap-[10px] px-[20px] py-[10px]">{body}</div>
-                      )}
+                      <div className="flex items-start gap-[10px] px-[20px] py-[10px]">{body}</div>
                     </li>
                   );
                 })}

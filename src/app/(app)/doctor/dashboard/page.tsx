@@ -29,8 +29,8 @@ import { PageHeader } from "@/components/ui/panel";
 import { SegmentedNav } from "@/components/ui/segmented-nav";
 import { Notice } from "@/components/ui/notice";
 import { HeadingFacts } from "@/components/heading-facts";
-import { APPOINTMENT_STATUS } from "@/lib/constants";
-import { APPOINTMENT_TONE } from "../../appointments/_lib/scheduling";
+import { eventTimeLabel } from "@/lib/calendar";
+import { EventTypeBadge } from "@/app/(app)/calendar/_components/calendar-ui";
 import { amendedValueText, criticalValueText } from "../../lab/_lib/queries";
 import { dayKey } from "../../reports/_lib/range";
 import { REVIEW_WINDOW_HOURS, SHOWN, getActions, getFigures, getGlance, getSchedule, readQueue } from "../_lib/dashboard";
@@ -46,7 +46,8 @@ export const dynamic = "force-dynamic";
  *   Today at a glance   counts, each a link to the list it is counted from
  *   Needs my action     critical values, new results, round notes to confirm,
  *                       consultations to sign, discharges pending
- *   My schedule         today's appointments, surgeries and follow-ups due
+ *   My schedule         today's calendar events (meetings, surgery blocks, leave,
+ *                       rounds), surgeries and follow-ups due
  *   My 30-day figures   patients seen, admissions, discharges, surgeries
  *
  * Scope: the signed-in doctor's own patients (the login's consultant, the
@@ -205,19 +206,18 @@ export default async function DoctorDashboardPage({
             tone="warn"
           />
           <GlanceTile
-            figure="appointments-today"
-            label="Appointments today"
-            value={glance.appointments}
-            note={all ? "every booking but a cancelled one" : "yours, every booking but a cancelled one · listed below"}
-            // The appointment list has no consultant filter: in "mine" scope the tile opens the doctor's own list here.
-            href={all ? "/appointments?view=list&range=today" : "/doctor/dashboard#appointments-title"}
+            figure="calendar-today"
+            label="Calendar today"
+            value={glance.calendarEvents}
+            note={all ? "meetings, surgery blocks, leave and rounds" : "your meetings, surgery blocks, leave and rounds · listed below"}
+            href={all ? "/calendar" : "/doctor/dashboard#calendar-title"}
             icon={CalendarDays}
           />
           <GlanceTile
             figure="follow-ups-due"
             label="Follow-ups due"
             value={glance.followUpsDueToday}
-            note="due today, still to book"
+            note="due today, awaiting the patient"
             href={`/follow-ups?view=week&from=${todayKey}&to=${todayKey}${fuConsultant}`}
             icon={CalendarCheck}
             extra={{
@@ -439,33 +439,28 @@ export default async function DoctorDashboardPage({
       <DashSection id="schedule-title" title={my("My schedule", "Schedule")} note={`${fmtDate(now)} · ${who}`}>
         <div className="grid grid-cols-1 items-start gap-stack lg:grid-cols-2 2xl:grid-cols-3">
           <ItemsCard
-            id="appointments-title"
-            title="Appointments today"
-            note="in slot order"
-            count={glance.appointments}
-            countLabel={`${glance.appointments} appointments`}
-            list={{ href: "/appointments?view=list&range=today", label: "Appointments" }}
-            empty="No appointment booked for today."
+            id="calendar-title"
+            title="Calendar today"
+            note="all day first, then by start"
+            count={glance.calendarEvents}
+            countLabel={`${glance.calendarEvents} calendar events`}
+            list={{ href: scopeId ? `/calendar?doctor=${scopeId}` : "/calendar", label: "Calendar" }}
+            empty="Nothing on the calendar today."
             emptyIcon={<CalendarDays />}
-            more={{ count: glance.appointments - schedule.appointments.length, href: "/appointments?view=list&range=today", what: "today" }}
+            more={{ count: glance.calendarEvents - schedule.events.length, href: scopeId ? `/calendar?doctor=${scopeId}` : "/calendar", what: "today" }}
           >
-            {schedule.appointments.map((a) => (
+            {schedule.events.map((e) => (
               <ItemRow
-                key={a.id}
-                data={`appointment-${a.id}`}
-                href={`/appointments/${a.id}`}
+                key={e.id}
+                data={`calendar-event-${e.id}`}
+                href={`/calendar/${e.id}`}
                 title={
                   <>
-                    <span className="tnum">{fmtTime(a.slotAt)}</span> · {a.patientName}
+                    <span className="tnum">{eventTimeLabel(e)}</span> · {e.title}
                   </>
                 }
-                detail={`${a.uhid}${all ? ` · ${a.consultantName}` : ""}${a.reason ? ` · ${a.reason}` : ""}`}
-                aside={
-                  // The appointment status as the appointment screens word and tone it (their _lib, not their components).
-                  <Badge tone={APPOINTMENT_TONE[a.status as keyof typeof APPOINTMENT_TONE] ?? "neutral"} dot>
-                    {APPOINTMENT_STATUS[a.status as keyof typeof APPOINTMENT_STATUS] ?? a.status}
-                  </Badge>
-                }
+                detail={[all ? e.consultantName : null, e.location].filter(Boolean).join(" · ") || undefined}
+                aside={<EventTypeBadge type={e.type} />}
               />
             ))}
           </ItemsCard>

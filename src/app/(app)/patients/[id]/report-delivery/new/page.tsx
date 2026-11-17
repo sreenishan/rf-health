@@ -38,7 +38,7 @@ import { RailList, RailRow } from "@/components/ui/rail-list";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { FormFooter } from "@/app/(app)/appointments/_lib/scheduling-ui";
+import { FormFooter } from "@/components/scheduling-ui";
 import { reportDeliveryOf } from "@/app/(app)/consents/_lib/queries";
 import { DraftWordingBadge } from "@/app/(app)/consents/_lib/ui";
 

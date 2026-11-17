@@ -141,14 +141,16 @@ export const ACTION_ROLES = {
   receiveBatch: ["pharmacy"],
   raiseIndent: ["nurse", "pharmacy"],
   issueIndent: ["pharmacy"],
-  // scheduling.ts
-  bookAppointment: ["front_desk"],
-  markArrived: ["front_desk"],
-  markSeen: ["front_desk", "doctor"],
-  confirmAppointment: ["front_desk"],
-  cancelAppointment: ["front_desk"],
-  markNoShow: ["front_desk"],
-  rescheduleAppointment: ["front_desk"],
+  // calendar.ts (hospital feedback step 2, 17 Nov 2026): a doctor adds,
+  // corrects and cancels events on their own calendar; the administrator on
+  // anyone's (not clinical, so not in ADMIN_REFUSED). The owner is checked in
+  // the action (canManageCalendarOf in @/lib/calendar).
+  createCalendarEvent: ["doctor"],
+  updateCalendarEvent: ["doctor"],
+  cancelCalendarEvent: ["doctor"],
+  // scheduling.ts: the casualty arrival. Patient appointments (book, confirm,
+  // reschedule, cancel, no-show, arrival, Mark Seen) were retired on 17 Nov
+  // 2026 (hospital feedback step 2); their rows stay readable on the record.
   registerCasualtyArrival: ["front_desk", "nurse"],
   // visit.ts. closeVisit also refuses by closure: a doctor records Left
   // Without Being Seen only (the administrator, in ADMIN_REFUSED, records

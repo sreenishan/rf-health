@@ -24,6 +24,7 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import {
   admission,
   appUser,
+  appointment,
   bed,
   bedOccupancy,
   consultant,
@@ -69,6 +70,8 @@ import { billNos } from "@/lib/billing";
 import { addendaFor, radiologyRows } from "../../radiology/_lib/queries";
 import { AddendaList, AmendedBadge, OriginalValue } from "@/components/result-corrections";
 import { followUpsForPatient } from "@/lib/follow-up";
+import { APPOINTMENT_STATUS } from "@/lib/constants";
+import { APPOINTMENT_TONE } from "@/lib/scheduling";
 import { FollowUpHistoryTable } from "../../follow-ups/_lib/follow-up-ui";
 import { patientSurgeries, plannableSurgeons } from "../../surgeries/_lib/queries";
 import { PatientSurgeries } from "../../surgeries/_lib/ui";
@@ -214,6 +217,25 @@ export default async function PatientProfilePage({
   const stayByEnc = new Map(stays.map((a) => [a.encounterId, a]));
   const movementsByStay: Map<number, StayMovement[]> =
     tab === "visits" ? await stayMovements(stays.map((s) => s.id)) : new Map();
+  // Appointments booked before they were retired (17 Nov 2026, hospital feedback
+  // step 2): read only, on the Visits tab. Nothing books one any more.
+  const appointmentsOnRecord =
+    tab === "visits"
+      ? await db
+          .select({
+            id: appointment.id,
+            slotAt: appointment.slotAt,
+            status: appointment.status,
+            department: appointment.department,
+            reason: appointment.reason,
+            cancelReason: appointment.cancelReason,
+            consultantName: consultant.name,
+          })
+          .from(appointment)
+          .innerJoin(consultant, eq(consultant.id, appointment.consultantId))
+          .where(eq(appointment.patientId, p.id))
+          .orderBy(desc(appointment.slotAt), desc(appointment.id))
+      : [];
 
   // Where an admitted patient is lying right now.
   const openStay = stays.find((a) => !a.dischargedAt);
@@ -512,6 +534,37 @@ export default async function PatientProfilePage({
         </Panel>
       )}
 
+      {/* Old appointments (booked before 17 Nov 2026): read only, kept with the record. */}
+      {tab === "visits" && appointmentsOnRecord.length > 0 && (
+        <Panel
+          title="Appointments on Record"
+          note="Booked before appointments were retired, newest first"
+          className="mt-stack"
+          bodyClassName="p-0"
+        >
+          <ul className="divide-y divide-line" data-appointments-on-record={appointmentsOnRecord.length}>
+            {appointmentsOnRecord.map((a) => (
+              <li
+                key={a.id}
+                data-appointment={a.id}
+                className="flex flex-col gap-[4px] px-gutter-sm py-[10px] sm:flex-row sm:items-start sm:gap-[14px] sm:px-gutter"
+              >
+                <span className="shrink-0 text-label font-medium tnum text-ink-2 sm:w-[180px]">{fmtDateTime(a.slotAt)}</span>
+                <span className="min-w-0 flex-1 text-body text-ink">
+                  {a.consultantName}
+                  <span className="text-ink-3"> · {a.department}</span>
+                  {a.reason && <span className="block text-label text-ink-3">{a.reason}</span>}
+                  {a.cancelReason && <span className="block text-label text-ink-3">Cancelled: {a.cancelReason}</span>}
+                </span>
+                <Badge tone={APPOINTMENT_TONE[a.status as keyof typeof APPOINTMENT_TONE] ?? "neutral"} dot>
+                  {APPOINTMENT_STATUS[a.status as keyof typeof APPOINTMENT_STATUS] ?? a.status}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
       {tab === "prescriptions" && (
         <Panel title="Prescriptions" note="Across all visits, newest first" bodyClassName="p-0">
           {rx.length === 0 ? (
@@ -801,7 +854,7 @@ export default async function PatientProfilePage({
             <EmptyState
               icon={<CalendarCheck strokeWidth={1.5} />}
               title="No follow-ups recommended"
-              message="A consultant records a follow-up at the end of a consultation. It appears here with its appointment and how it was kept."
+              message="A consultant records a follow-up at the end of a consultation. It appears here with the visit that attended it."
               action={
                 canAccess(me.role, "/follow-ups") ? (
                   <Link href="/follow-ups" className={buttonVariants({ variant: "secondary" })}>
@@ -815,7 +868,6 @@ export default async function PatientProfilePage({
           ) : (
             <FollowUpHistoryTable
               rows={followUps}
-              canOpenAppointments={canAccess(me.role, "/appointments/0")}
               canOpenFollowUps={canAccess(me.role, "/follow-ups/0")}
             />
           )}

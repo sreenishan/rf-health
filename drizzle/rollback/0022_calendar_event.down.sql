@@ -1,0 +1,30 @@
+-- Rollback for drizzle/0022_calendar_event.sql. RUN BY HAND ONLY (psql or the
+-- Supabase SQL editor), after a backup, and only together with a deploy of
+-- code that predates 0022: the Calendar (/calendar), its actions, the doctor
+-- status on Book OPD Visit and the OPD Queue, the doctor's dashboard schedule
+-- and Reset Demo (WIPE_ORDER) read or write the calendar_event table, so code
+-- from 0022 on fails against a database without it. The migrator never runs
+-- this file (it reads only the migrations listed in
+-- drizzle/meta/_journal.json).
+--
+-- DATA LOSS:
+--   * calendar_event: every calendar event (meetings, surgery blocks, leave,
+--     rounds), cancelled ones included. The audit_log rows that recorded their
+--     creation, corrections and cancellations stay (entity 'calendar_event');
+--     they name an id that no longer exists.
+--   * Nothing else: 0022 changed no other table. Appointment rows were never
+--     touched by 0022 and stay as they are.
+-- Take `npm run db:backup` (or db:backup:prod) first.
+--
+-- It drops only the calendar_event table (with its CHECKs, index, keys and
+-- sequence). No other table or row is touched.
+--
+-- The history row (drizzle.__drizzle_migrations, created_at = 0022's "when"
+-- in drizzle/meta/_journal.json):
+--   * If 0022 is the newest applied migration, delete that row:
+--       DELETE FROM drizzle.__drizzle_migrations WHERE created_at = <that "when">;
+--     `npm run db:migrate` then applies 0022 again with a later deploy.
+--   * If any later migration is applied, deleting the row does NOT bring 0022
+--     back: the migrator applies only migrations newer than the newest history
+--     row. Roll back the later migrations first.
+DROP TABLE IF EXISTS "calendar_event";
