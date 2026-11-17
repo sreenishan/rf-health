@@ -1,4 +1,4 @@
-import { aliasedTable, and, asc, desc, eq } from "drizzle-orm";
+import { aliasedTable, and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import {
   db,
   admission,
@@ -97,6 +97,38 @@ export async function legacySummaryNote(encounterId: number) {
     .where(and(eq(clinicalNote.encounterId, encounterId), eq(clinicalNote.templateKey, DISCHARGE_TEMPLATE_KEY)))
     .orderBy(desc(clinicalNote.createdAt))
     .then(first);
+}
+
+export type SignedSummaryFacts = {
+  summaryId: number;
+  finalDiagnosis: string | null;
+  signedAt: Date | null;
+  signerName: string | null;
+};
+
+/**
+ * The signed (or printed) discharge summaries of these encounters, by
+ * encounter: for the readers that used to find a stay's summary as its
+ * clinical note (medical records' case sheet and coding text, the insurance
+ * diagnosis). A draft is not a summary on record.
+ */
+export async function signedSummariesFor(encounterIds: number[]): Promise<Map<number, SignedSummaryFacts>> {
+  const out = new Map<number, SignedSummaryFacts>();
+  if (encounterIds.length === 0) return out;
+  const rows = await db
+    .select({
+      encounterId: admission.encounterId,
+      summaryId: dischargeSummary.id,
+      finalDiagnosis: dischargeSummary.finalDiagnosis,
+      signedAt: dischargeSummary.signedAt,
+      signerName: appUser.name,
+    })
+    .from(dischargeSummary)
+    .innerJoin(admission, eq(admission.id, dischargeSummary.admissionId))
+    .leftJoin(appUser, eq(appUser.id, dischargeSummary.signedBy))
+    .where(and(inArray(admission.encounterId, encounterIds), ne(dischargeSummary.status, "draft")));
+  for (const r of rows) out.set(r.encounterId, r);
+  return out;
 }
 
 /**

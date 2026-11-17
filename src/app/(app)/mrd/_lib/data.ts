@@ -30,6 +30,7 @@ import {
 import { DISCHARGE_TEMPLATE_KEY, templateSections, type ClinicalTemplate } from "@/lib/templates";
 import { noteTemplateOf, storedTemplates } from "@/lib/template-versions";
 import { signedByText, signerOf, signersById } from "@/lib/signers";
+import { signedSummariesFor } from "@/lib/discharge-data";
 import { bedDays } from "@/lib/money";
 import { DIAGNOSIS_TYPES, type EncounterStatus } from "@/lib/constants";
 
@@ -218,8 +219,23 @@ export async function noteExcerpts(encounterId: number): Promise<NoteExcerpt[]> 
   // Each note's own definition (0019), else version 1 of its key (a note from before 0019).
   const stored = await storedTemplates(notes);
   const templateOf = (n: (typeof notes)[number]) => noteTemplateOf(n, stored);
+  // A stay's signed discharge summary since 0023 (not a note): its final diagnosis leads.
+  const structured = (await signedSummariesFor([encounterId])).get(encounterId);
+  const lead: NoteExcerpt[] =
+    structured?.finalDiagnosis && structured.signedAt
+      ? [
+          {
+            noteId: -structured.summaryId,
+            noteTitle: "Discharge Summary",
+            signed: true,
+            signedBy: structured.signerName ? `Signed by ${structured.signerName}` : "Signer not recorded",
+            createdAt: structured.signedAt,
+            fields: [{ key: "final_diagnosis", label: "Final Diagnosis", text: structured.finalDiagnosis.trim(), isDiagnosis: true }],
+          },
+        ]
+      : [];
 
-  return notes
+  return lead.concat(notes
     .map((n) => ({
       noteId: n.id,
       noteTitle: templateTitle(templateOf(n)),
@@ -234,7 +250,7 @@ export async function noteExcerpts(encounterId: number): Promise<NoteExcerpt[]> 
           isDiagnosis: k.includes("diagnosis"),
         })),
     }))
-    .filter((n) => n.fields.length > 0);
+    .filter((n) => n.fields.length > 0));
 }
 
 /** The one-line diagnosis a worklist row shows. */
@@ -285,6 +301,10 @@ async function noteFactsFor(encounterIds: number[]): Promise<Map<number, NoteFac
     if (n.signed) f.signed = true;
     if (n.templateKey === DISCHARGE_TEMPLATE_KEY) f.summary = true;
     out.set(n.encounterId, f);
+  }
+  // A stay's signed discharge summary since 0023 is a discharge_summary row, not a note.
+  for (const encounterId of (await signedSummariesFor(encounterIds)).keys()) {
+    out.set(encounterId, { ...(out.get(encounterId) ?? { signed: false }), summary: true });
   }
   return out;
 }
@@ -382,6 +402,14 @@ async function build(
       const bucket = payloads.get(n.encounterId) ?? [];
       bucket.push({ templateKey: n.templateKey, payload: n.payload });
       payloads.set(n.encounterId, bucket);
+    }
+    // A signed discharge summary since 0023 leads with its final diagnosis, as a summary note did.
+    for (const [encounterId, s] of await signedSummariesFor(ids)) {
+      if (!s.finalDiagnosis) continue;
+      payloads.set(encounterId, [
+        { templateKey: DISCHARGE_TEMPLATE_KEY, payload: { diagnosis: s.finalDiagnosis } },
+        ...(payloads.get(encounterId) ?? []),
+      ]);
     }
   }
 

@@ -31,6 +31,7 @@ import { billNos, getBillTotals, getUnbilledItemsByEncounter } from "@/lib/billi
 import { type EncounterStatus } from "@/lib/constants";
 import { formatClaimNo, formatPreauthNo } from "@/lib/numbering";
 import { DISCHARGE_TEMPLATE_KEY } from "@/lib/templates";
+import { signedSummariesFor } from "@/lib/discharge-data";
 import { bedDays } from "@/lib/money";
 
 /* ── Status handles ──────────────────────────────────────────────────────────
@@ -269,6 +270,10 @@ export async function noteDiagnoses(encounterIds: number[]): Promise<Map<number,
     } else if (!fromSummary.has(n.encounterId)) {
       out.set(n.encounterId, text);
     }
+  }
+  // A stay's signed discharge summary since 0023 (a discharge_summary row) wins as a summary note did.
+  for (const [encounterId, s] of await signedSummariesFor(encounterIds)) {
+    if (s.finalDiagnosis?.trim()) out.set(encounterId, s.finalDiagnosis.trim());
   }
   return out;
 }
