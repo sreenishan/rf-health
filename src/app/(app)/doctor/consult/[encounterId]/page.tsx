@@ -16,6 +16,7 @@ import { VOIDED_VISIT_NOTE, canAdviseAdmission, reopenedForBilling, visitEnded }
 import { voidCount } from "@/lib/billing";
 import { VisitClosedPanel } from "@/components/visit-closure";
 import { encounterNoteTemplate, noteSpecialtySection } from "@/lib/specialties";
+import { noteTemplateOf, storedTemplates } from "@/lib/template-versions";
 import { recorderNames, signedByText, signerOf, signersById } from "@/lib/signers";
 import { fmtDate, fmtDateTime, fmtWhen } from "@/lib/utils";
 import { PatientHeader } from "@/components/patient-header";
@@ -33,7 +34,13 @@ import { SubmissionToken } from "@/components/submission-token";
 import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field";
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { CardLink } from "@/components/ui/card";
-import { adviseAdmission, saveConsultationNote } from "@/app/actions/clinical";
+import { adviseAdmission, changeVisitSpecialty, saveConsultationNote } from "@/app/actions/clinical";
+import { specialtiesOf } from "@/lib/consultant-specialties";
+import { isEyeClinic, refractionsFor } from "@/lib/refraction-data";
+import { notePrefill } from "@/lib/refraction";
+import { RefractionFields, RefractionSummary } from "@/components/refraction";
+import { CopyRefractionIntoNote } from "@/components/copy-refraction";
+import { recordRefraction } from "@/app/actions/refraction";
 import { recommendFollowUp } from "@/app/actions/follow-up";
 import {
   DUE_PRESETS,
@@ -65,8 +72,10 @@ export const dynamic = "force-dynamic";
 
 export default async function ConsultationPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ encounterId: string }>;
+  searchParams?: Promise<{ refraction?: string }>;
 }) {
   const user = await requirePageAccess();
   const { encounterId } = await params;
@@ -93,9 +102,14 @@ export default async function ConsultationPage({
 
   // The specialty's template, or the one this visit's first note was written in.
   const template = await encounterNoteTemplate(enc, notes);
+  // Each note reads in the definition it was signed in (0019); one signed
+  // before that reads in version 1 of its template, which it was written in.
+  // Its mode (consultation or round) is judged against that definition too.
+  const stored = await storedTemplates(notes);
   const signedNote = notes.find(
-    (n) => n.templateKey === template.key && noteMode(template, n.payload) === "consult"
+    (n) => n.templateKey === template.key && noteMode(noteTemplateOf(n, stored, template), n.payload) === "consult"
   );
+  const signedTemplate = signedNote ? noteTemplateOf(signedNote, stored, template) : template;
   // The specialty's own fields, asked for after the template's sections. A
   // signed note reads its fields from its own snapshot instead.
   const specialtySection = signedNote ? null : await noteSpecialtySection(enc.department);
@@ -164,6 +178,26 @@ export default async function ConsultationPage({
       ? "Follow-ups are recorded on out-patient consultations. This visit has moved on to admission."
       : "A follow-up can be recorded once the consultation has started.";
 
+  // Before the first note, a consultant who practises several specialties
+  // (0020) may have the visit filed under another of them; the note template
+  // follows. Refused once any note exists (changeVisitSpecialty).
+  const doctorSpecialties = writesNote && notes.length === 0 && visitOpen && !closed ? await specialtiesOf(doc) : [];
+  const canChangeSpecialty = doctorSpecialties.length > 1 && canAct(user.role, "changeVisitSpecialty");
+
+  // An eye clinic visit (Specialty EMR Phase 3): the latest refraction, read
+  // only at the top, with "Copy Refraction to Note" for the unsigned note, and
+  // the doctor may record one here (recordRefraction) as the refractionist does
+  // from the Refraction Queue.
+  const eyeClinic = await isEyeClinic(enc.department);
+  const refractions = eyeClinic ? await refractionsFor(id) : [];
+  const latestRefraction = refractions[0];
+  const refractionBy = latestRefraction ? await recorderNames([latestRefraction.recordedBy]) : new Map<number, string>();
+  const recordsRefraction = eyeClinic && visitOpen && !closed && canAct(user.role, "recordRefraction");
+  // The doctor's own refraction form opens from a link (?refraction=record), so
+  // the note stays where it is and one click away.
+  const refractionFormOpen = recordsRefraction && (await searchParams)?.refraction === "record";
+  const NOTE_FORM_ID = "consultation-note-form";
+
   const printLink = (
     <Link href={printHref} className={buttonVariants({ variant: "secondary", size: "md" })}>
       <Printer size={14} />
@@ -205,14 +239,97 @@ export default async function ConsultationPage({
         <VitalsInstrument v={latestVitals} />
       </Panel>
 
+      {eyeClinic && (
+        <div id="refraction" className="scroll-mt-[80px]">
+        <Panel
+          title="Refraction"
+          note={
+            <span className="tnum">
+              {latestRefraction
+                ? `${refractionBy.get(latestRefraction.recordedBy) ?? "Name not recorded"} · ${fmtDateTime(latestRefraction.recordedAt)}${refractions.length > 1 ? ` · latest of ${refractions.length}` : ""}`
+                : "Not recorded yet on this visit"}
+            </span>
+          }
+          actions={
+            latestRefraction && writesNote && !signedNote && !closed ? (
+              <CopyRefractionIntoNote values={notePrefill(latestRefraction)} formId={NOTE_FORM_ID} />
+            ) : undefined
+          }
+          className="mb-[20px]"
+          bodyClassName="p-0"
+        >
+          {latestRefraction ? (
+            <RefractionSummary r={latestRefraction} />
+          ) : (
+            <PadEmpty>
+              No refraction on this visit yet. The refractionist records it from the Refraction Queue
+              {recordsRefraction ? ", or record it below." : "."}
+            </PadEmpty>
+          )}
+          {recordsRefraction && !refractionFormOpen && (
+            <div className="border-t border-line px-gutter py-[12px]">
+              <Link
+                href={`${here}?refraction=record#refraction`}
+                className={buttonVariants({ variant: "secondary", size: "sm" })}
+              >
+                {latestRefraction ? "Record a Repeat Refraction" : "Record Refraction"}
+              </Link>
+            </div>
+          )}
+          {refractionFormOpen && (
+            <div className="border-t border-line pt-[14px]">
+              <form action={recordRefraction}>
+                <NoImplicitSubmit />
+                <SubmissionToken />
+                <input type="hidden" name="encounterId" value={enc.id} />
+                <input type="hidden" name="returnTo" value={here} />
+                <div className="px-gutter-sm pb-[16px] sm:px-gutter">
+                  <RefractionFields />
+                </div>
+                <NoteActionBar sticky={false} note="Saved as a new refraction on this visit; earlier ones are kept.">
+                  <Link href={here} className={buttonVariants({ variant: "ghost", size: "md" })}>
+                    Cancel
+                  </Link>
+                  <SubmitButton variant="secondary">Save Refraction</SubmitButton>
+                </NoteActionBar>
+              </form>
+            </div>
+          )}
+        </Panel>
+        </div>
+      )}
+
       <div className="grid grid-cols-12 gap-stack">
         {/* ── Clinical note ─────────────────────────────────────────────── */}
         <div className="col-span-12 xl:col-span-7">
+          {canChangeSpecialty && (
+            <Panel title="Visit Specialty" className="mb-[20px]" bodyClassName="px-gutter py-[14px]">
+              <form action={changeVisitSpecialty} className="flex flex-col gap-[10px] md:flex-row md:items-end">
+                <input type="hidden" name="encounterId" value={enc.id} />
+                <FieldGrid className="min-w-0 flex-1">
+                  <Field
+                    label="Specialty"
+                    span={12}
+                    hint={`${doc.name} sees patients in ${doctorSpecialties.join(", ")}. Change it only before writing the note; the note's template follows the specialty.`}
+                  >
+                    <Select name="department" defaultValue={enc.department} required>
+                      {doctorSpecialties.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                </FieldGrid>
+                <SubmitButton variant="secondary">Change Specialty</SubmitButton>
+              </form>
+            </Panel>
+          )}
           {closed && !signedNote ? (
             <VisitClosedPanel c={{ ...enc, closedByName }} />
           ) : (
             <Panel
-              title={template.title}
+              title={signedTemplate.title}
               actions={
                 signedNote ? (
                   <Badge tone="ok" dot>
@@ -234,7 +351,7 @@ export default async function ConsultationPage({
                 <>
                   <NoteDraftSpent draftKey={draftKey} />
                   <NoteReadBands>
-                    <TemplateView template={template} payload={signedNote.payload} mode="consult" />
+                    <TemplateView template={signedTemplate} payload={signedNote.payload} mode="consult" />
                   </NoteReadBands>
                   <NoteAddenda noteId={signedNote.id} returnTo={`/doctor/consult/${enc.id}`} />
                   <NoteActionBar
@@ -271,7 +388,7 @@ export default async function ConsultationPage({
               ) : (
                 /* One of three sibling forms on this screen — never nested, so
                    raising an order can never carry the unsaved note with it. */
-                <form action={saveConsultationNote}>
+                <form action={saveConsultationNote} id={NOTE_FORM_ID}>
                   {/* Enter never signs the note (owner decision, 20 Oct 2026):
                       without this, Enter in a one-line field would press Sign &
                       Advise Admission. Keep it first in the form. */}
@@ -279,6 +396,8 @@ export default async function ConsultationPage({
                   <SubmissionToken />
                   <input type="hidden" name="encounterId" value={enc.id} />
                   <input type="hidden" name="templateKey" value={template.key} />
+                  {/* The specialty this form was drawn for: the sign refuses it if the visit's changed meanwhile. */}
+                  <input type="hidden" name="department" value={enc.department} />
                   {/* Raising a lab order or prescription redirects back to this
                       screen, which would otherwise blank the uncontrolled note. */}
                   <NoteDraftKeeper draftKey={draftKey} />

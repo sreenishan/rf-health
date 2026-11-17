@@ -1,0 +1,285 @@
+{
+  "key": "obstetrics-gynaecology",
+  "version": 1,
+  "department": "Obstetrics & Gynaecology",
+  "title": "Obstetrics & Gynaecology Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaint",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Each complaint with its duration, in the patient's own words"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 6,
+          "placeholder": "How long, as the patient gives it"
+        },
+        {
+          "key": "visit_type",
+          "label": "Visit Type",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "Antenatal, routine check",
+            "Antenatal, with complaints",
+            "In labour",
+            "Postnatal review",
+            "Gynaecology, outpatient",
+            "Infertility evaluation",
+            "Emergency / referred"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Obstetric & Menstrual History",
+      "fields": [
+        {
+          "key": "obstetric_formula",
+          "label": "Obstetric Score (G/P/L/A)",
+          "type": "text",
+          "span": 4,
+          "formSpan": 12,
+          "placeholder": "Gravida, para, living and abortions, as G P L A"
+        },
+        { "key": "lmp", "label": "LMP", "type": "text", "span": 4, "formSpan": 12, "placeholder": "First day of the last period, as the patient gives it" },
+        { "key": "edd", "label": "EDD (by LMP)", "type": "text", "span": 4, "formSpan": 12, "placeholder": "Expected date of delivery, from the LMP" },
+        {
+          "key": "gestational_age",
+          "label": "Gestational Age",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Weeks and days, by dates or by scan"
+        },
+        {
+          "key": "booking_status",
+          "label": "Booking Status",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Booked, this hospital",
+            "Booked, elsewhere",
+            "Unbooked",
+            "Referred from PHC / nursing home"
+          ]
+        },
+        {
+          "key": "obstetric_history",
+          "label": "Past Obstetric History",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Each pregnancy in order: year, outcome, mode of delivery, the baby, complications"
+        },
+        {
+          "key": "menstrual_history",
+          "label": "Menstrual & Marital History",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Marriage and consanguinity; cycle length, regularity, flow, dysmenorrhoea"
+        },
+        {
+          "key": "past_history",
+          "label": "Past Medical & Surgical History",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Previous LSCS, GDM, PIH, hypothyroidism, anaemia, medical or surgical illness, drug allergy"
+        }
+      ]
+    },
+    {
+      "title": "General Examination",
+      "fields": [
+        { "key": "general_condition", "label": "General Condition", "type": "select", "span": 4, "options": ["Stable", "Fair", "Ill-looking", "Toxic"] },
+        { "key": "pallor", "label": "Pallor", "type": "select", "span": 4, "options": ["Absent", "Present"] },
+        { "key": "pedal_oedema", "label": "Pedal Oedema", "type": "select", "span": 4, "options": ["Absent", "Pitting +", "Pitting ++", "Pitting +++"] },
+        { "key": "cvs_rs", "label": "CVS / RS", "type": "text", "span": 12, "normalText": "S1 S2 heard, no murmur; bilateral air entry equal, no added sounds" }
+      ]
+    },
+    {
+      "title": "Obstetric & Pelvic Examination",
+      "fields": [
+        {
+          "key": "fundal_height",
+          "label": "Fundal Height",
+          "type": "text",
+          "span": 4,
+          "formSpan": 12,
+          "placeholder": "In weeks, and whether it corresponds to the period of gestation"
+        },
+        { "key": "presentation", "label": "Presentation", "type": "select", "span": 4, "options": ["Cephalic", "Breech", "Transverse lie", "Oblique lie", "Not applicable"] },
+        { "key": "fhr", "label": "Fetal Heart Rate (FHR)", "type": "text", "span": 4, "formSpan": 8, "placeholder": "Beats per minute and rhythm, as counted" },
+        { "key": "pa_findings", "label": "Per Abdomen (P/A)", "type": "text", "span": 12, "placeholder": "Uterine tone, scar tenderness and liquor, as examined" },
+        { "key": "ps_findings", "label": "Per Speculum (P/S)", "type": "text", "span": 6, "formSpan": 12, "normalText": "Cervix and vagina healthy, no discharge, no bleeding" },
+        { "key": "pv_findings", "label": "Per Vaginal (P/V)", "type": "text", "span": 6, "formSpan": 12, "placeholder": "Os, effacement, station and pelvis, as examined" }
+      ]
+    },
+    {
+      "title": "Investigations, Assessment & Plan",
+      "fields": [
+        {
+          "key": "investigations",
+          "label": "Investigations",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Reports seen, with their values and dates, and the scan findings"
+        },
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Obstetric score, gestational age, presentation and the working diagnosis"
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Admission or review, plan and timing of delivery, preparation, referrals, medication"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Maternal Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Pain, bleeding or leaking, fetal movements, urine and bowels since the last round"
+        },
+        { "key": "general_condition", "label": "General Condition", "type": "select", "span": 4, "formSpan": 6, "options": ["Improving", "Stable", "Static", "Deteriorating"] },
+        {
+          "key": "uterine_contractions",
+          "label": "Uterine Contractions",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Irregular / mild",
+            "2 in 10 min, 20–25 sec",
+            "3 in 10 min, 30–40 sec",
+            "4 in 10 min, 45 sec: good"
+          ]
+        },
+        { "key": "fetal_movements", "label": "Fetal Movements", "type": "select", "span": 4, "formSpan": 6, "options": ["Perceived well", "Reduced", "Not perceived", "Not applicable"] },
+        {
+          "key": "pv_discharge",
+          "label": "Bleeding / Leaking P/V",
+          "type": "select",
+          "span": 12,
+          "formSpan": 6,
+          "options": [
+            "Nil",
+            "Show present",
+            "Leaking, clear liquor",
+            "Leaking, meconium stained",
+            "Bleeding present",
+            "Lochia rubra, normal",
+            "Lochia foul smelling"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        { "key": "pa_findings", "label": "Per Abdomen (P/A)", "type": "text", "span": 6, "formSpan": 12, "placeholder": "Uterine tone, scar tenderness and liquor, as examined" },
+        { "key": "fhr", "label": "Fetal Heart Rate (FHR)", "type": "text", "span": 6, "formSpan": 12, "placeholder": "Beats per minute and rhythm, as counted" },
+        {
+          "key": "cervical_dilatation",
+          "label": "Cervical Dilatation",
+          "type": "select",
+          "span": 6,
+          "formSpan": 4,
+          "options": [
+            "Os closed",
+            "1 cm",
+            "2 cm",
+            "3 cm",
+            "4 cm",
+            "5 cm",
+            "6 cm",
+            "7 cm",
+            "8 cm",
+            "9 cm",
+            "Fully dilated",
+            "Not applicable"
+          ]
+        },
+        {
+          "key": "membranes",
+          "label": "Membranes",
+          "type": "select",
+          "span": 6,
+          "formSpan": 8,
+          "options": [
+            "Intact",
+            "Ruptured, clear liquor",
+            "Ruptured, meconium stained",
+            "Artificially ruptured (ARM)",
+            "Not applicable"
+          ]
+        },
+        { "key": "pv_findings", "label": "Per Vaginal (P/V)", "type": "text", "span": 12, "placeholder": "Os, effacement, station and pelvis, as examined" }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "delivery_plan",
+          "label": "Plan for Delivery",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Continue monitoring, await spontaneous labour",
+            "Induction of labour planned",
+            "Augmentation with oxytocin",
+            "Elective LSCS as planned",
+            "Emergency LSCS, consent taken",
+            "Trial of labour after previous LSCS",
+            "Postnatal care, for discharge"
+          ]
+        },
+        {
+          "key": "monitoring",
+          "label": "Monitoring",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "FHR half-hourly, vitals 4th hourly",
+            "Continuous CTG monitoring",
+            "Partogram maintained",
+            "NST daily",
+            "Routine postnatal monitoring"
+          ]
+        },
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Treatment changes, investigations, warning signs, delivery and discharge planning"
+        }
+      ]
+    }
+  ]
+}

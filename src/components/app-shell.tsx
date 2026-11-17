@@ -5,7 +5,7 @@ import { db, appUser } from "@/lib/db";
 import { isPublicDemo, manualResetAllowed } from "@/lib/deployment";
 import { canAccess, getSignedIn, landingFor, NAV_BY_ROLE } from "@/lib/auth";
 import { NoAccess } from "@/components/no-access";
-import { ROLE_LABEL } from "@/lib/constants";
+import { ROLE_LABEL } from "@/lib/role-labels";
 import { getHospitalBrand } from "@/lib/hospital";
 import { ShellFrame } from "@/components/shell-frame";
 import { SIDEBAR_COOKIE } from "@/lib/shell";

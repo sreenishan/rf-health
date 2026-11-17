@@ -185,7 +185,7 @@ test("the latest snapshot holds exactly the tables schema.ts declares", () => {
   expect(tables).toEqual(schemaTables());
 });
 
-test("the CHECKs and indexes live only in SQL: none in the latest snapshot; 100 and 94 as of 0017", () => {
+test("the CHECKs and indexes live only in SQL: none in the latest snapshot; 100 and 94 as of 0017, 116 and 98 as of 0021", () => {
   const files = snapshotFiles();
   const latest = readJson<{ tables: Record<string, { indexes?: object; checkConstraints?: object }> }>(path.join(META, files[files.length - 1]));
   const inSnapshot = Object.values(latest.tables).reduce(
@@ -203,6 +203,16 @@ test("the CHECKs and indexes live only in SQL: none in the latest snapshot; 100 
   expect(upTo0017.match(/\bCONSTRAINT\s+"?\w+"?\s+CHECK\s*\(/gi)?.length ?? 0, "named CHECKs in 0000-0017").toBe(100);
   expect(upTo0017.match(/\bCHECK\s*\(/gi)?.length ?? 0, "CHECKs in 0000-0017, named or not").toBe(100);
   expect(upTo0017.match(/\bCREATE\s+(?:UNIQUE\s+)?INDEX\b/gi)?.length ?? 0, "indexes in 0000-0017").toBe(94);
+
+  // Through the Specialty EMR: 0018 adds 3 CHECKs; 0019 3 CHECKs and an index; 0020 2 CHECKs and 2 indexes;
+  // 0021 8 CHECKs and an index. docs/CONVENTIONS.md gives the same numbers.
+  const upTo0021 = journal()
+    .entries.filter((e) => e.idx <= 21)
+    .map((e) => fs.readFileSync(path.join(DRIZZLE, `${e.tag}.sql`), "utf8").replace(/--.*$/gm, ""))
+    .join("\n");
+  expect(upTo0021.match(/\bCONSTRAINT\s+"?\w+"?\s+CHECK\s*\(/gi)?.length ?? 0, "named CHECKs in 0000-0021").toBe(116);
+  expect(upTo0021.match(/\bCHECK\s*\(/gi)?.length ?? 0, "CHECKs in 0000-0021, named or not").toBe(116);
+  expect(upTo0021.match(/\bCREATE\s+(?:UNIQUE\s+)?INDEX\b/gi)?.length ?? 0, "indexes in 0000-0021").toBe(98);
 });
 
 test("the keys named differently in SQL and in the snapshot are exactly the known ones", () => {

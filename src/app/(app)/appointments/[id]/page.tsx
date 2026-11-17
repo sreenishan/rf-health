@@ -148,7 +148,8 @@ export default async function AppointmentPage({
 
   const payers = await db.select().from(payer).orderBy(asc(payer.id));
   const doctors = await db.select().from(consultant).orderBy(asc(consultant.department), asc(consultant.name));
-  // Rescheduling may move to any consultant in an active specialty, or stay with this one.
+  // Rescheduling may move to any active consultant in an active specialty, or stay with this one
+  // while they are active (an inactive consultant takes no new slot, 0020).
   const offered = new Set((await getSpecialties({ activeOnly: true })).map((s) => s.name));
   const history = await auditEntries({ entity: "appointment", entityId: appt.id });
   const status = appt.status as AppointmentStatus;
@@ -242,7 +243,16 @@ export default async function AppointmentPage({
               />
             </StatCell>
             <StatCell label="Consultant" icon={<Stethoscope />}>
-              <FigureValue value={<HeldName name={row.consultant.name} />} size="xs" className="mt-[6px]" />
+              <FigureValue
+                value={
+                  <>
+                    <HeldName name={row.consultant.name} />
+                    {!row.consultant.active && " (inactive)"}
+                  </>
+                }
+                size="xs"
+                className="mt-[6px]"
+              />
             </StatCell>
             <StatCell label="Department" icon={<Building2 />}>
               <FigureValue value={appt.department} size="xs" className="mt-[6px]" />
@@ -358,6 +368,13 @@ export default async function AppointmentPage({
             patientName={row.patient.name}
             consequence="Marking this appointment arrived opens a separate OPD visit beside the inpatient stay. Check with the ward before recording the arrival."
           />
+          {/* An existing booking is still honoured; the desk is told (0020). */}
+          {!row.consultant.active && (
+            <p className="mb-[12px] text-body-sm leading-[19px] text-ink-2">
+              {row.consultant.name} is marked inactive in the Consultants master. This booking can still be
+              marked arrived; check that the doctor is seeing patients, or reschedule it with another consultant.
+            </p>
+          )}
           {arrivalBlocked && sameOpen ? (
             // Another day's appointment while a visit with this consultant is
             // open today: not marked arrived here (markArrived refuses it), so
@@ -556,7 +573,7 @@ export default async function AppointmentPage({
               </Field>
               <Field label="Consultant" required span={4}>
                 <Select name="consultantId" required defaultValue={String(appt.consultantId)}>
-                  {doctors.filter((c) => c.id === appt.consultantId || offered.has(c.department)).map((c) => (
+                  {doctors.filter((c) => c.active && (c.id === appt.consultantId || offered.has(c.department))).map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} · {c.department}
                     </option>

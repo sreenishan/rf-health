@@ -4,14 +4,17 @@
  * reads specialties from the Specialties master (`@/lib/specialties`), where the
  * administrator adds more and changes these.
  *
- * Keep in step with the INSERT in drizzle/0009_specialty.sql, which gives an
- * existing database the same four rows.
+ * Keep in step with the INSERTs in drizzle/0009_specialty.sql (the first four)
+ * and drizzle/0021_ophthalmology_refraction.sql (Ophthalmology), which give an
+ * existing database the same rows.
  */
 export const SEED_SPECIALTIES = [
   { name: "General Medicine", templateKey: "general-medicine", performsSurgery: false },
   { name: "Orthopaedics", templateKey: "orthopaedics", performsSurgery: true },
   { name: "Obstetrics & Gynaecology", templateKey: "obstetrics-gynaecology", performsSurgery: true },
   { name: "Paediatrics", templateKey: "paediatrics", performsSurgery: false },
+  // Specialty EMR Phase 3: the eye clinic, with its draft ophthalmology template.
+  { name: "Ophthalmology", templateKey: "ophthalmology", performsSurgery: true },
 ] as const;
 
 /** A seeded specialty's name: what the demo records file their department under. */

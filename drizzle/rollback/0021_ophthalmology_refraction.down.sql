@@ -1,0 +1,37 @@
+-- Rollback for drizzle/0021_ophthalmology_refraction.sql. RUN BY HAND ONLY
+-- (psql or the Supabase SQL editor), after a backup, and only together with a
+-- deploy of code that predates 0021: the Refraction Queue, recordRefraction and
+-- the Ophthalmology consultation read and write the refraction table, so code
+-- from 0021 on fails against a database without it. The migrator never runs
+-- this file (it reads only the migrations listed in
+-- drizzle/meta/_journal.json).
+--
+-- DATA LOSS:
+--   * refraction: every refraction recorded (visual acuity, powers, eye
+--     pressures, notes). Notes signed on eye visits keep what the doctor typed
+--     or copied into them; only the queue's own readings go.
+--   * The Ophthalmology specialty row is NOT deleted: visits, appointments,
+--     consultants and notes may already name it. 0021 adds it inactive (a
+--     draft template); if it has since been turned on, retire it by setting it
+--     inactive in Masters, Specialties (code that predates 0021 then writes
+--     its new notes in the general consultation template, since it does not
+--     know the ophthalmology template).
+--   * Refractionist logins (app_user.role = 'refractionist') stay. Code that
+--     predates 0021 does not know the role; disable them first in Masters,
+--     Users & Roles:
+--       SELECT id, name, username FROM app_user WHERE role = 'refractionist';
+-- Take `npm run db:backup` (or db:backup:prod) first.
+--
+-- It drops only the refraction table (with its CHECKs, index, keys and
+-- sequence). No other table or row is touched.
+--
+-- The history row (drizzle.__drizzle_migrations, created_at = 0021's "when"
+-- in drizzle/meta/_journal.json):
+--   * If 0021 is the newest applied migration, delete that row:
+--       DELETE FROM drizzle.__drizzle_migrations WHERE created_at = <that "when">;
+--     `npm run db:migrate` then applies 0021 again with a later deploy (its
+--     specialty insert does nothing the second time).
+--   * If any later migration is applied, deleting the row does NOT bring 0021
+--     back: the migrator applies only migrations newer than the newest history
+--     row. Roll back the later migrations first.
+DROP TABLE IF EXISTS "refraction";

@@ -144,8 +144,12 @@ function TemplateControl({ field: f }: { field: TemplateField }) {
         id={id}
         name={name}
         type={f.type === "number" ? "number" : "text"}
-        // Any decimal: an ejection fraction or a weight is rarely a whole number.
-        step={f.type === "number" ? "any" : undefined}
+        // Any decimal: an ejection fraction or a weight is rarely a whole number
+        // (a count or a score the template marks whole). The range is the
+        // template's, checked again by the server when the note is signed.
+        step={f.type === "number" ? (f.integer ? "1" : "any") : undefined}
+        min={f.type === "number" ? f.min : undefined}
+        max={f.type === "number" ? f.max : undefined}
         inputMode={f.type === "number" ? "decimal" : undefined}
         required={f.required}
         placeholder={f.placeholder}

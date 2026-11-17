@@ -10,10 +10,12 @@ import {
   auditLog,
   bed,
   bedOccupancy,
+  billLine,
   clinicalNote,
   consultant,
   noteAddendum,
   encounter,
+  appointment,
   labOrder,
   prescription,
   radiologyOrder,
@@ -21,7 +23,18 @@ import {
   service, first, type Drug } from "@/lib/db";
 import { BILL_CATEGORIES, ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { composeNoteForDepartment, encounterNoteTemplate } from "@/lib/specialties";
-import { SHOWN_FIELDS_INPUT, getTemplate, isNoteTemplateKey, type ClinicalTemplate } from "@/lib/templates";
+import {
+  DISCHARGE_TEMPLATE,
+  SHOWN_FIELDS_INPUT,
+  checkTemplateValues,
+  getTemplate,
+  isNoteTemplateKey,
+  specialtyValues,
+  type ClinicalTemplate,
+  type ComposedNote,
+} from "@/lib/templates";
+import { templateVersionId } from "@/lib/template-versions";
+import { specialtiesOf } from "@/lib/consultant-specialties";
 import { NOTE_MODE_KEY } from "@/lib/templates/payload";
 import { authorize, getCurrentUser } from "@/lib/auth";
 import {
@@ -129,6 +142,30 @@ async function submittedTemplate(
   return isNoteTemplateKey(posted) ? getTemplate(posted) : await encounterNoteTemplate(enc);
 }
 
+/**
+ * A templated note's payload as it will be signed, or why it is refused: the
+ * template's values checked on the server (required fields, numbers within
+ * their range, choices from their list, lens powers; keys the template does not
+ * have dropped; `checkTemplateValues`), then the specialty's own fields checked
+ * against the master (`composeNoteForDepartment`). Nothing is written here.
+ */
+async function composeTemplatedNote(
+  fd: FormData,
+  template: ClinicalTemplate,
+  mode: "consult" | "round",
+  department: string,
+  { requireFields = true }: { requireFields?: boolean } = {}
+): Promise<ComposedNote> {
+  const posted = collectTemplatePayload(fd);
+  const checked = checkTemplateValues(template, mode, posted, { requireFields });
+  if (!checked.ok) return checked;
+  return composeNoteForDepartment(
+    { ...checked.values, ...specialtyValues(posted) },
+    department,
+    str(fd, SHOWN_FIELDS_INPUT)
+  );
+}
+
 /* ── Consultation ────────────────────────────────────────────────────────── */
 
 /** Queue → consultation screen. Marks the patient as being seen right now. */
@@ -156,13 +193,13 @@ export async function openConsultation(fd: FormData) {
  */
 export async function saveConsultationNote(fd: FormData) {
   const user = await authorize(["doctor"], "saveConsultationNote");
-  await finishConsultation(fd, str(fd, "intent") === "advise" ? "advise" : "sign", submissionOf(fd, "saveConsultationNote", user.id));
+  await finishConsultation(fd, str(fd, "intent") === "advise" ? "advise" : "sign", submissionOf(fd, "saveConsultationNote", user.id), true);
 }
 
 /** "Advise Admission" once the note is already signed and read-only. */
 export async function adviseAdmission(fd: FormData) {
   const user = await authorize(["doctor"], "adviseAdmission");
-  await finishConsultation(fd, "advise", submissionOf(fd, "adviseAdmission", user.id));
+  await finishConsultation(fd, "advise", submissionOf(fd, "adviseAdmission", user.id), false);
 }
 
 /**
@@ -170,19 +207,19 @@ export async function adviseAdmission(fd: FormData) {
  * once: its one-time token is claimed under the encounter lock, before
  * anything is written, and a second submission is told "Already recorded"
  * (@/lib/submission).
+ *
+ * `noteForm`: the post carries the note form (Sign & Save Note, Sign & Advise
+ * Admission), so the template's required fields are asked for. Advise
+ * Admission on a signed note carries no note form.
  */
-async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent: Submission) {
+async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent: Submission, noteForm: boolean) {
   const encounterId = num(fd, "encounterId");
   const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
   if (!enc) redirect("/doctor");
   const done = intent === "advise" ? "/doctor" : `/doctor/consult/${encounterId}`;
 
   const template = await submittedTemplate(fd, enc);
-  const note = await composeNoteForDepartment(
-    collectTemplatePayload(fd),
-    enc.department,
-    str(fd, SHOWN_FIELDS_INPUT)
-  );
+  const note = await composeTemplatedNote(fd, template, "consult", enc.department, { requireFields: noteForm });
   const user = await getCurrentUser();
 
   // Signed once. The encounter row is locked while the check and the insert
@@ -192,6 +229,8 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent:
   // takes no note. Admission is not advised on a visit that has ended (billed,
   // or its bill voided: reopened for billing only, D-06), read under the same
   // lock the final bill and the void take.
+  // The specialty the note form was drawn for (absent on Advise Admission's own form).
+  const renderedFor = str(fd, "department");
   const outcome = await sentOnce(done, () => db.transaction(async (tx) => {
         const locked = await tx.select({ status: encounter.status, endedAt: encounter.endedAt })
                 .from(encounter)
@@ -217,6 +256,17 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent:
           await claimSubmission(tx, sent);
           return "already_signed" as const;
         }
+        // The template and the specialty fields were chosen for the visit's
+        // specialty when the form was drawn (posted as `department`) and read
+        // above, before this lock. A specialty change in between
+        // (changeVisitSpecialty, under this lock) would file this note under
+        // the wrong one: refused, so the doctor reloads the form.
+        if (locked && note.ok && note.hasValues) {
+          const now = await tx.select({ department: encounter.department }).from(encounter).where(eq(encounter.id, encounterId)).then(first);
+          if (now && (now.department !== enc.department || (renderedFor && now.department !== renderedFor))) {
+            return "specialty_changed" as const;
+          }
+        }
         if (!note.ok) return "refused" as const;
         await claimSubmission(tx, sent);
         if (note.hasValues) {
@@ -228,6 +278,8 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent:
                     authoredBy: user?.id ?? null,
                     createdAt: new Date(),
                     signed: true,
+                    // The definition it is signed in (0019), stored with it.
+                    templateVersionId: await templateVersionId(tx, template),
                   });
         }
         return "signed" as const;
@@ -238,6 +290,13 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent:
   }
   if (outcome === "ended") {
     await flash(ENDED_VISIT_NO_ADMISSION, "error");
+    redirect(`/doctor/consult/${encounterId}`);
+  }
+  if (outcome === "specialty_changed") {
+    await flash(
+      "Not signed. This visit's specialty was changed while the note was open, so its note form has changed. Reload the page, check the note and sign again.",
+      "error"
+    );
     redirect(`/doctor/consult/${encounterId}`);
   }
   if (outcome === "refused" && !note.ok) {
@@ -261,6 +320,135 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent:
       : "Consultation note signed and saved."
   );
   redirect(done);
+}
+
+/* ── Visit specialty (Specialty EMR Phase 2) ─────────────────────────────── */
+
+/** Refusal wording, shared with the consultation screen. */
+const SPECIALTY_LOCKED = "Not changed. A note has already been written on this visit, so its specialty stays as it is.";
+
+/**
+ * Before the first note on a visit, file it under another of its consultant's
+ * active specialties (a doctor who practises several, 0020). The visit's note
+ * template then follows the new specialty (`encounterNoteTemplate` reads
+ * `encounter.department` until a note pins it). An audited update of
+ * `encounter.department`, made under the encounter's row lock, and refused:
+ * once any note exists on the visit (forward-only: a written note's template
+ * is never swapped); on a visit that has ended, been billed or been closed; and
+ * for a specialty the consultant does not practise now, for an inactive
+ * consultant, and on anything but an OPD visit (a stay's specialty is set at
+ * admission). The visit's appointment, if it came from one, is filed under the
+ * new specialty with it. The same form sent twice changes it once ("already").
+ * A consultation signed at the same time is refused if it was drawn for the
+ * old specialty (`finishConsultation`, under the same lock).
+ */
+export async function changeVisitSpecialty(fd: FormData) {
+  const doctor = await authorize(["doctor"], "changeVisitSpecialty");
+  const encounterId = num(fd, "encounterId");
+  const to = str(fd, "department");
+  const back = `/doctor/consult/${encounterId}`;
+  if (!Number.isInteger(encounterId) || encounterId <= 0) redirect("/doctor");
+
+  const enc = await db.select().from(encounter).where(eq(encounter.id, encounterId)).then(first);
+  if (!enc) redirect("/doctor");
+  if (enc.type !== "opd") {
+    await flash("Not changed. Only an outpatient visit's specialty can be changed here.", "error");
+    redirect(back);
+  }
+  const who = await db
+    .select({ id: consultant.id, name: consultant.name, department: consultant.department, active: consultant.active })
+    .from(consultant)
+    .where(eq(consultant.id, enc.consultantId))
+    .then(first);
+  if (who && !who.active) {
+    await flash(`Not changed. ${who.name} is marked inactive in the masters, so the visit stays under ${enc.department}.`, "error");
+    redirect(back);
+  }
+  const offered = who ? await specialtiesOf(who) : [];
+  if (!to || !offered.includes(to)) {
+    await flash(
+      `Not changed. Choose one of ${who?.name ?? "the consultant"}'s active specialties for this visit.`,
+      "error"
+    );
+    redirect(back);
+  }
+
+  const outcome = await db.transaction(async (tx) => {
+    const locked = await tx
+      .select({
+        department: encounter.department,
+        status: encounter.status,
+        endedAt: encounter.endedAt,
+        patientId: encounter.patientId,
+        type: encounter.type,
+      })
+      .from(encounter)
+      .where(eq(encounter.id, encounterId))
+      .for("update")
+      .then(first);
+    if (!locked) return "gone" as const;
+    if (locked.type !== "opd") return "not_opd" as const;
+    if (isClosedVisit(locked.status) || locked.endedAt || locked.status === "billed") return "ended" as const;
+    const anyNote = await tx
+      .select({ id: clinicalNote.id })
+      .from(clinicalNote)
+      .where(eq(clinicalNote.encounterId, encounterId))
+      .limit(1);
+    if (anyNote.length > 0) return "locked" as const;
+    // The consultation is charged by the visit's specialty: once a charge is
+    // posted, the specialty it was priced under stays.
+    const charged = await tx.select({ id: billLine.id }).from(billLine).where(eq(billLine.encounterId, encounterId)).limit(1);
+    if (charged.length > 0) return "charged" as const;
+    if (locked.department === to) return "same" as const;
+    await tx.update(encounter).set({ department: to }).where(eq(encounter.id, encounterId));
+    // The appointment the visit came from, if any, follows it.
+    const appts = await tx
+      .update(appointment)
+      .set({ department: to })
+      .where(and(eq(appointment.encounterId, encounterId), ne(appointment.department, to)))
+      .returning({ id: appointment.id });
+    await tx.insert(auditLog).values({
+      at: new Date(),
+      userId: doctor.id,
+      entity: "encounter",
+      entityId: encounterId,
+      patientId: locked.patientId,
+      action: "specialty_changed",
+      summary: `Visit specialty changed from ${locked.department} to ${to} before the first note`,
+      changes: [
+        { field: "Specialty", from: locked.department, to },
+        ...(appts.length > 0 ? [{ field: "Appointment specialty", from: locked.department, to }] : []),
+      ],
+      reason: null,
+    });
+    return "changed" as const;
+  });
+  if (outcome === "gone") redirect("/doctor");
+  if (outcome === "not_opd") {
+    await flash("Not changed. Only an outpatient visit's specialty can be changed here.", "error");
+    redirect(back);
+  }
+  if (outcome === "ended") {
+    await flash("Not changed. This visit has ended or been closed, so its specialty stays as it is.", "error");
+    redirect(back);
+  }
+  if (outcome === "locked") {
+    await flash(SPECIALTY_LOCKED, "error");
+    redirect(back);
+  }
+  if (outcome === "charged") {
+    await flash("Not changed. Charges have already been posted on this visit under its specialty, so it stays as it is.", "error");
+    redirect(back);
+  }
+  if (outcome === "same") {
+    await flash(`This visit is already filed under ${to}.`, "info");
+    redirect(back);
+  }
+
+  revalidatePath(back);
+  revalidatePath("/doctor");
+  await flash(`Visit specialty changed to ${to}. The note follows its template.`);
+  redirect(back);
 }
 
 /* ── Orders ──────────────────────────────────────────────────────────────── */
@@ -567,11 +755,9 @@ export async function saveRoundNote(fd: FormData) {
   const enc = await db.select().from(encounter).where(eq(encounter.id, adm.encounterId)).then(first);
   if (!enc) redirect("/doctor/inpatients");
 
-  const note = await composeNoteForDepartment(
-    collectTemplatePayload(fd),
-    enc.department,
-    str(fd, SHOWN_FIELDS_INPUT)
-  );
+  // The template the round form rendered: the stay's earlier notes' template.
+  const template = await submittedTemplate(fd, enc);
+  const note = await composeTemplatedNote(fd, template, "round", enc.department);
   if (!note.ok) {
     await flash(note.error, "error");
     redirect(chart);
@@ -580,8 +766,6 @@ export async function saveRoundNote(fd: FormData) {
     await flash(EMPTY_ROUND_NOTE, "error");
     redirect(chart);
   }
-  // The template the round form rendered: the stay's earlier notes' template.
-  const template = await submittedTemplate(fd, enc);
   // A round note belongs to an open stay. The admission row is locked so a
   // discharge committing at the same moment is seen, as nursing notes do.
   const saved = await sentOnce(chart, () => db.transaction(async (tx) => {
@@ -598,6 +782,7 @@ export async function saveRoundNote(fd: FormData) {
               authoredBy: doctor.id,
               createdAt: now,
               signed: true,
+              templateVersionId: await templateVersionId(tx, template),
             })
             .returning({ id: clinicalNote.id });
     // Written on this transaction (as an addendum's is), so the note and its history commit together.
@@ -662,7 +847,8 @@ export async function enterRoundNote(fd: FormData) {
     await flash("Nothing was saved. Choose the doctor who dictated the note.", "error");
     redirect(chart);
   }
-  const note = await composeNoteForDepartment(collectTemplatePayload(fd), enc.department, str(fd, SHOWN_FIELDS_INPUT));
+  const template = await submittedTemplate(fd, enc);
+  const note = await composeTemplatedNote(fd, template, "round", enc.department);
   if (!note.ok) {
     await flash(note.error, "error");
     redirect(chart);
@@ -671,7 +857,6 @@ export async function enterRoundNote(fd: FormData) {
     await flash(EMPTY_ROUND_NOTE, "error");
     redirect(chart);
   }
-  const template = await submittedTemplate(fd, enc);
   const saved = await sentOnce(chart, () => db.transaction(async (tx) => {
     if (!(await lockOpenStay(tx, admissionId))) return false;
     await claimSubmission(tx, sent);
@@ -686,6 +871,8 @@ export async function enterRoundNote(fd: FormData) {
               signed: false,
               enteredBy: nurse.id,
               onBehalfOf: dictating.id,
+              // The definition it was entered in: the note reads in it once confirmed, too.
+              templateVersionId: await templateVersionId(tx, template),
             })
             .returning({ id: clinicalNote.id });
     await tx.insert(auditLog).values({
@@ -871,7 +1058,15 @@ export async function dischargePatient(fd: FormData) {
     redirect(chart);
   }
 
-  const payload = collectTemplatePayload(fd);
+  // The summary's values checked on the server (required fields; keys it does not have dropped).
+  const checked = checkTemplateValues(DISCHARGE_TEMPLATE, "consult", collectTemplatePayload(fd), {
+    action: "completing the discharge",
+  });
+  if (!checked.ok) {
+    await flash(checked.error, "error");
+    redirect(chart);
+  }
+  const payload = checked.values;
 
   try {
     await sentOnce(summary, () => db.transaction(async (tx) => {
@@ -905,6 +1100,7 @@ export async function dischargePatient(fd: FormData) {
                     authoredBy: user.id,
                     createdAt: now,
                     signed: true,
+                    templateVersionId: await templateVersionId(tx, DISCHARGE_TEMPLATE),
                   });
 
           // Release the bed: close the occupancy row, then hand the bed to

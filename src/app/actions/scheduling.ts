@@ -47,6 +47,7 @@ import {
 import { flash } from "@/lib/flash";
 import type { Change } from "@/lib/audit";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
+import { inactiveConsultant, specialtiesOf, visitSpecialtyFor } from "@/lib/consultant-specialties";
 import { specialtyIsActive } from "@/lib/specialties";
 import {
   acknowledgedVisits,
@@ -321,13 +322,23 @@ export async function bookAppointment(formData: FormData) {
 
   if (!patientId || !consultantId || !isSlot(slot)) redirect(await back({}));
 
-  // The consultant's own department is what the appointment is filed under —
-  // a posted department could name a clinic this doctor does not hold.
+  // The appointment is filed under one of the consultant's own specialties
+  // (0020): the one the form asked for when they practise it, else their
+  // primary. A posted department they do not hold is refused, never filed.
   const doctor = await db.select().from(consultant).where(eq(consultant.id, consultantId)).then(first);
   const person = await db.select({ id: patient.id }).from(patient).where(eq(patient.id, patientId)).then(first);
   if (!doctor || !person) redirect(await back({}));
-  if (!(await specialtyIsActive(doctor.department))) {
-    await flash(notOffered(doctor.department), "error");
+  if (!doctor.active) {
+    await flash(inactiveConsultant(doctor.name), "error");
+    redirect(await back({ consultantId: undefined }));
+  }
+  const department = await visitSpecialtyFor(doctor, field(formData, "department"));
+  if (!department) {
+    await flash(`Choose one of ${doctor.name}'s specialties for this appointment. Nothing was booked.`, "error");
+    redirect(await back({}));
+  }
+  if (!(await specialtyIsActive(department))) {
+    await flash(notOffered(department), "error");
     redirect(await back({}));
   }
 
@@ -358,7 +369,7 @@ export async function bookAppointment(formData: FormData) {
             .values({
               patientId,
               consultantId,
-              department: doctor.department,
+              department,
               slotAt: at,
               status: BOOKED,
               reason: reason || null,
@@ -699,10 +710,22 @@ export async function rescheduleAppointment(formData: FormData) {
   const from = await db.select().from(consultant).where(eq(consultant.id, appt.consultantId)).then(first);
   const to = await db.select().from(consultant).where(eq(consultant.id, consultantId)).then(first);
   if (!to) redirect(back);
-  // Moving to another consultant is a new booking with them; staying with the
-  // same consultant keeps the specialty the appointment was booked under.
-  if (consultantId !== appt.consultantId && !(await specialtyIsActive(to.department))) {
-    await flash(notOffered(to.department), "error");
+  // An inactive consultant takes no new slot (0020).
+  if (!to.active) {
+    await flash(inactiveConsultant(to.name), "error");
+    redirect(back);
+  }
+  // Moving to another consultant is a new booking with them: the appointment
+  // keeps its specialty when they practise it too, else takes their primary.
+  // Staying with the same consultant keeps the specialty it was booked under.
+  const toDepartment =
+    consultantId === appt.consultantId
+      ? appt.department
+      : (await specialtiesOf(to)).includes(appt.department)
+        ? appt.department
+        : to.department;
+  if (consultantId !== appt.consultantId && !(await specialtyIsActive(toDepartment))) {
+    await flash(notOffered(toDepartment), "error");
     redirect(back);
   }
   if (at.getTime() === appt.slotAt.getTime() && consultantId === appt.consultantId) {
@@ -747,7 +770,7 @@ export async function rescheduleAppointment(formData: FormData) {
       const now = new Date();
       const updated = await tx
             .update(appointment)
-            .set({ slotAt: at, consultantId, department: to.department, status: BOOKED, statusAt: now })
+            .set({ slotAt: at, consultantId, department: toDepartment, status: BOOKED, statusAt: now })
             .where(
               and(
                 eq(appointment.id, appointmentId),
@@ -854,6 +877,10 @@ export async function registerCasualtyArrival(formData: FormData) {
 
   const doctor = await db.select().from(consultant).where(eq(consultant.id, consultantId)).then(first);
   if (!doctor) return backToIntake();
+  if (!doctor.active) {
+    await flash(inactiveConsultant(doctor.name), "error");
+    return backToIntake();
+  }
   if (!(await specialtyIsActive(doctor.department))) {
     await flash(notOffered(doctor.department), "error");
     return backToIntake();

@@ -1,5 +1,5 @@
 import "server-only";
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
   appUser,
@@ -7,6 +7,7 @@ import {
   bedOccupancy,
   bedTransfer,
   consultant,
+  consultantSpecialty,
   consultantTransfer,
   db,
   first,
@@ -236,9 +237,10 @@ export async function freeBedsByWard(): Promise<FreeWard[]> {
 export type OfferedConsultant = { id: number; name: string; department: string };
 
 /**
- * The consultants a stay may be handed to: every consultant in an active
- * specialty (the rule bookings use), by specialty then name. `tx`: read inside
- * a transaction (the server's check), else the database.
+ * The consultants a stay may be handed to: every active consultant (0020) who
+ * practises an active specialty, their primary or an additional one (the rule
+ * bookings use), by primary specialty then name. `tx`: read inside a
+ * transaction (the server's check), else the database.
  */
 export async function handoverConsultants(
   reader: Pick<typeof db, "select"> = db
@@ -246,7 +248,16 @@ export async function handoverConsultants(
   return await reader
     .select({ id: consultant.id, name: consultant.name, department: consultant.department })
     .from(consultant)
-    .innerJoin(specialty, eq(specialty.name, consultant.department))
-    .where(eq(specialty.active, true))
+    .leftJoin(specialty, eq(specialty.name, consultant.department))
+    .where(
+      and(
+        eq(consultant.active, true),
+        or(
+          eq(specialty.active, true),
+          sql`exists (select 1 from ${consultantSpecialty} cs join "specialty" sp on sp.id = cs.specialty_id
+                      where cs.consultant_id = ${consultant.id} and cs.active and sp.active)`
+        )
+      )
+    )
     .orderBy(asc(consultant.department), asc(consultant.name));
 }

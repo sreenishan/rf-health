@@ -27,7 +27,8 @@ import {
   type IcdCode,
   type Patient,
 } from "@/lib/db";
-import { DISCHARGE_TEMPLATE_KEY, getTemplate, templateSections } from "@/lib/templates";
+import { DISCHARGE_TEMPLATE_KEY, templateSections, type ClinicalTemplate } from "@/lib/templates";
+import { noteTemplateOf, storedTemplates } from "@/lib/template-versions";
 import { signedByText, signerOf, signersById } from "@/lib/signers";
 import { bedDays } from "@/lib/money";
 import { DIAGNOSIS_TYPES, type EncounterStatus } from "@/lib/constants";
@@ -184,27 +185,21 @@ export type NoteExcerpt = {
   fields: { key: string; label: string; text: string; isDiagnosis: boolean }[];
 };
 
-function templateTitle(key: string): string {
-  try {
-    return getTemplate(key).title;
-  } catch {
-    return "Clinical Note";
-  }
+function templateTitle(t: ClinicalTemplate | undefined): string {
+  return t?.title ?? "Clinical Note";
 }
 
 /** The label a template gives a payload key, e.g. "Provisional Diagnosis". */
-function fieldLabel(templateKey: string, key: string): string {
-  try {
-    const t = getTemplate(templateKey);
+function fieldLabel(t: ClinicalTemplate | undefined, key: string): string {
+  if (t) {
     for (const mode of ["consult", "round"] as const) {
       for (const section of templateSections(t, mode)) {
         const f = section.fields.find((x) => x.key === key);
         if (f) return f.label;
       }
     }
-  } catch {
-    /* an unknown template falls through to the humanised key */
   }
+  /* an unknown template falls through to the humanised key */
   return key.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 }
 
@@ -220,18 +215,21 @@ export async function noteExcerpts(encounterId: number): Promise<NoteExcerpt[]> 
       .where(eq(clinicalNote.encounterId, encounterId))
       .orderBy(desc(clinicalNote.id));
   const signers = await signersById(notes.map((n) => n.authoredBy));
+  // Each note's own definition (0019), else version 1 of its key (a note from before 0019).
+  const stored = await storedTemplates(notes);
+  const templateOf = (n: (typeof notes)[number]) => noteTemplateOf(n, stored);
 
   return notes
     .map((n) => ({
       noteId: n.id,
-      noteTitle: templateTitle(n.templateKey),
+      noteTitle: templateTitle(templateOf(n)),
       signed: n.signed,
       signedBy: signedByText(signerOf(signers, n.authoredBy)),
       createdAt: n.createdAt,
       fields: CODING_KEYS.filter((k) => typeof n.payload?.[k] === "string" && n.payload[k].trim())
         .map((k) => ({
           key: k,
-          label: fieldLabel(n.templateKey, k),
+          label: fieldLabel(templateOf(n), k),
           text: n.payload[k].trim(),
           isDiagnosis: k.includes("diagnosis"),
         })),

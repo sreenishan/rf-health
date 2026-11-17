@@ -1,5 +1,6 @@
-import { pgTable, integer, text, boolean, jsonb, serial, timestamp, date, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { pgTable, integer, text, boolean, jsonb, serial, timestamp, date, unique, foreignKey, numeric, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { SpecialtyField } from "../templates/specialty-fields";
+import type { ClinicalTemplate } from "../templates/types";
 
 /**
  * MONEY CONVENTION — read before touching any billing code.
@@ -248,9 +249,47 @@ export const consultant = pgTable("consultant", {
   name: text("name").notNull(),
   qualification: text("qualification").notNull(),
   regNo: text("reg_no").notNull(),
+  /**
+   * The consultant's PRIMARY specialty, by name. Since 0020 the full list is
+   * `consultant_specialty`; this column is kept equal to the primary's name
+   * (saveConsultant writes both in one transaction) so reports, booking
+   * filters and every reader that predates 0020 keep working.
+   */
   department: text("department").notNull(),
   photoUrl: text("photo_url"),
+  /** Consultant, Senior Consultant, Junior Consultant or Resident (0020). Null when not recorded. */
+  designation: text("designation"),
+  /**
+   * Inactive (0020): not offered for new bookings, visits, surgeries or
+   * hand-overs; every record already filed with them stays as it is.
+   */
+  active: boolean("active").notNull().default(true),
 });
+
+/**
+ * The specialties a consultant practises (migration 0020; Specialty EMR Phase
+ * 2, owner approved). One row per consultant and specialty; exactly one
+ * primary per consultant (a partial unique index in SQL), whose name is
+ * mirrored in `consultant.department`. A specialty is withdrawn by setting
+ * `active` false, never by deleting the row. Backfilled by 0020 from
+ * `consultant.department` as each consultant's primary.
+ */
+export const consultantSpecialty = pgTable(
+  "consultant_specialty",
+  {
+    id: serial("id").primaryKey(),
+    consultantId: integer("consultant_id")
+      .notNull()
+      .references(() => consultant.id),
+    specialtyId: integer("specialty_id")
+      .notNull()
+      .references(() => specialty.id),
+    isPrimary: boolean("is_primary").notNull().default(false),
+    active: boolean("active").notNull().default(true),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [unique("consultant_specialty_consultant_specialty_unique").on(t.consultantId, t.specialtyId)]
+);
 
 export const ward = pgTable("ward", {
   id: serial("id").primaryKey(),
@@ -295,6 +334,27 @@ export const payer = pgTable("payer", {
   coveredRoomRate: integer("covered_room_rate").notNull().default(0),
 });
 
+/**
+ * Every clinical template definition a note has been signed in (migration
+ * 0019; Specialty EMR Phase 1, owner approved). Written once per content hash
+ * when the first note in that version is signed, in the same transaction, and
+ * never changed: a signed note reads in its stored definition whatever the
+ * template JSON in the code has become since. Only ever inserted.
+ */
+export const clinicalTemplateVersion = pgTable(
+  "clinical_template_version",
+  {
+    id: serial("id").primaryKey(),
+    templateKey: text("template_key").notNull(),
+    version: integer("version").notNull(),
+    /** SHA-256 of the definition's canonical JSON (`templateHash` in @/lib/templates). */
+    contentHash: text("content_hash").notNull().unique(),
+    definition: jsonb("definition").notNull().$type<ClinicalTemplate>(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [unique("clinical_template_version_key_version_unique").on(t.templateKey, t.version)]
+);
+
 export const clinicalNote = pgTable("clinical_note", {
   id: serial("id").primaryKey(),
   encounterId: integer("encounter_id")
@@ -323,7 +383,19 @@ export const clinicalNote = pgTable("clinical_note", {
   onBehalfOf: integer("on_behalf_of").references(() => consultant.id),
   confirmedBy: integer("confirmed_by").references(() => appUser.id),
   confirmedAt: ts("confirmed_at"),
-});
+  /**
+   * The template definition the note was signed in (migration 0019). NULL on
+   * every note signed before 0019: those read in the current template JSON.
+   */
+  templateVersionId: integer("template_version_id"),
+}, (t) => [
+  // Named here: drizzle-kit's own name for it is 65 characters, past the 63 Postgres keeps.
+  foreignKey({
+    name: "clinical_note_template_version_fk",
+    columns: [t.templateVersionId],
+    foreignColumns: [clinicalTemplateVersion.id],
+  }),
+]);
 
 export const labOrder = pgTable("lab_order", {
   id: serial("id").primaryKey(),
@@ -387,6 +459,46 @@ export const vitals = pgTable("vitals", {
   recordedBy: integer("recorded_by").references(() => appUser.id),
 });
 
+/**
+ * A refraction work-up on an eye clinic visit (migration 0021; Specialty EMR
+ * Phase 3, owner approved), recorded by a refractionist or a doctor from the
+ * Refraction Queue, like a vitals set from the nurse's queue. Only ever
+ * inserted: a repeat reading is a new row, the latest one is shown. Right eye
+ * (OD) and left eye (OS) side by side. Visual acuity is a Snellen value or
+ * CF / HM / PL / NPL (`VA_OPTIONS` in @/lib/refraction); powers are dioptres
+ * in 0.25 steps (numeric(5,2), read as text); the axis is in degrees; the
+ * pressure in mmHg. The CHECKs hold the ranges (axis 0 to 180, pressure 0 to
+ * 80, sphere and cylinder within +/-30, add 0 to +10).
+ */
+export const refraction = pgTable("refraction", {
+  id: serial("id").primaryKey(),
+  encounterId: integer("encounter_id")
+    .notNull()
+    .references(() => encounter.id),
+  recordedBy: integer("recorded_by")
+    .notNull()
+    .references(() => appUser.id),
+  recordedAt: ts("recorded_at").notNull().defaultNow(),
+  odUnaidedVa: text("od_unaided_va"),
+  osUnaidedVa: text("os_unaided_va"),
+  odPinholeVa: text("od_pinhole_va"),
+  osPinholeVa: text("os_pinhole_va"),
+  odSphere: numeric("od_sphere", { precision: 5, scale: 2 }),
+  osSphere: numeric("os_sphere", { precision: 5, scale: 2 }),
+  odCylinder: numeric("od_cylinder", { precision: 5, scale: 2 }),
+  osCylinder: numeric("os_cylinder", { precision: 5, scale: 2 }),
+  odAxis: integer("od_axis"),
+  osAxis: integer("os_axis"),
+  odAdd: numeric("od_add", { precision: 5, scale: 2 }),
+  osAdd: numeric("os_add", { precision: 5, scale: 2 }),
+  odBcva: text("od_bcva"),
+  osBcva: text("os_bcva"),
+  iopOd: integer("iop_od"),
+  iopOs: integer("iop_os"),
+  iopMethod: text("iop_method"),
+  notes: text("notes"),
+});
+
 export const nursingNote = pgTable("nursing_note", {
   id: serial("id").primaryKey(),
   admissionId: integer("admission_id")
@@ -436,6 +548,8 @@ export const appUser = pgTable("app_user", {
       "insurance",
       "mrd",
       "admin",
+      // Specialty EMR Phase 3 (owner approved): records refraction for eye clinics.
+      "refractionist",
     ],
   }).notNull(),
   /** Set for the doctor logins so a consultation can be attributed. */
@@ -823,12 +937,15 @@ export type Admission = typeof admission.$inferSelect;
 export type BedOccupancy = typeof bedOccupancy.$inferSelect;
 export type BillLine = typeof billLine.$inferSelect;
 export type Consultant = typeof consultant.$inferSelect;
+export type ConsultantSpecialty = typeof consultantSpecialty.$inferSelect;
 export type Specialty = typeof specialty.$inferSelect;
 export type Ward = typeof ward.$inferSelect;
 export type Bed = typeof bed.$inferSelect;
 export type Service = typeof service.$inferSelect;
 export type Payer = typeof payer.$inferSelect;
 export type ClinicalNote = typeof clinicalNote.$inferSelect;
+export type ClinicalTemplateVersion = typeof clinicalTemplateVersion.$inferSelect;
+export type Refraction = typeof refraction.$inferSelect;
 export type LabOrder = typeof labOrder.$inferSelect;
 export type Prescription = typeof prescription.$inferSelect;
 export type Vitals = typeof vitals.$inferSelect;

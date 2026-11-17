@@ -1,0 +1,291 @@
+{
+  "key": "orthopaedics",
+  "version": 1,
+  "department": "Orthopaedics",
+  "title": "Orthopaedics Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaint",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Each complaint with its duration and how the injury happened, in the patient's own words"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "How long, as the patient gives it"
+        },
+        {
+          "key": "mechanism",
+          "label": "Mechanism of Injury",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Road traffic accident, two-wheeler",
+            "Road traffic accident, four-wheeler",
+            "Fall from height",
+            "Slip and fall at home",
+            "Sports injury",
+            "Assault",
+            "Machinery / crush injury",
+            "Insidious onset, no history of trauma"
+          ]
+        },
+        {
+          "key": "pain_score",
+          "label": "Pain Score (VAS 0–10)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "As the patient rates it"
+        }
+      ]
+    },
+    {
+      "title": "History & Injured Part",
+      "fields": [
+        {
+          "key": "hopi",
+          "label": "History of Presenting Illness",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Position of limb at impact, whether patient could bear weight after injury, first aid or treatment taken elsewhere, head injury or loss of consciousness"
+        },
+        {
+          "key": "affected_region",
+          "label": "Region Involved",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Shoulder",
+            "Arm / Humerus",
+            "Elbow",
+            "Forearm",
+            "Wrist",
+            "Hand / Fingers",
+            "Hip",
+            "Thigh / Femur",
+            "Knee",
+            "Leg / Tibia-Fibula",
+            "Ankle",
+            "Foot / Toes",
+            "Cervical spine",
+            "Dorsolumbar spine",
+            "Pelvis"
+          ]
+        },
+        { "key": "side", "label": "Side", "type": "select", "span": 4, "formSpan": 6, "options": ["Right", "Left", "Bilateral", "Midline / Not applicable"] },
+        {
+          "key": "weight_bearing",
+          "label": "Weight Bearing Status",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Full weight bearing",
+            "Partial weight bearing",
+            "Non weight bearing",
+            "Not applicable, upper limb"
+          ]
+        },
+        {
+          "key": "past_history",
+          "label": "Past History",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Diabetes, hypertension, previous fracture or surgery on the same limb, implant in situ, drug allergy"
+        }
+      ]
+    },
+    {
+      "title": "Local Examination",
+      "fields": [
+        { "key": "inspection", "label": "Inspection / Attitude of Limb", "type": "text", "span": 6, "formSpan": 5, "normalText": "Limb in normal attitude, skin over the part intact, no wound" },
+        { "key": "swelling", "label": "Swelling", "type": "select", "span": 3, "formSpan": 4, "options": ["Absent", "Mild", "Moderate", "Gross"] },
+        { "key": "deformity", "label": "Deformity", "type": "select", "span": 3, "options": ["Absent", "Present"] },
+        { "key": "tenderness", "label": "Local Tenderness", "type": "text", "span": 6, "normalText": "No local tenderness elicited" },
+        { "key": "crepitus", "label": "Crepitus", "type": "select", "span": 3, "options": ["Absent", "Present"] },
+        { "key": "abnormal_mobility", "label": "Abnormal Mobility", "type": "select", "span": 3, "options": ["Absent", "Present"] },
+        { "key": "rom", "label": "Range of Motion (ROM)", "type": "text", "span": 6, "normalText": "Full and painless, active and passive" },
+        { "key": "distal_nvs", "label": "Distal Neurovascular Status (DNVS)", "type": "text", "span": 6, "normalText": "Distal pulses palpable, sensations intact, distal movements present" }
+      ]
+    },
+    {
+      "title": "Imaging & Investigations",
+      "fields": [
+        {
+          "key": "xray_findings",
+          "label": "X-Ray Findings",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Views taken, and the fracture or other findings as seen"
+        },
+        {
+          "key": "other_imaging",
+          "label": "CT / MRI / USG",
+          "type": "text",
+          "span": 6,
+          "placeholder": "Study, region and its findings"
+        },
+        {
+          "key": "investigations",
+          "label": "Investigations Advised",
+          "type": "text",
+          "span": 6,
+          "placeholder": "Tests to be done, and why"
+        }
+      ]
+    },
+    {
+      "title": "Assessment & Plan",
+      "fields": [
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Working diagnosis: side, bone or joint, type of injury and its classification"
+        },
+        {
+          "key": "line_of_management",
+          "label": "Line of Management",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Conservative, immobilisation and analgesia",
+            "Closed reduction and immobilisation",
+            "Closed reduction and percutaneous K-wire fixation",
+            "Open reduction and internal fixation (ORIF)",
+            "Intramedullary nailing",
+            "Arthroscopic procedure",
+            "Total joint replacement",
+            "Physiotherapy and activity modification",
+            "Referred to higher centre"
+          ]
+        },
+        {
+          "key": "immobilisation",
+          "label": "Immobilisation Applied",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "Not required",
+            "Crepe bandage",
+            "POP slab, below knee",
+            "POP slab, above knee",
+            "POP slab, below elbow",
+            "POP cast",
+            "Arm sling / cuff and collar",
+            "Knee immobiliser / brace",
+            "Walker boot / ankle brace",
+            "Cervical collar",
+            "Skin traction"
+          ]
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Analgesia, limb elevation, POP care instructions, physiotherapy, date of surgery or review"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Pain, sleep, urine and bowels, fever since the last round"
+        },
+        { "key": "pain_score", "label": "Pain Score (VAS 0–10)", "type": "number", "span": 4, "formSpan": 5, "placeholder": "As the patient rates it" },
+        { "key": "general_condition", "label": "General Condition", "type": "select", "span": 4, "options": ["Improving", "Stable", "Static", "Deteriorating"] },
+        { "key": "febrile_status", "label": "Febrile Status", "type": "select", "span": 4, "formSpan": 3, "options": ["Afebrile", "Febrile"] }
+      ]
+    },
+    {
+      "title": "Local Examination",
+      "fields": [
+        {
+          "key": "wound_status",
+          "label": "Wound / Dressing",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Dressing dry and intact",
+            "Mild soakage, dressing changed",
+            "Serosanguinous soakage, dressing changed",
+            "Purulent discharge, pus culture sent",
+            "Wound healthy, sutures intact",
+            "No wound, closed injury"
+          ]
+        },
+        { "key": "swelling", "label": "Swelling", "type": "select", "span": 3, "formSpan": 4, "options": ["Reducing", "Static", "Increasing", "Absent"] },
+        { "key": "calf_tenderness", "label": "Calf Tenderness", "type": "select", "span": 3, "options": ["Absent", "Present"] },
+        { "key": "distal_nvs", "label": "Distal Neurovascular Status (DNVS)", "type": "text", "span": 6, "formSpan": 5, "normalText": "Distal pulses palpable, sensations intact, toe movements present" },
+        {
+          "key": "immobilisation_status",
+          "label": "Slab / Cast / Traction",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Slab intact and comfortable",
+            "POP cast intact",
+            "Slab loose, reapplied",
+            "Cast windowed for wound inspection",
+            "Skin traction in situ, weights hanging free",
+            "Brace in situ",
+            "Not applicable"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Mobilisation & Plan",
+      "fields": [
+        {
+          "key": "mobilisation",
+          "label": "Mobilisation",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Bed rest, limb elevated",
+            "Sitting up with support",
+            "Stood at bedside with walker",
+            "Walking with walker, non weight bearing",
+            "Walking with walker, partial weight bearing",
+            "Independent ambulation"
+          ]
+        },
+        { "key": "physiotherapy", "label": "Physiotherapy", "type": "text", "span": 6, "formSpan": 12, "placeholder": "Exercises done or advised today" },
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Treatment changes, investigations, wound or cast care, discharge and review planning"
+        }
+      ]
+    }
+  ]
+}

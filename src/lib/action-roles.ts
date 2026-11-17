@@ -85,6 +85,12 @@ export const ACTION_ROLES = {
   confirmRoundNote: ["doctor"],
   dischargePatient: ["doctor"],
   addNoteAddendum: ["doctor"],
+  // Specialty EMR Phase 2: before a visit's first note, a doctor files it under
+  // another of its consultant's specialties (audited; refused once a note exists).
+  changeVisitSpecialty: ["doctor"],
+  // refraction.ts (Specialty EMR Phase 3): the refraction on an eye clinic
+  // visit, by the refractionist or the doctor; the administrator is refused.
+  recordRefraction: ["refractionist", "doctor"],
   // diagnostics.ts
   collectSample: ["lab"],
   enterResults: ["lab"],
@@ -217,6 +223,9 @@ export const CLINICAL_ACTIONS = [
   "confirmRoundNote",
   "dischargePatient",
   "addNoteAddendum",
+  "changeVisitSpecialty",
+  // refraction.ts
+  "recordRefraction",
   // follow-up.ts
   "recommendFollowUp",
   "cancelFollowUp",

@@ -30,7 +30,8 @@ workstreams produce one coherent application rather than seven dialects.
   action in `ADMIN_REFUSED` (`@/lib/action-roles`): the `CLINICAL_ACTIONS`
   (36 at D-09, the consent and history actions since OD-2b, and since 13 Nov
   2026 a nurse's ward round note on a doctor's behalf and a doctor's
-  confirmation of it; notes and addenda, orders and imaging orders, prescriptions, discharge,
+  confirmation of it, and since the Specialty EMR a visit's specialty change
+  and a refraction; notes and addenda, orders and imaging orders, prescriptions, discharge,
   follow-ups, the change of treating consultant, every surgery action from
   planning to completion, the fitness decision included, sample collection,
   result entry, release, correction and amendment, radiology orders, study
@@ -51,6 +52,48 @@ workstreams produce one coherent application rather than seven dialects.
   reports, and every other operational and financial action. No break-glass: a
   clinician who also administers has two logins. The one-click Administrator
   card stays (demo mode); its clinical screens are read-only.
+- **Specialty EMR** (owner approval; Phases 1 to 3, migrations 0019 to 0021).
+  - *Template versions.* Every note template carries a `version`; its content
+    hash per version is in `src/lib/templates/versions.ts`, checked when the
+    registry loads. A change to a template is a version bump that only adds
+    fields (a key is never removed or renamed) and records the new hash. A
+    signed note (consultation, ward round, a nurse's round note, discharge)
+    stores the definition it was signed in (`clinical_template_version`,
+    written in the signing transaction) and reads in it on every screen and
+    print; a note from before 0019 (no stored definition) reads in version 1
+    of its key, kept in code (`src/lib/templates/v1`, `firstVersionTemplate`;
+    a template new since 0019 has no older version and reads in its current
+    one). Every screen and print resolves a note's template through
+    `noteTemplateOf`. The sign actions
+    check template values on the server (`checkTemplateValues`): required
+    fields, numbers within `min`/`max` (whole where `integer`), list values,
+    lens powers (`format: "dioptre"`); keys the template does not have are
+    dropped. New and changed clinical templates are drafts: their `$comment`
+    says they must be reviewed by a qualified clinician before production use.
+  - *Several specialties per consultant.* `consultant_specialty` holds a
+    consultant's primary and additional specialties; `consultant.department`
+    stays the primary's name. Booking lists a consultant under each active
+    specialty and asks which when there are several (primary by default). An
+    inactive consultant (`consultant.active`) is not offered or accepted for
+    new bookings, visits, surgeries or hand-overs. Before a visit's first note
+    a doctor may file it under another of its consultant's specialties
+    (`changeVisitSpecialty`, audited, OPD visits only, the appointment
+    following; refused once a note or a charge exists, or while the
+    consultant is inactive). The consultation sign and the consultation
+    charge are refused if the visit's specialty changed after they were drawn
+    or priced. Surgery capability is any active specialty that performs
+    surgery; a case is scheduled only while its surgeon is active and still
+    practises the case's specialty. A consultant hand-over keeps the stay's
+    specialty.
+  - *Refraction.* The refractionist role (Refraction Queue only; a record
+    opens from it, read as a nurse reads one, with prints but no History tab)
+    and the doctor record a refraction (`recordRefraction`, one new row each
+    time) on an outpatient eye clinic visit (a specialty writing its notes in
+    the ophthalmology template); the eye consultation shows the latest at the
+    top and copies it into the note only on a click. Migration 0021 adds
+    Ophthalmology inactive (its template is a draft for clinical review); the
+    demo seed turns it on. A hospital already holding a specialty of that name
+    keeps it as it is, template key included.
 - **Need-to-know, stage 1** (owner decision D-10, option B, P0-16; 19 and 21
   Oct 2026). Three role lists in `@/lib/access`, used by the server and the
   screens alike:
@@ -345,7 +388,8 @@ workstreams produce one coherent application rather than seven dialects.
   `CONSEQUENTIAL`, and a new action posted from such a form fails until it is
   listed there or in `ENTER_SUBMITS`. `tests/enter-guard.spec.ts` presses
   Enter in each guarded form, date fields and radio buttons included.
-  Guarded (`GUARDED` in the spec, 19 forms): the 13 of the first 20 Oct
+  Guarded (`GUARDED` in the spec, 19 forms then; 30 with the consents,
+  the nurse's round note and Save Refraction): the 13 of the first 20 Oct
   list (pre-authorisation decision, claim outcome, admission, bed move,
   change of consultant, lab correction and amendment, close visit, reverse
   charge, dispense, ward indent issue, cancel follow-up, surgery decision,
@@ -372,10 +416,10 @@ Hand-written SQL stays the norm. `npm run db:generate` (drizzle-kit) is used
 only to draft: it writes the SQL file, its journal entry (dated now, after
 every earlier one; the migrator skips an entry dated before the newest one
 applied) and its snapshot together. The latest snapshot,
-`drizzle/meta/0018_snapshot.json`, describes the schema after 0018, so
+`drizzle/meta/0021_snapshot.json`, describes the schema after 0021, so
 generate on an unchanged `schema.ts` finds no changes (G-11; 0017 itself was
-written by hand under OD-17 and its snapshot generated afterwards; 0018 was
-started from generate).
+written by hand under OD-17 and its snapshot generated afterwards; 0018 to
+0021 were started from generate).
 
 - **Start every migration with generate**, never by writing a journal entry or
   a snapshot by hand, and never edit a snapshot afterwards.
@@ -389,7 +433,7 @@ started from generate).
     did not change. Then write the SQL.
 - **Review everything generate drafts.** It knows only what `schema.ts`
   declares: tables, columns, primary and foreign keys and plain unique
-  constraints. The CHECKs (100 as of 0017, 103 as of 0018), the indexes (94 as of 0017 and 0018,
+  constraints. The CHECKs (100 as of 0017, 103 as of 0018, 116 as of 0021), the indexes (94 as of 0017 and 0018, 98 as of 0021,
   partial, unique and expression ones among them), RLS and the REVOKEs live
   only in the SQL files (tooling report TL-I1), so generate never writes
   them, nor IF NOT EXISTS, nor a `DO $$` guard around an `ADD CONSTRAINT`.
@@ -428,7 +472,8 @@ started from generate).
   Never grant anything to `anon`, `authenticated` or `public`, and never
   disable RLS. The 37 tables of `0000_baseline` are the one exemption, closed
   by 0001. The 23 tables 0003 to 0017 added are each closed in their own
-  file.
+  file, as are the three of the Specialty EMR (0019 `clinical_template_version`,
+  0020 `consultant_specialty`, 0021 `refraction`).
 - **A migration creates only tables (`CREATE TABLE name (...)`) and
   indexes.** Every other kind of object is refused by the check until it is
   extended to cover that kind: `CREATE TABLE ... AS`, `SELECT ... INTO`,
@@ -470,6 +515,10 @@ started from generate).
 | Dates, `cn`, age/sex | `@/lib/utils` |
 | Statuses, wards, payers | `@/lib/constants` |
 | Specialties (departments): list, note template, performs surgery | `@/lib/specialties` (a database master; never list specialty names in code) |
+| A consultant's specialties (primary and additional), active consultants | `@/lib/consultant-specialties` (never `consultant.department` alone) |
+| A signed note's stored template definition | `@/lib/template-versions` (`storedTemplates`, `noteTemplateOf`) |
+| Refraction values, checks and the note prefill | `@/lib/refraction` (pure), `@/lib/refraction-data` (reads) |
+| Role labels (the frozen ones and the refractionist) | `@/lib/role-labels` |
 
 `src/lib/constants.ts`, `src/lib/db/schema.ts`, `src/lib/money.ts` and
 `src/components/ui/*` are **frozen**. If your screen genuinely needs a change

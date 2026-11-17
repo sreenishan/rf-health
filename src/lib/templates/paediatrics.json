@@ -1,5 +1,7 @@
 {
+  "$comment": "Draft clinical template: must be reviewed and approved by a qualified paediatrician before production use.",
   "key": "paediatrics",
+  "version": 2,
   "department": "Paediatrics",
   "title": "Paediatrics Consultation Note",
   "sections": [
@@ -49,6 +51,38 @@
           "placeholder": "Gestation, mode of delivery, birth weight, cry at birth, any NICU stay"
         },
         {
+          "key": "birth_weight",
+          "label": "Birth Weight (kg)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0.3,
+          "max": 6.5
+        },
+        {
+          "key": "gestation_at_birth",
+          "label": "Gestation at Birth (weeks)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 22,
+          "max": 44,
+          "integer": true
+        },
+        {
+          "key": "birth_mode",
+          "label": "Mode of Delivery",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Normal vaginal delivery",
+            "Assisted vaginal delivery",
+            "Caesarean section",
+            "Not known"
+          ]
+        },
+        {
           "key": "immunisation",
           "label": "Immunisation Status",
           "type": "select",
@@ -63,12 +97,34 @@
           ]
         },
         {
+          "key": "immunisation_details",
+          "label": "Immunisation Details",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Vaccines due or missed, and the card seen"
+        },
+        {
           "key": "feeding_history",
           "label": "Feeding History",
           "type": "text",
           "span": 6,
           "formSpan": 12,
           "placeholder": "Breastfeeding, weaning and the present diet"
+        },
+        {
+          "key": "feeding",
+          "label": "Feeding",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Exclusive breastfeeding",
+            "Breastfeeding with complementary feeds",
+            "Formula feeds",
+            "Mixed breast and formula feeds",
+            "Family diet"
+          ]
         },
         {
           "key": "development",
@@ -86,6 +142,13 @@
           ]
         },
         {
+          "key": "milestones",
+          "label": "Milestones",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Gross motor, fine motor, language and social milestones, with the age each was reached"
+        },
+        {
           "key": "past_history",
           "label": "Past & Family History",
           "type": "textarea",
@@ -98,9 +161,36 @@
     {
       "title": "Anthropometry",
       "fields": [
-        { "key": "weight", "label": "Weight (kg)", "type": "number", "span": 3, "formSpan": 6, "placeholder": "As weighed today" },
-        { "key": "height", "label": "Height / Length (cm)", "type": "number", "span": 3, "formSpan": 6, "placeholder": "As measured today" },
-        { "key": "head_circumference", "label": "Head Circumference (cm)", "type": "number", "span": 3, "formSpan": 6, "placeholder": "As measured today" },
+        {
+          "key": "weight",
+          "label": "Weight (kg)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "placeholder": "As weighed today",
+          "min": 0.3,
+          "max": 150
+        },
+        {
+          "key": "height",
+          "label": "Height / Length (cm)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "placeholder": "As measured today",
+          "min": 20,
+          "max": 200
+        },
+        {
+          "key": "head_circumference",
+          "label": "Head Circumference (cm)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "placeholder": "As measured today",
+          "min": 20,
+          "max": 65
+        },
         {
           "key": "nutritional_status",
           "label": "Weight for Age (IAP)",
@@ -121,14 +211,79 @@
     {
       "title": "Examination",
       "fields": [
-        { "key": "general_condition", "label": "General Condition", "type": "select", "span": 4, "formSpan": 6, "options": ["Active and playful", "Active", "Irritable", "Lethargic", "Toxic / sick-looking"] },
-        { "key": "hydration", "label": "Hydration", "type": "select", "span": 4, "formSpan": 6, "options": ["Well hydrated", "Some dehydration", "Severe dehydration"] },
-        { "key": "pallor", "label": "Pallor", "type": "select", "span": 4, "formSpan": 6, "options": ["Absent", "Present"] },
-        { "key": "ent", "label": "ENT / Throat", "type": "text", "span": 6, "normalText": "Throat not congested, both tympanic membranes normal" },
-        { "key": "rs", "label": "Respiratory (RS)", "type": "text", "span": 6, "normalText": "Bilateral air entry equal, no added sounds, no chest retractions" },
-        { "key": "cvs", "label": "Cardiovascular (CVS)", "type": "text", "span": 6, "normalText": "S1 S2 heard, no murmur" },
-        { "key": "pa", "label": "Per Abdomen (P/A)", "type": "text", "span": 6, "normalText": "Soft, no organomegaly, bowel sounds present" },
-        { "key": "cns", "label": "Central Nervous System (CNS)", "type": "text", "span": 12, "formSpan": 6, "normalText": "Conscious and active, anterior fontanelle at level, no neck stiffness, no focal deficit" }
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Active and playful",
+            "Active",
+            "Irritable",
+            "Lethargic",
+            "Toxic / sick-looking"
+          ]
+        },
+        {
+          "key": "hydration",
+          "label": "Hydration",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Well hydrated",
+            "Some dehydration",
+            "Severe dehydration"
+          ]
+        },
+        {
+          "key": "pallor",
+          "label": "Pallor",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "ent",
+          "label": "ENT / Throat",
+          "type": "text",
+          "span": 6,
+          "normalText": "Throat not congested, both tympanic membranes normal"
+        },
+        {
+          "key": "rs",
+          "label": "Respiratory (RS)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Bilateral air entry equal, no added sounds, no chest retractions"
+        },
+        {
+          "key": "cvs",
+          "label": "Cardiovascular (CVS)",
+          "type": "text",
+          "span": 6,
+          "normalText": "S1 S2 heard, no murmur"
+        },
+        {
+          "key": "pa",
+          "label": "Per Abdomen (P/A)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Soft, no organomegaly, bowel sounds present"
+        },
+        {
+          "key": "cns",
+          "label": "Central Nervous System (CNS)",
+          "type": "text",
+          "span": 12,
+          "formSpan": 6,
+          "normalText": "Conscious and active, anterior fontanelle at level, no neck stiffness, no focal deficit"
+        }
       ]
     },
     {
@@ -170,16 +325,69 @@
           "span": 12,
           "placeholder": "Activity, feeds, vomiting or stools, and the parent's concerns since the last round"
         },
-        { "key": "activity", "label": "Activity", "type": "select", "span": 4, "formSpan": 6, "options": ["Active and playful", "Active", "Irritable", "Lethargic"] },
-        { "key": "febrile_status", "label": "Febrile Status", "type": "select", "span": 4, "formSpan": 6, "options": ["Afebrile", "Febrile, low grade", "Febrile, spikes documented"] },
-        { "key": "feeding", "label": "Feeding", "type": "select", "span": 4, "formSpan": 6, "options": ["Accepting feeds well", "Reduced feeds", "On IV fluids and orals", "Nil orally"] }
+        {
+          "key": "activity",
+          "label": "Activity",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Active and playful",
+            "Active",
+            "Irritable",
+            "Lethargic"
+          ]
+        },
+        {
+          "key": "febrile_status",
+          "label": "Febrile Status",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Afebrile",
+            "Febrile, low grade",
+            "Febrile, spikes documented"
+          ]
+        },
+        {
+          "key": "feeding",
+          "label": "Feeding",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Accepting feeds well",
+            "Reduced feeds",
+            "On IV fluids and orals",
+            "Nil orally"
+          ]
+        }
       ]
     },
     {
       "title": "Examination",
       "fields": [
-        { "key": "weight", "label": "Weight (kg)", "type": "number", "span": 6, "placeholder": "As weighed today" },
-        { "key": "hydration", "label": "Hydration", "type": "select", "span": 6, "options": ["Well hydrated", "Some dehydration", "Severe dehydration"] },
+        {
+          "key": "weight",
+          "label": "Weight (kg)",
+          "type": "number",
+          "span": 6,
+          "placeholder": "As weighed today",
+          "min": 0.3,
+          "max": 150
+        },
+        {
+          "key": "hydration",
+          "label": "Hydration",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "Well hydrated",
+            "Some dehydration",
+            "Severe dehydration"
+          ]
+        },
         {
           "key": "intake_output",
           "label": "Intake / Output (24 h)",
@@ -187,15 +395,40 @@
           "span": 12,
           "placeholder": "Fluids in (IV and oral) and urine and stools out, over the last day"
         },
-        { "key": "rs", "label": "Respiratory (RS)", "type": "text", "span": 6, "normalText": "Bilateral air entry equal, no added sounds" },
-        { "key": "pa", "label": "Per Abdomen (P/A)", "type": "text", "span": 6, "normalText": "Soft, no organomegaly" },
-        { "key": "cns", "label": "Central Nervous System (CNS)", "type": "text", "span": 12, "normalText": "Conscious and active, no neck stiffness" }
+        {
+          "key": "rs",
+          "label": "Respiratory (RS)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Bilateral air entry equal, no added sounds"
+        },
+        {
+          "key": "pa",
+          "label": "Per Abdomen (P/A)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Soft, no organomegaly"
+        },
+        {
+          "key": "cns",
+          "label": "Central Nervous System (CNS)",
+          "type": "text",
+          "span": 12,
+          "normalText": "Conscious and active, no neck stiffness"
+        }
       ]
     },
     {
       "title": "Plan",
       "fields": [
-        { "key": "antibiotic_day", "label": "Antibiotic Day", "type": "text", "span": 6, "formSpan": 12, "placeholder": "The antibiotic, and the day of its course" },
+        {
+          "key": "antibiotic_day",
+          "label": "Antibiotic Day",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "The antibiotic, and the day of its course"
+        },
         {
           "key": "iv_fluids",
           "label": "IV Fluids",

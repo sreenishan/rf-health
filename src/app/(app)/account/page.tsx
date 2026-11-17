@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { KeyRound, ShieldAlert } from "lucide-react";
 import { changePassword } from "@/app/actions/session";
 import { getSignedIn, requirePageAccess } from "@/lib/auth";
-import { ROLE_LABEL } from "@/lib/constants";
+import { ROLE_LABEL } from "@/lib/role-labels";
 import { PASSWORD_MIN_LENGTH, PASSWORD_RULE } from "@/lib/passwords";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Field, FieldGrid, Input } from "@/components/ui/field";

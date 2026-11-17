@@ -13,6 +13,8 @@ import {
 import { AllergyPrintLine } from "@/components/allergy-status";
 import { allergySummaryOf } from "@/lib/patient-allergies";
 import { encounterNoteTemplate } from "@/lib/specialties";
+import { noteTemplateOf, storedTemplates } from "@/lib/template-versions";
+import { specialtiesOf } from "@/lib/consultant-specialties";
 import { documentSignedByText, recorderNames, signerOf, signersById } from "@/lib/signers";
 import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { unitNoun } from "@/lib/drug-identity";
@@ -64,10 +66,15 @@ export default async function PrescriptionDocument({
       .where(eq(clinicalNote.encounterId, id))
       .orderBy(asc(clinicalNote.createdAt))).filter((n) => !awaitingConfirmation(n));
   // The template the visit's notes were written in.
-  const template = await encounterNoteTemplate(enc, notes);
+  const visitTemplate = await encounterNoteTemplate(enc, notes);
+  // Each note reads in the definition it was signed in (0019), else version 1
+  // of its template (a note from before 0019); its mode is judged against that.
+  const stored = await storedTemplates(notes);
   const note =
-    notes.find((n) => n.templateKey === template.key && noteMode(template, n.payload) === "consult") ??
-    notes.find((n) => n.templateKey === template.key);
+    notes.find(
+      (n) => n.templateKey === visitTemplate.key && noteMode(noteTemplateOf(n, stored, visitTemplate), n.payload) === "consult"
+    ) ?? notes.find((n) => n.templateKey === visitTemplate.key);
+  const template = note ? noteTemplateOf(note, stored, visitTemplate) : visitTemplate;
 
   const diagnosis = note
     ? findNoteDiagnosis(template, note.payload, noteMode(template, note.payload))
@@ -141,6 +148,7 @@ export default async function PrescriptionDocument({
   // under the consultant treating when it was prescribed, grouped in turn.
   const consultantAt = await consultantsOfRecord([enc]);
   const doc = consultantAt(enc, issuedAt) ?? row.consultant;
+  const docPractises = doc.department !== enc.department && (await specialtiesOf(doc)).includes(enc.department);
   const stayGroups: { consultant: Consultant; first: number; rxs: Prescription[] }[] = [];
   for (const r of stayRxs) {
     const c = consultantAt(enc, r.orderedAt) ?? row.consultant;
@@ -264,7 +272,11 @@ export default async function PrescriptionDocument({
         </DocBlock>
       )}
 
-      <SignatureBlock consultant={doc} signedBy={noteSignedBy} />
+      {/* A consultant who practises several specialties (0020) signs under the visit's one. */}
+      <SignatureBlock
+        consultant={docPractises ? { ...doc, department: enc.department } : doc}
+        signedBy={noteSignedBy}
+      />
     </PrintLayout>
   );
 }

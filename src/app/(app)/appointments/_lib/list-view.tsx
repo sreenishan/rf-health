@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CalendarDays, ChevronRight, ListFilter, type LucideIcon } from "lucide-react";
-import { and, asc, count, desc, eq, gte, inArray, lt, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, lt, or, type SQL } from "drizzle-orm";
 import { appointment, consultant, db, patient } from "@/lib/db";
 import { ageSex, cn, fmtDate, fmtTime } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
@@ -103,8 +103,9 @@ export async function ListView({
 
   const inRange = and(gte(appointment.slotAt, from), lt(appointment.slotAt, to));
   const statuses = STATUS_FILTERS[status].statuses;
-  // A department is its consultants' bookings, as in the Day and Week views.
-  const inDept = dept ? and(inRange, eq(consultant.department, dept)) : inRange;
+  // A department is its consultants' bookings, as in the Day and Week views,
+  // and every appointment filed under it (a consultant's additional specialty, 0020).
+  const inDept = dept ? and(inRange, or(eq(consultant.department, dept), eq(appointment.department, dept))) : inRange;
   const where: SQL | undefined = statuses ? and(inDept, inArray(appointment.status, [...statuses])) : inDept;
 
   const statusCounts = async (scope: SQL | undefined) =>

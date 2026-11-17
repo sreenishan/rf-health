@@ -7,7 +7,7 @@ import { OPEN_HELP_EVENT } from "@/components/header-menus";
 import { clearNoteDrafts } from "@/components/note-draft-keeper";
 import { clearPrintReturn } from "@/components/print-return";
 import { loginAs, logout } from "@/app/actions/session";
-import { ROLE_LABEL } from "@/lib/constants";
+import { ROLE_LABEL } from "@/lib/role-labels";
 import { cn } from "@/lib/utils";
 import { landingFor } from "@/lib/access";
 import { SubmitButton } from "@/components/ui/submit-button";

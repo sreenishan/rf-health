@@ -8,6 +8,7 @@ import {
   bed,
   bedOccupancy,
   consultant,
+  consultantSpecialty,
   db,
   drug,
   drugBatch,
@@ -27,13 +28,13 @@ import { flash } from "@/lib/flash";
 import { authorize, SESSION_COOKIE } from "@/lib/auth";
 import { refuseOnPublicDemo } from "@/lib/public-demo";
 import { hashPassword, passwordProblem, passwordsRequiredProblem } from "@/lib/passwords";
-import { ROLE_LABEL } from "@/lib/constants";
+import { ROLE_LABEL } from "@/lib/role-labels";
 import { isDrugForm } from "@/lib/drug-identity";
 import { recordSecurityEvent, requestSource, type RequestSource } from "@/lib/security-log";
 import { changedFields, loginSaveEvents, specialtyFieldEvent, type Change } from "@/lib/security-events";
 import { clearFailuresIn, lockUsername, recentFailureCount } from "@/lib/sign-in-throttle";
 import { FAILURE_WINDOW_MS, isLocked } from "@/lib/sign-in-lock";
-import { getSpecialty } from "@/lib/specialties";
+import { isDesignation } from "@/lib/designations";
 import { PHOTO_PATH_REFUSED, isSiteAssetPath } from "@/lib/asset-path";
 import {
   alreadySent,
@@ -120,6 +121,8 @@ const CONSULTANT_LABELS = {
   regNo: "Registration number",
   department: "Specialty",
   photoUrl: "Photo URL",
+  designation: "Designation",
+  status: "Status",
 };
 const SPECIALTY_LABELS = { name: "Name", templateKey: "Note template", performsSurgery: "Performs surgery", status: "Status" };
 const DRUG_LABELS = {
@@ -403,29 +406,83 @@ export async function saveBed(formData: FormData): Promise<void> {
 export async function saveConsultant(formData: FormData): Promise<void> {
   const me = await authorize(["admin"]);
   const id = idOf(formData);
+  const back = id ? `/masters/consultants?edit=${id}` : "/masters/consultants";
+  const designation = str(formData, "designation");
+  const status = str(formData, "status");
   const values = {
     name: str(formData, "name"),
     qualification: str(formData, "qualification"),
     regNo: str(formData, "regNo"),
+    // The primary specialty (0020): consultant.department always holds its name.
     department: str(formData, "department"),
     photoUrl: nullable(formData, "photoUrl"),
+    designation: designation || null,
   };
   if (!values.name || !values.department) done("/masters/consultants", null);
   // A photo is a path on this site or nothing: an outside address would be
   // fetched by every visitor's browser on Book OPD Visit (@/lib/asset-path).
   if (values.photoUrl && !isSiteAssetPath(values.photoUrl)) {
     await flash(PHOTO_PATH_REFUSED, "error");
-    redirect(id ? `/masters/consultants?edit=${id}` : "/masters/consultants");
+    redirect(back);
+  }
+  if (designation && !isDesignation(designation)) {
+    await flash("Choose the designation from its list.", "error");
+    redirect(back);
+  }
+  if (status && status !== "active" && status !== "inactive") {
+    await flash("Choose whether the consultant is active.", "error");
+    redirect(back);
   }
 
-  // The department is a specialty from the master. An active one, unless an
-  // edit keeps the consultant where they already are.
+  // The primary specialty is one from the master, found by name ignoring case
+  // (the master's names are unique ignoring case; a consultant filed before
+  // under another casing still finds it). An active one, unless an edit keeps
+  // the consultant where they already are. Never saved without it: the
+  // primary link is what keeps the consultant bookable.
+  const masterRows = await db.select({ id: specialty.id, name: specialty.name, active: specialty.active }).from(specialty);
+  const byName = new Map(masterRows.map((r) => [r.name.toLowerCase(), r]));
+  const masterOf = (name: string) => byName.get(name.toLowerCase());
   const current = id
     ? await db.select({ department: consultant.department }).from(consultant).where(eq(consultant.id, id)).then(first)
     : undefined;
-  if (current?.department !== values.department && !(await getSpecialty(values.department))?.active) {
+  const primarySpecialty = masterOf(values.department);
+  if (values.department && !primarySpecialty) {
+    await flash(
+      `${values.department} is not in the Specialties master, so the consultant could not be booked under it. Choose their primary specialty from the list; nothing was saved.`,
+      "error"
+    );
+    redirect(back);
+  }
+  if (current?.department.toLowerCase() !== values.department.toLowerCase() && !primarySpecialty?.active) {
     await flash("Choose an active specialty for this consultant.", "error");
-    redirect(id ? `/masters/consultants?edit=${id}` : "/masters/consultants");
+    redirect(back);
+  }
+
+  // Additional specialties (0020): active ones from the master, or ones this
+  // consultant already practises (kept as they are even if since deactivated).
+  const additional = [
+    ...new Set(
+      formData
+        .getAll("additional")
+        .map((v) => String(v).trim())
+        .filter((v) => v && v.toLowerCase() !== values.department.toLowerCase())
+    ),
+  ];
+  const heldBefore = id
+    ? new Set(
+        (
+          await db
+            .select({ name: specialty.name })
+            .from(consultantSpecialty)
+            .innerJoin(specialty, eq(specialty.id, consultantSpecialty.specialtyId))
+            .where(and(eq(consultantSpecialty.consultantId, id), eq(consultantSpecialty.active, true)))
+        ).map((r) => r.name.toLowerCase())
+      )
+    : new Set<string>();
+  const offRoll = additional.filter((n) => !masterOf(n) || (!masterOf(n)!.active && !heldBefore.has(n.toLowerCase())));
+  if (offRoll.length > 0) {
+    await flash(`Choose additional specialties from the active ones in the master. Not offered: ${offRoll.join(", ")}.`, "error");
+    redirect(back);
   }
 
   const source = await requestSource();
@@ -435,15 +492,68 @@ export async function saveConsultant(formData: FormData): Promise<void> {
     if (id && !before) return id;
     // A new consultant: the same form sent twice adds them once.
     if (!id) await claimSubmission(tx, sent);
+    // Active unless the form says otherwise; an edit that posts no status keeps it.
+    const active = status ? status === "active" : (before?.active ?? true);
+    const row = { ...values, active };
     const saved = id
-      ? ((await tx.update(consultant).set(values).where(eq(consultant.id, id))), id)
-      : (await tx.insert(consultant).values(values).returning({ id: consultant.id }).then(one)).id;
+      ? ((await tx.update(consultant).set(row).where(eq(consultant.id, id))), id)
+      : (await tx.insert(consultant).values(row).returning({ id: consultant.id }).then(one)).id;
+
+    // The consultant's specialties: the primary and the additional ones active,
+    // every other link withdrawn (kept, never deleted). The primary is cleared
+    // first, so the one-primary index never sees two at once.
+    const links = await tx
+      .select({ id: consultantSpecialty.id, specialtyId: consultantSpecialty.specialtyId, isPrimary: consultantSpecialty.isPrimary, active: consultantSpecialty.active })
+      .from(consultantSpecialty)
+      .where(eq(consultantSpecialty.consultantId, saved))
+      .for("update");
+    const nameOf = new Map(masterRows.map((r) => [r.id, r.name]));
+    const listOf = (rows: { specialtyId: number; isPrimary: boolean; active: boolean }[]) =>
+      rows
+        .filter((l) => l.active && !l.isPrimary)
+        .map((l) => nameOf.get(l.specialtyId) ?? "")
+        .filter(Boolean)
+        .sort()
+        .join(", ") || null;
+    const was = listOf(links);
+    const wanted = new Map<number, boolean>();
+    // Found above (refused without it), so the consultant always keeps an active primary.
+    wanted.set(primarySpecialty!.id, true);
+    for (const n of additional) if (masterOf(n)!.id !== primarySpecialty!.id) wanted.set(masterOf(n)!.id, false);
+    await tx.update(consultantSpecialty).set({ isPrimary: false }).where(eq(consultantSpecialty.consultantId, saved));
+    for (const l of links) {
+      const isPrimary = wanted.get(l.specialtyId);
+      await tx
+        .update(consultantSpecialty)
+        .set({ isPrimary: isPrimary === true, active: isPrimary !== undefined })
+        .where(eq(consultantSpecialty.id, l.id));
+    }
+    const linked = new Set(links.map((l) => l.specialtyId));
+    for (const [specialtyId, isPrimary] of wanted) {
+      if (!linked.has(specialtyId)) {
+        // The consultant row is locked above, so two saves of one consultant
+        // take turns; ON CONFLICT keeps a link added meanwhile by any other
+        // path from failing the save on the (consultant, specialty) unique key.
+        await tx
+          .insert(consultantSpecialty)
+          .values({ consultantId: saved, specialtyId, isPrimary, active: true })
+          .onConflictDoUpdate({
+            target: [consultantSpecialty.consultantId, consultantSpecialty.specialtyId],
+            set: { isPrimary, active: true },
+          });
+      }
+    }
+    const now = listOf([...wanted].map(([specialtyId, isPrimary]) => ({ specialtyId, isPrimary, active: true })));
+
+    const view = (c: { active: boolean } & Record<string, unknown>) => ({ ...c, status: c.active ? "Active" : "Inactive" });
+    const changes = changedFields(before ? view(before) : null, view(row), CONSULTANT_LABELS);
+    if (was !== now) changes.push({ field: "Additional specialties", from: was, to: now });
     await recordMasterChange(tx, me.id, source, {
       entity: "consultant",
       entityId: saved,
       created: !id,
       summary: `${id ? "Changed" : "Added"} consultant ${values.name}`,
-      changes: changedFields(before ?? null, values, CONSULTANT_LABELS),
+      changes,
     });
     return saved;
   }));
@@ -575,7 +685,14 @@ export async function saveSpecialty(formData: FormData): Promise<void> {
     : ((await db
         .select({ n: sql<number>`count(*)::int` })
         .from(consultant)
-        .where(eq(consultant.department, name))
+        // Filed under it as their primary, or practising it as an additional specialty (0020).
+        .where(
+          or(
+            eq(consultant.department, name),
+            sql`exists (select 1 from ${consultantSpecialty} cs join ${specialty} sp on sp.id = cs.specialty_id
+                        where cs.consultant_id = ${consultant.id} and cs.active and sp.name = ${name})`
+          )
+        )
         .then(first))?.n ?? 0);
   if (filed > 0) {
     await flash(
@@ -937,6 +1054,7 @@ const ROLES = [
   "insurance",
   "mrd",
   "admin",
+  "refractionist",
 ] as const;
 
 function isRole(value: string): value is AppUser["role"] {

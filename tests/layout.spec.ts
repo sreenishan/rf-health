@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pickProfile } from "./support/ui";
 
 /**
  * Layout guard: every screen, at a desktop and a phone width.
@@ -111,7 +112,8 @@ const EM_DASH = "—";
 /** Signs in as the administrator, who reads every screen. */
 async function signIn(page: Page, card: RegExp = /, Administrator$/) {
   await page.goto("/login");
-  await page.getByRole("button", { name: card }).click();
+  // Demo logins sit under the role chips since the login redesign (#39).
+  await pickProfile(page, card);
   await page.waitForURL((u) => !u.pathname.startsWith("/login"));
 }
 

@@ -1,0 +1,31 @@
+-- Rollback for drizzle/0019_template_versions.sql. RUN BY HAND ONLY (psql or
+-- the Supabase SQL editor), after a backup, and only together with a deploy of
+-- code that predates 0019: the signing actions (saveConsultationNote,
+-- saveRoundNote, enterRoundNote, dischargePatient) write these, and the
+-- doctor's and nurse's charts, the consultation screen and the prints read
+-- them, so code from 0019 on fails against a database without them. Roll back
+-- 0020 and 0021 first if they are applied. The migrator never runs this file
+-- (it reads only the migrations listed in drizzle/meta/_journal.json).
+--
+-- DATA LOSS:
+--   * clinical_template_version: every stored template definition.
+--   * clinical_note.template_version_id: which definition each note was
+--     signed in. Those notes then read in the current template JSON, as every
+--     note did before 0019. The notes themselves (payload, signer, time) are
+--     untouched. Take `npm run db:backup` (or db:backup:prod) first.
+--
+-- It drops only what 0019 added (the index, the column with its foreign key,
+-- the table with its CHECKs, keys and sequence). No other table or row is
+-- touched.
+--
+-- The history row (drizzle.__drizzle_migrations, created_at = 0019's "when"
+-- in drizzle/meta/_journal.json):
+--   * If 0019 is the newest applied migration, delete that row:
+--       DELETE FROM drizzle.__drizzle_migrations WHERE created_at = <that "when">;
+--     `npm run db:migrate` then applies 0019 again with a later deploy.
+--   * If any later migration is applied, deleting the row does NOT bring 0019
+--     back: the migrator applies only migrations newer than the newest history
+--     row. Roll back the later migrations first.
+DROP INDEX IF EXISTS "clinical_note_template_version_idx";
+ALTER TABLE "clinical_note" DROP COLUMN IF EXISTS "template_version_id";
+DROP TABLE IF EXISTS "clinical_template_version";

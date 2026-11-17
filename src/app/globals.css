@@ -162,6 +162,10 @@
   --color-role-admin: #042e50;
   --color-role-admin-soft: #e9eef5;
   --color-role-admin-border: #bdcbdc;
+  /* The refractionist (Specialty EMR Phase 3): fuchsia, a hue no other role wears. */
+  --color-role-refractionist: #a21caf;
+  --color-role-refractionist-soft: #fcf1fd;
+  --color-role-refractionist-border: #efc4f4;
 
   /* Two elevations, both faint and tinted navy rather than black. */
   --shadow-card: 0 1px 2px rgb(15 29 43 / 0.04);

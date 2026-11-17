@@ -19,7 +19,8 @@ import { documentSignedByText, signerOf, signersById } from "@/lib/signers";
 import { ageSex, fmtDate, fmtDateTime } from "@/lib/utils";
 import { DocFieldRow, PrintLayout, SignatureBlock } from "@/components/print-layout";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { DISCHARGE_FIELDS, DISCHARGE_TEMPLATE_KEY, ipNo } from "@/app/(app)/doctor/_lib/notes";
+import { DISCHARGE_TEMPLATE, DISCHARGE_TEMPLATE_KEY, ipNo } from "@/app/(app)/doctor/_lib/notes";
+import { noteTemplateOf, storedTemplates } from "@/lib/template-versions";
 import { DocBlock } from "@/app/(app)/doctor/_lib/doc-block";
 import { encounterInvestigations } from "@/app/(app)/doctor/_lib/investigations";
 import { requirePageAccess } from "@/lib/auth";
@@ -81,6 +82,9 @@ export default async function DischargeSummaryDocument({
       .orderBy(desc(clinicalNote.createdAt)))
     .filter((n) => n.templateKey === DISCHARGE_TEMPLATE_KEY);
   const summary = summaries[0];
+  // The sections as the summary was signed (0019); a summary from before reads in the current template.
+  const summaryFields = (summary ? noteTemplateOf(summary, await storedTemplates([summary]), DISCHARGE_TEMPLATE) : DISCHARGE_TEMPLATE)
+    .sections.flatMap((s) => s.fields);
   // Who signed the summary: the login on the note. The consultant of record
   // keeps the signature block as "Consultant".
   const signedBy = summary
@@ -179,7 +183,7 @@ export default async function DischargeSummaryDocument({
       <AllergyPrintLine allergies={allergies} summary={allergySummary} />
 
       {/* ── The six sections captured at discharge ──────────────────────── */}
-      {DISCHARGE_FIELDS.filter((f) => payload[f.key]).map((f) => (
+      {summaryFields.filter((f) => payload[f.key]).map((f) => (
         <DocBlock key={f.key} title={f.label} whole={payload[f.key].length < 480}>
           {payload[f.key]}
         </DocBlock>

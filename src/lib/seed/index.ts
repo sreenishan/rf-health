@@ -23,6 +23,8 @@ export type Db = typeof DB;
  * `photo` points at an initial-monogram avatar in `public/consultants/` — a teal
  * disc with the consultant's initials. Deliberately not a photograph: the client
  * drops real staff portraits in at the same paths and nothing else changes.
+ * The two ophthalmologists (Specialty EMR Phase 3, appended so every earlier
+ * consultant keeps its id) have no avatar yet: an initial disc shows.
  */
 export const CONSULTANTS = [
   { name: "Dr. Ramesh Varma", qualification: "MBBS, MD (General Medicine)", regNo: "SMC/48210", department: "General Medicine", photo: "/consultants/ramesh-varma.png" },
@@ -33,6 +35,8 @@ export const CONSULTANTS = [
   { name: "Dr. Sunitha Rao", qualification: "MBBS, DGO, DNB (Obstetrics & Gynaecology)", regNo: "SMC/58003", department: "Obstetrics & Gynaecology", photo: "/consultants/sunitha-rao.png" },
   { name: "Dr. Venkat Prasad", qualification: "MBBS, MD (Paediatrics)", regNo: "SMC/47521", department: "Paediatrics", photo: "/consultants/venkat-prasad.png" },
   { name: "Dr. Lakshmi Devi", qualification: "MBBS, DCH, DNB (Paediatrics)", regNo: "SMC/59440", department: "Paediatrics", photo: "/consultants/lakshmi-devi.png" },
+  { name: "Dr. Meenakshi Sundaram", qualification: "MBBS, MS (Ophthalmology)", regNo: "SMC/61207", department: "Ophthalmology", photo: null },
+  { name: "Dr. Arvind Kulkarni", qualification: "MBBS, DO, DNB (Ophthalmology)", regNo: "SMC/63518", department: "Ophthalmology", photo: null },
 ] as const;
 
 /**
@@ -70,6 +74,12 @@ export const MORE_LOGINS: { name: string; role: s.AppUser["role"]; username: str
   { name: "Swati Mehta", role: "insurance", username: "swati" },
   { name: "Gopal Rao", role: "mrd", username: "gopal" },
   { name: "Sudha Ramesh", role: "admin", username: "sudha" },
+  // Specialty EMR Phase 3, appended so every earlier login keeps its id: a
+  // doctor login for each ophthalmologist, and two refractionists.
+  { name: CONSULTANTS[8].name, role: "doctor", username: "meenakshi", consultant: CONSULTANTS[8].name },
+  { name: CONSULTANTS[9].name, role: "doctor", username: "arvind", consultant: CONSULTANTS[9].name },
+  { name: "Farida Sheikh", role: "refractionist", username: "farida" },
+  { name: "Joseph Mathew", role: "refractionist", username: "joseph" },
 ];
 
 /** Bed counts per ward — ~40 beds total across the four wards. */
@@ -107,6 +117,9 @@ export async function runSeed(db: Db): Promise<void> {
           }))
         )
         .onConflictDoNothing();
+  // Migration 0021 adds Ophthalmology inactive (its template is a draft
+  // pending clinical review); the demo turns it on so the eye clinic shows.
+  await db.update(s.specialty).set({ active: true }).where(eq(s.specialty.name, "Ophthalmology"));
 
   // ── Consultants ─────────────────────────────────────────────────────────
   await db.insert(s.consultant)
@@ -120,6 +133,15 @@ export async function runSeed(db: Db): Promise<void> {
           }))
         );
   const consultants = await db.select().from(s.consultant);
+  // Each consultant's specialty as their primary (0020): the list booking and surgery read.
+  const specialtyIds = new Map((await db.select().from(s.specialty)).map((sp) => [sp.name, sp.id]));
+  await db.insert(s.consultantSpecialty)
+        .values(
+          consultants
+            .filter((c) => specialtyIds.has(c.department))
+            .map((c) => ({ consultantId: c.id, specialtyId: specialtyIds.get(c.department)!, isPrimary: true }))
+        )
+        .onConflictDoNothing();
   const docByDept = (dept: string) => consultants.find((c) => c.department === dept)!;
 
   // ── Logins (usernames and any seed password are set by seedCredentials) ──
@@ -183,6 +205,12 @@ export async function runSeed(db: Db): Promise<void> {
   // ── Volume + realism pass ───────────────────────────────────────────────
   const { seedDemoData } = await import("./demo-data");
   await seedDemoData(db);
+
+  // The eye clinic (Specialty EMR Phase 3): its tariff, a few patients with
+  // today's visits and refractions, and one past consultation. Before the
+  // patient details, which give every patient their consents.
+  const { seedEyeClinic } = await import("./eye-clinic");
+  await seedEyeClinic(db, new Date());
 
   // Richer patient details: consents, structured allergies, medication history.
   const { seedPatientDetails } = await import("./patient-details");

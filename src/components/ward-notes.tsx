@@ -4,7 +4,8 @@ import { appUser, clinicalNote, consultant, db, nursingNote, type ClinicalNote, 
 import { confirmRoundNote } from "@/app/actions/clinical";
 import { DISCHARGE_TEMPLATE_KEY, noteMode } from "@/app/(app)/doctor/_lib/notes";
 import { NoteReadBands, PadEmpty } from "@/app/(app)/doctor/_lib/clinical-ui";
-import { findTemplate, type ClinicalTemplate } from "@/lib/templates";
+import { type ClinicalTemplate } from "@/lib/templates";
+import { noteTemplateOf, storedTemplates } from "@/lib/template-versions";
 import { signedByText, signerOf, signersById } from "@/lib/signers";
 import { recordedByText, recorderName } from "@/lib/recorded-by";
 import { fmtDateTime } from "@/lib/utils";
@@ -65,9 +66,11 @@ export async function WardNotes({
     db.select().from(clinicalNote).where(eq(clinicalNote.encounterId, encounterId)).orderBy(asc(clinicalNote.createdAt)),
     db.select().from(nursingNote).where(eq(nursingNote.admissionId, admissionId)).orderBy(desc(nursingNote.recordedAt)),
   ]);
+  // Each note reads in the definition it was signed (or entered) in, 0019; older notes in the current template.
+  const stored = await storedTemplates(notes);
   const rounds: Entry[] = notes.flatMap((n) => {
     if (n.templateKey === DISCHARGE_TEMPLATE_KEY) return [];
-    const t = findTemplate(n.templateKey) ?? template;
+    const t = noteTemplateOf(n, stored, template);
     return noteMode(t, n.payload) === "round" ? [{ kind: "round" as const, at: n.createdAt, note: n, template: t }] : [];
   });
   const nursed: Entry[] = nursing.map((n) => ({ kind: "nursing" as const, at: n.recordedAt, note: n }));

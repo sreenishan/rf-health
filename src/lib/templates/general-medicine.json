@@ -1,5 +1,7 @@
 {
+  "$comment": "Draft clinical template: must be reviewed and approved by a qualified physician before production use.",
   "key": "general-medicine",
+  "version": 2,
   "department": "General Medicine",
   "title": "General Medicine Consultation Note",
   "sections": [
@@ -28,7 +30,11 @@
           "type": "select",
           "span": 4,
           "formSpan": 6,
-          "options": ["Sudden", "Gradual", "Insidious"]
+          "options": [
+            "Sudden",
+            "Gradual",
+            "Insidious"
+          ]
         },
         {
           "key": "progression",
@@ -36,7 +42,11 @@
           "type": "select",
           "span": 4,
           "formSpan": 6,
-          "options": ["Improving", "Static", "Worsening"]
+          "options": [
+            "Improving",
+            "Static",
+            "Worsening"
+          ]
         }
       ]
     },
@@ -99,21 +109,146 @@
           "label": "General Condition",
           "type": "select",
           "span": 4,
-          "options": ["Stable", "Fair", "Ill-looking", "Toxic"]
+          "options": [
+            "Stable",
+            "Fair",
+            "Ill-looking",
+            "Toxic"
+          ]
         },
-        { "key": "pallor", "label": "Pallor", "type": "select", "span": 2, "formSpan": 4, "options": ["Absent", "Present"] },
-        { "key": "icterus", "label": "Icterus", "type": "select", "span": 2, "formSpan": 4, "options": ["Absent", "Present"] },
-        { "key": "cyanosis", "label": "Cyanosis", "type": "select", "span": 2, "formSpan": 4, "options": ["Absent", "Present"] },
-        { "key": "oedema", "label": "Oedema", "type": "select", "span": 2, "formSpan": 4, "options": ["Absent", "Present"] }
+        {
+          "key": "pallor",
+          "label": "Pallor",
+          "type": "select",
+          "span": 2,
+          "formSpan": 4,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "icterus",
+          "label": "Icterus",
+          "type": "select",
+          "span": 2,
+          "formSpan": 4,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "cyanosis",
+          "label": "Cyanosis",
+          "type": "select",
+          "span": 2,
+          "formSpan": 4,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "oedema",
+          "label": "Oedema",
+          "type": "select",
+          "span": 2,
+          "formSpan": 4,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "clubbing",
+          "label": "Clubbing",
+          "type": "select",
+          "span": 2,
+          "formSpan": 4,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "lymphadenopathy",
+          "label": "Lymphadenopathy",
+          "type": "select",
+          "span": 2,
+          "formSpan": 4,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "built_nourishment",
+          "label": "Built and Nourishment",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Average built, well nourished",
+            "Thin built",
+            "Obese",
+            "Cachexic"
+          ]
+        },
+        {
+          "key": "general_notes",
+          "label": "Other General Findings",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Skin, thyroid, JVP, hydration"
+        }
       ]
     },
     {
       "title": "Systemic Examination",
       "fields": [
-        { "key": "cvs", "label": "Cardiovascular (CVS)", "type": "text", "span": 6, "normalText": "S1 S2 heard, no murmur" },
-        { "key": "rs", "label": "Respiratory (RS)", "type": "text", "span": 6, "normalText": "Bilateral air entry equal, no added sounds" },
-        { "key": "pa", "label": "Per Abdomen (P/A)", "type": "text", "span": 6, "normalText": "Soft, non-tender, no organomegaly" },
-        { "key": "cns", "label": "Central Nervous System (CNS)", "type": "text", "span": 6, "normalText": "Conscious, oriented, no focal deficit" }
+        {
+          "key": "cvs",
+          "label": "Cardiovascular (CVS)",
+          "type": "text",
+          "span": 6,
+          "normalText": "S1 S2 heard, no murmur"
+        },
+        {
+          "key": "rs",
+          "label": "Respiratory (RS)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Bilateral air entry equal, no added sounds"
+        },
+        {
+          "key": "pa",
+          "label": "Per Abdomen (P/A)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Soft, non-tender, no organomegaly"
+        },
+        {
+          "key": "cns",
+          "label": "Central Nervous System (CNS)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Conscious, oriented, no focal deficit"
+        },
+        {
+          "key": "musculoskeletal",
+          "label": "Musculoskeletal",
+          "type": "text",
+          "span": 6,
+          "normalText": "No joint swelling or tenderness, full range of movement"
+        },
+        {
+          "key": "other_systems",
+          "label": "Other Systems",
+          "type": "text",
+          "span": 6,
+          "placeholder": "Any system not listed above"
+        }
       ]
     },
     {
@@ -148,24 +283,84 @@
           "span": 12,
           "placeholder": "How the patient reports feeling since the last round"
         },
-        { "key": "general_condition", "label": "General Condition", "type": "select", "span": 4, "options": ["Improving", "Stable", "Static", "Deteriorating"] },
-        { "key": "afebrile", "label": "Febrile Status", "type": "select", "span": 4, "options": ["Afebrile", "Febrile"] },
-        { "key": "oral_intake", "label": "Oral Intake", "type": "select", "span": 4, "options": ["Adequate", "Reduced", "Nil orally"] }
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Improving",
+            "Stable",
+            "Static",
+            "Deteriorating"
+          ]
+        },
+        {
+          "key": "afebrile",
+          "label": "Febrile Status",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Afebrile",
+            "Febrile"
+          ]
+        },
+        {
+          "key": "oral_intake",
+          "label": "Oral Intake",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Adequate",
+            "Reduced",
+            "Nil orally"
+          ]
+        }
       ]
     },
     {
       "title": "Examination",
       "fields": [
-        { "key": "cvs", "label": "Cardiovascular (CVS)", "type": "text", "span": 6, "normalText": "S1 S2 heard, no murmur" },
-        { "key": "rs", "label": "Respiratory (RS)", "type": "text", "span": 6, "normalText": "Bilateral air entry equal, clear" },
-        { "key": "pa", "label": "Per Abdomen (P/A)", "type": "text", "span": 6, "normalText": "Soft, non-tender" },
-        { "key": "cns", "label": "Central Nervous System (CNS)", "type": "text", "span": 6, "normalText": "Conscious, oriented" }
+        {
+          "key": "cvs",
+          "label": "Cardiovascular (CVS)",
+          "type": "text",
+          "span": 6,
+          "normalText": "S1 S2 heard, no murmur"
+        },
+        {
+          "key": "rs",
+          "label": "Respiratory (RS)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Bilateral air entry equal, clear"
+        },
+        {
+          "key": "pa",
+          "label": "Per Abdomen (P/A)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Soft, non-tender"
+        },
+        {
+          "key": "cns",
+          "label": "Central Nervous System (CNS)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Conscious, oriented"
+        }
       ]
     },
     {
       "title": "Plan",
       "fields": [
-        { "key": "plan", "label": "Plan for Today", "type": "textarea", "span": 12, "placeholder": "Treatment changes, investigations, discharge planning" }
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Treatment changes, investigations, discharge planning"
+        }
       ]
     }
   ]

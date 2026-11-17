@@ -4,8 +4,14 @@ import generalMedicine from "./general-medicine.json";
 import orthopaedics from "./orthopaedics.json";
 import obstetricsGynaecology from "./obstetrics-gynaecology.json";
 import paediatrics from "./paediatrics.json";
+import ophthalmology from "./ophthalmology.json";
+import generalMedicineV1 from "./v1/general-medicine.json";
+import orthopaedicsV1 from "./v1/orthopaedics.json";
+import obstetricsGynaecologyV1 from "./v1/obstetrics-gynaecology.json";
+import paediatricsV1 from "./v1/paediatrics.json";
 import { DISCHARGE_TEMPLATE } from "./discharge-summary";
 import { SPECIALTY_FIELD_KEY_PREFIX } from "./specialty-fields";
+import { assertTemplateVersion } from "./version";
 
 /**
  * The specialty-neutral consultation template. Any specialty without a template
@@ -24,7 +30,9 @@ const NOTE_TEMPLATES: ClinicalTemplate[] = [
   orthopaedics as ClinicalTemplate,
   obstetricsGynaecology as ClinicalTemplate,
   paediatrics as ClinicalTemplate,
-].map(assertNoPrefill);
+  // Specialty EMR Phase 3: a draft, to be reviewed by an ophthalmologist before production use.
+  ophthalmology as ClinicalTemplate,
+].map((t) => assertTemplateVersion(assertNoPrefill(t)));
 
 /**
  * Owner decision: a new note holds nothing clinical that the clinician did not
@@ -57,7 +65,7 @@ const TEMPLATES: Record<string, ClinicalTemplate> = Object.fromEntries(
     ...NOTE_TEMPLATES,
     // Not specialty-scoped. Registered so a saved discharge note resolves its
     // title anywhere a screen looks up `clinical_note.templateKey`.
-    assertNoPrefill(DISCHARGE_TEMPLATE),
+    assertTemplateVersion(assertNoPrefill(DISCHARGE_TEMPLATE)),
   ].map((t) => [t.key, t])
 );
 
@@ -70,6 +78,41 @@ export function getTemplate(key: string): ClinicalTemplate {
 /** The registered template with this key, or undefined (a key from older data). */
 export function findTemplate(key: string): ClinicalTemplate | undefined {
   return TEMPLATES[key];
+}
+
+/**
+ * Version 1 of each template whose current version is later (Specialty EMR
+ * Phase 3 bumped four). Exactly the definitions in use before 0019, with
+ * `"version": 1` added, so their hashes are the version-1 entries in
+ * ./versions.ts (checked here when the registry loads). A note signed before
+ * 0019 stores no definition (template_version_id NULL) and was written in
+ * these, so it reads in them, never in a later version that moved its fields.
+ * Never edit these files.
+ */
+const FIRST_VERSIONS: Record<string, ClinicalTemplate> = Object.fromEntries(
+  [generalMedicineV1, orthopaedicsV1, obstetricsGynaecologyV1, paediatricsV1]
+    .map((t) => assertTemplateVersion(assertNoPrefill(t as ClinicalTemplate)))
+    .map((t) => {
+      if (t.version !== 1) throw new Error(`Template ${t.key}: ./v1 holds version 1 only.`);
+      return [t.key, t];
+    })
+);
+
+/**
+ * The definition a note signed before 0019 (no stored definition) was written
+ * in: version 1 of its key. A template that had no version 1 before 0019
+ * (Ophthalmology, new with Phase 3) reads in its current version. Undefined
+ * for a key the code no longer has.
+ */
+export function firstVersionTemplate(key: string): ClinicalTemplate | undefined {
+  const current = TEMPLATES[key];
+  if (current?.version === 1) return current;
+  return FIRST_VERSIONS[key] ?? current;
+}
+
+/** The keys whose version 1 is kept in ./v1 (for the rules specs). */
+export function firstVersionKeys(): string[] {
+  return Object.keys(FIRST_VERSIONS);
 }
 
 /** Can a specialty be set to write its notes in this template? */
@@ -88,3 +131,5 @@ export function noteTemplateOptions(): { key: string; label: string }[] {
 export * from "./types";
 export * from "./discharge-summary";
 export * from "./specialty-fields";
+export * from "./validate";
+export { assertTemplateVersion, templateHash } from "./version";

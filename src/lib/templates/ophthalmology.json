@@ -1,0 +1,613 @@
+{
+  "$comment": "Draft clinical template: must be reviewed and approved by a qualified ophthalmologist before production use.",
+  "key": "ophthalmology",
+  "version": 1,
+  "department": "Ophthalmology",
+  "title": "Ophthalmology Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaints",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Each complaint with its duration and the eye affected, in the patient's own words"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 6,
+          "placeholder": "How long, as the patient gives it"
+        },
+        {
+          "key": "eye_affected",
+          "label": "Eye Affected",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "Right eye (OD)",
+            "Left eye (OS)",
+            "Both eyes"
+          ]
+        },
+        {
+          "key": "ocular_history",
+          "label": "Past Ocular History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Glasses, eye surgery, trauma, eye drops in use"
+        },
+        {
+          "key": "systemic_history",
+          "label": "Systemic History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Diabetes, hypertension, thyroid, steroid use"
+        }
+      ]
+    },
+    {
+      "title": "Visual Acuity",
+      "fields": [
+        {
+          "key": "od_unaided_va",
+          "label": "Unaided VA, Right Eye (OD)",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "6/5",
+            "6/6",
+            "6/9",
+            "6/12",
+            "6/18",
+            "6/24",
+            "6/36",
+            "6/60",
+            "5/60",
+            "4/60",
+            "3/60",
+            "2/60",
+            "1/60",
+            "CF",
+            "HM",
+            "PL",
+            "NPL"
+          ]
+        },
+        {
+          "key": "os_unaided_va",
+          "label": "Unaided VA, Left Eye (OS)",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "6/5",
+            "6/6",
+            "6/9",
+            "6/12",
+            "6/18",
+            "6/24",
+            "6/36",
+            "6/60",
+            "5/60",
+            "4/60",
+            "3/60",
+            "2/60",
+            "1/60",
+            "CF",
+            "HM",
+            "PL",
+            "NPL"
+          ]
+        },
+        {
+          "key": "od_pinhole_va",
+          "label": "Pinhole VA, Right Eye (OD)",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "6/5",
+            "6/6",
+            "6/9",
+            "6/12",
+            "6/18",
+            "6/24",
+            "6/36",
+            "6/60",
+            "5/60",
+            "4/60",
+            "3/60",
+            "2/60",
+            "1/60",
+            "CF",
+            "HM",
+            "PL",
+            "NPL"
+          ]
+        },
+        {
+          "key": "os_pinhole_va",
+          "label": "Pinhole VA, Left Eye (OS)",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "6/5",
+            "6/6",
+            "6/9",
+            "6/12",
+            "6/18",
+            "6/24",
+            "6/36",
+            "6/60",
+            "5/60",
+            "4/60",
+            "3/60",
+            "2/60",
+            "1/60",
+            "CF",
+            "HM",
+            "PL",
+            "NPL"
+          ]
+        },
+        {
+          "key": "od_bcva",
+          "label": "Best Corrected VA, Right Eye (OD)",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "6/5",
+            "6/6",
+            "6/9",
+            "6/12",
+            "6/18",
+            "6/24",
+            "6/36",
+            "6/60",
+            "5/60",
+            "4/60",
+            "3/60",
+            "2/60",
+            "1/60",
+            "CF",
+            "HM",
+            "PL",
+            "NPL"
+          ]
+        },
+        {
+          "key": "os_bcva",
+          "label": "Best Corrected VA, Left Eye (OS)",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "6/5",
+            "6/6",
+            "6/9",
+            "6/12",
+            "6/18",
+            "6/24",
+            "6/36",
+            "6/60",
+            "5/60",
+            "4/60",
+            "3/60",
+            "2/60",
+            "1/60",
+            "CF",
+            "HM",
+            "PL",
+            "NPL"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Refraction",
+      "fields": [
+        {
+          "key": "od_sphere",
+          "label": "Sphere (D), Right Eye (OD)",
+          "type": "text",
+          "span": 6,
+          "format": "dioptre",
+          "min": -20,
+          "max": 20,
+          "placeholder": "Signed power, in quarter-dioptre steps"
+        },
+        {
+          "key": "os_sphere",
+          "label": "Sphere (D), Left Eye (OS)",
+          "type": "text",
+          "span": 6,
+          "format": "dioptre",
+          "min": -20,
+          "max": 20,
+          "placeholder": "Signed power, in quarter-dioptre steps"
+        },
+        {
+          "key": "od_cylinder",
+          "label": "Cylinder (D), Right Eye (OD)",
+          "type": "text",
+          "span": 6,
+          "format": "dioptre",
+          "min": -10,
+          "max": 10,
+          "placeholder": "Signed power, in quarter-dioptre steps"
+        },
+        {
+          "key": "os_cylinder",
+          "label": "Cylinder (D), Left Eye (OS)",
+          "type": "text",
+          "span": 6,
+          "format": "dioptre",
+          "min": -10,
+          "max": 10,
+          "placeholder": "Signed power, in quarter-dioptre steps"
+        },
+        {
+          "key": "od_axis",
+          "label": "Axis (degrees), Right Eye (OD)",
+          "type": "number",
+          "span": 6,
+          "min": 0,
+          "max": 180,
+          "integer": true
+        },
+        {
+          "key": "os_axis",
+          "label": "Axis (degrees), Left Eye (OS)",
+          "type": "number",
+          "span": 6,
+          "min": 0,
+          "max": 180,
+          "integer": true
+        },
+        {
+          "key": "od_add",
+          "label": "Near Add (D), Right Eye (OD)",
+          "type": "text",
+          "span": 6,
+          "format": "dioptre",
+          "min": 0,
+          "max": 4,
+          "placeholder": "Power, in quarter-dioptre steps"
+        },
+        {
+          "key": "os_add",
+          "label": "Near Add (D), Left Eye (OS)",
+          "type": "text",
+          "span": 6,
+          "format": "dioptre",
+          "min": 0,
+          "max": 4,
+          "placeholder": "Power, in quarter-dioptre steps"
+        }
+      ]
+    },
+    {
+      "title": "Intraocular Pressure",
+      "fields": [
+        {
+          "key": "od_iop",
+          "label": "IOP (mmHg), Right Eye (OD)",
+          "type": "number",
+          "span": 6,
+          "min": 0,
+          "max": 80
+        },
+        {
+          "key": "os_iop",
+          "label": "IOP (mmHg), Left Eye (OS)",
+          "type": "number",
+          "span": 6,
+          "min": 0,
+          "max": 80
+        },
+        {
+          "key": "iop_method",
+          "label": "IOP Method",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Goldmann applanation",
+            "Non-contact tonometry",
+            "Rebound tonometry",
+            "Perkins applanation",
+            "Schiotz indentation",
+            "Digital (finger) tension"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Anterior Segment",
+      "fields": [
+        {
+          "key": "od_lids_adnexa",
+          "label": "Lids and Adnexa, Right Eye (OD)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Normal lids and adnexa"
+        },
+        {
+          "key": "os_lids_adnexa",
+          "label": "Lids and Adnexa, Left Eye (OS)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Normal lids and adnexa"
+        },
+        {
+          "key": "od_conjunctiva",
+          "label": "Conjunctiva, Right Eye (OD)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Quiet, no congestion"
+        },
+        {
+          "key": "os_conjunctiva",
+          "label": "Conjunctiva, Left Eye (OS)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Quiet, no congestion"
+        },
+        {
+          "key": "od_cornea",
+          "label": "Cornea, Right Eye (OD)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Clear"
+        },
+        {
+          "key": "os_cornea",
+          "label": "Cornea, Left Eye (OS)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Clear"
+        },
+        {
+          "key": "od_anterior_chamber",
+          "label": "Anterior Chamber, Right Eye (OD)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Normal depth, quiet"
+        },
+        {
+          "key": "os_anterior_chamber",
+          "label": "Anterior Chamber, Left Eye (OS)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Normal depth, quiet"
+        },
+        {
+          "key": "od_iris_pupil",
+          "label": "Iris and Pupil, Right Eye (OD)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Round, regular, reacting to light"
+        },
+        {
+          "key": "os_iris_pupil",
+          "label": "Iris and Pupil, Left Eye (OS)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Round, regular, reacting to light"
+        },
+        {
+          "key": "od_lens",
+          "label": "Lens, Right Eye (OD)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Clear"
+        },
+        {
+          "key": "os_lens",
+          "label": "Lens, Left Eye (OS)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Clear"
+        }
+      ]
+    },
+    {
+      "title": "Posterior Segment",
+      "fields": [
+        {
+          "key": "od_vitreous",
+          "label": "Vitreous, Right Eye (OD)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Clear"
+        },
+        {
+          "key": "os_vitreous",
+          "label": "Vitreous, Left Eye (OS)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Clear"
+        },
+        {
+          "key": "od_fundus",
+          "label": "Fundus and Retina, Right Eye (OD)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Disc healthy, macula and periphery normal"
+        },
+        {
+          "key": "os_fundus",
+          "label": "Fundus and Retina, Left Eye (OS)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Disc healthy, macula and periphery normal"
+        }
+      ]
+    },
+    {
+      "title": "Assessment & Plan",
+      "fields": [
+        {
+          "key": "provisional_diagnosis",
+          "label": "Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Diagnosis for each eye"
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Investigations, medication, procedure or surgery advised"
+        },
+        {
+          "key": "spectacle_prescription",
+          "label": "Spectacle Prescription",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Distance and near powers for each eye, lens type and use"
+        },
+        {
+          "key": "surgical_counselling",
+          "label": "Surgical Counselling",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Procedure discussed, eye, expected outcome and risks explained"
+        },
+        {
+          "key": "follow_up",
+          "label": "Follow-up",
+          "type": "text",
+          "span": 12,
+          "placeholder": "When to review, and what for"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Pain, discomfort, vision since the last round"
+        },
+        {
+          "key": "eye_affected",
+          "label": "Eye Affected",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "Right eye (OD)",
+            "Left eye (OS)",
+            "Both eyes"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "od_unaided_va",
+          "label": "Visual Acuity, Right Eye (OD)",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "6/5",
+            "6/6",
+            "6/9",
+            "6/12",
+            "6/18",
+            "6/24",
+            "6/36",
+            "6/60",
+            "5/60",
+            "4/60",
+            "3/60",
+            "2/60",
+            "1/60",
+            "CF",
+            "HM",
+            "PL",
+            "NPL"
+          ]
+        },
+        {
+          "key": "os_unaided_va",
+          "label": "Visual Acuity, Left Eye (OS)",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "6/5",
+            "6/6",
+            "6/9",
+            "6/12",
+            "6/18",
+            "6/24",
+            "6/36",
+            "6/60",
+            "5/60",
+            "4/60",
+            "3/60",
+            "2/60",
+            "1/60",
+            "CF",
+            "HM",
+            "PL",
+            "NPL"
+          ]
+        },
+        {
+          "key": "od_iop",
+          "label": "IOP (mmHg), Right Eye (OD)",
+          "type": "number",
+          "span": 6,
+          "min": 0,
+          "max": 80
+        },
+        {
+          "key": "os_iop",
+          "label": "IOP (mmHg), Left Eye (OS)",
+          "type": "number",
+          "span": 6,
+          "min": 0,
+          "max": 80
+        },
+        {
+          "key": "od_anterior_segment",
+          "label": "Anterior Segment, Right Eye (OD)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Wound healthy, cornea clear, anterior chamber quiet"
+        },
+        {
+          "key": "os_anterior_segment",
+          "label": "Anterior Segment, Left Eye (OS)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Wound healthy, cornea clear, anterior chamber quiet"
+        }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Drops, investigations, discharge planning"
+        }
+      ]
+    }
+  ]
+}

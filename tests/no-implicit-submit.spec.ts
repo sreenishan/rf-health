@@ -90,6 +90,8 @@ const CONSEQUENTIAL: Record<string, string> = {
   recordReportDeliveryConsent: "records the patient's report delivery preference from the signed form (Record Preference)",
   // Ward round notes (owner, 13 Nov 2026, hospital feedback round 1, 1.4): a nurse's round note on a doctor's behalf.
   enterRoundNote: "files a ward round note on a doctor's behalf, never edited once saved (Save Round Note)",
+  // Specialty EMR Phase 3 (owner approved): a refraction is recorded for good, never edited (Save Refraction).
+  recordRefraction: "records a refraction on an eye clinic visit, never edited once saved (Save Refraction)",
 };
 
 /**
@@ -114,6 +116,7 @@ const GUARDED = [
   "src/app/(app)/patients/[id]/report-delivery/new/page.tsx › recordReportDeliveryConsent",
   "src/app/(app)/billing/[encounterId]/page.tsx › addManualLine",
   "src/app/(app)/billing/[encounterId]/page.tsx › reverseBillLine",
+  "src/app/(app)/doctor/consult/[encounterId]/page.tsx › recordRefraction",
   "src/app/(app)/doctor/consult/[encounterId]/page.tsx › saveConsultationNote",
   "src/app/(app)/doctor/inpatients/[admissionId]/page.tsx › dischargePatient",
   "src/app/(app)/doctor/inpatients/[admissionId]/page.tsx › saveRoundNote",
@@ -124,6 +127,7 @@ const GUARDED = [
   "src/app/(app)/pharmacy/[encounterId]/page.tsx › dispenseLine",
   "src/app/(app)/pharmacy/indents/page.tsx › issueIndent",
   "src/app/(app)/pharmacy/stock/page.tsx › receiveBatch",
+  "src/app/(app)/refraction/[encounterId]/page.tsx › recordRefraction",
   "src/app/(app)/surgeries/[id]/page.tsx › recordSurgeryDecision",
   "src/app/(app)/surgeries/[id]/page.tsx › rescheduleSurgery",
   "src/app/(app)/surgeries/[id]/page.tsx › scheduleSurgery",
@@ -311,7 +315,8 @@ test("the guarded forms are exactly the ones listed (a new one is a deliberate d
   // 19, then 21 with the general consent (Phase 2), 23 with the procedure consent (Phase 3), 25 with the valuables (Phase 4),
   // 26 with Discontinue Medicine (Phase 5), 27 with Record Preference (Phase 7), owner 31 Oct 2026.
   // 28 with the nurse's Enter a Ward Round Note (hospital feedback round 1, 1.4), owner 13 Nov 2026.
-  expect(GUARDED).toHaveLength(28);
+  // 30 with Save Refraction on the Refraction Queue's form and on the eye consultation (Specialty EMR Phase 3).
+  expect(GUARDED).toHaveLength(30);
   // Every consequential action is still posted by a form somewhere.
   const posted = new Set(forms().flatMap(enterActions));
   expect(Object.keys(CONSEQUENTIAL).filter((a) => !posted.has(a)), "CONSEQUENTIAL actions no form posts").toEqual([]);

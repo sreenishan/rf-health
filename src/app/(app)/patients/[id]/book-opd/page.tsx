@@ -19,6 +19,7 @@ import { Progress } from "@/components/ui/progress";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { canAct } from "@/lib/action-roles";
 import { ENCOUNTER_STATUS, ENCOUNTER_STATUS_ORDER } from "@/lib/constants";
+import { activeConsultants, specialtiesByConsultant } from "@/lib/consultant-specialties";
 import { bookableSpecialties } from "@/lib/specialties";
 import { awaitingAppointmentsToday, describeVisit, openVisitsToday } from "@/lib/open-visits";
 import { CLOSED_VISIT_STATUSES } from "@/lib/visit-closure";
@@ -112,14 +113,12 @@ export default async function BookOpdPage({
   }
 
   // How many consultants sit behind each department tab, so the clerk can see
-  // the choice is real before spending a click on it.
+  // the choice is real before spending a click on it. A consultant counts in
+  // every active specialty they practise (0020); an inactive consultant in none.
+  const active = await activeConsultants();
+  const practised = await specialtiesByConsultant(active);
   const perDept = new Map<string, number>();
-  for (const r of (await db
-      .select({ department: consultant.department, n: sql<number>`count(*)::int` })
-      .from(consultant)
-      .groupBy(consultant.department))) {
-    perDept.set(r.department, r.n);
-  }
+  for (const c of active) for (const d of practised.get(c.id) ?? []) perDept.set(d, (perDept.get(d) ?? 0) + 1);
   // Active specialties with at least one consultant, in master order.
   const departments = await bookableSpecialties([...perDept.keys()].map((d) => ({ department: d })));
 
@@ -145,11 +144,8 @@ export default async function BookOpdPage({
     );
   }
 
-  const doctors = await db
-      .select()
-      .from(consultant)
-      .where(eq(consultant.department, selected))
-      .orderBy(asc(consultant.name));
+  // The active consultants who practise this specialty, primary or additional.
+  const doctors = active.filter((c) => (practised.get(c.id) ?? []).includes(selected));
 
   const payers = await db.select().from(payer).orderBy(asc(payer.id));
   // Cash is the default: most walk-ins at the counter pay themselves.
@@ -310,8 +306,10 @@ export default async function BookOpdPage({
         <SubmitButton unstyled tabIndex={-1} aria-hidden="true" className="sr-only" disabled={!chosenConsultant}>
           Book OPD Visit
         </SubmitButton>
-        {/* No department field: bookOpdVisit files the visit under the chosen consultant's specialty. */}
+        {/* The specialty this visit is filed under: the tab chosen, which bookOpdVisit
+            accepts only when the chosen consultant practises it (0020). */}
         <input type="hidden" name="patientId" value={p.id} />
+        <input type="hidden" name="department" value={selected} />
 
         {/* Refused: a visit with the same consultant is already open today. */}
         {refusedBy && (

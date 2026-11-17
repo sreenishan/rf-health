@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { canAct } from "@/lib/action-roles";
+import { activeConsultants, specialtiesByConsultant } from "@/lib/consultant-specialties";
 import {
   AlertTriangle,
   CalendarDays,
@@ -19,7 +20,7 @@ import { cn, fmtDate } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { CardLink } from "@/components/ui/card";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { Field, FieldGrid, Input } from "@/components/ui/field";
+import { Field, FieldGrid, Input, Select } from "@/components/ui/field";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Notice } from "@/components/ui/notice";
 import {
@@ -101,7 +102,12 @@ export default async function BookAppointmentPage({
   // cookie (never the URL). Read only when coming back from a refusal, and only for the same patient.
   const typedReason = (sp.refused ? await readBookingReason(Number(sp.patientId) || 0) : "").trim();
 
-  const doctors = await db.select().from(consultant).orderBy(asc(consultant.name));
+  // The active consultants, each once per specialty they practise (0020),
+  // primary first: a consultant is listed under every specialty they see
+  // patients in, and the booking asks which one when they have several.
+  const active = await activeConsultants();
+  const practised = await specialtiesByConsultant(active);
+  const doctors = active.flatMap((c) => (practised.get(c.id) ?? []).map((department) => ({ ...c, department })));
   // Active specialties that have someone to book with.
   const departments = await bookableSpecialties(doctors);
   if (departments.length === 0) return <NoConsultants />;
@@ -137,8 +143,16 @@ export default async function BookAppointmentPage({
     followUpConsultantId: forFollowUp && !fuClosed ? forFollowUp.consultantId : undefined,
   });
   const inDept = doctors.filter((c) => c.department === dept);
+  // The chosen consultant's specialties: more than one, and the form asks which this visit is for.
+  const chosenSpecialties = chosen ? (practised.get(chosen.id) ?? []) : [];
+  const recommenderInactive =
+    forFollowUp && followUpUnbookable ? !active.some((c) => c.id === forFollowUp.consultantId) : false;
   const unbookableWhy =
-    forFollowUp && followUpUnbookable ? await notBookableReason(forFollowUp.department) : undefined;
+    forFollowUp && followUpUnbookable
+      ? recommenderInactive
+        ? "They are inactive in the Consultants master, so they are not offered for booking."
+        : await notBookableReason(forFollowUp.department)
+      : undefined;
 
   // That consultant's day, so the picker never offers a slot the grid has
   // already filled. The server action re-reads it anyway — this is the
@@ -194,8 +208,9 @@ export default async function BookAppointmentPage({
     date: iso,
     consultantId: chosen?.id,
     // With nobody chosen yet (a follow-up whose consultant cannot be booked),
-    // the department being looked at.
-    department: chosen ? undefined : dept,
+    // the department being looked at; with a consultant chosen in a specialty
+    // other than their primary, that specialty (0020).
+    department: chosen ? (chosen.department !== chosenSpecialties[0] ? dept : undefined) : dept,
     // The slot as asked for, so a "not available" notice survives picking the patient.
     slot: requested,
     patientId: selectedPatient?.id,
@@ -311,6 +326,8 @@ export default async function BookAppointmentPage({
         <form action={bookAppointment}>
           <input type="hidden" name="date" value={iso} />
           {chosen && <input type="hidden" name="consultantId" value={chosen.id} />}
+          {/* The specialty the appointment is filed under: asked below when the consultant has several. */}
+          {chosen && chosenSpecialties.length <= 1 && <input type="hidden" name="department" value={chosen.department} />}
           {forFollowUp && <input type="hidden" name="followUpId" value={forFollowUp.id} />}
 
           <PatientPicker
@@ -390,6 +407,27 @@ export default async function BookAppointmentPage({
                 );
               })}
             </ul>
+            {/* A consultant who practises several specialties (0020): which one this
+                visit is for. Starts on the specialty they were chosen under (their
+                primary when reached by name), and the visit's note template follows it. */}
+            {chosen && chosenSpecialties.length > 1 && (
+              <FieldGrid className="mt-[14px]">
+                <Field
+                  label="Specialty for This Visit"
+                  required
+                  span={6}
+                  hint={`${chosen.name} sees patients in ${chosenSpecialties.length} specialties. The visit's note template follows the one chosen.`}
+                >
+                  <Select name="department" defaultValue={chosen.department} required>
+                    {chosenSpecialties.map((d, i) => (
+                      <option key={d} value={d}>
+                        {i === 0 ? `${d} (primary)` : d}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </FieldGrid>
+            )}
           </Panel>
 
           {/* ── Day and slot ──────────────────────────────────────────────── */}
