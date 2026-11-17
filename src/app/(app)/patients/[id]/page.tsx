@@ -20,7 +20,7 @@ import {
   Stethoscope,
   TriangleAlert,
 } from "lucide-react";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import {
   admission,
   appUser,
@@ -29,6 +29,7 @@ import {
   bedOccupancy,
   consultant,
   db,
+  dischargeSummary,
   encounter,
   patient,
   prescription,
@@ -315,6 +316,20 @@ export default async function PatientProfilePage({
     tab === "documents" && printsBills
       ? await billNos(encounters.filter((e) => e.status === "billed").map((e) => e.id))
       : new Map<number, string>();
+  // Stays whose discharge summary is signed (0023; hospital feedback step 3):
+  // it prints from then on, before the discharge too, so the ward keeps it on
+  // the record. A stay discharged before 0023 prints its note as before.
+  const signedSummaryAt =
+    tab === "documents" && stays.length
+      ? new Map(
+          (
+            await db
+              .select({ admissionId: dischargeSummary.admissionId, signedAt: dischargeSummary.signedAt })
+              .from(dischargeSummary)
+              .where(and(inArray(dischargeSummary.admissionId, stays.map((s) => s.id)), ne(dischargeSummary.status, "draft")))
+          ).map((r) => [r.admissionId, r.signedAt])
+        )
+      : new Map<number, Date | null>();
   for (const e of encounters) {
     const stay = stayByEnc.get(e.id);
     const visit = `${e.department} · ${e.type.toUpperCase()}`;
@@ -330,8 +345,13 @@ export default async function PatientProfilePage({
         openHref: canAccess(me.role, `/billing/${e.id}`) ? `/billing/${e.id}` : undefined,
       });
     }
-    if (stay?.dischargedAt) {
-      docs.push({ key: `ds-${e.id}`, kind: "Discharge Summary", title: visit, at: stay.dischargedAt, href: `/print/discharge-summary/${e.id}`, icon: BedDouble, number: ipNo(stay.id, stay.admittedAt) });
+    const summarySignedAt = stay ? signedSummaryAt.get(stay.id) : undefined;
+    if (stay && (stay.dischargedAt || summarySignedAt)) {
+      docs.push({ key: `ds-${e.id}`, kind: "Discharge Summary", title: visit, at: stay.dischargedAt ?? summarySignedAt ?? stay.admittedAt, href: `/print/discharge-summary/${e.id}`, icon: BedDouble, number: ipNo(stay.id, stay.admittedAt) });
+    }
+    // The live inpatient summary of a stay still open (step 3): assembled from the chart when printed.
+    if (stay && !stay.dischargedAt) {
+      docs.push({ key: `ipd-${e.id}`, kind: "Inpatient Summary", title: `${visit} · live`, at: new Date(), href: `/print/ipd-summary/${stay.id}`, icon: FileText, number: ipNo(stay.id, stay.admittedAt) });
     }
     const firstRx = rx.find((r) => r.encounterId === e.id);
     if (firstRx) {
