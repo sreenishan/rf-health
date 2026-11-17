@@ -85,6 +85,12 @@ export const ACTION_ROLES = {
   confirmRoundNote: ["doctor"],
   dischargePatient: ["doctor"],
   addNoteAddendum: ["doctor"],
+  // discharge-summary.ts (hospital feedback step 3, 17 Nov 2026): a doctor
+  // drafts, signs and corrects (by addendum) a stay's discharge summary;
+  // medical records and the administrator read and print it only.
+  saveDischargeSummaryDraft: ["doctor"],
+  signDischargeSummary: ["doctor"],
+  addDischargeSummaryAddendum: ["doctor"],
   // Specialty EMR Phase 2: before a visit's first note, a doctor files it under
   // another of its consultant's specialties (audited; refused once a note exists).
   changeVisitSpecialty: ["doctor"],
@@ -226,6 +232,10 @@ export const CLINICAL_ACTIONS = [
   "dischargePatient",
   "addNoteAddendum",
   "changeVisitSpecialty",
+  // discharge-summary.ts
+  "saveDischargeSummaryDraft",
+  "signDischargeSummary",
+  "addDischargeSummaryAddendum",
   // refraction.ts
   "recordRefraction",
   // follow-up.ts
