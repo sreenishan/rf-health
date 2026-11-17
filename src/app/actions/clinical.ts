@@ -13,6 +13,7 @@ import {
   billLine,
   clinicalNote,
   consultant,
+  dischargeSummary,
   noteAddendum,
   encounter,
   appointment,
@@ -24,7 +25,6 @@ import {
 import { BILL_CATEGORIES, ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { composeNoteForDepartment, encounterNoteTemplate } from "@/lib/specialties";
 import {
-  DISCHARGE_TEMPLATE,
   SHOWN_FIELDS_INPUT,
   checkTemplateValues,
   getTemplate,
@@ -37,11 +37,8 @@ import { templateVersionId } from "@/lib/template-versions";
 import { specialtiesOf } from "@/lib/consultant-specialties";
 import { NOTE_MODE_KEY } from "@/lib/templates/payload";
 import { authorize, getCurrentUser } from "@/lib/auth";
-import {
-  DISCHARGE_TEMPLATE_KEY,
-  DISCHARGE_TYPES,
-  collectTemplatePayload,
-} from "@/app/(app)/doctor/_lib/notes";
+import { DISCHARGE_TEMPLATE_KEY, collectTemplatePayload } from "@/app/(app)/doctor/_lib/notes";
+import { DISCHARGE_TYPE_LABEL, SUMMARY_MESSAGES } from "@/lib/discharge";
 import { flash } from "@/lib/flash";
 import { drugLabel, exactStockMatch, samePrescribedDrug } from "@/lib/drug-identity";
 import { DRUG_NAME_MAX, NOT_STOCKED, prescriptionLineError } from "@/lib/prescribing";
@@ -970,19 +967,23 @@ export async function confirmRoundNote(fd: FormData) {
 /** Thrown inside the discharge transaction when the stay turns out to be discharged already. */
 class AlreadyDischarged extends Error {}
 
+/** Thrown inside the discharge transaction when the stay's summary is not signed (0023). */
+class SummaryNotSigned extends Error {}
+
 /**
  * Refuse a discharge of a stay that is already discharged, naming who
- * discharged it and when: the discharge time, and the signer of the summary
- * written with it in the same transaction. Nothing is written.
+ * discharged it and when: the discharge time, and the doctor recorded on the
+ * discharge's audit row (since 0023), else the signer of the summary written
+ * with it on a stay discharged before 0023 (a clinical note). Nothing is
+ * written.
  *
  * This very form discharged the patient (its one-time token is claimed, by a
  * submission sent back to back or at the same moment): "Already recorded", on
  * the summary (@/lib/submission). Another discharge form of the same doctor's,
  * sent after their own discharge (a second tab, a resend): nothing went wrong,
- * so they are told so (info) and taken to the summary they signed, as the
- * discharge itself would have. Anyone else stays on the chart, told who
- * discharged the patient, and the chart leaves the summary they typed in
- * their tab's note drafts (it clears only its own author's).
+ * so they are told so (info) and taken to the summary, as the discharge
+ * itself would have. Anyone else stays on the chart, told who discharged the
+ * patient.
  */
 async function refuseDischarged(
   admissionId: number,
@@ -992,49 +993,69 @@ async function refuseDischarged(
   summary: string
 ): Promise<never> {
   if (await alreadySubmitted(sent)) await alreadySent(summary);
-  const done = await db
-    .select({ at: admission.dischargedAt, byId: clinicalNote.authoredBy, byName: appUser.name })
+  const stay = await db
+    .select({ at: admission.dischargedAt, encounterId: admission.encounterId })
     .from(admission)
-    .leftJoin(
-      clinicalNote,
-      and(eq(clinicalNote.encounterId, admission.encounterId), eq(clinicalNote.templateKey, DISCHARGE_TEMPLATE_KEY))
-    )
-    .leftJoin(appUser, eq(appUser.id, clinicalNote.authoredBy))
     .where(eq(admission.id, admissionId))
-    .orderBy(asc(clinicalNote.id))
+    .then(first);
+  const audited = await db
+    .select({ byId: auditLog.userId, byName: appUser.name })
+    .from(auditLog)
+    .leftJoin(appUser, eq(appUser.id, auditLog.userId))
+    .where(and(eq(auditLog.entity, "admission"), eq(auditLog.entityId, admissionId), eq(auditLog.action, "discharged")))
+    .orderBy(asc(auditLog.id))
     .limit(1)
     .then(first);
-  const when = done?.at ? fmtDateTime(done.at) : "an earlier moment";
+  const legacy =
+    audited || !stay
+      ? undefined
+      : await db
+          .select({ byId: clinicalNote.authoredBy, byName: appUser.name })
+          .from(clinicalNote)
+          .leftJoin(appUser, eq(appUser.id, clinicalNote.authoredBy))
+          .where(and(eq(clinicalNote.encounterId, stay.encounterId), eq(clinicalNote.templateKey, DISCHARGE_TEMPLATE_KEY)))
+          .orderBy(asc(clinicalNote.id))
+          .limit(1)
+          .then(first);
+  const done = audited ?? legacy;
+  const when = stay?.at ? fmtDateTime(stay.at) : "an earlier moment";
   revalidatePath(chart);
   if (done?.byId === userId) {
     await flash(
-      `Already discharged. You discharged this patient on ${when}; that summary is on record and nothing more was saved.`,
+      `Already discharged. You discharged this patient on ${when}; the discharge summary is on record and nothing more was saved.`,
       "info"
     );
     redirect(summary);
   }
   const message = done?.byName
-    ? `Not discharged. ${done.byName} already discharged this patient on ${when}. Their discharge summary is on record; nothing you entered was saved.`
-    : `Not discharged. This patient was already discharged on ${when}; nothing you entered was saved.`;
+    ? `Not discharged. ${done.byName} already discharged this patient on ${when}. The discharge summary is on record; nothing more was saved.`
+    : `Not discharged. This patient was already discharged on ${when}; nothing more was saved.`;
   await flash(message, "error");
   redirect(chart);
 }
 
 /**
- * Discharge (§5.9). One forward step that writes the summary, releases the bed
- * and closes the encounter, then hands the doctor the printed document.
+ * Discharge (§5.9; hospital feedback step 3, 17 Nov 2026). One forward step
+ * that releases the bed and closes the encounter, then hands the doctor the
+ * printed summary. Draft -> Sign -> Discharge: the discharge summary is
+ * written and signed beforehand (@/app/actions/discharge-summary), and the
+ * discharge is refused until it is. The discharge type is the signed
+ * summary's, written on the admission as its label.
  *
  * Discharged once (GAP-126). All of it is one transaction that starts by
  * locking the stay's admission row (SELECT ... FOR UPDATE, the lock bed moves,
- * round notes and the ward chart take), so of two doctors pressing Discharge at
- * once the second waits, then finds the stay discharged: nothing of theirs is
- * written, and they are told who discharged it and when, as is a form drawn
- * before the discharge and sent after it. The discharge time is taken under
- * that lock, so anything charted on the stay before it is timed before it.
+ * round notes, the ward chart and the summary's draft and sign take), so of
+ * two doctors pressing Discharge at once the second waits, then finds the
+ * stay discharged: nothing of theirs is written, and they are told who
+ * discharged it and when. The summary is read under that lock too, so only a
+ * summary signed by then counts. The discharge time is taken under that lock,
+ * so anything charted on the stay before it is timed before it. The discharge
+ * writes an audit_log row (entity admission, action discharged) in the same
+ * transaction.
  *
  * The same discharge form sent twice (back to back or at the same moment) is
  * told "Already recorded" instead: its one-time token is claimed under that
- * lock, after the refusal and just before the first write (@/lib/submission).
+ * lock, after the refusals and just before the first write (@/lib/submission).
  */
 export async function dischargePatient(fd: FormData) {
   const user = await authorize(["doctor"], "dischargePatient");
@@ -1051,27 +1072,11 @@ export async function dischargePatient(fd: FormData) {
   // sent again): refused, nothing written.
   if (adm.dischargedAt) await refuseDischarged(admissionId, user.id, chart, sent, summary);
 
-  // Chosen by the doctor every time: there is no default discharge type.
-  const dischargeType = str(fd, "dischargeType");
-  if (!(DISCHARGE_TYPES as readonly string[]).includes(dischargeType)) {
-    await flash("Choose the discharge type before completing the discharge.", "error");
-    redirect(chart);
-  }
-
-  // The summary's values checked on the server (required fields; keys it does not have dropped).
-  const checked = checkTemplateValues(DISCHARGE_TEMPLATE, "consult", collectTemplatePayload(fd), {
-    action: "completing the discharge",
-  });
-  if (!checked.ok) {
-    await flash(checked.error, "error");
-    redirect(chart);
-  }
-  const payload = checked.values;
-
   try {
     await sentOnce(summary, () => db.transaction(async (tx) => {
-          // The stay first, held until commit: a second discharge, a bed move or a
-          // ward entry on it waits here, and sees this discharge once it commits.
+          // The stay first, held until commit: a second discharge, a bed move,
+          // a ward entry or a summary save on it waits here, and sees this
+          // discharge once it commits.
           const open = await tx
                 .select({ dischargedAt: admission.dischargedAt })
                 .from(admission)
@@ -1079,6 +1084,15 @@ export async function dischargePatient(fd: FormData) {
                 .for("update")
                 .then(first);
           if (!open || open.dischargedAt) throw new AlreadyDischarged();
+
+          // Discharge needs a signed summary (owner decision, 17 Nov 2026).
+          const signed = await tx
+                .select({ status: dischargeSummary.status, dischargeType: dischargeSummary.dischargeType })
+                .from(dischargeSummary)
+                .where(eq(dischargeSummary.admissionId, admissionId))
+                .then(first);
+          if (!signed || signed.status === "draft" || !signed.dischargeType) throw new SummaryNotSigned();
+          const dischargeType = DISCHARGE_TYPE_LABEL[signed.dischargeType];
 
           // Claimed under the stay's lock, just before the first write.
           await claimSubmission(tx, sent);
@@ -1091,17 +1105,6 @@ export async function dischargePatient(fd: FormData) {
                 .returning({ id: admission.id });
           // Unreachable while this transaction holds the row.
           if (closed.length === 0) throw new AlreadyDischarged();
-
-          await tx.insert(clinicalNote)
-                  .values({
-                    encounterId,
-                    templateKey: DISCHARGE_TEMPLATE_KEY,
-                    payload,
-                    authoredBy: user.id,
-                    createdAt: now,
-                    signed: true,
-                    templateVersionId: await templateVersionId(tx, DISCHARGE_TEMPLATE),
-                  });
 
           // Release the bed: close the occupancy row, then hand the bed to
           // housekeeping, which turns it round before the next patient.
@@ -1120,8 +1123,29 @@ export async function dischargePatient(fd: FormData) {
           await tx.update(encounter)
                   .set({ endedAt: now })
                   .where(and(eq(encounter.id, encounterId), isNull(encounter.endedAt)));
+
+          const patientId = (await tx
+                .select({ patientId: encounter.patientId })
+                .from(encounter)
+                .where(eq(encounter.id, encounterId))
+                .then(first))?.patientId ?? null;
+          await tx.insert(auditLog).values({
+            at: now,
+            userId: user.id,
+            entity: "admission",
+            entityId: admissionId,
+            patientId,
+            action: "discharged",
+            summary: `Patient discharged (${dischargeType})`,
+            changes: [{ field: "Discharge Type", from: null, to: dischargeType }],
+            reason: null,
+          });
         }));
   } catch (e) {
+    if (e instanceof SummaryNotSigned) {
+      await flash(SUMMARY_MESSAGES.notSigned, "error");
+      redirect(chart);
+    }
     if (!(e instanceof AlreadyDischarged)) throw e;
     await refuseDischarged(admissionId, user.id, chart, sent, summary);
   }
