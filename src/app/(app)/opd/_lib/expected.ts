@@ -1,6 +1,6 @@
 import { and, count, gte, inArray, lt } from "drizzle-orm";
 import { appointment, db } from "@/lib/db";
-import { AWAITING, addDays, startOfDay } from "../../appointments/_lib/scheduling";
+import { AWAITING, addDays, startOfDay } from "@/lib/scheduling";
 
 /** The Appointments list filtered to today's appointments still to arrive (its "To arrive" chip). */
 export const TO_ARRIVE_HREF = "/appointments?view=list&status=awaiting";

@@ -19,7 +19,7 @@ import {
   hasOpenFollowUp,
   parseDay,
 } from "@/lib/follow-up";
-import { addDays } from "@/app/(app)/appointments/_lib/scheduling";
+import { addDays } from "@/lib/scheduling";
 
 /**
  * Follow-up mutations: the consultant records one, the consultant or the front

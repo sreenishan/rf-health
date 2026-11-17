@@ -4,7 +4,7 @@ import { StatusBadge } from "@/components/ui/badge";
 import { HourBars } from "@/components/ui/charts";
 import { ENCOUNTER_STATUS, ENCOUNTER_STATUS_ORDER, STATUS_TONE, type EncounterStatus } from "@/lib/constants";
 import { ageSex, fmtTime } from "@/lib/utils";
-import { minutesSince } from "../../appointments/_lib/scheduling";
+import { minutesSince } from "@/lib/scheduling";
 import type { OpdVisit } from "../../opd/_lib/queue";
 import { duration, hourLabel } from "../_lib/format";
 import { CardHeader, DashCard, DashEmpty, PanelLink, Progress, TextLink, TONE_FILL, type DashTone } from "./ui";

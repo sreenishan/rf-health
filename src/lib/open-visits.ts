@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import { appointment, consultant, db, encounter, patient, first } from "@/lib/db";
 import { ENCOUNTER_STATUS, type EncounterStatus } from "@/lib/constants";
-import { AWAITING, dayBounds } from "@/app/(app)/appointments/_lib/scheduling";
+import { AWAITING, dayBounds } from "@/lib/scheduling";
 import { fmtTime } from "@/lib/utils";
 
 /**

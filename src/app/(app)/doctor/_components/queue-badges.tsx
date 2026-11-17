@@ -7,7 +7,7 @@ import { StatusBadge, StatusPill } from "@/components/ui/badge";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { CloseVisitControl } from "@/components/visit-closure";
 import { openConsultation } from "@/app/actions/clinical";
-import { acuityMeta } from "@/app/(app)/appointments/_lib/scheduling";
+import { acuityMeta } from "@/lib/scheduling";
 
 /**
  * OPD-queue-local badges and row actions. The status badge is the shared

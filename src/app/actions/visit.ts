@@ -20,7 +20,7 @@ import {
 } from "@/lib/visit-closure";
 import { recordedOnVisits } from "@/lib/visit-records";
 import { lockPatient } from "@/lib/open-visits";
-import { ARRIVED, CANCELLED, SEEN } from "@/app/(app)/appointments/_lib/scheduling";
+import { ARRIVED, CANCELLED, SEEN } from "@/lib/scheduling";
 
 /**
  * Closing an OPD or casualty visit without a consultation (GAP-004, GAP-009):

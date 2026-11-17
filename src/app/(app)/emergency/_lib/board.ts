@@ -3,7 +3,7 @@ import { consultant, db, encounter, patient, triage } from "@/lib/db";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { STILL_TO_BE_SEEN, boardOrder, carriedOver, onCasualtyBoard } from "@/lib/casualty";
 import { CLOSED_VISIT_STATUSES } from "@/lib/visit-closure";
-import { dayBounds, minutesSince } from "../../appointments/_lib/scheduling";
+import { dayBounds, minutesSince } from "@/lib/scheduling";
 
 /**
  * The casualty board's arrivals, ordered by acuity before arrival time: the one

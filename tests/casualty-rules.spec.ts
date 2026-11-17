@@ -288,7 +288,7 @@ test.describe("casualty intake", () => {
     expect(canAccess("nurse", "/patients/new")).toBe(false);
     expect(canAccess("nurse", "/emergency/new")).toBe(true);
 
-    const picker = read("src/app/(app)/appointments/_lib/scheduling-ui.tsx");
+    const picker = read("src/components/scheduling-ui.tsx");
     expect(picker).toContain('export const ASK_FRONT_DESK = "Ask the front desk to register the patient.";');
     expect(picker).toMatch(/canRegister \? \(\s*<Link href="\/patients\/new"/);
     for (const page of ["src/app/(app)/emergency/new/page.tsx", "src/app/(app)/appointments/new/page.tsx"]) {
@@ -297,7 +297,7 @@ test.describe("casualty intake", () => {
   });
 
   test("D-46: the picker offers Register Patient whatever the search finds, once, and only behind canRegister (UI-45)", () => {
-    const source = read("src/app/(app)/appointments/_lib/scheduling-ui.tsx");
+    const source = read("src/components/scheduling-ui.tsx");
     const picker = source.slice(source.indexOf("export async function PatientPicker("));
     // While the search lists patients: in the panel header.
     expect(picker).toMatch(/canRegister && results\.length > 0 && \(\s*<Link href="\/patients\/new"/);

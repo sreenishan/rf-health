@@ -24,7 +24,7 @@ import {
   secondVisitConfirmed,
 } from "@/lib/open-visits";
 import { isDeadlock } from "@/lib/db/errors";
-import { withParams } from "@/app/(app)/appointments/_lib/scheduling";
+import { withParams } from "@/lib/scheduling";
 import { alreadySent, alreadySubmitted, claimSubmission, sentOnce, submissionOf, type Submission } from "@/lib/submission";
 
 /**

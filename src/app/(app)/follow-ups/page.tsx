@@ -25,7 +25,7 @@ import { Input, Select } from "@/components/ui/field";
 import { FilterChips } from "@/components/ui/filter-chips";
 import { EmptyState, PageHeader } from "@/components/ui/panel";
 import { Table, TBody, TH, THead, TR } from "@/components/ui/table";
-import { isoDate, withParams } from "../appointments/_lib/scheduling";
+import { isoDate, withParams } from "@/lib/scheduling";
 import { FollowUpBadges } from "./_lib/follow-up-ui";
 import { HeldName } from "@/components/nowrap-units";
 import { parseId } from "@/lib/ids";

@@ -42,7 +42,7 @@ import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { RailBlock, RailList, RailRow } from "@/components/ui/rail-list";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { buttonVariants } from "@/components/ui/button";
-import { FormFooter } from "@/app/(app)/appointments/_lib/scheduling-ui";
+import { FormFooter } from "@/components/scheduling-ui";
 import { procedureConsentById, procedureConsentEvents } from "../../_lib/queries";
 import { DraftWordingBadge, ProcedureChangedNote, ProcedureStatusBadge, procedureStatusLine } from "../../_lib/ui";
 

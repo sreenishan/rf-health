@@ -30,7 +30,7 @@ import { SegmentedNav } from "@/components/ui/segmented-nav";
 import { Notice } from "@/components/ui/notice";
 import { HeadingFacts } from "@/components/heading-facts";
 import { APPOINTMENT_STATUS } from "@/lib/constants";
-import { APPOINTMENT_TONE } from "../../appointments/_lib/scheduling";
+import { APPOINTMENT_TONE } from "@/lib/scheduling";
 import { amendedValueText, criticalValueText } from "../../lab/_lib/queries";
 import { dayKey } from "../../reports/_lib/range";
 import { REVIEW_WINDOW_HOURS, SHOWN, getActions, getFigures, getGlance, getSchedule, readQueue } from "../_lib/dashboard";

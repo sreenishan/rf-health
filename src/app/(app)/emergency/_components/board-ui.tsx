@@ -10,7 +10,7 @@ import { TONE_FILL } from "@/components/ui/tone";
 import { PatientCell } from "@/components/patient-cell";
 import { CELL, LABELLED, PILL, SECOND, STATUS_SLOT, TABLE_MODE, TH, TH_PAIR } from "@/components/queue-table-classes";
 import { CloseVisitControl } from "@/components/visit-closure";
-import { acuityMeta } from "../../appointments/_lib/scheduling";
+import { acuityMeta } from "@/lib/scheduling";
 import type { CasualtyRow } from "../_lib/board";
 
 /**

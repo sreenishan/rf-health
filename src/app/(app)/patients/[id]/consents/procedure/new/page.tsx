@@ -28,7 +28,7 @@ import { RailBlock, RailList, RailRow } from "@/components/ui/rail-list";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { buttonVariants } from "@/components/ui/button";
 import { TextLink } from "@/components/ui/card";
-import { FormFooter } from "@/app/(app)/appointments/_lib/scheduling-ui";
+import { FormFooter } from "@/components/scheduling-ui";
 import { SurgeryBadge } from "@/app/(app)/surgeries/_lib/ui";
 import { procedureConsentsForSurgery } from "@/app/(app)/consents/_lib/queries";
 import { DraftWordingBadge, ProcedureStatusBadge } from "@/app/(app)/consents/_lib/ui";

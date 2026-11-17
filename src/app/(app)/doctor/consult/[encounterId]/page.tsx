@@ -50,7 +50,7 @@ import {
   followUpsForPatient,
 } from "@/lib/follow-up";
 import { CancelFollowUpForm, FollowUpBadges, FollowUpOutcome } from "@/app/(app)/follow-ups/_lib/follow-up-ui";
-import { isoDate } from "@/app/(app)/appointments/_lib/scheduling";
+import { isoDate } from "@/lib/scheduling";
 import { canAct } from "@/lib/action-roles";
 import { noteMode } from "../../_lib/notes";
 import { VitalsInstrument, latestByEncounter, vitalsTakenAt } from "../../_lib/vitals";

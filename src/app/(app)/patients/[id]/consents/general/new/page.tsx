@@ -14,7 +14,7 @@ import { PageHeader, Panel } from "@/components/ui/panel";
 import { Notice } from "@/components/ui/notice";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { buttonVariants } from "@/components/ui/button";
-import { FormFooter } from "@/app/(app)/appointments/_lib/scheduling-ui";
+import { FormFooter } from "@/components/scheduling-ui";
 import { generalConsentsOf } from "@/app/(app)/consents/_lib/queries";
 import { ConsentStatusBadge, DraftWordingBadge } from "@/app/(app)/consents/_lib/ui";
 

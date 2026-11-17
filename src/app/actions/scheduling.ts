@@ -43,7 +43,7 @@ import {
   slotAt,
   withParams,
   type TriageLevel,
-} from "@/app/(app)/appointments/_lib/scheduling";
+} from "@/lib/scheduling";
 import { flash } from "@/lib/flash";
 import type { Change } from "@/lib/audit";
 import { fmtDate, fmtDateTime } from "@/lib/utils";

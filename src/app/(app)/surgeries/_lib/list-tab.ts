@@ -1,4 +1,4 @@
-import { withParams } from "@/app/(app)/appointments/_lib/scheduling";
+import { withParams } from "@/lib/scheduling";
 import type { ListTab } from "./queries";
 
 /**

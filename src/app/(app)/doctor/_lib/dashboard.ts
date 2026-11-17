@@ -24,7 +24,7 @@ import { CRITICAL_WINDOW_HOURS, countFlags, criticalOrders, type CriticalOrder, 
 import { isImaging } from "../../lab/_lib/analytes";
 import { countSurgeries, getTodaysSurgeries, type TodaysSurgery } from "../../surgeries/_lib/queries";
 import { casualtyBoard } from "../../emergency/_lib/board";
-import { CANCELLED, HOLDS_SLOT } from "../../appointments/_lib/scheduling";
+import { CANCELLED, HOLDS_SLOT } from "@/lib/scheduling";
 import { PENDING, doctorQueueRows } from "./queue";
 
 /**

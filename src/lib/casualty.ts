@@ -1,5 +1,5 @@
 import { ENCOUNTER_STATUS, ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
-import { acuityMeta, acuityRank, dayBounds } from "@/app/(app)/appointments/_lib/scheduling";
+import { acuityMeta, acuityRank, dayBounds } from "@/lib/scheduling";
 import { fmtDateTime, fmtTime } from "@/lib/utils";
 import { isClosedVisit } from "@/lib/visit-closure";
 

@@ -12,7 +12,7 @@ import {
   startOfDay,
   withParams,
   type AppointmentStatus,
-} from "@/app/(app)/appointments/_lib/scheduling";
+} from "@/lib/scheduling";
 
 /**
  * Follow-up management: one vocabulary and one set of queries for the

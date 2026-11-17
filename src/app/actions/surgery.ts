@@ -62,7 +62,7 @@ import {
   type SurgeryEventDetail,
   type SurgeryStatus,
 } from "@/lib/surgery";
-import { withParams } from "@/app/(app)/appointments/_lib/scheduling";
+import { withParams } from "@/lib/scheduling";
 import { keepSurgeryReason } from "@/app/(app)/surgeries/_lib/draft";
 import { isClosedVisit } from "@/lib/visit-closure";
 
