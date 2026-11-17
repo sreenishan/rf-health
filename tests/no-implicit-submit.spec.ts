@@ -92,6 +92,11 @@ const CONSEQUENTIAL: Record<string, string> = {
   enterRoundNote: "files a ward round note on a doctor's behalf, never edited once saved (Save Round Note)",
   // Specialty EMR Phase 3 (owner approved): a refraction is recorded for good, never edited (Save Refraction).
   recordRefraction: "records a refraction on an eye clinic visit, never edited once saved (Save Refraction)",
+  // The doctors' Calendar (hospital feedback step 2, owner 17 Nov 2026): adding, changing and cancelling an event.
+  createCalendarEvent: "adds an event to a doctor's calendar, shown as their status at the desk (Add Event)",
+  updateCalendarEvent: "changes a calendar event's type, title or times, audited (Save Changes)",
+  // (Cancel Event has only its reason, a multi-line field: Enter there adds a line. It opens on NoImplicitSubmit all the same.)
+  cancelCalendarEvent: "cancels a calendar event with a reason (Cancel Event)",
 };
 
 /**
@@ -114,6 +119,8 @@ const GUARDED = [
   "src/app/(app)/medications/[mid]/page.tsx › discontinueMedication",
   "src/app/(app)/nurse/inpatients/[admissionId]/page.tsx › enterRoundNote",
   "src/app/(app)/patients/[id]/report-delivery/new/page.tsx › recordReportDeliveryConsent",
+  "src/app/(app)/calendar/[id]/page.tsx › updateCalendarEvent",
+  "src/app/(app)/calendar/new/page.tsx › createCalendarEvent",
   "src/app/(app)/billing/[encounterId]/page.tsx › addManualLine",
   "src/app/(app)/billing/[encounterId]/page.tsx › reverseBillLine",
   "src/app/(app)/doctor/consult/[encounterId]/page.tsx › recordRefraction",
@@ -316,7 +323,8 @@ test("the guarded forms are exactly the ones listed (a new one is a deliberate d
   // 26 with Discontinue Medicine (Phase 5), 27 with Record Preference (Phase 7), owner 31 Oct 2026.
   // 28 with the nurse's Enter a Ward Round Note (hospital feedback round 1, 1.4), owner 13 Nov 2026.
   // 30 with Save Refraction on the Refraction Queue's form and on the eye consultation (Specialty EMR Phase 3).
-  expect(GUARDED).toHaveLength(30);
+  // 32 with the Calendar's Add Event and Save Changes (hospital feedback step 2, owner 17 Nov 2026).
+  expect(GUARDED).toHaveLength(32);
   // Every consequential action is still posted by a form somewhere.
   const posted = new Set(forms().flatMap(enterActions));
   expect(Object.keys(CONSEQUENTIAL).filter((a) => !posted.has(a)), "CONSEQUENTIAL actions no form posts").toEqual([]);

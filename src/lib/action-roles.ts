@@ -141,6 +141,13 @@ export const ACTION_ROLES = {
   receiveBatch: ["pharmacy"],
   raiseIndent: ["nurse", "pharmacy"],
   issueIndent: ["pharmacy"],
+  // calendar.ts (hospital feedback step 2, 17 Nov 2026): a doctor adds,
+  // corrects and cancels events on their own calendar; the administrator on
+  // anyone's (not clinical, so not in ADMIN_REFUSED). The owner is checked in
+  // the action (canManageCalendarOf in @/lib/calendar).
+  createCalendarEvent: ["doctor"],
+  updateCalendarEvent: ["doctor"],
+  cancelCalendarEvent: ["doctor"],
   // scheduling.ts
   bookAppointment: ["front_desk"],
   markArrived: ["front_desk"],

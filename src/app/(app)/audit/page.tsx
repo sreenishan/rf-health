@@ -57,6 +57,7 @@ const ACTION_TONE: Record<string, Tone> = {
   allergy_override: "critical",
   printed: "neutral",
   confirmed: "done",
+  cancelled: "warn",
 };
 
 type SearchParams = { view?: string; user?: string; entity?: string; type?: string; page?: string };

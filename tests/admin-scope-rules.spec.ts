@@ -91,6 +91,11 @@ const KEPT: ActionName[] = [
   "recordConsentPrinted",
   // The consents dashboard's filters (B6, sent by POST so a typed UHID stays out of the address): read-only; the administrator filters too.
   "applyConsentFilters",
+  // The doctors' Calendar (hospital feedback step 2, owner 17 Nov 2026): not clinical, so the administrator
+  // manages every doctor's calendar (the owner is checked in the action, canManageCalendarOf).
+  "createCalendarEvent",
+  "updateCalendarEvent",
+  "cancelCalendarEvent",
 ];
 
 /**
