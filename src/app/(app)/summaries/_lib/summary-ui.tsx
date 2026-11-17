@@ -175,12 +175,15 @@ export function SummaryDraftForm({
   consultants,
   drugs,
   draftKey,
+  carry,
 }: {
   admissionId: number;
   record: SummaryRecord | undefined;
   consultants: ConsultantOption[];
   drugs: DrugOption[];
   draftKey: string;
+  /** What the chart already holds, offered line by line (ChartCarryOver); nothing is pre-filled. */
+  carry?: React.ReactNode;
 }) {
   const s = record?.summary;
   const meds = record?.medications ?? [];
@@ -196,6 +199,7 @@ export function SummaryDraftForm({
       <input type="hidden" name="f_medRows" value={rows} />
       {/* Keeps unsaved typing through a refused save; spent once the draft is saved (the basis moves). */}
       <NoteDraftKeeper draftKey={draftKey} version={basis} />
+      {carry}
       <div className="px-gutter py-[16px]">
         <FieldGrid>
           <Field label="Discharge Type" span={6} hint="Required to sign.">

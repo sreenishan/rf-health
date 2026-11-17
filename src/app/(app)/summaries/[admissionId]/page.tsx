@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { asc, desc, eq } from "drizzle-orm";
 import { ClipboardList, FileText, Printer } from "lucide-react";
-import { db, admission, bed, bedOccupancy, consultant, drug, encounter, patient, ward, first } from "@/lib/db";
+import { db, admission, bed, bedOccupancy, clinicalNote, consultant, drug, encounter, patient, prescription, ward, first } from "@/lib/db";
 import { requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { canAccess } from "@/lib/access";
@@ -11,7 +11,8 @@ import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { drugLabel } from "@/lib/drug-identity";
 import { DISCHARGE_TEMPLATE } from "@/lib/templates";
 import { noteTemplateOf, storedTemplates } from "@/lib/template-versions";
-import { documentSignedByText, signerOf, signersById } from "@/lib/signers";
+import { documentSignedByText, signedByText, signerOf, signersById } from "@/lib/signers";
+import { encounterNoteTemplate } from "@/lib/specialties";
 import { dischargeTypeLabel, summaryNo, type SummaryFilter } from "@/lib/discharge";
 import { legacySummaryNote, summaryOfAdmission } from "@/lib/discharge-data";
 import { PageHeader, Panel, Stat } from "@/components/ui/panel";
@@ -24,6 +25,8 @@ import { TemplateView } from "@/components/template-view";
 import { NoteAddenda } from "@/components/note-addenda";
 import { NoteDraftSpent } from "@/components/note-draft-keeper";
 import { NoteReadBands } from "@/app/(app)/doctor/_lib/clinical-ui";
+import { findNoteDiagnosis, noteMode, rxLine } from "@/app/(app)/doctor/_lib/notes";
+import { ChartCarryOver, type CarryGroup } from "@/app/(app)/doctor/_lib/chart-carry-over";
 import {
   SummaryAddendumForm,
   SummaryAddenda,
@@ -98,6 +101,59 @@ export default async function DischargeSummaryPage({ params }: { params: Promise
         db.select().from(drug).orderBy(asc(drug.name)),
       ])
     : [[], []];
+
+  // What the chart already holds, offered beside the draft (as the discharge
+  // form offered it before): the consultation's diagnosis and every drug
+  // prescribed on the stay. Nothing is pre-filled (owner decision); the doctor
+  // adds each line they mean.
+  const carry: CarryGroup[] = [];
+  if (editable) {
+    const notes = await db
+      .select()
+      .from(clinicalNote)
+      .where(eq(clinicalNote.encounterId, enc.id))
+      .orderBy(asc(clinicalNote.createdAt));
+    const template = await encounterNoteTemplate(enc, notes);
+    const stored = await storedTemplates(notes);
+    const consultNote = notes.find(
+      (n) => n.templateKey === template.key && noteMode(noteTemplateOf(n, stored, template), n.payload) === "consult"
+    );
+    const dx = consultNote
+      ? findNoteDiagnosis(noteTemplateOf(consultNote, stored, template), consultNote.payload, "consult")
+      : null;
+    if (dx && consultNote) {
+      const signers = await signersById([consultNote.authoredBy]);
+      carry.push({
+        title: `${dx.label} on the consultation note`,
+        field: "finalDiagnosis",
+        fieldLabel: "Final Diagnosis",
+        lines: [
+          {
+            key: `dx-${consultNote.id}`,
+            text: dx.value,
+            caption: `${signedByText(signerOf(signers, consultNote.authoredBy))} · ${fmtDateTime(consultNote.createdAt)}`,
+          },
+        ],
+      });
+    }
+    const rxs = await db
+      .select()
+      .from(prescription)
+      .where(eq(prescription.encounterId, enc.id))
+      .orderBy(asc(prescription.orderedAt), asc(prescription.id));
+    if (rxs.length) {
+      carry.push({
+        title: "Prescribed on this encounter",
+        field: "treatmentGiven",
+        fieldLabel: "Treatment Given",
+        lines: rxs.map((r) => ({
+          key: `rx-${r.id}`,
+          text: rxLine(r),
+          caption: `Prescribed ${fmtDateTime(r.orderedAt)}${r.orderedAt >= adm.admittedAt ? " · during the stay" : " · before admission"} · Qty ${r.quantity}`,
+        })),
+      });
+    }
+  }
 
   const legacyView = legacy
     ? {
@@ -179,6 +235,7 @@ export default async function DischargeSummaryPage({ params }: { params: Promise
               consultants={consultants}
               drugs={drugs.map((d) => ({ id: d.id, label: drugLabel(d) }))}
               draftKey={draftKey}
+              carry={carry.length > 0 ? <ChartCarryOver heading="On the chart" groups={carry} /> : undefined}
             />
           </Panel>
           {record && signs && (
